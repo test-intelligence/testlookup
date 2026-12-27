@@ -10,7 +10,8 @@ import pytest
 from fastapi import HTTPException
 
 from app.models.postgres import ManagedTestCase
-from app.services import test_suite_service as svc
+from app.services import case_last_run_service, test_suite_service as svc
+from app.services.case_last_run_service import LastRun
 from tests.conftest import FakeExecuteResult
 
 
@@ -418,18 +419,24 @@ async def test_orphan_query_all_projects_uses_only_authoritative_total_and_page(
 @pytest.mark.parametrize(
     ("kind", "required_sql"),
     [
-        ("never_executed", "last_executed_at IS NULL"),
-        ("automation_vanished", "canonical_test_cases.status"),
+        # No result of any of the three kinds (services/case_last_run_service.py).
+        ("never_executed", ("NOT (EXISTS (SELECT", "test_plan_run_results", "test_plan_items", "test_cases.status !=")),
+        ("automation_vanished", ("canonical_test_cases.status",)),
     ],
 )
-async def test_evidence_gap_queries_are_project_scoped(kind, required_sql):
+async def test_evidence_gap_queries_are_project_scoped(kind, required_sql, monkeypatch):
+    ran_at = datetime(2026, 12, 1, tzinfo=timezone.utc)
+
+    async def last_runs(_db, case_ids):
+        return {case_id: LastRun(executed_at=ran_at, status="FAILED", executions=1) for case_id in case_ids}
+
+    monkeypatch.setattr(case_last_run_service, "last_runs", last_runs)
     project_id = uuid.uuid4()
     managed = SimpleNamespace(
         id=uuid.uuid4(),
         project_id=project_id,
         title="Login",
         status="active",
-        last_executed_at=None,
     )
     canonical = None if kind == "never_executed" else _canonical(
         project_id=project_id,
@@ -456,7 +463,9 @@ async def test_evidence_gap_queries_are_project_scoped(kind, required_sql):
     )
     compiled = str(db.execute.await_args_list[1].args[0].compile())
     assert "managed_test_cases.project_id IN" in compiled
-    assert required_sql in compiled
+    assert all(part in compiled for part in required_sql)
+    assert "managed_test_cases.last_executed_at IS NULL" not in compiled  # nothing writes that column
+    assert rows[0]["last_executed_at"] == (None if kind == "never_executed" else ran_at)
     assert "LIMIT" in compiled and "OFFSET" in compiled
 
 

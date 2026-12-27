@@ -39,6 +39,7 @@ from app.services.analytics_scope import (
     scoped_text,
     suite_keys,
 )
+from app.services.case_last_run_service import last_runs
 from app.services.metrics_service import PASS_RATE_BASIS_UNIQUE_TESTS
 from app.services import suite_membership_cutover as suite_cutover
 from app.services.test_strategy_history_service import approval_sentence, strategies_read, version_sentence
@@ -163,7 +164,6 @@ async def export_test_cases_excel(
         ManagedTestCase.automation_status,
         ManagedTestCase.ai_generated,
         ManagedTestCase.ai_quality_score,
-        ManagedTestCase.last_execution_status,
         ManagedTestCase.tags,
         ManagedTestCase.steps,
         ManagedTestCase.version,
@@ -185,6 +185,7 @@ async def export_test_cases_excel(
     # TM-2 E4: a direct export holds at most DIRECT_MAX_ROWS cases; one row past it is read to know.
     cases = (await db.execute(stmt.limit(_DIRECT_CASES_MAX + 1))).all()
     _refuse_too_many_cases(len(cases))
+    ran = await last_runs(db, [case.id for case in cases])
     logger.info("exporting_test_cases_excel", count=len(cases), project_id=str(project_id) if project_id else None)
 
     wb = openpyxl.Workbook()
@@ -235,7 +236,7 @@ async def export_test_cases_excel(
         ws.cell(row=row_idx, column=12, value=_excel_text(tc.automation_status))
         ws.cell(row=row_idx, column=13, value="Yes" if tc.ai_generated else "No")
         ws.cell(row=row_idx, column=14, value=tc.ai_quality_score)
-        ws.cell(row=row_idx, column=15, value=_excel_text(tc.last_execution_status or ""))
+        ws.cell(row=row_idx, column=15, value=ran[tc.id].status if tc.id in ran else "")
         ws.cell(row=row_idx, column=16, value=_excel_text(tags_text))
         ws.cell(row=row_idx, column=17, value=tc.version)
         ws.cell(row=row_idx, column=18, value=tc.created_at.strftime("%Y-%m-%d") if tc.created_at else "")
@@ -320,7 +321,7 @@ async def export_test_cases_v2(
         stmt = stmt.where(managed_case_search_clause(search, requirements=True))
     found = (await db.execute(stmt.limit(_DIRECT_CASES_MAX + 1))).all()
     _refuse_too_many_cases(len(found))
-    records = [export_service.case_record(row) for row in found]
+    records = await export_service.case_records(db, found)
     logger.info("exporting_test_cases_v2", count=len(records), format=fmt,
                 project_id=str(project_id) if project_id else None)
     return Response(
@@ -1517,6 +1518,7 @@ async def get_suite_test_cases(
     )
 
     manual_cases = (await db.execute(manual_stmt)).scalars().all()
+    ran = await last_runs(db, [manual_tc.id for manual_tc in manual_cases])
 
     result: list[dict[str, Any]] = []
     for row in auto_rows:
@@ -1536,18 +1538,18 @@ async def get_suite_test_cases(
             "source": "automation",
         })
     for manual_tc in manual_cases:
-        executed = bool(manual_tc.last_execution_status)
+        last = ran.get(manual_tc.id)
         result.append({
             "id": str(manual_tc.id),
             "test_name": manual_tc.title,
             "suite_name": manual_tc.suite_name,
-            "status": manual_tc.last_execution_status or manual_tc.status,
+            "status": last.status if last else manual_tc.status,
             "duration_ms": None,
             "class_name": manual_tc.feature_area,
             "package_name": None,
             "created_at": manual_tc.created_at.isoformat() if manual_tc.created_at else None,
-            "execution_count": 1 if executed else 0,
-            "last_execution_at": None,
+            "execution_count": last.executions if last else 0,
+            "last_execution_at": last.executed_at.isoformat() if last else None,
             "source": "manual",
             # W28 TCM-02: ``status`` above prefers the last execution's result,
             # so Link Suite reads the lifecycle state here (approved / active

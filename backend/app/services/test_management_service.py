@@ -543,10 +543,9 @@ async def list_combined_test_case_identities(
     managed = select(
         literal("managed").label("source"),
         ManagedTestCase.id.label("entity_id"),
-        func.coalesce(
-            ManagedTestCase.last_executed_at,
-            ManagedTestCase.created_at,
-        ).label("recency"),
+        # When it was written, as the authored-only list is ordered: the last
+        # run is not stored, and is looked up for the page, not the project.
+        ManagedTestCase.created_at.label("recency"),
     )
     if project_id is not None:
         managed = managed.where(ManagedTestCase.project_id == project_id)

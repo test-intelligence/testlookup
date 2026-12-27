@@ -168,7 +168,9 @@ describe('Test Management: one case view for every row', () => {
     const panel = openRow('Verify checkout with card')
 
     expect(within(panel).getByTestId('tm-case-source')).toHaveTextContent('Authored')
-    expect(within(panel).getByRole('link', { name: 'Open latest result →' }))
+    // Its last run can be a test plan's; the link opens the automated one, and says so.
+    expect(within(panel).getByTestId('tm-case-latest-result')).toHaveTextContent('Last run')
+    expect(within(panel).getByRole('link', { name: 'Open latest automated result →' }))
       .toHaveAttribute('href', '/runs/run-2/tests/tc-2')
     expect(within(panel).getByRole('button', { name: /Comments/ })).toBeInTheDocument()
     expect(within(panel).queryByTestId('tm-case-promote')).not.toBeInTheDocument()

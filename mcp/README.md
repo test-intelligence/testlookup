@@ -133,8 +133,25 @@ All settings use the `TESTLOOKUP_` prefix (`mcp/config.py`).
 | `TESTLOOKUP_MCP_RESOURCE_SECRET` | (empty) | With OAuth on: the API's `MCP_OAUTH_RESOURCE_SECRET`, at least 32 characters |
 | `TESTLOOKUP_MCP_ALLOWED_HOSTS` | `127.0.0.1:*,localhost:*,[::1]:*` | Comma-separated `Host` allowlist for the network transports; `:*` allows any port |
 | `TESTLOOKUP_MCP_ALLOWED_ORIGINS` | (empty) | Comma-separated browser `Origin` allowlist for the network transports |
+| `TESTLOOKUP_MCP_MAX_RESULT_CHARS` | `50000` | The most characters one tool result or resource holds. A longer one is cut and says so: see [Result size](#result-size). `0` switches the limit off; any other value must be at least `10000` |
 | `TESTLOOKUP_MCP_READ_ONLY` | `false` | `true` refuses every request that would change something in TestLookup before it is sent, whichever tool makes it. Reads, sign-in and compliance-pack verification still work. A refused tool answers `code: read_only` |
 | `TESTLOOKUP_MCP_DISABLED_TOOLS` | (empty) | Comma-separated tool names that are not registered, so a client never sees them (for example `invoke_agent,create_share_link`). A name that matches no tool is reported on stderr at start |
+
+## Result size
+
+Every tool result and every resource is kept within `TESTLOOKUP_MCP_MAX_RESULT_CHARS` characters. Assistant clients have limits of their own, and past them the client decides what the model sees. The default is the smallest limit a client documents: Claude Code moves text over 50,000 characters to a file. claude.ai accepts about 150,000. Raise the setting if every client you connect takes more.
+
+A result that is cut always says so, with its full size and how to ask for less:
+
+| Result | What goes | Where it says so |
+|---|---|---|
+| Text | Lines from the middle. The start (heading, totals, first rows) and the end (review state, notices) stay | A line that begins `Cut to fit` |
+| JSON | Whole fields, largest first. A list is never returned in part, because half a time series reads like a different trend | `cut_to_fit`, the first key |
+| Resource | The indentation; then long texts are shortened; then the last rows of the longest list | `cut_to_fit`, the first key, with the tool that reads the rest |
+
+The limit counts the text the model reads. For text results the MCP SDK sends the same text a second time as structured content, so the message itself is about twice that.
+
+A tool that can change data is never suggested again: its statement tells the assistant not to repeat the call. The typed release decisions of `check_release_readiness` are always complete; only its text is cut.
 
 ## Demo prompts
 

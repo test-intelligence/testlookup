@@ -170,6 +170,10 @@ Every night at 04:40 UTC the task `app.worker.tasks.check_test_plan_run_parity` 
 
 **Workers and the API** can be upgraded in either order. **To go back,** turn the flag off: the plan keeps the results of its newest run. A project archive does not carry runs: it carries each plan item with its newest result, as before, and the copy's first run is made from them.
 
+### The MCP server cuts results over 50,000 characters
+
+A tool result or resource of the MCP server now holds at most 50,000 characters. A longer one is cut and says what is missing and how to ask for less. No client setting changes. A script that calls the MCP server and needs long results whole can set `TESTLOOKUP_MCP_MAX_RESULT_CHARS` higher, or to `0` for no limit as before; the REST API has never had this limit and has none now. Any other value under `10000` stops the MCP server at start.
+
 ### Assistants can sign in with OAuth, once you turn it on
 
 Migration `0288` adds four tables (`oauth_clients`, `oauth_grants`, `oauth_authorization_codes`, `oauth_tokens`) and changes no other. OAuth sign-in is off by default, and nothing about access tokens or API keys changes, whether it is on or off.

@@ -425,6 +425,19 @@ A name is unique in its project, whatever its letter case (`409`). A selection w
 
 `GET /api/v1/test-management/cases/{id}/diff?from=&to=` gives the difference of one changed case; the page shows it under **Show changes**. The activity feed shows `baseline.created`, `baseline.superseded` and `baseline.deleted`.
 
+## When a test case last ran
+
+A test case's last run is its newest result, whether someone recorded it in a test plan or an automated run reported it. The same answer is shown everywhere: **Last run** in the **Cases** list and in a suite's test cases, **Last Executed** in the open test case, **Last Execution Status** in the exports, and **Authored cases never executed** under the list.
+
+- **Test plans.** Every result recorded in a run of a plan counts, and so does a result recorded on a plan before plans had runs. Taking the test case out of the plan later does not remove its last run.
+- **Automation.** The results of the automated test the case is linked to count. When an automated run is deleted, for example because it is older than the retention period, the test case shows its next newest result.
+- **Skipped is not a run**, in a plan or in automation, because nobody learned whether the test case passes. A test case with only skipped results shows "—" and stays under **Authored cases never executed**. A skipped result after a failed one leaves the last run at failed. **Blocked** is a run: someone started the test case and could not finish it.
+- **Authored cases never executed** lists the test cases that have no result and are not linked to an observed test. Deprecated and archived ones are left out.
+
+When an authored test case is also automated, **Open latest automated result** opens the newest result of its automated test, a skipped one included, even when the last run is a newer result from a test plan. An observed test that nobody has promoted has automated results only, and its row shows the newest one, skipped or not.
+
+Recording a result does not change the test case: its version and its "updated" time stay as they are, and someone who is editing it can still save. In the API the two fields are `last_executed_at` and `last_execution_status` (`PASSED`, `FAILED`, `BLOCKED`, `BROKEN` or `UNKNOWN`); both are `null` for a test case that never ran.
+
 ## The case timeline
 
 `GET /api/v1/test-management/cases/{id}/timeline?kinds=&cursor=&limit=` (any member of the case's project; `limit` 1-100, default 50) merges eight kinds: `version`, `review_requested`, `review_decided`, `comment`, `plan_execution` (every execution from the audit trail, not just the latest), `automated_execution` and `defect` (through the case's automation identity, in its project only; never `test_case_history`, which has no project column), and `requirement` (the link / unlink activity entries). It is keyset-paged newest first: `next_cursor` continues it and is valid for that case only (`422` otherwise); one bounded statement per kind.

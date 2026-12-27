@@ -22,6 +22,9 @@ from app.models.postgres import (
     TestCaseVersion,
     TestPlan,
     TestPlanItem,
+    TestPlanRun,
+    TestPlanRunItem,
+    TestPlanRunResult,
     TestPlanVersion,
     TestRun,
     TestStatus,
@@ -43,8 +46,8 @@ DAY = datetime(2026, 11, 3, 9, 0, tzinfo=timezone.utc)
 async def sessions():
     async with database(
         CanonicalTestCase, FeatureFlag, FlakyScore, ManagedTestCase, TestCase, TestCaseAuditLog, TestCaseComment,
-        TestCaseRequirementLink, TestCaseReview, TestCaseVersion, TestPlan, TestPlanItem, TestPlanVersion, TestRun,
-        TestStrategy, TestStrategyVersion, TestSuite,
+        TestCaseRequirementLink, TestCaseReview, TestCaseVersion, TestPlan, TestPlanItem, TestPlanRun,
+        TestPlanRunItem, TestPlanRunResult, TestPlanVersion, TestRun, TestStrategy, TestStrategyVersion, TestSuite,
     ) as maker:
         yield maker
 
@@ -101,6 +104,13 @@ async def _result(sessions, project, fingerprint, ran_at, **values):
         "test_fingerprint": fingerprint, "status": TestStatus.FAILED, **values}))
 
 
+async def _by_hand(sessions, project, case, status, at):
+    """A result recorded in a plan of the project, as the plan shows it."""
+    plan = await save(sessions, TestPlan(id=uuid.uuid4(), project_id=project.id, name="By hand"))
+    return await save(sessions, TestPlanItem(
+        id=uuid.uuid4(), plan_id=plan.id, test_case_id=case.id, execution_status=status, executed_at=at))
+
+
 async def _rows(sessions, model, *order):
     async with sessions() as db:
         return (await db.execute(select(model).order_by(*order))).scalars().all()
@@ -119,8 +129,8 @@ async def test_a_case_linked_to_automation_shows_its_latest_result(client, sessi
     run, result = await _result(sessions, project, "fp-1", DAY, canonical_test_case_id=canonical)
     await _result(sessions, elsewhere, "fp-1", DAY + timedelta(days=2))
     case = await _case(sessions, project, test_fingerprint="fp-1")
-    by_hand = await _case(sessions, project, "Refund by hand", test_fingerprint="fp-1",
-                          last_executed_at=DAY + timedelta(days=1), last_execution_status="passed")
+    by_hand = await _case(sessions, project, "Refund by hand", test_fingerprint="fp-1")
+    await _by_hand(sessions, project, by_hand, "passed", DAY + timedelta(days=1))
 
     shown = (await client.get(f"{BASE}/cases/{case.id}", headers=auth(viewer))).json()
     newer_by_hand = (await client.get(f"{BASE}/cases/{by_hand.id}", headers=auth(viewer))).json()
@@ -129,7 +139,7 @@ async def test_a_case_linked_to_automation_shows_its_latest_result(client, sessi
         str(run.id), str(result.id), str(canonical))
     assert (shown["last_execution_status"], shown["last_executed_at"][:10]) == ("FAILED", "2026-11-03")
     assert (newer_by_hand["latest_run_id"], newer_by_hand["last_execution_status"],
-            newer_by_hand["last_executed_at"][:10]) == (str(run.id), "passed", "2026-11-04")
+            newer_by_hand["last_executed_at"][:10]) == (str(run.id), "PASSED", "2026-11-04")
 
 
 async def test_the_history_names_who_saved_a_version_and_what_ran_against_it(
@@ -217,7 +227,7 @@ async def test_the_case_list_without_a_project_is_empty_for_a_member_and_whole_f
 
 async def test_the_merged_list_shows_each_automated_test_once_beside_the_authored_cases(
         client, sessions, project, elsewhere, viewer):
-    await _case(sessions, project, "Refund a card", test_fingerprint="fp-1", last_executed_at=DAY)
+    await _case(sessions, project, "Refund a card", test_fingerprint="fp-1", created_at=DAY)
     linked_run, _result_row = await _result(sessions, project, "fp-1", DAY + timedelta(days=1), test_name="linked")
     await _result(sessions, project, "fp-2", DAY + timedelta(days=2), test_name="checkout (older run)")
     latest_run, latest = await _result(sessions, project, "fp-2", DAY + timedelta(days=3), test_name="checkout")
@@ -240,7 +250,10 @@ async def test_the_merged_list_shows_each_automated_test_once_beside_the_authore
 async def test_gaps_in_the_evidence_cover_the_projects_a_person_belongs_to(
         client, sessions, project, elsewhere, viewer, admin):
     await _case(sessions, project, "Never ran")
-    await _case(sessions, project, "Ran", last_executed_at=DAY)
+    await _by_hand(sessions, project, await _case(sessions, project, "Ran by hand"), "blocked", DAY)
+    await _by_hand(sessions, project, await _case(sessions, project, "Only skipped"), "skipped", DAY)
+    await _case(sessions, project, "Ran in automation", test_fingerprint="fp-1")
+    await _result(sessions, project, "fp-1", DAY)
     await _case(sessions, project, "Retired", status="archived")
     await _case(sessions, elsewhere, "Theirs")
     nobody = await make_user(sessions, UserRole.VIEWER)
@@ -250,8 +263,8 @@ async def test_gaps_in_the_evidence_cover_the_projects_a_person_belongs_to(
                                   headers=auth(person))
         return answer.status_code, {item["title"] for item in answer.json().get("items", [])}
 
-    assert await gaps(viewer) == (200, {"Never ran"})
-    assert await gaps(admin) == (200, {"Never ran", "Theirs"})
+    assert await gaps(viewer) == (200, {"Never ran", "Only skipped"})
+    assert await gaps(admin) == (200, {"Never ran", "Only skipped", "Theirs"})
     assert await gaps(admin, project_id=str(elsewhere.id)) == (200, {"Theirs"})
     assert await gaps(nobody) == (200, set())
     assert await gaps(viewer, project_id=str(elsewhere.id)) == (403, set())

@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
-from typing import List, Optional
+from typing import Any, List, Optional
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,6 +42,7 @@ from app.routers.test_management_shared import (
     require_case_access_for_review_target,
     row,
 )
+from app.services.case_last_run_service import last_runs
 from app.services.test_management_service import (
     add_test_case_comment,
     apply_review_action,
@@ -118,17 +118,25 @@ async def _attach_latest_executions(
     db: AsyncSession,
     pairs: list[tuple[ManagedTestCase, ManagedTestCaseResponse]],
 ) -> None:
-    """The latest automation result of each authored case linked to automation.
+    """Each authored case's last run, and the newest result of the test that automates it.
 
-    An authored case is the automation test with the same project and
-    fingerprint (the rule /cases already uses to hide that test's AUTO row).
-    Without these ids the case panel could not offer "Open latest result" or
-    "Run history" for an authored, automated case, and its Last run read "--"
-    while the test ran every build (owner review of the test case view,
-    2026-10-10). One query for the page: the latest row per (project,
-    fingerprint).
+    The last run is the newest result there is, from a plan or from automation
+    (``case_last_run_service``); a case with none answers null for both fields.
+
+    The ids are the automation's alone. An authored case is the automation test
+    with the same project and fingerprint (the rule /cases already uses to hide
+    that test's AUTO row). Without them the case panel could not offer "Open
+    latest result" or "Run history" for an authored, automated case (owner
+    review of the test case view, 2026-10-10). One query for the page: the
+    latest row per (project, fingerprint), a skipped one included.
     """
-    from app.models.postgres import TestCase, TestRun, TestStatus  # noqa: PLC0415
+    from app.models.postgres import TestCase, TestRun  # noqa: PLC0415
+
+    ran = await last_runs(db, [case.id for case, _ in pairs])
+    for case, resp in pairs:
+        last = ran.get(case.id)
+        resp.last_executed_at = last.executed_at if last else None
+        resp.last_execution_status = last.status if last else None
 
     linked = [(case, resp) for case, resp in pairs if case.test_fingerprint]
     if not linked:
@@ -138,7 +146,7 @@ async def _attach_latest_executions(
     rows = await db.execute(
         select(
             TestRun.project_id, TestCase.test_fingerprint, TestCase.id, TestRun.id,
-            TestCase.canonical_test_case_id, TestRun.created_at, TestCase.status,
+            TestCase.canonical_test_case_id,
         )
         .join(TestRun, TestCase.test_run_id == TestRun.id)
         .where(TestRun.project_id.in_(projects), TestCase.test_fingerprint.in_(fingerprints))
@@ -151,25 +159,15 @@ async def _attach_latest_executions(
     # Keyed as the lookup below reads it: ManagedTestCase.test_fingerprint is
     # Optional. Each column unpacked by name keeps its own type (SQLAlchemy
     # 2.1 types Row per column; a `*rest` unpack widens to their union).
-    latest: dict[
-        tuple[uuid.UUID, Optional[str]],
-        tuple[uuid.UUID, uuid.UUID, Optional[uuid.UUID], datetime, TestStatus],
-    ] = {
-        (pid, fp): (tc_id, run_id, canonical_id, ran_at, run_status)
-        for pid, fp, tc_id, run_id, canonical_id, ran_at, run_status in rows.all()
+    latest: dict[tuple[uuid.UUID, Optional[str]], tuple[uuid.UUID, uuid.UUID, Optional[uuid.UUID]]] = {
+        (pid, fp): (tc_id, run_id, canonical_id)
+        for pid, fp, tc_id, run_id, canonical_id in rows.all()
     }
     for case, resp in linked:
         hit = latest.get((case.project_id, case.test_fingerprint))
         if hit is None:
             continue
-        tc_id, run_id, canonical_id, ran_at, run_status = hit
-        resp.latest_run_id = run_id
-        resp.latest_test_case_id = tc_id
-        resp.canonical_test_case_id = canonical_id
-        # A manual execution newer than the automation run keeps its own result.
-        if ran_at is not None and (resp.last_executed_at is None or ran_at > resp.last_executed_at):
-            resp.last_executed_at = ran_at
-            resp.last_execution_status = str(getattr(run_status, "value", run_status))
+        resp.latest_test_case_id, resp.latest_run_id, resp.canonical_test_case_id = hit
 
 
 def _validate_case(test_case: ManagedTestCase) -> ManagedTestCaseResponse:
@@ -235,6 +233,19 @@ async def case_response(
     if draft_authors is None:
         draft_authors = await author_labels(db, [test_case])
     response.draft_author = draft_authors.get(test_case.id)
+    return response
+
+
+async def one_case_response(
+    db: AsyncSession, test_case: ManagedTestCase, current_user: User, **known: Any
+) -> ManagedTestCaseResponse:
+    """``case_response`` with the case's last run and links: what a route that answers ONE case sends.
+
+    The page puts the answer of a write in place of the open case, so one
+    without the last run would read as a case that never ran.
+    """
+    response = await case_response(db, test_case, current_user, **known)
+    await _attach_latest_executions(db, [(test_case, response)])
     return response
 
 
@@ -419,7 +430,7 @@ async def create_test_case(
     await db.commit()
     await emit_staged_test_management_metrics(db)
     await db.refresh(test_case)
-    return await case_response(db, test_case, current_user)
+    return await one_case_response(db, test_case, current_user)
 
 
 @router.get("/cases/evidence-gaps", response_model=EvidenceGapListResponse)
@@ -462,9 +473,7 @@ async def get_test_case(
     _case=Depends(require_case_access),
 ):
     test_case = await get_test_case_or_404(db, case_id)
-    response = await case_response(db, test_case, current_user)
-    await _attach_latest_executions(db, [(test_case, response)])
-    return response
+    return await one_case_response(db, test_case, current_user)
 
 
 @router.patch("/cases/{case_id}", response_model=ManagedTestCaseResponse)
@@ -480,7 +489,7 @@ async def update_test_case(
     await db.commit()
     await emit_staged_test_management_metrics(db)
     await db.refresh(test_case)
-    return await case_response(db, test_case, current_user)
+    return await one_case_response(db, test_case, current_user)
 
 
 @router.delete("/cases/{case_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -584,7 +593,7 @@ async def transition_test_case(
     await db.commit()
     await emit_staged_test_management_metrics(db)
     await db.refresh(result.case)
-    return await case_response(
+    return await one_case_response(
         db, result.case, current_user, review_required=review_required
     )
 
@@ -621,7 +630,7 @@ async def review_action(
     await db.commit()
     await emit_staged_test_management_metrics(db)
     await db.refresh(test_case)
-    return await case_response(db, test_case, current_user)
+    return await one_case_response(db, test_case, current_user)
 
 
 @router.get("/cases/{case_id}/reviews", response_model=list[TestCaseReviewResponse])

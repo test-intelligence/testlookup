@@ -58,6 +58,8 @@ Nothing here is hard-deleted. A test that stops being reported keeps its history
 
 The list of test cases, filtered and searched from the bar above it (see [Filters and views](#filters-and-views)). **Automation tests** shows the observed tests too. A **Library health** banner scores the whole catalogue (**HEALTHY**, **NEEDS ATTENTION** or **AT RISK**); **Insights** explains it (see [Library health](#library-health)). Below the list, evidence gaps: authored cases that have never been executed, cases whose automation has vanished, and automation retirements waiting for a QA lead to confirm. Deprecated and archived cases are left out of the evidence gaps.
 
+**Last run** is the newest result of an authored case, recorded in a test plan or reported by its linked automated test. A blocked result counts. A skipped one does not: a case with only skipped results shows "—" and stays among the cases that have never been executed.
+
 - **New test case** writes one by hand (`TESTER` or higher).
 - **AI Generate** drafts test cases from a description (**Generate & Save**) or from your documents (see [Generating from documents](#generating-from-documents)); `TESTER` or higher, and **From documents** needs `QA_ENGINEER` or higher. The drafts are marked with the AI sparkle and land in **AI drafts**.
   - Choose **Find requirements** to check the proposed wording and source quotes. Edit or remove requirements before generating. A quote marked **Not found in your text** could not be verified against the redacted description.

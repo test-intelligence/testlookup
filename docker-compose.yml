@@ -626,6 +626,8 @@ services:
       - TESTLOOKUP_MCP_RESOURCE_SECRET=${MCP_OAUTH_RESOURCE_SECRET:-}
       # true refuses every write before it is sent, whatever the caller may do.
       - TESTLOOKUP_MCP_READ_ONLY=${TESTLOOKUP_MCP_READ_ONLY:-false}
+      # The most characters one tool result holds; a longer one is cut and says so. 0 = no limit.
+      - TESTLOOKUP_MCP_MAX_RESULT_CHARS=${TESTLOOKUP_MCP_MAX_RESULT_CHARS:-50000}
       # The Host names the server answers to. Add the public name when a reverse
       # proxy publishes the server; any other Host is refused with 421.
       - TESTLOOKUP_MCP_ALLOWED_HOSTS=${TESTLOOKUP_MCP_ALLOWED_HOSTS:-127.0.0.1:*,localhost:*,[::1]:*}

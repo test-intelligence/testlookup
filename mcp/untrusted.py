@@ -19,7 +19,6 @@ and wrapping them would only make results harder to read.
 
 from __future__ import annotations
 
-import json
 import re
 from typing import Any, Optional
 
@@ -112,13 +111,13 @@ def with_notice(lines: list[str]) -> list[str]:
     return [*lines, "", NOTICE]
 
 
-def document(data: Any) -> str:
+def envelope(data: Any) -> dict[str, Any]:
     """A JSON resource that carries tenant text: the payload under ``data``, the statement beside it.
 
     JSON string syntax already keeps each value inside its own quotes, so the
     values are left exactly as the backend sent them.
     """
-    return json.dumps({"untrusted_content_notice": DATA_NOTICE, "data": data}, indent=2, default=str)
+    return {"untrusted_content_notice": DATA_NOTICE, "data": data}
 
 
 # ── Every tool result says so, whichever tool produced it ────────────────────
@@ -171,6 +170,16 @@ class MarkedTools:
         self.skipped: list[str] = []
         #: ``name -> {"title": ..., "annotations": ...}`` for the real server (see ``describe_with``).
         self._describe: Any = None
+        #: ``(function, annotations) -> (result -> result)`` that keeps a result within the size limit.
+        self._limit: Any = None
+
+    def limit_with(self, limiter: Any) -> None:
+        """Pass every tool's finished result through ``limiter(function, annotations)``.
+
+        The real server passes ``result_size.limiter``. Like marking, a tool module cannot
+        forget it, and it runs last, so nothing is added to a result after it was measured.
+        """
+        self._limit = limiter
 
     def describe_with(self, lookup: Any) -> None:
         """Register every tool with the title and behaviour hints ``lookup(name)`` returns.
@@ -196,10 +205,12 @@ class MarkedTools:
             described = {**self._describe(name), **kwargs} if self._describe is not None else kwargs
             register = self._server.tool(*args, **described)
             self.registered.append(name)
+            fit = self._limit(function, described.get("annotations")) if self._limit is not None else None
 
             @functools.wraps(function)
             async def marked(*call_args: Any, **call_kwargs: Any) -> Any:
-                return finalize(await function(*call_args, **call_kwargs))
+                result = finalize(await function(*call_args, **call_kwargs))
+                return fit(result) if fit is not None else result
 
             register(marked)
             return function

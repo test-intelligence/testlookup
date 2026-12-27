@@ -922,7 +922,7 @@ jobs:
         run: pytest tests/regression/test_celery_visibility_redelivery.py -v
 
       - name: Upload coverage report
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         if: always()
         with:
           files: ./backend/coverage.xml
@@ -1299,6 +1299,7 @@ jobs:
           tests/integration/test_email_report_content_postgres.py
           tests/integration/test_jira_fake_contract_postgres.py
           tests/integration/test_case_latest_execution_postgres.py
+          tests/integration/test_case_last_run_postgres.py
           tests/integration/test_manual_upload_default_postgres.py
           tests/integration/test_migration_0207_0209_postgres.py
           tests/integration/test_ai_config_resolver_postgres.py

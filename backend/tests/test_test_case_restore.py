@@ -226,7 +226,7 @@ def restore_client():
     app.dependency_overrides[require_case_access] = lambda: case
     with (
         patch.object(route_mod, "restore_case_version", AsyncMock(return_value=case)) as service,
-        patch.object(route_mod, "case_response", AsyncMock(return_value={
+        patch.object(route_mod, "one_case_response", AsyncMock(return_value={
             "id": str(case.id), "project_id": str(PROJECT), "title": case.title, "test_type": "functional",
             "priority": "medium", "severity": "major", "status": "active", "version": 5,
             "is_automated": False, "automation_status": "not_automated", "ai_generated": False,

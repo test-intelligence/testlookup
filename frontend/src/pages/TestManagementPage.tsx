@@ -22,6 +22,7 @@ import StatusBanner from '@/components/ui/StatusBanner'
 import { Table, Th } from '@/components/ui/Table'
 import { avatarColorForName } from '@/components/ui/avatarColors'
 import { SEVERITY_STYLE, severityLevel } from '@/components/ui/severity'
+import { RESULT_STATUS_TOKEN } from '@/components/ui/statusVocabulary'
 import { useTabParam } from '@/components/ui/useTabParam'
 import { DetailPane } from '@/components/ui/inPage/DetailPane'
 import { isDetailToken } from '@/components/ui/inPage/ids'
@@ -362,12 +363,15 @@ function CreateCaseModal({ projectId, onClose, onCreated, slot }: CreateCaseModa
 
 /** The case's latest automation result and the two rich pages behind it:
  *  one run's detail, and the test across runs. Shown for automation rows and
- *  for authored cases linked to automation; absent for a purely manual case. */
+ *  for authored cases linked to automation; absent for a purely manual case.
+ *  An authored case's last run can be a test plan's, which the link does not
+ *  open, so there the two are named apart. */
 function LatestResultBlock({ caseItem }: { caseItem: ManagedTestCase }) {
   const resultPath = latestResultPath(caseItem)
   const historyPath = runHistoryPath(caseItem)
+  const authored = caseItem.source !== 'automation'
   if (!resultPath && !historyPath) {
-    if (caseItem.source !== 'automation') return null
+    if (authored) return null
     return (
       <p data-testid="tm-case-no-result" className="text-xs text-[var(--color-text-muted)]">
         No execution detail is stored for this result yet.
@@ -380,12 +384,14 @@ function LatestResultBlock({ caseItem }: { caseItem: ManagedTestCase }) {
       className="flex items-center justify-between gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-secondary)] p-3"
     >
       <div>
-        <p className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-0.5">Latest result</p>
+        <p className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-0.5">{authored ? 'Last run' : 'Latest result'}</p>
         <LastRunCell status={caseItem.last_execution_status ?? undefined} at={caseItem.last_executed_at ?? undefined} />
       </div>
       <div className="flex flex-wrap justify-end gap-2">
         {resultPath && (
-          <Link to={resultPath} className="btn-secondary text-xs">Open latest result →</Link>
+          <Link to={resultPath} className="btn-secondary text-xs">
+            {authored ? 'Open latest automated result →' : 'Open latest result →'}
+          </Link>
         )}
         {historyPath && (
           <Link to={historyPath} className="btn-secondary text-xs">Run history →</Link>
@@ -2378,6 +2384,10 @@ function LastRunCell({ status, at }: { status: string | undefined; at: string | 
   }
   if (isPass) {
     return <span className="text-xs" style={{ color: 'var(--status-passed)' }}>PASS · {ageLabel}</span>
+  }
+  // Only a person records this one, in a test plan.
+  if (s === 'blocked') {
+    return <span className="text-xs" style={{ color: RESULT_STATUS_TOKEN.broken.hue }}>BLOCKED · {ageLabel}</span>
   }
   return <span className="text-xs text-[var(--color-text-muted)]">{m < 1 ? ageLabel : `${ageLabel} ago`}</span>
 }

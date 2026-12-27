@@ -543,8 +543,9 @@ def register(mcp) -> None:  # noqa: ANN001
         what the server applied, `meta.totals` how much the filters kept and
         `meta.definitions` what the numbers mean.
 
-        Size: 365 days by eight series is about 200 KB. For a long window,
-        group by `week` or pass `top_n`.
+        Size: 365 days by eight series is about 200 KB, over the server's
+        limit, and then `series` is left out whole (`cut_to_fit` says so).
+        For a long window, group by `week` or pass `top_n`.
 
         Errors come back as {ok: false, status_code, detail} plus `code`,
         `param` and `allowed` from the server (a 422 names the parameter and

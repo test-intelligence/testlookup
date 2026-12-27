@@ -9,12 +9,13 @@
  * WHERE THE READER IS lives in the address bar (C5, `useDrillPath`): the path
  * `drill=suite~payments&drill=status~failed` names the level, so Back walks up
  * a level, Forward down again, and a shared link opens the same level. Each
- * level is ONE chart-data request (cached like every catalogue request). The
- * path is validated before use: what the C5 rules or this ladder cannot apply
- * is cut, and the page says so (the report filter bar's notice when the page
- * has one, under the breadcrumb otherwise). The path is never written into a
- * saved view: nothing here writes a `saved_views` row (layout rows were written
- * by the retired widget-layout hook; they exist on deployments).
+ * level is ONE chart-data request, reused for a minute (`REUSE_LOADED`): Back to
+ * a level just seen reads nothing. The path is validated before use: what the
+ * C5 rules or this ladder cannot apply is cut, and the page says so (the report
+ * filter bar's notice when the page has one, under the breadcrumb otherwise).
+ * The path is never written into a saved view: nothing here writes a
+ * `saved_views` row (layout rows were written by the retired widget-layout
+ * hook; they exist on deployments).
  *
  * WHAT A MARK DOES (OD-2): a click or Enter drills (a stacked segment drills
  * into its suite AND status in one step: the AC's "payments failed segment");
@@ -38,6 +39,7 @@ import { hasChartData, type ChartResponse, type ChartState } from '@/components/
 import type { ChartMark, MarkIntent } from '@/components/charts/marks'
 import { readDrillLevels, encodeDrillLevel, ownedRows, useDrillPath, writeDrillParams } from '@/hooks/useDrillPath'
 import { useCrossFilter } from '@/hooks/useCrossFilter'
+import { REFRESH_INTERVALS } from '@/config/refreshIntervals'
 import type { DrillLevel } from '@/lib/viz/contracts'
 import {
   ROOT_CRUMB,
@@ -74,6 +76,13 @@ export const DRILL_HEIGHT = 280
  * viewport as the section mounted, moving everything below it.
  */
 export const DRILL_SECTION_MIN_HEIGHT = 372
+
+/**
+ * How long a level that has been read is shown again without asking for it: Back to it reads nothing. SWR's default is
+ * 2 s, so Back asked again for what the page already had. The limit is what keeps the numbers honest, since the cache
+ * outlives the ladder: after it a level is still drawn at once, and read again behind it.
+ */
+const REUSE_LOADED = { dedupingInterval: REFRESH_INTERVALS.BACKGROUND } as const
 
 /** A search string that sets the drill path (and closes the rows panel); `'?'` for none, so a link to the root navigates. */
 /** This section's rows owner (`rows=by~failures-drill`): the groups and the scatter on this page read the same key. */
@@ -115,8 +124,14 @@ function FailuresDrillBody({ days, suiteFilter }: FailuresDrillProps) {
   const pathSuite = usedPath.find((step) => step.dimension === 'suite') ?? null
   const unnamed = pathSuite !== null && !Object.prototype.hasOwnProperty.call(labels, labelKey(pathSuite))
   const rootParams = useCatalogueParams(days, suiteFilter, levelRequest(ROOT_LEVEL))
-  const root = useCatalogChartData('chart-data', { params: unnamed ? rootParams : null, everHadData })
-  const state = useCatalogChartData('chart-data', { params, everHadData })
+  // Reuse is for moves in the ladder. A change of the page's filters, window, project or release starts a new round,
+  // which reads its levels again as every other section does, also when it goes back to filters it had before.
+  const pageScope = JSON.stringify(rootParams)
+  const [round, setRound] = useState({ scope: pageScope, count: 0 })
+  if (round.scope !== pageScope) setRound({ scope: pageScope, count: round.count + 1 })
+  const ask = { everHadData, round: round.count, swr: REUSE_LOADED }
+  const root = useCatalogChartData('chart-data', { ...ask, params: unnamed ? rootParams : null })
+  const state = useCatalogChartData('chart-data', { ...ask, params })
 
   // The previous level's response stays on screen while this one loads; it is
   // not this level's, and read as this level its keys would drill elsewhere.

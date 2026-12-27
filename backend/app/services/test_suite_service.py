@@ -1374,6 +1374,7 @@ async def list_test_case_evidence_gaps(
     page: int = 1,
     size: int = 25,
 ) -> tuple[list[dict], int]:
+    from app.services.case_last_run_service import last_runs, never_ran
     from app.services.test_case_lifecycle_service import RETIRED_STATES
 
     if kind in {"flaky_active", "no_owner"}:
@@ -1409,13 +1410,14 @@ async def list_test_case_evidence_gaps(
         gap_rows = (
             await db.execute(gap_stmt.order_by(*gap_order).offset((page - 1) * size).limit(size))
         ).all()
+        ran = await last_runs(db, [managed.id for managed, _, _ in gap_rows])
         return [
             {
                 "id": managed.id,
                 "project_id": managed.project_id,
                 "title": managed.title,
                 "status": managed.status,
-                "last_executed_at": managed.last_executed_at,
+                "last_executed_at": ran[managed.id].executed_at if managed.id in ran else None,
                 "owner_state": (
                     health.owner_state(managed.assignee_id, managed.author_id)
                     if kind == "no_owner" else None
@@ -1445,7 +1447,7 @@ async def list_test_case_evidence_gaps(
     if kind == "never_executed":
         stmt = stmt.where(
             CanonicalTestCase.id.is_(None),
-            ManagedTestCase.last_executed_at.is_(None),
+            never_ran(),
         )
     else:
         stmt = stmt.where(CanonicalTestCase.status == "deleted")
@@ -1459,6 +1461,8 @@ async def list_test_case_evidence_gaps(
             .limit(size)
         )
     ).all()
+    # The list of cases that never ran has nothing to look up.
+    ran = {} if kind == "never_executed" else await last_runs(db, [managed.id for managed, _ in rows])
     items = [
         {
             "id": managed.id,
@@ -1468,7 +1472,7 @@ async def list_test_case_evidence_gaps(
             "canonical_test_case_id": canonical.id if canonical is not None else None,
             "canonical_status": canonical.status if canonical is not None else None,
             "deleted_observed_at": canonical.deleted_observed_at if canonical is not None else None,
-            "last_executed_at": managed.last_executed_at,
+            "last_executed_at": ran[managed.id].executed_at if managed.id in ran else None,
         }
         for managed, canonical in rows
     ]
