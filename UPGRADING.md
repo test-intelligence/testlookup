@@ -204,7 +204,7 @@ Migration `0306` adds the table `test_environments`, three columns to `test_plan
 
 ### Test plan results can have files and defects
 
-Migration `0307` adds the tables `test_plan_run_evidence` and `test_plan_run_result_defects` and changes no other. Its downgrade drops both: the defects stay, and the attached files stay in the object store under `test-evidence/`. It has no flag of its own: `test_plan_runs` covers it.
+Migration `0308` adds the tables `test_plan_run_evidence` and `test_plan_run_result_defects` and changes no other. Its downgrade drops both: the defects stay, and the attached files stay in the object store under `test-evidence/`. It has no flag of its own: `test_plan_runs` covers it.
 
 - **Attached files are in the object store**, in the bucket the test results use, under `test-evidence/<project id>/`. Include that folder in your backups. A project archive does not carry them.
 - **Files are not checked for malware until you set up a scanner.** Set `MALWARE_SCAN_ADDRESS` to the `host:port` of a ClamAV daemon (`clamd`) that the API can reach. From then on every file is checked before it is stored, and while the scanner does not answer no file can be attached. Set the daemon's `StreamMaxLength` to at least `EVIDENCE_MAX_FILE_BYTES` (25 MiB by default); a larger file is otherwise refused.

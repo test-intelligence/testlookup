@@ -4329,7 +4329,7 @@ class TestPlanRunStepResult(Base):
 
 
 class TestPlanRunEvidence(Base):
-    """A file attached to a recorded result: a screenshot, a log (TM-5 X4, migration 0307).
+    """A file attached to a recorded result: a screenshot, a log (TM-5 X4, migration 0308).
 
     The bytes are in the object store under ``storage_key``, which no API answer
     contains. They stay as long as the result does: a nightly task removes a
@@ -4366,7 +4366,7 @@ class TestPlanRunEvidence(Base):
 
 
 class TestPlanRunResultDefect(Base):
-    """A defect a failed result led to: raised from it, or linked to it (TM-5 X7, migration 0307)."""
+    """A defect a failed result led to: raised from it, or linked to it (TM-5 X7, migration 0308)."""
     __tablename__ = "test_plan_run_result_defects"
     __table_args__ = (
         PrimaryKeyConstraint("result_id", "defect_id", name="pk_test_plan_run_result_defects"),
@@ -10163,3 +10163,8 @@ class TestCaseExportJob(Base):
 from app.models import audit_credential as _audit_credential  # noqa: E402
 
 _audit_credential.register(__import__("sys").modules[__name__])
+
+# Register the assistant tables for schema comparisons. No routes are installed.
+from importlib import import_module  # noqa: E402
+
+import_module("app.models.assistant_storage")

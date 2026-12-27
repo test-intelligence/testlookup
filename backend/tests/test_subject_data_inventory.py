@@ -495,18 +495,20 @@ def test_7_pinned_counts():
     # A requester can export pytest job metadata and erase the request.
     # TM-5 X5, X6 (deliberate): + who a run's case is assigned to and by whom, and who added a test environment
     # (217 -> 220, postgres_fk 150 -> 153, reference 114 -> 117, exported 146 -> 149).
+    # Isolated assistant storage adds one direct and two composite user references,
+    # all erased; only safe identity timestamps and grant scope are exported.
     # TM-5 X4, X7 (deliberate): + who attached a file to a result and who linked a defect to it
-    # (220 -> 222, postgres_fk 153 -> 155, reference 117 -> 119, exported 149 -> 151).
-    assert counts == (222, 155, 31, 8, 10, 16, 1, 1), (
+    # (223 -> 225, postgres_fk 154 -> 156, reference 117 -> 119, exported 151 -> 153).
+    assert counts == (225, 156, 33, 8, 10, 16, 1, 1), (
         f"(locations, postgres_fk, postgres_other, objects, mongo, redis, chroma, logs) = {counts}: a location was "
         "added or moved — classify it in subject_data_inventory.py and update this pin deliberately"
     )
     erase = collections.Counter(location.erase for location in locations)
     assert (erase["delete"], erase["pseudonymise"] + erase["reference"], erase["keep_audit"], erase["keep_record"],
-            erase["no_personal_data"], erase["out_of_scope"]) == (30, 133, 24, 16, 13, 6), erase
+            erase["no_personal_data"], erase["out_of_scope"]) == (33, 133, 24, 16, 13, 6), erase
     assert (erase["pseudonymise"], erase["reference"]) == (14, 119), erase
     exported = sum(1 for location in locations if location.export_as != "none")
-    assert (exported, len(locations) - exported) == (151, 71)
+    assert (exported, len(locations) - exported) == (153, 72)
 
 
 # ── (8) fail-open, and the module stays pure data ────────────────────────────
@@ -526,7 +528,7 @@ def test_8_lookups_and_purity():
     deletes = inv.postgres_locations(erase="delete")
     assert deletes and all(location.store == "postgres" and location.erase == "delete" for location in deletes)
     exported = inv.postgres_locations(export=True)
-    assert all(location.export_as != "none" for location in exported) and len(exported) == 151
+    assert all(location.export_as != "none" for location in exported) and len(exported) == 153
     tree = ast.parse(INVENTORY_PY.read_text(encoding="utf-8"))
     modules = [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
     modules += [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]

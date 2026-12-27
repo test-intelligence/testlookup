@@ -2778,7 +2778,7 @@ The result of one step, by its place (from 1) in the steps of the version the re
 
 _Constraints:_ UniqueConstraint(`storage_key`); Index(`ix_test_plan_run_evidence_result`, `result_id`); Index(`ix_test_plan_run_evidence_project`, `project_id`); CheckConstraint(`ck_test_plan_run_evidence_size`); CheckConstraint(`ck_test_plan_run_evidence_scan`)
 
-One file attached to a recorded result (migration 0307, TM-5). The bytes are in the object store under `storage_key`, which is `test-evidence/<project id>/<file id>`. `scan_status` is `clean`, or `not_scanned` when no malware scanner is set up; a file the scanner refuses gets no row. A row goes with its result; the nightly task `sweep_test_evidence` then removes the bytes.
+One file attached to a recorded result (migration 0308, TM-5). The bytes are in the object store under `storage_key`, which is `test-evidence/<project id>/<file id>`. `scan_status` is `clean`, or `not_scanned` when no malware scanner is set up; a file the scanner refuses gets no row. A row goes with its result; the nightly task `sweep_test_evidence` then removes the bytes.
 
 #### `test_plan_run_result_defects`  <sub>(model `TestPlanRunResultDefect`)</sub>
 
@@ -2791,7 +2791,7 @@ One file attached to a recorded result (migration 0307, TM-5). The bytes are in 
 
 _Constraints:_ Index(`ix_test_plan_run_result_defects_defect`, `defect_id`)
 
-A defect raised from, or linked to, a failed result (migration 0307, TM-5). A defect can be on several results. Deleting either side removes the link only.
+A defect raised from, or linked to, a failed result (migration 0308, TM-5). A defect can be on several results. Deleting either side removes the link only.
 
 #### `data_backfills`  <sub>(model `DataBackfill`)</sub>
 

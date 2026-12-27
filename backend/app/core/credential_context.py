@@ -14,6 +14,7 @@ which reads as "the system".
 from __future__ import annotations
 
 import contextvars
+from contextlib import contextmanager
 import hashlib
 import uuid
 from typing import Optional
@@ -22,6 +23,8 @@ KIND_SESSION = "session"
 KIND_API_KEY = "api_key"
 #: An assistant a person connected through OAuth sign-in.
 KIND_OAUTH_GRANT = "oauth_grant"
+#: A private, project-bound research delegation; distinct from native OAuth.
+KIND_DELEGATED = "assistant_delegated"
 
 #: ``(kind, credential id)``; the id is the API key's or the connection's, and empty for a session.
 REQUEST_CREDENTIAL_CTX: contextvars.ContextVar[Optional[tuple[str, Optional[uuid.UUID]]]] = (
@@ -91,3 +94,23 @@ def scope_digest() -> Optional[str]:
     if not identity:
         return None
     return hashlib.sha256(identity.encode("utf-8")).hexdigest()
+
+
+@contextmanager
+def delegated_read(grant_id: uuid.UUID, user_id: uuid.UUID):
+    """Isolate the principal holder as well as the stamp. No native approval scope."""
+    if current() is not None or not all(type(v) is uuid.UUID and v.int for v in (grant_id, user_id)):
+        raise ValueError("invalid delegated context")
+    principal = REQUEST_PRINCIPAL_CTX.set({
+        "credential_kind": KIND_DELEGATED,
+        "credential_id": str(grant_id),
+        "user_id": str(user_id),
+    })
+    credential = REQUEST_CREDENTIAL_CTX.set((KIND_DELEGATED, grant_id))
+    scope = REQUEST_CREDENTIAL_SCOPE_CTX.set(None)
+    try:
+        yield
+    finally:
+        REQUEST_CREDENTIAL_SCOPE_CTX.reset(scope)
+        REQUEST_CREDENTIAL_CTX.reset(credential)
+        REQUEST_PRINCIPAL_CTX.reset(principal)

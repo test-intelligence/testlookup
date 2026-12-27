@@ -876,6 +876,33 @@ jobs:
               raise SystemExit("The PR draft PostgreSQL coverage suite must run without skips.")
           PY
 
+      - name: Measure isolated assistant flows on PostgreSQL
+        env:
+          COVERAGE_FILE: ${{ runner.temp }}/backend.coverage
+        run: |
+          set -euo pipefail
+          pg_bin="$(pg_config --bindir)"
+          for executable in initdb pg_ctl postgres pg_dump pg_restore; do
+            test -x "$pg_bin/$executable"
+          done
+          pg_share="$(pg_config --sharedir)"
+          for extension in pgcrypto pg_trgm; do
+            test -f "$pg_share/extension/$extension.control"
+          done
+          "$pg_bin/postgres" --version
+          "$pg_bin/pg_dump" --version
+          lab_results="$RUNNER_TEMP/assistant-lab-results"
+          mkdir -p "$lab_results"
+          python -sB labs/assistant/run.py \
+            "$pg_bin" "$lab_results/chain.json" \
+            --chain --coverage-file "$COVERAGE_FILE"
+          for profile in search storage process rollover; do
+            python -sB labs/assistant/run.py \
+              "$pg_bin" "$lab_results/$profile.json" \
+              --focus "$profile" --coverage-file "$COVERAGE_FILE"
+          done
+          test -s "$COVERAGE_FILE"
+
       - name: Run tests
         env:
           COVERAGE_FILE: ${{ runner.temp }}/backend.coverage
@@ -893,7 +920,7 @@ jobs:
           APP_SECRET_KEY: test-secret-key-for-ci
           JWT_SECRET_KEY: test-jwt-key-for-ci
         run: |
-          # Combine both runs on this checkout before enforcing the M24 floor.
+          # Combine service-backed and ordinary tests before enforcing the M24 floor.
           # The protected Postgres and rollback suite still runs independently.
           pytest tests/ -v \
             --tb=short \
@@ -936,6 +963,7 @@ jobs:
           path: |
             backend/test-results.xml
             backend/pr-draft-results.xml
+            ${{ runner.temp }}/assistant-lab-results/*.json
 
   # ─────────────────────────────────────────────────────────────
   # JOB 1a: Protected PostgreSQL/Mongo race, rollback, and publication coverage
@@ -1427,7 +1455,7 @@ jobs:
           tests/integration/test_test_plan_run_defects_postgres.py
           tests/integration/test_migration_0287_postgres.py
           tests/integration/test_migration_0306_postgres.py
-          tests/integration/test_migration_0307_postgres.py
+          tests/integration/test_migration_0308_postgres.py
           tests/integration/test_migration_0230_postgres.py
           tests/integration/test_workflow_default_service_postgres.py
           tests/integration/test_pipeline_compare_postgres.py

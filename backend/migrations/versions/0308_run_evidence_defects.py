@@ -15,15 +15,15 @@ The downgrade drops both tables. The defects themselves stay. The attached
 files stay in the object store under ``test-evidence/``; delete that folder by
 hand after a downgrade that is meant to last.
 
-Revision ID: 0307
-Revises: 0306
+Revision ID: 0308
+Revises: 0307
 """
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-revision = "0307"
-down_revision = "0306"
+revision = "0308"
+down_revision = "0307"
 branch_labels = None
 depends_on = None
 

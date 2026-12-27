@@ -1,4 +1,4 @@
-"""Migration 0307 (TM-5 files and defects on a result) on real PostgreSQL, in a scratch schema.
+"""Migration 0308 (TM-5 files and defects on a result) on real PostgreSQL, in a scratch schema.
 
 * The constraints: a stored file has one row, a size over zero and a known scan status; a defect is on a result once.
 * A file and a link go with their result; a link goes with its defect; a person who is deleted leaves both.
@@ -23,7 +23,7 @@ from app.models.postgres import TestPlanRunEvidence as FileRow, TestPlanRunResul
 pytest.importorskip("asyncpg")
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
-THIS = Path(__file__).resolve().parents[2] / "migrations" / "versions" / "0307_run_evidence_defects.py"
+THIS = Path(__file__).resolve().parents[2] / "migrations" / "versions" / "0308_run_evidence_defects.py"
 PARENTS = ("users", "projects", "test_plan_run_results", "defects")
 TABLES = ("test_plan_run_evidence", "test_plan_run_result_defects")
 FILE = (
@@ -38,7 +38,7 @@ async def _migrate(conn, step: str) -> None:
     from alembic.operations import Operations
     from alembic.runtime.migration import MigrationContext
 
-    spec = importlib.util.spec_from_file_location("m_0307_pg", THIS)
+    spec = importlib.util.spec_from_file_location("m_0308_pg", THIS)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 

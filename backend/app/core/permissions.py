@@ -542,3 +542,21 @@ def missing_for_grant(
     """The permissions ``role`` has that the granter lacks, sorted, for refusal messages."""
     held = grants if grants is not None else grants_for(tuple(granter_roles))
     return sorted(p.value for p in ROLE_PERMISSIONS.get(normalize_role(role), frozenset()) - held.keys())
+
+
+def permits_delegated_project_read(user: Any, membership: Any | None) -> bool:
+    """For a human after exact project binding and live account checks only.
+
+    A missing membership never falls back to ordinary instance grants for a
+    non-admin. An administrator still needs the exact project grant.
+    """
+    try:
+        roles = assigned_roles(user.role, user.additional_roles)
+        project = assigned_roles(membership.role, membership.additional_roles) if membership is not None else None
+    except (AttributeError, TypeError, ValueError):
+        return False
+    if project is None and roles[0] != UserRole.ADMIN:
+        return False
+    if UserRole.AGENT in roles or (project and UserRole.AGENT in project):
+        return False
+    return granted(effective_grants(roles, project, is_write=False), Permission.PROJECT_READ)

@@ -354,7 +354,8 @@ def test_typed_json_description_is_not_a_request_to_extract_requirements(origin)
     assert other.status_code == 200 and "test_cases" not in other.json()["message"]["content"]
     assert generation_request(origin, description).status_code == 429
     assert generation_request(origin, GROUNDED.split("\n", 1)[1]).status_code == 429
-    assert httpx.delete(origin + FAULT).json()["hits"] == 2
+    cleared_fault = httpx.delete(origin + FAULT).json()
+    assert cleared_fault["hits"] == 2
 
 
 def test_current_json_generation_stays_in_flight_until_release(origin):
