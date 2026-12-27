@@ -8,6 +8,7 @@ administrator uses. Each test names one way in that did not ask:
 * the inbox's team scope showed a QA lead of the instance every failure of a project
   in which they are a viewer;
 * the same person could download a finished export of that whole project;
+* a QA lead read the settings changes of every project, not only those they lead;
 * a key bound to one project read, and cancelled, background work that its owner had
   started in another.
 
@@ -21,6 +22,7 @@ import secrets
 import uuid
 
 import pytest
+from sqlalchemy import delete
 
 from tests.integration.defect_w06_world import defect_world
 
@@ -283,3 +285,38 @@ async def test_a_repeated_bulk_request_of_a_project_key_is_not_answered_with_ano
         assert (first.status_code, first.json()["replayed"]) == (202, False), first.text
         assert (again.status_code, again.json()["bulk_job_id"]) == (200, first.json()["bulk_job_id"]), again.text
     assert len({jobs.client_key(owner, token, bound) for bound in (None, w.P, w.Q)}) == 3
+
+
+# ── settings changes of other projects ──────────────────────────────────────
+
+
+async def test_a_lead_reads_the_settings_changes_of_the_projects_they_lead(world):
+    from app.models.postgres import SettingsAuditLog
+
+    w = world
+    lead = await _person(w, "QA_LEAD", P="QA_LEAD", Q="VIEWER")
+    flag, someone = f"feature_flag:{w.tag}", f"user:{uuid.uuid4()}"
+    of_p, of_p_too = f"github_integration:{w.P}", f"flaky_quarantine:{w.P}:{uuid.uuid4()}"
+    of_q, elsewhere = f"github_integration:{w.Q}", f"llm_cost_budget:{uuid.uuid4()}"
+    unclassified = f"{w.tag}.reset"  # a row of a kind nobody has classified: the project is in its fields
+    async with w.sessions.begin() as db:
+        for key in (flag, someone, of_p, of_p_too, of_q, elsewhere, unclassified, "smtp_config"):
+            db.add(SettingsAuditLog(setting_key=key, action="updated", actor_name=w.tag,
+                                    changed_fields=[f"project:{w.Q}"] if key == unclassified else ["token"]))
+
+    async def read(headers, **params):
+        response = await w.client.get("/api/v1/settings/audit-log", params={"limit": 200, **params}, headers=headers)
+        assert response.status_code == 200, response.text
+        return {row["setting_key"] for row in response.json() if row["actor_name"] == w.tag}
+
+    readable = {flag, of_p, of_p_too, "smtp_config"}
+    try:
+        assert await read(w.jwt(lead)) == readable
+        assert await read(w.jwt(lead), setting_key=of_q) == set()
+        assert await read(w.jwt(lead), setting_key=of_p) == {of_p}
+        # Leading no project leaves the installation's own changes.
+        assert await read(w.jwt(await _person(w, "QA_LEAD"))) == {flag, "smtp_config"}
+        assert await read(w.admin) == readable | {someone, of_q, elsewhere, unclassified}
+    finally:
+        async with w.sessions.begin() as db:
+            await db.execute(delete(SettingsAuditLog).where(SettingsAuditLog.actor_name == w.tag))

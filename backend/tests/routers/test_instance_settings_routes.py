@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from app.core.config import settings
 from app.models.postgres import AppSetting, FeatureFlag, IntegrationHealthCheck, SecretRef, SettingsAuditLog, UserRole
@@ -28,6 +28,11 @@ RELAY = {"enabled": True, "host": "mail.example.test", "port": 587, "user": "rel
 @pytest.fixture
 async def sessions():
     async with database(FeatureFlag, IntegrationHealthCheck) as maker:
+
+        @event.listens_for(maker.kw["bind"].sync_engine, "connect")
+        def _split_part(connection, _record):  # PostgreSQL's: the nth part, or an empty text
+            connection.create_function("split_part", 3, lambda text, by, n: (text.split(by) + [""] * n)[n - 1])
+
         yield maker
 
 
