@@ -4,7 +4,9 @@ Real app, real PostgreSQL and Redis, and the roles are changed through the route
 administrator uses. Each test names one way in that did not ask:
 
 * a project key, and a live session opened earlier, went on sending live events after
-  their owner's role was lowered below QA engineer, on the instance or in the project.
+  their owner's role was lowered below QA engineer, on the instance or in the project;
+* the inbox's team scope showed a QA lead of the instance every failure of a project
+  in which they are a viewer.
 
 Uses ``tests/integration/defect_w06_world.py``. Requires ``TESTLOOKUP_POSTGRES_TEST_DSN``
 migrated to head and ``REDIS_URL``.
@@ -112,3 +114,62 @@ async def test_live_events_stop_when_the_owner_is_lowered_and_resume_when_raised
 
     await lower(w, owner, "QA_ENGINEER")
     assert await _live_answers(w, key, opened.json()) == accepted
+
+
+# ── the team's failures ─────────────────────────────────────────────────────
+
+
+async def _failure(w, project_id, assignee):
+    """One failed test waiting for review in ``project_id``; its id."""
+    from app.models.postgres import LaunchStatus, TestRun
+
+    async with w.sessions.begin() as db:
+        run_id = uuid.uuid4()
+        db.add(TestRun(
+            id=run_id, project_id=project_id, build_number=f"team-{run_id.hex[:8]}", jenkins_job="team",
+            status=LaunchStatus.FAILED, ingestion_source="unknown", total_tests=1, failed_tests=1,
+        ))
+        await db.flush()
+        return str(await w.case(db, run_id=run_id, assigned_to_user_id=assignee))
+
+
+async def _team(w, headers, project_id=None):
+    """The rows and the applied scope of ``scope=team``; the badge's count has to agree with them."""
+    asked = {"scope": "team", "size": 100, **({"project_id": str(project_id)} if project_id else {})}
+    listed = await w.client.get("/api/v1/me/assigned-failures", params=asked, headers=headers)
+    assert listed.status_code == 200, listed.text
+    asked.pop("size")
+    counted = await w.client.get("/api/v1/me/assigned-failures/count", params=asked, headers=headers)
+    body = listed.json()
+    assert counted.json()["count"] == body["unresolved_total"] == len(body["items"])
+    return {row["id"] for row in body["items"]}, body["scope"]
+
+
+@pytest.mark.parametrize("in_project", ["VIEWER", "TESTER", "QA_ENGINEER", "RELEASE_MANAGER"])
+async def test_the_team_scope_shows_the_whole_team_only_where_the_caller_leads(world, in_project):
+    w = world
+    lead = await _person(w, "QA_LEAD", P="QA_LEAD", Q=in_project)
+    headers = w.jwt(lead)
+    theirs_p, theirs_q = await _failure(w, w.P, w.member_id), await _failure(w, w.Q, w.outsider_id)
+    own_q = await _failure(w, w.Q, lead)
+
+    assert await _team(w, headers, w.P) == ({theirs_p}, "team")
+    assert await _team(w, headers, w.Q) == ({own_q}, "mine")
+    assert await _team(w, headers) == ({theirs_p, own_q}, "mixed")
+    everything, applied = await _team(w, w.admin)
+    assert {theirs_p, theirs_q, own_q} <= everything and applied == "team"
+
+
+async def test_the_team_scope_of_a_lead_everywhere_and_of_a_lead_nowhere(world):
+    w = world
+    everywhere = await _person(w, "QA_LEAD", P="QA_LEAD", Q="QA_LEAD")
+    nowhere = await _person(w, "QA_LEAD", P="VIEWER")
+    only_there = await _person(w, "QA_ENGINEER", P="QA_LEAD")
+    rows = {await _failure(w, w.P, w.member_id), await _failure(w, w.Q, w.outsider_id)}
+    assert await _team(w, w.jwt(everywhere)) == (rows, "team")
+    assert await _team(w, w.jwt(nowhere)) == (set(), "mine")
+    # The instance role still opens the scope: a lead in the project alone reads their own.
+    assert await _team(w, w.jwt(only_there)) == (set(), "mine")
+    bound = await _key(w, everywhere, w.P)
+    seen, applied = await _team(w, bound)
+    assert len(seen) == 1 and applied == "team"

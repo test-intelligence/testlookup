@@ -2206,6 +2206,10 @@ class MyFailureListResponse(BaseModel):
     # Total across the same filter without pagination — used for the
     # sidebar badge so the user sees "you have N waiting" even on page 2.
     unresolved_total: int
+    # Whose failures these are. ``team`` asked for by someone who leads none of
+    # the projects in view is answered with ``mine``; ``mixed`` is every failure
+    # of the projects they lead and their own in the others.
+    scope: Literal["mine", "team", "mixed"] = "mine"
 
 
 # ── Metrics Schemas ───────────────────────────────────────────

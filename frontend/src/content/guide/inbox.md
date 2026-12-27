@@ -20,7 +20,7 @@ The list shows the failed and broken tests assigned to you that are still **Pend
 
 Each row shows the test (with its error, the step it failed at, and why it was assigned to you when a CODEOWNERS or path rule did it), the suite, the run, how many times it failed, and how long it has waited. Click a row to open the test result. Empty, the tab says **You're caught up**.
 
-**QA leads and administrators** also get a **Scope** filter: **mine** (assigned to you) or **team** (every unresolved failure in the project). For them **team** is the default and the tab reads **Team failures**, because most automatic assignments land on QA-lead accounts and an individual "mine" list can look empty.
+**QA leads and administrators** also get a **Scope** filter: **mine** (assigned to you) or **team** (every unresolved failure of the projects they lead). A QA lead needs that role in the project too: in a project where they are, say, a viewer, they see their own failures only. For them **team** is the default and the tab reads **Team failures**, because most automatic assignments land on QA-lead accounts and an individual "mine" list can look empty.
 
 ### Resolving a failure
 
