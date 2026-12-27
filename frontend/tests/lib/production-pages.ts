@@ -171,13 +171,13 @@ export const respond = (status: number, json?: unknown, headers?: Record<string,
  */
 export class RawResponse {
   constructor(
-    readonly body: string,
+    readonly body: string | Buffer,
     readonly contentType: string,
     readonly status = 200,
   ) {}
 }
 
-export const respondRaw = (body: string, contentType: string, status = 200) => new RawResponse(body, contentType, status)
+export const respondRaw = (body: string | Buffer, contentType: string, status = 200) => new RawResponse(body, contentType, status)
 
 /** A handler's answer: a JSON body (status 200), or an `ApiResponse`. */
 export type ApiHandler = (request: ApiRequest) => unknown

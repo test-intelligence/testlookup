@@ -4222,6 +4222,8 @@ class PendingDefectItem(BaseModel):
     jira_project_key: Optional[str] = None
     # policy_evaluation["source_run_id"] or ["requested_run_id"]
     run_id: Optional[str] = None
+    # policy_evaluation["source_plan_run_id"]: raised from a failed result of this test plan run
+    plan_run_id: Optional[str] = None
     cluster_id: Optional[str] = None
     ai_confidence_score: Optional[int] = None
 
@@ -5224,6 +5226,78 @@ class TestPlanRunResultResponse(BaseModel):
     recorded_at: datetime
     source: str                                         # person | import (recorded before runs existed)
     steps: List[TestPlanRunStepResultResponse] = Field(default_factory=list)
+    files: List["TestPlanRunFileResponse"] = Field(default_factory=list)        # in the order they were attached
+    defects: List["TestPlanRunDefectResponse"] = Field(default_factory=list)    # in the order they were linked
+
+
+# ── TM-5 X4, X7: files on a result, and the defects it led to ─────────────────
+
+
+class TestPlanRunFileResponse(BaseModel):
+    id: uuid.UUID
+    result_id: uuid.UUID
+    file_name: str
+    media_type: str
+    size_bytes: int
+    scan_status: str                                    # clean | not_scanned (no malware scanner is set up)
+    uploaded_by_id: Optional[uuid.UUID] = None
+    uploaded_by_name: Optional[str] = None
+    uploaded_at: datetime
+    can_remove: bool                                    # the reader attached it, or is a QA engineer or above
+
+
+class TestPlanRunFileRules(BaseModel):
+    """What a result takes, so the page can say so before a file is sent."""
+    extensions: List[str]
+    max_bytes: int
+    per_result: int
+
+
+class TestPlanRunOpenDefect(BaseModel):
+    id: uuid.UUID
+    title: str
+    severity: Optional[str] = None                      # P0 | P1 | P2 | P3
+    status: str                                         # OPEN | IN_PROGRESS | RESOLVED | INVALID
+    waits_for_review: bool                              # a QA lead has not approved it yet
+    jira_key: Optional[str] = None
+    jira_url: Optional[str] = None
+
+
+class TestPlanRunDefectResponse(TestPlanRunOpenDefect):
+    linked_by_id: Optional[uuid.UUID] = None
+    linked_by_name: Optional[str] = None
+    linked_at: datetime
+    can_remove: bool                                    # the reader linked it, or is a QA engineer or above
+
+
+class TestPlanRunLinkableDefect(TestPlanRunOpenDefect):
+    same_case: bool                                     # already on another result of this test case
+
+
+class TestPlanRunLinkableDefects(BaseModel):
+    items: List[TestPlanRunLinkableDefect]              # at most 20: this case's first, then the newest
+
+
+class TestPlanRunDefectDraft(BaseModel):
+    title: str
+    description: str
+    severity: str                                       # P0 | P1 | P2 | P3, suggested from the case
+    component: Optional[str] = None
+    jira_project_key: Optional[str] = None              # where a Jira issue would be filed
+    jira_refusal: Optional[str] = None                  # why none can be
+    always_reviewed: bool                               # the reader cannot create defects without a QA lead's approval
+
+
+class TestPlanRunDefectCreate(BaseModel):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=255)]
+    description: Optional[str] = Field(None, max_length=10_000)
+    severity: Literal["P0", "P1", "P2", "P3"]
+    component: Optional[str] = Field(None, max_length=255)
+    file_in_jira: bool = False
+
+
+class TestPlanRunDefectLink(BaseModel):
+    defect_id: uuid.UUID
 
 
 class TestPlanRunItemDetailResponse(TestPlanRunItemResponse):
@@ -5237,6 +5311,7 @@ class TestPlanRunItemDetailResponse(TestPlanRunItemResponse):
     results: List[TestPlanRunResultResponse] = Field(default_factory=list)   # newest first, at most 100
     next_not_run_id: Optional[uuid.UUID] = None         # the next case of the run without a result
     record_refusal: Optional[str] = None                # why the reader cannot record a result: it is assigned to another
+    file_rules: TestPlanRunFileRules
 
 
 class TestPlanRunCasesAdded(BaseModel):
@@ -6202,6 +6277,13 @@ class TimelineLink(BaseModel):
     jira_key: Optional[str] = None
 
 
+class TimelineFile(BaseModel):
+    id: uuid.UUID
+    file_name: str
+    media_type: str
+    size_bytes: int
+
+
 class TimelineEntry(BaseModel):
     id: str                                    # unique within its kind (review rows: "<uuid>:requested" / ":decided")
     kind: str                                  # TIMELINE_KINDS
@@ -6214,6 +6296,7 @@ class TimelineEntry(BaseModel):
     status: Optional[str] = None               # the version's status / the execution's result / the decision / the defect's state
     version: Optional[int] = None              # version rows; the executed case version on a plan execution when recorded
     link: Optional[TimelineLink] = None
+    files: List[TimelineFile] = Field(default_factory=list)   # TM-5: attached to the result (link type "plan")
 
 
 class TestCaseTimelineResponse(BaseModel):

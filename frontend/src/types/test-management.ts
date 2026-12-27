@@ -947,6 +947,78 @@ export interface TestPlanRunResult {
   /** `person` | `import` (recorded before runs existed). */
   source: string
   steps: TestPlanRunStepOutcome[]
+  files: TestPlanRunFile[]
+  defects: TestPlanRunDefect[]
+}
+
+/** TM-5 X4: a screenshot, a log or another file on a result. */
+export interface TestPlanRunFile {
+  id: string
+  result_id: string
+  file_name: string
+  media_type: string
+  size_bytes: number
+  /** `clean`; `not_scanned`: no malware scanner is set up. */
+  scan_status: string
+  uploaded_by_name?: string | null
+  uploaded_at: string
+  /** The reader attached it, or may remove what others attached. */
+  can_remove: boolean
+}
+
+/** What the server takes as a file. */
+export interface TestPlanRunFileRules {
+  extensions: string[]
+  max_bytes: number
+  /** The most files one result holds. */
+  per_result: number
+}
+
+export type DefectPriority = 'P0' | 'P1' | 'P2' | 'P3'
+
+/** TM-5 X7: a defect as the run screens show it. */
+export interface TestPlanRunOpenDefect {
+  id: string
+  title: string
+  severity?: DefectPriority | null
+  status: string
+  /** A QA lead has not approved it yet. */
+  waits_for_review: boolean
+  jira_key?: string | null
+  jira_url?: string | null
+}
+
+export interface TestPlanRunDefect extends TestPlanRunOpenDefect {
+  linked_by_name?: string | null
+  linked_at: string
+  /** The reader linked it, or may remove what others linked. */
+  can_remove: boolean
+}
+
+export interface TestPlanRunLinkableDefect extends TestPlanRunOpenDefect {
+  /** Already on another result of this test case. */
+  same_case: boolean
+}
+
+/** What the defect form starts with, from the failed result. */
+export interface TestPlanRunDefectDraft {
+  title: string
+  description: string
+  severity: DefectPriority
+  component?: string | null
+  /** Where a Jira issue would be filed; null: `jira_refusal` says why none can be. */
+  jira_project_key?: string | null
+  jira_refusal?: string | null
+  /** Every defect of this person waits for a QA lead. */
+  always_reviewed: boolean
+}
+
+export interface TestPlanRunDefectInput {
+  title: string
+  description?: string
+  severity: DefectPriority
+  component?: string
+  file_in_jira: boolean
 }
 
 export interface TestPlanRunItemDetail extends TestPlanRunItem {
@@ -958,6 +1030,7 @@ export interface TestPlanRunItemDetail extends TestPlanRunItem {
   test_data?: string | null
   expected_result?: string | null
   steps: TestPlanRunStep[]
+  file_rules: TestPlanRunFileRules
   /** Newest first, at most 100. */
   results: TestPlanRunResult[]
   /** The next test case of the run without a result; null: every one has a result. */

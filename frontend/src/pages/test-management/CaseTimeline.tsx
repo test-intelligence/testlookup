@@ -13,14 +13,17 @@
  */
 import { useState, type ComponentType } from 'react'
 import { Link } from 'react-router-dom'
-import { Bot, Bug, CheckCircle2, ClipboardCheck, FileText, Link2, MessageSquare, Send } from 'lucide-react'
+import { Bot, Bug, CheckCircle2, ClipboardCheck, FileText, Link2, MessageSquare, Paperclip, Send } from 'lucide-react'
 import { clsx } from 'clsx'
+import toast from 'react-hot-toast'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import StatusBadge from '@/components/ui/StatusBadge'
 import { useTestCaseTimeline } from '@/hooks/useTestLibrary'
 import type { TimelineEntry } from '@/types/test-library'
 import { formatCompactDateTime } from '@/utils/formatters'
 import { STATUS_COLORS } from './format'
+import { downloadRunFile, sentenceOf } from './runFileActions'
+import { sizeText } from './runResultModel'
 import { StatusPill } from './tmUi'
 import {
   LOAD_MORE_TEXT,
@@ -74,6 +77,28 @@ function EntryStatus({ entry }: { entry: TimelineEntry }) {
   )
 }
 
+/** The files attached to a test plan result: each is a download. */
+function EntryFiles({ entry }: { entry: TimelineEntry }) {
+  const runId = entry.link?.plan_run_id
+  if (!runId || !entry.files?.length) return null
+  return (
+    <ul aria-label="Files" className="m-0 flex list-none flex-wrap gap-x-3 gap-y-0.5 p-0">
+      {entry.files.map((file) => (
+        <li key={file.id} className="min-w-0" data-timeline-file={file.id}>
+          <button
+            type="button" title={`Download ${file.file_name}`} className={clsx(LINK, 'inline-flex max-w-full items-center gap-1 text-left')}
+            onClick={() => { downloadRunFile(runId, file).catch((error: unknown) => toast.error(sentenceOf(error))) }}
+          >
+            <Paperclip aria-hidden="true" className="h-3 w-3 shrink-0" />
+            <span className="truncate">{file.file_name}</span>
+            <span className="shrink-0 text-[var(--color-text-muted)]">{sizeText(file.size_bytes)}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function EntryRow({ entry }: { entry: TimelineEntry }) {
   const Icon = KIND_ICONS[entry.kind] ?? FileText
   const link = entryLink(entry)
@@ -95,6 +120,7 @@ function EntryRow({ entry }: { entry: TimelineEntry }) {
             {entry.detail}
           </p>
         )}
+        <EntryFiles entry={entry} />
         {link && (
           <Link to={link.to} className={LINK} data-timeline-link={entry.link?.type}>
             {link.label}

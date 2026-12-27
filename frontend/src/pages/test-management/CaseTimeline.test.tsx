@@ -3,7 +3,7 @@
  * the end / empty / error lines, "by not recorded", the three link kinds, and
  * a `<script>` detail rendered as text.
  */
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TimelineEntry } from '@/types/test-library'
@@ -25,6 +25,10 @@ const useTestCaseTimeline = vi.fn((..._args: unknown[]) => ({ ...state, pages: [
 vi.mock('@/hooks/useTestLibrary', () => ({
   useTestCaseTimeline: (...args: unknown[]) => useTestCaseTimeline(...args),
 }))
+const readFile = vi.hoisted(() => vi.fn())
+const toast = vi.hoisted(() => ({ error: vi.fn() }))
+vi.mock('react-hot-toast', () => ({ default: toast }))
+vi.mock('./runFileActions', () => ({ downloadRunFile: readFile, sentenceOf: (error: Error) => error.message }))
 
 import CaseTimeline from './CaseTimeline'
 import { NO_AUTOMATION_TEXT, TIMELINE_EMPTY_TEXT, TIMELINE_END_TEXT, TIMELINE_ERROR_TEXT } from './caseTimelineModel'
@@ -138,5 +142,25 @@ describe('CaseTimeline', () => {
     expect(screen.queryByText(NO_AUTOMATION_TEXT)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Executions' }))
     expect(screen.getByRole('note')).toHaveTextContent(NO_AUTOMATION_TEXT)
+  })
+
+  it('a test plan result lists its files, and each is downloaded from that run', async () => {
+    const file = { id: 'f-1', file_name: 'server.log', media_type: 'text/plain', size_bytes: 2048 }
+    state = { ...state, items: [
+      entry('p1', 'plan_execution', { link: { type: 'plan', plan_id: 'plan-1', plan_run_id: 'run-1' }, files: [file] }),
+      entry('p2', 'plan_execution', { link: { type: 'plan', plan_id: 'plan-1', plan_run_id: 'run-1' }, files: [] }),
+      // Recorded before test plan runs: there is no run to read a file from.
+      entry('p3', 'plan_execution', { link: { type: 'plan', plan_id: 'plan-1' } }),
+    ] }
+    readFile.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('This file is no longer in storage.'))
+    renderTimeline()
+    expect(screen.getAllByRole('list', { name: 'Files' })).toHaveLength(1)
+    const button = screen.getByRole('button', { name: /server\.log/ })
+    expect(button).toHaveTextContent('server.log2 KB')
+    fireEvent.click(button)
+    expect(readFile).toHaveBeenCalledWith('run-1', file)
+    expect(toast.error).not.toHaveBeenCalled()
+    fireEvent.click(button)
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('This file is no longer in storage.'))
   })
 })

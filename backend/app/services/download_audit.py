@@ -25,6 +25,8 @@ TRACEABILITY_DOWNLOADED = "traceability_downloaded"
 TEST_CASES_DOWNLOADED = "test_cases_downloaded"
 #: TM-3 V3: one baseline's case list.
 TEST_BASELINE_DOWNLOADED = "test_baseline_downloaded"
+#: TM-5 X4: one file attached to a result of a test plan run.
+TEST_EVIDENCE_DOWNLOADED = "test_evidence_downloaded"
 
 #: How the caller proved who they are.
 VIA_SESSION = "session"
@@ -83,9 +85,10 @@ def test_data_download_row(
     via: Optional[str] = None,
 ):
     """One download of test-management data (version history, a plan's results, the requirement links,
-    a large case export): who took what, in which format, and how many rows.
+    a large case export, a file attached to a result): who took what, in which format, and how many rows.
 
-    ``subject`` names the one thing exported when there is one (``case:<id>``, ``plan:<id>``, ``job:<id>``).
+    ``subject`` names the one thing exported when there is one (``case:<id>``, ``plan:<id>``, ``job:<id>``,
+    ``file:<id>``).
     Recorded here and never in ``test_case_audit_logs``: an export is not a change to the catalogue, and a
     read that wrote to the trail would change the next audit export of the same selection.
     """

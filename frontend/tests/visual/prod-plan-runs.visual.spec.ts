@@ -6,6 +6,9 @@
  *  - `tm-plan-run`: one run with a result of every kind, and test cases it does not have yet;
  *  - `tm-plan-run-result`: a test case of it with a step passed and one failed, the result that follows, and what was
  *    recorded before;
+ *  - `tm-plan-run-files`: a failed result with a screenshot opened in the page, a log, the defect it has, and the open
+ *    defects it can be linked to;
+ *  - `tm-plan-run-defect`: the form of a new defect, filled in from the result;
  *  - `tm-plan-run-reopen`: a closed run and the reason it is reopened for;
  *  - `tm-plan-run-assign`: the run's list while its test cases are assigned, two of them ticked;
  *  - `tm-plan-run-report`: a run's report, with its chart and every section;
@@ -59,6 +62,20 @@ for (const theme of THEMES) {
     await shot('tm-plan-run-result', '[data-run-execution]')
     await pane.getByRole('button', { name: 'Close test case' }).click()
     await page.getByTestId('run-result-discard').getByRole('button', { name: 'Discard' }).click()
+
+    await page.getByRole('button', { name: tmCaseTitle(6) }).click()
+    const failed = pane.locator('[data-run-result="3"]')
+    await failed.getByRole('button', { name: 'basket-total.png', exact: true }).click()
+    await expect(failed.getByRole('img', { name: 'basket-total.png' })).toBeVisible()
+    await failed.getByRole('button', { name: 'Link a defect' }).click()
+    await expect(failed.locator('[data-run-linkable]')).toHaveCount(2)
+    await shot('tm-plan-run-files', '[data-run-result="3"]')
+    await page.getByTestId('run-defect-link').getByRole('button', { name: 'Close' }).click()
+    await failed.getByRole('button', { name: 'basket-total.png', exact: true }).click()
+    await failed.getByRole('button', { name: 'Create defect' }).click()
+    await failed.getByLabel('File it in Jira too (project PAY)').check()
+    await shot('tm-plan-run-defect', '[data-run-result="3"]')
+    await failed.getByRole('button', { name: 'Cancel' }).click()
 
     await page.getByRole('button', { name: 'All plans' }).click()
     await page.getByRole('button', { name: 'Imported results' }).click()

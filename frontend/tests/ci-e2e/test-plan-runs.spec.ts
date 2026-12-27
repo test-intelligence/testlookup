@@ -16,6 +16,10 @@
  *    assigned to someone else, and the page says whose it is.
  *  - Report has its own address: what is left over time, by suite, tester and environment, and the failed and blocked
  *    test cases, each of which opens in the run.
+ *  - Files: chosen or dropped before a result is saved go on with it; a file the scanner refuses is named with the
+ *    reason and the others stay. A picture is shown in the page and read once it is opened; the rest is downloaded.
+ *  - A failed result → Create defect, filled in from the result, ONE `POST …/defects`; the same title again is refused
+ *    in the form. An open defect can be linked instead, and taken off again. A result that passed offers neither.
  *  - Inbox › My executions lists what is assigned to the reader and opens the run at that test case.
  *  - A release's gate lists its test plan runs and says whether the policy counts them.
  *  - A TESTER records and is not offered Reopen; a VIEWER reads all of it and is offered nothing that changes anything.
@@ -33,8 +37,12 @@ import { ACTIVE_CASE, TESTER, VIEWER } from '../visual/production/fixtures-test-
 import {
   ENV,
   ENVIRONMENTS_API,
+  DEFECT,
+  FAILED_RESULT,
+  FILE,
   heldBy,
   ITEM,
+  malwareIn,
   MY_EXECUTIONS_API,
   noAssigning,
   PLAN_RUN_API,
@@ -348,6 +356,139 @@ test('TM-5 the report: its own address, every section, and a failed test case on
   assertHermetic(api, errors)
 })
 
+const RESULTS_API = `${PLAN_RUN_API}/${RUN_2}/results`
+const failedResult = (page: Page) => pane(page).locator('[data-run-result="3"]')
+const upload = (name: string, mimeType = 'image/png') => ({ name, mimeType, buffer: Buffer.from('content') })
+
+test('TM-5 files: they go on with the result, the scanner names what it refuses, a picture opens in the page', async ({ page }) => {
+  const { world, api, errors } = await open(page, `${PLANS}&planRun=${RUN_2}`)
+  await openCase(page, 6)
+  const form = pane(page).locator('[data-run-result-form]')
+  const chosen = form.getByRole('list', { name: 'Files to attach' }).getByRole('listitem')
+  await form.locator('input[type="file"]').setInputFiles([upload('total.png'), upload('infected.png'), upload('setup.exe', 'application/octet-stream')])
+  await expect(form).toContainText('"setup.exe" cannot be attached.')
+  await expect(chosen).toHaveCount(2)
+  // A file dropped on the form is added; one dropped beside it leaves the page where it is.
+  await page.evaluate(() => {
+    const drop = (target: Element, name: string) => {
+      const data = new DataTransfer()
+      data.items.add(new File(['10:00 total 41.99'], name, { type: 'text/plain' }))
+      for (const type of ['dragenter', 'dragover', 'drop']) target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data }))
+    }
+    drop(document.querySelector('[data-run-result-form]') as Element, 'checkout.log')
+    drop(document.querySelector('h1') as Element, 'elsewhere.log')
+  })
+  await expect(chosen).toHaveCount(3)
+  expect(world.writes, 'nothing is sent before the result is saved').toEqual([])
+
+  await result(page).getByRole('button', { name: 'Failed' }).click()
+  await pane(page).getByRole('button', { name: 'Save', exact: true }).click()
+  const saved = pane(page).locator('[data-run-result]').first()
+  await expect(saved).toContainText(malwareIn('infected.png'))
+  await expect(page.getByText(malwareIn('infected.png'))).toHaveCount(1)
+  await expect(saved.locator('[data-run-file]')).toHaveText([/total\.png/, /checkout\.log/])
+  await expect(chosen).toHaveCount(0)
+  expect(world.writes.map((w) => [w.line.replace(/results\/[0-9a-f-]+/, 'results/:id'), (w.body as { file?: string }).file])).toEqual([
+    [`POST ${PLAN_RUN_API}/${RUN_2}/items/${ITEM.third}/results`, undefined],
+    ...['total.png', 'infected.png', 'checkout.log'].map((name) => [`POST ${RESULTS_API}/:id/files`, name]),
+  ])
+
+  // Nothing is read before it is asked for: every read is in the audit log.
+  const reads = () => requestsTo(api, /\/plan-runs\/[0-9a-f-]+\/files\//)
+  await expect(failedResult(page)).toContainText('Not scanned')
+  expect(reads()).toEqual([])
+  await failedResult(page).getByRole('button', { name: 'basket-total.png', exact: true }).click()
+  await expect(failedResult(page).getByRole('img', { name: 'basket-total.png' })).toBeVisible()
+  await expect.poll(() => failedResult(page).getByRole('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(480)
+  await networkQuiet(page, api)
+  expect(reads()).toEqual([`GET ${PLAN_RUN_API}/${RUN_2}/files/${FILE.shot}`])
+  const downloads = page.waitForEvent('download')
+  await failedResult(page).getByRole('button', { name: 'checkout-service-2026-09-18.log', exact: true }).click()
+  expect((await downloads).suggestedFilename()).toBe('checkout-service-2026-09-18.log')
+
+  await failedResult(page).getByRole('button', { name: 'Remove basket-total.png' }).click()
+  await page.getByTestId('run-file-remove').getByRole('button', { name: 'Remove' }).click()
+  await expect(failedResult(page).locator('[data-run-file]')).toHaveCount(1)
+  expect(world.writes.slice(-1)[0].line).toBe(`DELETE ${PLAN_RUN_API}/${RUN_2}/files/${FILE.shot}`)
+  await networkQuiet(page, api)
+  await expectNoOverlay(page)
+  assertHermetic(api, errors)
+})
+
+test('TM-5 a defect from a failed result: filled in, refused once for the same title, linked and taken off', async ({ page }) => {
+  const { world, api, errors } = await open(page, `${PLANS}&planRun=${RUN_2}`)
+  await openCase(page, ACTIVE_CASE)
+  const offered = (n: number) => pane(page).locator(`[data-run-result="${n}"]`).getByRole('button', { name: /^(Create defect|Link a defect)$/ })
+  await expect(offered(2), 'a result that passed has nothing to raise').toHaveCount(0)
+  await expect(offered(1)).toHaveCount(2)
+  await openCase(page, 6)
+  const failed = failedResult(page)
+  await expect(failed.locator(`[data-run-defect="${DEFECT.waits}"]`)).toContainText('Waiting for approval')
+  await expect(failed.getByRole('link', { name: 'The total is off by one cent' })).toHaveAttribute('href', `/defects?defect=${DEFECT.waits}`)
+
+  await failed.getByRole('button', { name: 'Create defect' }).click()
+  const form = page.getByTestId('run-defect-form')
+  await expect(form.getByLabel('Title')).toHaveValue(tmCaseTitle(6))
+  await expect(form.getByLabel('Description')).toHaveValue(/2\. Compare the total with the receipt \(failed\)[\s\S]*Files on the result: basket-total\.png/)
+  await expect(form).toContainText('It is added to the Defects page.')
+  await form.getByLabel('File it in Jira too (project PAY)').check()
+  await expect(form).toContainText('A QA lead approves it in Inbox › Approvals first. The Jira issue is filed then.')
+  await form.getByLabel('Title').fill('The total is off by one cent')
+  await form.getByRole('button', { name: 'Create defect' }).click()
+  await expect(form.getByRole('alert')).toHaveText('This result already has an open defect with this title.')
+  await expect(page.getByText('This result already has an open defect with this title.')).toHaveCount(1)
+  await form.getByLabel('Title').fill('Rounding of the basket total')
+  await form.getByRole('button', { name: 'Create defect' }).click()
+  await expect(page.getByText('Defect created. It waits for a QA lead to approve it.')).toBeVisible()
+  await expect(failed.locator('[data-run-defect]')).toHaveCount(2)
+  expect(world.writes.slice(-1)).toEqual([{
+    line: `POST ${RESULTS_API}/${FAILED_RESULT}/defects`,
+    body: { title: 'Rounding of the basket total', description: expect.stringContaining('Test case:'), component: 'Checkout', severity: 'P2', file_in_jira: true },
+  }])
+
+  await failed.getByRole('button', { name: 'Link a defect' }).click()
+  const link = page.getByTestId('run-defect-link')
+  await expect(link.locator('[data-run-linkable]')).toHaveCount(2)
+  await expect(link.locator(`[data-run-linkable="${DEFECT.filed}"]`)).toContainText('Linked to another result of this test case')
+  await link.getByRole('searchbox', { name: 'Search open defects' }).fill('PAY-214')
+  await link.getByRole('button', { name: 'Search' }).click()
+  await expect(link.locator('[data-run-linkable]')).toHaveCount(1)
+  await link.getByRole('button', { name: 'Link', exact: true }).click()
+  const filed = failed.locator(`[data-run-defect="${DEFECT.filed}"]`)
+  await expect(filed.getByRole('link', { name: 'PAY-214' })).toHaveAttribute('href', 'https://jira.example.com/browse/PAY-214')
+  await filed.getByRole('button', { name: /^Take .* off the result$/ }).click()
+  await page.getByTestId('run-defect-unlink').getByRole('button', { name: 'Take off' }).click()
+  await expect(filed).toHaveCount(0)
+  expect(world.writes.slice(-2)).toEqual([
+    { line: `POST ${RESULTS_API}/${FAILED_RESULT}/defects/link`, body: { defect_id: DEFECT.filed } },
+    { line: `DELETE ${RESULTS_API}/${FAILED_RESULT}/defects/${DEFECT.filed}`, body: null },
+  ])
+  await networkQuiet(page, api)
+  await expectNoOverlay(page)
+  assertHermetic(api, errors)
+})
+
+test("TM-5 a TESTER's defect always waits for a QA lead, and what others added is not theirs to remove", async ({ page }) => {
+  const { world, api, errors } = await open(page, `${PLANS}&planRun=${RUN_2}`, { user: TESTER })
+  await openCase(page, 6)
+  await expect(failedResult(page).getByRole('button', { name: /^(Remove|Take) / })).toHaveCount(0)
+  await failedResult(page).locator('input[type="file"]').setInputFiles(upload('mine.png'))
+  await expect(page.getByText('mine.png attached')).toBeVisible()
+  await expect(failedResult(page).getByRole('button', { name: /^Remove / })).toHaveCount(1)
+  await failedResult(page).getByRole('button', { name: 'Create defect' }).click()
+  const form = page.getByTestId('run-defect-form')
+  await expect(form).toContainText('A QA lead approves it in Inbox › Approvals first.')
+  await form.getByLabel('Title').fill('Half typed')
+  await page.getByRole('button', { name: tmCaseTitle(ACTIVE_CASE) }).click()
+  await expect(page.getByTestId('run-result-discard')).toContainText('Discard the defect you have not created?')
+  await page.getByTestId('run-result-discard').getByRole('button', { name: 'Keep editing' }).click()
+  await form.getByRole('button', { name: 'Create defect' }).click()
+  await expect(page.getByText('Defect created. It waits for a QA lead to approve it.')).toBeVisible()
+  expect(world.writes.map((w) => w.line)).toEqual([`POST ${RESULTS_API}/${FAILED_RESULT}/files`, `POST ${RESULTS_API}/${FAILED_RESULT}/defects`])
+  await networkQuiet(page, api)
+  assertHermetic(api, errors)
+})
+
 test('TM-5 Inbox › My executions: what is assigned to me, and the run opens at that test case', async ({ page }) => {
   watchNativeDialogs(page)
   const world = planRunsWorld({ user: TESTER, mine: [ITEM.second, ITEM.third] })
@@ -425,6 +566,13 @@ test('TM-5 a VIEWER reads the runs and is offered nothing that changes them', as
   await networkQuiet(page, api)
   await expect(page.getByRole('button', { name: /^(Edit|Close run|Reopen|Delete|Add to this run|Save|Save and next|Pass all steps)$/ })).toHaveCount(0)
   await expect(pane(page).locator('[data-run-result-form]')).toHaveCount(0)
+  // The files and the defects of a result are there to read, and nothing to add or take off.
+  await openCase(page, 6)
+  await expect(failedResult(page).locator('[data-run-file]')).toHaveCount(2)
+  await expect(failedResult(page).locator('[data-run-defect]')).toHaveCount(1)
+  await networkQuiet(page, api)
+  await expect(failedResult(page).getByRole('button', { name: /^(Attach files|Create defect|Link a defect|Remove .*|Take .*)$/ })).toHaveCount(0)
+  await expect(failedResult(page).getByRole('button', { name: 'Download basket-total.png' })).toBeVisible()
   expect(world.writes).toEqual([])
   assertHermetic(api, errors)
 })

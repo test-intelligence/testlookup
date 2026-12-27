@@ -725,6 +725,24 @@ def _adf_from_prefill(prefill: dict[str, Any], extra_comment: Optional[str]) -> 
     return {"type": "doc", "version": 1, "content": content}
 
 
+def adf_from_text(text_body: str, links: list[tuple[str, str]]) -> dict:
+    """A plain text as an Atlassian document: a blank line ends a paragraph, a new line stays one. Then the links."""
+    content: list[dict] = []
+    for block in re.split(r"\n\s*\n", text_body.strip()):
+        parts: list[dict] = []
+        for line in filter(str.strip, block.split("\n")):
+            if parts:
+                parts.append({"type": "hardBreak"})
+            parts.append({"type": "text", "text": line})
+        if parts:
+            content.append({"type": "paragraph", "content": parts})
+    for label, href in links:
+        content.append({"type": "paragraph", "content": [
+            {"type": "text", "text": label, "marks": [{"type": "link", "attrs": {"href": href}}]},
+        ]})
+    return {"type": "doc", "version": 1, "content": content}
+
+
 # ── Dedup (US-6.1 step 2) ────────────────────────────────────────────────────
 
 
@@ -1488,6 +1506,38 @@ def _promoted_from_run(defect: Defect) -> Optional[_uuid.UUID]:
         return None
 
 
+#: ``defects.promotion_source`` of a defect raised from a failed result of a test plan run (TM-5 X7).
+FROM_PLAN_RUN = "test_plan_run"
+
+
+def _prefill_for_plan_run_defect(defect: Defect) -> dict[str, Any]:
+    """The filing payload of a defect a person raised from a failed result: their text, and the way back to it.
+
+    No automated run is behind it, so there is no occurrence history and no AI analysis to add.
+    """
+    recorded = defect.policy_evaluation if isinstance(defect.policy_evaluation, dict) else {}
+    deep_link = f"{settings.public_base_url}/defects?defect={defect.id}"
+    links = [("View the defect in TestLookup", deep_link)]
+    plan_run_id = str(recorded.get("source_plan_run_id") or "")
+    if plan_run_id:
+        links.append((
+            "View the test plan run in TestLookup",
+            f"{settings.public_base_url}/test-management?tab=plans&planRun={plan_run_id}",
+        ))
+    title = defect.title or f"defect {str(defect.id)[:8]}"
+    return {
+        "signature": str(defect.signature_fingerprint)[:64],
+        "summary": " ".join(f"[TestLookup] {title}".split())[:255],
+        "description": defect.description or "",
+        "error_message": None,
+        "occurrences": {"first_seen": defect.created_at, "last_seen": defect.created_at, "failing_runs": 1},
+        "context": {},
+        "ai_analysis": None,
+        "deep_link": deep_link,
+        "document": adf_from_text(defect.description or title, links),
+    }
+
+
 async def _prefill_for_defect(db: AsyncSession, defect: Defect) -> Optional[dict[str, Any]]:
     """The filing payload for an EXISTING defect, or ``None`` when it names nothing.
 
@@ -1499,6 +1549,8 @@ async def _prefill_for_defect(db: AsyncSession, defect: Defect) -> Optional[dict
     The ticket text is the prefill's evidence with the defect's own (reviewed)
     title as the summary; its description travels as the extra comment.
     """
+    if defect.promotion_source == FROM_PLAN_RUN and defect.signature_fingerprint:
+        return _prefill_for_plan_run_defect(defect)
     pid = defect.project_id
     fingerprint: Optional[str] = None
     run_id = _promoted_from_run(defect)
@@ -1614,6 +1666,11 @@ async def file_issue_for_defect(
                         extra_comment=(defect.description or None),
                         confirm_not_filed=False,
                         exclude_defect_id=defect.id,
+                        labels=(
+                            ("testlookup", "test-plan-run") if prefill.get("document")
+                            else ("testlookup", "one-click-defect")
+                        ),
+                        description=prefill.get("document"),
                     )
                 except HTTPException as exc:
                     outcome_unknown = (

@@ -2760,6 +2760,39 @@ _Constraints:_ UniqueConstraint(`result_id`, `step_number`); CheckConstraint(`ck
 
 The result of one step, by its place (from 1) in the steps of the version the result ran against.
 
+#### `test_plan_run_evidence`  <sub>(model `TestPlanRunEvidence`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `project_id` | `UUID` | FK | NN | → `projects.id` |
+| `result_id` | `UUID` | FK | NN | → `test_plan_run_results.id` |
+| `file_name` | `String(255)` |  | NN |  |
+| `media_type` | `String(100)` |  | NN |  |
+| `size_bytes` | `BigInteger` |  | NN |  |
+| `sha256` | `String(64)` |  | NN |  |
+| `storage_key` | `String(300)` |  | NN |  |
+| `scan_status` | `String(16)` |  | NN |  |
+| `uploaded_by_id` | `UUID` | FK |  | → `users.id` |
+| `uploaded_at` | `DateTime` |  | NN def |  |
+
+_Constraints:_ UniqueConstraint(`storage_key`); Index(`ix_test_plan_run_evidence_result`, `result_id`); Index(`ix_test_plan_run_evidence_project`, `project_id`); CheckConstraint(`ck_test_plan_run_evidence_size`); CheckConstraint(`ck_test_plan_run_evidence_scan`)
+
+One file attached to a recorded result (migration 0307, TM-5). The bytes are in the object store under `storage_key`, which is `test-evidence/<project id>/<file id>`. `scan_status` is `clean`, or `not_scanned` when no malware scanner is set up; a file the scanner refuses gets no row. A row goes with its result; the nightly task `sweep_test_evidence` then removes the bytes.
+
+#### `test_plan_run_result_defects`  <sub>(model `TestPlanRunResultDefect`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `result_id` | `UUID` | PK FK | NN | → `test_plan_run_results.id` |
+| `defect_id` | `UUID` | PK FK | NN | → `defects.id` |
+| `linked_by_id` | `UUID` | FK |  | → `users.id` |
+| `linked_at` | `DateTime` |  | NN def |  |
+
+_Constraints:_ Index(`ix_test_plan_run_result_defects_defect`, `defect_id`)
+
+A defect raised from, or linked to, a failed result (migration 0307, TM-5). A defect can be on several results. Deleting either side removes the link only.
+
 #### `data_backfills`  <sub>(model `DataBackfill`)</sub>
 
 | Column | Type | Key | Flags | References |

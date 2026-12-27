@@ -1037,6 +1037,9 @@ function DefectRowEl({
           <span className="text-sm text-[var(--color-text)] truncate">{row.titleText}</span>
           <span className="text-2xs text-[var(--color-text-muted)] truncate">
             {row.subtitleText}
+            {row.plan_run_id && (
+              <> · <Link to={`/test-management?tab=plans&planRun=${encodeURIComponent(row.plan_run_id)}`} className="text-[var(--color-accent-ink)] hover:underline">Test plan run</Link></>
+            )}
           </span>
         </div>
       </Td>

@@ -26,13 +26,18 @@ import type {
   TestBaselineSource,
   TestEnvironment,
   TestEnvironmentType,
+  TestPlanRunDefect,
+  TestPlanRunDefectDraft,
+  TestPlanRunDefectInput,
   TestPlanRunDetail,
+  TestPlanRunFile,
   TestPlanRunAssigned,
   TestPlanRunAssignInput,
   TestPlanRunAssignOptions,
   TestPlanRunFields,
   TestPlanRunItem,
   TestPlanRunItemDetail,
+  TestPlanRunLinkableDefect,
   TestPlanRunList,
   TestPlanRunReport,
   TestPlanRunResultInput,
@@ -59,6 +64,9 @@ import type {
 } from '@/types/test-management'
 import { api } from './api'
 import { deleteData, getData, patchData, postData, putData } from './http'
+
+/** A video of the most the server takes, over a slow line. */
+const FILE_TIMEOUT_MS = 600_000
 
 function extractFilename(contentDisposition?: string, fallback = 'download') {
   if (!contentDisposition) return fallback
@@ -518,6 +526,45 @@ export const testManagementService = {
   /** Appends a result; the earlier ones are kept. */
   recordPlanRunResult: (runId: string, itemId: string, data: TestPlanRunResultInput): Promise<TestPlanRunItemDetail> =>
     postData(`/api/v1/test-management/plan-runs/${runId}/items/${itemId}/results`, data, { suppressToast: true }),
+
+  /** Attaches one file to a result. The server checks its size and type, and scans it when a scanner is set up. */
+  attachPlanRunFile: (runId: string, resultId: string, file: File): Promise<TestPlanRunFile> => {
+    const form = new FormData()
+    form.append('file', file)
+    return postData(`/api/v1/test-management/plan-runs/${runId}/results/${resultId}/files`, form, {
+      // Unset, so the browser writes multipart/form-data with its boundary (as importCases does).
+      headers: { 'Content-Type': undefined as unknown as string },
+      timeout: FILE_TIMEOUT_MS,
+      suppressToast: true,
+    })
+  },
+
+  /** The download is kept in the audit log. */
+  getPlanRunFile: (runId: string, fileId: string): Promise<Blob> =>
+    getData(`/api/v1/test-management/plan-runs/${runId}/files/${fileId}`, { responseType: 'blob', timeout: FILE_TIMEOUT_MS, suppressToast: true }),
+
+  removePlanRunFile: (runId: string, fileId: string): Promise<void> =>
+    deleteData(`/api/v1/test-management/plan-runs/${runId}/files/${fileId}`, { suppressToast: true }),
+
+  /** What the defect form starts with. */
+  getPlanRunDefectDraft: (runId: string, resultId: string): Promise<TestPlanRunDefectDraft> =>
+    getData(`/api/v1/test-management/plan-runs/${runId}/results/${resultId}/defect-draft`, { suppressToast: true }),
+
+  /** Open defects that can be linked to the result: this test case's first. */
+  listLinkableDefects: (runId: string, resultId: string, search: string): Promise<{ items: TestPlanRunLinkableDefect[] }> =>
+    getData(`/api/v1/test-management/plan-runs/${runId}/results/${resultId}/linkable-defects`, {
+      params: search ? { search } : {}, suppressToast: true,
+    }),
+
+  createPlanRunDefect: (runId: string, resultId: string, data: TestPlanRunDefectInput): Promise<TestPlanRunDefect> =>
+    postData(`/api/v1/test-management/plan-runs/${runId}/results/${resultId}/defects`, data, { suppressToast: true }),
+
+  linkPlanRunDefect: (runId: string, resultId: string, defectId: string): Promise<TestPlanRunDefect> =>
+    postData(`/api/v1/test-management/plan-runs/${runId}/results/${resultId}/defects/link`, { defect_id: defectId }, { suppressToast: true }),
+
+  /** Takes the defect off the result; the defect stays. */
+  unlinkPlanRunDefect: (runId: string, resultId: string, defectId: string): Promise<void> =>
+    deleteData(`/api/v1/test-management/plan-runs/${runId}/results/${resultId}/defects/${defectId}`, { suppressToast: true }),
 
   /** Who the test cases can be assigned to, and the run's suites. QA lead. */
   getPlanRunAssignOptions: (runId: string): Promise<TestPlanRunAssignOptions> =>

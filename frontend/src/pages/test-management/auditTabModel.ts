@@ -27,7 +27,8 @@ export const AUDIT_ACTIONS = [
   'added', 'removed', 'executed', 'repinned', 'restored', 'version_labelled',
   'requirement_linked', 'requirement_unlinked', 'superseded',
   'promote', 'confirm_retirement', 'unlink_managed_case', 'sync_deleted',
-  'cases_added', 'closed', 'reopened',
+  'cases_added', 'closed', 'reopened', 'file_attached', 'file_removed',
+  'defect_created', 'defect_linked', 'defect_unlinked',
   'deleted', 'set_default', 'moved', 'assigned', 'cleared', 'reviewed', 'merged', 'dismissed',
 ] as const
 

@@ -57,7 +57,7 @@ def _project(name: str = "GoogleSearch", *, active: bool = True):
     )
 
 
-def _fake_db(*, project, run_count=0, full_table_counts=None, unresolved_upload=None):
+def _fake_db(*, project, run_count=0, full_table_counts=None, unresolved_upload=None, evidence=()):
     """Mock async session: returns canned counts and swallows deletes.
 
     Sequence of ``execute`` calls inside reset_project:
@@ -67,6 +67,8 @@ def _fake_db(*, project, run_count=0, full_table_counts=None, unresolved_upload=
       2. SELECT COUNT test_runs → _Result(scalar=run_count)
       2b. SELECT overridden release decisions (only when there are runs)
                                 → _Result() — none to copy to the audit log
+      2c. [full] SELECT the stored files of test plan results, before 2b
+                                → _Result(scalars=evidence)
       3. DELETE test_runs       → return value not read
       [if mode == "full"]
       4..N: alternating SELECT COUNT + DELETE for each table in
@@ -84,6 +86,10 @@ def _fake_db(*, project, run_count=0, full_table_counts=None, unresolved_upload=
     if run_count:
         # The runs' object prefixes, noted before the delete: no rows here.
         results.append(_Result())
+    if full_table_counts is not None:
+        # The files attached to test plan results (TM-5 X4), noted before the plans go.
+        results.append(_Result(scalars=list(evidence)))
+    if run_count:
         # The overridden release decisions of the runs, copied to the audit
         # log before the delete: ``.all()`` is ``[]``, none here.
         results.append(_Result())
@@ -169,7 +175,8 @@ async def test_reset_project_full_mode_wipes_catalog_tables():
     project = _project()
     # Synthesise a count per full-reset table so the audit map matches.
     per_table = list(range(1, len(_FULL_RESET_TABLES) + 1))
-    db = _fake_db(project=project, run_count=5, full_table_counts=per_table)
+    file_key = f"test-evidence/{project.id}/{uuid.uuid4()}"
+    db = _fake_db(project=project, run_count=5, full_table_counts=per_table, evidence=[file_key])
 
     result = await reset_project(
         db,
@@ -182,6 +189,8 @@ async def test_reset_project_full_mode_wipes_catalog_tables():
     assert result["deleted"]["test_runs"] == 5
     for (name, _model), expected in zip(_FULL_RESET_TABLES, per_table):
         assert result["deleted"][name] == expected
+    # The files of the plans' results go to the background task that removes stored objects.
+    assert result["stores_pending"]["prefixes"] == [file_key]
     db.commit.assert_awaited_once()
 
 

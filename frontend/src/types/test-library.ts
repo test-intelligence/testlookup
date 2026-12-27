@@ -207,6 +207,8 @@ export interface TimelineEntry {
   status?: string | null
   version?: number | null
   link?: TimelineLink | null
+  /** TM-5: the files attached to the result of a `plan_execution`. */
+  files?: Array<{ id: string; file_name: string; media_type: string; size_bytes: number }>
 }
 
 export interface TestCaseTimeline {

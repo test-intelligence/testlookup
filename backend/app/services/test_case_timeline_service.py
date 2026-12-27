@@ -7,14 +7,15 @@ reads ``LIMIT limit + 1`` rows strictly after it (``K`` ranked after ``k``:
 ``ts <= t``; ``K == k``: ``(ts, id) < (t, i)``; ``K`` before ``k``: ``ts < t``),
 and the union is merged in Python with the same key (``uuid.UUID`` order is
 PostgreSQL's ``uuid`` order). One bounded statement per requested kind, plus
-one for the automation identity when an automation kind is asked.
+one for the automation identity when an automation kind is asked. With test
+plan runs on, the results' files are one more, and so are their defects.
 
 Every source is the case's own: the version / review / comment rows by its id;
-plan executions through plans of the case's project; automated runs and
-defects through its automation identity INSIDE its project (fingerprints are
-not project-salted; ``test_case_history`` has no project column and is never
-read); requirement events from the case's project ledger. Commit-free and
-read-only.
+plan executions, and the defects on them, through plans of the case's project;
+automated runs and their defects through its automation identity INSIDE its
+project (fingerprints are not project-salted; ``test_case_history`` has no
+project column and is never read); requirement events from the case's project
+ledger. Commit-free and read-only.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from typing import Any, Optional, Sequence
 from fastapi import HTTPException
 from sqlalchemy import and_, literal, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.test_library_vocab import (
     TIMELINE_CURSOR_INVALID,
@@ -51,12 +53,15 @@ from app.models.postgres import (
     TestPlanRun,
     TestPlanRunItem,
     TestPlanRunResult,
+    TestPlanRunResultDefect,
     TestRun,
     User,
 )
 from app.services.case_automation_identity import automation_fingerprint
 from app.services.subject_rights_vocab import ERASED_DISPLAY
+from app.services.test_evidence_service import files_of_results
 from app.services.test_plan_run_import_service import not_in_a_run
+from app.services.test_run_defect_service import defects_of_case
 
 AUTOMATION_KINDS = frozenset({"automated_execution", "defect"})
 REQUIREMENT_EVENTS = ("test_case.requirement_linked", "test_case.requirement_unlinked")
@@ -139,10 +144,11 @@ def _name(full_name: Optional[str], username: Optional[str], fallback: Optional[
 
 def _entry(kind: str, entry_id: str, occurred_at: datetime, *, title: str, actor_id: Any = None,
            actor_name: Optional[str] = None, actor_source: Optional[str] = None, detail: Optional[str] = None,
-           status: Optional[str] = None, version: Optional[int] = None, link: Optional[dict] = None) -> dict:
+           status: Optional[str] = None, version: Optional[int] = None, link: Optional[dict] = None,
+           files: Sequence[dict] = ()) -> dict:
     return {"id": entry_id, "kind": kind, "occurred_at": occurred_at, "actor_id": actor_id,
             "actor_name": actor_name, "actor_source": actor_source, "title": title, "detail": _cut(detail),
-            "status": status, "version": version, "link": link}
+            "status": status, "version": version, "link": link, "files": list(files)}
 
 
 # ── the sources (one bounded statement each) ──────────────────────────────────
@@ -245,13 +251,16 @@ async def _run_results(db: AsyncSession, case: ManagedTestCase, cursor: Any, n: 
         .order_by(r_.recorded_at.desc(), r_.id.desc())
         .limit(n)
     )
+    rows = (await db.execute(stmt)).all()
+    files = await files_of_results(db, [r.id for r in rows])
     return [
         _entry("plan_execution", str(r.id), r.recorded_at,
                title=timeline_title("plan_execution", plan_name=r.plan_name, run_name=r.run_name, status=r.status,
                                     version=r.case_version),
                actor_id=r.recorded_by_id, actor_name=_name(r.full_name, r.username), detail=r.notes, status=r.status,
-               version=r.case_version, link={"type": "plan", "plan_id": r.plan_id, "plan_run_id": r.run_id})
-        for r in (await db.execute(stmt)).all()
+               version=r.case_version, link={"type": "plan", "plan_id": r.plan_id, "plan_run_id": r.run_id},
+               files=files.get(r.id, []))
+        for r in rows
     ]
 
 
@@ -339,6 +348,29 @@ async def _defects(db: AsyncSession, case: ManagedTestCase, fingerprint: str, cu
     ]
 
 
+async def _run_defects(db: AsyncSession, case: ManagedTestCase, cursor: Any, n: int) -> list[dict]:
+    """TM-5 X7: the defects raised from, or linked to, a result of the case in a test plan run."""
+    # The link that is as old as the defect was made with it, by the person who raised it.
+    raised = aliased(TestPlanRunResultDefect)
+    stmt = (
+        select(Defect.id, Defect.created_at, Defect.jira_ticket_id, Defect.resolution_status, Defect.title,
+               raised.linked_by_id, User.full_name, User.username)
+        .outerjoin(raised, and_(raised.defect_id == Defect.id, raised.linked_at == Defect.created_at))
+        .outerjoin(User, User.id == raised.linked_by_id)
+        .where(Defect.project_id == case.project_id, Defect.id.in_(defects_of_case(case.id)),
+               *_after("defect", Defect.created_at, Defect.id, cursor))
+        .order_by(Defect.created_at.desc(), Defect.id.desc())
+        .limit(n)
+    )
+    return [
+        _entry("defect", str(r.id), r.created_at, title=timeline_title("defect", jira_key=r.jira_ticket_id),
+               actor_id=r.linked_by_id, actor_name=_name(r.full_name, r.username),
+               detail=r.title, status=r.resolution_status,
+               link={"type": "defect", "defect_id": r.id, "jira_key": r.jira_ticket_id})
+        for r in (await db.execute(stmt)).all()
+    ]
+
+
 async def _requirement_events(db: AsyncSession, case: ManagedTestCase, cursor: Any, n: int) -> list[dict]:
     e = ProjectActivityEvent
     stmt = (
@@ -377,7 +409,8 @@ async def case_timeline(db: AsyncSession, case: ManagedTestCase, *, kinds: Seque
                         limit: int, runs: bool = False) -> dict:
     """A ``TestCaseTimelineResponse`` body: one bounded statement per requested kind, merged in Python.
 
-    ``runs`` (the flag ``test_plan_runs``): plan executions are read from the runs, each naming its run.
+    ``runs`` (the flag ``test_plan_runs``): plan executions are read from the runs, each naming its run and the
+    files on it, and the defects of the runs' results are listed with those of the automated test.
     """
     sources = {**_CASE_SOURCES, "plan_execution": _run_and_older_results} if runs else _CASE_SOURCES
     wanted = [k for k in TIMELINE_KINDS if k in set(kinds)] if kinds else list(TIMELINE_KINDS)
@@ -392,6 +425,10 @@ async def case_timeline(db: AsyncSession, case: ManagedTestCase, *, kinds: Seque
             entries += await sources[kind](db, case, after, n)
         elif fingerprint is not None:
             entries += await _AUTOMATION_SOURCES[kind](db, case, fingerprint, after, n)
+        if kind == "defect" and runs:
+            # A defect of the automated test can be on a result too: it is one entry.
+            known = {entry["id"] for entry in entries if entry["kind"] == "defect"}
+            entries += [entry for entry in await _run_defects(db, case, after, n) if entry["id"] not in known]
     kept, more = merge_entries(entries, limit)
     last = kept[-1] if kept else None
     return {

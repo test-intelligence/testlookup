@@ -110,6 +110,17 @@ describe('DefectApprovals', () => {
     expect(within(row).queryByRole('link', { name: 'Open run' })).toBeNull()
   })
 
+  it('a defect raised from a test plan result leads to the test plan run', async () => {
+    service.listPendingDefects.mockResolvedValue(list([
+      pending('d-1', { run_id: null, cluster_id: null, plan_run_id: 'plan run/1' }), pending('d-2'),
+    ]))
+    renderQueue()
+    const [fromPlan, fromCluster] = await screen.findAllByTestId('defect-approval-row')
+    expect(within(fromPlan).getByRole('link', { name: 'Open test plan run' })).toHaveAttribute('href', '/test-management?tab=plans&planRun=plan%20run%2F1')
+    expect(within(fromPlan).queryByRole('link', { name: 'Open run' })).toBeNull()
+    expect(within(fromCluster).queryByRole('link', { name: 'Open test plan run' })).toBeNull()
+  })
+
   it('renders titles and reasons as text, never as HTML', async () => {
     service.listPendingDefects.mockResolvedValue(list([
       pending('d-1', { title: '<img src=x onerror=alert(1)>', policy_reasons: ['<b>bold</b>'] }),

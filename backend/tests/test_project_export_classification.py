@@ -565,7 +565,9 @@ def test_8_pinned_counts():
     assert e.EXCLUDED["draft_comment_deliveries"] == "job_or_outbox"
     assert e.EXCLUDED["bitbucket_integrations"] == "access_grant"
     # TM-5 X6 (deliberate): + test_environments under EXCLUDED, with the runs that name them (105 → 106)
-    assert counts == (58, 106, 33), (
+    # TM-5 X4, X7 (deliberate): + test_plan_run_evidence, test_plan_run_result_defects under EXCLUDED, with the
+    # results they belong to (106 → 108)
+    assert counts == (58, 108, 33), (
         f"EXPORTED / EXCLUDED / NOT_PROJECT_SCOPED = {counts}: a table was added or moved — "
         "classify it in project_export_entities.py and update this pin deliberately"
     )
