@@ -29,7 +29,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.mongo import Collections, get_mongo_db
 from app.db.postgres import get_session_factory
 from app.models.postgres import PipelineEventOutbox
-from app.services.pipeline_event_admission import EventAdmissionError, bounded_event_payload, stage_pipeline_event
+from app.services.pipeline_event_admission import (
+    EventAdmissionError,
+    bounded_event_payload,
+    optional_savepoint,
+    stage_pipeline_event,
+)
 
 logger = logging.getLogger("services.pipeline_event_log")
 
@@ -80,13 +85,12 @@ async def emit_event(
     }
     try:
         payload = bounded_event_payload(event)
-        async with asyncio.timeout(_ADMISSION_SECONDS):
-            if db is not None:
-                async with db.begin_nested():
-                    await stage_pipeline_event(db, event_id=identity, event=payload, project_id=project_id)
-            else:
-                async with get_session_factory().begin() as session:
-                    await stage_pipeline_event(session, event_id=identity, event=payload, project_id=project_id)
+        if db is not None:
+            async with optional_savepoint(db, _ADMISSION_SECONDS):
+                await stage_pipeline_event(db, event_id=identity, event=payload, project_id=project_id)
+        else:
+            async with asyncio.timeout(_ADMISSION_SECONDS), get_session_factory().begin() as session:
+                await stage_pipeline_event(session, event_id=identity, event=payload, project_id=project_id)
     except EventAdmissionError as exc:
         return _admission_failure(identity, str(exc))
     except Exception:  # noqa: BLE001 - do not replace business outcomes with optional event errors
@@ -124,7 +128,7 @@ async def get_pipeline_timeline(pipeline_run_id: str, *, db: AsyncSession | None
     try:
         if db is None:
             async with asyncio.timeout(_ADMISSION_SECONDS):
-                accepted = await _read_retained_events(pipeline_run_id, db)
+                accepted = await _read_retained_events(pipeline_run_id, None)
         else:
             # Keep an unavailable or pre-migration outbox from aborting this
             # request's transaction and the already-authorized Mongo read.
