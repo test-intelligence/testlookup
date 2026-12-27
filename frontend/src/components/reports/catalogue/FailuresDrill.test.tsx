@@ -410,6 +410,82 @@ describe('FailuresDrill (VIZ-602 / 603)', () => {
     await level('tests')
   })
 
+  // This file's SWR has no dedupe window of its own (`dedupingInterval: 0`): only the ladder's can hold a read back.
+  it('a level already loaded is reused: Back, Forward and a breadcrumb link read nothing', async () => {
+    renderDrill()
+    await level('suites')
+    fireEvent.click(rect('failed:payments'))
+    await level('tests')
+    expect(chartCalls()).toHaveLength(2)
+    act(() => nav.go?.(-1))
+    await level('suites')
+    act(() => nav.go?.(1))
+    await level('tests')
+    fireEvent.click(within(breadcrumb()).getByRole('link', { name: ROOT_CRUMB }))
+    await level('suites')
+    await settle()
+    expect(chartCalls(), 'one read per level, however often it is shown').toHaveLength(2)
+    // A level not seen yet is still asked for.
+    fireEvent.click(rect('passed:payments'))
+    await level('tests')
+    await settle()
+    expect(chartCalls()).toHaveLength(3)
+    expect(lastCall()).toMatchObject({ metric: 'passed', group_by: ['test'], suite_name: 'payments' })
+  })
+
+  it('reuse has a limit: a level read long ago is still drawn at once, and read again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const view = renderDrill()
+      await level('suites')
+      fireEvent.click(rect('failed:payments'))
+      await level('tests')
+      act(() => void vi.advanceTimersByTime(30_000))
+      act(() => nav.go?.(-1))
+      await level('suites')
+      await settle()
+      expect(chartCalls(), 'half a minute on: nothing is read').toHaveLength(2)
+
+      // Ten minutes later, on a page that was left and opened again: no level is passed off as current.
+      view.rerender(<p>another tab</p>)
+      expect(section()).toBeNull()
+      act(() => void vi.advanceTimersByTime(600_000))
+      view.rerender(<FailuresDrill days={30} suiteFilter={null} />)
+      await level('suites')
+      await waitFor(() => expect(chartCalls()).toHaveLength(3))
+      server.hold = (p) => String(p.group_by) === 'test'
+      act(() => nav.go?.(1))
+      await waitFor(() => expect(chartCalls()).toHaveLength(4))
+      expect(lastCall()).toMatchObject({ metric: 'failed', group_by: ['test'], suite_name: 'payments' })
+      // Drawn from the cache while the new answer is on its way.
+      await level('tests')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a page filter set and cleared again asks again each time: reuse is for moves in the ladder only', async () => {
+    const view = renderDrill()
+    await level('suites')
+    const suitesRead = () => chartCalls().map((p) => p.suite_name ?? null)
+    expect(suitesRead()).toEqual([null])
+    view.rerender(<FailuresDrill days={30} suiteFilter="Payments" />)
+    await waitFor(() => expect(suitesRead()).toEqual([null, 'Payments']))
+    view.rerender(<FailuresDrill days={30} suiteFilter={null} />)
+    await waitFor(() => expect(suitesRead()).toEqual([null, 'Payments', null]))
+    view.rerender(<FailuresDrill days={7} suiteFilter={null} />)
+    await waitFor(() => expect(chartCalls().map((p) => p.days)).toEqual([30, 30, 30, 7]))
+    // Under the filters it now has, the ladder reuses its levels as before.
+    await level('suites')
+    await settle()
+    fireEvent.click(rect('failed:payments'))
+    await level('tests')
+    act(() => nav.go?.(-1))
+    await level('suites')
+    await settle()
+    expect(chartCalls()).toHaveLength(5)
+  })
+
   it('the breadcrumb root clears the drill and moves focus to the chart (M-602b)', async () => {
     renderDrill({ url: '/failures?tab=x&drill=suite~payments&drill=status~failed' })
     await level('tests')
