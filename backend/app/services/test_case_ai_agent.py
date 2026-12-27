@@ -90,9 +90,9 @@ async def generate_test_cases_tool(
 ) -> str:
     """Extract requirements or generate draft test cases from untrusted project text."""
     import asyncio
-    from app.services.case_generation import AICasesNotBuilt, TIMEOUT, UNAVAILABLE
+    from app.services.case_generation import AICasesNotBuilt, TIMEOUT, UNAVAILABLE, UNPRICED
     from app.services.llm_factory import llm_call_timeout, BudgetedLLM
-    from app.services.llm_pricing import SELF_HOSTED_PROVIDERS, resolve_price
+    from app.services.llm_pricing import SELF_HOSTED_PROVIDERS, generation_price
 
     try:
         llm = await get_llm()
@@ -102,9 +102,9 @@ async def generate_test_cases_tool(
         if (
             isinstance(llm, BudgetedLLM)
             and llm._provider not in SELF_HOSTED_PROVIDERS
-            and resolve_price(llm._provider, llm._model) is None
+            and generation_price(llm._provider, llm._model) is None
         ):
-            raise AICasesNotBuilt(UNAVAILABLE)
+            raise AICasesNotBuilt(UNPRICED)
         async with asyncio.timeout(llm_call_timeout(llm, cap=240)):
             response = await llm.ainvoke(messages)
         return _content_to_text(getattr(response, "content", response))

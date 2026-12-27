@@ -1,7 +1,6 @@
 """Five synthetic inputs, three repetitions each. Only measured outputs count."""
 
 import json
-import math
 import os
 import re
 
@@ -97,7 +96,7 @@ class EvaluationConfigurationError(ValueError):
 
 def require_openai(model: str | None) -> str:
     from app.core.config import settings
-    from app.services.llm_pricing import _overrides, resolve_price
+    from app.services.llm_pricing import generation_price
 
     if settings.AI_OFFLINE_MODE:
         raise EvaluationConfigurationError("OpenAI evaluation needs AI_OFFLINE_MODE=false.")
@@ -111,22 +110,7 @@ def require_openai(model: str | None) -> str:
             raise EvaluationConfigurationError(
                 "OpenAI evaluation requires the official OpenAI API endpoint."
             )
-    # Outside a character class, a literal hyphen and an escaped one are equivalent.
-    exact = "^" + re.escape(model.lower()).replace(r"\-", "-") + "$"
-    price = resolve_price("openai", model)
-    if (
-        not price
-        or not any(
-            provider == "openai"
-            and pattern.replace(r"\-", "-") == exact
-            and rate is price
-            for provider, pattern, rate in _overrides()
-        )
-        or not all(
-            math.isfinite(v) and v > 0
-            for v in (price.input_per_mtok, price.output_per_mtok)
-        )
-    ):
+    if generation_price("openai", model, require_override=True) is None:
         raise EvaluationConfigurationError(
             "Configure verified positive input and output rates for the exact OpenAI model in LLM_PRICE_OVERRIDES."
         )

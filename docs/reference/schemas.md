@@ -3476,6 +3476,16 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "case_edit": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/DraftCaseEdit"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "edits": {
       "anyOf": [
         {
@@ -3485,6 +3495,18 @@ These are the full generated JSON Schema definitions, including required fields,
           "type": "null"
         }
       ]
+    },
+    "expected_version": {
+      "anyOf": [
+        {
+          "minimum": 1.0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Version"
     }
   },
   "title": "AcceptCaseRequest",
@@ -7502,6 +7524,32 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## Approval
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Digest",
+      "type": "string"
+    },
+    "revision": {
+      "minimum": 1.0,
+      "title": "Revision",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "revision",
+    "digest"
+  ],
+  "title": "Approval",
+  "type": "object"
+}
+```
+
 ## AttributionPreviewResponse
 
 ```json
@@ -8184,6 +8232,23 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Edits"
+    },
+    "expected_versions": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "propertyNames": {
+            "format": "uuid"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Versions"
     }
   },
   "required": [
@@ -10750,6 +10815,56 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## CaseGapReviewRequest
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "batch_id": {
+      "format": "uuid",
+      "title": "Batch Id",
+      "type": "string"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "batch_id"
+  ],
+  "title": "CaseGapReviewRequest",
+  "type": "object"
+}
+```
+
+## CaseLink
+
+```json
+{
+  "properties": {
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "title"
+  ],
+  "title": "CaseLink",
+  "type": "object"
+}
+```
+
 ## ChangePasswordRequest
 
 ```json
@@ -10984,6 +11099,174 @@ These are the full generated JSON Schema definitions, including required fields,
     "updated_at"
   ],
   "title": "ChatSessionResponse",
+  "type": "object"
+}
+```
+
+## CheckResults
+
+```json
+{
+  "additionalProperties": false,
+  "description": "Only bounded outcomes and opaque fault IDs, never tool output.",
+  "properties": {
+    "added_value": {
+      "default": "not_checked",
+      "enum": [
+        "not_checked",
+        "passed",
+        "failed"
+      ],
+      "title": "Added Value",
+      "type": "string"
+    },
+    "additional": {
+      "items": {
+        "pattern": "^M[0-9]{1,6}$",
+        "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Additional",
+      "type": "array"
+    },
+    "bug": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/Report"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "caught": {
+      "items": {
+        "pattern": "^M[0-9]{1,6}$",
+        "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Caught",
+      "type": "array"
+    },
+    "discovery": {
+      "default": "not_checked",
+      "enum": [
+        "not_checked",
+        "passed",
+        "failed"
+      ],
+      "title": "Discovery",
+      "type": "string"
+    },
+    "missed": {
+      "items": {
+        "pattern": "^M[0-9]{1,6}$",
+        "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Missed",
+      "type": "array"
+    },
+    "mutation": {
+      "default": "not_checked",
+      "enum": [
+        "not_checked",
+        "passed",
+        "failed"
+      ],
+      "title": "Mutation",
+      "type": "string"
+    },
+    "stability": {
+      "default": "not_checked",
+      "enum": [
+        "not_checked",
+        "passed",
+        "failed"
+      ],
+      "title": "Stability",
+      "type": "string"
+    }
+  },
+  "title": "CheckResults",
+  "type": "object"
+}
+```
+
+## CitationRead
+
+```json
+{
+  "properties": {
+    "commit_sha": {
+      "title": "Commit Sha",
+      "type": "string"
+    },
+    "excerpt": {
+      "title": "Excerpt",
+      "type": "string"
+    },
+    "first_line": {
+      "title": "First Line",
+      "type": "integer"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "kind": {
+      "title": "Kind",
+      "type": "string"
+    },
+    "last_line": {
+      "title": "Last Line",
+      "type": "integer"
+    },
+    "scope": {
+      "title": "Scope",
+      "type": "string"
+    },
+    "side": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Side"
+    },
+    "source": {
+      "title": "Source",
+      "type": "string"
+    },
+    "url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Url"
+    }
+  },
+  "required": [
+    "id",
+    "scope",
+    "kind",
+    "source",
+    "first_line",
+    "last_line",
+    "side",
+    "commit_sha",
+    "excerpt",
+    "url"
+  ],
+  "title": "CitationRead",
   "type": "object"
 }
 ```
@@ -12812,6 +13095,105 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## Connect
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "api_base": {
+      "maxLength": 512,
+      "title": "Api Base",
+      "type": "string"
+    },
+    "comment_author": {
+      "anyOf": [
+        {
+          "pattern": "^[a-zA-Z0-9{}_-]{1,64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Comment Author"
+    },
+    "expected_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Id"
+    },
+    "repository": {
+      "maxLength": 256,
+      "title": "Repository",
+      "type": "string"
+    },
+    "token": {
+      "format": "password",
+      "title": "Token",
+      "type": "string",
+      "writeOnly": true
+    }
+  },
+  "required": [
+    "expected_id",
+    "api_base",
+    "repository",
+    "token"
+  ],
+  "title": "Connect",
+  "type": "object"
+}
+```
+
+## Connection
+
+```json
+{
+  "properties": {
+    "api_base": {
+      "title": "Api Base",
+      "type": "string"
+    },
+    "comment_author": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Comment Author"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "repository": {
+      "title": "Repository",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "repository",
+    "api_base",
+    "comment_author"
+  ],
+  "title": "Connection",
+  "type": "object"
+}
+```
+
 ## ConnectionOut
 
 ```json
@@ -13418,6 +13800,52 @@ These are the full generated JSON Schema definitions, including required fields,
     "receipt"
   ],
   "title": "ConsumeIn",
+  "type": "object"
+}
+```
+
+## Correction
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "head": {
+      "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$",
+      "title": "Head",
+      "type": "string"
+    },
+    "label": {
+      "enum": [
+        "agent",
+        "person",
+        "unknown"
+      ],
+      "title": "Label",
+      "type": "string"
+    },
+    "previous": {
+      "enum": [
+        "agent",
+        "person",
+        "unknown"
+      ],
+      "title": "Previous",
+      "type": "string"
+    },
+    "previous_reason": {
+      "maxLength": 20,
+      "title": "Previous Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "head",
+    "previous",
+    "previous_reason",
+    "label"
+  ],
+  "title": "Correction",
   "type": "object"
 }
 ```
@@ -17101,6 +17529,672 @@ These are the full generated JSON Schema definitions, including required fields,
     "contribution"
   ],
   "title": "DimensionScore",
+  "type": "object"
+}
+```
+
+## DraftCaseEdit
+
+```json
+{
+  "additionalProperties": false,
+  "description": "A full, version-checked edit submitted with a PR decision.",
+  "properties": {
+    "assignee_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assignee Id"
+    },
+    "automation_status": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Automation Status"
+    },
+    "change_summary": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Change Summary"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "maxLength": 50000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Description"
+    },
+    "estimated_duration_minutes": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Estimated Duration Minutes"
+    },
+    "expected_result": {
+      "anyOf": [
+        {
+          "maxLength": 50000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Result"
+    },
+    "expected_version": {
+      "minimum": 1.0,
+      "title": "Expected Version",
+      "type": "integer"
+    },
+    "feature_area": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Feature Area"
+    },
+    "is_automated": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Is Automated"
+    },
+    "objective": {
+      "anyOf": [
+        {
+          "maxLength": 50000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Objective"
+    },
+    "parameters": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/TestCaseParameterSchema"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Parameters"
+    },
+    "preconditions": {
+      "anyOf": [
+        {
+          "maxLength": 50000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Preconditions"
+    },
+    "priority": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Priority"
+    },
+    "severity": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Severity"
+    },
+    "steps": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/TestCaseStepSchema"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Steps"
+    },
+    "suite_name": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Suite Name"
+    },
+    "tags": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Tags"
+    },
+    "test_data": {
+      "anyOf": [
+        {
+          "maxLength": 50000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Test Data"
+    },
+    "test_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Test Type"
+    },
+    "title": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "minLength": 3,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Title"
+    }
+  },
+  "required": [
+    "expected_version"
+  ],
+  "title": "DraftCaseEdit",
+  "type": "object"
+}
+```
+
+## DraftSettingsRead
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "acceptance_limit": {
+      "default": 50,
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Acceptance Limit",
+      "type": "integer"
+    },
+    "active_elsewhere": {
+      "default": false,
+      "title": "Active Elsewhere",
+      "type": "boolean"
+    },
+    "agent_accounts": {
+      "items": {
+        "maxLength": 100,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Agent Accounts",
+      "type": "array"
+    },
+    "auth_kind": {
+      "anyOf": [
+        {
+          "enum": [
+            "pat",
+            "app"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Auth Kind"
+    },
+    "blockers": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Blockers",
+      "type": "array"
+    },
+    "can_edit": {
+      "title": "Can Edit",
+      "type": "boolean"
+    },
+    "comment_enabled": {
+      "default": false,
+      "title": "Comment Enabled",
+      "type": "boolean"
+    },
+    "enabled": {
+      "default": false,
+      "title": "Enabled",
+      "type": "boolean"
+    },
+    "excluded_bots": {
+      "items": {
+        "maxLength": 100,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Excluded Bots",
+      "type": "array"
+    },
+    "excluded_paths": {
+      "items": {
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Excluded Paths",
+      "type": "array"
+    },
+    "git_provider": {
+      "default": "github",
+      "enum": [
+        "github",
+        "gitlab",
+        "bitbucket_dc",
+        "bitbucket_cloud"
+      ],
+      "title": "Git Provider",
+      "type": "string"
+    },
+    "legacy_webhook": {
+      "default": false,
+      "title": "Legacy Webhook",
+      "type": "boolean"
+    },
+    "max_cases": {
+      "default": 8,
+      "maximum": 8.0,
+      "minimum": 1.0,
+      "title": "Max Cases",
+      "type": "integer"
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Model"
+    },
+    "model_warning": {
+      "title": "Model Warning",
+      "type": "boolean"
+    },
+    "provider": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Provider"
+    },
+    "repository": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Repository"
+    },
+    "target": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target"
+    },
+    "webhook_configured": {
+      "title": "Webhook Configured",
+      "type": "boolean"
+    },
+    "webhook_path": {
+      "title": "Webhook Path",
+      "type": "string"
+    }
+  },
+  "required": [
+    "target",
+    "repository",
+    "auth_kind",
+    "provider",
+    "model",
+    "model_warning",
+    "webhook_path",
+    "webhook_configured",
+    "blockers",
+    "can_edit"
+  ],
+  "title": "DraftSettingsRead",
+  "type": "object"
+}
+```
+
+## DraftSettingsUpdate
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "acceptance_limit": {
+      "default": 50,
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Acceptance Limit",
+      "type": "integer"
+    },
+    "agent_accounts": {
+      "items": {
+        "maxLength": 100,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Agent Accounts",
+      "type": "array"
+    },
+    "comment_enabled": {
+      "default": false,
+      "title": "Comment Enabled",
+      "type": "boolean"
+    },
+    "enabled": {
+      "default": false,
+      "title": "Enabled",
+      "type": "boolean"
+    },
+    "excluded_bots": {
+      "items": {
+        "maxLength": 100,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Excluded Bots",
+      "type": "array"
+    },
+    "excluded_paths": {
+      "items": {
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Excluded Paths",
+      "type": "array"
+    },
+    "git_provider": {
+      "default": "github",
+      "enum": [
+        "github",
+        "gitlab",
+        "bitbucket_dc",
+        "bitbucket_cloud"
+      ],
+      "title": "Git Provider",
+      "type": "string"
+    },
+    "max_cases": {
+      "default": 8,
+      "maximum": 8.0,
+      "minimum": 1.0,
+      "title": "Max Cases",
+      "type": "integer"
+    },
+    "target": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target"
+    }
+  },
+  "required": [
+    "target"
+  ],
+  "title": "DraftSettingsUpdate",
+  "type": "object"
+}
+```
+
+## DraftStatus
+
+```json
+{
+  "description": "Handles for a pinned request and progress only. No case or failure text.",
+  "properties": {
+    "attempt": {
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "draft_count": {
+      "title": "Draft Count",
+      "type": "integer"
+    },
+    "hidden_failed": {
+      "title": "Hidden Failed",
+      "type": "integer"
+    },
+    "hidden_passed": {
+      "title": "Hidden Passed",
+      "type": "integer"
+    },
+    "revision": {
+      "title": "Revision",
+      "type": "integer"
+    },
+    "snapshot_id": {
+      "format": "uuid",
+      "title": "Snapshot Id",
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "received",
+        "fetching",
+        "ready",
+        "generating",
+        "drafted",
+        "no_tests",
+        "skipped",
+        "failed",
+        "superseded"
+      ],
+      "title": "State",
+      "type": "string"
+    }
+  },
+  "required": [
+    "snapshot_id",
+    "revision",
+    "attempt",
+    "state",
+    "draft_count",
+    "hidden_passed",
+    "hidden_failed"
+  ],
+  "title": "DraftStatus",
+  "type": "object"
+}
+```
+
+## DraftWebhookSecret
+
+```json
+{
+  "properties": {
+    "secret": {
+      "title": "Secret",
+      "type": "string"
+    }
+  },
+  "required": [
+    "secret"
+  ],
+  "title": "DraftWebhookSecret",
+  "type": "object"
+}
+```
+
+## DraftWebhookTarget
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "git_provider": {
+      "default": "github",
+      "enum": [
+        "github",
+        "gitlab",
+        "bitbucket_dc",
+        "bitbucket_cloud"
+      ],
+      "title": "Git Provider",
+      "type": "string"
+    },
+    "mode": {
+      "default": "signed",
+      "enum": [
+        "signed",
+        "legacy"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "target": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Target",
+      "type": "string"
+    }
+  },
+  "required": [
+    "target"
+  ],
+  "title": "DraftWebhookTarget",
+  "type": "object"
+}
+```
+
+## DraftWebhookTest
+
+```json
+{
+  "properties": {
+    "message": {
+      "title": "Message",
+      "type": "string"
+    },
+    "success": {
+      "title": "Success",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "success",
+    "message"
+  ],
+  "title": "DraftWebhookTest",
   "type": "object"
 }
 ```
@@ -21076,6 +22170,90 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## FileRead
+
+```json
+{
+  "properties": {
+    "base_sha": {
+      "title": "Base Sha",
+      "type": "string"
+    },
+    "can_review": {
+      "default": false,
+      "title": "Can Review",
+      "type": "boolean"
+    },
+    "case_id": {
+      "format": "uuid",
+      "title": "Case Id",
+      "type": "string"
+    },
+    "checks": {
+      "$ref": "#/components/schemas/CheckResults"
+    },
+    "content": {
+      "title": "Content",
+      "type": "string"
+    },
+    "framework": {
+      "title": "Framework",
+      "type": "string"
+    },
+    "head_sha": {
+      "title": "Head Sha",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "intent": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/Intent"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "language": {
+      "title": "Language",
+      "type": "string"
+    },
+    "path": {
+      "title": "Path",
+      "type": "string"
+    },
+    "revision": {
+      "title": "Revision",
+      "type": "integer"
+    },
+    "state": {
+      "title": "State",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "case_id",
+    "path",
+    "content",
+    "language",
+    "framework",
+    "revision",
+    "state",
+    "checks",
+    "head_sha",
+    "base_sha"
+  ],
+  "title": "FileRead",
+  "type": "object"
+}
+```
+
 ## FirstTimeResetRequest
 
 ```json
@@ -22276,6 +23454,32 @@ These are the full generated JSON Schema definitions, including required fields,
     "label"
   ],
   "title": "GatedChannel",
+  "type": "object"
+}
+```
+
+## GenerateRequest
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "revision": {
+      "minimum": 1.0,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "snapshot_id": {
+      "format": "uuid",
+      "title": "Snapshot Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "snapshot_id",
+    "revision"
+  ],
+  "title": "GenerateRequest",
   "type": "object"
 }
 ```
@@ -25578,6 +26782,17 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Last Checked At"
     },
+    "last_pr_poll_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Last Pr Poll At"
+    },
     "last_success_at": {
       "anyOf": [
         {
@@ -25599,6 +26814,22 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Message"
+    },
+    "pr_poll_enabled": {
+      "default": false,
+      "title": "Pr Poll Enabled",
+      "type": "boolean"
+    },
+    "pr_poll_error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Pr Poll Error"
     },
     "probed": {
       "default": true,
@@ -26169,6 +27400,44 @@ These are the full generated JSON Schema definitions, including required fields,
     }
   },
   "title": "IntegrationsConfigUpdate",
+  "type": "object"
+}
+```
+
+## Intent
+
+```json
+{
+  "properties": {
+    "excerpt": {
+      "title": "Excerpt",
+      "type": "string"
+    },
+    "first_line": {
+      "title": "First Line",
+      "type": "integer"
+    },
+    "kind": {
+      "title": "Kind",
+      "type": "string"
+    },
+    "last_line": {
+      "title": "Last Line",
+      "type": "integer"
+    },
+    "source": {
+      "title": "Source",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source",
+    "kind",
+    "excerpt",
+    "first_line",
+    "last_line"
+  ],
+  "title": "Intent",
   "type": "object"
 }
 ```
@@ -28536,6 +29805,53 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## LinkedRun
+
+```json
+{
+  "properties": {
+    "build_number": {
+      "title": "Build Number",
+      "type": "string"
+    },
+    "commit_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Commit Hash"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "build_number",
+    "commit_hash",
+    "status",
+    "created_at"
+  ],
+  "title": "LinkedRun",
+  "type": "object"
+}
+```
+
 ## LiveEvent
 
 ```json
@@ -30695,6 +32011,17 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Description"
     },
+    "draft_author": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Draft Author"
+    },
     "edited_after_approval": {
       "default": false,
       "title": "Edited After Approval",
@@ -30858,6 +32185,17 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Parameters"
+    },
+    "pr_review_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Pr Review Reason"
     },
     "preconditions": {
       "anyOf": [
@@ -31269,6 +32607,143 @@ These are the full generated JSON Schema definitions, including required fields,
     "expected_version"
   ],
   "title": "ManagedTestCaseUpdate",
+  "type": "object"
+}
+```
+
+## Measures
+
+```json
+{
+  "properties": {
+    "acceptance_limit": {
+      "title": "Acceptance Limit",
+      "type": "integer"
+    },
+    "acceptance_percent": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Acceptance Percent"
+    },
+    "accepted": {
+      "title": "Accepted",
+      "type": "integer"
+    },
+    "authorship_counts": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Authorship Counts",
+      "type": "object"
+    },
+    "below_limit": {
+      "title": "Below Limit",
+      "type": "boolean"
+    },
+    "confirmed_bugs": {
+      "title": "Confirmed Bugs",
+      "type": "integer"
+    },
+    "cost_basis": {
+      "anyOf": [
+        {
+          "enum": [
+            "reported",
+            "estimated",
+            "unknown"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Cost Basis"
+    },
+    "cost_usd": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Cost Usd"
+    },
+    "days": {
+      "title": "Days",
+      "type": "integer"
+    },
+    "dismissed_bugs": {
+      "title": "Dismissed Bugs",
+      "type": "integer"
+    },
+    "median_review_seconds": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Median Review Seconds"
+    },
+    "rejected": {
+      "title": "Rejected",
+      "type": "integer"
+    },
+    "rejection_reasons": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Rejection Reasons",
+      "type": "object"
+    },
+    "trust": {
+      "items": {
+        "$ref": "#/components/schemas/Trust"
+      },
+      "title": "Trust",
+      "type": "array"
+    },
+    "unreviewed_prs": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Unreviewed Prs"
+    }
+  },
+  "required": [
+    "trust",
+    "days",
+    "authorship_counts",
+    "accepted",
+    "rejected",
+    "confirmed_bugs",
+    "dismissed_bugs",
+    "acceptance_percent",
+    "acceptance_limit",
+    "below_limit",
+    "rejection_reasons",
+    "median_review_seconds",
+    "unreviewed_prs",
+    "cost_usd",
+    "cost_basis"
+  ],
+  "title": "Measures",
   "type": "object"
 }
 ```
@@ -33416,6 +34891,41 @@ These are the full generated JSON Schema definitions, including required fields,
     "end"
   ],
   "title": "ObservabilityWindow",
+  "type": "object"
+}
+```
+
+## OmittedFile
+
+```json
+{
+  "properties": {
+    "count": {
+      "default": 1,
+      "title": "Count",
+      "type": "integer"
+    },
+    "path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Path"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "path",
+    "reason"
+  ],
+  "title": "OmittedFile",
   "type": "object"
 }
 ```
@@ -36406,6 +37916,54 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## Preview
+
+```json
+{
+  "properties": {
+    "approval_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Approval Id"
+    },
+    "digest": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Digest"
+    },
+    "message": {
+      "title": "Message",
+      "type": "string"
+    },
+    "paths": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Paths",
+      "type": "array"
+    }
+  },
+  "required": [
+    "message"
+  ],
+  "title": "Preview",
+  "type": "object"
+}
+```
+
 ## ProjectCreate
 
 ```json
@@ -38484,6 +40042,565 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## PullRequestDetail
+
+```json
+{
+  "properties": {
+    "author_login": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Author Login"
+    },
+    "authorship": {
+      "enum": [
+        "agent",
+        "person",
+        "unknown"
+      ],
+      "title": "Authorship",
+      "type": "string"
+    },
+    "authorship_description": {
+      "title": "Authorship Description",
+      "type": "string"
+    },
+    "authorship_reason": {
+      "title": "Authorship Reason",
+      "type": "string"
+    },
+    "base_branch": {
+      "title": "Base Branch",
+      "type": "string"
+    },
+    "can_correct": {
+      "title": "Can Correct",
+      "type": "boolean"
+    },
+    "closed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Closed At"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "draft_count": {
+      "title": "Draft Count",
+      "type": "integer"
+    },
+    "head_sha": {
+      "title": "Head Sha",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "more_runs": {
+      "title": "More Runs",
+      "type": "boolean"
+    },
+    "more_snapshots": {
+      "title": "More Snapshots",
+      "type": "boolean"
+    },
+    "number": {
+      "title": "Number",
+      "type": "integer"
+    },
+    "provider": {
+      "title": "Provider",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    },
+    "repository": {
+      "title": "Repository",
+      "type": "string"
+    },
+    "retry": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/GenerateRequest"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "runs": {
+      "items": {
+        "$ref": "#/components/schemas/LinkedRun"
+      },
+      "title": "Runs",
+      "type": "array"
+    },
+    "snapshot_state": {
+      "enum": [
+        "received",
+        "fetching",
+        "ready",
+        "generating",
+        "drafted",
+        "no_tests",
+        "skipped",
+        "failed",
+        "superseded"
+      ],
+      "title": "Snapshot State",
+      "type": "string"
+    },
+    "snapshots": {
+      "items": {
+        "$ref": "#/components/schemas/SnapshotRead"
+      },
+      "title": "Snapshots",
+      "type": "array"
+    },
+    "state": {
+      "enum": [
+        "open",
+        "draft",
+        "merged",
+        "closed"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "url": {
+      "title": "Url",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "provider",
+    "repository",
+    "number",
+    "title",
+    "author_login",
+    "authorship",
+    "authorship_reason",
+    "authorship_description",
+    "url",
+    "state",
+    "head_sha",
+    "base_branch",
+    "created_at",
+    "closed_at",
+    "snapshot_state",
+    "reason",
+    "draft_count",
+    "can_correct",
+    "retry",
+    "snapshots",
+    "runs",
+    "more_snapshots",
+    "more_runs"
+  ],
+  "title": "PullRequestDetail",
+  "type": "object"
+}
+```
+
+## PullRequestPage
+
+```json
+{
+  "properties": {
+    "git_provider": {
+      "default": "github",
+      "title": "Git Provider",
+      "type": "string"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/components/schemas/PullRequestRead"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "total": {
+      "title": "Total",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "items",
+    "total"
+  ],
+  "title": "PullRequestPage",
+  "type": "object"
+}
+```
+
+## PullRequestPreview
+
+```json
+{
+  "properties": {
+    "attempt": {
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "batch_id": {
+      "format": "uuid",
+      "title": "Batch Id",
+      "type": "string"
+    },
+    "can_decide": {
+      "title": "Can Decide",
+      "type": "boolean"
+    },
+    "can_manage_visibility": {
+      "title": "Can Manage Visibility",
+      "type": "boolean"
+    },
+    "cases": {
+      "items": {
+        "$ref": "#/components/schemas/ReviewedDraft"
+      },
+      "title": "Cases",
+      "type": "array"
+    },
+    "duplicate_count": {
+      "title": "Duplicate Count",
+      "type": "integer"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "head_sha": {
+      "title": "Head Sha",
+      "type": "string"
+    },
+    "manifest_available": {
+      "title": "Manifest Available",
+      "type": "boolean"
+    },
+    "merge_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Merge Url"
+    },
+    "next_batch_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Next Batch Id"
+    },
+    "number": {
+      "title": "Number",
+      "type": "integer"
+    },
+    "older_commit": {
+      "title": "Older Commit",
+      "type": "boolean"
+    },
+    "omission_total": {
+      "title": "Omission Total",
+      "type": "integer"
+    },
+    "omissions": {
+      "items": {
+        "$ref": "#/components/schemas/OmittedFile"
+      },
+      "title": "Omissions",
+      "type": "array"
+    },
+    "previous_batch_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Previous Batch Id"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "provider": {
+      "title": "Provider",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    },
+    "rejection_reasons": {
+      "default": [
+        "not relevant",
+        "wrong expected result",
+        "already covered",
+        "too vague",
+        "not testable",
+        "other"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "title": "Rejection Reasons",
+      "type": "array"
+    },
+    "repository": {
+      "title": "Repository",
+      "type": "string"
+    },
+    "state": {
+      "title": "State",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Url"
+    }
+  },
+  "required": [
+    "provider",
+    "batch_id",
+    "can_decide",
+    "can_manage_visibility",
+    "project_id",
+    "number",
+    "repository",
+    "title",
+    "state",
+    "url",
+    "head_sha",
+    "older_commit",
+    "attempt",
+    "generated_at",
+    "previous_batch_id",
+    "next_batch_id",
+    "cases",
+    "reason",
+    "duplicate_count",
+    "omissions",
+    "omission_total",
+    "manifest_available"
+  ],
+  "title": "PullRequestPreview",
+  "type": "object"
+}
+```
+
+## PullRequestRead
+
+```json
+{
+  "properties": {
+    "author_login": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Author Login"
+    },
+    "authorship": {
+      "enum": [
+        "agent",
+        "person",
+        "unknown"
+      ],
+      "title": "Authorship",
+      "type": "string"
+    },
+    "authorship_description": {
+      "title": "Authorship Description",
+      "type": "string"
+    },
+    "authorship_reason": {
+      "title": "Authorship Reason",
+      "type": "string"
+    },
+    "base_branch": {
+      "title": "Base Branch",
+      "type": "string"
+    },
+    "closed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Closed At"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "draft_count": {
+      "title": "Draft Count",
+      "type": "integer"
+    },
+    "head_sha": {
+      "title": "Head Sha",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "number": {
+      "title": "Number",
+      "type": "integer"
+    },
+    "provider": {
+      "title": "Provider",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    },
+    "repository": {
+      "title": "Repository",
+      "type": "string"
+    },
+    "snapshot_state": {
+      "enum": [
+        "received",
+        "fetching",
+        "ready",
+        "generating",
+        "drafted",
+        "no_tests",
+        "skipped",
+        "failed",
+        "superseded"
+      ],
+      "title": "Snapshot State",
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "open",
+        "draft",
+        "merged",
+        "closed"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "url": {
+      "title": "Url",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "provider",
+    "repository",
+    "number",
+    "title",
+    "author_login",
+    "authorship",
+    "authorship_reason",
+    "authorship_description",
+    "url",
+    "state",
+    "head_sha",
+    "base_branch",
+    "created_at",
+    "closed_at",
+    "snapshot_state",
+    "reason",
+    "draft_count"
+  ],
+  "title": "PullRequestRead",
+  "type": "object"
+}
+```
+
 ## QuarantineDecisionRequest
 
 ```json
@@ -39450,6 +41567,85 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## Rate
+
+```json
+{
+  "properties": {
+    "count": {
+      "title": "Count",
+      "type": "integer"
+    },
+    "minimum": {
+      "default": 10,
+      "title": "Minimum",
+      "type": "integer"
+    },
+    "percent": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Percent"
+    },
+    "samples": {
+      "title": "Samples",
+      "type": "integer"
+    },
+    "total": {
+      "title": "Total",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "count",
+    "total",
+    "samples"
+  ],
+  "title": "Rate",
+  "type": "object"
+}
+```
+
+## Receipt
+
+```json
+{
+  "properties": {
+    "included": {
+      "title": "Included",
+      "type": "integer"
+    },
+    "omitted": {
+      "title": "Omitted",
+      "type": "integer"
+    },
+    "provenance": {
+      "const": "build_reported",
+      "default": "build_reported",
+      "title": "Provenance",
+      "type": "string"
+    },
+    "snapshot_id": {
+      "format": "uuid",
+      "title": "Snapshot Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "snapshot_id",
+    "included",
+    "omitted"
+  ],
+  "title": "Receipt",
+  "type": "object"
+}
+```
+
 ## RecentSearchRead
 
 ```json
@@ -39621,6 +41817,30 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "comment": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Comment"
+    },
+    "expected_version": {
+      "anyOf": [
+        {
+          "minimum": 1.0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Version"
+    },
     "reason": {
       "anyOf": [
         {
@@ -41128,6 +43348,63 @@ These are the full generated JSON Schema definitions, including required fields,
     }
   },
   "title": "ReleaseUpdate",
+  "type": "object"
+}
+```
+
+## Report
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "base_result": {
+      "enum": [
+        "passed",
+        "failed",
+        "not_checked"
+      ],
+      "title": "Base Result",
+      "type": "string"
+    },
+    "citation": {
+      "format": "uuid",
+      "title": "Citation",
+      "type": "string"
+    },
+    "decision": {
+      "anyOf": [
+        {
+          "enum": [
+            "confirmed",
+            "dismissed"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Decision"
+    },
+    "defect_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Defect Id"
+    }
+  },
+  "required": [
+    "citation",
+    "base_result"
+  ],
+  "title": "Report",
   "type": "object"
 }
 ```
@@ -42933,6 +45210,51 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## Review
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "enum": [
+        "edit",
+        "reject",
+        "accept",
+        "confirm_bug",
+        "confirm_with_defect",
+        "dismiss_bug"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "content": {
+      "anyOf": [
+        {
+          "maxLength": 65536,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Content"
+    },
+    "revision": {
+      "minimum": 1.0,
+      "title": "Revision",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "action",
+    "revision"
+  ],
+  "title": "Review",
+  "type": "object"
+}
+```
+
 ## ReviewActionRequest
 
 ```json
@@ -43495,6 +45817,270 @@ These are the full generated JSON Schema definitions, including required fields,
     "ai_disclaimer_version"
   ],
   "title": "ReviewResponse",
+  "type": "object"
+}
+```
+
+## ReviewedDraft
+
+```json
+{
+  "properties": {
+    "bulk_eligible": {
+      "default": false,
+      "title": "Bulk Eligible",
+      "type": "boolean"
+    },
+    "change_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Change Type"
+    },
+    "cited_lines_changed": {
+      "default": false,
+      "title": "Cited Lines Changed",
+      "type": "boolean"
+    },
+    "confidence_note": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Confidence Note"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Description"
+    },
+    "disposition": {
+      "default": "pending",
+      "enum": [
+        "pending",
+        "accepted",
+        "rejected",
+        "retired",
+        "in_lifecycle"
+      ],
+      "title": "Disposition",
+      "type": "string"
+    },
+    "evidence": {
+      "default": [],
+      "items": {
+        "$ref": "#/components/schemas/CitationRead"
+      },
+      "title": "Evidence",
+      "type": "array"
+    },
+    "expected_result": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Result"
+    },
+    "feature_area": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Feature Area"
+    },
+    "hidden_from_agents": {
+      "default": false,
+      "title": "Hidden From Agents",
+      "type": "boolean"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "objective": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Objective"
+    },
+    "observation": {
+      "default": false,
+      "title": "Observation",
+      "type": "boolean"
+    },
+    "pr_decided_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Pr Decided At"
+    },
+    "pr_delivery_started": {
+      "default": false,
+      "title": "Pr Delivery Started",
+      "type": "boolean"
+    },
+    "pr_rejection_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Pr Rejection Reason"
+    },
+    "preconditions": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Preconditions"
+    },
+    "priority": {
+      "title": "Priority",
+      "type": "string"
+    },
+    "severity": {
+      "title": "Severity",
+      "type": "string"
+    },
+    "similar_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Similar Id"
+    },
+    "similar_title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Similar Title"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "steps": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/StepRead"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Steps"
+    },
+    "tags": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Tags"
+    },
+    "test_data": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Test Data"
+    },
+    "test_type": {
+      "title": "Test Type",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "description",
+    "objective",
+    "preconditions",
+    "steps",
+    "expected_result",
+    "test_data",
+    "feature_area",
+    "test_type",
+    "priority",
+    "severity",
+    "tags",
+    "version",
+    "status"
+  ],
+  "title": "ReviewedDraft",
   "type": "object"
 }
 ```
@@ -49830,6 +52416,27 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## SimilarCase
+
+```json
+{
+  "properties": {
+    "draft": {
+      "$ref": "#/components/schemas/CaseLink"
+    },
+    "existing": {
+      "$ref": "#/components/schemas/CaseLink"
+    }
+  },
+  "required": [
+    "draft",
+    "existing"
+  ],
+  "title": "SimilarCase",
+  "type": "object"
+}
+```
+
 ## SimilarMemoryRecallRequest
 
 ```json
@@ -50102,6 +52709,121 @@ These are the full generated JSON Schema definitions, including required fields,
     "message"
   ],
   "title": "SmtpTestResult",
+  "type": "object"
+}
+```
+
+## SnapshotRead
+
+```json
+{
+  "properties": {
+    "attempt": {
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "base_sha": {
+      "title": "Base Sha",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "duplicate_count": {
+      "default": 0,
+      "title": "Duplicate Count",
+      "type": "integer"
+    },
+    "duplicates": {
+      "items": {
+        "$ref": "#/components/schemas/CaseLink"
+      },
+      "title": "Duplicates",
+      "type": "array"
+    },
+    "head_sha": {
+      "title": "Head Sha",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "is_fork": {
+      "title": "Is Fork",
+      "type": "boolean"
+    },
+    "latest_batch_attempt": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Latest Batch Attempt"
+    },
+    "latest_batch_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Latest Batch Id"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    },
+    "similar_cases": {
+      "items": {
+        "$ref": "#/components/schemas/SimilarCase"
+      },
+      "title": "Similar Cases",
+      "type": "array"
+    },
+    "state": {
+      "enum": [
+        "received",
+        "fetching",
+        "ready",
+        "generating",
+        "drafted",
+        "no_tests",
+        "skipped",
+        "failed",
+        "superseded"
+      ],
+      "title": "State",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "head_sha",
+    "base_sha",
+    "state",
+    "reason",
+    "attempt",
+    "is_fork",
+    "created_at"
+  ],
+  "title": "SnapshotRead",
   "type": "object"
 }
 ```
@@ -50437,6 +53159,109 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## Start
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "enum": [
+        "generate",
+        "recheck"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "file_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "File Id"
+    },
+    "revision": {
+      "anyOf": [
+        {
+          "minimum": 1.0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Revision"
+    },
+    "token": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Token",
+      "type": "string"
+    }
+  },
+  "required": [
+    "token",
+    "action"
+  ],
+  "title": "Start",
+  "type": "object"
+}
+```
+
+## Status
+
+```json
+{
+  "properties": {
+    "can_generate": {
+      "default": false,
+      "title": "Can Generate",
+      "type": "boolean"
+    },
+    "fork": {
+      "default": false,
+      "title": "Fork",
+      "type": "boolean"
+    },
+    "state": {
+      "enum": [
+        "disabled",
+        "idle",
+        "queued",
+        "running",
+        "ready",
+        "filtered",
+        "failed",
+        "expired",
+        "possible_bug"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "token": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Token"
+    }
+  },
+  "required": [
+    "state"
+  ],
+  "title": "Status",
+  "type": "object"
+}
+```
+
 ## StepAction
 
 ```json
@@ -50451,6 +53276,35 @@ These are the full generated JSON Schema definitions, including required fields,
     "step_key"
   ],
   "title": "StepAction",
+  "type": "object"
+}
+```
+
+## StepRead
+
+```json
+{
+  "properties": {
+    "action": {
+      "title": "Action",
+      "type": "string"
+    },
+    "expected_result": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Result"
+    }
+  },
+  "required": [
+    "action"
+  ],
+  "title": "StepRead",
   "type": "object"
 }
 ```
@@ -63062,6 +65916,58 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## Trust
+
+```json
+{
+  "properties": {
+    "accepted": {
+      "$ref": "#/components/schemas/Rate"
+    },
+    "authorship": {
+      "enum": [
+        "agent",
+        "person",
+        "unknown"
+      ],
+      "title": "Authorship",
+      "type": "string"
+    },
+    "caught_faults": {
+      "$ref": "#/components/schemas/Rate"
+    },
+    "confirmed": {
+      "$ref": "#/components/schemas/Rate"
+    },
+    "linked_defects": {
+      "title": "Linked Defects",
+      "type": "integer"
+    },
+    "post_merge": {
+      "$ref": "#/components/schemas/Rate"
+    },
+    "rejected_later": {
+      "$ref": "#/components/schemas/Rate"
+    },
+    "removed": {
+      "$ref": "#/components/schemas/Rate"
+    }
+  },
+  "required": [
+    "authorship",
+    "accepted",
+    "caught_faults",
+    "confirmed",
+    "removed",
+    "rejected_later",
+    "post_merge",
+    "linked_defects"
+  ],
+  "title": "Trust",
+  "type": "object"
+}
+```
+
 ## UIDismissalCreate
 
 ```json
@@ -63758,6 +66664,36 @@ These are the full generated JSON Schema definitions, including required fields,
     }
   },
   "title": "ValueMetricAssumptionsWrite",
+  "type": "object"
+}
+```
+
+## Visibility
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "case_version": {
+      "minimum": 1.0,
+      "title": "Case Version",
+      "type": "integer"
+    },
+    "hidden": {
+      "title": "Hidden",
+      "type": "boolean"
+    },
+    "previous": {
+      "title": "Previous",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "case_version",
+    "previous",
+    "hidden"
+  ],
+  "title": "Visibility",
   "type": "object"
 }
 ```

@@ -34,6 +34,13 @@ const cardOf = (title: string) => screen.getByRole('heading', { name: title, lev
 
 // W27b PAN-05 (contract §2.1 assertion 4, flow L11): the citations open in the page, right after that case's card.
 describe('GenerationReviewPanel citations in the page', () => {
+  it('ignores a document model claiming a draft was added by review', () => {
+    const result = { ...TWO_CASES, test_cases: TWO_CASES.test_cases.map(tc => ({ ...tc, review_reason: 'Spoofed' })) }
+    render(<MemoryRouter><GenerationReviewPanel result={result} /></MemoryRouter>)
+    expect(screen.queryByText('Added by review')).toBeNull()
+    expect(screen.queryByText(/Spoofed/)).toBeNull()
+  })
+
   it("a case's Citations open right after its card; another case's replace them; Close closes them; nothing is read", () => {
     render(<MemoryRouter><GenerationReviewPanel result={TWO_CASES} /></MemoryRouter>)
     expect(screen.queryByRole('complementary')).toBeNull()

@@ -1620,6 +1620,15 @@ export function ssoInPageWorld(
 export function githubInPageWorld() {
   const writes: RecordedWrite[] = []
   const PATH = `/api/v1/projects/${PROJECT_ID}/github-integration`
+  const draftsPath = `/api/v1/projects/${PROJECT_ID}/change-request-settings`
+  const drafts = {
+    git_provider: 'github', enabled: false, comment_enabled: false, max_cases: 8,
+    acceptance_limit: 50, agent_accounts: [], excluded_paths: [], excluded_bots: ['dependabot[bot]'],
+    provider: 'ollama', model: 'test-model', model_warning: true,
+    webhook_path: `/api/v1/webhooks/github/projects/${PROJECT_ID}`,
+    webhook_configured: false, legacy_webhook: false, active_elsewhere: false, can_edit: true,
+    target: 'a'.repeat(64), repository: 'acme/web-shop', auth_kind: 'pat', blockers: [],
+  }
   const state = {
     row: {
       id: 'gh000000-0000-4000-8000-000000000001',
@@ -1644,6 +1653,20 @@ export function githubInPageWorld() {
       return respond(204)
     }, 'DELETE'],
     [PATH, () => state.row ?? respond(404, { detail: 'GitHub integration not configured' })],
+    [draftsPath, () => state.row ? drafts : {
+      ...drafts, enabled: false, target: null, auth_kind: null, repository: null,
+      webhook_configured: false, blockers: ['Connect GitHub.'],
+    }, 'GET'],
+    [draftsPath, (request) => Object.assign(drafts, recordIn(writes, request)), 'PUT'],
+    [`${draftsPath}/webhook-secret`, (request) => {
+      recordIn(writes, request)
+      drafts.webhook_configured = true
+      return { secret: 'one-time-browser-fixture' }
+    }, 'POST'],
+    [`${draftsPath}/test`, (request) => {
+      recordIn(writes, request)
+      return { success: true, message: 'The signed test event passed locally.' }
+    }, 'POST'],
     // W19 INT-06: the administrator's GitHub App card (no App registered).
     ['/api/v1/settings/github-app', () => ({ app_id: null, slug: null, private_key_set: false, webhook_secret_set: false, configured: false })],
     ...LAYOUT,
@@ -1674,6 +1697,21 @@ export function gitlabInPageWorld() {
       return state.config
     }, 'PUT'],
     [PATH, () => state.config],
+    [`/api/v1/projects/${PROJECT_ID}/change-request-settings`, ({ url }) => {
+      if (url.searchParams.get('git_provider') !== 'gitlab') {
+        return respond(400, { detail: 'Expected GitLab draft settings.' })
+      }
+      return {
+        git_provider: 'gitlab', enabled: false, comment_enabled: false,
+        max_cases: 8, acceptance_limit: 50, excluded_paths: [], excluded_bots: [], agent_accounts: [],
+        provider: 'ollama', model: 'test-model', model_warning: true, can_edit: true,
+        webhook_path: `/api/v1/webhooks/gitlab/projects/${PROJECT_ID}`,
+        webhook_configured: false, legacy_webhook: false, active_elsewhere: false,
+        repository: `${new URL(state.config.base_url).host}/${state.config.project_path}`,
+        auth_kind: 'pat', target: 'b'.repeat(64),
+        blockers: state.config.has_token ? [] : ['Connect GitLab.'],
+      }
+    }, 'GET'],
     ...LAYOUT,
   ]
   return { handlers, writes }

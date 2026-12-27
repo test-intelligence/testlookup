@@ -114,7 +114,16 @@ Two captions sum up the 12 weeks, each a count over its own denominator: **Ready
 
 **Releases → Gate policies** (`/policies`) holds the rules the gate applies. Each project uses one active policy, or the system default.
 
-A policy has **thresholds** (**GO Threshold**, **NO_GO Threshold**, **Pass Rate Minimum**, **Hard Floor Factor**), **pass-rate bands** (orange, yellow and green lower bounds), **rules** (**+ Add Rule** offers five: **Flaky Recurrence Limit**, **Open Defect Limit** and **Performance regression** take an action of **BLOCK**, **WARN** or **INFO**; **Dimension Ceiling** takes **BLOCK** or **WARN**; **Override Restrictions** has no action and sets whether a NO_GO may be overridden to GO and how long the override reason must be. **Performance regression** is off until you add it: it reads the run's slower tests and suites, and a run whose durations were not measured never trips it), and optional hard caps and weights. **Policy Simulator** shows what a policy would decide for a run before you publish it: pick the run from the searchable list of the policy's project's runs (the top-bar project's for the system default), or **Paste run ID**.
+A policy has **thresholds** (**GO Threshold**, **NO_GO Threshold**, **Pass Rate Minimum**, **Hard Floor Factor**), **pass-rate bands** (orange, yellow and green lower bounds), **rules**, and optional hard caps and weights.
+
+Use **+ Add Rule** to choose from five rules in any policy. Project policies offer a sixth rule for pull requests.
+
+- **Flaky Recurrence Limit**, **Open Defect Limit** and **Performance regression** take an action of **BLOCK**, **WARN** or **INFO**. **Performance regression** is off until you add it. It checks for slower tests and suites and never triggers on a run with no measured durations.
+- **Dimension Ceiling** takes **BLOCK** or **WARN**.
+- **Override Restrictions** has no action and sets whether a NO_GO may be overridden to GO and how long the override reason must be.
+- **PR test review (release only)** makes pull request evidence mandatory when an administrator publishes the project policy with this rule enabled. Pending draft decisions, unapproved cases, failed tests and unresolved possible bugs block the release. Missing evidence, including a pull request without an approved passing test, prevents a Go. The rule leaves phase gates and run simulations unchanged.
+
+**Policy Simulator** shows what a policy would decide for a run before you publish it. Choose a run from the policy's project or use **Paste run ID**. For the system default, the list shows runs from the project selected in the top bar.
 
 Policies are versioned: **New Policy** or editing creates a draft, **Save Draft** keeps it, and **Publish** makes it active and deactivates the previous version. Published versions are read-only, and past verdicts keep the policy version they were decided with. The list shows active policies and drafts first; older versions sit under **Past versions**, and when nothing is active it says `No active policy: the built-in rule applies.` A draft that was never published can be removed with **Delete**, which asks in place; a version that was ever published, or that a verdict names, is kept (deactivate it instead). Creating, publishing, deleting drafts and simulating policies needs an **administrator**; QA leads can read them. Writing good policies is covered in the operator guide in the repository (`user-guide/release-gates.md`).
 

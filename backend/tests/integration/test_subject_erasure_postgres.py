@@ -261,6 +261,16 @@ def _people() -> SimpleNamespace:
 #: The B-list rows: (location key, the values that name the subject) — ``S`` is the subject, ``B`` the bystander.
 def _b_rows(ids: SimpleNamespace, S: SimpleNamespace, B: SimpleNamespace) -> list[tuple[str, str, dict]]:
     return [
+        ("change_requests.author_login", "change_requests",
+         {"author_login": S.username, "number": 42, "state": "open", "login_erased": False}),
+        ("generated_test_files.content", "generated_test_files",
+         {"case_version": 1, "revision": 1, "attempt": 1, "state": "accepted",
+          "content": f"# Test by @{S.username}", "path": "tests/test_example.py",
+          "digest": "a" * 64, "checked_digest": "a" * 64, "test_fingerprint": "b" * 16,
+          "snapshot_id": None, "language": "python", "framework": "pytest"}),
+        ("generation_change_evidence.excerpt", "generation_change_evidence",
+         {"scope": "case", "excerpt": f"Check with @{S.username}.", "source": "title",
+          "first_line": 1, "last_line": 1, "excerpt_hash": "b" * 64}),
         ("project_insights.dismissed_by_name", "project_insights",
          {"dismissed_by_id": ids.subject, "dismissed_by_name": S.full_name}),
         ("report_share_links.created_by_name", "report_share_links",

@@ -2,7 +2,7 @@
  * UX redesign P4 item 7: Test Cases, 8 → 5 tabs.
  *
  *   Cases · Suites · Plans · Approvals (was Reviews) · More ▾ (Strategy,
- *   Duplicates, Audit log, Knowledge)
+ *   Duplicates, Audit log, Knowledge, Pull requests)
  *
  * The cases table is the page's primary content (`[data-primary]`), under a
  * one-line health banner; the former right rail is the "Insights" drawer;
@@ -284,11 +284,11 @@ describe('Test Cases — five tabs (P4 item 7)', () => {
 })
 
 describe('Test Cases — the More ▾ menu', () => {
-  it('opens a menu of Strategy, Duplicates, Audit log and Knowledge; picking one selects it', () => {
+  it('opens the secondary sections menu and selects a section when picked', () => {
     const where = renderAt('/test-management')
     fireEvent.click(within(tabBar()).getByRole('tab', { name: 'More' }))
     const menu = screen.getByRole('menu', { name: 'More sections' })
-    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Strategy', 'Duplicates', 'Audit log', 'Knowledge'])
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Strategy', 'Duplicates', 'Audit log', 'Knowledge', 'Pull requests'])
     // The selection does not move until something is picked.
     expect(within(tabBar()).getByRole('tab', { name: 'Cases' })).toHaveAttribute('aria-selected', 'true')
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Duplicates' }))

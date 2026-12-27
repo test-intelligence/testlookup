@@ -279,7 +279,7 @@ function AgentRow({ agent, canKey, onChanged }: { agent: AgentPrincipal; canKey:
       {agent.is_active && canKey ? (
         <div className="flex gap-2 pt-1">
           {/* Not over a key still on screen: it is shown once. */}
-          {!expired && !minted && (
+          {!expired && !minted && agent.projects.length > 0 && (
             <button type="button" className="btn-secondary btn-sm inline-flex items-center gap-1" onClick={() => setOpen('key')}>
               <KeyRound className="h-3.5 w-3.5" /> New key
             </button>

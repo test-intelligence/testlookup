@@ -165,6 +165,7 @@ def create_integration_http_client(
     scope: IntegrationScope | str | None = None,
     timeout: httpx.Timeout | float = 30.0,
     limits: httpx.Limits | None = None,
+    private_git_read: bool = False,
 ) -> httpx.AsyncClient:
     """Create a closeable client whose sockets enforce one integration scope."""
     from app.services.url_safety import IntegrationEgressAsyncHTTPTransport
@@ -174,6 +175,7 @@ def create_integration_http_client(
             verify=public_http_verify(),
             limits=limits,
             scope=scope,
+            private_git_read=private_git_read,
         ),
         trust_env=False,
         follow_redirects=False,

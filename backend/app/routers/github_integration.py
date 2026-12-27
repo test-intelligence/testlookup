@@ -157,6 +157,7 @@ async def delete_github_integration(
         db, project_id=project_id, event_type="integration.disconnected", actor=ActorRef.from_user(current_user),
         entity_id=row.id, entity_label="GitHub", entity_type="integration", context={"provider": "GitHub"},
     )
+    await svc.revoke_draft_consent(db, project_id, current_user)
     await db.delete(row)
     await db.commit()
     return None

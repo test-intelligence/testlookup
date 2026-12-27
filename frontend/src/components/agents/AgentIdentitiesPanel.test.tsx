@@ -99,6 +99,14 @@ describe('AgentIdentitiesPanel', () => {
     }))
   })
 
+  it('allows revocation but offers no key for an internal author without a project grant', async () => {
+    svc.list.mockResolvedValue([{ ...fx.AGENT, name: 'TestLookup draft tests', projects: [], expires_at: null }])
+    renderPanel()
+    const row = await screen.findByTestId('agent-row-a1')
+    expect(within(row).queryByRole('button', { name: /New key/ })).toBeNull()
+    expect(within(row).getByRole('button', { name: /Revoke/ })).toBeEnabled()
+  })
+
   it('shows a new key once, bound to the chosen project and scopes', async () => {
     renderPanel()
     const row = await screen.findByTestId('agent-row-a1')

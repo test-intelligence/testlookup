@@ -50,6 +50,7 @@ from app.models.postgres import (
     User,
 )
 from app.services.activity.service import ActorRef, record as record_activity
+from app.services.test_case_lifecycle_service import pr_review_satisfied
 from app.services.test_management_audit_service import audit_event
 
 CASES_WITHOUT_REQUIREMENTS_PREVIEW = 25
@@ -202,7 +203,11 @@ def known_key_statements(project_id: Any) -> tuple[Any, Any, Any]:
         )
         .select_from(_L)
         .join(_M, _M.id == _L.test_case_id)
-        .where(_L.project_id == project_id)
+        .where(
+            _L.project_id == project_id, _M.project_id == project_id,
+            # An unreviewed draft cannot add a known key or verify a requirement.
+            pr_review_satisfied(),
+        )
         .group_by(_L.requirement_key_norm)
         .limit(KNOWN_KEYS_CAP + 1)
     )

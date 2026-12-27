@@ -15,6 +15,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GitHubIntegrationRead } from '@/services/githubIntegrationService'
 
 const mockGet = vi.fn()
+vi.mock('@/services/prDraftSettingsService', () => ({
+  prDraftSettingsService: { get: async () => ({
+    enabled: false, target: null, max_cases: 8, acceptance_limit: 50, excluded_paths: [], excluded_bots: [],
+    comment_enabled: false, blockers: [], can_edit: false, webhook_path: '/api/v1/webhooks/github/app',
+  }) },
+}))
 const mockUpsert = vi.fn()
 const mockRemove = vi.fn()
 vi.mock('@/services/githubIntegrationService', () => ({
@@ -83,6 +89,7 @@ describe('GitHubIntegrationPage — the one place GitHub is configured', () => {
     expect(screen.getByLabelText('API base URL')).toHaveValue('https://api.github.com')
     expect(screen.getByPlaceholderText('ghp_...')).toBeInTheDocument()
     expect(mockGet).toHaveBeenCalledWith('proj-1')
+    expect(screen.getByRole('region', { name: 'Pull request drafting' })).toBeInTheDocument()
   })
 
   it('has the template header: compact, with the integrations help topic', async () => {

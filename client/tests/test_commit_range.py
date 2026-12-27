@@ -241,6 +241,27 @@ def test_azure_source_commit_id_is_not_used_as_base(cr):
 
 
 @both
+@pytest.mark.parametrize(("destination", "expected"), [
+    ("b" * 40, "b" * 40),
+    ("0" * 40, "release"),
+    ("--all", "release"),
+])
+def test_bitbucket_destination_commit_precedes_branch(cr, destination, expected):
+    env = {
+        "BITBUCKET_BUILD_NUMBER": "12",
+        "BITBUCKET_PR_DESTINATION_COMMIT": destination,
+        "BITBUCKET_PR_DESTINATION_BRANCH": "release",
+    }
+    assert cr.detect_ci_base_ref(env) == expected
+
+
+@both
+def test_bitbucket_head_is_not_used_as_base(cr):
+    env = {"BITBUCKET_BUILD_NUMBER": "12", "BITBUCKET_COMMIT": "f" * 40}
+    assert cr.detect_ci_base_ref(env) is None
+
+
+@both
 def test_circleci_has_no_verified_base_variable(cr):
     """CircleCI exposes no built-in env var carrying a diff base — omitted
     on purpose so the local-git fallback takes over."""
@@ -369,7 +390,11 @@ def test_single_commit_repo_emits_nothing(cr, tmp_path):
 
 
 @both
-def test_ci_branch_name_resolves_via_remote_tracking_ref(cr, tmp_path):
+@pytest.mark.parametrize("env", [
+    {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "pull_request", "GITHUB_BASE_REF": "release"},
+    {"BITBUCKET_BUILD_NUMBER": "12", "BITBUCKET_PR_DESTINATION_BRANCH": "release"},
+], ids=["github", "bitbucket"])
+def test_ci_branch_name_resolves_via_remote_tracking_ref(cr, tmp_path, env):
     """CI hands out a branch NAME on a detached checkout — resolution has to
     try origin/<name>, not just <name>."""
     origin = _init(tmp_path / "origin")
@@ -387,8 +412,6 @@ def test_ci_branch_name_resolves_via_remote_tracking_ref(cr, tmp_path):
 
     # The PR targets `release`, so the base is root — NOT main's tip, which
     # is what the merge-base fallback would have produced.
-    env = {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "pull_request",
-           "GITHUB_BASE_REF": "release"}
     rng = cr.collect_commit_range(env=env, repo_path=str(clone))
     assert rng["base_source"] == "ci"
     assert rng["base_commit"] == root

@@ -265,3 +265,63 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
   ]
 }
 ```
+
+## POST `/api/v1/webhooks/gitlab/projects/{project_id}`
+
+Gitlab Project Delivery
+
+Ask the worker to re-read a merge request from the configured GitLab project.
+
+Source: [backend/app/routers/gitlab_deliveries.py:76](../../../backend/app/routers/gitlab_deliveries.py#L76).
+
+Dependency chain: `get_db`, `require_gitlab_delivery_auth`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "gitlab_project_delivery_api_v1_webhooks_gitlab_projects__project_id__post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Project Id",
+        "type": "string"
+      }
+    }
+  ],
+  "responses": {
+    "202": {
+      "content": {
+        "application/json": {
+          "schema": {}
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  }
+}
+```
+
+Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.

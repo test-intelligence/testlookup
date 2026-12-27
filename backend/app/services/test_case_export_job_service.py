@@ -98,6 +98,15 @@ async def filtered_statement(
         requirement=filters.get("requirement"),
     )
     statement = cases_export.case_export_statement() if kind == KIND_CASES else data_export.history_statement()
+    # A queued worker has its own session, independent of the authenticated request.
+    from app.core.agent_principals import is_agent
+    if is_agent(user):
+        from app.services.agent_case_visibility import require_safe_access
+        await require_safe_access(db, project_id)
+        statement = statement.where(
+            ManagedTestCase.pr_draft_decision.is_(None) | (ManagedTestCase.pr_draft_decision == "accepted"),
+            ManagedTestCase.hidden_from_agents.is_(False),
+        )
     statement = apply_case_list_filters(statement.where(ManagedTestCase.project_id == project_id), parsed)
     search = filters.get("search")
     if isinstance(search, str) and search:
@@ -204,6 +213,11 @@ async def load_job_for(db: AsyncSession, job_id: uuid.UUID, user: User) -> TestC
     if job is None or job.requested_by_id is None or job.requested_by_id != user.id:
         raise job_not_found()
     try:
+        # Recheck at redemption. A ticket can predate the first private case.
+        from app.core.agent_principals import is_agent
+        if is_agent(user):
+            from app.services.agent_case_visibility import require_safe_access
+            await require_safe_access(db, job.project_id)
         await resolve_project_scope(db, user, str(job.project_id))
     except HTTPException:
         raise job_not_found() from None

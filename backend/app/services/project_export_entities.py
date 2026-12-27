@@ -486,6 +486,12 @@ PROJECT_ROW_COLUMNS: tuple[str, ...] = (
 #: Project-scoped tables that do NOT travel → one EXCLUSION_REASONS key each. (W30: the former
 #: ``run_history`` rows are EXPORTED as history or excluded below with a specific reason — X-1 … X-19.)
 EXCLUDED: Mapping[str, str] = {
+    # Imported projects must opt in against their own repository and sponsor.
+    "change_request_settings": "access_grant",
+    "bitbucket_integrations": "access_grant",
+    "change_deliveries": "external_tracker",
+    "change_requests": "external_tracker",
+    "change_snapshots": "external_tracker",
     # queues a sweep would pick up — an import must never hand one a copied row (§0.10)
     "run_downstream_outbox": "ingest_machinery",            # X-1: relay / recover_waiting_run_finalizations → finalize_run
     "agent_child_dispatch_outbox": "ingest_machinery",      # X-2: child-investigation dispatch queue
@@ -548,6 +554,7 @@ EXCLUDED: Mapping[str, str] = {
     "agent_action_ledger": "audit_or_activity",
     # jobs, leases, outboxes
     "agent_action_dispatch_outbox": "job_or_outbox",
+    "draft_comment_deliveries": "job_or_outbox",
     "deletion_jobs": "job_or_outbox",
     "report_exports": "job_or_outbox",
     "semantic_reindex_jobs": "job_or_outbox",
@@ -590,6 +597,9 @@ EXCLUDED: Mapping[str, str] = {
     "ai_eval_item_outputs": "ai_history",
     "generation_batches": "ai_history",
     "generation_case_sources": "ai_history",
+    "generation_change_evidence": "ai_history",
+    "generated_test_files": "ai_history",
+    "generated_test_jobs": "ai_history",
     "requirement_coverage": "ai_history",
     "review_requests": "ai_history",
     "fix_attempts": "ai_history",

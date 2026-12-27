@@ -489,6 +489,9 @@ def detect_ci_base_ref(env: Optional[Mapping[str, str]] = None) -> Optional[str]
             "SYSTEM_PULLREQUEST_TARGETBRANCHNAME",
         )
 
+    if get("BITBUCKET_BUILD_NUMBER"):
+        return first("BITBUCKET_PR_DESTINATION_COMMIT", "BITBUCKET_PR_DESTINATION_BRANCH")
+
     # CircleCI (CIRCLECI=true) and everything else: no verified base variable.
     return None
 

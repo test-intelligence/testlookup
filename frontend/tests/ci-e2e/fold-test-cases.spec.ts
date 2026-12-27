@@ -1,7 +1,7 @@
 /**
  * UX redesign P4 item 7 (`03-implementation-plan.md`; `02-design-spec.md` §5
  * "Test cases"), hermetic: /test-management has five tabs — Cases · Suites ·
- * Plans · Approvals · More ▾ (Strategy, Duplicates, Audit log, Knowledge) —
+ * Plans · Approvals · More ▾ (Strategy, Duplicates, Audit log, Knowledge, Pull requests) —
  * and on Cases, at 1440 x 900, the cases table (`[data-primary]`) starts at
  * most 300 px below the top of `#main-content`. The former right rail is the
  * "Insights" drawer; "Generate test cases" is the AI Generate modal's
@@ -17,6 +17,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { opened } from '../lib/inPage'
 import { MAIN, networkQuiet, openRollout, requestsTo } from '../lib/rollout'
+import { PROJECT_ID } from '../visual/production/fixtures'
 import { TEST_CASES, TEST_CASES_SUITE_IDS as SUITE_IDS } from '../visual/production/fixtures-pages'
 
 /** The fold budget of the page template (§2): primary content top, px below the scroller's top. */
@@ -120,6 +121,31 @@ test('Cases: a clicked case docks beside the list, not over it (master-detail)',
   expect(errors).toEqual([])
 })
 
+test('PR draft author and sponsor stay visible as plain text after assignment', async ({ page }) => {
+  const draft = {
+    id: '00000000-aaaa-4000-8000-000000000000', project_id: PROJECT_ID,
+    title: 'Check the receipt total', status: 'draft', version: 1,
+    priority: 'medium', severity: 'major', test_type: 'functional', source: 'managed',
+    ai_generated: true, is_automated: false, automation_status: 'manual', allowed_actions: [],
+    owner: 'New tester', assignee_id: 'tester',
+    draft_author: 'TestLookup draft tests · Sponsored by <b>QA Lead</b>',
+    created_at: '2026-01-01T09:00:00Z', updated_at: '2026-01-01T09:00:00Z',
+  }
+  const { api, errors } = await openRollout(page, '/test-management', {
+    ready,
+    handlers: [
+      ['/api/v1/test-management/cases', () => ({ items: [draft], total: 1, page: 1, size: 25, pages: 1 })],
+      ...TEST_CASES,
+    ],
+  })
+  const row = page.getByRole('row').filter({ hasText: draft.title })
+  await expect(row).toContainText(draft.owner)
+  await row.click()
+  await expect(page.locator('[data-case-panel]')).toContainText(draft.draft_author)
+  await networkQuiet(page, api)
+  expect(errors).toEqual([])
+})
+
 test('Cases: the Insights drawer holds the former right rail', async ({ page }, testInfo) => {
   const { api, errors } = await openRollout(page, '/test-management', { handlers: TEST_CASES, ready })
   await expect(opened(page, 'Insights')).toHaveCount(0)
@@ -180,11 +206,88 @@ test('Approvals: ?tab=reviews is an alias, and the tab is named Approvals', asyn
   expect(errors).toEqual([])
 })
 
-test('More ▾ is a menu that selects Strategy, Duplicates, Audit log or Knowledge', async ({ page }, testInfo) => {
+test('Pull requests opens current project history and matching test runs inside the page', async ({ page }) => {
+  const path = `/api/v1/projects/${PROJECT_ID}/change-requests`
+  const generate = `${path}/pr-7/generate`
+  const edits: unknown[] = []
+  const retry = { snapshot_id: 's1', revision: 5 }
+  const attempts: unknown[] = []
+  const item = {
+    id: 'pr-7', provider: 'github', number: 7, repository: 'acme/demo', title: 'Receipt totals',
+    authorship: 'agent', authorship_reason: 'branch', authorship_description: 'Recognized agent branch prefix',
+    author_login: 'octo', url: 'https://github.com/acme/demo/pull/7',
+    state: 'open', base_branch: 'main', head_sha: 'a'.repeat(40),
+    snapshot_state: 'failed', reason: 'GitHub rate limit reached.', draft_count: 0,
+    created_at: '2026-01-01T09:00:00Z', closed_at: null,
+  }
+  const { api, errors } = await openRollout(page, '/test-management', {
+    handlers: [
+      [path, () => ({ items: [item], total: 1 })],
+      [`${path}/pr-7/authorship`, ({ route }) => {
+        edits.push(route.request().postDataJSON())
+        item.authorship = 'person'
+        item.authorship_reason = 'manual'
+        item.authorship_description = 'Corrected by a project reviewer'
+        return {}
+      }, 'POST'],
+      [generate, ({ route }) => {
+        attempts.push(route.request().postDataJSON())
+        item.snapshot_state = 'received'
+        item.reason = ''
+        return { attempt: 2 }
+      }, 'POST'],
+      [`${path}/pr-7`, () => ({
+        ...item,
+        can_correct: true, retry: attempts.length ? null : retry,
+        snapshots: [
+          { id: 's1', head_sha: item.head_sha, state: item.snapshot_state, attempt: attempts.length + 1, created_at: item.created_at },
+          { id: 's0', head_sha: 'b'.repeat(40), state: 'superseded', attempt: 1, created_at: item.created_at,
+            duplicate_count: 1, duplicates: [{ id: 'a990f749-b0dc-445d-baaa-9cb2941c2621', title: 'Check discounted totals' }] },
+        ],
+        runs: [{ id: 'demo-run', build_number: '44', status: 'passed', commit_hash: item.head_sha }],
+        more_runs: false, more_snapshots: false,
+      })],
+      ...TEST_CASES,
+    ], ready,
+  })
+  await tabBar(page).getByRole('tab', { name: /^More/ }).click()
+  await page.getByRole('menuitem', { name: 'Pull requests' }).click()
+  await expect(page).toHaveURL(/[?&]tab=pull-requests\b/)
+  const table = page.getByRole('table', { name: 'Project pull requests' })
+  await expect(table).toContainText('GitHub rate limit reached.')
+  await expect(table).toContainText('octo')
+  const filtered = page.waitForRequest(req => new URL(req.url()).pathname === path && new URL(req.url()).searchParams.get('authorship') === 'agent')
+  await page.getByRole('combobox', { name: 'Authorship', exact: true }).selectOption('agent')
+  await filtered
+  await page.getByRole('combobox', { name: 'Authorship', exact: true }).selectOption('')
+  const open = table.getByRole('button', { name: '#7 Receipt totals' })
+  await open.click()
+  await expect(table.getByRole('link', { name: 'Build 44' })).toHaveAttribute('href', '/runs/demo-run')
+  await expect(table.getByText('1 duplicate left out')).toBeVisible()
+  await expect(table).toContainText('Recognized agent branch prefix')
+  await table.getByLabel('Correct authorship').selectOption('person')
+  await table.getByRole('button', { name: 'Save label' }).click()
+  await expect(table).toContainText('Corrected by a project reviewer')
+  expect(edits).toEqual([{ head: item.head_sha, previous: 'agent', previous_reason: 'branch', label: 'person' }])
+  await expect(table.getByRole('link', { name: 'Check discounted totals' })).toHaveAttribute('href', '/test-management?case=a990f749-b0dc-445d-baaa-9cb2941c2621')
+  await table.getByRole('button', { name: 'Generate again' }).click()
+  await expect(table.getByText('Attempt 2 queued.')).toBeVisible()
+  await expect(table.getByRole('button', { name: 'Generate again' })).toHaveCount(0)
+  expect(attempts).toEqual([retry])
+  expect(requestsTo(api, generate)).toEqual([`POST ${generate}`])
+  await expect(table.getByRole('link', { name: 'Open #7 on GitHub' })).toHaveAttribute('href', item.url)
+  await open.click()
+  await expect(table.getByRole('link', { name: 'Build 44' })).toHaveCount(0)
+  await networkQuiet(page, api)
+  expect(api.unhandled).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test('More ▾ lists the five secondary sections and selects Strategy', async ({ page }, testInfo) => {
   const { api, errors } = await openRollout(page, '/test-management', { handlers: TEST_CASES, ready })
   await tabBar(page).getByRole('tab', { name: /^More/ }).click()
   const menu = page.getByRole('menu', { name: 'More sections' })
-  await expect(menu.getByRole('menuitem')).toHaveText(['Strategy', 'Duplicates', 'Audit log', 'Knowledge'])
+  await expect(menu.getByRole('menuitem')).toHaveText(['Strategy', 'Duplicates', 'Audit log', 'Knowledge', 'Pull requests'])
   if (process.env.FOLD_SHOT) await page.screenshot({ path: testInfo.outputPath('test-cases-more.png') })
   await menu.getByRole('menuitem', { name: 'Strategy' }).click()
   await expect(page).toHaveURL(/[?&]tab=strategy\b/)

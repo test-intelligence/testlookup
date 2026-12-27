@@ -26,6 +26,7 @@ _EVENT_COLOUR = {
     "suite.newly_slow": "warning",
     # Expected run cadence (TRND-03; opt-in, no default preference subscribes)
     "run.missed": "warning",
+    "pr.drafts_ready": "accent",
 }
 
 _EVENT_EMOJI = {
@@ -49,6 +50,7 @@ _EVENT_EMOJI = {
     "suite.newly_slow": "🐢",
     # Expected run cadence (TRND-03)
     "run.missed": "⏳",
+    "pr.drafts_ready": "📝",
 }
 
 

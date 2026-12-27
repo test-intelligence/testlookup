@@ -56,6 +56,21 @@ async def _current_loop():
     return asyncio.get_running_loop()
 
 
+def test_standalone_commands_drain_their_loop_on_success_and_failure():
+    first = loop_runner.run_async(_current_loop(), close_on_exit=True)
+    assert first.is_closed()
+    seen = []
+
+    async def failed():
+        seen.append(asyncio.get_running_loop())
+        raise ValueError("job failed")
+
+    with pytest.raises(ValueError, match="job failed"):
+        loop_runner.run_async(failed(), close_on_exit=True)
+    assert seen[0] is not first
+    assert seen[0].is_closed()
+
+
 def test_consecutive_tasks_share_one_loop():
     first = loop_runner.run_async(_current_loop())
     for _ in range(3):
@@ -158,12 +173,13 @@ def test_a_soft_time_limit_inside_the_task_keeps_the_loop_and_runs_cleanups():
     assert loop_runner.run_async(_current_loop()) is first
 
 
-def test_a_call_from_inside_a_running_loop_is_refused_and_harms_nothing():
+@pytest.mark.parametrize("close_on_exit", [False, True])
+def test_a_call_from_inside_a_running_loop_is_refused_and_harms_nothing(close_on_exit):
     """A per-task loop refused this too. Tearing the running loop down to
     report it would cancel the caller."""
     async def _outer():
         with pytest.raises(RuntimeError, match="cannot be called from a running event loop"):
-            loop_runner.run_async(_current_loop())
+            loop_runner.run_async(_current_loop(), close_on_exit=close_on_exit)
         await asyncio.sleep(0)  # the caller was not cancelled
         return asyncio.get_running_loop()
 

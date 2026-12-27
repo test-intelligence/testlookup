@@ -30,6 +30,9 @@ const mockGet = vi.fn()
 const mockUpdate = vi.fn()
 const mockTest = vi.fn()
 
+vi.mock('./PrDraftSettings', () => ({
+  default: ({ host }: { host: string }) => <section aria-label={host + ' draft settings'} />,
+}))
 vi.mock('@/services/gitlabIntegrationService', () => ({
   gitlabIntegrationService: {
     get: (...a: unknown[]) => mockGet(...a),

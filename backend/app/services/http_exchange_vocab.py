@@ -39,7 +39,7 @@ SCHEMA_STATES = ("parsed", "not_json", "empty", "too_large")   # too_large = the
 HEADER_DENYLIST = (                    # compared lower-case; the VALUE becomes "[REDACTED]", the name is kept
     "authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key", "api-key", "x-auth-token",
     "x-access-token", "x-csrf-token", "x-xsrf-token", "x-amz-security-token", "x-goog-api-key",
-    "x-session-token", "private-token", "x-gitlab-token", "x-hub-signature", "x-hub-signature-256",
+    "x-session-token", "private-token", "x-gitlab-token", "webhook-signature", "x-hub-signature", "x-hub-signature-256",
     "authentication",
 )
 HEADER_SECRET_SUFFIXES = (            # a name ENDING in one loses its value ...

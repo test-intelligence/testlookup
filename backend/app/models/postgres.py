@@ -179,6 +179,7 @@ class NotificationEventType(str, PyEnum):
     # TRND-03: an expected run did not arrive (run_cadence_service; opt-in, no
     # default preference subscribes to it).
     RUN_MISSED = "run.missed"
+    PR_DRAFTS_READY = "pr.drafts_ready"
 
 
 # ── Models ───────────────────────────────────────────────────
@@ -201,6 +202,15 @@ class User(Base):
             "(principal_type = 'human' AND sponsor_user_id IS NULL) OR "
             "(principal_type = 'agent' AND sponsor_user_id IS NOT NULL AND COALESCE(role, '') = 'AGENT'))",
             name="ck_users_principal_type",
+        ),
+        CheckConstraint(
+            "pr_draft_project_id IS NULL OR (principal_type = 'agent' AND is_synthetic AND NOT has_local_password)",
+            name="ck_users_pr_draft_agent",
+        ),
+        Index(
+            "uq_users_pr_draft_sponsor", "pr_draft_project_id", "sponsor_user_id", unique=True,
+            postgresql_where=text("pr_draft_project_id IS NOT NULL"),
+            sqlite_where=text("pr_draft_project_id IS NOT NULL"),
         ),
     )
 
@@ -282,6 +292,9 @@ class User(Base):
     )
     agent_purpose: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     agent_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Immutable job identity, not membership. Preserve the restriction even after
+    # project deletion, when an ON DELETE SET NULL would leave a regular agent.
+    pr_draft_project_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
 
 
 class AgentPermissionGrant(Base):
@@ -434,6 +447,159 @@ class Project(Base):
     canonical_test_cases: Mapped[list["CanonicalTestCase"]] = relationship(
         "CanonicalTestCase", back_populates="project", cascade="all, delete-orphan"
     )
+
+
+class BitbucketIntegration(Base):
+    """One explicit endpoint and encrypted repository credential per Bitbucket edition."""
+    __tablename__ = "bitbucket_integrations"
+    __table_args__ = (
+        CheckConstraint("provider IN ('bitbucket_dc','bitbucket_cloud')", name="ck_bitbucket_provider"),
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(32), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, default=uuid.uuid4, unique=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    api_base: Mapped[str] = mapped_column(String(512))
+    repository: Mapped[str] = mapped_column(String(256))
+    token_ciphertext: Mapped[str] = mapped_column(Text, deferred=True)
+    comment_author: Mapped[Optional[str]] = mapped_column(String(64))
+
+
+class ChangeRequestSettings(Base):
+    """Absent and newly created rows both opt out of pull request drafting."""
+    __tablename__ = "change_request_settings"
+    __table_args__ = (
+        CheckConstraint("max_cases BETWEEN 1 AND 8", name="ck_change_request_max_cases"),
+        CheckConstraint("acceptance_limit BETWEEN 0 AND 100", name="ck_change_request_acceptance_limit"),
+        Index("ix_change_settings_poll_due", "poll_due_at", postgresql_where=text("enabled")),
+    )
+
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    sponsor_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    max_cases: Mapped[int] = mapped_column(Integer, server_default="8")
+    acceptance_limit: Mapped[int] = mapped_column(Integer, server_default="50")
+    comment_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    excluded_paths: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'"))
+    agent_accounts: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'"))
+    excluded_bots: Mapped[list[str]] = mapped_column(
+        JSONB, server_default=text("""'["dependabot[bot]", "renovate[bot]"]'"""),
+    )
+    # Consent and a repository webhook are bound to one selected Git host.
+    git_provider: Mapped[str] = mapped_column(String(32), server_default="github")
+    target_hash: Mapped[Optional[str]] = mapped_column(String(64))
+    webhook_ciphertext: Mapped[Optional[str]] = mapped_column(Text, deferred=True)
+    last_poll_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    poll_through: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    poll_started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    poll_due_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    poll_page: Mapped[int] = mapped_column(Integer, server_default="1")
+    poll_failures: Mapped[int] = mapped_column(Integer, server_default="0")
+    poll_error: Mapped[Optional[str]] = mapped_column(String(160))
+
+
+class ChangeDelivery(Base):
+    """Durable refresh request. No GitHub body, branch, author or source."""
+    __tablename__ = "change_deliveries"
+    __table_args__ = (
+        UniqueConstraint("project_id", "target_hash", "delivery_hash", name="uq_change_delivery"),
+        UniqueConstraint("project_id", "target_hash", "body_hash", name="uq_change_delivery_body"),
+        Index("ix_change_delivery_due", "next_attempt_at", postgresql_where=text("finished_at IS NULL")),
+        Index("ix_change_delivery_pr", "project_id", "number", "received_at"),
+        Index("ix_change_delivery_expiry", "finished_at"),
+        CheckConstraint("number > 0", name="ck_change_delivery_number"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    target_hash: Mapped[str] = mapped_column(String(64))
+    delivery_hash: Mapped[str] = mapped_column(String(64))
+    body_hash: Mapped[str] = mapped_column(String(64))
+    number: Mapped[int] = mapped_column(BigInteger)
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    reason: Mapped[Optional[str]] = mapped_column(String(160))
+
+
+class ChangeRequest(Base):
+    """One project’s view of a pull or merge request."""
+    __tablename__ = "change_requests"
+    __table_args__ = (
+        UniqueConstraint("project_id", "provider", "repository", "number", name="uq_change_request_identity"),
+        CheckConstraint("number > 0", name="ck_change_request_number"),
+        CheckConstraint("authorship IN ('agent','person','unknown')", name="ck_change_authorship"),
+        CheckConstraint("state IN ('open', 'draft', 'closed', 'merged')", name="ck_change_request_state"),
+        Index("ix_change_requests_closed", "closed_at", "id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    provider: Mapped[str] = mapped_column(String(24))
+    repository: Mapped[str] = mapped_column(String(512))
+    number: Mapped[int] = mapped_column(BigInteger)
+    title: Mapped[str] = mapped_column(String(512))
+    author_login: Mapped[Optional[str]] = mapped_column(String(255))
+    login_erased: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    authorship: Mapped[str] = mapped_column(String(12), server_default="unknown")
+    authorship_reason: Mapped[str] = mapped_column(String(20), server_default="insufficient")
+    url: Mapped[str] = mapped_column(String(2048))
+    state: Mapped[str] = mapped_column(String(16))
+    base_branch: Mapped[str] = mapped_column(String(255))
+    head_sha: Mapped[str] = mapped_column(String(64))
+    merge_sha: Mapped[Optional[str]] = mapped_column(String(64))
+    closed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class DraftCommentDelivery(Base):
+    """One coalescing delivery per project PR. Never stores a body or token."""
+    __tablename__ = "draft_comment_deliveries"
+    __table_args__ = (
+        Index("ix_draft_comment_due", "due_at", postgresql_where=text("due_at IS NOT NULL")),
+        CheckConstraint("revision > 0 AND failures >= 0", name="ck_draft_comment_counters"),
+    )
+
+    request_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("change_requests.id", ondelete="CASCADE"), primary_key=True)
+    target_hash: Mapped[str] = mapped_column(String(64))
+    revision: Mapped[int] = mapped_column(Integer, server_default="1")
+    failures: Mapped[int] = mapped_column(Integer, server_default="0")
+    due_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    lease_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[Optional[str]] = mapped_column(String(80))
+
+
+class ChangeSnapshot(Base):
+    """File metadata for one head. Patches and file bodies stay in memory."""
+    __tablename__ = "change_snapshots"
+    __table_args__ = (
+        UniqueConstraint("change_request_id", "head_sha", name="uq_change_snapshot_head"),
+        CheckConstraint("revision > 0 AND attempt > 0", name="ck_change_snapshot_counters"),
+        Index("ix_snapshot_generation_deadline", "generation_deadline",
+              postgresql_where=text("generation_deadline IS NOT NULL")),
+        CheckConstraint(
+            "state IN ('received', 'fetching', 'ready', 'generating', 'drafted', "
+            "'no_tests', 'skipped', 'failed', 'superseded')", name="ck_change_snapshot_state",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    change_request_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("change_requests.id", ondelete="CASCADE"))
+    head_sha: Mapped[str] = mapped_column(String(64))
+    base_sha: Mapped[str] = mapped_column(String(64))
+    is_fork: Mapped[bool] = mapped_column(Boolean)
+    state: Mapped[str] = mapped_column(String(16), server_default="received")
+    reason: Mapped[Optional[str]] = mapped_column(String(160))
+    files: Mapped[list[dict]] = mapped_column(JSONB, server_default=text("'[]'"))
+    omitted_files: Mapped[list[dict]] = mapped_column(JSONB, server_default=text("'[]'"))
+    context_hash: Mapped[Optional[str]] = mapped_column(String(64))
+    generation_deadline: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    revision: Mapped[int] = mapped_column(Integer, server_default="1")
+    attempt: Mapped[int] = mapped_column(Integer, server_default="1")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
 class TestRun(Base):
@@ -2630,6 +2796,8 @@ class AgentRun(Base):
     actions_taken: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     cost_usd: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    # NULL for older entries without a machine-readable metering status.
+    usage_status: Mapped[Optional[str]] = mapped_column(String(16))
     duration_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     prompt_registry_digest: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     # Optional deep-link into the detail surface (e.g. /investigations/<id>).
@@ -3259,6 +3427,8 @@ class ManagedTestCase(Base):
     __tablename__ = "managed_test_cases"
     __table_args__ = (
         Index("ix_mtc_project_status", "project_id", "status"),
+        Index("ix_mtc_hidden_project", "project_id", postgresql_where=text("hidden_from_agents")),
+        CheckConstraint("NOT (hidden_from_agents AND pr_delivery_started)", name="ck_mtc_hidden_delivery"),
         Index("ix_mtc_project_fingerprint", "project_id", "test_fingerprint"),
         Index("ix_mtc_project_last_executed", "project_id", "last_executed_at"),
         Index("ix_mtc_author", "author_id"),
@@ -3267,6 +3437,16 @@ class ManagedTestCase(Base):
         Index("ix_mtc_assignee", "assignee_id", postgresql_where=text("assignee_id IS NOT NULL")),
         Index("ix_mtc_fingerprint", "test_fingerprint"),
         Index("ix_mtc_dup_fingerprint", "dup_fingerprint"),
+        CheckConstraint("""
+            (pr_draft_decision IS NULL AND pr_decided_at IS NULL AND pr_rejection_reason IS NULL)
+            OR (pr_draft_decision IS NOT NULL AND (
+                (pr_draft_decision = 'pending' AND pr_decided_at IS NULL AND pr_rejection_reason IS NULL)
+             OR (pr_draft_decision = 'accepted' AND pr_rejection_reason IS NULL)
+             OR (pr_draft_decision = 'rejected' AND pr_decided_at IS NOT NULL AND
+                 pr_rejection_reason IS NOT NULL AND pr_rejection_reason IN ('not relevant', 'wrong expected result', 'already covered',
+                                         'too vague', 'not testable', 'other', 'uncategorized'))
+            ))
+        """, name="ck_mtc_pr_decision"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -3365,6 +3545,12 @@ class ManagedTestCase(Base):
     generation_batch_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         ForeignKey("generation_batches.id", ondelete="SET NULL", use_alter=True), nullable=True,
     )
+    # Only PR drafts carry this marker. It outlives snapshot and audit expiry.
+    hidden_from_agents: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    pr_delivery_started: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    pr_draft_decision: Mapped[Optional[str]] = mapped_column(String(12))
+    pr_decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    pr_rejection_reason: Mapped[Optional[str]] = mapped_column(String(30))
     is_stale: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     stale_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
@@ -4240,6 +4426,11 @@ class GenerationBatch(Base):
     __table_args__ = (
         Index("ix_gb_project_created", "project_id", "created_at"),
         Index("ix_gb_author", "created_by_id"),
+        UniqueConstraint("change_snapshot_id", "change_attempt", name="uq_gb_change_attempt"),
+        CheckConstraint(
+            "change_snapshot_id IS NULL OR (generation_mode = 'pull_request' AND "
+            "change_attempt IS NOT NULL AND change_attempt > 0)", name="ck_gb_change_attempt",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -4249,6 +4440,10 @@ class GenerationBatch(Base):
     prompt_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     source_ids: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
     generation_mode: Mapped[str] = mapped_column(String(20), nullable=False, default="raw")
+    change_snapshot_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("change_snapshots.id", ondelete="SET NULL")
+    )
+    change_attempt: Mapped[Optional[int]] = mapped_column(Integer)
     generation_config: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
 
     cases_generated: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -4263,6 +4458,97 @@ class GenerationBatch(Base):
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class GeneratedTestJob(Base):
+    """One current request per case. Never replay an interrupted model call."""
+    __tablename__ = "generated_test_jobs"
+    __table_args__ = (
+        Index("ix_gtj_claim", "state", "updated_at"),
+        Index("ix_gtj_snapshot", "snapshot_id"),
+        CheckConstraint("state IN ('queued','running','ready','filtered','failed','expired','possible_bug')", name="ck_gtj_state"),
+        CheckConstraint("(file_id IS NULL AND revision IS NULL) OR (file_id IS NOT NULL AND revision IS NOT NULL AND revision > 0)", name="ck_gtj_target"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    case_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("managed_test_cases.id", ondelete="CASCADE"), unique=True)
+    snapshot_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("change_snapshots.id", ondelete="CASCADE"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    file_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("generated_test_files.id", ondelete="CASCADE"))
+    revision: Mapped[Optional[int]] = mapped_column(Integer)
+    binding: Mapped[str] = mapped_column(String(64))
+    state: Mapped[str] = mapped_column(String(16))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class GeneratedTestFile(Base):
+    """A pytest proposal. Pending files expire with the snapshot, accepted files with the case."""
+    __tablename__ = "generated_test_files"
+    __table_args__ = (
+        Index("ix_gtf_snapshot", "snapshot_id"),
+        Index("ix_gtf_case", "case_id"),
+        Index("uq_gtf_accepted_path", "project_id", "path", unique=True,
+              postgresql_where=text("state = 'accepted'"), sqlite_where=text("state = 'accepted'")),
+        Index("uq_gtf_accepted_test", "project_id", "test_fingerprint", unique=True,
+              postgresql_where=text("state = 'accepted'"), sqlite_where=text("state = 'accepted'")),
+        CheckConstraint("state IN ('pending','failed','ready','possible_bug','accepted','rejected','erased')", name="ck_gtf_state"),
+        CheckConstraint("language = 'python' AND framework = 'pytest'", name="ck_gtf_language"),
+        CheckConstraint("revision > 0 AND case_version > 0 AND attempt > 0", name="ck_gtf_revision"),
+        CheckConstraint("(state = 'erased' AND content IS NULL AND path IS NULL AND digest IS NULL) OR (state <> 'erased' AND path IS NOT NULL AND content IS NOT NULL AND digest IS NOT NULL AND length(content) BETWEEN 1 AND 65536)", name="ck_gtf_content"),
+        CheckConstraint("state = 'erased' OR (state = 'accepted' AND snapshot_id IS NULL) OR (state <> 'accepted' AND snapshot_id IS NOT NULL)", name="ck_gtf_expiry"),
+        CheckConstraint("state NOT IN ('ready','accepted') OR (checked_digest IS NOT NULL AND checked_digest = digest AND test_fingerprint IS NOT NULL)", name="ck_gtf_acceptance"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    case_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("managed_test_cases.id", ondelete="CASCADE"))
+    case_version: Mapped[int] = mapped_column(Integer)
+    snapshot_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("change_snapshots.id", ondelete="CASCADE"))
+    attempt: Mapped[int] = mapped_column(Integer)
+    head_sha: Mapped[str] = mapped_column(String(64))
+    base_sha: Mapped[str] = mapped_column(String(64))
+    path: Mapped[Optional[str]] = mapped_column(String(512))
+    content: Mapped[Optional[str]] = mapped_column(Text, deferred=True)
+    language: Mapped[str] = mapped_column(String(16), server_default="python")
+    framework: Mapped[str] = mapped_column(String(16), server_default="pytest")
+    digest: Mapped[Optional[str]] = mapped_column(String(64))
+    checked_digest: Mapped[Optional[str]] = mapped_column(String(64))
+    test_fingerprint: Mapped[Optional[str]] = mapped_column(String(64))
+    checks: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'"))
+    state: Mapped[str] = mapped_column(String(16), server_default="pending")
+    review_visible: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    revision: Mapped[int] = mapped_column(Integer, server_default="1")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class GenerationChangeEvidence(Base):
+    """Only server-selected lines. Acceptance releases the snapshot expiry link."""
+    __tablename__ = "generation_change_evidence"
+    __table_args__ = (
+        Index("ix_gce_snapshot", "snapshot_id"),
+        UniqueConstraint("case_id", "scope", "evidence_id", "first_line", "last_line",
+                         name="uq_gce_citation"),
+        CheckConstraint("first_line > 0 AND last_line >= first_line", name="ck_gce_range"),
+        CheckConstraint("scope IN ('case', 'behaviour')", name="ck_gce_scope"),
+        CheckConstraint("side IN ('head', 'base')", name="ck_gce_side"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    case_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("managed_test_cases.id", ondelete="CASCADE"))
+    snapshot_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("change_snapshots.id", ondelete="CASCADE"))
+    scope: Mapped[str] = mapped_column(String(12))
+    evidence_id: Mapped[str] = mapped_column(String(4))
+    kind: Mapped[str] = mapped_column(String(20))
+    source: Mapped[str] = mapped_column(Text)
+    first_line: Mapped[int] = mapped_column(Integer)
+    last_line: Mapped[int] = mapped_column(Integer)
+    side: Mapped[Optional[str]] = mapped_column(String(4))
+    commit_sha: Mapped[str] = mapped_column(String(64))
+    excerpt: Mapped[str] = mapped_column(String(1000))
+    excerpt_hash: Mapped[Optional[str]] = mapped_column(String(64))
+    last_observed_hash: Mapped[Optional[str]] = mapped_column(String(64))
 
 
 class GenerationCaseSource(Base):

@@ -552,9 +552,19 @@ def test_8_pinned_counts():
     # TM-5 X1-X3 (deliberate): + test_plan_runs, test_plan_run_items, test_plan_run_results and
     # test_plan_run_step_results under EXCLUDED, audit_or_activity (89 → 93), and data_backfills under
     # NOT_PROJECT_SCOPED (31 → 32)
-    # MCP OAuth (deliberate): + oauth_grants, oauth_tokens, oauth_authorization_codes under EXCLUDED, access_grant
-    # like api_keys (93 → 96), and oauth_clients under NOT_PROJECT_SCOPED (32 → 33)
-    assert counts == (58, 96, 33), (
+    # MCP OAuth excludes credentials like API keys (93 → 96). Clients belong to the instance (32 → 33).
+    for table in ("oauth_grants", "oauth_tokens", "oauth_authorization_codes"):
+        assert e.EXCLUDED[table] == "access_grant"
+    assert "oauth_clients" in e.NOT_PROJECT_SCOPED
+    # Integration settings, delivery receipts, requests and snapshots stay at their source project.
+    # Stored PR citations are excluded AI history even after snapshot expiry.
+    assert e.EXCLUDED["generation_change_evidence"] == "ai_history"
+    assert e.EXCLUDED["generated_test_files"] == "ai_history"
+    assert e.EXCLUDED["generated_test_jobs"] == "ai_history"
+    # A restored project must never replay the source's GitHub comment deliveries.
+    assert e.EXCLUDED["draft_comment_deliveries"] == "job_or_outbox"
+    assert e.EXCLUDED["bitbucket_integrations"] == "access_grant"
+    assert counts == (58, 105, 33), (
         f"EXPORTED / EXCLUDED / NOT_PROJECT_SCOPED = {counts}: a table was added or moved — "
         "classify it in project_export_entities.py and update this pin deliberately"
     )

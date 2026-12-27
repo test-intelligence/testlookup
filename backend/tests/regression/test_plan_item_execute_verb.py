@@ -93,7 +93,8 @@ def execute_client(monkeypatch):
     # db.execute(...).scalar_one_or_none() and records it on the item.
     case_version = SimpleNamespace(scalar_one_or_none=lambda: 3)
     db = SimpleNamespace(
-        commit=AsyncMock(), refresh=AsyncMock(), execute=AsyncMock(return_value=case_version)
+        commit=AsyncMock(), refresh=AsyncMock(), execute=AsyncMock(return_value=case_version),
+        scalar=AsyncMock(return_value=None),  # No additional PR review requirement.
     )
 
     async def _db():

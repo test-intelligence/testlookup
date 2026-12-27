@@ -36,6 +36,7 @@ believed. Rates change; nothing here should be read as a current quote.
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -208,6 +209,15 @@ def reset_price_cache() -> None:
     _overrides.cache_clear()
 
 
+def _matching_rate(provider: str, model: str) -> tuple[str, ModelPrice, bool] | None:
+    """Return the winning pattern, rate and whether the rate is a site override."""
+    for table, override in ((_overrides(), True), (PRICE_TABLE, False)):
+        for table_provider, pattern, price in table:
+            if table_provider == provider and re.search(pattern, model):
+                return pattern, price, override
+    return None
+
+
 def resolve_price(provider: str, model: str) -> Optional[ModelPrice]:
     """Look up the rate for a provider/model, or None when it is not known.
 
@@ -216,10 +226,54 @@ def resolve_price(provider: str, model: str) -> Optional[ModelPrice]:
     """
     p = (provider or "").strip().lower()
     m = (model or "").strip().lower()
-    for table_provider, pattern, price in [*_overrides(), *PRICE_TABLE]:
-        if table_provider == p and re.search(pattern, m):
-            return price
-    return None
+    match = _matching_rate(p, m)
+    return match[1] if match else None
+
+
+# Accounting also uses family patterns and a conservative OpenRouter fallback.
+# Only specific model IDs with a dedicated entry can authorize paid generation.
+_GENERATION_MODELS = {
+    "openai": {"gpt-4o-mini", "gpt-4o", "gpt-4"},
+    "openrouter": {
+        "inclusionai/ling-2.6-flash", "inclusionai/ling-3.0-flash",
+        "mistralai/mistral-nemo", "mistralai/mistral-small",
+        "meta-llama/llama-3.1-8b-instruct", "google/gemma-3-4b-it",
+        "anthropic/claude-haiku-5.5", "anthropic/claude-sonnet-5.5",
+    },
+}
+
+
+def generation_price(provider: str, model: str, *, require_override: bool = False) -> ModelPrice | None:
+    """Admit paid case generation only at an exact, positive metered rate."""
+    p, m = provider.strip().lower(), model.strip().lower()
+    if not p or not m:
+        return None
+    try:
+        match = _matching_rate(p, m)
+    except re.error:
+        return None
+    if not match:
+        return None
+    pattern, price, override = match
+    if override:
+        # Match the *winning* override. A later exact price cannot authorize a
+        # call that would be reserved and billed using an earlier wildcard.
+        literal = "^" + re.escape(m).replace(r"\-", "-") + "$"
+        if pattern.replace(r"\-", "-") != literal:
+            return None
+    elif require_override or pattern == ".*" or m not in _GENERATION_MODELS.get(p, set()):
+        return None
+    # Metering applies cache rates even to zero token counts. Reject invalid
+    # overrides before dispatch, while omitted rates inherit the input price.
+    rates = (
+        price.input_per_mtok,
+        price.output_per_mtok,
+        price.cached_read_rate(),
+        price.cache_write_rate(),
+    )
+    if not all(math.isfinite(rate) and rate > 0 for rate in rates):
+        return None
+    return price
 
 
 def estimate_cost(

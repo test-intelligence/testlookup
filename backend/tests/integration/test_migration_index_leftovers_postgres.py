@@ -1,4 +1,4 @@
-"""0166 and 0167 rebuild whatever holds their index's name, and keep their own index.
+"""Concurrent builds recover interrupted migrations and keep completed indexes.
 
 ``CREATE INDEX CONCURRENTLY IF NOT EXISTS`` skips its build whenever the name is
 taken, so each migration first asks the catalog (``_stale_index``) what holds
@@ -8,10 +8,13 @@ copy of the table: Postgres stores an index as a parse tree and renders it back
 in its own words, so a text comparison with the migration's source cannot work
 (0167's ``DESC NULLS FIRST`` comes back as ``DESC``).
 
-This runs the migrations' own ``_stale_index`` against real catalogs. Every case
+The 0166 and 0167 tests run their own ``_stale_index`` against real catalogs. Each
 plants its state inside a transaction that is rolled back, so the shared
 database keeps its indexes. The INVALID case marks the real index invalid in
 ``pg_index``, which needs a superuser; it skips without one.
+
+The PR drafting migrations run in disposable schemas because their concurrent
+builds commit before the migration revision is recorded.
 
 Requires ``TESTLOOKUP_POSTGRES_TEST_DSN`` and a database migrated to head.
 """
@@ -20,6 +23,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import pathlib
+import uuid
 
 import pytest
 from sqlalchemy import text
@@ -138,3 +142,93 @@ async def test_the_probe_leaves_nothing_behind():
         assert left == 0
     finally:
         await engine.dispose()
+
+
+@pytest.fixture
+async def draft_schema():
+    schema = f"pr_indexes_{uuid.uuid4().hex}"
+    engine = create_async_engine(_dsn())
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text(f"CREATE SCHEMA {schema}"))
+            # No fallback to the real tables or their indexes.
+            await conn.execute(text(f"SET search_path TO {schema}"))
+            for ddl in (
+                "change_request_settings (enabled bool)",
+                "users (sponsor_user_id uuid, principal_type text, is_synthetic bool, "
+                "has_local_password bool, is_active bool)",
+                "generation_batches (generation_mode text)",
+                "change_snapshots (id uuid PRIMARY KEY)",
+                "managed_test_cases (id uuid PRIMARY KEY, project_id uuid)",
+            ):
+                await conn.execute(text(f"CREATE TABLE {ddl}"))
+            await conn.commit()
+            try:
+                yield conn
+            finally:
+                await conn.rollback()
+                await conn.execute(text(f"DROP SCHEMA {schema} CASCADE"))
+                await conn.commit()
+    finally:
+        await engine.dispose()
+
+
+def _apply(conn, action, *, interrupt=False):
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    context = MigrationContext.configure(conn)
+    with context.begin_transaction(), Operations.context(context):
+        action()
+        if interrupt:
+            raise RuntimeError("interrupted before version update")
+
+
+@pytest.mark.parametrize("filename", [
+    "0292_github_poll.py", "0293_pr_draft_author.py", "0294_pr_draft_evidence.py",
+    "0295_pr_generation_lease.py", "0304_agent_hidden_cases.py",
+])
+async def test_draft_index_survives_interrupted_upgrade_and_downgrade(draft_schema, filename):
+    conn, migration = draft_schema, _migration(filename)
+    oid = text("SELECT indexrelid FROM pg_index WHERE indexrelid = to_regclass(:name) AND indisvalid")
+    name = {"name": migration.INDEX}
+    with pytest.raises(RuntimeError, match="interrupted before version update"):
+        await conn.run_sync(_apply, migration.upgrade, interrupt=True)
+    first = await conn.scalar(oid, name)
+    assert first is not None
+    await conn.rollback()
+    await conn.run_sync(_apply, migration.upgrade)
+    assert await conn.scalar(oid, name) == first
+    if migration.revision == "0294":
+        # The committed index is attached in place and the FK is not duplicated.
+        assert await conn.scalar(text(
+            "SELECT conindid FROM pg_constraint WHERE conrelid = 'generation_batches'::regclass "
+            "AND conname = 'uq_gb_change_attempt' AND contype = 'u'"
+        )) == first
+        assert await conn.scalar(text(
+            "SELECT count(*) FROM pg_constraint WHERE conrelid = 'generation_batches'::regclass "
+            "AND contype = 'f' AND confdeltype = 'n'"
+        )) == 1
+    await conn.rollback()
+    with pytest.raises(RuntimeError, match="interrupted before version update"):
+        await conn.run_sync(_apply, migration.downgrade, interrupt=True)
+    await conn.run_sync(_apply, migration.downgrade)
+    assert await conn.scalar(text("SELECT to_regclass(:name)"), name) is None
+
+
+async def test_failed_draft_author_unique_build_is_replaced_on_retry(draft_schema):
+    conn, migration = draft_schema, _migration("0293_pr_draft_author.py")
+    await conn.execute(text("ALTER TABLE users ADD COLUMN pr_draft_project_id uuid"))
+    await conn.execute(text(
+        "INSERT INTO users VALUES (:sponsor, 'agent', true, false, true, :project), "
+        "(:sponsor, 'agent', true, false, true, :project)"
+    ), {"sponsor": uuid.uuid4(), "project": uuid.uuid4()})
+    await conn.commit()
+    valid = text("SELECT indisvalid FROM pg_index WHERE indexrelid = 'uq_users_pr_draft_sponsor'::regclass")
+    with pytest.raises(DBAPIError, match="duplicate|unique index"):
+        await conn.run_sync(_apply, migration.upgrade)
+    assert await conn.scalar(valid) is False
+    await conn.execute(text("DELETE FROM users"))
+    await conn.commit()
+    await conn.run_sync(_apply, migration.upgrade)
+    assert await conn.scalar(valid) is True

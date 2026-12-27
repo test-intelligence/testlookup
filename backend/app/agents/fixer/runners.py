@@ -598,7 +598,7 @@ def build_docker_run_argv(
     *,
     image: str,
     command_tokens: list[str],
-    workspace: str,
+    workspace: str | None,
     cpus: float,
     memory: str,
     user: str,
@@ -635,6 +635,10 @@ def build_docker_run_argv(
     """
     if not is_valid_runner_image(image):
         raise ValueError(f"invalid runner_image {image!r} — refusing to build docker argv")
+    # Generated tests use only stdin and one ephemeral work filesystem.
+    # Refuse combinations that would grant them Fixer-only privileges.
+    if workspace is None and (allow_network_egress or env_allowlist or user != "1000:1000"):
+        raise ValueError("Isolated workspaces cannot receive credentials, network or another user")
     network = "bridge" if allow_network_egress else "none"
     argv = [
         "docker", "run", "--rm",
@@ -645,12 +649,16 @@ def build_docker_run_argv(
         "--cap-drop", "ALL",
         "--security-opt", "no-new-privileges",
         "--read-only",
-        "--tmpfs", "/tmp",
         "--user", user,
         "--workdir", "/work",
-        # Bind ONLY the workspace.
-        "-v", workspace + ":/work",
     ]
+    if workspace is None:
+        argv += [
+            "--pull", "never", "--interactive", "--log-driver", "none", "--ipc", "none",
+            "--tmpfs", "/work:rw,nosuid,nodev,noexec,size=64m,mode=1777",
+        ]
+    else:
+        argv += ["--tmpfs", "/tmp", "-v", workspace + ":/work"]
     if name:
         argv += ["--name", name]
     for env_name in env_allowlist:

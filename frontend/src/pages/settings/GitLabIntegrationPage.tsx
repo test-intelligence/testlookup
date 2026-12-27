@@ -1,3 +1,4 @@
+import PrDraftSettings from './PrDraftSettings'
 import { useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle,
@@ -498,6 +499,8 @@ export default function GitLabIntegrationPage() {
         </p>
       </section>
 
+      {config && projectKey && <PrDraftSettings projectId={projectKey} host="gitlab"
+        key={JSON.stringify([projectKey, config.base_url, config.project_path, config.enabled, config.has_token])} />}
       {config && projectKey && <GitLabSyncSection projectId={projectKey} canEdit={canEdit} />}
     </div>
   )

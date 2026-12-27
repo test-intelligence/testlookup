@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 from pydantic import BaseModel, Field, ValidationError, ConfigDict
+from app.core.agent_principals import is_draft_author
 from app.models.postgres import GenerationBatch, ManagedTestCase
 from app.models.schemas import ManagedTestCaseCreate, ConfirmedRequirements
 from app.services.test_case_lifecycle_service import stage_test_case_snapshot
@@ -14,11 +15,14 @@ INVALID = (
     "The model returned an unreadable answer. Try again with a clearer description."
 )
 UNAVAILABLE = "The model is unavailable. Check the AI settings and try again."
+UNPRICED = "Generation stopped. Configure a verified price for this model or choose a local model."
 TIMEOUT = "The model took too long. Shorten the description and try again."
 LONG = "This text is too long for the model. Shorten the description or answers."
 EMPTY = "The model returned no draft cases. Add more detail and try again."
 SAVE = "Could not save the draft cases. Check your project and try again."
-SAFE_ERRORS = {INVALID, UNAVAILABLE, TIMEOUT, LONG, EMPTY, SAVE}
+ALREADY_CHECKED = "A check for this batch is already running or complete."
+CHANGED = "The drafts changed during review. Check the current cases before trying again."
+SAFE_ERRORS = {CHANGED, ALREADY_CHECKED, INVALID, UNAVAILABLE, UNPRICED, TIMEOUT, LONG, EMPTY, SAVE}
 
 
 class AICasesNotBuilt(RuntimeError):
@@ -129,6 +133,12 @@ def content(data, pid, *, require_checks=False):
 
 
 async def stage_generated_case(db, batch, user, fields):
+    from app.services import pr_draft_author
+
+    if not fields.keys() <= FIELDS | {"title"}:
+        raise AICasesNotBuilt(INVALID)
+    if is_draft_author(user) or getattr(batch, "generation_mode", None) == pr_draft_author.MODE:
+        await pr_draft_author.require_batch_author(db, batch, user)
     case = ManagedTestCase(
         **fields,
         project_id=batch.project_id,
@@ -137,6 +147,7 @@ async def stage_generated_case(db, batch, user, fields):
         version=1,
         ai_generated=True,
         generation_batch_id=batch.id,
+        pr_draft_decision="pending" if is_draft_author(user) else None,
         ai_generation_prompt=batch.prompt_text,
     )
     db.add(case)

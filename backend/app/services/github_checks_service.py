@@ -138,6 +138,51 @@ async def get_integration(
     return result.scalar_one_or_none()
 
 
+async def cancel_pending_refreshes(db: AsyncSession, project_id: uuid.UUID) -> None:
+    """Do not let a later opt-in revive queued work or a leased worker's write."""
+    from sqlalchemy import update
+
+    from app.models.postgres import ChangeDelivery
+
+    await db.execute(
+        update(ChangeDelivery)
+        .where(ChangeDelivery.project_id == project_id, ChangeDelivery.finished_at.is_(None))
+        .values(finished_at=datetime.now(timezone.utc), reason="PR drafting consent changed.")
+    )
+
+
+async def revoke_draft_consent(
+    db: AsyncSession, project_id: uuid.UUID, actor: User, *, git_provider: str = "github"
+) -> None:
+    """While holding the integration lock, prevent a switch back from reviving old consent."""
+    from sqlalchemy import update
+
+    from app.models.postgres import ChangeRequestSettings
+    from app.services.activity.service import ActorRef, record
+
+    revoked = await db.scalar(
+        update(ChangeRequestSettings)
+        .where(
+            ChangeRequestSettings.project_id == project_id,
+            ChangeRequestSettings.git_provider == git_provider,
+            ChangeRequestSettings.target_hash.is_not(None),
+        )
+        .values(enabled=False, comment_enabled=False, sponsor_id=None, target_hash=None, webhook_ciphertext=None,
+                last_poll_at=None, poll_through=None, poll_started_at=None, poll_due_at=None, poll_page=1,
+                poll_error=None, poll_failures=0)
+        .returning(ChangeRequestSettings.project_id)
+    )
+    if revoked == project_id:
+        await cancel_pending_refreshes(db, project_id)
+        await record(
+            db, project_id=project_id, event_type="project.updated", actor=ActorRef.from_user(actor),
+            entity_id=project_id, entity_label="Pull request drafting",
+            changed_fields=["enabled", "comment_enabled", "sponsor_id", "target_hash", "repository_webhook_secret"],
+            context={"changed": "Test drafting disabled after the Git host target changed"},
+            strict=True,
+        )
+
+
 async def upsert_integration(
     db: AsyncSession,
     *,
@@ -189,6 +234,8 @@ async def upsert_integration(
             or row.repo_name != repo_name
             or not same_api_base(row.api_base_url, api_base_url)
         )
+        if app_target_changed or (auth_kind is not None and auth_kind != row.auth_kind):
+            await revoke_draft_consent(db, project_id, actor)
         if getattr(row, "installation_id", None) is not None and app_target_changed:
             row.installation_id = None
             installation_unbound = True

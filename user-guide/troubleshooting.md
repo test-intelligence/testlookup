@@ -4,6 +4,8 @@ Symptoms that need someone with access to the deployment, configuration or setti
 
 ## First checks
 
+For missing GitHub events, skipped drafts, model pricing or comment failures, see the [PR drafting checks](pull-request-drafts.md#troubleshooting).
+
 - **`/health/details`** on the API (for example `http://localhost:8000/health/details`) reports every dependency and the running build. `/health/ready` is the readiness probe; `/health/live` only says the process is up; `/health/version` is the build identity without probes.
 - **Settings → Integrations → Integration health** shows whether each configured integration is reachable and delivering.
 - **Settings → Security & access → Audit dashboard** shows whether an event or a settings change was recorded at all.

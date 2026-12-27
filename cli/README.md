@@ -176,6 +176,10 @@ testlookup reports pdf "$RUN_ID" --out run-report.pdf --layout engineering
 testlookup reports share "$RUN_ID" --expires 14
 ```
 
+## Report a pull request from CI
+
+Use `testlookup upload change --project "$TESTLOOKUP_PROJECT_ID"` with a project key and local PR history. The command sends a build report and leaves the pipeline running if collection or delivery fails. See [CI setup and examples](../user-guide/build-reported-changes.md) for exclusions, limits and supported CI variables.
+
 ## Uploading results
 
 `testlookup upload file <path>` sends one report to `POST /api/v1/ingest/file`.

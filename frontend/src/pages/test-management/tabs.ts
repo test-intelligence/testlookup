@@ -1,6 +1,5 @@
 /**
- * The Test Cases page's sections (UX redesign P4 item 7): eight tabs became
- * four plus a "More ▾" menu. `?tab=` holds the id.
+ * The Test Cases page has four primary tabs and a "More ▾" menu. `?tab=` holds the id.
  */
 
 export const TM_PRIMARY_TABS = [
@@ -17,6 +16,7 @@ export const TM_MORE_TABS = [
   { id: 'duplicates', label: 'Duplicates' },
   { id: 'audit', label: 'Audit log' },
   { id: 'knowledge', label: 'Knowledge' },
+  { id: 'pull-requests', label: 'Pull requests' },
 ] as const
 
 export type TmTab = (typeof TM_PRIMARY_TABS)[number]['id'] | (typeof TM_MORE_TABS)[number]['id']
