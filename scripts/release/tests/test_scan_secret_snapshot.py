@@ -171,6 +171,15 @@ class SnapshotTests(unittest.TestCase):
             self.assertEqual(len(calls), 1)
 
     @unittest.skipUnless(SCANNER, "set GITLEAKS_TEST_BINARY to the pinned scanner")
+    def test_complete_bridge_lab_preserves_multiline_detector_context(self):
+        (self.repo / ".gitleaks.toml").write_bytes((ROOT / ".gitleaks.toml").read_bytes())
+        relative = Path("backend/labs/assistant/test_assistant_bridge_postgres.py")
+        fixture = self.repo / relative
+        fixture.parent.mkdir(parents=True)
+        fixture.write_bytes((ROOT / relative).read_bytes())
+        self.assertEqual(snapshot.scan_snapshot(self.repo, self.commit(), gitleaks=SCANNER), 2)
+
+    @unittest.skipUnless(SCANNER, "set GITLEAKS_TEST_BINARY to the pinned scanner")
     def test_assistant_expression_exception_is_limited_to_its_line_and_path(self):
         (self.repo / ".gitleaks.toml").write_bytes((ROOT / ".gitleaks.toml").read_bytes())
         relative = Path("backend/labs/assistant/test_assistant_bridge_postgres.py")
