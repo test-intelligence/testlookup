@@ -33,6 +33,7 @@ async def _claim(engine):
         ).one_or_none()
     if row:
         return UUID(bytes=row.provider_binding.bytes), UUID(bytes=row.lease_id.bytes)
+    return None
 
 
 async def _confirm(engine, provider, lease):

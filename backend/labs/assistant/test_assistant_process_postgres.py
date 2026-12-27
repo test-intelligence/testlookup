@@ -23,8 +23,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 from test_assistant_bridge_postgres import HOST, URI, handshake, prepare, release, setup
-from test_assistant_grants_postgres import lab  # noqa: F401
-from tests.test_assistant_mtls import pki  # noqa: F401
+
+pytest_plugins = ("test_assistant_grants_postgres", "tests.test_assistant_mtls")
 
 
 async def worker():
@@ -136,7 +136,7 @@ async def fresh(config):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("case", ["handoff", "restart", "revocation", "rotation"])
-async def test_worker_lifecycle(lab, pki, case):  # noqa: F811
+async def test_worker_lifecycle(lab, pki, case):
     server, _, pair, creds, state, peer, stream, _ = await setup(lab, pki)
     authority = await server.exchange.resolve(pair.access)
     reg = state["reg"]

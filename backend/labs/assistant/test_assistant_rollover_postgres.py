@@ -11,8 +11,8 @@ from app.services import assistant_audit
 from app.services.assistant_grants import Denied
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from test_assistant_bridge_postgres import client, prepare, release, setup
-from test_assistant_grants_postgres import lab  # noqa: F401
-from tests.test_assistant_mtls import pki  # noqa: F401
+
+pytest_plugins = ("test_assistant_grants_postgres", "tests.test_assistant_mtls")
 
 pytestmark = pytest.mark.asyncio
 
@@ -20,7 +20,7 @@ pytestmark = pytest.mark.asyncio
 @pytest.mark.parametrize(
     "case", ["key", "trust", "offline", "registry", "same_id", "expiry", "allow", "status", "timeout"]
 )
-async def test_read_during_audit(lab, pki, monkeypatch, case):  # noqa: F811
+async def test_read_during_audit(lab, pki, monkeypatch, case):
     server, verifier, pair, _, state, work, stream, _ = await setup(lab, pki)
     issued = await release(server, stream, await prepare(server, pair, work))
     assert issued.status_code == 200
@@ -68,7 +68,7 @@ async def test_read_during_audit(lab, pki, monkeypatch, case):  # noqa: F811
 
 
 @pytest.mark.parametrize("case", ["inactive", "unavailable", "deadline", "cancel", "valid"])
-async def test_exchange_during_commit(lab, pki, monkeypatch, case):  # noqa: F811
+async def test_exchange_during_commit(lab, pki, monkeypatch, case):
     server, _, pair, _, state, work, stream, _ = await setup(lab, pki)
     ticket = await prepare(server, pair, work)
     original = bridge._audit
@@ -100,7 +100,7 @@ async def test_exchange_during_commit(lab, pki, monkeypatch, case):  # noqa: F81
 @pytest.mark.parametrize(
     "case", ["overlap", "retire_key", "retire_leaf", "provider_lost", "provider_unavailable", "cancel"]
 )
-async def test_live_rollover_batch(lab, pki, case):  # noqa: F811
+async def test_live_rollover_batch(lab, pki, case):
     server, verifier, pair, _, state, work, stream, replacement = await setup(lab, pki)
     original_key = state["keys"][0]
     sig = bridge.Signing("lab-b", Ed25519PrivateKey.generate())
@@ -169,7 +169,7 @@ async def test_live_rollover_batch(lab, pki, case):  # noqa: F811
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
-async def test_foreign_process_identity(lab, pki, monkeypatch):  # noqa: F811
+async def test_foreign_process_identity(lab, pki, monkeypatch):
     import os
 
     server, _, pair, _, _, work, stream, _ = await setup(lab, pki)

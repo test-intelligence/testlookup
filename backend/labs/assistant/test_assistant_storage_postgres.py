@@ -7,7 +7,9 @@ import pytest
 from app.services import assistant_grants as grants
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
-from test_assistant_grants_postgres import approve, bind, exchange_fixture, lab, pending, query  # noqa: F401
+from test_assistant_grants_postgres import approve, bind, exchange_fixture, pending, query
+
+pytest_plugins = ("test_assistant_grants_postgres",)
 
 pytestmark = pytest.mark.asyncio
 
@@ -22,7 +24,7 @@ pytestmark = pytest.mark.asyncio
     ],
 )
 @pytest.mark.parametrize("mode", ["restore", "audit"])
-async def test_restore_rejects_silent_survivors(lab, target, event, mode):  # noqa: F811
+async def test_restore_rejects_silent_survivors(lab, target, event, mode):
     """A successful SQL command can leave every matched row unchanged."""
     engine = lab[0]
     incident = uuid4()
@@ -91,7 +93,7 @@ async def test_restore_rejects_silent_survivors(lab, target, event, mode):  # no
 
 
 @pytest.mark.parametrize("kind", ["access", "refresh"])
-async def test_spending_must_preserve_protocol_binding(lab, kind):  # noqa: F811
+async def test_spending_must_preserve_protocol_binding(lab, kind):
     issuer, _, creds, code = await exchange_fixture(lab, "browser")
     pair = await issuer.redeem(**code)
     source = await issuer.resolve(pair.access)
@@ -128,7 +130,7 @@ async def test_spending_must_preserve_protocol_binding(lab, kind):  # noqa: F811
 
 
 @pytest.mark.parametrize("case", ["retire", "audit_denied", "usage_missing"])
-async def test_native_membership_writer_role(lab, case):  # noqa: F811
+async def test_native_membership_writer_role(lab, case):
     """Explicitly opt in only through the private cluster launcher. DDL rolls back."""
     engine, schema, _, _, project, _, _ = lab
     if os.getenv("TL_GRANT_RESTORE_LAB") != "1" or engine.url.username != "grant_lab":

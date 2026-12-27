@@ -12,8 +12,8 @@ from app.core import assistant_bridge as bridge
 from app.core import assistant_mtls as tls
 from app.core import assistant_routes, security
 from test_assistant_bridge_postgres import HOST, prepare, setup
-from test_assistant_grants_postgres import lab  # noqa: F401
-from tests.test_assistant_mtls import pki  # noqa: F401
+
+pytest_plugins = ("test_assistant_grants_postgres", "tests.test_assistant_mtls")
 
 API_HOST = "api.invalid"
 
@@ -143,7 +143,7 @@ async def wire(root, app, *, exchange=False, ticket=None, token=None, peer="good
         "expiry",
     ],
 )
-async def test_tls_delegation(lab, pki, case, monkeypatch):  # noqa: F811
+async def test_tls_delegation(lab, pki, case, monkeypatch):
     server, verifier, pair, creds, state, work, _, _ = await setup(lab, pki)
     root = pki[0]
     ticket = await prepare(server, pair, work)

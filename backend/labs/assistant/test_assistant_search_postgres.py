@@ -9,8 +9,9 @@ from app.services import assistant_search as research
 from sqlalchemy import func, select, text
 from sqlalchemy.schema import CreateTable
 from test_assistant_bridge_postgres import client, prepare, release, setup
-from test_assistant_grants_postgres import TABLES, lab  # noqa: F401
-from tests.test_assistant_mtls import pki  # noqa: F401
+from test_assistant_grants_postgres import TABLES
+
+pytest_plugins = ("test_assistant_grants_postgres", "tests.test_assistant_mtls")
 
 
 @pytest.mark.asyncio
@@ -39,7 +40,7 @@ from tests.test_assistant_mtls import pki  # noqa: F401
         "missing",
     ],
 )
-async def test_bound_search(lab, pki, case, monkeypatch):  # noqa: F811
+async def test_bound_search(lab, pki, case, monkeypatch):
     server, verifier, pair, _, _, peer, stream, _ = await setup(lab, pki, admin=case != "viewer")
     token = (await release(server, stream, await prepare(server, pair, peer))).json()["access_token"]
     engine = lab[0]
