@@ -342,9 +342,11 @@ def test_stage_replay_checksums_and_runtime_versions_are_persisted():
 def test_event_log_admits_to_sql_before_relay():
     emit_event = _function_source("app/services/pipeline_event_log.py", "emit_event")
     stage_event = _function_source("app/services/pipeline_event_admission.py", "stage_pipeline_event")
+    savepoint = _function_source("app/services/pipeline_event_admission.py", "optional_savepoint")
 
     assert "await stage_pipeline_event" in emit_event
-    assert "db.begin_nested()" in emit_event
+    assert "async with optional_savepoint(db, " in emit_event
+    assert "async with db.begin_nested():" in savepoint
     assert "get_mongo_db" not in emit_event
     assert "PipelineEventOutbox(" in stage_event
 
