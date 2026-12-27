@@ -70,6 +70,21 @@ changes.
   digest, as `install.sh` makes them. It used to report success and change
   nothing. Rerun the installer instead.
 
+### Access follows the role someone has in the project now
+
+Six places looked at an account's role on the instance alone, or at the role it
+had earlier. Nothing has to be set. Check these before you upgrade:
+
+- **CI keys.** An API key stops sending live results, with 403, once its owner
+  is below `QA_ENGINEER` on the instance or in the project. A session that is
+  open during the upgrade keeps the old rules until it ends.
+- **Keys bound to a project** get 404 for bulk analyses and AI tasks of other
+  projects, also those their owner started. Use a key of that project, or one
+  bound to none.
+- **QA leads** read a project's export, its team's failures and its settings
+  changes only where they are `QA_LEAD` in the project too. Give the role to
+  those who relied on the instance role, under **Members & access**.
+
 ### Evidence bundles wait for the report review
 
 `GET /api/v1/runs/{run_id}/evidence-bundle` follows the same rule as the run's
