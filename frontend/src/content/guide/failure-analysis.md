@@ -36,7 +36,7 @@ The flakiness history in a suggestion's **Evidence** names a pattern (flaky, con
 
 ### Review triage evidence
 
-On a failed or broken test result, a QA engineer or higher can open the **Triage evidence** tab and choose **Review evidence**. This reads the current execution and exact-match classification history from the test's project. It works without an AI provider. It also works from the test result panel opened inside a run.
+On a failed or broken test result, a QA engineer or higher in the test's project can open the **Triage evidence** tab and choose **Review evidence**. This reads the current execution and exact-match classification history from the test's project. It works without an AI provider. It also works from the test result panel opened inside a run.
 
 Review the separate **Current result** and **Retained sources** sections. **Current result** shows the build, the status and, when the result has one, the recorded classification with who set it: **human**, **analysis**, or **source unknown** when the result does not record it. **Retained sources** lists at most four entries: the newest human correction of this test in the project, then up to three prior analyses from earlier runs, newest first. Each entry shows its category, its date and a link to the result it came from. Entries carry no generated explanation and no correction comment. An analysis that replayed a human correction is not listed as a prior analysis, and an entry without a known category is left out. Source links recheck project access when opened. Use **Refresh evidence** after a correction or a retention change to read the current history.
 

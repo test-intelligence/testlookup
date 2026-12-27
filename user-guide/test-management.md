@@ -140,7 +140,7 @@ Three more reads write what the page shows as data. Each takes `format=` and wri
 
 Every one of these downloads is recorded in the settings audit log (who, which project, the format and the row count) before the first byte is sent. None of them writes to the test-management audit trail, so exporting never changes what an export of that trail holds.
 
-On the page: **Export history** on a case's **History** tab; **Version history** at the foot of the Cases **Export** menu (a QA lead with one project selected); **Results** beside **Word** and **PDF** on an open plan; and **Export links** on the **Requirement coverage** card. From a terminal: `testlookup cases export --history` and `testlookup plans export`.
+On the page: **Export history** on a case's **History** tab; **Version history** at the foot of the Cases **Export** menu (a QA lead of the selected project); **Results** beside **Word** and **PDF** on an open plan; and **Export links** on the **Requirement coverage** card. From a terminal: `testlookup cases export --history` and `testlookup plans export`.
 
 ### Large exports in the background
 

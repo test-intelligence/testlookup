@@ -49,10 +49,10 @@ The test cases of open test plan runs that a QA lead assigned to you, first the 
 - **Run reports** — reports produced by the analysis pipeline, waiting for a human review.
 - **Quarantine proposals** — tests proposed for quarantine, the same list as **Flaky tests → Proposed**.
 - **Test cases** — authored test cases waiting for review.
-- **Defects** — promoted defects waiting for a QA lead's approval. Shown to **QA leads and administrators only**.
-- **Agent actions** — actions an AI agent proposed, waiting for a decision, and the ones recently decided. Shown to **QA leads and administrators only**.
+- **Defects** — promoted defects waiting for a QA lead's approval. Shown to the **project's QA leads and administrators only**.
+- **Agent actions** — actions an AI agent proposed, waiting for a decision, and the ones recently decided. Shown to the **project's QA leads and administrators only**.
 
-Anyone in the project can see the first three queues; the decision buttons depend on your role. The **Defects** and **Agent actions** sources, and their counts in the tab badge, are there only for QA leads and administrators.
+Anyone in the project can see the first three queues; the decision buttons depend on your role. The **Defects** and **Agent actions** sources, and their counts in the tab badge, are there only for the project's QA leads and administrators.
 
 ### Run reports
 
