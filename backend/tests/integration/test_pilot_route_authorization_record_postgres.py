@@ -605,17 +605,18 @@ async def test_a_non_member_gets_404_for_a_run_and_403_for_the_rest(world):
         assert await ask(w, route, "outsider") == (403, refusal), route
 
 
-async def test_triage_evidence_reads_the_instance_role_and_a_write_takes_the_lower_role(world):
+async def test_a_read_and_a_write_both_take_the_lower_of_the_two_roles(world):
     w = world
     lower = (
         " role for this project. Your role in this project is lower; "
         "ask a project QA lead or an administrator to raise it."
     )
-    # A QA engineer on the instance who is a VIEWER in P reads the evidence...
-    assert await ask(w, "triage_evidence", "engineer_viewer_here") == (200, None)
     assert await ask(w, "triage_evidence", "tester") == (403, "Requires at least QA_ENGINEER role")
-    # ...but writes as the viewer they are there.
-    for route, floor in (("analyze", "QA_ENGINEER"), ("dismiss_stale", "QA_ENGINEER"), ("ai_generate", "TESTER")):
+    # A QA engineer on the instance who is a VIEWER in P reads and writes there as a viewer.
+    for route, floor in (
+        ("triage_evidence", "QA_ENGINEER"), ("analyze", "QA_ENGINEER"), ("dismiss_stale", "QA_ENGINEER"),
+        ("ai_generate", "TESTER"),
+    ):
         assert await ask(w, route, "engineer_viewer_here") == (403, f"Requires at least {floor}{lower}"), route
         assert (await ask(w, route, "engineer"))[0] < 300, route
 
@@ -765,17 +766,17 @@ async def test_the_ingest_grant_is_asked_when_a_key_is_made_and_again_on_every_s
     assert await ask(w, "stream_ingest", "agent_stream") == (422, "invalid run_id")
 
 
-async def test_the_streaming_route_asks_about_the_key_and_not_about_its_owner(world):
-    """Recorded as it is, and reported as a finding: the upload route asks both questions on every request."""
+async def test_the_streaming_route_asks_about_the_keys_owner_as_the_upload_route_does(world):
     w = world
-    for owner, upload_refusal in (
-        ("tester", "Requires at least QA_ENGINEER role to submit test results"),  # a TESTER in P
-        ("removed_member", "You do not have access to this project"),  # not a member of P
+    below = "Requires at least QA_ENGINEER role to submit test results"
+    for owner, upload_refusal, stream_refusal in (
+        ("tester", below, below),  # a TESTER in P
+        ("removed_member", "You do not have access to this project",  # not a member of P
+         "Requires at least QA_ENGINEER role in this project to submit test results"),
     ):
         key = await w.another_key(owner, ["stream:write"])  # bound to P
         assert await ask(w, "ingest_file", owner, key) == (403, upload_refusal), owner
-        # Past the streaming dependency and both admission gates; the service then refuses the tab in run_id.
-        assert await ask(w, "stream_ingest", owner, key) == (422, "invalid run_id"), owner
+        assert await ask(w, "stream_ingest", owner, key) == (403, stream_refusal), owner
 
 
 async def test_with_the_agent_flag_off_an_agent_key_is_401(world):

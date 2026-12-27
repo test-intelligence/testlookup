@@ -144,6 +144,8 @@ const PAGES: HotPage[] = [
       `GET /api/v1/search/index-status?project_id=${P}`,
       'GET /api/v1/search/recent',
       `GET /api/v1/search/usage?project_id=${P}&days=1`,
+      // The usage strip is for the QA leads of the project: the reader's role in it.
+      `GET /api/v1/me/permissions?project_id=${P}`,
       `GET /api/v1/saved-views?project_id=${P}&page=search`,
     ],
   },

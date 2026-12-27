@@ -18,6 +18,7 @@ import { TestCasesTab } from './TestManagementPage'
 
 const members = vi.hoisted(() => ({ asked: [] as Array<string | null> }))
 
+vi.mock('@/services/permissionsService', async () => (await import('@/test/projectRoleMocks')).sameRoleInEveryProject())
 vi.mock('@/hooks/useTestLibrary', async () => (await import('@/test/testLibraryMocks')).testLibraryHookMocks())
 vi.mock('@/hooks/useTestManagement', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/hooks/useTestManagement')>(),

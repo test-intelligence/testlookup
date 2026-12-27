@@ -45,6 +45,8 @@ import { SectionErrorBoundary } from '@/components/ui/SectionErrorBoundary'
 import { useProjectStore, ALL_PROJECTS_ID } from '@/store/projectStore'
 import { snapToAllowed, useTimeWindowStore } from '@/store/timeWindowStore'
 import { describeEmptyWindow, formatAgeDays } from '@/utils/emptyWindow'
+import { usePermissions } from '@/hooks/usePermissions'
+import { useRoleInProject } from '@/hooks/useRoleInProject'
 import { useSummaryReport, useSummaryReportScope } from '@/hooks/useSummaryReport'
 import { serverReason } from '@/services/apiErrors'
 import { summaryReportService } from '@/services/summaryReportService'
@@ -141,6 +143,7 @@ export default function SummaryReportPage() {
   // US-7.5: on-demand download of the self-contained HTML analysis report
   // (the same document daily/weekly digest emails attach).
   const [downloadingReport, setDownloadingReport] = useState<'1d' | '7d' | null>(null)
+  const { holds: canDownloadAnalysis } = useRoleInProject('QA_ENGINEER', project?.id, usePermissions().isQaEngineer)
   useEffect(() => {
     try { localStorage.setItem(LS_MODE_KEY, mode) } catch { /* ignore */ }
   }, [mode])
@@ -340,8 +343,8 @@ export default function SummaryReportPage() {
       onClick: () => void handleDownload('xlsx', true),
       disabled: exportBusy,
     },
-    // US-7.5: the self-contained HTML analysis report digest emails attach.
-    ...(['1d', '7d'] as const).map((w): OverflowItem => ({
+    // US-7.5: the self-contained HTML analysis report digest emails attach (QA engineer and above).
+    ...(canDownloadAnalysis ? (['1d', '7d'] as const) : []).map((w): OverflowItem => ({
       label: downloadingReport === w ? `Generating analysis report (${w})…` : `Analysis report (${w})`,
       icon: <Download className="h-3.5 w-3.5" />,
       onClick: () => void handleDownloadAnalysisReport(w),

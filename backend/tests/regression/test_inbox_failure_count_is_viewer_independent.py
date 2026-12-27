@@ -64,7 +64,8 @@ async def _statements(scope: str) -> list:
             patch("app.services.codeowners_service.codeowners_reasons_for_rows",
                   AsyncMock(return_value={})), \
             patch("app.core.deps.resolve_project_scope",
-                  AsyncMock(return_value=(project_id, {project_id}))):
+                  AsyncMock(return_value=(project_id, {project_id}))), \
+            patch("app.core.deps._project_ids_with_role", AsyncMock(return_value={project_id})):
         await list_my_assigned_failures(
             project_id=str(project_id), days=7, release_id=None, suite_name=None,
             page=1, size=25, scope=scope, db=db, current_user=user,

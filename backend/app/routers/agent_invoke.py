@@ -51,6 +51,7 @@ from app.core.config import settings
 from app.core.deps import (
     _enforce_api_key_project_binding,
     enforce_project_role_floor,
+    get_accessible_project_ids,
     get_current_active_user,
     require_role,
     resolve_project_scope,
@@ -101,6 +102,7 @@ from app.services.workflow_run_state import (
 )
 from app.routers.mcp_write_approvals import enforce_execution_approval
 from app.services import mcp_write_approval_service as mcp_approvals
+from app.streams import live_access
 
 router = APIRouter(prefix="/api/v1/agents", tags=["Agent Invocations"])
 # EventSource cannot attach the router-wide Bearer/API-key credential installed
@@ -297,11 +299,21 @@ def require_invocation_stream_ticket():
             invocation_uuid = uuid.UUID(str(request.path_params.get("invocation_id")))
         except ValueError:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired stream ticket")
-        if not await invocation_stream.redeem_stream_ticket(ticket, invocation_uuid):
+        viewer_id = await invocation_stream.redeem_for_viewer(ticket, invocation_uuid)
+        if viewer_id is None:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired stream ticket")
+        request.state.stream_viewer_id = viewer_id
         return invocation_uuid
 
     return _check
+
+
+async def _viewer_may_still_read(db: AsyncSession, viewer: uuid.UUID, project_id: uuid.UUID) -> bool:
+    user = await db.get(User, viewer)
+    if user is None or not user.is_active:
+        return False
+    accessible = await get_accessible_project_ids(db, user)
+    return accessible is None or project_id in accessible
 
 
 # -- projection -----------------------------------------------------------------
@@ -687,6 +699,7 @@ async def invocation_event_stream(
     invocation_id: uuid.UUID,
     request: Any,
     *,
+    viewer_id: uuid.UUID,
     poll_interval: float = 1.0,
     heartbeat_every: float = 15.0,
     max_seconds: float = 1800.0,
@@ -697,11 +710,15 @@ async def invocation_event_stream(
 
     Each read uses its own session: a request-scoped session would be closed
     before a streamed body is sent. The stream ends when the run leaves
-    ``in_progress``, when the client disconnects, or after ``max_seconds``.
+    ``in_progress``, when the client disconnects, or after ``max_seconds``. The
+    ticket that opened it is spent, so ``viewer_id``'s access is checked again
+    when it changes and every ``live_access.RECHECK_SECONDS``: once they may not
+    read the project the invocation is ``gone``, as an unknown one is.
     """
     from app.db.postgres import AsyncSessionLocal  # noqa: PLC0415
 
     started = last_sent = clock()
+    checked_at = time.monotonic()
     last_key: Optional[str] = None
     while True:
         if await request.is_disconnected():
@@ -710,6 +727,13 @@ async def invocation_event_stream(
             invocation = (
                 await db.execute(select(AgentInvocation).where(AgentInvocation.id == invocation_id))
             ).scalar_one_or_none()
+            now = time.monotonic()
+            if invocation is not None and (
+                now - checked_at >= live_access.RECHECK_SECONDS or live_access.changed_since(viewer_id, checked_at)
+            ):
+                checked_at = now
+                if not await _viewer_may_still_read(db, viewer_id, invocation.project_id):
+                    invocation = None
             if invocation is None:
                 yield _sse("gone", {"invocation_id": str(invocation_id)})
                 return
@@ -773,7 +797,7 @@ async def stream_invocation_events(
 ):
     """Progress of one invocation as server-sent events, until its run finishes."""
     return StreamingResponse(
-        invocation_event_stream(invocation_id, request),
+        invocation_event_stream(invocation_id, request, viewer_id=request.state.stream_viewer_id),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
     )

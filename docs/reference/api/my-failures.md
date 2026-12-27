@@ -18,14 +18,14 @@ Pagination notes:
     don't yet have a "resolved" concept; future-proofed by keeping both
     fields distinct now.
 
-Source: [backend/app/routers/my_failures.py:132](../../../backend/app/routers/my_failures.py#L132).
+Source: [backend/app/routers/my_failures.py:163](../../../backend/app/routers/my_failures.py#L163).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: Optional[str]=Query(None, description='Project UUID or "all"'), days: int=Query(30, ge=1, le=365, description='Time window (created_at)'), release_id: Annotated[Optional[list[str]], Query(description='Only failures from runs in this release. ' + _RELEASE_REPEATABLE)]=None, suite_name: _SuiteParam=None, page: int=Query(1, ge=1), size: int=Query(25, ge=1, le=100), scope: str=Query('mine', pattern='^(mine|team)$', description="'mine' = caller's assigned failures only; 'team' = all failures across project (QA_LEAD/ADMIN only)"), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+project_id: Optional[str]=Query(None, description='Project UUID or "all"'), days: int=Query(30, ge=1, le=365, description='Time window (created_at)'), release_id: Annotated[Optional[list[str]], Query(description='Only failures from runs in this release. ' + _RELEASE_REPEATABLE)]=None, suite_name: _SuiteParam=None, page: int=Query(1, ge=1), size: int=Query(25, ge=1, le=100), scope: Annotated[str, Query(pattern='^(mine|team)$', description="'mine' = caller's assigned failures only; 'team' = every failure of the projects the caller leads (QA_LEAD there and on the instance, or ADMIN) and their own in the others; `scope` in the answer says which applied")]='mine', db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
 ```
 
 ### Declared wire contract
@@ -134,13 +134,13 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       }
     },
     {
-      "description": "'mine' = caller's assigned failures only; 'team' = all failures across project (QA_LEAD/ADMIN only)",
+      "description": "'mine' = caller's assigned failures only; 'team' = every failure of the projects the caller leads (QA_LEAD there and on the instance, or ADMIN) and their own in the others; `scope` in the answer says which applied",
       "in": "query",
       "name": "scope",
       "required": false,
       "schema": {
         "default": "mine",
-        "description": "'mine' = caller's assigned failures only; 'team' = all failures across project (QA_LEAD/ADMIN only)",
+        "description": "'mine' = caller's assigned failures only; 'team' = every failure of the projects the caller leads (QA_LEAD there and on the instance, or ADMIN) and their own in the others; `scope` in the answer says which applied",
         "pattern": "^(mine|team)$",
         "title": "Scope",
         "type": "string"
@@ -204,14 +204,14 @@ serves, but the sidebar polls independently of the page state, so a
 dedicated endpoint keeps the badge fresh without fetching 25 rows on
 every poll.
 
-Source: [backend/app/routers/my_failures.py:403](../../../backend/app/routers/my_failures.py#L403).
+Source: [backend/app/routers/my_failures.py:440](../../../backend/app/routers/my_failures.py#L440).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: Optional[str]=Query(None), days: int=Query(30, ge=1, le=365), release_id: Annotated[Optional[list[str]], Query(description='Only failures from runs in this release. ' + _RELEASE_REPEATABLE)]=None, suite_name: _SuiteParam=None, scope: str=Query('mine', pattern='^(mine|team)$'), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+project_id: Optional[str]=Query(None), days: int=Query(30, ge=1, le=365), release_id: Annotated[Optional[list[str]], Query(description='Only failures from runs in this release. ' + _RELEASE_REPEATABLE)]=None, suite_name: _SuiteParam=None, scope: Annotated[str, Query(pattern='^(mine|team)$')]='mine', db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
 ```
 
 ### Declared wire contract
@@ -373,7 +373,7 @@ Returns the updated ``MyFailureItem`` so the frontend can drop the
 new row into the (now-correct) owner's view without re-fetching the
 whole list. The caller's own list shrinks by one on the next poll.
 
-Source: [backend/app/routers/my_failures.py:528](../../../backend/app/routers/my_failures.py#L528).
+Source: [backend/app/routers/my_failures.py:570](../../../backend/app/routers/my_failures.py#L570).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -496,7 +496,7 @@ Same authorisation contract as the PUT: caller must be QA_LEAD or
 ADMIN on the project. Returning 403 here (instead of an empty
 payload) keeps the UI honest about WHY the picker is unavailable.
 
-Source: [backend/app/routers/my_failures.py:505](../../../backend/app/routers/my_failures.py#L505).
+Source: [backend/app/routers/my_failures.py:547](../../../backend/app/routers/my_failures.py#L547).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -606,7 +606,7 @@ The row drops off ``GET /assigned-failures`` (and the count badge)
 on the next poll once status moves off PENDING_REVIEW — that's the
 primary mechanism for "resolving" an inbox item.
 
-Source: [backend/app/routers/my_failures.py:625](../../../backend/app/routers/my_failures.py#L625).
+Source: [backend/app/routers/my_failures.py:667](../../../backend/app/routers/my_failures.py#L667).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

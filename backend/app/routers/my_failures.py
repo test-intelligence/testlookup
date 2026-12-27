@@ -12,9 +12,11 @@ sidebar badge count. Putting it under ``/api/v1/me`` rather than extending
 ``/api/v1/users/{id}`` keeps the implicit "self" scope explicit in the URL.
 
 Scope semantics:
-  * Caller can only ever see rows where they are the assignee — no other
+  * ``scope=mine``: rows where the caller is the assignee — no other
     project-membership check is required because the assignee column is
     set at ingest time and is itself the authorisation predicate.
+  * ``scope=team``: every row of the projects the caller leads, and their own
+    rows elsewhere (:func:`_team_view`).
   * ``project_id`` filter narrows further if set. ``ALL_PROJECTS_ID = "all"``
     is a frontend sentinel; the backend treats it (or omission) as
     "no project filter."
@@ -26,11 +28,11 @@ from __future__ import annotations
 import math
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Annotated, Any, Optional, cast
+from typing import Annotated, Any, Literal, Optional, cast
 
 import structlog
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query
-from sqlalchemy import desc, func, select
+from sqlalchemy import desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import (
@@ -129,6 +131,35 @@ def _parse_project_id(raw: Optional[str]) -> Optional[uuid.UUID]:
         return None
 
 
+_Scope = Literal["mine", "team", "mixed"]
+
+
+async def _team_view(
+    db: AsyncSession,
+    user: User,
+    project_id: Optional[uuid.UUID],
+    allowed_project_ids: Optional[set[uuid.UUID]],
+) -> tuple[_Scope, Any]:
+    """What ``scope=team`` shows this caller: ``(applied scope, extra predicate or None)``.
+
+    What a person may read in a project follows their role THERE. The caller's
+    QA_LEAD on the instance opens the team scope; a project they do not lead
+    still shows them their own failures only. Called with the project scope
+    already resolved, by the list and by the badge count, so the two agree.
+    """
+    from app.core.deps import _is_instance_admin, _project_ids_with_role  # noqa: PLC0415
+
+    if _is_instance_admin(user):
+        return "team", None
+    in_view = {project_id} if project_id is not None else set(allowed_project_ids or ())
+    led = in_view & await _project_ids_with_role(db, user, UserRole.QA_LEAD)
+    if not led:
+        return "mine", None
+    if led == in_view:
+        return "team", None
+    return "mixed", or_(TestRun.project_id.in_(list(led)), TestCase.assigned_to_user_id == user.id)
+
+
 @router.get("/assigned-failures", response_model=MyFailureListResponse)
 async def list_my_assigned_failures(
     project_id: Optional[str] = Query(None, description='Project UUID or "all"'),
@@ -140,14 +171,14 @@ async def list_my_assigned_failures(
     suite_name: _SuiteParam = None,
     page: int = Query(1, ge=1),
     size: int = Query(25, ge=1, le=100),
-    scope: str = Query(
-        "mine",
+    scope: Annotated[str, Query(
         pattern="^(mine|team)$",
         description=(
             "'mine' = caller's assigned failures only; "
-            "'team' = all failures across project (QA_LEAD/ADMIN only)"
+            "'team' = every failure of the projects the caller leads (QA_LEAD there and on the "
+            "instance, or ADMIN) and their own in the others; `scope` in the answer says which applied"
         ),
-    ),
+    )] = "mine",
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
@@ -178,7 +209,7 @@ async def list_my_assigned_failures(
     # up most auto-assignments, so callers viewing as admin would
     # otherwise see almost nothing — team scope is the natural way to
     # see project-wide unresolved failures without re-assigning rows.
-    effective_scope = scope
+    effective_scope: _Scope = "team" if scope == "team" else "mine"
     if scope == "team" and current_user.role not in (
         UserRole.QA_LEAD.value, UserRole.ADMIN.value,
     ):
@@ -212,6 +243,9 @@ async def list_my_assigned_failures(
         )
         if verified_project_id is not None:
             scoped_project_id = verified_project_id
+    team_rows = None
+    if effective_scope == "team":
+        effective_scope, team_rows = await _team_view(db, current_user, scoped_project_id, allowed_project_ids)
 
     # Phase: triage workflow (migration 0088). Inbox shows only rows
     # the assignee hasn't actioned yet. ``REVIEWED_APPROVED /
@@ -234,6 +268,8 @@ async def list_my_assigned_failures(
     ]
     if effective_scope == "mine":
         base_filters.append(TestCase.assigned_to_user_id == current_user.id)
+    elif team_rows is not None:
+        base_filters.append(team_rows)
     # The release axis. Appended to `base_filters`, which BOTH the count and
     # the list query use — so the badge and the table cannot end up scoped
     # differently, which is the "one response, two scopes" defect this epic
@@ -262,7 +298,7 @@ async def list_my_assigned_failures(
 
     if total == 0:
         return MyFailureListResponse(
-            items=[], total=0, page=page, size=size, pages=0, unresolved_total=0,
+            items=[], total=0, page=page, size=size, pages=0, unresolved_total=0, scope=effective_scope,
         )
 
     # Fetch the page. Pull TestRun + Project columns inline so we don't
@@ -397,6 +433,7 @@ async def list_my_assigned_failures(
         size=size,
         pages=pages,
         unresolved_total=total,
+        scope=effective_scope,
     )
 
 
@@ -409,7 +446,7 @@ async def my_assigned_failures_count(
         Query(description="Only failures from runs in this release. " + _RELEASE_REPEATABLE),
     ] = None,
     suite_name: _SuiteParam = None,
-    scope: str = Query("mine", pattern="^(mine|team)$"),
+    scope: Annotated[str, Query(pattern="^(mine|team)$")] = "mine",
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
@@ -427,7 +464,7 @@ async def my_assigned_failures_count(
     # The service argument (``None``, one id, or a tuple) replaces the raw list.
     release_id = cast(Any, await resolve_release_query_scope_list(db, current_user, release_id))
 
-    effective_scope = scope
+    effective_scope: _Scope = "team" if scope == "team" else "mine"
     if scope == "team" and current_user.role not in (
         UserRole.QA_LEAD.value, UserRole.ADMIN.value,
     ):
@@ -461,6 +498,9 @@ async def my_assigned_failures_count(
         )
         if verified_project_id is not None:
             scoped_project_id = verified_project_id
+    team_rows = None
+    if effective_scope == "team":
+        effective_scope, team_rows = await _team_view(db, current_user, scoped_project_id, allowed_project_ids)
 
     filters = [
         TestCase.status.in_(_ACTIONABLE_STATUSES),
@@ -473,6 +513,8 @@ async def my_assigned_failures_count(
     ]
     if effective_scope == "mine":
         filters.append(TestCase.assigned_to_user_id == current_user.id)
+    elif team_rows is not None:
+        filters.append(team_rows)
     # The release axis, for the same reason as every other filter here: this
     # endpoint exists to answer the list's question cheaply, so it has to
     # answer the SAME question. The list gained the release predicate and this

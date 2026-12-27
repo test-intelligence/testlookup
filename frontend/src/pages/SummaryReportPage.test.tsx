@@ -24,6 +24,7 @@ import SummaryReportPage from './SummaryReportPage'
 import { PANEL_TITLE_CLASS } from '@/components/ui/PanelHeader'
 import type { SummaryReport, SummaryReportMode } from '@/types/summaryReport'
 import { DEFAULT_TIME_WINDOW_DAYS, useTimeWindowStore } from '@/store/timeWindowStore'
+import { useAuthStore } from '@/store/authStore'
 import { useReleaseStore } from '@/store/releaseStore'
 import type { EnvelopeMeta } from '@/lib/viz/contracts'
 import { formatCompactDateTime } from '@/utils/formatters'
@@ -52,6 +53,8 @@ vi.mock('@/services/summaryReportService', () => ({
     listExports: (...args: unknown[]) => mockListExports(...args),
   },
 }))
+
+vi.mock('@/services/permissionsService', async () => (await import('@/test/projectRoleMocks')).sameRoleInEveryProject())
 
 // Default project mock: a single active project (so the all-projects gate
 // doesn't fire). Individual tests override this via vi.mocked(...).mockReturnValueOnce.
@@ -792,6 +795,7 @@ describe('SummaryReportPage — VIZ-106 responsive edits and metric tokens', () 
 // by suite with the per-suite table under it as the primary content. ────────
 describe('SummaryReportPage — the page template (P3)', () => {
   beforeEach(() => {
+    useAuthStore.setState({ user: { id: 'u1', role: 'QA_ENGINEER' } as never }) // the analysis reports are theirs
     mockGet.mockReset()
     mockProjectStore.mockImplementation((selector) => selector({
       activeProjectId: 'p1',

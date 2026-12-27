@@ -18,6 +18,7 @@ import { useQuarantineList } from '@/hooks/useFlakyQuarantine'
 import { usePendingDefects } from '@/hooks/usePendingDefects'
 import { usePendingAgentActions } from '@/hooks/useAgentActions'
 import { usePermissions } from '@/hooks/usePermissions'
+import { useRoleInProject } from '@/hooks/useRoleInProject'
 import type { ManagedTestCase } from '@/types/test-management'
 import { isQuarantineProposal } from '../flaky/flakyModel'
 
@@ -54,7 +55,7 @@ export interface ApprovalCounts {
   cases: number | undefined
   /**
    * Defects awaiting approval. The list is QA_LEAD-only, so it is asked for
-   * only for a QA lead; for anyone else this is 0 (nothing they can decide)
+   * only for a QA lead of this project; for anyone else this is 0 (nothing they can decide)
    * and the total never waits on a queue the caller cannot read.
    */
   defects: number | undefined
@@ -74,21 +75,23 @@ export function useApprovalCounts(projectId: string): ApprovalCounts {
   const reviews = useProjectReviews('pending_review')
   const quarantine = useQuarantineList({ projectId, liveOnly: true })
   const cases = useCaseQueues()
-  const { isQaLead } = usePermissions()
-  const pendingDefects = usePendingDefects(projectId, isQaLead)
-  const pendingActions = usePendingAgentActions(projectId, isQaLead)
+  const { holds: leadsHere, waiting } = useRoleInProject('QA_LEAD', projectId, usePermissions().isQaLead)
+  const pendingDefects = usePendingDefects(projectId, leadsHere)
+  const pendingActions = usePendingAgentActions(projectId, leadsHere)
   const reports = reviews.isLoading || reviews.isError ? undefined : reviews.reviews.length
   const proposals =
     quarantine.isLoading || quarantine.isError
       ? undefined
       : quarantine.requests.filter((r) => isQuarantineProposal(r.status)).length
   const caseCount = cases.isLoading || cases.error ? undefined : cases.entries.length
-  const defects = !isQaLead ? 0 : pendingDefects.error ? undefined : pendingDefects.total
+  // Whether the two lead queues are this reader's is not known yet: no count, so the total never jumps.
+  const notALead = waiting ? undefined : 0
+  const defects = !leadsHere ? notALead : pendingDefects.error ? undefined : pendingDefects.total
   // An older server answers `count` (the page length) without `total`. No page, not loading and no error is a
   // queue that was not asked (no key): nothing waits there for this reader.
   const actionPage = pendingActions.data
-  const actions = !isQaLead
-    ? 0
+  const actions = !leadsHere
+    ? notALead
     : pendingActions.error
       ? undefined
       : actionPage

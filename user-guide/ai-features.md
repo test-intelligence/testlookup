@@ -120,7 +120,7 @@ Costs are computed from a built-in price table; `LLM_PRICE_OVERRIDES` (JSON, `{"
 
 ## AI evaluation
 
-**Settings → AI → AI evaluation** (`/settings/ai-eval`) has six tabs; `?tab=` keeps the one you are on (`overview`, `datasets`, `gate`, `stack`, `tiers`, `reviewer`). QA leads can read every tab; running an evaluation, the agent-stack gate or a pre-release gate, setting a baseline, creating datasets and reading a run's per-item outputs need an administrator (those controls are shown disabled, **Needs an administrator.**). **Tiers** and **Reviewer** are per project: pick one in the top bar.
+**Settings → AI → AI evaluation** (`/settings/ai-eval`) has six tabs; `?tab=` keeps the one you are on (`overview`, `datasets`, `gate`, `stack`, `tiers`, `reviewer`). QA leads can read every tab; running an evaluation, the agent-stack gate or a pre-release gate, setting a baseline, creating datasets and reading a run's per-item outputs need an administrator (those controls are shown disabled, **Needs an administrator.**). **Tiers** and **Reviewer** are per project and for its QA leads: pick a project you lead in the top bar.
 
 - **Overview** — runtime evaluation provenance, **Human-AI Agreement (30d)**, **Training Label Health** (how much of the ML training pool is human-verified), decision-report evaluation, **Quality Drift**, recent evaluation runs (each marked **Legacy label agreement** or **Replay · rules / ml / llm**) and model version history.
 - **Datasets** — **Generate from Feedback** builds a dataset from your team's confirmations and corrections; **Seed Golden Datasets** loads the reference sets. Each dataset has **Run label agreement** (the old **Run Evaluation**) and **Evaluate candidate** (below); **Runs** lists its evaluation runs.

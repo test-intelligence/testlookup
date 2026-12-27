@@ -1,11 +1,12 @@
-"""A permission guard admits job roles, and a write still needs it in THAT project.
+"""A permission guard admits job roles, and a request still needs it in THAT project.
 
 Enterprise roles E00-S03. ``require_permission(P)`` is a ``require_role`` guard
 whose floor comes from the catalogue: the five ladder roles are answered by rank
 as before, and the job roles that hold ``P`` are admitted too. The 2026-11-18
 rule carries over (owner decision D-2): on a write, the caller's instance
 permissions and their permissions in the project INTERSECT, so a person's
-global role is their job and their project role caps it. Extra job roles
+global role is their job and their project role caps it. A read asks the
+instance roles and then the project roles. Extra job roles
 (``additional_roles``, D-16) add permissions without adding rank.
 
 Like ``test_project_writes_need_the_role_in_that_project.py``, this drives a
@@ -17,10 +18,11 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.testclient import TestClient
 
 from app.core import deps
+from app.core.agent_principals import PRINCIPAL_AGENT, AgentScope, bind_agent_request_mode, bind_agent_scope
 from app.core.deps import (
     get_accessible_project_ids,
     get_current_user_or_api_key,
@@ -152,6 +154,11 @@ def _app() -> FastAPI:
     ):
         return {"ok": True}
 
+    @app.get("/overview")
+    async def overview(db=Depends(get_db), user=Depends(require_permission(Permission.RELEASE_WRITE))):
+        ids = await get_accessible_project_ids(db, user)
+        return {"projects": sorted(str(p) for p in ids) if ids is not None else None}
+
     @app.post("/sweep")
     async def sweep(db=Depends(get_db), user=Depends(require_permission(Permission.RELEASE_WRITE))):
         ids = await get_accessible_project_ids(db, user)
@@ -160,7 +167,10 @@ def _app() -> FastAPI:
     return app
 
 
-def _client(role: str, memberships: dict[uuid.UUID, Membership], additional: list[str] | None = None) -> TestClient:
+def _client(
+    role: str, memberships: dict[uuid.UUID, Membership], additional: list[str] | None = None,
+    agent: AgentScope | None = None,
+) -> TestClient:
     app = _app()
     user = SimpleNamespace(
         id=uuid.uuid4(), role=role, additional_roles=additional, is_active=True,
@@ -168,7 +178,11 @@ def _client(role: str, memberships: dict[uuid.UUID, Membership], additional: lis
     )
     db = _Db(memberships)
 
-    async def _user():
+    async def _user(request: Request):
+        if agent is not None:  # what authenticating an agent's key leaves on the request's user
+            user.principal_type = PRINCIPAL_AGENT
+            bind_agent_scope(user, agent)
+            bind_agent_request_mode(user, is_write=request.method != "GET")
         return user
 
     async def _get_db():
@@ -244,6 +258,19 @@ def test_reads_check_the_instance_role_like_any_require_role_guard():
     assert _client("VIEWER", {PROJECT: ("RELEASE_MANAGER", None)}).get(WRITE).status_code == 403
 
 
+@pytest.mark.parametrize("instance", ["RELEASE_MANAGER", "QA_LEAD"])
+def test_a_read_needs_the_permission_in_that_project_too(instance):
+    def read(*membership):
+        return _client(instance, {PROJECT: membership}).get(WRITE)
+
+    refused = read("VIEWER", None)
+    assert refused.status_code == 403
+    assert "'release.write' permission in this project" in refused.json()["detail"], refused.text
+    # By the job role, by an extra job role, or by rank.
+    for membership in (("RELEASE_MANAGER", None), ("QA_ENGINEER", ["RELEASE_MANAGER"]), ("QA_LEAD", None)):
+        assert read(*membership).status_code == 200, membership
+
+
 def test_release_access_guard_holds_the_member_to_the_permission():
     path = f"/releases/{RELEASE}/gate"
     assert _post(_client("RELEASE_MANAGER", {PROJECT: ("RELEASE_MANAGER", None)}), path).status_code == 200
@@ -302,6 +329,7 @@ def test_every_guard_on_a_route_must_pass():
 def test_a_write_across_projects_reaches_only_projects_where_the_permission_holds():
     client = _client("RELEASE_MANAGER", {PROJECT: ("RELEASE_MANAGER", None), OTHER: ("VIEWER", None)})
     assert client.post("/sweep").json() == {"projects": [str(PROJECT)]}
+    assert client.get("/overview").json() == {"projects": [str(PROJECT)]}
 
 
 def test_ladder_writes_across_projects_are_unchanged():
@@ -311,6 +339,16 @@ def test_ladder_writes_across_projects_are_unchanged():
 
 def test_an_agent_cannot_write_releases():
     assert _post(_client("AGENT", {PROJECT: ("AGENT", None)}), WRITE).status_code == 403
+
+
+def test_an_agents_read_is_answered_by_what_it_may_read_there():
+    """An agent has two sets of grants, and only the wider one holds the permission here."""
+    may_read = AgentScope(project_id=PROJECT, read={Permission.RELEASE_WRITE: frozenset()}, write={})
+    client = _client("AGENT", {PROJECT: ("AGENT", None), OTHER: ("AGENT", None)}, agent=may_read)
+    assert client.get(WRITE).status_code == 200
+    assert client.get("/overview").json() == {"projects": [str(PROJECT)]}
+    assert _post(client, WRITE).status_code == 403
+    assert client.get(f"/projects/{OTHER}/releases").status_code == 403
 
 
 # -- the guard factories refuse a drifting floor -----------------------------------

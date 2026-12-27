@@ -446,13 +446,16 @@ async def stream_frames(
     deadline_reason: str,
     is_disconnected: Callable[[], Awaitable[bool]],
     on_close: Callable[[], None],
+    may_still_read: Callable[[], Awaitable[bool]],
 ) -> AsyncIterator[str]:
     """The stream's frames (contract §1.2): ``retry``, ``ready``, then a poll a second.
 
     Reads ONLY ``ACTIVITY_STREAM_KEY`` of the authorized ``project_id``; never
-    touches Postgres. A frame's ``data`` is the payload string exactly as
+    touches Postgres itself. A frame's ``data`` is the payload string exactly as
     :func:`publish_rows` stored it. ``on_close`` (the slot release) runs when
-    the generator ends, however it ends.
+    the generator ends, however it ends. ``may_still_read`` is asked before each
+    read; False ends the stream as its age does, and the reconnect the client
+    then makes is refused with the reason.
     """
     try:
         deadline = _clock() + lifetime_seconds
@@ -478,6 +481,9 @@ async def stream_frames(
                 return
             if _clock() >= deadline:
                 yield sse_frame("bye", _json({"reason": deadline_reason}))
+                return
+            if not await may_still_read():
+                yield sse_frame("bye", _json({"reason": "max_age"}))
                 return
             try:
                 entries, gap = await read_after(project_id, cursor)

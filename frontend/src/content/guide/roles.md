@@ -38,7 +38,7 @@ A job role is not a rank: wherever a page or action asks for a rank, a job role 
   account menu and **Users** show both, for example "QA Engineer + Release Manager".
 - **The lower of the two decides changes.** In a project you may change only what both your instance roles and your
   project roles allow. A QA lead who is a viewer in one project only reads there. What you may read follows your
-  project role.
+  project role: a part kept for QA leads or QA engineers asks for that role in the project too.
 - **Pages and actions ask for a rank or a permission.** Most ask for a rank, as they always did. One that names a
   **permission** admits every role holding it; the five ranks hold exactly what their rank always gave them.
 

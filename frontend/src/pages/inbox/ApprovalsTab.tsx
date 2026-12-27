@@ -7,9 +7,10 @@
  *     (`QuarantineBody`, Approve / Reject);
  *   - Test cases: the cases awaiting review (`CaseApprovals`);
  *   - Defects (W06 DEF-06, QA leads only): promoted defects awaiting approval
- *     (`DefectApprovals`). The list is QA_LEAD-only on the server, so for
- *     anyone else the chip and the section are absent and the queue is never
- *     requested (no 403 toast on every Inbox visit).
+ *     (`DefectApprovals`). The list is QA_LEAD-only on the server, in this
+ *     project as on the instance (`useRoleInProject`), so for anyone else the
+ *     chip and the section are absent and the queue is never requested (no 403
+ *     toast on every Inbox visit).
  *   - Agent actions (W15 AGT-01, QA leads only, exactly like Defects): what
  *     an agent proposed, waiting for a decision, and what was recently decided
  *     (`AgentActionApprovals`).
@@ -26,6 +27,7 @@ import { TabCount } from '@/components/ui/Tabs'
 import { useTabParam } from '@/components/ui/useTabParam'
 import ScopedLink from '@/components/ui/ScopedLink'
 import { usePermissions } from '@/hooks/usePermissions'
+import { useRoleInProject } from '@/hooks/useRoleInProject'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import { ReviewsBody } from '../ReviewsPage'
 import { QuarantineBody } from '../QuarantinePage'
@@ -56,8 +58,9 @@ export default function ApprovalsTab() {
 }
 
 function Approvals({ projectId }: { projectId: string }) {
-  const { isQaLead } = usePermissions()
-  const [source, setSource] = useTabParam(isQaLead ? APPROVAL_SOURCES : NON_LEAD_SOURCES, 'all', 'source')
+  const { holds: leadsHere, waiting } = useRoleInProject('QA_LEAD', projectId, usePermissions().isQaLead)
+  // Until the role here is known, `?source=defects` stays picked: it must not open "All" for a moment.
+  const [source, setSource] = useTabParam(leadsHere || waiting ? APPROVAL_SOURCES : NON_LEAD_SOURCES, 'all', 'source')
   const counts = useApprovalCounts(projectId)
   const show = (which: Exclude<ApprovalSource, 'all'>) => source === 'all' || source === which
   const options: ChipOption<ApprovalSource>[] = [
@@ -65,7 +68,7 @@ function Approvals({ projectId }: { projectId: string }) {
     { id: 'reports', label: 'Run reports', count: counts.reports },
     { id: 'quarantine', label: 'Quarantine proposals', count: counts.quarantine },
     { id: 'cases', label: 'Test cases', count: counts.cases },
-    ...(isQaLead
+    ...(leadsHere
       ? [
           { id: 'defects' as const, label: 'Defects', count: counts.defects },
           { id: 'actions' as const, label: 'Agent actions', count: counts.actions },
@@ -109,7 +112,7 @@ function Approvals({ projectId }: { projectId: string }) {
             <CaseApprovals />
           </ApprovalSection>
         )}
-        {isQaLead && show('defects') && (
+        {leadsHere && show('defects') && (
           <ApprovalSection
             id="defects"
             title="Defects"
@@ -124,7 +127,7 @@ function Approvals({ projectId }: { projectId: string }) {
             <DefectApprovals projectId={projectId} />
           </ApprovalSection>
         )}
-        {isQaLead && show('actions') && (
+        {leadsHere && show('actions') && (
           <ApprovalSection
             id="actions"
             title="Agent actions"

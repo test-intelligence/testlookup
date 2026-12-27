@@ -214,9 +214,17 @@ updates:
     # backup and restore (tests/regression/test_backup_helper_image_is_pinned.py),
     # and the Kubernetes init containers, the installer and the offline bundle
     # name the same tag. Move them together, by hand (2026-12: #551).
+    #
+    # MongoDB majors go one at a time: a 7.0 database has to be upgraded to 8.0,
+    # with its featureCompatibilityVersion raised, before 9.0 can open it, so a
+    # new tag alone stops an existing install's database from starting. The
+    # Kubernetes overlays, the backup jobs, the installer and the offline bundle
+    # name the same major. Move them together, with upgrade steps (2026-12: #766).
     ignore:
       - dependency-name: "busybox"
         update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "mongo"
+        update-types: ["version-update:semver-major"]
 
   # ── Workflows ─────────────────────────────────────────────────────────────
   - package-ecosystem: "docker"

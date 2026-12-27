@@ -337,7 +337,7 @@ async def _follow(invocation_id, **limits) -> list[str]:
 
     stream = agent_invoke.invocation_event_stream(
         uuid.UUID(str(invocation_id)), SimpleNamespace(is_disconnected=AsyncMock(return_value=False)),
-        sleep=_sleep, clock=lambda: now.at, **limits)
+        viewer_id=uuid.uuid4(), sleep=_sleep, clock=lambda: now.at, **limits)
     return [event async for event in stream]
 
 

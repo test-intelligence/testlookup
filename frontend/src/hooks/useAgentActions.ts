@@ -1,9 +1,10 @@
 /**
  * The agent-action queue's reads and its one write (W15 AGT-01 / AGT-03).
  *
- * The server's list is QA_LEAD-only, so every read is keyed only for a QA
- * lead+ (the caller passes `enabled`, or the hook reads `usePermissions`):
- * for anyone else there is no key, no request and no 403 toast. A project is
+ * The server's list is QA_LEAD-only, in the project as on the instance, so
+ * every read is keyed only for a QA lead+ of the project (the caller passes
+ * `enabled`, or the hook asks `useRoleInProject`): for anyone else there is no
+ * key, no request and no 403 toast. A project is
  * required (the queue belongs to one); in All Projects mode nothing is asked.
  *
  * - `usePendingAgentActions` — the Inbox badge count AND the Waiting list read
@@ -19,6 +20,7 @@ import { useCallback } from 'react'
 import useSWR, { unstable_serialize, useSWRConfig } from 'swr'
 import { REFRESH_INTERVALS } from '@/config/refreshIntervals'
 import { usePermissions } from '@/hooks/usePermissions'
+import { useRoleInProject } from '@/hooks/useRoleInProject'
 import { useRun } from '@/hooks/useRuns'
 import { agentActionService } from '@/services/agentActionService'
 import { ALL_PROJECTS_ID } from '@/store/projectStore'
@@ -83,8 +85,9 @@ export function useRunAgentActions(runId: string | null) {
   const { isQaLead } = usePermissions()
   const { data: run } = useRun(runId ?? undefined)
   const project = oneProject(run?.project_id)
+  const { holds: leadsHere } = useRoleInProject('QA_LEAD', project, isQaLead)
   return useSWR<AgentActionList>(
-    isQaLead && runId && project ? ['agent-actions', project, 'run', runId] : null,
+    leadsHere && runId && project ? ['agent-actions', project, 'run', runId] : null,
     () => agentActionService.listAgentActions(project as string, {
       test_run_id: runId as string,
       limit: RUN_AGENT_ACTIONS_LIMIT,

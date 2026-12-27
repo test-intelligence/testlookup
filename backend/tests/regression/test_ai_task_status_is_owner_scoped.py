@@ -131,6 +131,22 @@ async def test_a_user_outside_the_project_cannot_read_another_users_task(state):
         assert h.scope.await_args.args[2] == str(_PROJECT_ID)
 
 
+@pytest.mark.asyncio
+async def test_a_project_key_reads_no_task_its_owner_queued_in_another_project():
+    from app.core.deps import _bind_api_key_project
+
+    owner = _user()
+    key = _bind_api_key_project(SimpleNamespace(**vars(owner)), uuid.uuid4())
+    with _Harness(key, has_project_access=False) as h:
+        await h.queue("task-1", owner)
+        _assert_refused(h, h.get("task-1"))
+        assert h.scope.await_args.args[2] == str(_PROJECT_ID)
+    # The key of the task's own project reads it.
+    with _Harness(_bind_api_key_project(SimpleNamespace(**vars(owner)), _PROJECT_ID), has_project_access=True) as h:
+        await h.queue("task-1", owner)
+        assert h.get("task-1").json()["result"] == _RESULT
+
+
 @pytest.mark.parametrize("state", ["SUCCESS", "FAILURE"])
 def test_a_task_with_no_owner_record_is_not_found(state):
     # Any Celery task that was not queued by an AI enqueue helper: a reindex,

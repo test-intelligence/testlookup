@@ -53,6 +53,7 @@ import {
   usePlanItems, useUsers } from '@/hooks/useTestManagement'
 import { useSuites } from '@/hooks/useSuites'
 import { usePermissions } from '@/hooks/usePermissions'
+import { useRoleInProject } from '@/hooks/useRoleInProject'
 import { useProjectMembers } from '@/hooks/useUserManagement'
 import {
   testManagementService,
@@ -481,6 +482,8 @@ function CaseDetailPanel({
   const isTesterUp = hasRole('TESTER')
   const canWrite = isTesterUp && Boolean(projectId)
   const canRetire = hasRole('QA_LEAD')
+  // Generated test files read a job and a patch the project keeps for its QA engineers.
+  const { holds: engineerHere } = useRoleInProject('QA_ENGINEER', projectId, hasRole('QA_ENGINEER'))
   const retired = isRetired(caseItem.status)
   const canEdit = canWrite && !isAutomation
   const showMoves = lifecycleV2 && canWrite && !isAutomation
@@ -770,7 +773,7 @@ function CaseDetailPanel({
                 <>
                   <SavedGenerationCitations caseId={caseItem.id} />
                   <GeneratedTestFiles key={caseItem.id} caseId={caseItem.id} title={caseItem.title}
-                    writable={canWrite && hasRole('QA_ENGINEER') && !retired} />
+                    writable={canWrite && engineerHere && !retired} />
                 </>
               )}
               {/* W13 TCL-06: an authored case's requirement keys, only with the
@@ -1151,6 +1154,8 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
   const { hasRole } = usePermissions()
   const canWrite = Boolean(projectId) && hasRole('TESTER')
   const canRetire = hasRole('QA_LEAD')
+  // The version history export is the project's QA leads'.
+  const { holds: leadsHere } = useRoleInProject('QA_LEAD', projectId, canRetire)
   // The case pane's one open form (the edit form, or a Status move's reason): closing the pane,
   // stepping to another case, a click on another row or a tab switch asks while it has typed input.
   const paneSlot = useInlineSlot<CasePaneSlotKey>()
@@ -1746,7 +1751,7 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
               </div>
               <div className="flex items-center gap-2 flex-shrink-0">
                 {/* TM-2 E1: one button, the formats in its menu; the file holds what the filters show. */}
-                <ExportCasesMenu projectId={projectId} params={params} compact={Boolean(activeCase)} canExportHistory={Boolean(projectId) && canRetire} />
+                <ExportCasesMenu projectId={projectId} params={params} compact={Boolean(activeCase)} canExportHistory={Boolean(projectId) && leadsHere} />
                 {canWrite && (
                   <>
                     {/* W13 TCL-04: TESTER+ with one project (the canWrite rule); icon-only beside a case, like Export. */}

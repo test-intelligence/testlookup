@@ -3,7 +3,8 @@
 * ``POST /api/v1/projects/{project_id}/export`` — QA lead or ADMIN with access to the project
   (``require_project_access``; a project-bound key refused by ``require_role``). Stages a ``queued``
   job, COMMITS, then enqueues the worker; 202.
-* ``GET /api/v1/projects/{project_id}/data-jobs`` — that project's exports, newest first.
+* ``GET /api/v1/projects/{project_id}/data-jobs`` — that project's exports, newest first. Like the estimate
+  and the job itself, for whoever may start an export: QA lead on the instance and in the project, or ADMIN.
 * ``GET /api/v1/project-data-jobs/{data_job_id}`` and ``…/download`` — the job (and its archive):
   ``require_project_data_job_access`` loads it and answers the ONE 404 ``job_not_found`` for an unknown
   id, another project's export, another admin's import and a role below QA lead alike (no oracle).
@@ -54,7 +55,7 @@ from fastapi.routing import APIRoute
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import get_current_active_user, require_project_access, require_role
+from app.core.deps import get_current_active_user, require_project_access, require_project_role, require_role
 from app.db.postgres import get_db
 from app.models.postgres import Project, ProjectDataJob, Release, User, UserRole
 from app.models.schemas import (
@@ -245,10 +246,19 @@ async def start_project_export(
     return jobs.to_read(job, requested_by_name=_name_of(current_user), now=_now())
 
 
+#: Who reads a project's exports: whoever may start one. ``require_role`` takes the project role into account
+#: on a write only, so a read names it.
+_LEAD_OF_THE_PROJECT = [
+    Depends(require_role(UserRole.QA_LEAD)),
+    Depends(require_project_access()),
+    Depends(require_project_role(UserRole.QA_LEAD)),
+]
+
+
 @router.get(
     "/projects/{project_id}/export-estimate",
     response_model=ProjectExportEstimate,
-    dependencies=[Depends(require_role(UserRole.QA_LEAD)), Depends(require_project_access())],
+    dependencies=_LEAD_OF_THE_PROJECT,
 )
 async def estimate_project_export(
     project_id: uuid.UUID,
@@ -313,7 +323,7 @@ class _Unmeasured:
 @router.get(
     "/projects/{project_id}/data-jobs",
     response_model=ProjectDataJobList,
-    dependencies=[Depends(require_role(UserRole.QA_LEAD)), Depends(require_project_access())],
+    dependencies=_LEAD_OF_THE_PROJECT,
 )
 async def list_project_exports(
     project_id: uuid.UUID,

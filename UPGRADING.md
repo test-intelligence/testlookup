@@ -70,6 +70,31 @@ changes.
   digest, as `install.sh` makes them. It used to report success and change
   nothing. Rerun the installer instead.
 
+### Access follows the role someone has in the project now
+
+Some reads and keys looked at an account's role on the instance alone, or at
+the role it had earlier. Nothing has to be set. Check these before you upgrade:
+
+- **CI keys.** An API key stops sending live results, with 403, once its owner
+  is below `QA_ENGINEER` on the instance or in the project. A session that is
+  open during the upgrade keeps the old rules until it ends.
+- **Keys bound to a project** get 404 for bulk analyses and AI tasks of other
+  projects, also those their owner started. Use a key of that project, or one
+  bound to none.
+- **QA leads** read a project's export, its team's failures and its settings
+  changes only where they are `QA_LEAD` in the project too. Give the role to
+  those who relied on the instance role, under **Members & access**.
+- **Every other read that asks for a role** asks for it in the project too, as
+  changes have done since [0.1.1](#project-roles-decide-writes-together-with-the-instance-role).
+  `QA_LEAD` in the project: agent actions and defects awaiting approval, the
+  audit events and metrics of a project, the audit log and case history exports,
+  integration check history, search usage, tier comparisons, shadow pairs and
+  reviewer quality. `QA_ENGINEER` in the project: a stored analysis, triage
+  evidence, the analysis report download and the Jira project list. Anyone lower
+  gets 403 from the API, and the pages leave these parts out or say whom they are
+  for. A list over several projects answers with those where the role is held. The
+  query under the link lists the members whose project role is lower.
+
 ### Evidence bundles wait for the report review
 
 `GET /api/v1/runs/{run_id}/evidence-bundle` follows the same rule as the run's
@@ -344,7 +369,8 @@ it answers 409.
 A user has a role on the instance and a role in each project. A write into a
 project now needs the route's role in both; before, the instance role and any
 membership were enough. An instance ADMIN is not affected, and reads are
-unchanged. A member whose project role is lower than their instance role gets
+unchanged in this version ([a later one](#access-follows-the-role-someone-has-in-the-project-now)
+applies the rule to them too). A member whose project role is lower than their instance role gets
 403 "Requires at least <role> role for this project" on actions their project
 role does not cover.
 

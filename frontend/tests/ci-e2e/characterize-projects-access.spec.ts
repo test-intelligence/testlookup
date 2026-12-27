@@ -752,6 +752,19 @@ test('role gating: a QA lead sees Export only (no Import card, no Delete test ru
   assertHermetic(api, errors)
 })
 
+test('role gating: a QA lead who is an engineer in the project gets a sentence, and no exports are read', async ({ page }) => {
+  const world = projectDataWorld({ projectRole: 'QA_ENGINEER' })
+  const sentence = (p: Page) => p.getByText('Exporting this project needs the QA lead role in it.', { exact: true })
+  const { api, errors } = await openRollout(page, '/settings/project-data', { handlers: world.handlers, ready: sentence, user: USER })
+  await expect(page.locator('[data-project-export]')).toHaveCount(0)
+  await expect(page.locator('[data-project-import]')).toHaveCount(0)
+  await networkQuiet(page, api)
+  expect(requestsTo(api, '/api/v1/me/permissions')).toHaveLength(1)
+  expect([...api.seen].filter((line) => line.includes('/data-jobs')), 'the list would answer 403').toEqual([])
+  expect(world.writes).toEqual([])
+  assertHermetic(api, errors)
+})
+
 test('B1 (amendment) a project with no quota: the 404 read shows the defaults, Close sends nothing, Save sends the defaults with the edit', async ({ page }) => {
   const { handlers, state } = billingHandlers()
   const { api, errors } = await openRollout(page, '/settings/billing', { handlers, ready: (p) => p.locator('[data-billing-table]'), user: ADMIN })

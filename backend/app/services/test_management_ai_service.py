@@ -227,7 +227,9 @@ async def get_ai_task_status_for_caller(
     """The status of an AI task the caller may see; 404 for every other id.
 
     The caller may see a task when it has an owner record and either they
-    queued it or they have access to the project it was queued for. The same
+    queued it or they have access to the project it was queued for. An API key
+    bound to a project stands for that project, not for the person who made it,
+    so it always needs the second. The same
     404 covers "no such task", "not an AI task" and "not yours", and the
     result backend is read only after the check passes.
     """
@@ -235,9 +237,9 @@ async def get_ai_task_status_for_caller(
     if owner is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=AI_TASK_NOT_FOUND_DETAIL)
     owner_user_id, owner_project_id = owner
-    if owner_user_id != str(current_user.id):
-        from app.core.deps import resolve_project_scope
+    from app.core.deps import _api_key_bound_project, resolve_project_scope
 
+    if owner_user_id != str(current_user.id) or _api_key_bound_project(current_user) is not None:
         try:
             await resolve_project_scope(db, current_user, owner_project_id)
         except HTTPException:

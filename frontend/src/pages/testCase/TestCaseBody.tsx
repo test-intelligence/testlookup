@@ -46,6 +46,7 @@ import HttpExchangesPanel from '@/components/runs/HttpExchangesPanel'
 import SimilarFailuresPanel from '@/components/search/SimilarFailuresPanel'
 import { hasSimilarFailures } from '@/components/search/similarFailuresModel'
 import { usePermissions } from '@/hooks/usePermissions'
+import { useRoleInRunProject } from '@/hooks/useRoleInProject'
 import { useTestCase } from '@/hooks/useRuns'
 import { useProjectStore } from '@/store/projectStore'
 import type { TestCaseDetailResponse } from '@/types/test-case-detail'
@@ -69,11 +70,12 @@ export interface TestCaseBodyProps {
 export default function TestCaseBody({ runId, testId, compact = false }: TestCaseBodyProps) {
   const { data: tc, isLoading } = useTestCase(runId, testId)
   const project = useProjectStore(s => s.activeProject)
-  const { canTriggerLlm } = usePermissions()
+  // Triage evidence is for the QA engineers and above of the run's project, whichever one is picked in the top bar.
+  const { holds: canReadAnalysis } = useRoleInRunProject('QA_ENGINEER', runId, usePermissions().canTriggerLlm)
   const isFailed = hasSimilarFailures(tc?.status)
   const withSimilar = !compact && isFailed
   const withHttp = !compact
-  const withTriageEvidence = isFailed && canTriggerLlm
+  const withTriageEvidence = isFailed && canReadAnalysis
   const sectionIds = withSimilar ? FAILED_TAB_IDS : withHttp ? PAGE_TAB_IDS : TAB_IDS
   // Both are always called (hooks); `compact` picks one. On the full page the
   // tab is `?tab=`; in a side panel the host page's `?tab=` is not ours.

@@ -55,6 +55,8 @@ const inventoryOn = (days: number, mode = 'latest') => [
   `GET /api/v1/saved-views?project_id=${P}&page=summary_report`,
   // VIZ-607: the reader's background exports.
   `GET /api/v1/reports/summary/exports?project_id=${P}`,
+  // The analysis report is for the QA engineers of the project: the reader's role in it.
+  `GET /api/v1/me/permissions?project_id=${P}`,
 ]
 /** The trend's one read; its markers reuse the cached release list. */
 const trendRead = (days: number) => `GET ${TRENDS_PATH}?project_id=${P}&days=${days}`

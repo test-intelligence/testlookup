@@ -54,13 +54,15 @@ from app.services.activity.service import ActorRef, record as record_activity
 from app.services.analytics_scope import parse_suite_filter
 from app.services.ingestion_backpressure import enforce_redis_memory_backpressure
 from app.services.ingestion_rate_limit import enforce_ingest_rate_limit
+from app.streams import live_access
 
 router = APIRouter(prefix="/api/v1/stream", tags=["Live Stream"])
 
 from app.services.activity.live import StreamSlots  # noqa: E402
 
-#: How often an open live stream's token and project access are checked again.
-SSE_REVALIDATE_SECONDS = 120.0
+#: How often an open live stream's token and project access are checked again
+#: when no change of the viewer's access is announced (``streams.live_access``).
+SSE_REVALIDATE_SECONDS = live_access.RECHECK_SECONDS
 
 
 _SSE_RETRY_SECONDS = 5
@@ -99,6 +101,7 @@ SSE_SLOTS = StreamSlots(per_user=10, per_process=2000)
 
 _sse_subscribers: dict[str, set[asyncio.Queue]] = {}
 _sse_bootstrap_floors: dict[asyncio.Queue, str] = {}
+_sse_viewers: dict[asyncio.Queue, uuid.UUID] = {}
 
 #: Seconds of silence before the SSE stream sends a heartbeat comment.
 _SSE_HEARTBEAT_SECONDS = 25.0
@@ -464,6 +467,7 @@ async def sse_stream(
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid project ID") from None
 
+    first_checked_at = monotonic()
     try:
         user, token_expires_at = await _authorize_sse_viewer(token, project_uuid)
     except SessionTokenRefused as refused:
@@ -472,8 +476,6 @@ async def sse_stream(
             detail=refused.detail,
             headers={"Retry-After": str(_SSE_RETRY_SECONDS)} if refused.status_code == 503 else None,
         ) from None
-    next_check_at = monotonic() + SSE_REVALIDATE_SECONDS
-
     last_event_id = request.headers.get("last-event-id")
     if last_event_id and re.fullmatch(r"\d+-\d+", last_event_id) is None:
         raise HTTPException(status_code=400, detail="Invalid Last-Event-ID")
@@ -524,6 +526,7 @@ async def sse_stream(
                 })
             _sse_subscribers.setdefault(project_id, set()).add(queue)
             _sse_bootstrap_floors[queue] = high_water
+            _sse_viewers[queue] = stream_user_id
     except BaseException:
         # Nothing will iterate the stream, so its slot is given back here.
         SSE_SLOTS.release(stream_user_id)
@@ -531,7 +534,7 @@ async def sse_stream(
 
     async def generate() -> AsyncGenerator[str, None]:
         try:
-            recheck_at = next_check_at
+            checked_at = first_checked_at
             initial_events = iter(bootstrap)
             event = next(initial_events, None)
             heartbeat = False
@@ -540,8 +543,9 @@ async def sse_stream(
                 if remaining <= 0:
                     yield "data: " + json.dumps({"type": "token_expired"}) + "\n\n"
                     break
-                until_recheck = recheck_at - monotonic()
-                if until_recheck <= 0:
+                until_recheck = checked_at + SSE_REVALIDATE_SECONDS - monotonic()
+                if until_recheck <= 0 or live_access.changed_since(stream_user_id, checked_at):
+                    recheck_started_at = monotonic()
                     try:
                         await _authorize_sse_viewer(token, project_uuid)
                     except SessionTokenRefused as refused:
@@ -551,7 +555,7 @@ async def sse_stream(
                             signal = {"type": "access_revoked"}
                         yield "data: " + json.dumps(signal) + "\n\n"
                         break
-                    recheck_at = monotonic() + SSE_REVALIDATE_SECONDS
+                    checked_at = recheck_started_at
                     continue  # Check expiry again before sending the pending frame.
 
                 if event is not None:
@@ -574,6 +578,7 @@ async def sse_stream(
             SSE_SLOTS.release(stream_user_id)
             _sse_subscribers.get(project_id, set()).discard(queue)
             _sse_bootstrap_floors.pop(queue, None)
+            _sse_viewers.pop(queue, None)
             if project_id in _sse_subscribers and not _sse_subscribers[project_id]:
                 del _sse_subscribers[project_id]
 
@@ -586,6 +591,13 @@ async def sse_stream(
             "Connection": "keep-alive",
         },
     )
+
+
+def wake_sse_viewer(user_id: uuid.UUID) -> None:
+    """Have each of this person's streams check their access now instead of at its next event."""
+    for queue, viewer in list(_sse_viewers.items()):
+        if viewer == user_id and not queue.full():  # a full queue is not waiting
+            queue.put_nowait(None)
 
 
 async def push_to_sse(project_id: str, message: dict) -> None:

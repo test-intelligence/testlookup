@@ -51,7 +51,7 @@ The server reads one env file, next to `server.py` or named by `TESTLOOKUP_ENV_F
 
 ## 80 tools in three groups
 
-At HEAD the server registers 80 tools, 11 resources and 7 prompts. The MCP SDK is pinned at `mcp==2.4.0`.
+At HEAD the server registers 80 tools, 11 resources and 7 prompts. The MCP SDK is pinned at `mcp==2.4.1`.
 
 | Group | Count | What happens on a call |
 |---|---|---|

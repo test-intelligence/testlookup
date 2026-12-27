@@ -50,7 +50,8 @@ a new role from gaining a change it was never meant to have.
    add what those jobs may do.
 4. **The lower of the two decides changes.** In a project, what you may *change* is what both your instance roles
    and your project roles allow. A QA lead who is a viewer in one project only reads there, and a viewer made QA
-   lead in a project still cannot change anything there. What you may *read* follows your project role.
+   lead in a project still cannot change anything there. What you may *read* follows your project role: a page or
+   list kept for QA leads or QA engineers asks for that role in the project too.
 5. **Pages and actions ask for a rank or a permission.** Most still ask for a rank (for example, sending results
    needs `QA_ENGINEER`). An action that names a **permission** admits every role that holds it, ranks included:
    the five ranks hold exactly the permissions their rank always gave them, so nothing changed for them. The
