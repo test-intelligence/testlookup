@@ -20,6 +20,9 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.engine import make_url
 
+# Mirror the caller-supplied URL; this helper never reads a test DSN.
+DATABASE_ENVIRONMENT_KEYS = ("DATABASE_URL", "TESTLOOKUP_POSTGRES_TEST_DSN")
+
 HISTORY_KEYS = {
     "assistant_consent_replay": "transaction_digest",
     "assistant_disconnect": "provider_binding",
@@ -53,8 +56,8 @@ async def disposable_privacy_database(source_dsn: str):
         )
         assert result.returncode == 0, f"privacy database migration failed\n{result.stderr[-4000:]}"
         await postgres.dispose_engine_for_loop()
-        patch.setenv("TESTLOOKUP_POSTGRES_TEST_DSN", dsn)
-        patch.setenv("DATABASE_URL", dsn)
+        for key in DATABASE_ENVIRONMENT_KEYS:
+            patch.setenv(key, dsn)
         patch.setattr(postgres.settings, "DATABASE_URL", dsn)
         yield dsn
     finally:

@@ -69,9 +69,31 @@ def upgrade() -> None:
     )""")
     op.execute("""CREATE UNIQUE INDEX uq_assistant_grant_active ON assistant_oauth_grant(user_id,client_id,resource)
                   WHERE revoked_at IS NULL""")
-    for table in ("assistant_consent", "assistant_oauth_grant"):
-        for key in ("project_id", "user_id", "link_id", "expires_at"):
-            op.execute(f"CREATE INDEX ix_{table}_{key} ON {table}({key})")
+    # These indexes belong to the new tables created above; keep targets explicit.
+    op.execute(
+        "CREATE INDEX ix_assistant_consent_project_id ON assistant_consent(project_id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_assistant_consent_user_id ON assistant_consent(user_id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_assistant_consent_link_id ON assistant_consent(link_id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_assistant_consent_expires_at ON assistant_consent(expires_at)"
+    )
+    op.execute(
+        "CREATE INDEX ix_assistant_oauth_grant_project_id ON assistant_oauth_grant(project_id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_assistant_oauth_grant_user_id ON assistant_oauth_grant(user_id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_assistant_oauth_grant_link_id ON assistant_oauth_grant(link_id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_assistant_oauth_grant_expires_at ON assistant_oauth_grant(expires_at)"
+    )
     op.execute("""CREATE FUNCTION assistant_claim_transaction() RETURNS trigger
     LANGUAGE plpgsql AS $$
     BEGIN

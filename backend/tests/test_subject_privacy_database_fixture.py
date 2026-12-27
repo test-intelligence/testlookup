@@ -16,8 +16,9 @@ async def test_disposable_privacy_database_restores_settings_and_drops_only_its_
     from app.db import postgres
 
     source = "postgresql+asyncpg://privacy_fixture@127.0.0.1/shared_integration"
-    monkeypatch.setenv("DATABASE_URL", source)
-    monkeypatch.setenv("TESTLOOKUP_POSTGRES_TEST_DSN", source)
+    expected_environment = {"DATABASE_URL": source, "TESTLOOKUP_POSTGRES_TEST_DSN": source}
+    for key, value in expected_environment.items():
+        monkeypatch.setenv(key, value)
     monkeypatch.setattr(postgres.settings, "DATABASE_URL", source)
     connection = AsyncMock()
     monkeypatch.setattr(asyncpg, "connect", AsyncMock(return_value=connection))
@@ -34,8 +35,9 @@ async def test_disposable_privacy_database_restores_settings_and_drops_only_its_
         async with fixtures.disposable_privacy_database(source) as dsn:
             assert dsn != source
             assert postgres.settings.DATABASE_URL == dsn
-            assert fixtures.os.environ["DATABASE_URL"] == dsn
-            assert fixtures.os.environ["TESTLOOKUP_POSTGRES_TEST_DSN"] == dsn
+            assert {key: fixtures.os.environ[key] for key in expected_environment} == dict.fromkeys(
+                expected_environment, dsn
+            )
             if failure == "proof":
                 raise RuntimeError("proof failed")
 
@@ -47,8 +49,7 @@ async def test_disposable_privacy_database_restores_settings_and_drops_only_its_
         await run()
 
     assert postgres.settings.DATABASE_URL == source
-    assert fixtures.os.environ["DATABASE_URL"] == source
-    assert fixtures.os.environ["TESTLOOKUP_POSTGRES_TEST_DSN"] == source
+    assert {key: fixtures.os.environ[key] for key in expected_environment} == expected_environment
     migrated_name = make_url(migrations[0][1]["env"]["DATABASE_URL"]).database
     assert migrated_name.startswith("privacy_assistant_")
     statements = [call.args[0] for call in connection.execute.await_args_list]
