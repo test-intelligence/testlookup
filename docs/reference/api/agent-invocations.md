@@ -10,7 +10,7 @@ Get Invocation
 
 Poll one invocation: status, attempts, output and review state, read from its run.
 
-Source: [backend/app/routers/agent_invoke.py:737](../../../backend/app/routers/agent_invoke.py#L737).
+Source: [backend/app/routers/agent_invoke.py:761](../../../backend/app/routers/agent_invoke.py#L761).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_invocation_access.<locals>._check`.
 
@@ -96,7 +96,7 @@ terminalises at its next stage boundary. Cancellation is sticky: an
 automatic retry never brings it back. Cancellation before the worker
 creates a run is stored on the invocation and rechecked under a row lock.
 
-Source: [backend/app/routers/agent_invoke.py:977](../../../backend/app/routers/agent_invoke.py#L977).
+Source: [backend/app/routers/agent_invoke.py:1001](../../../backend/app/routers/agent_invoke.py#L1001).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_invocation_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -184,7 +184,7 @@ Stream Invocation Events
 
 Progress of one invocation as server-sent events, until its run finishes.
 
-Source: [backend/app/routers/agent_invoke.py:768](../../../backend/app/routers/agent_invoke.py#L768).
+Source: [backend/app/routers/agent_invoke.py:792](../../../backend/app/routers/agent_invoke.py#L792).
 
 Dependency chain: `require_invocation_stream_ticket.<locals>._check`.
 
@@ -250,7 +250,7 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 Handler return expressions (source excerpts, not an inferred wire schema):
 
 ```python
-StreamingResponse(invocation_event_stream(invocation_id, request), media_type='text/event-stream', headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no', 'Connection': 'keep-alive'})
+StreamingResponse(invocation_event_stream(invocation_id, request, viewer_id=request.state.stream_viewer_id), media_type='text/event-stream', headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no', 'Connection': 'keep-alive'})
 ```
 
 Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
@@ -261,7 +261,7 @@ Issue Invocation Stream Ticket
 
 A single-use ticket for ``GET .../events`` (EventSource cannot send Authorization).
 
-Source: [backend/app/routers/agent_invoke.py:749](../../../backend/app/routers/agent_invoke.py#L749).
+Source: [backend/app/routers/agent_invoke.py:773](../../../backend/app/routers/agent_invoke.py#L773).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_invocation_access.<locals>._check`.
 
@@ -360,7 +360,7 @@ configuration, and a rerun needs a new run -- which is a new invocation --
 so that is 409 with ``links.rerun`` too. An invocation whose run never
 started is dispatched again.
 
-Source: [backend/app/routers/agent_invoke.py:782](../../../backend/app/routers/agent_invoke.py#L782).
+Source: [backend/app/routers/agent_invoke.py:806](../../../backend/app/routers/agent_invoke.py#L806).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_invocation_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -474,7 +474,7 @@ the stored run in ``input.payload`` anchors it and must belong to
 bytes is 413; secrets are redacted before it is stored; the output is a
 draft kept out of the run's report, gates, notifications and digests.
 
-Source: [backend/app/routers/agent_invoke.py:1076](../../../backend/app/routers/agent_invoke.py#L1076).
+Source: [backend/app/routers/agent_invoke.py:1100](../../../backend/app/routers/agent_invoke.py#L1100).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 

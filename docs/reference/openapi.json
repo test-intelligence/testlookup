@@ -31687,6 +31687,16 @@
             "title": "Pages",
             "type": "integer"
           },
+          "scope": {
+            "default": "mine",
+            "enum": [
+              "mine",
+              "team",
+              "mixed"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
           "size": {
             "title": "Size",
             "type": "integer"
@@ -84826,13 +84836,13 @@
             }
           },
           {
-            "description": "'mine' = caller's assigned failures only; 'team' = all failures across project (QA_LEAD/ADMIN only)",
+            "description": "'mine' = caller's assigned failures only; 'team' = every failure of the projects the caller leads (QA_LEAD there and on the instance, or ADMIN) and their own in the others; `scope` in the answer says which applied",
             "in": "query",
             "name": "scope",
             "required": false,
             "schema": {
               "default": "mine",
-              "description": "'mine' = caller's assigned failures only; 'team' = all failures across project (QA_LEAD/ADMIN only)",
+              "description": "'mine' = caller's assigned failures only; 'team' = every failure of the projects the caller leads (QA_LEAD there and on the instance, or ADMIN) and their own in the others; `scope` in the answer says which applied",
               "pattern": "^(mine|team)$",
               "title": "Scope",
               "type": "string"
@@ -90320,7 +90330,7 @@
     },
     "/api/v1/projects/{project_id}/activity/stream": {
       "get": {
-        "description": "New ledger rows of this project as Server-Sent Events, after their commit.\n\nDeclared ABOVE ``/{event_id}`` (else ``stream`` would 422 as a UUID). JWT\nonly: an API key polls the feed. Resume with the ``Last-Event-ID`` HEADER.\nThe request's pooled connection is released BEFORE the response starts and\nthe generator never touches Postgres: a held session per open tab would\nstarve the 2 + 1 pool. Redis is read with short non-blocking ``XRANGE``.",
+        "description": "New ledger rows of this project as Server-Sent Events, after their commit.\n\nDeclared ABOVE ``/{event_id}`` (else ``stream`` would 422 as a UUID). JWT\nonly: an API key polls the feed. Resume with the ``Last-Event-ID`` HEADER.\nThe request's pooled connection is released BEFORE the response starts and\nthe generator holds none: a held session per open tab would starve the\n2 + 1 pool. The reader's access is checked again, on a short session, when\nit changes and every two minutes. Redis is read with short non-blocking ``XRANGE``.",
         "operationId": "stream_activity_api_v1_projects__project_id__activity_stream_get",
         "parameters": [
           {
@@ -114391,7 +114401,7 @@
     },
     "/api/v1/settings/audit-log": {
       "get": {
-        "description": "Return recent settings change audit entries.\n\nAn administrator also gets each change's ``before`` and ``after`` values\n(never a secret: those read ``[set]`` / ``[not set]``). They are\nconfiguration the settings pages show to administrators only, so a QA\nlead gets the field names, as before.",
+        "description": "Return recent settings change audit entries.\n\nAn administrator also gets each change's ``before`` and ``after`` values\n(never a secret: those read ``[set]`` / ``[not set]``). They are\nconfiguration the settings pages show to administrators only, so a QA\nlead gets the field names, as before.\n\nThe log also holds the changes of every project. A QA lead reads those of\nthe projects they lead, and the changes to the installation's own settings.",
         "operationId": "get_audit_log_api_v1_settings_audit_log_get",
         "parameters": [
           {
