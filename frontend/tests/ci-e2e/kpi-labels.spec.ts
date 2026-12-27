@@ -77,7 +77,7 @@ const PAGES: Record<string, Open> = {
  */
 const DRAWN: Record<string, { values: string[]; sparklines: number; figures: number }> = {
   '/overview': { values: ['4437', '91%', '9', '5', '7'], sparklines: 3, figures: 5 },
-  '/failures': { values: ['4', '2', '0%', '4377', '1.8 d'], sparklines: 0, figures: 0 },
+  '/failures': { values: ['4', '2', '0%', '4437', '1.8 d'], sparklines: 0, figures: 0 },
   '/defects': { values: ['6', '2 / 2', '2.2d', '41.7%', '4d'], sparklines: 3, figures: 0 },
   '/trends': { values: ['88.0%', '7 / 14', '1205', '5', 'today'], sparklines: 2, figures: 2 },
   '/coverage': { values: ['169', '5', '4437', '86.4%', '23 / 30'], sparklines: 0, figures: 3 },

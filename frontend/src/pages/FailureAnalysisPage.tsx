@@ -366,15 +366,16 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     pillBd: 'var(--color-border)',
     pillFg: 'var(--color-text-muted)',
     meter:  'var(--color-text-muted)',
-    meaning: 'No executions in the window. Run a workflow or extend the window to populate failure analysis.',
+    meaning: 'No test passed or failed in the window. Run a workflow or extend the window to populate failure analysis.',
   },
 }
 
 // ── Stability model ───────────────────────────────────────────────────────
 // Weights from README §5.4: Pass 35 / Categorization 20 / Flake-free 20 /
 // Time to fix 25. A dimension that is not measured (Time to fix below the
-// server's floor of fixes, or while it loads) is left out and the composite is
-// re-normalised over the others: Σ score·w / Σ w (W07 D-15).
+// server's floor of fixes, or while it loads; Pass rate when nothing passed,
+// failed or broke) is left out and the composite is re-normalised over the
+// others: Σ score·w / Σ w (W07 D-15).
 type DimensionId = 'pass_rate' | 'categorization' | 'flake_free' | 'time_to_fix'
 const WEIGHTS: Record<DimensionId, number> = {
   pass_rate:      0.35,
@@ -428,13 +429,43 @@ function TimeToFixTile({ data, isLoading, failed }: { data: TimeToFixResponse | 
   )
 }
 
+interface TrendTotals {
+  failed: number
+  /** Failed + broken: what the failing-tests list and the categories count. */
+  failing: number
+  /** Every result, whatever its status. */
+  total: number
+  /** passed / (passed + failed + broken), 0-100. null: none of the three, so there is no rate (never 0 %). */
+  passRate: number | null
+}
+
+/**
+ * A window's results, added up in ONE place for the banner, the stability score
+ * and the comparison: with a sum each, the page showed two pass rates for one
+ * window. The rate is the backend's (`metrics_service._evaluated`): broken is in
+ * the denominator, skipped is in neither side.
+ */
+function sumTrend(points: readonly TrendPoint[]): TrendTotals {
+  let passed = 0, failed = 0, broken = 0, total = 0
+  for (const p of points) {
+    passed += p.passed || 0
+    failed += p.failed || 0
+    broken += p.broken || 0
+    total  += p.total ?? ((p.passed || 0) + (p.failed || 0) + (p.skipped || 0) + (p.broken || 0))
+  }
+  const evaluated = passed + failed + broken
+  return { failed, failing: failed + broken, total, passRate: evaluated > 0 ? (passed / evaluated) * 100 : null }
+}
+
 interface StabilityModel {
   composite: number
   dimensions: DimensionScore[]
+  /** Every execution in the window, skipped and broken included. */
   totalRuns: number
-  passedRuns: number
-  failedRuns: number
-  skippedRuns: number
+  /** The failing executions: failed + broken. */
+  failingRuns: number
+  /** null: nothing in the window passed, failed or broke. */
+  passRate: number | null
   repeatFailures: TopFailingItem[]
   /** Tests failing twice or more in the window: all of them, not the listed top. */
   repeatCount: number
@@ -460,12 +491,8 @@ function computeStabilityModel({
   /** `GET /analytics/time-to-fix` (W07 FAIL-02); undefined while it loads or when it failed. */
   timeToFix?: TimeToFixResponse
 }): StabilityModel {
-  const passedRuns  = trend.reduce((s, p) => s + p.passed,  0)
-  const failedRuns  = trend.reduce((s, p) => s + p.failed,  0)
-  const skippedRuns = trend.reduce((s, p) => s + p.skipped, 0)
-  const totalRuns = passedRuns + failedRuns + skippedRuns
-
-  const passRatePct = totalRuns > 0 ? (passedRuns / totalRuns) * 100 : 0
+  const { total: totalRuns, failing: failingRuns, passRate } = sumTrend(trend)
+  const passRateScore = passRate ?? 0
 
   const totalCategorised = categories.reduce((s, c) => s + c.count, 0)
   const unknownCount = categories
@@ -498,10 +525,10 @@ function computeStabilityModel({
 
   const categorizationScore = totalCategorised > 0
     ? Math.max(0, 100 - uncategorizedPct)
-    : (failedRuns === 0 ? 100 : 0)
+    : (failingRuns === 0 ? 100 : 0)
 
   const dimensions: DimensionScore[] = [
-    { id: 'pass_rate',      label: 'Pass rate',      score: passRatePct,         weight: WEIGHTS.pass_rate,      tone: toneFor(passRatePct) },
+    { id: 'pass_rate',      label: 'Pass rate',      score: passRateScore,       weight: WEIGHTS.pass_rate,      tone: toneFor(passRateScore), measured: passRate !== null },
     { id: 'categorization', label: 'Categorization', score: categorizationScore, weight: WEIGHTS.categorization, tone: toneFor(categorizationScore) },
     { id: 'flake_free',     label: 'Flake-free',     score: flakeFreeScore,      weight: WEIGHTS.flake_free,     tone: toneFor(flakeFreeScore) },
     { id: 'time_to_fix',    label: 'Time to fix',    score: fixScore,            weight: WEIGHTS.time_to_fix,    tone: toneFor(fixScore), measured: fixMeasured },
@@ -509,7 +536,7 @@ function computeStabilityModel({
   const composite = compositeScore(dimensions)
 
   return {
-    composite, dimensions, totalRuns, passedRuns, failedRuns, skippedRuns,
+    composite, dimensions, totalRuns, failingRuns, passRate,
     repeatFailures, repeatCount, flakyCount, uncategorizedPct, unknownCount, totalCategorised,
     topFailingTest: topFailing[0] ?? null, trend,
   }
@@ -535,11 +562,13 @@ function toneFor(score: number): 'good' | 'warn' | 'bad' {
 }
 
 function pickVerdict(model: StabilityModel): Verdict {
-  if (model.totalRuns === 0) return 'PENDING'
-  if (model.failedRuns === 0 && model.flakyCount === 0) return 'STABLE'
+  // Nothing passed, failed or broke: no results, or only skipped ones. Skips are
+  // "not run" on the run strip too, and are no evidence that the window is stable.
+  if (model.passRate === null) return 'PENDING'
+  if (model.failingRuns === 0 && model.flakyCount === 0) return 'STABLE'
   if (model.repeatCount > 0 && model.flakyCount === 0) return 'REPEAT_FAILURE'
   if (model.flakyCount > 0) return 'FLAKY'
-  if (model.failedRuns > 0) return 'FIRST_TIME'
+  if (model.failingRuns > 0) return 'FIRST_TIME'
   return 'STABLE'
 }
 
@@ -846,7 +875,7 @@ function TopFailingTable({
   rows: FailingRow[]
   trend: TrendPoint[]
   totalRuns: number
-  /** The window's failed executions: the denominator of a test's share of failures. */
+  /** The window's failed and broken executions: the denominator of a test's share of failures (its count has both). */
   failedExecutions: number
   actions: RowActionHandlers
   /** W27 PAN-04: a row action's form or detail (Mute, Jira, Suspects), in a full-width row under that row. */
@@ -2258,12 +2287,7 @@ export default function FailureAnalysisPage() {
     const prior   = points.filter(point => point.date >= priorStart && point.date < currentStart)
     const current = points.filter(point => point.date >= currentStart)
     const summarise = (pts: TrendPoint[]) => {
-      const failed = pts.reduce((s, p) => s + (p.failed || 0), 0)
-      const passed = pts.reduce((s, p) => s + (p.passed || 0), 0)
-      const broken = pts.reduce((s, p) => s + (p.broken || 0), 0)
-      const total  = pts.reduce((s, p) => s + (p.total ?? (p.passed + p.failed + p.skipped + p.broken)), 0)
-      const denom  = passed + failed + broken
-      const passRate = denom > 0 ? (passed / denom) * 100 : null
+      const { failed, total, passRate } = sumTrend(pts)
       return { failed, total, passRate, days: pts.length }
     }
     return { prior: summarise(prior), current: summarise(current) }
@@ -2551,7 +2575,7 @@ export default function FailureAnalysisPage() {
   // The banner's headline after the verdict word.
   const summaryNode: React.ReactNode = (() => {
     if (verdict === 'STABLE')         return <>0 failures in {days} days</>
-    if (verdict === 'PENDING')        return <>awaiting executions</>
+    if (verdict === 'PENDING')        return model.totalRuns > 0 ? <>no test passed or failed</> : <>awaiting executions</>
     if (verdict === 'REPEAT_FAILURE') {
       const top = model.topFailingTest
       // Failed N times: not "broken in N of N runs", which claimed every run
@@ -2570,7 +2594,6 @@ export default function FailureAnalysisPage() {
     return <>recovering from prior failures</>
   })()
 
-  const passRatePct = model.totalRuns > 0 ? (model.passedRuns / model.totalRuns) * 100 : null
   const latestSuite = latestFailedRun && (latestFailedRun.primary_suite_name || latestFailedRun.suite_names?.length)
     ? <SuiteBadge inline primary={latestFailedRun.primary_suite_name} all={latestFailedRun.suite_names} />
     : null
@@ -2578,7 +2601,7 @@ export default function FailureAnalysisPage() {
   // headline after the verdict word is cut (whole text in its tooltip).
   const bannerFacts: BannerFact[] = [
     { label: 'Stability', value: verdict === 'PENDING' ? '—' : `${model.composite}/100` },
-    { label: 'Pass rate', value: passRatePct === null ? '—' : `${passRatePct.toFixed(1)}%` },
+    { label: 'Pass rate', value: model.passRate === null ? '—' : `${model.passRate.toFixed(1)}%` },
     ...(latestSuite ? [{ label: 'Latest failing suite', value: latestSuite }] : []),
     { label: 'Updated', value: refreshedAt },
   ]
@@ -2737,7 +2760,7 @@ export default function FailureAnalysisPage() {
           rows={rows}
           trend={trend}
           totalRuns={model.totalRuns}
-          failedExecutions={model.failedRuns}
+          failedExecutions={model.failingRuns}
           actions={rowActions}
           belowRow={belowRow}
         />
@@ -2805,7 +2828,7 @@ export default function FailureAnalysisPage() {
                 <KindFilterChips byKind={byKind} value={kindFilter} onChange={setKindFilter} />
                 <FailureCategoryCard
                   categories={kindFilteredCategories}
-                  totalFailures={model.failedRuns}
+                  totalFailures={model.failingRuns}
                   uncategorizedPct={model.uncategorizedPct}
                   onCorrect={isQaEngineer ? openCorrection : undefined}
                   onClassify={isQaEngineer ? () => openPageSection('classify') : undefined}

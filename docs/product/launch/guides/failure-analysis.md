@@ -80,13 +80,13 @@ The banner gives one verdict for the window. The page picks the first of these t
 
 | Verdict | When |
 |---|---|
-| Pending | No test executions in the window |
+| Pending | No test passed, failed or broke in the window: there are no results, or only skipped ones |
 | Stable | No failures and no flaky tests |
 | Repeat failure | At least one test failed twice or more, and no test is flaky |
 | Flaky | At least one test is flaky |
 | First-time failure | There are failures, none repeated |
 
-So one flaky test is enough to make the banner read **Flaky**. **Compare to previous window** opens a panel that sets failures, executions and pass rate beside the window before. That panel leaves skipped results out of its pass rate and counts broken ones, so its figure can differ from the banner's.
+So one flaky test is enough to make the banner read **Flaky**. **Compare to previous window** opens a panel that sets failures, executions and pass rate beside the window before. Its pass rate for the current window is the banner's.
 
 Under the tiles, **Top failing tests** lists the tests that failed most. Above the table, one **Last 14 days** strip shows which days had failures. Each row has a **Kind** badge, the failure count and a **Signal**: **Repeat failure**, **Flaky** with its flake rate, or **Flagged** when a person triaged the test as flaky. Click a row to see its latest error, the first 20 lines of the stack trace, its owner and a link to the run.
 
@@ -210,7 +210,7 @@ Keyword mode needs no model. **Semantic** and **Hybrid** modes rely on a semanti
 | Number | Where | What it means |
 |---|---|---|
 | Stability N/100 | Failures banner | A weighted score: pass rate 35, categorization 20, flake-free 20, time to fix 25. When time to fix is not measured, the other three are re-weighted. Open **How this score is computed** for the parts. |
-| Pass rate | Failures banner | Passed results divided by passed, failed and skipped results in the window. |
+| Pass rate | Failures banner | Passed results divided by passed, failed and broken results in the window. Skipped results are left out. Shows "—" when nothing passed, failed or broke. |
 | Repeat failures | Tile | Tests that failed 2 or more times in the window. |
 | Flaky tests | Tile | Tests with at least 3 results, a failure share between 5% and 95% and at least 2 changes between pass and fail, plus tests a person flagged as flaky. |
 | Uncategorized | Tile | Share of failed and broken results whose category is Unknown or missing. |
