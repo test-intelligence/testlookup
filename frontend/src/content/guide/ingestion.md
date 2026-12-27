@@ -12,7 +12,7 @@ Everything TestLookup knows starts here. This page covers every route in, what h
 | **Streaming / live** | a reporter SDK, or `POST /api/v1/stream/ingest` | Long suites you want to watch as they run |
 | **CLI** | `testlookup upload file` | CI pipelines with a shell step |
 
-All of them authenticate with either an `X-API-Key` header or a signed-in session.
+File uploads and JSON batches accept either an `X-API-Key` header or a signed-in session. `POST /api/v1/stream/ingest` accepts only an API key bound to one project, such as a **Streaming API key**.
 
 > **Who can send results.** Sending results needs the `QA_ENGINEER` role or above in that project, whatever the route; viewers and testers get `403`. An API key acts with its owner's role.
 
@@ -40,7 +40,7 @@ The **Upload report** button is controlled by the `manual_upload` feature flag. 
 Scripts, CI jobs and SDKs authenticate with an API key in the `X-API-Key` header:
 
 - **My API keys** (`/settings/my-api-keys`; open **My profile** from the account menu and pick it from the side navigation) — keys you own, for your own scripts and pipelines. Any `QA_ENGINEER` or above can create them. Choose a name, an optional expiry (1–365 days) and optional scopes (`project:read` for reads only, `stream:write`, `project:write`, `project:admin`; none means full access).
-- **Streaming API keys** (**Admin → Project → Streaming API keys**) — keys bound to one project, limited to streaming results (`stream:write`), with a 90-day expiry by default. Only an administrator can generate them; QA leads can see their own.
+- **Streaming API keys** (**Admin → Project → Streaming API keys**) — keys bound to one project that can only send results (`stream:write`): by streaming, file upload or JSON batch. They expire after 90 days by default. Only an administrator can generate them; QA leads can see their own.
 - Or `POST /api/v1/keys`.
 
 A key is shown **once**; store it in your CI secret store straight away. It carries the permissions of the user who created it, narrowed by its scopes. Revoke a key from the page that lists it.
@@ -149,7 +149,7 @@ sequenceDiagram
 
 `project_id` and `build_number` name the run. What happens when the same build arrives twice depends on how it was sent:
 
-- **JSON batch and SDK deliveries** (`POST /api/v1/ingest`, the SDK reporters) with the same CI identity join one run. The identity is the build number plus the CI provider, repository, job and run URL when they are sent, so a CI retry of the same job adds to its run, while two different jobs that reuse a build number stay two runs.
+- **JSON batch and SDK deliveries** (`POST /api/v1/ingest`, the SDK reporters) with the same CI identity join one run. The identity is the CI run URL when one is sent, and the build number and job when it is not; the CI provider and repository count in both cases. So a CI retry of the same job adds to its run, two jobs with different run URLs stay two runs even if they share a build number, and two batches with the same run URL join one run even if their build numbers differ.
 - **File uploads** (the upload form, `POST /api/v1/ingest/file`, `testlookup upload`) always create a new run. A repeated build number gets a suffix (`main-1865-2`, `main-1865-3`) so both runs stay visible. The one exception is the same request repeated with the same `Idempotency-Key` header, which returns the first upload's run.
 - A JSON batch or SDK delivery for a run that was **deleted** from the project is refused with `409`. Send it again under a new build number.
 
@@ -231,9 +231,8 @@ The SDKs and the CLI also attach **CI context** (repository, pull-request number
 
 | Symptom | Likely cause | Check |
 |---|---|---|
-| 202 but no run | Still queued, or parsed to zero results | Wait, refresh; confirm the report has test entries |
+| 202 but no run | Still queued, or the report held no test cases (`empty_report`) | Wait, refresh; open the report and check it is not a summary-only file |
 | 400 "empty" | Zero-byte file, usually a wrong path | `ls -l` the file locally |
-| Run exists, no tests | Format detected but no cases found | Open the report; check it is not a summary-only file |
 | Wrong format detected | Missing a distinctive marker | Send with an explicit format, or convert to JUnit |
 | Suite names wrong | Suite absent from the report | See suite resolution above |
 | 401 | Bad or missing key | Confirm the header is `X-API-Key` |

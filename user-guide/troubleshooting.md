@@ -63,12 +63,12 @@ Analysis never hard-fails on a missing model; it falls back from the language mo
 
 ## Changes are not showing in the app
 
-A stale browser bundle. Hard-refresh. If it persists, confirm the frontend image actually updated (`/health/version` on the API reports the backend build; the Help menu shows the frontend build).
+A stale browser bundle. Hard-refresh. If it persists, confirm the frontend container runs the image you expect, for example with `docker compose images frontend`. The build in the Help menu and `/health/version` both describe the backend, so they do not tell you which frontend is running.
 
 ## Sign-in problems for everyone at once
 
 - **`503` "MFA is enabled but its stored secret cannot be read"**: `APP_SECRET_KEY` was rotated without carrying the old key in `APP_SECRET_KEY_PREVIOUS`. See [Administration → If MFA stops working for everyone at once](administration.md#if-mfa-stops-working-for-everyone-at-once).
-- **`503` on every request after sign-in**: the token-revocation store (Valkey) is unreachable. Revocation fails closed by design; restore the cache service.
+- **`503` on every request after sign-in**: the server cannot check whether sessions were revoked, and it refuses by design rather than guess. The message names the cause: the token cache (Valkey) cannot be reached, the database cannot be reached, or the server is overloaded and has no free database connection. Restore that service, or reduce the load, and retry.
 
 ## Related
 

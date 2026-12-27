@@ -46,7 +46,7 @@ Besides each test's duration, TestLookup keeps what the report says about **when
 
 ## 1. Upload from the dashboard
 
-**Runs → Upload** (or the deep link `/runs?upload=1`) opens the upload form under the page header: pick the project, the report file and a build number. It works in the **All Projects** view too, because the form asks for the project itself.
+**Runs → Upload report** (or the deep link `/runs?upload=1`) opens the upload form under the page header: pick the project, the report file and a build number. It works in the **All Projects** view too, because the form asks for the project itself.
 
 The button is controlled by the `manual_upload` feature flag. On a new install it is **on**. An administrator can turn it off under **Settings → System → Feature flags**, for example to force every result through CI; the button then disappears for everyone. Installs upgraded from a version before the flag defaulted on keep whatever value they had, so if the button is missing on an older instance, check that flag.
 
@@ -100,7 +100,7 @@ The receipt also returns `payload_state` (`reserved`, `ready` or `deleted`: whet
 
 Sending the same build twice:
 
-- A JSON batch with the same CI identity (build number, plus the CI provider, repository, job and run URL when sent) joins the existing run.
+- A JSON batch with the same CI identity joins the existing run. The identity is the CI run URL when one is sent, and the build number and job when it is not; the CI provider and repository count in both cases.
 - A file upload creates a new run each time, and a repeated build number gets a suffix (`ci-1234-2`). The one exception is the same request repeated with the same `Idempotency-Key`, which returns the first upload's run.
 - A JSON batch for a run that was deleted from the project is refused with `409`; send it under a new build number.
 
@@ -130,7 +130,7 @@ To fail the build only on real (non-quarantined) failures after uploading, see [
 
 For test-by-test streaming while the suite is still running, so the run shows up on **Runs → Live** as it happens. SDKs live under `client/` in the repository: **Python** (a pytest plugin, a Robot Framework listener and a `LiveStream` reporter), **Java** (a TestNG listener and a JUnit 5 extension), **JavaScript/TypeScript** (Jest and Mocha reporters, plus Playwright, Vitest, Cypress and Cucumber JS adapters; Cypress results arrive per spec, not per test) and **Go**.
 
-Every SDK follows the same lifecycle: it opens a live session, streams each test's result in batches while the tests run, and finalises the run when they finish. The session-based reporters (the pytest plugin, Java, JavaScript, Go) do that by closing the session; Python's `LiveStream`, which has no explicit session, sends a `run_complete` event. Either one finalises the run the same way. Sessions carry a heartbeat, so a run whose runner dies mid-flight is detected and recovered instead of staying "in progress" forever. While a live run is in progress, the Runs and report pages read from the live buffer, so their counts match what **Live** shows.
+Every SDK follows the same lifecycle: it opens a live session, streams each test's result in batches while the tests run, and finalises the run when they finish. The session-based reporters (the pytest plugin, Java, JavaScript, Go) do that by closing the session; Python's `LiveStream`, which has no explicit session, sends a `run_complete` event. Either one finalises the run the same way. A session that sends nothing for 5 minutes is closed with the results that arrived, so a run whose runner dies mid-flight does not stay "in progress" forever. The Java reporter and Python's `LiveStream` send a heartbeat every 30 seconds while a test is quiet. The pytest plugin, the Robot Framework listener and the JavaScript and Go reporters do not, so a single test that runs for more than 5 minutes there can close the session early. While a live run is in progress, the Runs and report pages read from the live buffer, so their counts match what **Live** shows.
 
 Installation and configuration for each SDK (URL, API key, project, build, release and suite settings, and the shared configuration file) are in [CLI, SDKs & MCP](cli-sdk-mcp.md).
 
@@ -190,7 +190,7 @@ A run joins a release when it arrives with a release name: `release_name` on the
 
 ## CI context (PRs)
 
-When results come from a CI job, the SDKs and the CLI detect and attach **CI context**: provider, repository (`org/name`), pull/merge request number, triggering user, and a link back to the CI run. Detection reads the standard environment variables of **GitHub Actions, GitLab CI, Jenkins (multibranch), Azure DevOps and CircleCI**. Outside CI nothing is sent, and nothing is guessed.
+When results come from a CI job, the SDKs and the CLI detect and attach **CI context**: provider, repository (`org/name`), pull/merge request number, triggering user, and a link back to the CI run. Detection reads the standard environment variables of **GitHub Actions, GitLab CI, Jenkins (multibranch), Azure DevOps, CircleCI and Bitbucket Pipelines**. Outside CI nothing is sent, and nothing is guessed.
 
 Explicit values always win over detection:
 

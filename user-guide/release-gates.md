@@ -2,13 +2,13 @@
 
 How to write the policies the release gate applies, control overrides and release phases, and block a pipeline on the verdict. Reading the gate (GO / CONDITIONAL_GO / NO_GO, the seven risk dimensions, the decision order) and working with releases are covered in the in-app guide: **Releases and gates** (`/docs/releases`, source [releases.md](../frontend/src/content/guide/releases.md)). Internals: [architecture/RELEASE_GATE.md](../architecture/RELEASE_GATE.md).
 
-The verdict is deterministic and auditable: each stored run decision keeps a snapshot of every input it read and the policy version it was evaluated with, so a verdict from last month can always be explained in the terms that produced it. The quick look is computed on each read and is not stored. A release-level verdict uses no policy; it stores its counts, run ids and blocking reasons.
+The verdict is deterministic and auditable: each stored run decision keeps a snapshot of every input it read and the policy version it was evaluated with, so a verdict from last month can always be explained in the terms that produced it. The quick look is computed on each read and is not stored. A release-level verdict does not use a policy's thresholds, bands or weights. Two policy settings can make it stricter: the **PR test review** rule and [**Test plan runs**](#test-plan-runs-in-a-releases-verdict). It stores its counts, run ids and blocking reasons.
 
 ## How the verdict is computed (plain-language version)
 
 Four kinds of signal feed the decision:
 
-1. **Risk dimensions** — seven weighted dimension scores combine into a composite risk score, compared with the policy's GO and NO_GO thresholds. A pass rate below the policy's minimum times its hard-floor factor is NO_GO whatever the composite says.
+1. **Risk dimensions** — seven weighted dimension scores combine into a composite risk score, compared with the policy's GO and NO_GO thresholds. A pass rate below the policy's minimum times its hard-floor factor is NO_GO whatever the composite says. Two floors follow: an open Critical or High defect anywhere in the project forces **NO_GO**, and a failed test that is not quarantined, and not classed as flaky or infrastructure, allows at most **CONDITIONAL_GO**.
 2. **Policy rules** — each rule evaluates to an action: `BLOCK`, `WARN` or `INFO`. Any `BLOCK` forces **NO_GO**; a `WARN` downgrades GO to **CONDITIONAL_GO**. Rules only ever push the verdict *down*.
 3. **Pass-rate bands** — the pass rate is classified into your bands. At or above the yellow lower bound the band leaves the verdict alone; from the orange lower bound up to the yellow one it allows at most **CONDITIONAL_GO**; below the orange lower bound it forces **NO_GO**. More open Critical defects than the **Max P0 defects** hard cap also forces **NO_GO**. A band never lifts a verdict.
 4. **Flaky intelligence** — tests in active **quarantine** are excluded from the failure signal (when quarantine is on; see [Quarantine policy and CI gating](flaky-tests.md)). Only an approved quarantine counts: a `quarantined` tag on an uploaded result is removed at ingest.
@@ -99,9 +99,9 @@ Generating a compliance pack for a release needs the `release_compliance_pack` f
 
 The verdict is available over the REST API, so a pipeline can block a deploy step on it:
 
-1. Upload the results ([Connecting CI and test frameworks](getting-results-in.md)) and keep the `run_id`.
+1. Upload the results with `--wait`, so the run exists before the next step, and keep the `run_id` ([Connecting CI and test frameworks](getting-results-in.md)).
 2. Start a deep investigation of the run, which produces the release decision: `POST /api/v1/deep-investigate/{run_id}` (needs `QA_ENGINEER`; refused while **Deep Investigation** is off in **Settings → AI**).
-3. Poll `GET /api/v1/release-readiness/{run_id}` until it stops answering `404` ("No release decision found"), then read `recommendation`.
+3. Poll `GET /api/v1/release-readiness/{run_id}` until `synthesized` is `false`, then read `recommendation`. Until the investigation has stored its decision, the answer is a quick look with `synthesized: true`. Do not gate on that one.
 4. Fail the job on `NO_GO` (and on `PENDING_REVIEW`, which appears when the human review gate is enforced and the report has not been accepted yet; see [AI configuration](ai-features.md#the-human-review-gate-for-ai-reports)).
 
 ```bash
@@ -110,13 +110,16 @@ curl -sf -X POST -H "X-API-Key: $TESTLOOKUP_API_KEY" -H "Content-Type: applicati
 
 for i in $(seq 1 60); do
   REC=$(curl -s -H "X-API-Key: $TESTLOOKUP_API_KEY" \
-    "$TESTLOOKUP_URL/api/v1/release-readiness/$RUN_ID" | jq -r '.recommendation // empty')
+    "$TESTLOOKUP_URL/api/v1/release-readiness/$RUN_ID" \
+    | jq -r 'select(.synthesized == false) | .recommendation // empty')
   [ -n "$REC" ] && break
   sleep 10
 done
 echo "Release gate: ${REC:-none}"
 case "$REC" in NO_GO|PENDING_REVIEW|"") exit 1 ;; esac
 ```
+
+The loop waits up to 10 minutes. If no stored decision arrives in that time, the job fails.
 
 If you only need "fail on real failures, ignore quarantined ones" rather than the full release decision, use `testlookup ci-verdict` instead: [Gating CI on real failures only](flaky-tests.md#gating-ci-on-real-failures-only-testlookup-ci-verdict). The MCP server's `check_release_readiness` tool gives an AI agent the same readiness view.
 

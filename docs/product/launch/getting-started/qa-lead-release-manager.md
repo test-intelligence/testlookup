@@ -198,7 +198,7 @@ The command reads the stored verdict. Add `--evaluate` to record a fresh one fir
 ## Good to know
 
 - **The two levels can disagree.** The run recommendation counts open Critical and High defects in the whole project. The release gate counts only open defects that affect that release. A run can read No-Go while its release reads Go, and the other way round.
-- **The release gate does not use the gate policy.** Thresholds, bands and rules in a policy change run recommendations and the Home banner only. A release never reads Conditional Go.
+- **The release gate uses little of the gate policy.** Thresholds, bands and weights in a policy change run recommendations and the Home banner only. Two settings of the project's gate policy can make it stricter: **PR test review (release only)** and **Test plan runs block the release**. A release never reads Conditional Go.
 - **Go means nothing blocking was found in what was assessed.** It does not say every suite ran. Check the linked runs.
 - **The gate does not lock the release status.** Setting a release to Released checks its phases, not its verdict. A release that reads No-Go or was never evaluated can still be marked Released, so make the gate part of your own process or of the pipeline step above.
 - **No page lists past release verdicts.** The release shows the latest one. Earlier verdicts are stored and exported in the compliance pack.

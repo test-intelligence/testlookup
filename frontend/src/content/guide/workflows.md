@@ -140,8 +140,8 @@ Without `project_id` it reindexes every project, which needs an administrator si
 
 1. Did the run appear at all? No → ingestion. Yes → analysis.
 2. Ingestion: check format support, the file is non-empty, the response was 202, and your role is `QA_ENGINEER` or higher.
-3. Analysis: open the run's **Evidence** tab. No pipeline yet? **⋯ → Trigger pipeline**. Is the pipeline marked `partial` or **DEGRADED**? The pipeline ran but did not verify, or a stage fell back.
-4. Open **Agent stages** to see which stage fell back and why.
+3. Analysis: open the run's **Evidence** tab. No pipeline yet? **⋯ → Trigger pipeline**. Is the pipeline marked **DEGRADED**? It finished, but at least one step failed.
+4. Open **Agent stages** to see which stage failed or fell back and why.
 
 See [Troubleshooting](/docs/troubleshooting).
 

@@ -148,7 +148,7 @@ What it does:
 - Scores flaky tests from four signals. A quarantine needs a QA lead's approval, and the test keeps running.
 - Records Go, No-Go or Not evaluated for a release from the latest result of each test and the open defects.
 
-Limits you should know: it does not run tests. It has no code coverage, test cycles or per-step manual results. The category from the rules engine is a suggestion with a confidence, and low-confidence results are marked for review. No language model is needed. Written explanations and Ask AI need one.
+Limits you should know: it does not run tests. It has no code coverage. The category from the rules engine is a suggestion with a confidence, and low-confidence results are marked for review. No language model is needed. Written explanations and Ask AI need one.
 
 <link to repository>
 ```

@@ -192,7 +192,7 @@ RUN_ID=$(testlookup upload file results.xml \
 
 Replace `BUILD_NUMBER`, `BRANCH_NAME` and `COMMIT_SHA` with your CI system's own variables. Pass the branch and commit yourself. The CLI does not read them from the environment. If the upload fails, `RUN_ID` is empty and the next step exits 2.
 
-The CLI does detect the CI context on its own: the provider, repository, pull or merge request number, the user who started the job and the job URL. It recognises GitHub Actions, GitLab CI, Jenkins, Azure DevOps and CircleCI from their standard environment variables. The flags `--ci-provider`, `--repo`, `--pr-number`, `--ci-actor` and `--ci-run-url` override what it finds.
+The CLI does detect the CI context on its own: the provider, repository, pull or merge request number, the user who started the job and the job URL. It recognises GitHub Actions, GitLab CI, Jenkins, Azure DevOps, CircleCI and Bitbucket Pipelines from their standard environment variables. The flags `--ci-provider`, `--repo`, `--pr-number`, `--ci-actor` and `--ci-run-url` override what it finds.
 
 For a complete file to copy, see the tracked GitLab CI sample at [`user-guide/reference/testlookup-gitlab-ci.yml`](../../../../user-guide/reference/testlookup-gitlab-ci.yml). It has one job that uploads a JUnit file and one that streams live. The repository has no general-purpose GitHub Action or Jenkins plugin for uploading results. On those systems, run the shell steps above.
 
@@ -246,7 +246,7 @@ Reporters in the repository:
 
 ## 9. Optional: connect an AI assistant
 
-The repository includes a Model Context Protocol server in `mcp/`. It lets an AI assistant read runs, failures, flaky tests and release gates from your instance. Start it from a clone with `pip install -r mcp/requirements.txt` and `python mcp/server.py`, or use the `mcp` service of the Compose stack. It signs in as a TestLookup user with a username and password or an access token, or uses an API key (over the network only when the operator sets `TESTLOOKUP_MCP_API_KEY_AUTH=true`). Twelve of its tools make sensitive changes, such as approving a quarantine or reassigning a failure. Each of those first creates a proposal that a person approves in the web app with a fresh multi-factor code, so the approver needs multi-factor authentication set up. Other tools write directly with the signed-in user's role, for example `create_project`, `propose_quarantine` and `trigger_ai_analysis`. Set `TESTLOOKUP_MCP_READ_ONLY=true` to refuse every change.
+The repository includes a Model Context Protocol server in `mcp/`. It lets an AI assistant read runs, failures, flaky tests and release gates from your instance. Start it from a clone with `pip install -r mcp/requirements.txt` and `python mcp/server.py`, or use the `mcp` service of the Compose stack. It signs in as a TestLookup user with a username and password or an access token, or uses an API key (over the network only when the operator sets `TESTLOOKUP_MCP_API_KEY_AUTH=true`). Thirteen of its tools make sensitive changes, such as approving a quarantine or reassigning a failure. Each of those first creates a proposal that a person approves in the web app with a fresh multi-factor code, so the approver needs multi-factor authentication set up. Other tools write directly with the signed-in user's role, for example `create_project`, `propose_quarantine` and `trigger_ai_analysis`. Set `TESTLOOKUP_MCP_READ_ONLY=true` to refuse every change.
 
 ## What you have now
 

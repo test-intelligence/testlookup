@@ -67,9 +67,9 @@ There is no pass-rate threshold in this path. A release at 60% where every failu
 
 ## Where the gate policy fits
 
-It does not. TestLookup has gate policies, with a risk-score Go threshold (default 20), a No-Go threshold (55), a pass-rate minimum (`RELEASE_PASS_RATE_THRESHOLD`, default 90) and a hard floor factor (0.7). Those drive the recommendation for one run, which can be `GO`, `CONDITIONAL_GO` or `NO_GO`, and which a QA lead can override.
+Mostly it does not. TestLookup has gate policies, with a risk-score Go threshold (default 20), a No-Go threshold (55), a pass-rate minimum (`RELEASE_PASS_RATE_THRESHOLD`, default 90) and a hard floor factor (0.7). Those drive the recommendation for one run, which can be `GO`, `CONDITIONAL_GO` or `NO_GO`, and which a QA lead can override.
 
-`evaluate_release` passes no policy to `record_decision`, and `decide` takes none. The verdict column accepts `CONDITIONAL_GO`, but a comment in `release_gate_decision_service.py` states that nothing emits it for a release. So a release is `GO`, `NO_GO` or `NOT_EVALUATED`, and its numbers (5, 2,000, 500,000, Critical and High) are constants in code.
+`decide` takes no policy. Two settings of the project's policy are applied after it, and they can only make the verdict stricter: **PR test review (release only)**, which asks for reviewed pull request test evidence, and **Test plan runs block the release**, which counts the manual runs that name the release. When one of them decided what counts, the stored verdict names that policy. The verdict column accepts `CONDITIONAL_GO`, but a comment in `release_gate_decision_service.py` states that nothing emits it for a release. So a release is `GO`, `NO_GO` or `NOT_EVALUATED`, and its numbers (5, 2,000, 500,000, Critical and High) are constants in code.
 
 ## A worked example
 
@@ -166,7 +166,7 @@ The first command stops the job on exit 1, 3 or 2. The `jq` check fails when `st
 
 ## What it does not do
 
-- It does not apply a pass-rate threshold or the gate policy to a release, and it has no in-between verdict.
+- It does not apply a pass-rate threshold or the policy's risk bands to a release, and it has no in-between verdict.
 - It cannot be overridden. A verdict changes only when the inputs change and someone evaluates again.
 - It does not re-evaluate when a run arrives. `stale` is in the API and CLI output only; no page shows it.
 - It does not notice a result that changes inside a run it already counted.
