@@ -618,6 +618,7 @@ def case_client(monkeypatch):
     monkeypatch.setattr(cases, "transition", transition)
     monkeypatch.setattr(cases, "lifecycle_actions_for", AsyncMock(return_value=[]))
     monkeypatch.setattr(cases, "emit_staged_test_management_metrics", AsyncMock())
+    monkeypatch.setattr(cases, "_attach_latest_executions", AsyncMock())
 
     app = FastAPI()
     app.include_router(cases.router, prefix="/api/v1/test-management")

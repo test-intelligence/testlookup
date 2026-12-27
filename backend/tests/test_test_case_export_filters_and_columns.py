@@ -43,7 +43,7 @@ def _row(**overrides):
         id=uuid.uuid4(), title="Pay by card", status="draft", test_type="functional", priority="high",
         severity="major", feature_area=None, objective=None, preconditions=None, expected_result=None,
         is_automated=False, automation_status="not_automated", ai_generated=False, ai_quality_score=None,
-        last_execution_status=None, tags=["smoke"], steps=None, version=1,
+        tags=["smoke"], steps=None, version=1,
         created_at=datetime(2026, 10, 1, tzinfo=timezone.utc), suite_name="Checkout", description="=1+1",
     )
     base.update(overrides)
@@ -53,13 +53,19 @@ def _row(**overrides):
 @pytest.fixture
 def scoped(monkeypatch):
     from app.core import deps
+    from app.routers import test_management_exports as exports
 
     project_id = uuid.uuid4()
 
     async def _scope(*_a, **_k):
         return project_id, None
 
+    async def _never_ran(_db, _case_ids):
+        return {}
+
     monkeypatch.setattr(deps, "resolve_project_scope", _scope)
+    # Its own queries: tests/integration/test_case_last_run_postgres.py.
+    monkeypatch.setattr(exports, "last_runs", _never_ran)
     return project_id
 
 

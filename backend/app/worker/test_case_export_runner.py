@@ -83,12 +83,12 @@ def storage_key(project_id: Any, job_id: Any, fmt: str) -> str:
 
 
 def render(kind: str, fmt: str, found: Sequence[Any], *, project_id: Any) -> bytes:
-    """The file of a job: the direct exports' own serializers over the rows the snapshot read."""
+    """The file of a job: the direct exports' own serializers over what :func:`_read` found."""
     from app.services import test_case_export_service as cases_export
     from app.services import test_management_data_export as data_export
 
     if kind == vocab.KIND_CASES:
-        return cases_export.render(fmt, [cases_export.case_record(row) for row in found], project_id=project_id)
+        return cases_export.render(fmt, found, project_id=project_id)
     return data_export.render(data_export.history_table_of(found, project_id=project_id), fmt)
 
 
@@ -117,12 +117,14 @@ async def _read(
     factory: Callable[[], Any], *, project_id: uuid.UUID, requester_id: Optional[uuid.UUID], kind: str,
     filters: dict,
 ) -> list[Any]:
-    """The job's rows, read as the requester on one read-only snapshot that ends before this returns."""
+    """The job's cases (as records) or history rows, read as the requester on one read-only snapshot
+    that ends before this returns."""
     from fastapi import HTTPException
     from sqlalchemy import text
 
     from app.core.deps import resolve_project_scope
     from app.models.postgres import User
+    from app.services.test_case_export_service import case_records
 
     async with factory() as snapshot:
         try:
@@ -146,7 +148,8 @@ async def _read(
                 raise ExportFailed(
                     "job_too_large", count=f"{total:,}", noun=vocab.ROW_NOUNS[kind], limit=f"{vocab.JOB_MAX_ROWS:,}",
                 )
-            return list((await snapshot.execute(statement)).all())
+            found = (await snapshot.execute(statement)).all()
+            return await case_records(snapshot, found) if kind == vocab.KIND_CASES else list(found)
         finally:
             # End the snapshot here: rendering and storing must not hold its connection.
             await snapshot.rollback()

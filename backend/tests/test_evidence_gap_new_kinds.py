@@ -9,13 +9,29 @@ them, unedited).
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
 from app.core.test_library_vocab import FLAKY_SCORE_FLOOR, RETIRED_STATES, RUNNABLE_STATES
-from app.services import test_suite_service
+from app.services import case_last_run_service, test_suite_service
+from app.services.case_last_run_service import LastRun
+
+RAN_AT = datetime(2026, 12, 1, tzinfo=timezone.utc)
+
+
+@pytest.fixture
+def ran(monkeypatch):
+    """The cases of the page that ran: the test adds them, the list reads them for the page's ids."""
+    known: dict[uuid.UUID, LastRun] = {}
+
+    async def last_runs(_db, case_ids):
+        return {case_id: known[case_id] for case_id in case_ids if case_id in known}
+
+    monkeypatch.setattr(case_last_run_service, "last_runs", last_runs)
+    return known
 
 
 class _Result:
@@ -30,7 +46,7 @@ class _Result:
 
 
 def _case(**kw):
-    base = dict(id=uuid.uuid4(), project_id=uuid.uuid4(), title="Pay", status="active", last_executed_at=None,
+    base = dict(id=uuid.uuid4(), project_id=uuid.uuid4(), title="Pay", status="active",
                 assignee_id=None, author_id=None)
     base.update(kw)
     return SimpleNamespace(**base)
@@ -41,9 +57,10 @@ def _sql(call) -> tuple[str, dict]:
     return str(compiled), compiled.params
 
 
-async def test_flaky_active_is_paged_with_its_total_and_score():
+async def test_flaky_active_is_paged_with_its_total_and_score(ran):
     project = uuid.uuid4()
     case = _case(project_id=project)
+    ran[case.id] = LastRun(executed_at=RAN_AT, status="FAILED", executions=4)
     db = SimpleNamespace(execute=AsyncMock(side_effect=[
         _Result(scalar=31), _Result(rows=[(case, 0.72, "high")]),
     ]))
@@ -54,7 +71,7 @@ async def test_flaky_active_is_paged_with_its_total_and_score():
 
     assert total == 31
     assert items == [{
-        "id": case.id, "project_id": project, "title": "Pay", "status": "active", "last_executed_at": None,
+        "id": case.id, "project_id": project, "title": "Pay", "status": "active", "last_executed_at": RAN_AT,
         "owner_state": None, "flaky_score": 0.72, "flaky_confidence": "high",
     }]
     assert db.execute.await_count == 2
@@ -73,10 +90,11 @@ async def test_flaky_active_is_paged_with_its_total_and_score():
     assert 25 in params.values()                                     # OFFSET (page 2)
 
 
-async def test_no_owner_is_paged_with_its_total_and_owner_state():
+async def test_no_owner_is_paged_with_its_total_and_owner_state(ran):
     project = uuid.uuid4()
     unassigned = _case(project_id=project, status="draft")
     deactivated = _case(project_id=project, author_id=uuid.uuid4())
+    ran[deactivated.id] = LastRun(executed_at=RAN_AT, status="PASSED", executions=1)
     db = SimpleNamespace(execute=AsyncMock(side_effect=[
         _Result(scalar=2), _Result(rows=[(unassigned, None, None), (deactivated, None, None)]),
     ]))
@@ -85,6 +103,7 @@ async def test_no_owner_is_paged_with_its_total_and_owner_state():
 
     assert total == 2
     assert [i["owner_state"] for i in items] == ["unassigned", "deactivated"]
+    assert [i["last_executed_at"] for i in items] == [None, RAN_AT]
     assert all(i["flaky_score"] is None and i["flaky_confidence"] is None for i in items)
     page_sql, params = _sql(db.execute.await_args_list[1])
     assert "LEFT OUTER JOIN users ON users.id = coalesce(managed_test_cases.assignee_id, " \

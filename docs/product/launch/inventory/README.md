@@ -161,7 +161,7 @@ The eight [use-case guides](../guides/README.md) went through the same walk and 
 - **Export** contains authored cases only and ignores the Suite filter. Every project member can export, a Viewer included.
 - The short New test case form saves severity Medium, which is not one of the five listed severities. Choose one in Edit.
 - The Plans page adds cases a whole suite at a time and offers passed, failed and blocked. Single cases, skipped, notes and duration exist in the API only.
-- Manual plan results do not reach runs, pass rates, **Last run** or the release gate.
+- Manual plan results do not reach runs, pass rates or the release gate. They do count as a case's **Last run**.
 - The automated health part is the share of automated cases against its target, capped at 100.
 
 **Deployment**
