@@ -34,17 +34,19 @@ from tests.integration.defect_w06_world import defect_world
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 
-def _the_apps_own_redis():
-    """Every module of the app reaches Redis through the app again, on a connection of this test's event loop.
+def _the_apps_own_redis(monkeypatch):
+    """Until the test ends, the app reaches Redis through its own client, on a connection of this event loop.
 
     A module that was first imported inside another test's world keeps the client of that world, which is closed.
+    ``monkeypatch`` puts every module back, also when the test is skipped: ``stream_service.get_redis`` is a wrapper
+    that later tests rely on to reach their fake.
     """
     from app.db import redis_client
 
     redis_client._client = redis_client._pool = None
     for name, module in list(sys.modules.items()):
         if name.startswith("app.") and hasattr(module, "get_redis"):
-            module.get_redis = redis_client.get_redis
+            monkeypatch.setattr(module, "get_redis", redis_client.get_redis)
 
 
 async def _drop_cached_clients():
@@ -57,12 +59,11 @@ async def _drop_cached_clients():
 
 
 @pytest.fixture
-async def world():
-    _the_apps_own_redis()
+async def world(monkeypatch):
+    _the_apps_own_redis(monkeypatch)
     async with defect_world() as w:
         yield w
     await _drop_cached_clients()
-    _the_apps_own_redis()
 
 
 async def _person(w, role="QA_ENGINEER", **in_project):
