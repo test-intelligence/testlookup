@@ -2029,7 +2029,7 @@ class Defect(Base):
     evidence_bundle: Mapped[Optional[dict]] = mapped_column(JSON)
     duplicate_of: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
     is_duplicate: Mapped[bool] = mapped_column(Boolean, default=False)
-    promotion_source: Mapped[Optional[str]] = mapped_column(String(50))  # cluster_promotion | manual | jira_import (migration 0027)
+    promotion_source: Mapped[Optional[str]] = mapped_column(String(50))  # cluster_promotion | manual | jira_import | test_plan_run (migration 0027)
     # Phase 4: Approval workflow (migration 0041)
     approval_status: Mapped[str] = mapped_column(String(20), default="approved")  # suggested | pending_review | approved | executed | rejected
     approved_by: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
@@ -4326,6 +4326,63 @@ class TestPlanRunStepResult(Base):
     step_number: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False)
     note: Mapped[Optional[str]] = mapped_column(Text)
+
+
+class TestPlanRunEvidence(Base):
+    """A file attached to a recorded result: a screenshot, a log (TM-5 X4, migration 0308).
+
+    The bytes are in the object store under ``storage_key``, which no API answer
+    contains. They stay as long as the result does: a nightly task removes a
+    file whose row is gone.
+    """
+    __tablename__ = "test_plan_run_evidence"
+    __table_args__ = (
+        UniqueConstraint("storage_key", name="uq_test_plan_run_evidence_storage_key"),
+        Index("ix_test_plan_run_evidence_result", "result_id"),
+        Index("ix_test_plan_run_evidence_project", "project_id"),
+        CheckConstraint("size_bytes > 0", name="ck_test_plan_run_evidence_size"),
+        CheckConstraint("scan_status IN ('clean', 'not_scanned')", name="ck_test_plan_run_evidence_scan"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    result_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("test_plan_run_results.id", ondelete="CASCADE"), nullable=False
+    )
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    #: from the file's extension, checked against its content (test_evidence_vocab.TYPES)
+    media_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(300), nullable=False)
+    #: malware_scan.STATUSES (clean | not_scanned: no scanner is set up)
+    scan_status: Mapped[str] = mapped_column(String(16), nullable=False)
+    uploaded_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TestPlanRunResultDefect(Base):
+    """A defect a failed result led to: raised from it, or linked to it (TM-5 X7, migration 0308)."""
+    __tablename__ = "test_plan_run_result_defects"
+    __table_args__ = (
+        PrimaryKeyConstraint("result_id", "defect_id", name="pk_test_plan_run_result_defects"),
+        Index("ix_test_plan_run_result_defects_defect", "defect_id"),
+    )
+
+    result_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("test_plan_run_results.id", ondelete="CASCADE"), nullable=False
+    )
+    defect_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("defects.id", ondelete="CASCADE"), nullable=False
+    )
+    linked_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    linked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class DataBackfill(Base):

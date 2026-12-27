@@ -14,9 +14,13 @@
  * report is computed from the run's test cases, except the burndown, which is a fixed line. My executions lists what
  * is assigned to the reader (`mine`: the ones that are, at the start).
  *
+ * The failed test case of Run 2 has a screenshot and a log on its result, and a defect that waits for approval. Files
+ * are attached and removed, and defects raised, linked and taken off, as the server does it: a defect of a tester, a
+ * P0 or P1 one and one for Jira wait for approval. The project's Jira project is "PAY".
+ *
  * Not a spec file.
  */
-import { respond, type ApiHandlers, type ApiRequest } from '../../lib/production-pages'
+import { respond, respondRaw, type ApiHandlers, type ApiRequest } from '../../lib/production-pages'
 import { isoAgo, PROJECT_ID, USER } from './fixtures'
 import { recordIn, TM_PLAN_ID, TM_PLAN_NAME, tmCaseId, tmCaseTitle } from './fixtures-in-page-b'
 import { ACTIVE_CASE, CASE_STEPS, OTHER_EDITOR, PLAN_ITEM_IDS, RAN_STEPS } from './fixtures-test-case-editing'
@@ -53,6 +57,27 @@ export const TOM = { id: '9f540000-0000-4000-8000-000000000001', name: 'Tom Beck
 export const heldBy = (name: string) =>
   `This test case is assigned to ${name}. Only ${name}, a QA engineer or a QA lead can record its result.`
 
+/** What the server takes as a file, by default. */
+const FILE_RULES = {
+  extensions: ['csv', 'gif', 'har', 'jpeg', 'jpg', 'json', 'log', 'mp4', 'pdf', 'png', 'txt', 'webm', 'webp', 'xml', 'zip'],
+  max_bytes: 26_214_400, per_result: 10,
+}
+export const FILE = { shot: '9f550000-0000-4000-8000-000000000001', log: '9f550000-0000-4000-8000-000000000002' }
+export const DEFECT = { waits: '9f560000-0000-4000-8000-000000000001', filed: '9f560000-0000-4000-8000-000000000002', slow: '9f560000-0000-4000-8000-000000000003' }
+export const FAILED_RESULT = '9f520000-0000-4000-8000-000000000003'
+export const malwareIn = (name: string) => `The malware scanner found Win.Test.EICAR_HDB-1 in "${name}", so it was not attached.`
+/** A shop's page with an error, 480 × 270. */
+const SCREENSHOT = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAeAAAAEOCAMAAABmRDRVAAAAG1BMVEUfOl/WRUX////09vjJ1uR6iJn96Oi0KirZioq9BK5kAAACLElEQVR42u3dyw2AIBRFQf/af8XGBpREQHjOqeDl'
+  + 'zo6FDoMkSZIkSZIkZW68yTqAr6Zi4QEswIABAwYMGDBgwIABAxZgAQYMGLAAC7AkSZIkSZJUplmhAwxYgAVYgAVYgAUYsAALsAALsAALMGABFmAB1rfAUyO5691dgAEbErAhAQMGDBiw'
+  + 'uwC7CzBgQwI2JGDAvQAvlUsd0l3PdwEGbEjAhgQMGDBgwO4C7C7AgA0J2JCAAQMGDNhdgN0FGLAhARsSMGDAgAEDBuwuwO4CDNiQgA0JGDBgwIDdBdhdgAEbErAhAQMGDBgwYMDuAgwY'
+  + 'MGBDAgYMGDBgwIDdBdhdgAEbErAhYwD78LYvvgMGDBgwYMDuAuwuwIANCdiQgAH3AbxmKf+Q7gIMGDBgQwI2JGDAgAEDdpeHDncBBmxIwIYEDBgwYMDuAuwuwIANCdiQgAEDBgwYMGB3'
+  + 'AXYXYMCGjAqsWAEGLMACLMACLMACDFiABViABViABRiwAAuwAAuwAAuwAP8ReFPXAQYswAIswAIswAIMGDBgARZgARZgAQacArwHDjBgwIABAwYMGDBgwIABAwYMGLCnSgEWYAEWYMCA'
+  + 'AQuwAAuwagMfTQYRMGDAgAEDBgwYMGDAgAF76BBgwIABC7AAC7AACzBgwIAFWIAFWIAFGLCfU/r7qAALsAALsAALMGABFmABFmABFmABBizAAizAAizAAgxYgAVYgAVYgAUYsAALsACr'
+  + 'eiduMXRzrbhhLAAAAABJRU5ErkJggg==',
+  'base64',
+)
+
 /** The permissions a role holds on a test plan, as `core/permissions.py` gives them. */
 const GRANTED: Record<string, string[]> = {
   ADMIN: ['testplan.write', 'testplan.execute', 'testplan.schedule'],
@@ -71,12 +96,25 @@ export function planRunsWorld(options: PlanRunsOptions = {}) {
 
   const result = (number: number, status: string, days: number, over: Row = {}): Row => ({
     id: `9f520000-0000-4000-8000-0000000000${String(number).padStart(2, '0')}`, number, status, notes: null, duration_minutes: null, case_version: 1,
-    recorded_by_name: OTHER_EDITOR.name, recorded_at: isoAgo(days), source: 'person', steps: [], ...over,
+    recorded_by_name: OTHER_EDITOR.name, recorded_at: isoAgo(days), source: 'person', steps: [], files: [], defects: [], ...over,
   })
+  const file = (id: string, name: string, size: number, over: Row = {}): Row => ({
+    id, file_name: name, media_type: name.endsWith('.png') ? 'image/png' : 'text/plain', size_bytes: size, scan_status: 'clean',
+    uploaded_by_name: OTHER_EDITOR.name, uploaded_at: isoAgo(2), can_remove: actor.role !== 'TESTER', ...over,
+  })
+  const defect = (id: string, title: string, over: Row = {}): Row => ({
+    id, title, severity: 'P2', status: 'OPEN', waits_for_review: false, jira_key: null, jira_url: null, ...over,
+  })
+  const linked = (row: Row, by: string, mine: boolean): Row => ({ ...row, linked_by_name: by, linked_at: isoAgo(2), can_remove: mine || actor.role !== 'TESTER' })
+  const openDefects: Row[] = [
+    defect(DEFECT.waits, 'The total is off by one cent', { severity: 'P1', waits_for_review: true }),
+    defect(DEFECT.filed, 'Rounding differs between basket and receipt', { status: 'IN_PROGRESS', jira_key: 'PAY-214', jira_url: 'https://jira.example.com/browse/PAY-214' }),
+    defect(DEFECT.slow, 'The basket takes ten seconds to open', { severity: 'P3' }),
+  ]
   const item = (id: string, runId: string, caseIndex: number, over: Row = {}): Row => ({
     id, run_id: runId, plan_item_id: PLAN_ITEM_IDS.notRun, test_case_id: tmCaseId(caseIndex), case_title: tmCaseTitle(caseIndex), suite_name: 'Checkout',
     case_version: 1, current_version: caseIndex === ACTIVE_CASE ? 2 : 1, steps: CASE_STEPS, results: [], recorded: true,
-    objective: 'A shopper keeps the basket.', preconditions: 'Signed in, with an empty cart', test_data: null, expected_result: 'The cart is unchanged after a refresh',
+    file_rules: FILE_RULES, objective: 'A shopper keeps the basket.', preconditions: 'Signed in, with an empty cart', test_data: null, expected_result: 'The cart is unchanged after a refresh',
     ...over,
   })
   const run = (over: Row): Row => ({
@@ -110,7 +148,10 @@ export function planRunsWorld(options: PlanRunsOptions = {}) {
         ],
       }),
       item(ITEM.second, RUN_2, 2, { assigned_to_id: TOM.id, assigned_to_name: TOM.name }),
-      item(ITEM.third, RUN_2, 6, { plan_item_id: PLAN_ITEM_IDS.unrecorded, results: [result(3, 'failed', 2, { notes: 'The total is off by one cent.' })] }),
+      item(ITEM.third, RUN_2, 6, { plan_item_id: PLAN_ITEM_IDS.unrecorded, results: [result(3, 'failed', 2, {
+        notes: 'The total is off by one cent.', defects: [linked(openDefects[0], OTHER_EDITOR.name, false)],
+        files: [file(FILE.shot, 'basket-total.png', 184_320), file(FILE.log, 'checkout-service-2026-09-18.log', 1_572_864, { scan_status: 'not_scanned' })],
+      })] }),
       item(ITEM.removed, RUN_2, 3, { plan_item_id: null, results: [result(4, 'blocked', 2, { notes: 'No test account for this shop.' })] }),
     ],
     [RUN_1]: [item(runItemId(1, 1), RUN_1, ACTIVE_CASE, { plan_item_id: PLAN_ITEM_IDS.ran, results: [result(5, 'passed', 20, { source: 'import', case_version: null })] })],
@@ -157,6 +198,10 @@ export function planRunsWorld(options: PlanRunsOptions = {}) {
     const row = itemOf(request)
     return { ...row, ...itemRow(row), run_state: runOf(request).state, next_not_run_id: nextNotRun(itemsOf(request), row), record_refusal: refusalOf(row) }
   }
+  const resultOf = (request: ApiRequest) =>
+    itemsOf(request).flatMap((row) => row.results as Row[]).find((row) => row.id === segment(request, 7)) as Row
+  const filesClosed = (name: string) => `"${name}" is closed, so the files of its results cannot change.`
+  const onResult = '/results/[0-9a-f-]+'
   const at = (tail: string) => new RegExp(`^${PLAN_RUN_API}/[0-9a-f-]+${tail}$`)
   const say = (status: number, text: string) => respond(status, { detail: text })
 
@@ -228,6 +273,67 @@ export function planRunsWorld(options: PlanRunsOptions = {}) {
       }))
       return respond(201, itemDetail(request))
     }, 'POST'],
+    [at(`${onResult}/files`), (request) => {
+      const name = /filename="([^"]+)"/.exec(request.route.request().postDataBuffer()?.toString('utf8') ?? '')?.[1] ?? 'file'
+      base.writes.push({ line: `POST ${request.path}`, body: { file: name } })
+      if (runOf(request).state === 'closed') return say(409, filesClosed(String(runOf(request).name)))
+      if (name.startsWith('infected')) return say(422, malwareIn(name))
+      const made = file(`9f550000-0000-4000-8000-0000000001${String(base.writes.length).padStart(2, '0')}`, name, 2_048, {
+        uploaded_by_name: actor.full_name, uploaded_at: isoAgo(0), can_remove: true,
+      })
+      ;(resultOf(request).files as Row[]).push(made)
+      return respond(201, { ...made, result_id: resultOf(request).id })
+    }, 'POST'],
+    [at('/files/[0-9a-f-]+'), (request) => (
+      request.path.endsWith(FILE.log) ? respondRaw('10:00 total 41.99\n', 'text/plain') : respondRaw(SCREENSHOT, 'image/png')
+    )],
+    [at('/files/[0-9a-f-]+'), (request) => {
+      recordIn(base.writes, request)
+      for (const one of itemsOf(request).flatMap((row) => row.results as Row[])) one.files = (one.files as Row[]).filter((held) => held.id !== segment(request, 7))
+      return respond(204)
+    }, 'DELETE'],
+    [at(`${onResult}/defect-draft`), (request) => {
+      const row = itemsOf(request).find((one) => (one.results as Row[]).includes(resultOf(request))) as Row
+      const failed = resultOf(request)
+      return {
+        title: String(row.case_title), severity: 'P2', component: 'Checkout', jira_project_key: 'PAY', jira_refusal: null, always_reviewed: actor.role === 'TESTER',
+        description: [
+          `Test case: ${row.case_title} (version 1)`, `Run: ${runOf(request).name} of the test plan ${TM_PLAN_NAME}`, 'Release: Release 2.4', 'Build: 2.4.0-rc1',
+          'Environment: Staging', '', 'Steps:', '1. Open the basket (passed)', '2. Compare the total with the receipt (failed)', '   Expected: Both show the same amount',
+          '', 'Notes:', String(failed.notes ?? ''), '', `Files on the result: ${(failed.files as Row[]).map((one) => one.file_name).join(', ')}`,
+        ].join('\n'),
+      }
+    }],
+    [at(`${onResult}/linkable-defects`), (request) => {
+      const search = (request.url.searchParams.get('search') ?? '').toLowerCase()
+      const held = (resultOf(request).defects as Row[]).map((one) => one.id)
+      return {
+        items: openDefects.filter((one) => !held.includes(one.id) && `${one.title} ${one.jira_key ?? ''}`.toLowerCase().includes(search))
+          .map((one) => ({ ...one, same_case: one.id === DEFECT.filed })),
+      }
+    }],
+    [at(`${onResult}/defects`), (request) => {
+      const body = recordIn(base.writes, request)
+      const held = resultOf(request).defects as Row[]
+      if (held.some((one) => one.title === body.title)) return say(409, 'This result already has an open defect with this title.')
+      const made = defect(`9f560000-0000-4000-8000-0000000001${String(base.writes.length).padStart(2, '0')}`, String(body.title), {
+        severity: body.severity, waits_for_review: actor.role === 'TESTER' || body.file_in_jira === true || ['P0', 'P1'].includes(String(body.severity)),
+      })
+      held.push(linked(made, String(actor.full_name), true))
+      return respond(201, held[held.length - 1])
+    }, 'POST'],
+    [at(`${onResult}/defects/link`), (request) => {
+      const body = recordIn(base.writes, request)
+      const held = resultOf(request).defects as Row[]
+      held.push(linked(openDefects.find((one) => one.id === body.defect_id) as Row, String(actor.full_name), true))
+      return respond(201, held[held.length - 1])
+    }, 'POST'],
+    [at(`${onResult}/defects/[0-9a-f-]+`), (request) => {
+      recordIn(base.writes, request)
+      const from = resultOf(request)
+      from.defects = (from.defects as Row[]).filter((one) => one.id !== segment(request, 9))
+      return respond(204)
+    }, 'DELETE'],
     [at('/items/[0-9a-f-]+'), (request) => itemDetail(request)],
     [at('/items'), (request) => {
       const status = request.url.searchParams.get('status')

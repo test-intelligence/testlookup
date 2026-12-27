@@ -13,6 +13,7 @@ from uuid import uuid4
 
 import asyncpg
 import pytest
+from alembic.script import ScriptDirectory
 from app.core.token_revocation import revoke_all_user_tokens
 from app.models.postgres import Base, User
 from app.services import assistant_grants as grants
@@ -225,7 +226,8 @@ async def test_full_migration_chain(upgrade, monkeypatch):
                 old = await legacy(c)
         await migrate(target, "head")
         async with engine.begin() as c:
-            assert await c.scalar(text("SELECT version_num FROM alembic_version")) == "0307"
+            head = ScriptDirectory(str(ROOT / "migrations")).get_current_head()
+            assert await c.scalar(text("SELECT version_num FROM alembic_version")) == head
             await grants.require_storage(c)
             if upgrade:
                 assert await legacy(c) == old

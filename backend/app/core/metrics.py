@@ -111,6 +111,19 @@ test_plan_run_parity_checks_total = Counter(
     ["status"],  # clean | drift | failed
 )
 
+# ── Files on test plan results (TM-5 X4) ───────────────────────────────────────
+# The first is incremented in ``services/malware_scan.scan``, once per file; the second in
+# ``worker/test_evidence_runner`` for each stored file the nightly task removed because no result has it.
+malware_scans_total = Counter(
+    "testlookup_malware_scans_total",
+    "Files people uploaded, by what the malware check said",
+    ["result"],  # clean | found | unavailable | not_scanned
+)
+test_evidence_orphans_removed_total = Counter(
+    "testlookup_test_evidence_orphans_removed_total",
+    "Stored files of test plan results that no result has any more, removed by the nightly task",
+)
+
 # ── Manual report upload (MRU-15) ───────────────────────────────────────────────
 
 uploads_total = Counter(

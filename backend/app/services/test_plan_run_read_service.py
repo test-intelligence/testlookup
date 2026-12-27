@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from itertools import chain
 from typing import Any, Optional
 
 from fastapi import HTTPException
@@ -22,10 +23,12 @@ from app.models.postgres import (
 )
 from app.services import test_plan_run_vocab as vocab
 from app.services.sql_utils import like_contains
-from app.services.test_plan_run_assignee_service import name_column, record_refusal
+from app.services.test_evidence_service import file_rules, files_of_results
+from app.services.test_plan_run_assignee_service import name_column, record_refusal, records_for_others
 from app.services.test_plan_run_import_service import plan_needs_import
 from app.services.test_plan_run_service import results_of, version_steps
 from app.services.test_plan_run_store import run_counts
+from app.services.test_run_defect_service import defects_of_results
 
 _RUN, _ITEM, _RESULT, _STEP = TestPlanRun, TestPlanRunItem, TestPlanRunResult, TestPlanRunStepResult
 
@@ -193,9 +196,17 @@ async def run_item_detail(
         by_result.setdefault(step.result_id, []).append(
             {"step_number": step.step_number, "status": step.status, "note": step.note}
         )
+    files = await files_of_results(db, [result.id for result, _name in found])
+    defects = await defects_of_results(db, [result.id for result, _name in found])
+    # What `remove` and `unlink` ask of the reader.
+    takes_off_others = bool(files or defects) and await records_for_others(db, run.project_id, reader)
+    for file in chain.from_iterable(files.values()):
+        file["can_remove"] = takes_off_others or file["uploaded_by_id"] == reader.id
+    for defect in chain.from_iterable(defects.values()):
+        defect["can_remove"] = takes_off_others or defect["linked_by_id"] == reader.id
     return {
         **item_facts(row), "run_state": run.state, "next_not_run_id": await _next_not_run(db, item, reader.id),
-        "record_refusal": await record_refusal(db, item, run.project_id, reader),
+        "record_refusal": await record_refusal(db, item, run.project_id, reader), "file_rules": file_rules(),
         **await _what_to_do(db, item),
         "recorded": steps is not None,
         "steps": [
@@ -209,6 +220,7 @@ async def run_item_detail(
                 "duration_minutes": result.duration_minutes, "case_version": result.case_version,
                 "recorded_by_id": result.recorded_by_id, "recorded_by_name": name,
                 "recorded_at": result.recorded_at, "source": result.source, "steps": by_result.get(result.id, []),
+                "files": files.get(result.id, []), "defects": defects.get(result.id, []),
             }
             for result, name in found
         ],

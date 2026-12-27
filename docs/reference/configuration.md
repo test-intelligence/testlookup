@@ -86,6 +86,9 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `REQUEST_BODY_UPLOAD_MAX_BYTES` | `int` | `Field(default=100 * 1024 * 1024, ge=0)` |
 | `INGEST_MAX_RESULTS_PER_UPLOAD` | `int` | `MAX_RESULTS_PER_INGEST` |
 | `INGEST_DROP_MAX_OBJECT_BYTES` | `int` | `Field(default=50 * 1024 * 1024, ge=0)` |
+| `EVIDENCE_MAX_FILE_BYTES` | `int` | `Field(default=25 * 1024 * 1024, ge=1024, le=50 * 1024 * 1024)` |
+| `MALWARE_SCAN_ADDRESS` | `str` | `''` |
+| `MALWARE_SCAN_TIMEOUT_SECONDS` | `float` | `Field(default=30.0, gt=0, le=300)` |
 | `INGEST_REDIS_MEMORY_THRESHOLD_PCT` | `float` | `75.0` |
 | `INGEST_REDIS_MEMORY_ABSOLUTE_BYTES` | `int` | `0` |
 | `LIVE_BUFFER_MAX_EVENTS_PER_RUN` | `int` | `50000` |

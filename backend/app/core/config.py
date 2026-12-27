@@ -393,6 +393,24 @@ class Settings(BaseSettings):
     # report file. A larger object refuses the build before it is downloaded
     # (services/ingestion.py). 0 = no limit.
     INGEST_DROP_MAX_OBJECT_BYTES: int = Field(default=50 * 1024 * 1024, ge=0)
+    # Test plan runs: files testers attach to a result (TM-5 X4).
+    # The largest one. At most 50 MiB: the frontend's nginx lets 55 MiB through.
+    EVIDENCE_MAX_FILE_BYTES: int = Field(default=25 * 1024 * 1024, ge=1024, le=50 * 1024 * 1024)
+    # A ClamAV daemon that checks each file before it is stored, as host:port
+    # (services/malware_scan.py). Empty: files are stored unscanned and marked
+    # so. When it is set and does not answer, the file is refused.
+    MALWARE_SCAN_ADDRESS: str = ""
+    MALWARE_SCAN_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0, le=300)
+
+    @field_validator("MALWARE_SCAN_ADDRESS")
+    @classmethod
+    def _malware_scan_address(cls, value: str) -> str:
+        """``host`` or ``host:port``; anything else stops startup rather than every upload."""
+        address = value.strip()
+        if address and not _re.fullmatch(r"(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]{1,5})?", address):
+            raise ValueError("MALWARE_SCAN_ADDRESS must be host or host:port, for example clamav:3310")
+        return address
+
     # Adaptive Redis-memory backpressure. When ``maxmemory`` is set on
     # Redis, the percentage gate fires; when it isn't, the absolute
     # byte gate kicks in instead. Both 0 disables the check entirely.

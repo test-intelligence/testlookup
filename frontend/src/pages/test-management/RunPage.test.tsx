@@ -28,7 +28,7 @@ import { SwrMutateBridge } from '@/components/SwrMutateBridge'
 import { testManagementService } from '@/services/testManagementService'
 import { useProjectStore } from '@/store/projectStore'
 import {
-  PLAN_ID, RUN_ID, counts, environment, listOf, planRun, refused, reportPerson, runItem, runItemDetail, runReport,
+  PLAN_ID, RUN_ID, counts, environment, listOf, planRun, refused, reportPerson, runItem, runItemDetail, runReport, runResult,
 } from '@/test/planRunMocks'
 import RunPage from './RunPage'
 import { ALL_RECORDED, FAILED_STEP_NEEDS_NOTE, NO_STEPS, RUNS_OFF_TITLE, STEPS_NOT_SAVED } from './planRunsModel'
@@ -501,9 +501,11 @@ describe('recording a result', () => {
     service.getPlanRunItem.mockImplementation(async (_run, id) => ({
       ...DETAILS[id],
       results: [
-        { id: 'r2', number: 2, status: 'passed', recorded_at: '2026-12-20T10:00:00Z', recorded_by_name: 'Tess Tester', source: 'person', case_version: 3, duration_minutes: 0, steps: [] },
-        { id: 'r1', number: 1, status: 'failed', notes: 'No receipt', recorded_at: '2026-12-20T09:30:00Z', recorded_by_name: null, source: 'person', steps: [
-          { step_number: 1, status: 'passed' }, { step_number: 2, status: 'failed', note: 'Timeout' }] },
+        runResult(2, 'passed', { duration_minutes: 0 }),
+        runResult(1, 'failed', {
+          notes: 'No receipt', recorded_by_name: null, case_version: null,
+          steps: [{ step_number: 1, status: 'passed' }, { step_number: 2, status: 'failed', note: 'Timeout' }],
+        }),
       ],
     }))
     await show()

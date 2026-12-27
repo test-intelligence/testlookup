@@ -287,8 +287,8 @@ async def test_per_run_prefix_listing_is_capped(mocker):
         db, pid, mongo=_FakeMongo(0, 0), storage=storage
     )
 
-    # uploads tree + at most MAX_RUN_PREFIXES run prefixes
-    assert len(storage.calls) <= svc.MAX_RUN_PREFIXES + 1
+    # uploads tree + the files of test plan results + at most MAX_RUN_PREFIXES run prefixes
+    assert len(storage.calls) == svc.MAX_RUN_PREFIXES + 2
     obj = next(s for s in out.stores if s.store == "object_storage")
     assert obj.measured is True
     assert obj.complete is False

@@ -58,6 +58,7 @@ UPLOAD = settings.REQUEST_BODY_UPLOAD_MAX_BYTES
 MIB = 1024 * 1024
 JSON = {"content-type": "application/json"}
 PART_PATH = "/api/v1/project-imports/uploads/00000000-0000-0000-0000-000000000001/parts/1"
+FILES_PATH = "/api/v1/test-management/plan-runs/00000000-0000-0000-0000-000000000001/results/00000000-0000-0000-0000-000000000002/files"
 
 
 def _json_body(size: int) -> bytes:
@@ -155,6 +156,9 @@ def test_every_large_body_path_is_a_real_route() -> None:
     assert LARGE_BODY_PATHS <= paths, LARGE_BODY_PATHS - paths
     assert "/api/v1/project-imports/uploads/{data_job_id}/parts/{part_number}" in paths
     assert is_large_body_route(PART_PATH)
+    assert "/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/files" in paths
+    assert is_large_body_route(FILES_PATH)
+    assert not is_large_body_route(FILES_PATH.rsplit("/files", 1)[0] + "/defects")
     # Only the part PUT: the routes around it take small JSON.
     assert not is_large_body_route("/api/v1/project-imports/uploads")
     assert not is_large_body_route(PART_PATH.rsplit("/parts/", 1)[0] + "/complete")

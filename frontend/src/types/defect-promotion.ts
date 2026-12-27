@@ -84,6 +84,8 @@ export interface PendingDefect {
   jira_project_key?: string | null
   /** The run the defect was promoted from; null when unknown. */
   run_id?: string | null
+  /** The test plan run whose failed result it was raised from (TM-5). */
+  plan_run_id?: string | null
   cluster_id?: string | null
   ai_confidence_score?: number | null
 }

@@ -185,6 +185,8 @@ Every write to the catalogue stages a row in the test-management audit trail (`t
 | A test plan run started; its name, release, build or environment changed; test cases added; assigned; closed; reopened; deleted | `test_plan_run` | `created`, `updated`, `cases_added`, `assigned` (with the test cases, the person, and who had them before), `closed` (with the counts), `reopened` (with the reason), `deleted` |
 | An environment added, changed or deleted | `test_environment` | `created`, `updated`, `deleted` |
 | A result recorded, on a plan or in a run | `test_plan_item`; `test_plan_run_item` when the test case was taken out of the plan since | `executed` (with the result, the run and who recorded it) |
+| A file attached to a result or removed from it | `test_plan_item` or `test_plan_run_item`, as above | `file_attached`, `file_removed` (with the name, the size and the SHA-256) |
+| A defect created from a failed result, linked to it, or taken off it | `test_plan_item` or `test_plan_run_item`, as above | `defect_created`, `defect_linked`, `defect_unlinked` |
 | A strategy approved; its status or text changed; an older version restored | `test_strategy` | `approve` (with the version approved), `updated`, `restored` |
 
 A request that changes nothing records nothing: an identical suite edit, a suite that is already the default, an owner that is already set, a case that carries no stale mark. Two writes are deliberately not in the trail: a comment (discussion about a case, append-only, recorded in the activity feed) and a duplicate detection run (it fills the review queue and changes no case). A regression test reads the application's route table and fails when a new catalogue write route reaches no audit row and states no reason (`backend/tests/regression/test_test_management_writes_are_audited.py`); the same file fails when the product writes an entity type or action the **Audit log** tab's filters do not offer.
@@ -310,6 +312,26 @@ Open a run and choose a test case. It opens beside the list with its objective, 
 
 When the steps of a version were not saved (a version from before version history), the test case takes a result as a whole.
 
+### Attaching files to a result
+
+A screenshot or a log says more than a note. While you record a result, choose **Attach files**, drop the files on the form, or paste a screenshot: they are attached when you save. For a result that is already saved, choose **Attach files** on it or drop the files there. These files are taken: images (PNG, JPG, GIF, WebP), videos (MP4, WebM), PDF, ZIP and text files (TXT, LOG, CSV, JSON, XML, HAR). One file may be 25 MB unless your administrator set another limit, and a result holds 10.
+
+- Whoever may record the result can attach files to it, while the run is open. The person who attached a file, a QA engineer or a QA lead can remove it. A closed run keeps its files as they are.
+- Every member of the project can open an image in the page and download any file. Each download is written to the settings audit log, with who and when.
+- When a malware scanner is set up, a file is checked before it is stored, and one it refuses is not attached. Without a scanner the file is marked **Not scanned**.
+- The files stay as long as the result does. The test case's **Timeline** lists them with the result, and you can download them there too.
+
+### Defects from a failed result
+
+A failed result has **Create defect**. The form starts with the test case, the run, the release, the build and the environment, the steps with their results, the notes and the names of the attached files. Change what you like, and choose a severity.
+
+- A P2 or P3 defect from a QA engineer or a role above is created at once. A P0 or P1 defect, one that goes to Jira, and every defect from a tester waits for a QA lead under **Inbox › Approvals**.
+- **File it in Jira too** creates the Jira issue when the QA lead approves. It goes to the project's own Jira project. Without Jira, or when the project has no Jira project, the form says so and the box is not there.
+- **Link a defect** puts a defect that is already open on the result, for example when the same test case fails again in the next run. Defects of the same test case come first. The person who linked a defect, a QA engineer or a QA lead can take it off again; the defect itself stays.
+- The defect is shown on the result and in the test case's **Timeline**. On the **Defects** page it shows the suite of the test case and a link to the test plan run, and it counts for the run's release.
+
+A defect can be created and linked after the run is closed.
+
 ### Closing and reopening
 
 **Close run** makes the results read-only. It says first how many test cases have no result. A closed run takes no result, no edit and no new test case; to go on, start a new run. A QA lead can **Reopen** it with a reason of at least 3 characters, which the audit trail keeps. A run without any result can be deleted; one with results can only be closed.
@@ -341,6 +363,14 @@ A run that names a release is shown on that release's gate, under **Test plan ru
 | `GET /api/v1/test-management/plan-runs/{id}/assign-options` | `QA_LEAD` or above | The people who can be assigned, and the run's suites. |
 | `POST /api/v1/test-management/plan-runs/{id}/assign` | `QA_LEAD` or above | Assigns test cases: `assignee_id` (`null` for nobody) and `scope`, which is `run`, `suite` with `suite_name`, or `cases` with at most 1,000 `run_item_ids`. |
 | `GET /api/v1/test-management/plan-runs/{id}/report` | any member | The run report. |
+| `POST /api/v1/test-management/plan-runs/{id}/results/{result}/files` | `TESTER` or above | Attaches one file (multipart, field `file`) to a result. |
+| `GET /api/v1/test-management/plan-runs/{id}/files/{file}` | any member | Downloads it. |
+| `DELETE /api/v1/test-management/plan-runs/{id}/files/{file}` | whoever attached it, or `QA_ENGINEER` or above | Removes it. |
+| `GET /api/v1/test-management/plan-runs/{id}/results/{result}/defect-draft` | `TESTER` or above | What **Create defect** starts with. |
+| `POST /api/v1/test-management/plan-runs/{id}/results/{result}/defects` | `TESTER` or above | Creates a defect: `title`, `severity` (`P0` to `P3`), and optionally `description`, `component` and `file_in_jira`. |
+| `GET /api/v1/test-management/plan-runs/{id}/results/{result}/linkable-defects` | any member | Open defects to link, by `search` in the title or the Jira key; at most 20. |
+| `POST /api/v1/test-management/plan-runs/{id}/results/{result}/defects/link` | `TESTER` or above | Links one: `{"defect_id": "…"}`. |
+| `DELETE /api/v1/test-management/plan-runs/{id}/results/{result}/defects/{defect}` | whoever linked it, or `QA_ENGINEER` or above | Takes it off the result. |
 | `GET /api/v1/test-management/my-executions` | any member | The test cases of open runs assigned to the caller, paged; `project_id` and `to_do` narrow them. |
 | `GET /api/v1/test-management/environments?project_id=` | any member | The project's environments, each with how many runs name it. |
 | `POST /api/v1/test-management/environments`, `PATCH` and `DELETE …/environments/{id}` | `QA_LEAD` or above | Adds one, changes its name or type, deletes it. |

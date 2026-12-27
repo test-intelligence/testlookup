@@ -63,6 +63,8 @@ UNGUARDED_SCOPED_PARAMS: frozenset[str] = frozenset({
     "baseline_id",
     "plan_run_id",
     "run_item_id",
+    # TM-5 X4, X7: a result of a plan run, read WHERE id AND the run it is in (``result_of_run``).
+    "result_id",
     # TM-5 X6: a project's test environment, reached by id alone.
     "environment_id",
     "session_id",
@@ -345,7 +347,8 @@ def _route_is_protected(route: APIRoute) -> bool:
     # TM-3 V3: baseline -> project (router-local guard in test_management_shared, a dependency of every route).
     if "{baseline_id}" in path:
         return any("require_baseline_access" in n for n in dep_names)
-    # TM-5 X1: plan run -> project, the same kind of guard. A run item is only ever read through its run.
+    # TM-5 X1: plan run -> project, the same kind of guard. A run item, a result and a file are only ever read
+    # through their run.
     if "{plan_run_id}" in path:
         return any("require_plan_run_access" in n for n in dep_names)
     # TM-5 X6: test environment -> project, the same kind of guard.
@@ -483,7 +486,8 @@ import inspect  # noqa: E402
 SCOPED_IDS: frozenset[str] = frozenset({
     "project_id", "run_id", "test_run_id", "release_id", "defect_id",
     "analysis_id", "cluster_id", "plan_id", "strategy_id", "case_id",
-    "canonical_id", "baseline_id", "plan_run_id", "run_item_id", "environment_id", "environment_ids",
+    "canonical_id", "baseline_id", "plan_run_id", "run_item_id", "result_id",
+    "environment_id", "environment_ids",
     "session_id", "link_id", "key_id", "source_id", "batch_id", "rule_id",
     "report_id", "suite_name", "project_key",
     # Plurals and prefixed forms. Their absence is not hypothetical: it hid

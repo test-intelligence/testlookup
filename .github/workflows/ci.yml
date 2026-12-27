@@ -1451,8 +1451,11 @@ jobs:
           tests/integration/test_test_plan_run_import_postgres.py
           tests/integration/test_test_plan_run_assignment_postgres.py
           tests/integration/test_test_plan_run_report_postgres.py
+          tests/integration/test_test_plan_run_evidence_postgres.py
+          tests/integration/test_test_plan_run_defects_postgres.py
           tests/integration/test_migration_0287_postgres.py
           tests/integration/test_migration_0306_postgres.py
+          tests/integration/test_migration_0308_postgres.py
           tests/integration/test_migration_0230_postgres.py
           tests/integration/test_workflow_default_service_postgres.py
           tests/integration/test_pipeline_compare_postgres.py

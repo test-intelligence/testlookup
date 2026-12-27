@@ -62,6 +62,9 @@ STAGE_ONLY_SERVICES: frozenset[str] = frozenset({
     "defect_promotion_service.py",
     "knowledge_source_service.py",
     "test_management_service.py",
+    # TM-5 X4, X7: the route commits, and only then removes or bumps anything outside the database.
+    "test_evidence_service.py",
+    "test_run_defect_service.py",
     "notification_service.py",
     "action_policy.py",
     "onboarding_service.py",

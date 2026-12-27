@@ -202,6 +202,16 @@ Migration `0306` adds the table `test_environments`, three columns to `test_plan
 - **No release verdict changes.** Test plan runs are shown on a release's gate and count only once an administrator publishes a policy with **Test plan runs block the release** (`"manual_runs": {"blocking": true}`).
 - **Removing a member unassigns their test cases** in open runs of that project.
 
+### Test plan results can have files and defects
+
+Migration `0308` adds the tables `test_plan_run_evidence` and `test_plan_run_result_defects` and changes no other. Its downgrade drops both: the defects stay, and the attached files stay in the object store under `test-evidence/`. It has no flag of its own: `test_plan_runs` covers it.
+
+- **Attached files are in the object store**, in the bucket the test results use, under `test-evidence/<project id>/`. Include that folder in your backups. A project archive does not carry them.
+- **Files are not checked for malware until you set up a scanner.** Set `MALWARE_SCAN_ADDRESS` to the `host:port` of a ClamAV daemon (`clamd`) that the API can reach. From then on every file is checked before it is stored, and while the scanner does not answer no file can be attached. Set the daemon's `StreamMaxLength` to at least `EVIDENCE_MAX_FILE_BYTES` (25 MiB by default); a larger file is otherwise refused.
+- **If your proxy limits request bodies per path,** let `POST /api/v1/test-management/plan-runs/{id}/results/{id}/files` take `EVIDENCE_MAX_FILE_BYTES`. The shipped web server lets 55 MiB through on every API path.
+- **A tester can raise a defect,** which always waits for a QA lead in **Inbox › Approvals**. Until now only a QA engineer or a role above could create one.
+- **A new nightly task,** `app.worker.tasks.sweep_test_evidence` at 04:50 UTC, removes stored files that no result has any more. Restart the workers and Celery beat with the API so that it runs.
+
 ## 0.1.1
 
 0.1.1 has a patch number but is larger than a patch. Besides bug and security

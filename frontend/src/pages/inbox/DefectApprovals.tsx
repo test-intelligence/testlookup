@@ -150,7 +150,7 @@ export default function DefectApprovals({ projectId }: { projectId: string }) {
         <EmptyState
           icon={<Bug className="h-10 w-10" />}
           title="No defects are waiting for approval."
-          description="Defects promoted from a failure cluster that need a QA lead's approval appear here."
+          description="Defects promoted from a failure cluster, or raised from a failed test plan result, that need a QA lead's approval appear here."
         />
       ) : rows.length > 0 ? (
         <ul className="divide-y divide-[var(--color-border)] rounded-md border border-[var(--color-border)]" aria-label="Defects awaiting approval">
@@ -208,6 +208,14 @@ export default function DefectApprovals({ projectId }: { projectId: string }) {
                         className="text-[var(--color-accent)] hover:underline"
                       >
                         Open run
+                      </Link>
+                    )}
+                    {defect.plan_run_id && (
+                      <Link
+                        to={`/test-management?tab=plans&planRun=${encodeURIComponent(defect.plan_run_id)}`}
+                        className="text-[var(--color-accent)] hover:underline"
+                      >
+                        Open test plan run
                       </Link>
                     )}
                   </div>

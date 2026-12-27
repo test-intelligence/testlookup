@@ -323,11 +323,12 @@ def _strat01_value_change(expected: dict) -> None:
 #: Keys the defects list gained after the golden was captured, set aside before the comparison.
 #: 2026-10-08: each defect's own title, severity and component. W06 (2026-10-15): its project,
 #: the server-derived priority, the owner (team + where it came from), the assignee, the
-#: approval status and the Jira filing outcome (DEF-01 / DEF-02 / DEF-06).
+#: approval status and the Jira filing outcome (DEF-01 / DEF-02 / DEF-06). TM-5 X7
+#: (2026-12-27): the test plan run a defect was raised in.
 _ADDED_DEFECT_FIELDS = (
     "title", "severity", "component",
     "project_id", "priority", "owner_team", "owner_source", "assignee_user_id", "assignee_name",
-    "approval_status", "jira_filing_status", "jira_filing_reason",
+    "approval_status", "jira_filing_status", "jira_filing_reason", "plan_run_id",
 )
 
 
@@ -336,6 +337,7 @@ def _without_defect_fields(actual: dict) -> None:
     and changed nothing else: set them aside, checking every row carries them."""
     for key in ("defects/none", "defects/member_all_projects"):
         for row in actual.get(key, {}).get("body", {}).get("items", []):
+            assert row["plan_run_id"] is None, f"{key}: this world has no test plan run"
             for field in _ADDED_DEFECT_FIELDS:
                 assert field in row, f"{key}: no {field}"
                 del row[field]
