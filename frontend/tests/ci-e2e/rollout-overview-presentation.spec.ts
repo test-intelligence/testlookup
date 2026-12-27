@@ -17,7 +17,7 @@
  * Fail-closed harness: `tests/lib/production-pages.ts`; helpers: `rollout.ts`.
  */
 import { expect, test, type Page } from '@playwright/test'
-import { expectNoHorizontalOverflow, openRollout } from '../lib/rollout'
+import { expectKpiStripDrawn, expectNoHorizontalOverflow, openRollout, OVERVIEW_STRIP } from '../lib/rollout'
 import { OVERVIEW_ON } from '../visual/production/fixtures'
 
 const STORAGE_KEY = 'testlookup-presentation'
@@ -30,8 +30,13 @@ async function seedPresentation(page: Page, enabled: boolean) {
   )
 }
 
-/** Each KPI tile's value and change: text, size, and how many lines it takes. */
-function measure(page: Page) {
+/**
+ * Each KPI tile's value and change: text, size, and how many lines it takes. The DOM is read ONCE, so the strip's data
+ * is awaited first: the heading (`ready`) is on screen before it, and on a slow runner this counted 0 values and 0
+ * asides (flaky on CI).
+ */
+async function measure(page: Page) {
+  await expectKpiStripDrawn(page, OVERVIEW_STRIP)
   return page.evaluate(() => {
     const lines = (el: Element) => {
       const range = document.createRange()
