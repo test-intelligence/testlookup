@@ -40,7 +40,7 @@ def _row(**overrides):
         severity="major", feature_area="Checkout", objective="A card payment succeeds", description="-desc",
         preconditions="A basket with two items", steps=STEPS, expected_result="The order is confirmed",
         test_data="card 4111", parameters=PARAMETERS, is_automated=False, automation_status="not_automated",
-        ai_generated=False, ai_quality_score=None, last_execution_status=None, tags=["smoke", "pay"],
+        ai_generated=False, ai_quality_score=None, tags=["smoke", "pay"],
         suite_name="Checkout", version=3, created_at=datetime(2026, 10, 1, 9, 30, tzinfo=timezone.utc),
     )
     base.update(overrides)
@@ -48,7 +48,7 @@ def _row(**overrides):
 
 
 def _records(*rows):
-    return [export_service.case_record(row) for row in (rows or (_row(),))]
+    return [export_service.case_record(row, None) for row in (rows or (_row(),))]
 
 
 # ── the record ────────────────────────────────────────────────────────────────
@@ -91,7 +91,7 @@ def test_workbook_escapes_formula_text_but_not_the_json_cells():
     row = {name: sheet.cell(row=2, column=i + 1).value for i, name in enumerate(header)}
     assert row["Title"] == "'=Pay by card" and row["Description"] == "'-desc"
     assert row["Steps"] == "Step 1: Open the basket; then =SUM(A1); Step 2: Pay by card"
-    assert json.loads(row["Steps JSON"]) == export_service.case_record(_row())["steps"]
+    assert json.loads(row["Steps JSON"]) == export_service.case_record(_row(), None)["steps"]
     assert "hunter2" not in row["Parameters JSON"]
     assert row["Test Data"] == "card 4111"
 
@@ -212,7 +212,12 @@ def scoped(monkeypatch):
         calls.append(raw)
         return project_id, None
 
+    async def _never_ran(_db, _case_ids):
+        return {}
+
     monkeypatch.setattr(exports, "resolve_project_scope", _scope)
+    # Its own queries: tests/integration/test_case_last_run_postgres.py.
+    monkeypatch.setattr(export_service, "last_runs", _never_ran)
     return project_id, calls
 
 

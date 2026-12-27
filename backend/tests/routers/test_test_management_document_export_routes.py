@@ -10,7 +10,20 @@ import pytest
 from docx import Document
 from pypdf import PdfReader
 
-from app.models.postgres import ManagedTestCase, TestPlan, TestPlanItem, TestRun, TestStrategy, TestStrategyVersion, UserRole
+from app.models.postgres import (
+    CanonicalTestCase,
+    ManagedTestCase,
+    TestCase,
+    TestPlan,
+    TestPlanItem,
+    TestPlanRun,
+    TestPlanRunItem,
+    TestPlanRunResult,
+    TestRun,
+    TestStrategy,
+    TestStrategyVersion,
+    UserRole,
+)
 from tests.routers.router_app import auth, database, make_project, make_user, running_app, save
 
 BASE = "/api/v1/test-management"
@@ -19,7 +32,10 @@ CONTROL = "\x0b"  # legal in a database, refused by XML
 
 @pytest.fixture
 async def sessions():
-    async with database(ManagedTestCase, TestPlan, TestPlanItem, TestRun, TestStrategy, TestStrategyVersion) as maker:
+    async with database(
+        CanonicalTestCase, ManagedTestCase, TestCase, TestPlan, TestPlanItem, TestPlanRun, TestPlanRunItem,
+        TestPlanRunResult, TestRun, TestStrategy, TestStrategyVersion,
+    ) as maker:
         yield maker
 
 

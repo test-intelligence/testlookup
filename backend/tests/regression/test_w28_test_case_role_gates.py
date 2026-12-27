@@ -152,7 +152,7 @@ def app_as(monkeypatch):
     # Everything else the handlers reach, made inert.
     response = cases._validate_case(case)
     for module in (cases, editing):
-        monkeypatch.setattr(module, "case_response", AsyncMock(return_value=response))
+        monkeypatch.setattr(module, "one_case_response", AsyncMock(return_value=response))
         monkeypatch.setattr(module, "emit_staged_test_management_metrics", AsyncMock())
         monkeypatch.setattr(module, "require_lifecycle_v2_enabled", AsyncMock())
         monkeypatch.setattr(module, "project_requires_case_review", AsyncMock(return_value=False))

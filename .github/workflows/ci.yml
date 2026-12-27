@@ -1299,6 +1299,7 @@ jobs:
           tests/integration/test_email_report_content_postgres.py
           tests/integration/test_jira_fake_contract_postgres.py
           tests/integration/test_case_latest_execution_postgres.py
+          tests/integration/test_case_last_run_postgres.py
           tests/integration/test_manual_upload_default_postgres.py
           tests/integration/test_migration_0207_0209_postgres.py
           tests/integration/test_ai_config_resolver_postgres.py

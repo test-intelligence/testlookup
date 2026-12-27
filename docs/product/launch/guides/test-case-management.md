@@ -93,7 +93,7 @@ Open **Test cases** in the sidebar. The page title is **Test Case Management**. 
 
 *The Cases tab for one suite, as a QA engineer. The last row is an observed test.*
 
-**Columns.** **Test case** shows the title, the `TC-` id, the priority as P0 to P3 (P0 is critical), **Manual** or **Automated**, the type, the suite and the tags. **Status** shows the lifecycle state. A case in Review requested reads **Review**. **Owner** is the assignee, or the author when nobody is assigned. **Last run** is the latest result of the linked automated test. A result recorded in a test plan does not appear in this column.
+**Columns.** **Test case** shows the title, the `TC-` id, the priority as P0 to P3 (P0 is critical), **Manual** or **Automated**, the type, the suite and the tags. **Status** shows the lifecycle state. A case in Review requested reads **Review**. **Owner** is the assignee, or the author when nobody is assigned. **Last run** is the newest result of the case, recorded in a test plan or reported by its linked automated test. A skipped result is not a run.
 
 **Filters.** The bar holds the search (title, description, tags, id, and requirement key when the flag is on), **Automation tests**, and **Status**, **Type** and **Priority** (several values each), **Suite** and **Owner** (one each). Filters are kept in the page address, for example `?status=active&priority=critical,high`, so a bookmark or a link opens the same list. When a filter can only be answered from authored cases, the observed tests are left out and a line under the bar says so. Deprecated and archived cases are hidden until you pick those statuses.
 
@@ -101,7 +101,7 @@ Open **Test cases** in the sidebar. The page title is **Test Case Management**. 
 
 **Insights.** The **Insights** link at the right end of the health banner opens a section under it with the health score and its parts, the review queue, strategy gaps, recent activity, automation coverage and requirement coverage.
 
-**Under the list.** Three counters: **Authored cases never executed**, **Authored cases whose automation vanished**, and **Unconfirmed automation retirements**. The first counts cases that have no promoted observed test. A result recorded in a plan does not take a case out of it.
+**Under the list.** Three counters: **Authored cases never executed**, **Authored cases whose automation vanished**, and **Unconfirmed automation retirements**. The first counts cases that have no result yet, from a test plan or from automation, and no promoted observed test.
 
 **Bulk edit.** Tick cases (the header box ticks the page) and a bar opens above the list. Choose **Change status**, **Owner**, **Priority**, **Add tags**, **Remove tags** or **Move to suite**, then **Apply**. **Ctrl+E** (**⌘E** on a Mac) opens the bar. Each case is changed on its own, with its own version and audit entry, and the bar reports the result, for example `7 changed` or `2 changed · 1 skipped` with the reason for each skipped case. One request takes up to 200 cases. **Deprecate**, **Archive** and **Reinstate** are offered only to QA leads and administrators. Changing the page, a filter or the view clears the selection.
 
@@ -221,7 +221,7 @@ A test plan is a named set of authored cases with one current result for each. I
 What a manual result does and does not do:
 
 - It updates the plan's counts and the row. It appears in the case's **Timeline** and under the version in **History**, and in the **Audit log** tab.
-- It does not create a run. It does not appear on **Runs**, **Trends** or **Failures**, and it does not change a pass rate, a flaky score, the **Last run** column or a release gate.
+- It does not create a run. It does not appear on **Runs**, **Trends** or **Failures**, and it does not change a pass rate, a flaky score or a release gate. It is the case's **Last run** when it is the newest result.
 - A plan item holds one current result. Recording again replaces it. Earlier results stay in the timeline and the audit log.
 
 ## 6. Link requirement keys

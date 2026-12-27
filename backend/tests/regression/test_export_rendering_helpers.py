@@ -73,6 +73,11 @@ class _CaseExportDB:
         return self._result
 
 
+async def _never_ran(_db, _case_ids):
+    """The last runs of the exported cases; their queries have a real-database test."""
+    return {}
+
+
 class TestSafe:
     def test_none_becomes_empty_not_the_string_none(self):
         """The whole point: a missing field must not print "None" in a document
@@ -217,6 +222,7 @@ async def test_excel_export_serializes_stored_text_as_data_not_formulas(monkeypa
 
     formula = '=HYPERLINK("https://example.invalid", "click")'
     test_case = SimpleNamespace(
+        id=uuid.uuid4(),
         title=formula,
         status="draft",
         test_type="functional",
@@ -230,7 +236,6 @@ async def test_excel_export_serializes_stored_text_as_data_not_formulas(monkeypa
         automation_status="not_automated",
         ai_generated=False,
         ai_quality_score=None,
-        last_execution_status=None,
         tags=[formula],
         steps=None,
         version=1,
@@ -242,6 +247,7 @@ async def test_excel_export_serializes_stored_text_as_data_not_formulas(monkeypa
         return project_id, None
 
     monkeypatch.setattr(deps, "resolve_project_scope", allow_scope)
+    monkeypatch.setattr(test_management_exports, "last_runs", _never_ran)
     response = await test_management_exports.export_test_cases_excel(
         project_id=project_id,
         db=_CaseExportDB(test_case),
@@ -275,6 +281,7 @@ async def test_excel_export_survives_control_characters_in_stored_text(monkeypat
 
     dirty = "Login\x07Test\x00"  # bell + NUL
     test_case = SimpleNamespace(
+        id=uuid.uuid4(),
         title=dirty,
         status="draft",
         test_type="functional",
@@ -288,7 +295,6 @@ async def test_excel_export_survives_control_characters_in_stored_text(monkeypat
         automation_status="not_automated",
         ai_generated=False,
         ai_quality_score=None,
-        last_execution_status=None,
         tags=[],
         steps=None,
         version=1,
@@ -300,6 +306,7 @@ async def test_excel_export_survives_control_characters_in_stored_text(monkeypat
         return project_id, None
 
     monkeypatch.setattr(deps, "resolve_project_scope", allow_scope)
+    monkeypatch.setattr(test_management_exports, "last_runs", _never_ran)
     response = await test_management_exports.export_test_cases_excel(
         project_id=project_id,
         db=_CaseExportDB(test_case),

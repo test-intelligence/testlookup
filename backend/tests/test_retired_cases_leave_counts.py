@@ -15,6 +15,7 @@ The PostgreSQL proof is ``tests/integration/test_retired_cases_postgres.py``.
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -220,7 +221,8 @@ async def test_the_suites_manual_count_leaves_retired_cases_out(monkeypatch):
 @pytest.mark.asyncio
 async def test_a_suites_manual_rows_carry_lifecycle_status_and_retired_rows_stay_listed(monkeypatch):
     from app.core import deps
-    from app.routers.test_management_exports import get_suite_test_cases
+    from app.routers import test_management_exports as exports
+    from app.services.case_last_run_service import LastRun
 
     async def _scope(_db, _user, requested):
         return (uuid.UUID(requested) if requested else None), None
@@ -229,12 +231,15 @@ async def test_a_suites_manual_rows_carry_lifecycle_status_and_retired_rows_stay
     project_id = uuid.uuid4()
     executed = ManagedTestCase(
         id=uuid.uuid4(), project_id=project_id, title="Pay by card", suite_name="Checkout",
-        status="active", last_execution_status="FAILED", feature_area=None,
+        status="active", feature_area=None,
     )
     retired = ManagedTestCase(
         id=uuid.uuid4(), project_id=project_id, title="Pay by cheque", suite_name="Checkout",
-        status="deprecated", last_execution_status=None, feature_area=None,
+        status="deprecated", feature_area=None,
     )
+    ran_at = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    last_runs = AsyncMock(return_value={executed.id: LastRun(executed_at=ran_at, status="FAILED", executions=3)})
+    monkeypatch.setattr(exports, "last_runs", last_runs)
     db = SimpleNamespace(execute=AsyncMock(side_effect=[
         _Result(scalar=0),                       # automation total
         _Result(rows=[]),                        # automation page
@@ -242,13 +247,18 @@ async def test_a_suites_manual_rows_carry_lifecycle_status_and_retired_rows_stay
         _Result(scalars=[executed, retired]),    # manual page
     ]))
 
-    page = await get_suite_test_cases(
+    page = await exports.get_suite_test_cases(
         suite_name="Checkout", project_id=project_id, page=1, size=25, limit=None,
         db=db, current_user=SimpleNamespace(id=uuid.uuid4(), role="ADMIN"),
     )
 
     by_title = {item["test_name"]: item for item in page["items"]}
-    assert by_title["Pay by card"]["status"] == "FAILED"  # unchanged: the last result first
+    assert last_runs.await_args.args[1] == [executed.id, retired.id]
+    assert by_title["Pay by card"]["status"] == "FAILED"  # the last result first
+    assert (by_title["Pay by card"]["execution_count"], by_title["Pay by card"]["last_execution_at"]) == (
+        3, ran_at.isoformat())
+    assert (by_title["Pay by cheque"]["status"], by_title["Pay by cheque"]["execution_count"],
+            by_title["Pay by cheque"]["last_execution_at"]) == ("deprecated", 0, None)
     assert by_title["Pay by card"]["lifecycle_status"] == "active"
     assert by_title["Pay by cheque"]["lifecycle_status"] == "deprecated"  # listed, not counted
     assert page["total"] == 2

@@ -33,6 +33,7 @@ from typing import Any, Iterable, Optional, Sequence
 
 from fastapi import HTTPException
 from sqlalchemy import Select, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.test_library_vocab import (
     EXCEL_MAX_CELL_CHARS,
@@ -43,6 +44,7 @@ from app.core.test_library_vocab import (
     FORMULA_PREFIXES,
 )
 from app.models.postgres import ManagedTestCase
+from app.services.case_last_run_service import last_runs
 from app.services.csv_safe import CSV_BOM
 from app.services.test_case_parameters import mask_parameters
 
@@ -66,7 +68,7 @@ FILE_NAMES = {"xlsx-v2": "test-cases-v2.xlsx", "csv": "test-cases.csv", "json": 
 
 
 def case_export_statement() -> Select:
-    """Every column a v2 row needs, newest case first (the v1 export's order)."""
+    """Every stored column a v2 row needs, newest case first (the v1 export's order)."""
     return select(
         ManagedTestCase.id,
         ManagedTestCase.title,
@@ -86,7 +88,6 @@ def case_export_statement() -> Select:
         ManagedTestCase.automation_status,
         ManagedTestCase.ai_generated,
         ManagedTestCase.ai_quality_score,
-        ManagedTestCase.last_execution_status,
         ManagedTestCase.tags,
         ManagedTestCase.suite_name,
         ManagedTestCase.version,
@@ -122,7 +123,13 @@ def normalised_steps(steps: Any) -> list[dict]:
     return result
 
 
-def case_record(row: Any) -> dict:
+async def case_records(db: AsyncSession, rows: Sequence[Any]) -> list[dict]:
+    """The rows of :func:`case_export_statement` as records, each with how its case's last run went."""
+    ran = await last_runs(db, [row.id for row in rows])
+    return [case_record(row, ran[row.id].status if row.id in ran else None) for row in rows]
+
+
+def case_record(row: Any, last_run_status: Optional[str]) -> dict:
     """One case as the JSON export writes it (and the base of a spreadsheet row)."""
     created_at = getattr(row, "created_at", None)
     tags = getattr(row, "tags", None)
@@ -148,7 +155,7 @@ def case_record(row: Any) -> dict:
         "automation_status": row.automation_status,
         "ai_generated": bool(row.ai_generated),
         "ai_quality_score": row.ai_quality_score,
-        "last_execution_status": row.last_execution_status,
+        "last_execution_status": last_run_status,
         "created_at": created_at.astimezone(timezone.utc).isoformat() if isinstance(created_at, datetime) else None,
     }
 

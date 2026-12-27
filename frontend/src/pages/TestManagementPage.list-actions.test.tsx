@@ -380,6 +380,7 @@ describe('the Cases list: the last run', () => {
     ['PASSED', '2026-10-10T11:00:00Z', 'PASS · 1h'],
     ['broken', '2026-10-09T12:00:01Z', 'FAIL · 23h'],
     ['error', '2026-10-09T12:00:00Z', 'FAIL · 1d'],
+    ['BLOCKED', '2026-10-10T09:00:00Z', 'BLOCKED · 3h'],
     ['skipped', '2026-10-07T12:00:00Z', '3d ago'],
     [undefined, '2026-10-10T09:00:00Z', '3h ago'],
     ['passed', '2026-10-10T12:00:01Z', '—'],

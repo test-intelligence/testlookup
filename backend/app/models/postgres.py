@@ -3538,8 +3538,10 @@ class ManagedTestCase(Base):
 
     # Execution tracking
     estimated_duration_minutes: Mapped[Optional[int]] = mapped_column(Integer)
+    # Nothing writes these two. A case's last run is read from its results:
+    # services/case_last_run_service.py.
     last_executed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
-    last_execution_status: Mapped[Optional[str]] = mapped_column(String(20))  # PASSED|FAILED|BLOCKED
+    last_execution_status: Mapped[Optional[str]] = mapped_column(String(20))
 
     # RAG lineage (RAG-11 / RAG-12)
     generation_batch_id: Mapped[Optional[uuid.UUID]] = mapped_column(

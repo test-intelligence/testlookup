@@ -24,7 +24,7 @@ from app.models.schemas import (
     TestCaseBulkResponse,
     TestCaseRestoreRequest,
 )
-from app.routers.test_management_cases import case_response
+from app.routers.test_management_cases import one_case_response
 from app.routers.test_management_shared import require_case_access
 from app.services.test_case_editing_service import (
     apply_bulk_action,
@@ -87,4 +87,4 @@ async def restore_test_case_version(
     await db.commit()
     await emit_staged_test_management_metrics(db)
     await db.refresh(test_case)
-    return await case_response(db, test_case, current_user)
+    return await one_case_response(db, test_case, current_user)
