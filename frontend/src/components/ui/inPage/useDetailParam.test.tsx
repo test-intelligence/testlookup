@@ -176,3 +176,19 @@ describe("useDetailParam, history: 'replace' (/test-management)", () => {
     await expectAt(router, '/start', '')
   })
 })
+
+describe('useDetailParam, with: the params of the open item', () => {
+  const WITH = { with: ['view'] } as const
+
+  it('close() takes them out of the URL, and leaves the others', async () => {
+    const router = setup([`/list?tab=x&release=${A}&view=report`], WITH)
+    click('close')
+    await expectAt(router, '/list', '?tab=x', 'REPLACE')
+  })
+
+  it('without the option they stay', async () => {
+    const router = setup([`/list?tab=x&release=${A}&view=report`])
+    click('close')
+    await expectAt(router, '/list', '?tab=x&view=report', 'REPLACE')
+  })
+})

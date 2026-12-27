@@ -17,12 +17,13 @@ export const POLICY_FIELD_LABELS = {
     pass_rate_minimum: { label: 'Pass Rate Minimum', hint: 'Target pass rate (%)' },
     pass_rate_hard_floor_factor: { label: 'Hard Floor Factor', hint: 'Factor × min pass rate → force NO_GO' },
   },
-  /** The four other sections, named before the setting's key in a Compare line. */
+  /** The other sections, named before the setting's key in a Compare line. */
   sections: {
     pass_rate_bands: 'Pass-rate band',
     hard_caps: 'Hard cap',
     dimension_weights: 'Dimension weight',
     kind_rules: 'Failure-kind budget',
+    manual_runs: 'Test plan runs block the release',
   },
 } as const
 
@@ -32,6 +33,7 @@ export type PolicySection =
   | 'hard_caps'
   | 'dimension_weights'
   | 'kind_rules'
+  | 'manual_runs'
   | 'rules'
 
 export interface PolicyChange {
@@ -142,6 +144,14 @@ function kindChanges(a: PolicyDocument, b: PolicyDocument): PolicyChange[] {
   return changes
 }
 
+function manualRunChanges(a: PolicyDocument, b: PolicyDocument): PolicyChange[] {
+  const change = valueChange(
+    'manual_runs', 'blocking', POLICY_FIELD_LABELS.sections.manual_runs,
+    a.manual_runs?.blocking === true, b.manual_runs?.blocking === true,
+  )
+  return change ? [change] : []
+}
+
 function ruleChanges(a: PolicyDocument, b: PolicyDocument): PolicyChange[] {
   const before: PolicyRule[] = Array.isArray(a.rules) ? a.rules : []
   const after: PolicyRule[] = Array.isArray(b.rules) ? b.rules : []
@@ -180,7 +190,7 @@ function ruleChanges(a: PolicyDocument, b: PolicyDocument): PolicyChange[] {
 /**
  * Every setting that differs from `a` (the older version) to `b` (the newer):
  * thresholds, pass-rate bands, hard caps, dimension weights, failure-kind
- * budgets and the rules (matched by id). `[]` when the documents agree.
+ * budgets, test plan runs and the rules (matched by id). `[]` when the documents agree.
  */
 export function diffPolicyDocuments(a: PolicyDocument, b: PolicyDocument): PolicyChange[] {
   return [
@@ -189,6 +199,7 @@ export function diffPolicyDocuments(a: PolicyDocument, b: PolicyDocument): Polic
     ...keyedChanges('hard_caps', a.hard_caps, b.hard_caps),
     ...keyedChanges('dimension_weights', a.dimension_weights, b.dimension_weights, 2),
     ...kindChanges(a, b),
+    ...manualRunChanges(a, b),
     ...ruleChanges(a, b),
   ]
 }

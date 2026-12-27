@@ -57,6 +57,7 @@ from app.services import (
     release_advisory_evidence,
     release_gate_reasons,
     release_gate_service,
+    release_manual_run_service,
     release_outcome_service,
     release_owner_service,
     release_phase_gate_service,
@@ -430,6 +431,27 @@ async def _require_release_project(db: AsyncSession, release_id: uuid.UUID, proj
         raise HTTPException(status_code=404, detail="Release not found")
     if owning_project != project_id:
         raise HTTPException(status_code=409, detail="Release is outside the requested project")
+
+
+@router.get("/{release_id}/manual-runs")
+async def get_release_manual_runs(
+    release_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_release_access()),
+):
+    """The release's test plan runs as its gate reads them (TM-5 X8), evaluated or not.
+
+    Per plan and environment the newest run, with its counts. ``blocking`` is
+    the project's gate policy: false, the runs are shown and change no
+    verdict. ``enabled`` is false where test plan runs are off.
+    """
+    release = await db.get(Release, release_id)
+    if release is None:
+        raise HTTPException(status_code=404, detail="Release not found")
+    evidence = await release_manual_run_service.manual_run_evidence(db, release.id, release.project_id)
+    if evidence is None:
+        return {"enabled": False, "blocking": False, "truncated": False, "runs": []}
+    return {"enabled": True, **{key: evidence[key] for key in ("blocking", "truncated", "runs")}}
 
 
 @router.get("/{release_id}/gate")

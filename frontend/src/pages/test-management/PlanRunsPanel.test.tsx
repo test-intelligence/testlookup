@@ -14,10 +14,10 @@ vi.mock('@/hooks/useReleases', () => ({
   useReleases: () => ({ data: { items: [{ id: 'rel-1', name: '2.4 GA', project_id: 'pr-1' }, { id: 'rel-9', name: 'Of another project', project_id: 'pr-2' }] } }),
 }))
 vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }))
-vi.mock('@/services/testManagementService', () => ({ testManagementService: { listPlanRuns: vi.fn(), startPlanRun: vi.fn(), updatePlanRun: vi.fn() } }))
+vi.mock('@/services/testManagementService', () => ({ testManagementService: { listPlanRuns: vi.fn(), startPlanRun: vi.fn(), updatePlanRun: vi.fn(), listTestEnvironments: vi.fn() } }))
 
 import { testManagementService } from '@/services/testManagementService'
-import { PLAN_ID, RUN_ID, counts, listOf, planRun, refused } from '@/test/planRunMocks'
+import { PLAN_ID, RUN_ID, counts, environment, listOf, planRun, refused } from '@/test/planRunMocks'
 import PlanRunsPanel from './PlanRunsPanel'
 import { RUNS_EMPTY_TITLE, RUNS_OLDER_RESULTS } from './planRunsModel'
 
@@ -37,6 +37,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   granted.list = ['testplan.write', 'testplan.execute']
   service.listPlanRuns.mockResolvedValue(runs())
+  service.listTestEnvironments.mockResolvedValue({ items: [] })
 })
 
 describe('PlanRunsPanel', () => {
@@ -57,7 +58,7 @@ describe('PlanRunsPanel', () => {
   })
 
   it('starts a run with only what was entered and opens it', async () => {
-    service.startPlanRun.mockResolvedValue(planRun({ id: 'run-3', name: 'Run 3', number: 3 }))
+    service.startPlanRun.mockResolvedValue({ ...planRun({ id: 'run-3', name: 'Run 3', number: 3 }), started: ['run-3'] })
     show()
     fireEvent.click(await screen.findByRole('button', { name: 'Start a run' }))
     expect(screen.getByLabelText('Name (optional)')).toHaveAttribute('placeholder', 'Run 3')
@@ -70,6 +71,47 @@ describe('PlanRunsPanel', () => {
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith('run-3'))
     expect(service.startPlanRun.mock.calls).toEqual([[PLAN_ID, { release_id: 'rel-1', build: '2.4.0' }]])
     expect(toast.success).toHaveBeenCalledWith('Run 3 started')
+  })
+
+  it('without environments the form does not mention them', async () => {
+    show()
+    fireEvent.click(await screen.findByRole('button', { name: 'Start a run' }))
+    await waitFor(() => expect(service.listTestEnvironments).toHaveBeenCalledWith('pr-1'))
+    expect(document.querySelector('[data-plan-run-environments]')).toBeNull()
+  })
+
+  it('starts one run for each chosen environment and stays with the list', async () => {
+    service.listTestEnvironments.mockResolvedValue({ items: [environment(1, 'Chrome', { type: 'browser' }), environment(2, 'Firefox', { type: 'browser' })] })
+    service.startPlanRun.mockResolvedValue({ ...planRun({ id: 'run-4', name: 'Run 4', number: 4 }), started: ['run-3', 'run-4'] })
+    show()
+    fireEvent.click(await screen.findByRole('button', { name: 'Start a run' }))
+    fireEvent.click(await screen.findByLabelText(/Chrome/))
+    expect(screen.getByRole('button', { name: 'Start run' })).toBeEnabled()
+    fireEvent.click(screen.getByLabelText(/Firefox/))
+    fireEvent.click(screen.getByRole('button', { name: 'Start 2 runs' }))
+    await waitFor(() => expect(service.startPlanRun.mock.calls).toEqual([[PLAN_ID, { environment_ids: ['env-1', 'env-2'] }]]))
+    expect(toast.success).toHaveBeenCalledWith('2 runs started')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Start 2 runs' })).toBeNull())
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  it('takes ten environments at a time', async () => {
+    service.listTestEnvironments.mockResolvedValue({ items: Array.from({ length: 11 }, (_, n) => environment(n, `Device ${n}`, { type: 'device' })) })
+    show()
+    fireEvent.click(await screen.findByRole('button', { name: 'Start a run' }))
+    const boxes = await screen.findAllByRole('checkbox')
+    boxes.slice(0, 10).forEach((box) => fireEvent.click(box))
+    expect(boxes[10]).toBeDisabled()
+    expect(screen.getByText(/At most 10 can be started at a time/)).toBeInTheDocument()
+    fireEvent.click(boxes[0])
+    expect(boxes[10]).toBeEnabled()
+  })
+
+  it('names the environment of each run', async () => {
+    service.listPlanRuns.mockResolvedValue(runs([planRun({ environment_name: 'Staging' }), planRun({ id: 'run-1', number: 1, name: 'Run 1' })]))
+    show()
+    expect((await screen.findByRole('button', { name: 'Run 2' })).closest('tr')).toHaveTextContent('Staging')
+    expect(screen.getByRole('button', { name: 'Run 1' }).closest('tr')).not.toHaveTextContent('Staging')
   })
 
   it('shows a refusal in the form, once, in the server\'s sentence', async () => {

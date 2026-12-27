@@ -47,7 +47,8 @@ export default function PlanRunsPanel({ plan, onOpen }: PlanRunsPanelProps) {
       {starting && (
         <PlanRunForm
           projectId={plan.project_id} planId={plan.id} before={newest} onClose={() => setStarting(false)}
-          onSaved={(run) => { setStarting(false); onOpen(run.id) }}
+          // Several were started: they are the first rows of this list.
+          onSaved={(run, started = 1) => { setStarting(false); if (started === 1) onOpen(run.id) }}
         />
       )}
       {data.older_results && (
@@ -65,7 +66,7 @@ export default function PlanRunsPanel({ plan, onOpen }: PlanRunsPanelProps) {
           <div className="overflow-x-auto">
             <Table density="dense">
               <thead>
-                <tr><Th>Run</Th><Th>State</Th><Th>Release</Th><Th>Build</Th><Th>Results</Th><Th>Started</Th></tr>
+                <tr><Th>Run</Th><Th>State</Th><Th>Environment</Th><Th>Release</Th><Th>Build</Th><Th>Results</Th><Th>Started</Th></tr>
               </thead>
               <tbody>
                 {data.items.map((run) => (
@@ -81,6 +82,7 @@ export default function PlanRunsPanel({ plan, onOpen }: PlanRunsPanelProps) {
                       {originText(run) && <span className="block text-xs text-[var(--color-text-muted)]">{originText(run)}</span>}
                     </td>
                     <td className="td"><RunStateChip state={run.state} /></td>
+                    <td className="td text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">{run.environment_name ?? '—'}</td>
                     <td className="td text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">{run.release_name ?? '—'}</td>
                     <td className="td text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">{run.build ?? '—'}</td>
                     <td className="td min-w-56">

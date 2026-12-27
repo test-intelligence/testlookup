@@ -26,9 +26,9 @@ Stage-only: nothing here commits or opens a session. A row staged here is a
 ``notification_logs`` delivery child (``status = 'pending'``), which is also the
 in-app entry the bell lists from the commit on, before the relay sends it. Each
 row's ``delivery_metadata.app_path`` is the one in-app path the bell may link
-to: ``APP_PATH_RE`` allows three shapes (``/releases/<uuid>``,
-``/release-gate/<uuid>``, ``/test-management?case=<uuid>``) and ``app_link``
-re-checks them when the history is read.
+to: ``APP_PATH_RE`` lists the shapes (``/releases/<uuid>``,
+``/release-gate/<uuid>``, ``/test-management?case=<uuid>`` and others) and
+``app_link`` re-checks them when the history is read.
 
 A notification never fails the user's action: the two request-path stages run
 in a SAVEPOINT, log one warning and return False on any error.
@@ -71,10 +71,11 @@ TITLE_MAX_CHARS = 200        # NotificationLog.title is String(500); the bell tr
 _UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 # The ONLY shapes a notification may link to: a release, a run's release
 # decision, (W21d ACT-02, a comment mention) a test case on /test-management, and
+# (TM-5 X5, cases assigned to the reader) a test plan run on the same page, and
 # (W38 W31 F-1, the erasure request's bell rows) exactly two fixed pages: the
 # administrators' queue and the person's Profile.
 APP_PATH_RE = re.compile(
-    rf"^(?:/(?:releases|release-gate)/{_UUID}|/test-management\?case={_UUID}"
+    rf"^(?:/(?:releases|release-gate)/{_UUID}|/test-management\?(?:case|tab=plans&planRun)={_UUID}"
     r"|/users\?tab=erasure-requests|/settings/profile)$"
 )
 
@@ -120,9 +121,10 @@ def app_link(metadata: Mapping[str, Any] | None) -> str | None:
     """``metadata["app_path"]`` when it is one of the allowed in-app shapes, else None. Never raises.
 
     The shapes (``APP_PATH_RE``, whole value, lower-case uuid): ``/releases/<uuid>``,
-    ``/release-gate/<uuid>``, ``/test-management?case=<uuid>`` (a mention's case) and the two
-    exact pages of the erasure request's bell rows, ``/users?tab=erasure-requests`` and
-    ``/settings/profile`` (W38).
+    ``/release-gate/<uuid>``, ``/test-management?case=<uuid>`` (a mention's case),
+    ``/test-management?tab=plans&planRun=<uuid>`` (a run with cases assigned to
+    the reader) and the two exact pages of the erasure request's bell rows,
+    ``/users?tab=erasure-requests`` and ``/settings/profile`` (W38).
     """
     try:
         if not isinstance(metadata, Mapping):

@@ -29,7 +29,7 @@ from app.services.test_management_service import (
     record_test_plan_execution,
     update_managed_test_case,
 )
-from app.services.test_plan_run_service import start_run
+from app.services.test_plan_run_service import start_runs
 
 from tests.integration.pr_draft_world import world as world
 from tests.integration.test_pr_draft_generation_postgres import generating as generating
@@ -172,7 +172,7 @@ async def test_plan_run_checks_the_frozen_pr_version_even_after_repinning(
     w.app.include_router(run_router)
 
     async def freeze(db):
-        run = await start_run(db, plan.id, w.lead)
+        [run] = await start_runs(db, plan.id, w.lead)
         return (await db.scalars(select(RunItem).filter_by(run_id=run.id))).one()
 
     async def record(item):

@@ -166,8 +166,12 @@ async def test_two_statements_at_most_and_one_when_there_is_no_version():
 
 
 @pytest.mark.asyncio
-async def test_list_plan_items_fills_case_version_beside_the_executed_version():
+async def test_list_plan_items_fills_case_version_beside_the_executed_version(monkeypatch):
+    from app.routers import test_management_plans
     from app.routers.test_management_plans import list_plan_items
+
+    # TM-5: with test plan runs off, nobody is assigned and nothing more is read.
+    monkeypatch.setattr(test_management_plans, "runs_enabled", AsyncMock(return_value=False))
 
     plan_id = uuid.uuid4()
     ran_old = PlanItemRow(
@@ -179,7 +183,7 @@ async def test_list_plan_items_fills_case_version_beside_the_executed_version():
         execution_status="not_run", executed_case_version=None, created_at=WHEN,
     )
     db = SimpleNamespace(
-        get=AsyncMock(return_value=SimpleNamespace(id=plan_id)),
+        get=AsyncMock(return_value=SimpleNamespace(id=plan_id, project_id=PROJECT)),
         execute=AsyncMock(return_value=_Rows([(ran_old, 2, "Pay by card"), (not_run, None, None)])),
     )
 
@@ -188,6 +192,7 @@ async def test_list_plan_items_fills_case_version_beside_the_executed_version():
     assert [(i.executed_case_version, i.case_version) for i in items] == [(1, 2), (None, None)]
     # D-62: the row names its case (title from the same join; None for a deleted case).
     assert [i.test_case_title for i in items] == ["Pay by card", None]
+    assert [i.assigned_to_name for i in items] == [None, None]
     sql = str(db.execute.await_args.args[0].compile())
     assert "LEFT OUTER JOIN managed_test_cases ON managed_test_cases.id = test_plan_items.test_case_id" in sql
     assert "ORDER BY test_plan_items.order_index" in sql

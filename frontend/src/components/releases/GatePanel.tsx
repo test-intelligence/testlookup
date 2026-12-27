@@ -1,7 +1,7 @@
 /**
  * "Release gate" in a release's detail (REL-01): the CURRENT recorded
- * verdict, the scorecard it was decided on, every blocking reason, and the
- * comparison with the release's baseline.
+ * verdict, the scorecard it was decided on, every blocking reason, the
+ * release's test plan runs, and the comparison with the release's baseline.
  *
  * Nothing here is computed in the browser. The verdict is the stored snapshot
  * (`GET /releases/{id}/gate`, 404 = never evaluated, a different truth from a
@@ -21,6 +21,7 @@ import { formatCompactDateTime } from '@/utils/formatters'
 import GateBadge from './GateBadge'
 import { mapVerdict } from './mapping'
 import { percent, signed } from './gateCopy'
+import ManualRuns from './ManualRuns'
 
 export interface GatePanelProps {
   releaseId: string
@@ -211,6 +212,8 @@ export default function GatePanel({ releaseId, onEvaluate, evaluating = false }:
           <Blocking gate={gate} />
         </div>
       )}
+
+      <ManualRuns releaseId={releaseId} decidedAt={gate?.decided_at ?? null} />
 
       <Baseline baseline={baseline} baselineName={baselineName} failed={Boolean(baselineError)} />
     </section>

@@ -1,6 +1,6 @@
 /**
  * Inbox (`/my-failures`, UX redesign P4 item 5, owner decision D4): what is
- * waiting on the reader, in four tabs (`?tab=`):
+ * waiting on the reader, in tabs (`?tab=`):
  *
  *   Assigned to me (default) → the auto-assigned failures (migration 0080),
  *       from /api/v1/me/assigned-failures, polled every 30 s. Toolbar: the
@@ -11,6 +11,9 @@
  *       over its time and id; repeat count; age; Update status / Reassign.
  *       Row click → the backend-provided `navigation_url`. (The Status column
  *       and the static "Status: FAILED, BROKEN" chip are gone, §5.)
+ *   My executions (TM-5 X5) → the test cases of open test plan runs that are
+ *       assigned to the reader (`inbox/ExecutionsTab.tsx`); its count is what
+ *       has no result yet. Offered only where test plan runs are on.
  *   Approvals → AI reports (the old `/reviews`, which redirects here),
  *       quarantine proposals and test-case approvals, filtered by source
  *       (`inbox/ApprovalsTab.tsx`). It needs one project; in All Projects
@@ -24,7 +27,7 @@
  *
  * Project scope is driven by the project store (ALL_PROJECTS_ID = "all").
  */
-import { useState, type ReactNode } from 'react'
+import { Suspense, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AlertTriangle, CheckSquare, Clock, ExternalLink, Inbox, UserCog } from 'lucide-react'
 import { clsx } from 'clsx'
@@ -45,6 +48,7 @@ import { Table, Td, Th, Tr } from '@/components/ui/Table'
 import { useTabParam } from '@/components/ui/useTabParam'
 import { helpTopicParam } from '@/components/help/helpTopics'
 import { formatRunWhen } from '@/utils/formatters'
+import { lazyWithRetry } from '@/utils/lazyWithRetry'
 import { runBuildLabel } from '@/utils/runOption'
 import { SEVERITY_STYLE, severityLevel } from '@/components/ui/severity'
 import { useMyFailures, useReassignOptions } from '@/hooks/useMyFailures'
@@ -62,7 +66,9 @@ import type { MyFailureItem, TriageStatus } from '@/types/myFailures'
 import ActivityTab from './inbox/ActivityTab'
 import ApprovalsTab, { ApprovalsCountBadge } from './inbox/ApprovalsTab'
 import ChipFilter from './inbox/ChipFilter'
+import { executionsSubtitle } from './inbox/executionsTabModel'
 import InsightsTab from './inbox/InsightsTab'
+import { useMyExecutions } from '@/hooks/useMyExecutions'
 import { insightsSubtitle } from '@/components/insights/insightsModel'
 import { serverReason } from '@/services/apiErrors'
 
@@ -71,7 +77,10 @@ import { serverReason } from '@/services/apiErrors'
 const DAYS_OPTIONS = [1, 7, 14, 30] as const
 
 // W23a FAIL-11: Insights is LAST, so the existing tabs keep their positions.
-const INBOX_TABS = ['assigned', 'approvals', 'activity', 'insights'] as const
+const INBOX_TABS = ['assigned', 'executions', 'approvals', 'activity', 'insights'] as const
+
+// TM-5: the tab is offered to few, and brings the test plan run's own words.
+const ExecutionsTab = lazyWithRetry(() => import('./inbox/ExecutionsTab'))
 
 function relativeAge(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime()
@@ -95,7 +104,7 @@ function severityDot(severity: string | null | undefined): string | null {
 
 export default function MyFailuresPage() {
   const navigate = useNavigate()
-  const [tab, setTab] = useTabParam(INBOX_TABS, 'assigned')
+  const [chosenTab, setTab] = useTabParam(INBOX_TABS, 'assigned')
   const user = useAuthStore(s => s.user)
   const { isQaLead } = usePermissions()
   const project = useProjectStore(s => s.activeProject)
@@ -105,6 +114,9 @@ export default function MyFailuresPage() {
   // The Approvals queues belong to one project: their count is only asked for
   // (and only shown) while one is active.
   const singleProjectId = !isAllProjects && activeProjectId ? activeProjectId : null
+  // TM-5 X5: whether test plan runs are on here, and how many test cases wait for the reader.
+  const { data: executions } = useMyExecutions({ projectId: singleProjectId })
+  const tab = chosenTab === 'executions' && executions?.enabled === false ? 'assigned' : chosenTab
   // The row form open in the table (W27 PAN-04): Reassign (`${id}:reassign`)
   // or Update status (`${id}:triage`), in a full-width row under its row,
   // one at a time; another row's form while this one has a choice typed in
@@ -184,6 +196,8 @@ export default function MyFailuresPage() {
   const subtitle =
     tab === 'insights'
       ? insightsSubtitle(singleProjectId ? (project?.name ?? 'the selected project') : null)
+      : tab === 'executions'
+      ? executionsSubtitle(scopeLabel)
       : tab === 'activity'
       ? `What you did and what involves you (mentions, your test cases, defects assigned to you) across ${scopeLabel}.`
       : tab === 'approvals'
@@ -217,6 +231,9 @@ export default function MyFailuresPage() {
               // count was the team's, and the sidebar badge said 0 (browser
               // E2E pass, 2026-10-08).
               { id: 'assigned', label: effectiveScope === 'team' ? 'Team failures' : 'Assigned to me', count: data?.unresolved_total },
+              ...(executions?.enabled || tab === 'executions'
+                ? [{ id: 'executions' as const, label: 'My executions', count: executions?.to_do }]
+                : []),
               {
                 id: 'approvals',
                 label: 'Approvals',
@@ -233,7 +250,9 @@ export default function MyFailuresPage() {
         }
       />
 
-      {tab === 'approvals' ? (
+      {tab === 'executions' ? (
+        <Suspense fallback={<div className="flex justify-center py-16"><LoadingSpinner size="lg" /></div>}><ExecutionsTab /></Suspense>
+      ) : tab === 'approvals' ? (
         <ApprovalsTab />
       ) : tab === 'activity' ? (
         <ActivityTab daysOptions={DAYS_OPTIONS} />

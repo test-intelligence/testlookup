@@ -9,7 +9,7 @@ import {
   User, CheckCircle2, AlertCircle,
   RotateCcw, MessageSquare, History, Shield, FileText,
   ChevronUp, Trash2, BookOpen,
-  Download, Layers, Pencil, Upload, ListOrdered,
+  Download, Layers, Pencil, Server, Upload, ListOrdered,
 } from 'lucide-react'
 import { clsx } from 'clsx'
 import toast from 'react-hot-toast'
@@ -148,6 +148,7 @@ import PlanCurrentRun, { planTakesResults } from '@/pages/test-management/PlanCu
 const BaselinesTab = lazyWithRetry(() => import('@/pages/test-management/BaselinesTab'))
 const PlanRunsPanel = lazyWithRetry(() => import('@/pages/test-management/PlanRunsPanel'))
 const RunPage = lazyWithRetry(() => import('@/pages/test-management/RunPage'))
+const EnvironmentsSection = lazyWithRetry(() => import('@/pages/test-management/EnvironmentsSection'))
 
 // ─── Constants / helpers ─────────────────────────────────────────────────────
 //
@@ -2501,8 +2502,11 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false, r
       if (runs) void planRuns.mutate()
       toast.success('Execution recorded')
     } catch (err) {
-      // TM-5: the plan's run can have been closed since the list was read; the server says so.
-      if (runs) void planRuns.mutate()
+      // TM-5: since the list was read the run can have been closed, or the test case assigned; the server says so.
+      if (runs) {
+        void planRuns.mutate()
+        void mutate()
+      }
       toast.error(errorSentence(err, 'Failed to record execution'))
     } finally {
       setExecuting(null)
@@ -2595,7 +2599,13 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false, r
             <tr className="table-row">
               <td className="td text-[var(--color-text-muted)]">{idx + 1}</td>
               {/* D-62: the case's title (the list read's join), never a slice of its id. */}
-              <td className="td text-[var(--color-text-secondary)]" title={item.test_case_id}>{item.test_case_title || 'Deleted test case'}</td>
+              <td className="td text-[var(--color-text-secondary)]" title={item.test_case_id}>
+                {item.test_case_title || 'Deleted test case'}
+                {/* TM-5: who is to run it, in the plan's newest run. */}
+                {item.assigned_to_name && (
+                  <span className="block text-xs text-[var(--color-text-muted)]" data-plan-item-assigned="">Assigned to {item.assigned_to_name}</span>
+                )}
+              </td>
               <td className="td">
                 <span className={clsx('text-xs font-medium', EXEC_COLORS[item.execution_status] ?? 'text-[var(--color-text-muted)]')}>
                   {EXEC_LABELS[item.execution_status] ?? item.execution_status.replace(/_/g, ' ')}
@@ -2620,7 +2630,7 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false, r
               </td>
               <td className="td text-right">
                 <div className="flex items-center justify-end gap-1">
-                  {canRecord && ['passed','failed','blocked'].map(s => (
+                  {canRecord && !item.record_refusal && ['passed','failed','blocked'].map(s => (
                     <button
                       key={s}
                       disabled={executing === item.id}
@@ -2806,6 +2816,8 @@ const AI_PLAN_FAILED = 'The plan could not be built. Try again later.'
 /** TM-3 V1: a plan edit made on an older version of the plan (the API's 409). */
 const PLAN_CHANGED_ELSEWHERE = 'This plan changed since the list was read. The list has been refreshed: try again.'
 
+/** TM-5: a run's address can name its report (`&view=report`), which leaves with the run. */
+const RUN_WITH_VIEW = { with: ['view'] }
 const PLAN_VIEWS = [['items', 'Test cases'], ['history', 'History']] as const
 const PLAN_VIEWS_WITH_RUNS = [['items', 'Test cases'], ['runs', 'Runs'], ['history', 'History']] as const
 
@@ -2817,7 +2829,8 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
   const [planView, setPlanView] = useState<'history' | 'items' | 'runs'>('items')
   // TM-5: a run opens in place of the plans (`?planRun=<id>`); the list keeps its page and its open plan.
   const runsOn = useFeatureEnabled('test_plan_runs')
-  const openRun = useDetailParam('planRun')
+  const openRun = useDetailParam('planRun', RUN_WITH_VIEW)
+  const [showEnvironments, setShowEnvironments] = useState(false)
   const [aiLoading, setAiLoading] = useState(false)
   const [downloadingPlan, setDownloadingPlan] = useState<{ id: string; format: 'word' | 'pdf' } | null>(null)
 
@@ -2908,7 +2921,7 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
     return (
       <Suspense fallback={<div className="flex justify-center py-12"><LoadingSpinner /></div>}>
         <RunPage
-          key={openRun.id} runId={openRun.id}
+          key={openRun.id} runId={openRun.id} onOpenRun={openRun.open}
           onBack={(planId) => { if (planId) { setExpandedPlan(planId); setPlanView('runs') } openRun.close() }}
         />
       </Suspense>
@@ -2918,8 +2931,13 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
   return (
     <>
       <div className="space-y-4">
-        {projectId && canWritePlans && (
+        {projectId && (canWritePlans || runsOn) && (
           <div className="flex items-center justify-end gap-3">
+            {runsOn && (
+              <button onClick={() => setShowEnvironments(true)} disabled={showEnvironments} className="btn-secondary flex items-center gap-2">
+                <Server className="h-4 w-4" /> Environments
+              </button>
+            )}
             {canUseAi && (
               <button
                 onClick={handleAiCreatePlan}
@@ -2930,10 +2948,19 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
                 AI Create Plan
               </button>
             )}
-            <button onClick={() => setShowCreate(true)} className="btn-primary flex items-center gap-2">
-              <Plus className="h-4 w-4" /> New Plan
-            </button>
+            {canWritePlans && (
+              <button onClick={() => setShowCreate(true)} className="btn-primary flex items-center gap-2">
+                <Plus className="h-4 w-4" /> New Plan
+              </button>
+            )}
           </div>
+        )}
+
+        {/* TM-5 X6: what the project's runs can be started on. */}
+        {showEnvironments && projectId && runsOn && (
+          <Suspense fallback={<div className="flex justify-center py-8"><LoadingSpinner size="sm" /></div>}>
+            <EnvironmentsSection projectId={projectId} onClose={() => setShowEnvironments(false)} />
+          </Suspense>
         )}
 
         {/* New Plan (the toolbar and the empty state): in the page, under the toolbar row (W27b PAN-05). */}
@@ -4084,7 +4111,7 @@ export default function TestManagementPage() {
   // in the same tick would start from the address before the first. On the Cases tab an open case closes itself.
   const routeState: unknown = useLocation().state
   useProjectSwitch(useCallback(() => {
-    const named = ['case', 'baseline', 'planRun'].filter((key) => searchParams.has(key))
+    const named = ['case', 'baseline', 'planRun', 'view'].filter((key) => searchParams.has(key))
     if (named.length === 0 || (activeTab === 'cases' && named.includes('case'))) return
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev)

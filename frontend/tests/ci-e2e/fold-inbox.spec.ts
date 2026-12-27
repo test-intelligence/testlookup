@@ -71,6 +71,8 @@ const APPROVAL_COUNT_LINES = [
   `GET /api/v1/quarantine?project_id=${P}&live_only=true&limit=200`,
   `GET /api/v1/test-management/cases?project_id=${P}&status=review_requested&size=50`,
   `GET /api/v1/test-management/cases?project_id=${P}&status=under_review&size=50`,
+  // Its answer says whether the project has test plan runs, and with them the My executions tab.
+  `GET /api/v1/test-management/my-executions?project_id=${P}&to_do=true&page=1&size=25`,
   `GET /api/v1/deep-investigate/defects/pending-review?project_id=${P}&page=1&page_size=100`,
   `GET /api/v1/projects/${P}/agent-actions?view=pending&limit=200`,
 ]

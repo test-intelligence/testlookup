@@ -32,12 +32,25 @@ When signals disagree, the gate takes the *worse* answer. The one exception is *
   - **Override Restrictions** has no action and sets whether a NO_GO may be overridden to GO and how long the override reason must be.
   - **PR test review (release only)** makes [pull request evidence](pull-request-drafts.md) mandatory when an administrator publishes the project policy with this rule enabled. Pending draft decisions, unapproved cases, failed tests and unresolved possible bugs block release. Missing evidence, including a pull request without an approved passing test, prevents a Go. The rule leaves phase gates and run simulations unchanged.
 - **Hard caps**, **Failure-kind weighting** and **Dimension weights** (the weights must sum to 1.0).
+- **Test plan runs** — whether a release's test plan runs count for its verdict; see [below](#test-plan-runs-in-a-releases-verdict).
 
 **Save Draft** keeps a draft; **Publish** makes it the active version and deactivates the previous one. Published versions are read-only — to change one, open it and use **New version from this** (administrators): it creates a draft of the next version with the same scope, name, description and settings, verbatim, so the change starts from what is in force; the page asks first (**Create draft**). A draft that was never published can be deleted (**Delete** on its card, or `DELETE /api/v1/release-gate-policies/{policy_id}`); a version that was ever published, or that a stored decision names, is refused with 409 and kept, so past verdicts still resolve (deactivate it instead). The list shows active policies and drafts first and older versions under **Past versions**. The quick look (a run with no deep investigation yet) is scored with the project's effective policy, its thresholds and its open-defect rule; the rules it cannot check without a deep investigation (flaky recurrence, duration, dimension ceilings) are listed as not checked yet. Under the recommendation, the gate card states the thresholds and pass-rate bands the verdict used, says when a band held the verdict back, and, for a stored decision, says when a test's category was corrected after the decision's analyses were read (**Re-evaluate** to include it; the stored decision itself does not change). **Policy Simulator** evaluates the policy against a run before you publish: pick the run from the searchable list of the policy's project's runs (the top-bar project's for the system default), or paste its id. Policy changes apply to future evaluations; historical verdicts keep the snapshot they were decided with.
 
 **Versions** (a closed section under the editor's header, read-only, for every role that can open the policy) lists every version of the policy's scope with its state (`v4 · Active`, `v3 · Published`, `v5 · Draft`), who created it and when it was activated (`GET /api/v1/release-gate-policies/history/{project_id}`, or `/system-history` for the system default; each row carries `created_by_name` and `activated_by_name`). Tick two and **Compare** lists what differs, one line per setting: thresholds (`GO threshold 20 → 25`), pass-rate bands, hard caps, dimension weights, failure-kind weights and rules (added, removed, enabled or disabled, parameters changed). Compare before you publish; it is the review step the editor does not force.
 
 A new instance has no policy. Until an administrator publishes one, the gate uses built-in values. Publish a policy to set your own.
+
+## Test plan runs in a release's verdict
+
+A release's gate decides on its automated results and open defects. With test plan runs on ([Test management](test-management.md#test-plan-runs)), the panel **Release gate** also lists the test plan runs that name the release: the newest run of each plan and environment, with its counts. They are information until the project's gate policy counts them.
+
+To count them, open the policy, tick **Test plan runs › Test plan runs block the release** and publish it. In the policy document this is `"manual_runs": {"blocking": true}`. From then on, for every release of the project:
+
+- a failed or blocked test case in a closed run makes the verdict **NO_GO**, and the verdict names the plan and the run;
+- a run that is still open, or was closed with test cases that have no result, makes a **GO** into **NOT_EVALUATED**;
+- a release without a test plan run is judged as before.
+
+They can only make a verdict worse. Skipped test cases do not count against the release. A verdict is a snapshot: when a run is closed after it, the panel says so, and **Re-evaluate** counts it. `GET /api/v1/releases/{release_id}/manual-runs` answers `{enabled, blocking, truncated, runs}`. The gate of a single automated run, and Home's readiness, do not read test plan runs.
 
 ## The pass-rate bands are the target line
 

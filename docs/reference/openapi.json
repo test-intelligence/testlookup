@@ -31291,6 +31291,182 @@
         "title": "MyErasureRequest",
         "type": "object"
       },
+      "MyExecutionListResponse": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MyExecutionResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "pages": {
+            "title": "Pages",
+            "type": "integer"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "to_do": {
+            "title": "To Do",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "items",
+          "total",
+          "to_do",
+          "page",
+          "size",
+          "pages"
+        ],
+        "title": "MyExecutionListResponse",
+        "type": "object"
+      },
+      "MyExecutionResponse": {
+        "description": "One case of an open run that is assigned to the caller.",
+        "properties": {
+          "assigned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned At"
+          },
+          "assigned_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned By Name"
+          },
+          "build": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build"
+          },
+          "case_title": {
+            "title": "Case Title",
+            "type": "string"
+          },
+          "environment_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment Name"
+          },
+          "plan_id": {
+            "format": "uuid",
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "plan_name": {
+            "title": "Plan Name",
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "release_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Name"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "run_item_id": {
+            "format": "uuid",
+            "title": "Run Item Id",
+            "type": "string"
+          },
+          "run_name": {
+            "title": "Run Name",
+            "type": "string"
+          },
+          "run_number": {
+            "title": "Run Number",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "suite_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suite Name"
+          }
+        },
+        "required": [
+          "run_item_id",
+          "case_title",
+          "status",
+          "run_id",
+          "run_name",
+          "run_number",
+          "plan_id",
+          "plan_name",
+          "project_id",
+          "project_name"
+        ],
+        "title": "MyExecutionResponse",
+        "type": "object"
+      },
       "MyFailureItem": {
         "description": "A single auto-assigned failure surfaced on the calling user's inbox.\n\nCarries enough context to render a triage row without a follow-up fetch:\ntest name + suite + run identity + project label + relative age. The\n``navigation_url`` is the canonical deep link to the run-detail page's\ntest-case drawer.",
         "properties": {
@@ -34880,6 +35056,9 @@
           "kind_rules": {
             "$ref": "#/components/schemas/PolicyKindRules"
           },
+          "manual_runs": {
+            "$ref": "#/components/schemas/PolicyManualRuns"
+          },
           "pass_rate_bands": {
             "$ref": "#/components/schemas/PolicyPassRateBands"
           },
@@ -34992,6 +35171,18 @@
           }
         },
         "title": "PolicyKindRules",
+        "type": "object"
+      },
+      "PolicyManualRuns": {
+        "description": "What a release's test plan runs mean for its gate (TM-5 X8).\n\nOff (the default, and how a policy from before this field reads) they are\nshown beside the verdict and change nothing. On, a failed or blocked case\nblocks the release, and an unfinished run leaves it not evaluated\n(``services/release_manual_run_service.py``). It has no part in the\nverdict on a single automated run.",
+        "properties": {
+          "blocking": {
+            "default": false,
+            "title": "Blocking",
+            "type": "boolean"
+          }
+        },
+        "title": "PolicyManualRuns",
         "type": "object"
       },
       "PolicyPassRateBands": {
@@ -56045,6 +56236,136 @@
         "title": "TestDurationBaselineResponse",
         "type": "object"
       },
+      "TestEnvironmentCreate": {
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "title": "Name",
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "development",
+              "test",
+              "staging",
+              "production",
+              "browser",
+              "device",
+              "other"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "name",
+          "type"
+        ],
+        "title": "TestEnvironmentCreate",
+        "type": "object"
+      },
+      "TestEnvironmentListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TestEnvironmentResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "TestEnvironmentListResponse",
+        "type": "object"
+      },
+      "TestEnvironmentResponse": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "name",
+          "type",
+          "runs",
+          "created_at"
+        ],
+        "title": "TestEnvironmentResponse",
+        "type": "object"
+      },
+      "TestEnvironmentUpdate": {
+        "description": "Only the fields that are sent change.",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "development",
+                  "test",
+                  "staging",
+                  "production",
+                  "browser",
+                  "device",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          }
+        },
+        "title": "TestEnvironmentUpdate",
+        "type": "object"
+      },
       "TestExecutionReviewRead": {
         "description": "Current review state for an AI-flagged failure.",
         "properties": {
@@ -56661,6 +56982,29 @@
             ],
             "title": "Actual Duration Minutes"
           },
+          "assigned_to_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To Id"
+          },
+          "assigned_to_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To Name"
+          },
           "case_version": {
             "anyOf": [
               {
@@ -56762,6 +57106,17 @@
               }
             ],
             "title": "Priority Override"
+          },
+          "record_refusal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Refusal"
           },
           "test_case_id": {
             "format": "uuid",
@@ -57181,6 +57536,138 @@
         "title": "TestPlanRestoreResponse",
         "type": "object"
       },
+      "TestPlanRunAssign": {
+        "description": "Who gets which cases: chosen ones, one suite of the run, or the whole run.",
+        "properties": {
+          "assignee_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee Id"
+          },
+          "run_item_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "title": "Run Item Ids",
+            "type": "array"
+          },
+          "scope": {
+            "enum": [
+              "cases",
+              "suite",
+              "run"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "suite_name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suite Name"
+          }
+        },
+        "required": [
+          "assignee_id",
+          "scope"
+        ],
+        "title": "TestPlanRunAssign",
+        "type": "object"
+      },
+      "TestPlanRunAssignOptions": {
+        "properties": {
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/TestPlanRunPerson"
+            },
+            "title": "People",
+            "type": "array"
+          },
+          "suites": {
+            "items": {
+              "$ref": "#/components/schemas/TestPlanRunSuiteOption"
+            },
+            "title": "Suites",
+            "type": "array"
+          }
+        },
+        "required": [
+          "people",
+          "suites"
+        ],
+        "title": "TestPlanRunAssignOptions",
+        "type": "object"
+      },
+      "TestPlanRunAssigned": {
+        "properties": {
+          "assigned": {
+            "title": "Assigned",
+            "type": "integer"
+          },
+          "assignee_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee Id"
+          },
+          "assignee_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee Name"
+          }
+        },
+        "required": [
+          "assigned"
+        ],
+        "title": "TestPlanRunAssigned",
+        "type": "object"
+      },
+      "TestPlanRunBurndownPoint": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "remaining": {
+            "title": "Remaining",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "remaining"
+        ],
+        "title": "TestPlanRunBurndownPoint",
+        "type": "object"
+      },
       "TestPlanRunCasesAdded": {
         "properties": {
           "added": {
@@ -57245,6 +57732,15 @@
               }
             ],
             "title": "Build"
+          },
+          "environment_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Environment Ids",
+            "type": "array"
           },
           "name": {
             "anyOf": [
@@ -57357,10 +57853,45 @@
             "title": "Current",
             "type": "boolean"
           },
+          "environment_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment Id"
+          },
+          "environment_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment Name"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "matrix_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matrix Id"
           },
           "name": {
             "title": "Name",
@@ -57455,6 +57986,41 @@
       },
       "TestPlanRunItemDetailResponse": {
         "properties": {
+          "assigned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned At"
+          },
+          "assigned_to_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To Id"
+          },
+          "assigned_to_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To Name"
+          },
           "case_title": {
             "title": "Case Title",
             "type": "string"
@@ -57609,6 +58175,17 @@
             ],
             "title": "Ran Version"
           },
+          "record_refusal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Refusal"
+          },
           "recorded": {
             "title": "Recorded",
             "type": "boolean"
@@ -57724,6 +58301,41 @@
       },
       "TestPlanRunItemResponse": {
         "properties": {
+          "assigned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned At"
+          },
+          "assigned_to_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To Id"
+          },
+          "assigned_to_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To Name"
+          },
           "case_title": {
             "title": "Case Title",
             "type": "string"
@@ -57916,6 +58528,30 @@
         "title": "TestPlanRunListResponse",
         "type": "object"
       },
+      "TestPlanRunPerson": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "username"
+        ],
+        "title": "TestPlanRunPerson",
+        "type": "object"
+      },
       "TestPlanRunReopen": {
         "properties": {
           "reason": {
@@ -57928,6 +58564,212 @@
           "reason"
         ],
         "title": "TestPlanRunReopen",
+        "type": "object"
+      },
+      "TestPlanRunReportEnvironment": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/TestPlanRunCounts"
+          },
+          "environment_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment Name"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "number",
+          "name",
+          "state",
+          "counts"
+        ],
+        "title": "TestPlanRunReportEnvironment",
+        "type": "object"
+      },
+      "TestPlanRunReportPerson": {
+        "properties": {
+          "assigned": {
+            "title": "Assigned",
+            "type": "integer"
+          },
+          "blocked": {
+            "title": "Blocked",
+            "type": "integer"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "recorded": {
+            "title": "Recorded",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "to_do": {
+            "title": "To Do",
+            "type": "integer"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          }
+        },
+        "required": [
+          "recorded",
+          "passed",
+          "failed",
+          "blocked",
+          "skipped",
+          "assigned",
+          "to_do"
+        ],
+        "title": "TestPlanRunReportPerson",
+        "type": "object"
+      },
+      "TestPlanRunReportResponse": {
+        "properties": {
+          "burndown": {
+            "items": {
+              "$ref": "#/components/schemas/TestPlanRunBurndownPoint"
+            },
+            "title": "Burndown",
+            "type": "array"
+          },
+          "environments": {
+            "items": {
+              "$ref": "#/components/schemas/TestPlanRunReportEnvironment"
+            },
+            "title": "Environments",
+            "type": "array"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/TestPlanRunReportPerson"
+            },
+            "title": "People",
+            "type": "array"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/TestPlanRunItemResponse"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "problems_total": {
+            "title": "Problems Total",
+            "type": "integer"
+          },
+          "run": {
+            "$ref": "#/components/schemas/TestPlanRunDetailResponse"
+          },
+          "suites": {
+            "items": {
+              "$ref": "#/components/schemas/TestPlanRunReportSuite"
+            },
+            "title": "Suites",
+            "type": "array"
+          },
+          "suites_total": {
+            "title": "Suites Total",
+            "type": "integer"
+          },
+          "unassigned_to_do": {
+            "title": "Unassigned To Do",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run",
+          "generated_at",
+          "suites",
+          "suites_total",
+          "people",
+          "unassigned_to_do",
+          "environments",
+          "burndown",
+          "problems",
+          "problems_total"
+        ],
+        "title": "TestPlanRunReportResponse",
+        "type": "object"
+      },
+      "TestPlanRunReportSuite": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/TestPlanRunCounts"
+          },
+          "suite_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suite Name"
+          }
+        },
+        "required": [
+          "counts"
+        ],
+        "title": "TestPlanRunReportSuite",
         "type": "object"
       },
       "TestPlanRunResponse": {
@@ -58013,10 +58855,45 @@
             "title": "Current",
             "type": "boolean"
           },
+          "environment_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment Id"
+          },
+          "environment_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment Name"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "matrix_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matrix Id"
           },
           "name": {
             "title": "Name",
@@ -58253,6 +59130,230 @@
         "title": "TestPlanRunResultResponse",
         "type": "object"
       },
+      "TestPlanRunStartedResponse": {
+        "description": "The run that was started; with several environments the last of them, which the plan shows.",
+        "properties": {
+          "build": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "closed_by_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed By Id"
+          },
+          "closed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed By Name"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/TestPlanRunCounts"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Id"
+          },
+          "created_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Name"
+          },
+          "current": {
+            "title": "Current",
+            "type": "boolean"
+          },
+          "environment_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment Id"
+          },
+          "environment_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment Name"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "matrix_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matrix Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "new_cases": {
+            "title": "New Cases",
+            "type": "integer"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "plan_id": {
+            "format": "uuid",
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "plan_name": {
+            "title": "Plan Name",
+            "type": "string"
+          },
+          "plan_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Version"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "release_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Id"
+          },
+          "release_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Name"
+          },
+          "result_count": {
+            "title": "Result Count",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "started": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Started",
+            "type": "array"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "plan_id",
+          "plan_name",
+          "number",
+          "name",
+          "state",
+          "source",
+          "current",
+          "counts",
+          "created_at",
+          "new_cases",
+          "result_count",
+          "started"
+        ],
+        "title": "TestPlanRunStartedResponse",
+        "type": "object"
+      },
       "TestPlanRunStep": {
         "properties": {
           "action": {
@@ -58348,8 +59449,37 @@
         "title": "TestPlanRunStepResultResponse",
         "type": "object"
       },
+      "TestPlanRunSuiteOption": {
+        "properties": {
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "suite_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suite Name"
+          },
+          "unassigned": {
+            "title": "Unassigned",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cases",
+          "unassigned"
+        ],
+        "title": "TestPlanRunSuiteOption",
+        "type": "object"
+      },
       "TestPlanRunUpdate": {
-        "description": "Only the fields that are sent change; null clears the release or the build.",
+        "description": "Only the fields that are sent change; null clears the release, the build or the environment.",
         "properties": {
           "build": {
             "anyOf": [
@@ -58362,6 +59492,18 @@
               }
             ],
             "title": "Build"
+          },
+          "environment_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment Id"
           },
           "name": {
             "anyOf": [
@@ -102974,6 +104116,69 @@
         ]
       }
     },
+    "/api/v1/releases/{release_id}/manual-runs": {
+      "get": {
+        "description": "The release's test plan runs as its gate reads them (TM-5 X8), evaluated or not.\n\nPer plan and environment the newest run, with its counts. ``blocking`` is\nthe project's gate policy: false, the runs are shown and change no\nverdict. ``enabled`` is false where test plan runs are off.",
+        "operationId": "get_release_manual_runs_api_v1_releases__release_id__manual_runs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "release_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Release Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Get Release Manual Runs",
+        "tags": [
+          "Releases"
+        ]
+      }
+    },
     "/api/v1/releases/{release_id}/outcomes": {
       "post": {
         "description": "Append a human incident or rollback outcome for later G5 evaluation.",
@@ -122592,6 +123797,265 @@
         ]
       }
     },
+    "/api/v1/test-management/environments": {
+      "get": {
+        "description": "The project's environments by name, each with how many runs name it.",
+        "operationId": "list_test_environments_api_v1_test_management_environments_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestEnvironmentListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List Test Environments",
+        "tags": [
+          "Test Management"
+        ]
+      },
+      "post": {
+        "description": "Add an environment. 409 when the project has one with this name, whatever its capitals.",
+        "operationId": "create_test_environment_api_v1_test_management_environments_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestEnvironmentCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestEnvironmentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Create Test Environment",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/environments/{environment_id}": {
+      "delete": {
+        "description": "Take an environment off the list. The runs that named it keep the name.",
+        "operationId": "delete_test_environment_api_v1_test_management_environments__environment_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "environment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Environment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Delete Test Environment",
+        "tags": [
+          "Test Management"
+        ]
+      },
+      "patch": {
+        "description": "Change the name or the type. Its runs, closed ones too, show the new name.",
+        "operationId": "update_test_environment_api_v1_test_management_environments__environment_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "environment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Environment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestEnvironmentUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestEnvironmentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Update Test Environment",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
     "/api/v1/test-management/health": {
       "get": {
         "description": "Library health for ONE project (All Projects has none: 422 with the sentence).",
@@ -122659,6 +124123,113 @@
           }
         ],
         "summary": "Get Library Health",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/my-executions": {
+      "get": {
+        "description": "The cases of open runs that are assigned to me, the longest assigned first.\n\nWithout ``project_id``, over every project I can open. With test plan runs\noff, ``enabled`` is false and the list is empty.",
+        "operationId": "list_my_executions_api_v1_test_management_my_executions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "description": "Only the cases without a result",
+            "in": "query",
+            "name": "to_do",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "Only the cases without a result",
+              "title": "To Do",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyExecutionListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List My Executions",
         "tags": [
           "Test Management"
         ]
@@ -122785,7 +124356,7 @@
         ]
       },
       "patch": {
-        "description": "Change the name, the release or the build of an open run. 409 when it is closed.",
+        "description": "Change the name, release, build or environment of an open run. 409 when it is closed.",
         "operationId": "update_test_plan_run_api_v1_test_management_plan_runs__plan_run_id__patch",
         "parameters": [
           {
@@ -122923,6 +124494,146 @@
         ]
       }
     },
+    "/api/v1/test-management/plan-runs/{plan_run_id}/assign": {
+      "post": {
+        "description": "Assign cases of an open run to a person, or to nobody: chosen ones, one suite, or all of them.\n\nThe person gets one notification in the app. 409 when the run is closed;\n422 when the person is not an active member who may record results.",
+        "operationId": "assign_test_plan_run_cases_api_v1_test_management_plan_runs__plan_run_id__assign_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestPlanRunAssign"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPlanRunAssigned"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Assign Test Plan Run Cases",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/plan-runs/{plan_run_id}/assign-options": {
+      "get": {
+        "description": "Who the run's cases can be assigned to, and its suites with how many cases each has.",
+        "operationId": "get_test_plan_run_assign_options_api_v1_test_management_plan_runs__plan_run_id__assign_options_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPlanRunAssignOptions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Get Test Plan Run Assign Options",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
     "/api/v1/test-management/plan-runs/{plan_run_id}/close": {
       "post": {
         "description": "Close the run: it takes no more results and no edits.",
@@ -123035,6 +124746,25 @@
                 }
               ],
               "title": "Search"
+            }
+          },
+          {
+            "description": "\"me\", \"none\" or a user id",
+            "in": "query",
+            "name": "assigned_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "\"me\", \"none\" or a user id",
+              "title": "Assigned To"
             }
           },
           {
@@ -123187,7 +124917,7 @@
     },
     "/api/v1/test-management/plan-runs/{plan_run_id}/items/{run_item_id}/results": {
       "post": {
-        "description": "Record a result, for the case as a whole or step by step. Earlier results are kept.\n\nWithout ``status`` it follows from the steps. A failed step makes the\nresult failed; another status then needs ``notes`` (422). 409 when the run\nis closed.",
+        "description": "Record a result, for the case as a whole or step by step. Earlier results are kept.\n\nWithout ``status`` it follows from the steps. A failed step makes the\nresult failed; another status then needs ``notes`` (422). 409 when the run\nis closed. 403 when the case is assigned to somebody else and the caller\nis below QA engineer.",
         "operationId": "record_test_plan_run_result_api_v1_test_management_plan_runs__plan_run_id__items__run_item_id__results_post",
         "parameters": [
           {
@@ -123340,6 +125070,71 @@
           }
         ],
         "summary": "Reopen Test Plan Run",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/plan-runs/{plan_run_id}/report": {
+      "get": {
+        "description": "Progress and results of a run: by suite, person and environment, over time, and what failed or is blocked.",
+        "operationId": "get_test_plan_run_report_api_v1_test_management_plan_runs__plan_run_id__report_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPlanRunReportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Get Test Plan Run Report",
         "tags": [
           "Test Management"
         ]
@@ -123797,6 +125592,23 @@
             }
           },
           {
+            "in": "query",
+            "name": "run_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          },
+          {
             "in": "header",
             "name": "X-API-Key",
             "required": false,
@@ -123972,7 +125784,7 @@
     },
     "/api/v1/test-management/plans/{plan_id}/export/xlsx": {
       "get": {
-        "description": "A plan's results as a workbook: one row per item with the case, the version its result ran\nagainst, the result, the tester, the date, the notes and the duration.",
+        "description": "A plan's results as a workbook: one row per item with the case, the version its result ran\nagainst, the result, the tester, the date, the notes and the duration. With ``run_id``, one run's.",
         "operationId": "export_test_plan_results_xlsx_api_v1_test_management_plans__plan_id__export_xlsx_get",
         "parameters": [
           {
@@ -123983,6 +125795,23 @@
               "format": "uuid",
               "title": "Plan Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "run_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
             }
           },
           {
@@ -124792,7 +126621,7 @@
         ]
       },
       "post": {
-        "description": "Start a run with every case of the plan, each at its pinned version (else its current one).\n\nThe plan then shows this run: its items are not run and its counters start\nagain. What the runs before it hold does not change. Results recorded\nbefore runs existed are put into a run named \"Imported results\" first.",
+        "description": "Start a run with every case of the plan, each at its pinned version (else its current one).\n\nThe plan then shows this run: its items are not run and its counters start\nagain. What the runs before it hold does not change. Results recorded\nbefore runs existed are put into a run named \"Imported results\" first.\n\nWith ``environment_ids`` one run is started for each environment. The plan\nshows the last of them, which is the one answered; ``started`` has all.",
         "operationId": "start_test_plan_run_api_v1_test_management_plans__plan_id__runs_post",
         "parameters": [
           {
@@ -124837,7 +126666,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TestPlanRunDetailResponse"
+                  "$ref": "#/components/schemas/TestPlanRunStartedResponse"
                 }
               }
             },

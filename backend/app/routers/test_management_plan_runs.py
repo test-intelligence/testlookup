@@ -1,10 +1,12 @@
-"""Test plan runs: run a plan many times and keep every result (TM-5 X1 to X3).
+"""Test plan runs: run a plan many times, share out the cases, report on it (TM-5 X1 to X3, X5, X6, X8).
 
 Behind the project flag ``test_plan_runs``: off, every route answers 404 with
 one sentence, after the project-access check. Reading is open to every member.
 Starting, editing, closing and deleting a run follow the plan's own floor
-(``testplan.write``), recording a result needs ``testplan.execute``, and
-reopening a closed run needs ``testplan.schedule`` and a reason.
+(``testplan.write``), recording a result needs ``testplan.execute``.
+Assigning cases needs ``testplan.schedule``, and so does reopening a closed
+run, with a reason. A case assigned to somebody else takes a result from a QA
+engineer or above only.
 
 The path parameter is ``plan_run_id``: a ``run_id`` in this API is an
 automated run.
@@ -17,11 +19,20 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import get_current_active_user, require_permission, resolve_release_query_scope
+from app.core.deps import (
+    get_current_active_user,
+    require_permission,
+    resolve_project_scope,
+    resolve_release_query_scope,
+)
 from app.core.permissions import Permission
 from app.db.postgres import get_db
 from app.models.postgres import TestPlan, TestPlanRun, User
 from app.models.schemas import (
+    MyExecutionListResponse,
+    TestPlanRunAssign,
+    TestPlanRunAssigned,
+    TestPlanRunAssignOptions,
     TestPlanRunCasesAdded,
     TestPlanRunCreate,
     TestPlanRunDetailResponse,
@@ -29,11 +40,15 @@ from app.models.schemas import (
     TestPlanRunItemListResponse,
     TestPlanRunListResponse,
     TestPlanRunReopen,
+    TestPlanRunReportResponse,
     TestPlanRunResultCreate,
+    TestPlanRunStartedResponse,
     TestPlanRunUpdate,
 )
 from app.routers.test_management_shared import require_plan_access, require_plan_run_access
+from app.services import test_plan_run_assignment_service as assignments
 from app.services import test_plan_run_read_service as reads
+from app.services import test_plan_run_report_service as reports
 from app.services import test_plan_run_service as runs
 from app.services import test_plan_run_vocab as vocab
 
@@ -54,7 +69,7 @@ async def list_test_plan_runs(
     return await reads.list_runs(db, plan, page=page, size=size)
 
 
-@router.post("/plans/{plan_id}/runs", response_model=TestPlanRunDetailResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/plans/{plan_id}/runs", response_model=TestPlanRunStartedResponse, status_code=status.HTTP_201_CREATED)
 async def start_test_plan_run(
     plan_id: uuid.UUID,
     payload: TestPlanRunCreate,
@@ -67,15 +82,19 @@ async def start_test_plan_run(
     The plan then shows this run: its items are not run and its counters start
     again. What the runs before it hold does not change. Results recorded
     before runs existed are put into a run named "Imported results" first.
+
+    With ``environment_ids`` one run is started for each environment. The plan
+    shows the last of them, which is the one answered; ``started`` has all.
     """
     await runs.require_runs(db, plan.project_id, current_user)
     if payload.release_id is not None:
         await resolve_release_query_scope(db, str(payload.release_id), current_user)
-    run = await runs.start_run(
+    started = await runs.start_runs(
         db, plan.id, current_user, name=payload.name, release_id=payload.release_id, build=payload.build,
+        environment_ids=payload.environment_ids,
     )
     await db.commit()
-    return await reads.run_detail(db, run.id)
+    return {**await reads.run_detail(db, started[-1].id), "started": [run.id for run in started]}
 
 
 @router.get("/plan-runs/{plan_run_id}", response_model=TestPlanRunDetailResponse)
@@ -97,7 +116,7 @@ async def update_test_plan_run(
     current_user: User = Depends(require_permission(Permission.TESTPLAN_WRITE)),
     run: TestPlanRun = Depends(require_plan_run_access),
 ):
-    """Change the name, the release or the build of an open run. 409 when it is closed."""
+    """Change the name, release, build or environment of an open run. 409 when it is closed."""
     if payload.release_id is not None:
         await resolve_release_query_scope(db, str(payload.release_id), current_user)
     await runs.update_run(db, run, payload.model_dump(exclude_unset=True), current_user)
@@ -162,6 +181,7 @@ async def list_test_plan_run_items(
     plan_run_id: uuid.UUID,
     item_status: Optional[str] = Query(None, alias="status", max_length=30),
     search: Optional[str] = Query(None, max_length=200),
+    assigned_to: Optional[str] = Query(None, max_length=36, description='"me", "none" or a user id'),
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=vocab.PAGE_SIZE_MAX),
     db: AsyncSession = Depends(get_db),
@@ -170,7 +190,8 @@ async def list_test_plan_run_items(
 ):
     """The run's cases in plan order, each with its newest result."""
     return await reads.list_run_items(
-        db, run, page=page, size=size, status=item_status, search=(search or "").strip() or None,
+        db, run, user_id=current_user.id, page=page, size=size, status=item_status,
+        search=(search or "").strip() or None, assigned_to=assigned_to or None,
     )
 
 
@@ -183,7 +204,7 @@ async def get_test_plan_run_item(
     run: TestPlanRun = Depends(require_plan_run_access),
 ):
     """One case of the run: its steps at the run's version, and every result recorded for it."""
-    return await reads.run_item_detail(db, run, run_item_id)
+    return await reads.run_item_detail(db, run, run_item_id, current_user)
 
 
 @router.post(
@@ -202,7 +223,8 @@ async def record_test_plan_run_result(
 
     Without ``status`` it follows from the steps. A failed step makes the
     result failed; another status then needs ``notes`` (422). 409 when the run
-    is closed.
+    is closed. 403 when the case is assigned to somebody else and the caller
+    is below QA engineer.
     """
     item = await runs.record_run_result(
         db, run, run_item_id, current_user, status=payload.status, notes=payload.notes,
@@ -210,4 +232,73 @@ async def record_test_plan_run_result(
         steps=[(step.step_number, step.status, step.note) for step in payload.steps],
     )
     await db.commit()
-    return await reads.run_item_detail(db, run, item.id)
+    return await reads.run_item_detail(db, run, item.id, current_user)
+
+
+# ── assignment (X5) ──────────────────────────────────────────────────────────
+
+
+@router.get("/plan-runs/{plan_run_id}/assign-options", response_model=TestPlanRunAssignOptions)
+async def get_test_plan_run_assign_options(
+    plan_run_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.TESTPLAN_SCHEDULE)),
+    run: TestPlanRun = Depends(require_plan_run_access),
+):
+    """Who the run's cases can be assigned to, and its suites with how many cases each has."""
+    return await assignments.assignment_options(db, run)
+
+
+@router.post("/plan-runs/{plan_run_id}/assign", response_model=TestPlanRunAssigned)
+async def assign_test_plan_run_cases(
+    plan_run_id: uuid.UUID,
+    payload: TestPlanRunAssign,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission(Permission.TESTPLAN_SCHEDULE)),
+    run: TestPlanRun = Depends(require_plan_run_access),
+):
+    """Assign cases of an open run to a person, or to nobody: chosen ones, one suite, or all of them.
+
+    The person gets one notification in the app. 409 when the run is closed;
+    422 when the person is not an active member who may record results.
+    """
+    answer = await assignments.assign_cases(
+        db, run, current_user, assignee_id=payload.assignee_id, scope=payload.scope,
+        run_item_ids=payload.run_item_ids, suite_name=payload.suite_name,
+    )
+    await db.commit()
+    return answer
+
+
+@router.get("/my-executions", response_model=MyExecutionListResponse)
+async def list_my_executions(
+    project_id: Optional[uuid.UUID] = None,
+    to_do: bool = Query(True, description="Only the cases without a result"),
+    page: int = Query(1, ge=1),
+    size: int = Query(25, ge=1, le=vocab.PAGE_SIZE_MAX),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """The cases of open runs that are assigned to me, the longest assigned first.
+
+    Without ``project_id``, over every project I can open. With test plan runs
+    off, ``enabled`` is false and the list is empty.
+    """
+    pinned, allowed = await resolve_project_scope(db, current_user, str(project_id) if project_id else None)
+    return await assignments.my_executions(
+        db, current_user, project_id=pinned, allowed=allowed, to_do=to_do, page=page, size=size,
+    )
+
+
+# ── report (X8) ──────────────────────────────────────────────────────────────
+
+
+@router.get("/plan-runs/{plan_run_id}/report", response_model=TestPlanRunReportResponse)
+async def get_test_plan_run_report(
+    plan_run_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    run: TestPlanRun = Depends(require_plan_run_access),
+):
+    """Progress and results of a run: by suite, person and environment, over time, and what failed or is blocked."""
+    return await reports.run_report(db, run)

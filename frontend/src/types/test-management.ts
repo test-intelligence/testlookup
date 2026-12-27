@@ -324,6 +324,11 @@ export interface TestPlanItem {
   test_case_title?: string | null
   /** TM-3 V4: the case version this item was planned with; null = the item follows the live case. */
   pinned_case_version?: number | null
+  /** TM-5: who is to run it in the plan's newest run; null: nobody, no run yet, or test plan runs are off. */
+  assigned_to_id?: string | null
+  assigned_to_name?: string | null
+  /** Why the reader cannot record a result for it (it is assigned to someone else); null: they can. */
+  record_refusal?: string | null
 }
 
 // ── TM-3 V1 / V4: plan history, restore and version pinning ─────────────────
@@ -850,6 +855,9 @@ export interface TestPlanRun {
   release_id?: string | null
   release_name?: string | null
   build?: string | null
+  /** Null while a run has no environment, and after its environment was deleted: the name stays. */
+  environment_id?: string | null
+  environment_name?: string | null
   counts: TestPlanRunCounts
   created_by_name?: string | null
   created_at: string
@@ -869,11 +877,25 @@ export interface TestPlanRunDetail extends TestPlanRun {
   result_count: number
 }
 
-/** A run's name (none: "Run 3", from its number), release and build. On an edit, null clears the release or the build. */
+/** A new run's name (none: "Run 3", from its number), release and build; one run is started for each environment. */
+export interface TestPlanRunStart {
+  name?: string
+  release_id?: string
+  build?: string
+  environment_ids?: string[]
+}
+
+/** The run that was started; with several environments the last one, which the plan shows. */
+export interface TestPlanRunStarted extends TestPlanRunDetail {
+  started: string[]
+}
+
+/** An edit of an open run: only what is sent changes; null clears the release, the build or the environment. */
 export interface TestPlanRunFields {
   name?: string
   release_id?: string | null
   build?: string | null
+  environment_id?: string | null
 }
 
 export interface TestPlanRunItem {
@@ -896,6 +918,9 @@ export interface TestPlanRunItem {
   duration_minutes?: number | null
   ran_version?: number | null
   failed_steps: number
+  /** Who is to run it; null: nobody in particular. */
+  assigned_to_id?: string | null
+  assigned_to_name?: string | null
 }
 
 export interface TestPlanRunStep {
@@ -937,6 +962,8 @@ export interface TestPlanRunItemDetail extends TestPlanRunItem {
   results: TestPlanRunResult[]
   /** The next test case of the run without a result; null: every one has a result. */
   next_not_run_id?: string | null
+  /** Why the reader cannot record a result (the test case is assigned to someone else); null: they can. */
+  record_refusal?: string | null
 }
 
 /** No `status`: the result follows from the steps. */
@@ -945,4 +972,106 @@ export interface TestPlanRunResultInput {
   notes?: string
   duration_minutes?: number
   steps?: TestPlanRunStepOutcome[]
+}
+
+export interface TestPlanRunPerson {
+  id: string
+  name: string
+  username: string
+}
+
+export interface TestPlanRunAssignOptions {
+  /** The members of the project who may record results. */
+  people: TestPlanRunPerson[]
+  /** A null name: the test cases without a suite. */
+  suites: Array<{ suite_name?: string | null; cases: number; unassigned: number }>
+}
+
+/** Who gets which test cases of a run: chosen ones, one suite, or all of them. `assignee_id` null: nobody. */
+export type TestPlanRunAssignInput = { assignee_id: string | null } & (
+  | { scope: 'run' }
+  | { scope: 'cases'; run_item_ids: string[] }
+  | { scope: 'suite'; suite_name: string | null }
+)
+
+export interface TestPlanRunAssigned {
+  /** The ones that changed hands. */
+  assigned: number
+  assignee_name?: string | null
+}
+
+/** A test case of an open run that is assigned to me. */
+export interface MyExecution {
+  run_item_id: string
+  case_title: string
+  suite_name?: string | null
+  status: PlanRunItemStatus
+  run_id: string
+  run_name: string
+  plan_name: string
+  project_id: string
+  project_name: string
+  environment_name?: string | null
+  release_name?: string | null
+  build?: string | null
+  assigned_at?: string | null
+  assigned_by_name?: string | null
+}
+
+export interface MyExecutionList extends PaginatedResponse<MyExecution> {
+  /** Test plan runs are on: in the project asked about, or in one that has something for me. */
+  enabled: boolean
+  /** The ones without a result, whatever is listed. */
+  to_do: number
+}
+
+export type TestEnvironmentType = 'development' | 'test' | 'staging' | 'production' | 'browser' | 'device' | 'other'
+
+export interface TestEnvironment {
+  id: string
+  project_id: string
+  name: string
+  type: TestEnvironmentType
+  /** Test plan runs that name it. */
+  runs: number
+  created_at: string
+}
+
+export interface TestPlanRunReportPerson {
+  /** Null: the account was deleted. */
+  user_id?: string | null
+  name?: string | null
+  /** Test cases whose newest result is theirs, and how they came out. */
+  recorded: number
+  passed: number
+  failed: number
+  blocked: number
+  skipped: number
+  assigned: number
+  to_do: number
+}
+
+export interface TestPlanRunBurndownPoint {
+  at: string
+  /** Test cases without a result at that time. */
+  remaining: number
+}
+
+export interface TestPlanRunReport {
+  run: TestPlanRunDetail
+  generated_at: string
+  /** At most 200; `suites_total` is all of them. A null name: the test cases without a suite. */
+  suites: Array<{ suite_name?: string | null; counts: TestPlanRunCounts }>
+  suites_total: number
+  people: TestPlanRunReportPerson[]
+  /** Test cases without a result that nobody is assigned to. */
+  unassigned_to_do: number
+  /** This run and the ones started together with it, one per environment. */
+  environments: Array<{
+    run_id: string; number: number; name: string; state: PlanRunState; environment_name?: string | null; counts: TestPlanRunCounts
+  }>
+  burndown: TestPlanRunBurndownPoint[]
+  /** Failed, then blocked; at most 200, `problems_total` is all of them. */
+  problems: TestPlanRunItem[]
+  problems_total: number
 }

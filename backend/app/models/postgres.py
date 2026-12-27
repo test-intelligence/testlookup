@@ -4128,6 +4128,33 @@ class TestBaselineItem(Base):
     suite_name: Mapped[Optional[str]] = mapped_column(String(500))
 
 
+class TestEnvironment(Base):
+    """An environment a project runs its test plans on (TM-5 X6, migration 0306)."""
+    __tablename__ = "test_environments"
+    __table_args__ = (
+        Index("uq_test_environments_project_name", "project_id", text("lower(name)"), unique=True),
+        CheckConstraint(
+            "type IN ('development', 'test', 'staging', 'production', 'browser', 'device', 'other')",
+            name="ck_test_environments_type",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    #: test_environment_vocab.TYPES
+    type: Mapped[str] = mapped_column(String(20), nullable=False)
+    created_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class TestPlanRun(Base):
     """One run of a test plan: the plan's cases, each at one version, and what came of them (TM-5 X1, 0287).
 
@@ -4139,6 +4166,8 @@ class TestPlanRun(Base):
     __table_args__ = (
         UniqueConstraint("plan_id", "number", name="uq_test_plan_runs_plan_number"),
         Index("ix_test_plan_runs_project_created", "project_id", "created_at"),
+        Index("ix_test_plan_runs_environment", "environment_id", postgresql_where=text("environment_id IS NOT NULL")),
+        Index("ix_test_plan_runs_matrix", "matrix_id", postgresql_where=text("matrix_id IS NOT NULL")),
         CheckConstraint("state IN ('open', 'closed')", name="ck_test_plan_runs_state"),
         CheckConstraint("source IN ('person', 'result', 'import')", name="ck_test_plan_runs_source"),
         CheckConstraint("(state = 'closed') = (closed_at IS NOT NULL)", name="ck_test_plan_runs_closed_at"),
@@ -4167,6 +4196,13 @@ class TestPlanRun(Base):
     )
     release_name: Mapped[Optional[str]] = mapped_column(String(255))
     build: Mapped[Optional[str]] = mapped_column(String(200))
+    # Where it is run (0306). The name stays when the environment is deleted.
+    environment_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("test_environments.id", ondelete="SET NULL"), nullable=True
+    )
+    environment_name: Mapped[Optional[str]] = mapped_column(String(100))
+    #: the same on runs started together, one per environment; NULL: started alone (0306)
+    matrix_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
 
     created_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
@@ -4190,6 +4226,8 @@ class TestPlanRunItem(Base):
         UniqueConstraint("run_id", "test_case_id", name="uq_test_plan_run_items_run_case"),
         Index("ix_test_plan_run_items_plan_item", "plan_item_id"),
         Index("ix_test_plan_run_items_case", "test_case_id"),
+        Index("ix_test_plan_run_items_assigned", "assigned_to_id", "status",
+              postgresql_where=text("assigned_to_id IS NOT NULL")),
         CheckConstraint("case_version >= 1", name="ck_test_plan_run_items_version"),
         CheckConstraint(
             "status IN ('not_run', 'passed', 'failed', 'blocked', 'skipped')", name="ck_test_plan_run_items_status"
@@ -4220,6 +4258,15 @@ class TestPlanRunItem(Base):
     )
     executed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     result_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+
+    # Who is to run it (0306); NULL: nobody in particular.
+    assigned_to_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    assigned_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    assigned_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
 
 class TestPlanRunResult(Base):

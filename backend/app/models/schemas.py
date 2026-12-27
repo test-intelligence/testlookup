@@ -5041,6 +5041,10 @@ class TestPlanItemResponse(BaseModel):
     test_case_title: Optional[str] = None         # D-62: the case's title (the list route's join); None on a create / execute answer, or a deleted case
     # TM-3 V4 (migration 0284): the case version this item was planned with; None = the item follows the live case
     pinned_case_version: Optional[int] = None
+    # TM-5 X5: who is to run it in the plan's newest run (the list route); None = nobody, no run, or runs are off
+    assigned_to_id: Optional[uuid.UUID] = None
+    assigned_to_name: Optional[str] = None
+    record_refusal: Optional[str] = None          # why the reader cannot record a result: it is assigned to another
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -5059,15 +5063,17 @@ class TestPlanRunCreate(BaseModel):
     name: Optional[str] = Field(None, max_length=200)   # None: "Run 3", from its number
     release_id: Optional[uuid.UUID] = None
     build: Optional[str] = Field(None, max_length=200)
+    environment_ids: List[uuid.UUID] = Field(default_factory=list, max_length=10)   # one run is started for each
 
     _trim = field_validator("name", "build")(_trimmed)
 
 
 class TestPlanRunUpdate(BaseModel):
-    """Only the fields that are sent change; null clears the release or the build."""
+    """Only the fields that are sent change; null clears the release, the build or the environment."""
     name: Optional[str] = Field(None, max_length=200)
     release_id: Optional[uuid.UUID] = None
     build: Optional[str] = Field(None, max_length=200)
+    environment_id: Optional[uuid.UUID] = None
 
     _trim = field_validator("name", "build")(_trimmed)
 
@@ -5130,6 +5136,9 @@ class TestPlanRunResponse(BaseModel):
     release_id: Optional[uuid.UUID] = None              # None: no release, or it was deleted since
     release_name: Optional[str] = None
     build: Optional[str] = None
+    environment_id: Optional[uuid.UUID] = None          # None: no environment, or it was deleted since
+    environment_name: Optional[str] = None
+    matrix_id: Optional[uuid.UUID] = None               # the same on runs started together, one per environment
     counts: TestPlanRunCounts
     created_by_id: Optional[uuid.UUID] = None
     created_by_name: Optional[str] = None
@@ -5153,6 +5162,11 @@ class TestPlanRunDetailResponse(TestPlanRunResponse):
     result_count: int                                   # results recorded in the run, repeats included
 
 
+class TestPlanRunStartedResponse(TestPlanRunDetailResponse):
+    """The run that was started; with several environments the last of them, which the plan shows."""
+    started: List[uuid.UUID]                            # every run that was started, in the order of the environments
+
+
 class TestPlanRunItemResponse(BaseModel):
     id: uuid.UUID
     run_id: uuid.UUID
@@ -5172,6 +5186,10 @@ class TestPlanRunItemResponse(BaseModel):
     duration_minutes: Optional[int] = None
     ran_version: Optional[int] = None                   # the version it ran against; None: not recorded
     failed_steps: int = 0
+    # who is to run it; None: nobody in particular
+    assigned_to_id: Optional[uuid.UUID] = None
+    assigned_to_name: Optional[str] = None
+    assigned_at: Optional[datetime] = None
 
 
 class TestPlanRunItemListResponse(BaseModel):
@@ -5218,10 +5236,164 @@ class TestPlanRunItemDetailResponse(TestPlanRunItemResponse):
     steps: List[TestPlanRunStep] = Field(default_factory=list)
     results: List[TestPlanRunResultResponse] = Field(default_factory=list)   # newest first, at most 100
     next_not_run_id: Optional[uuid.UUID] = None         # the next case of the run without a result
+    record_refusal: Optional[str] = None                # why the reader cannot record a result: it is assigned to another
 
 
 class TestPlanRunCasesAdded(BaseModel):
     added: int
+
+
+# ── TM-5 X5: assignment ───────────────────────────────────────────────────────
+
+
+class TestPlanRunPerson(BaseModel):
+    id: uuid.UUID
+    name: str
+    username: str
+
+
+class TestPlanRunSuiteOption(BaseModel):
+    suite_name: Optional[str] = None                    # None: the cases without a suite
+    cases: int
+    unassigned: int
+
+
+class TestPlanRunAssignOptions(BaseModel):
+    people: List[TestPlanRunPerson]                     # active members who may record results
+    suites: List[TestPlanRunSuiteOption]
+
+
+class TestPlanRunAssign(BaseModel):
+    """Who gets which cases: chosen ones, one suite of the run, or the whole run."""
+    assignee_id: Optional[uuid.UUID] = Field(...)       # null: nobody
+    scope: Literal["cases", "suite", "run"]
+    run_item_ids: List[uuid.UUID] = Field(default_factory=list, max_length=1_000)   # with scope "cases"
+    suite_name: Optional[str] = Field(None, max_length=500)                         # with scope "suite"; null: no suite
+
+
+class TestPlanRunAssigned(BaseModel):
+    assigned: int                                       # cases that changed hands; ones already theirs do not count
+    assignee_id: Optional[uuid.UUID] = None
+    assignee_name: Optional[str] = None
+
+
+class MyExecutionResponse(BaseModel):
+    """One case of an open run that is assigned to the caller."""
+    run_item_id: uuid.UUID
+    case_title: str
+    suite_name: Optional[str] = None
+    status: str                                         # not_run | passed | failed | blocked | skipped
+    run_id: uuid.UUID
+    run_name: str
+    run_number: int
+    plan_id: uuid.UUID
+    plan_name: str
+    project_id: uuid.UUID
+    project_name: str
+    environment_name: Optional[str] = None
+    release_name: Optional[str] = None
+    build: Optional[str] = None
+    assigned_at: Optional[datetime] = None
+    assigned_by_name: Optional[str] = None
+
+
+class MyExecutionListResponse(BaseModel):
+    enabled: bool                                       # test plan runs are on, here or in a project with cases for me
+    items: List[MyExecutionResponse]
+    total: int
+    to_do: int                                          # the ones without a result, whatever the filter
+    page: int
+    size: int
+    pages: int
+
+
+# ── TM-5 X6: environments ─────────────────────────────────────────────────────
+
+#: test_environment_vocab.TYPES
+TestEnvironmentType = Literal["development", "test", "staging", "production", "browser", "device", "other"]
+
+
+def _environment_name(value: Optional[str]) -> str:
+    name = " ".join((value or "").split())
+    if not name:
+        raise ValueError("Give the environment a name.")
+    return name
+
+
+class TestEnvironmentCreate(BaseModel):
+    project_id: uuid.UUID
+    name: str = Field(..., max_length=100)
+    type: TestEnvironmentType
+
+    _named = field_validator("name")(_environment_name)
+
+
+class TestEnvironmentUpdate(BaseModel):
+    """Only the fields that are sent change."""
+    name: Optional[str] = Field(None, max_length=100)
+    type: Optional[TestEnvironmentType] = None
+
+    _named = field_validator("name")(_environment_name)
+
+
+class TestEnvironmentResponse(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    name: str
+    type: str
+    runs: int                                           # test plan runs that name it
+    created_at: datetime
+
+
+class TestEnvironmentListResponse(BaseModel):
+    items: List[TestEnvironmentResponse]
+
+
+# ── TM-5 X8: the run report ───────────────────────────────────────────────────
+
+
+class TestPlanRunReportSuite(BaseModel):
+    suite_name: Optional[str] = None
+    counts: TestPlanRunCounts
+
+
+class TestPlanRunReportPerson(BaseModel):
+    user_id: Optional[uuid.UUID] = None                 # None: the account was deleted
+    name: Optional[str] = None
+    recorded: int                                       # cases whose newest result is theirs
+    passed: int
+    failed: int
+    blocked: int
+    skipped: int
+    assigned: int                                       # cases assigned to them
+    to_do: int                                          # of those, the ones without a result
+
+
+class TestPlanRunReportEnvironment(BaseModel):
+    run_id: uuid.UUID
+    number: int
+    name: str
+    state: str
+    environment_name: Optional[str] = None
+    counts: TestPlanRunCounts
+
+
+class TestPlanRunBurndownPoint(BaseModel):
+    at: datetime
+    remaining: int                                      # cases without a result then
+
+
+class TestPlanRunReportResponse(BaseModel):
+    run: TestPlanRunDetailResponse
+    generated_at: datetime
+    suites: List[TestPlanRunReportSuite]                # at most 200
+    suites_total: int
+    people: List[TestPlanRunReportPerson]
+    unassigned_to_do: int                               # cases without a result that nobody is assigned to
+    environments: List[TestPlanRunReportEnvironment]    # this run and the ones started together with it
+    burndown: List[TestPlanRunBurndownPoint]
+    problems: List[TestPlanRunItemResponse]             # failed, then blocked; at most 200
+    problems_total: int
 
 
 class DataBackfillResponse(BaseModel):
@@ -8744,6 +8916,18 @@ class PolicyKindRules(BaseModel):
     test_code: Optional[PolicyKindBudget] = None
 
 
+class PolicyManualRuns(BaseModel):
+    """What a release's test plan runs mean for its gate (TM-5 X8).
+
+    Off (the default, and how a policy from before this field reads) they are
+    shown beside the verdict and change nothing. On, a failed or blocked case
+    blocks the release, and an unfinished run leaves it not evaluated
+    (``services/release_manual_run_service.py``). It has no part in the
+    verdict on a single automated run.
+    """
+    blocking: bool = False
+
+
 class PolicyDocument(BaseModel):
     """The full policy rule document stored as JSON in release_gate_policies.rules."""
     schema_version: int = 1
@@ -8757,6 +8941,8 @@ class PolicyDocument(BaseModel):
     # Kind-aware gating (US-9.3) — added 2026-07-10. Defaults to disabled on
     # read for existing rows via Pydantic, so no migration is required.
     kind_rules: PolicyKindRules = Field(default_factory=PolicyKindRules)
+    # Test plan runs in the release gate (TM-5 X8): advisory unless this says otherwise.
+    manual_runs: PolicyManualRuns = Field(default_factory=PolicyManualRuns)
 
 
 class ReleaseGatePolicyCreate(BaseModel):

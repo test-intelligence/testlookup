@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { counts } from '@/test/planRunMocks'
+import { counts, refused } from '@/test/planRunMocks'
 import {
   EMPTY_DRAFT,
+  ENVIRONMENTS_PER_START,
   FAILED_STEP_NEEDS_NOTE,
+  assignedText,
+  burndownText,
   draftProblem,
   effectiveStatus,
+  environmentType,
+  environmentsChosenText,
   hasInput,
   leftText,
   minutesOf,
@@ -13,9 +18,14 @@ import {
   progressText,
   resultBody,
   resultsText,
+  saysRunsAreOff,
+  shownOf,
+  startedText,
   statusFromSteps,
   statusToken,
+  unassignedText,
   versionText,
+  wholeRunText,
   type ResultDraft,
 } from './planRunsModel'
 
@@ -51,6 +61,53 @@ describe('the words of a run', () => {
   it('a status it does not know has the colours of not run', () => {
     expect(statusToken('paused')).toBe(statusToken('not_run'))
     expect(statusToken('failed')).not.toBe(statusToken('not_run'))
+  })
+})
+
+describe('environments, assignment and the report', () => {
+  it('says what a start does with the chosen environments, and when no more can be chosen', () => {
+    expect(environmentsChosenText(0)).toBe('Choose several to start one run for each.')
+    expect(environmentsChosenText(1)).toBe('One run is started, on this environment.')
+    expect(environmentsChosenText(2)).toBe('2 runs are started, one for each environment. The plan shows the last one.')
+    expect(environmentsChosenText(ENVIRONMENTS_PER_START)).toMatch(/At most 10 can be started at a time\.$/)
+  })
+
+  it('names one started run, and counts several', () => {
+    expect(startedText({ name: 'Run 3', started: ['a'] })).toBe('Run 3 started')
+    expect(startedText({ name: 'Run 5', started: ['a', 'b', 'c'] })).toBe('3 runs started')
+  })
+
+  it('has a word for every type, and shows a type it does not know as it is', () => {
+    expect(environmentType('browser')).toBe('Browser')
+    expect(environmentType('satellite')).toBe('satellite')
+  })
+
+  it('only the server\'s own sentence means that runs are off', () => {
+    expect(saysRunsAreOff(refused(409, 'Test plan runs are off for this project.'))).toBe(true)
+    expect(saysRunsAreOff(refused(409, '"Run 2" is closed.'))).toBe(false)
+    expect(saysRunsAreOff(new Error('Network Error'))).toBe(false)
+  })
+
+  it('counts one and many in an assignment', () => {
+    expect(assignedText({ assigned: 1, assignee_name: 'Tess Tester' })).toBe('1 test case assigned to Tess Tester')
+    expect(assignedText({ assigned: 12, assignee_name: null })).toBe('12 test cases assigned to nobody')
+    expect(assignedText({ assigned: 0, assignee_name: 'Tess Tester' })).toBe('Already assigned to Tess Tester')
+    expect(wholeRunText(1)).toBe('The one test case of the run')
+    expect(wholeRunText(1200)).toBe('All 1,200 test cases of the run')
+  })
+
+  it('says where the burndown stands, of an open and of a closed run', () => {
+    expect(burndownText({ state: 'open', counts: counts() })).toBe('2 of 4 test cases have no result yet.')
+    expect(burndownText({ state: 'closed', counts: counts({ not_run: 1 }) })).toBe('1 of 4 test cases has no result.')
+    expect(burndownText({ state: 'closed', counts: counts({ not_run: 0 }) })).toBe('Every one of 4 test cases has a result.')
+  })
+
+  it('says when a list is not all of them, and what nobody is assigned to', () => {
+    expect(shownOf(200, 200, 'suite')).toBeNull()
+    expect(shownOf(200, 1342, 'suite')).toBe('The first 200 of 1,342 suites. Export the run for all of them.')
+    expect(unassignedText(0)).toBeNull()
+    expect(unassignedText(1)).toBe('1 test case without a result is assigned to nobody.')
+    expect(unassignedText(3)).toBe('3 test cases without a result are assigned to nobody.')
   })
 })
 

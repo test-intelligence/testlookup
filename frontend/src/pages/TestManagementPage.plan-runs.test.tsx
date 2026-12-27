@@ -2,7 +2,7 @@
  * TM-5 on /test-management Plans: with test plan runs on, an open plan names
  * the run its results belong to and lists its runs; a run opens in the page
  * under its own address. Off, the plan reads as before and a run's address
- * says that runs are off, without a request.
+ * says that runs are off, in the server's words.
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import toast from 'react-hot-toast'
@@ -27,6 +27,7 @@ vi.mock('@/services/testManagementService', async (importOriginal) => {
     testManagementService: {
       ...real.testManagementService,
       listPlans: vi.fn(), getPlanItems: vi.fn(), executeItem: vi.fn(), listPlanRuns: vi.fn(), getPlanRun: vi.fn(), listPlanRunItems: vi.fn(),
+      getPlanRunReport: vi.fn(), listTestEnvironments: vi.fn(),
     },
   }
 })
@@ -123,9 +124,44 @@ describe('an open plan with test plan runs on', () => {
   })
 })
 
+describe('a test case that is assigned', () => {
+  it('names its person, and takes no result from anyone else', async () => {
+    const held = 'This test case is assigned to Tess Tester. Only Tess Tester, a QA engineer or a QA lead can record its result.'
+    service.getPlanItems.mockResolvedValue([{ ...ITEM, assigned_to_id: 'u-9', assigned_to_name: 'Tess Tester', record_refusal: held }])
+    await openPlan()
+    await screen.findByText(/Results of/)
+    expect(row()).toHaveTextContent('Assigned to Tess Tester')
+    expect(within(row()).queryByRole('button', { name: 'passed' })).toBeNull()
+  })
+
+  it('assigned while the plan was open: the sentence is the server\'s, and the buttons go', async () => {
+    const held = 'This test case is assigned to Tess Tester. Only Tess Tester, a QA engineer or a QA lead can record its result.'
+    service.executeItem.mockRejectedValue(refused(403, held))
+    await openPlan()
+    await screen.findByText(/Results of/)
+    service.getPlanItems.mockResolvedValue([{ ...ITEM, assigned_to_id: 'u-9', assigned_to_name: 'Tess Tester', record_refusal: held }])
+    fireEvent.click(within(row()).getByRole('button', { name: 'passed' }))
+    await waitFor(() => expect(vi.mocked(toast.error).mock.calls).toEqual([[held]]))
+    await waitFor(() => expect(within(row()).queryByRole('button', { name: 'passed' })).toBeNull())
+  })
+})
+
+describe('the environments of the project', () => {
+  it('open above the plans, and close again', async () => {
+    service.listTestEnvironments.mockResolvedValue({ items: [] })
+    show()
+    fireEvent.click(await screen.findByRole('button', { name: 'Environments' }))
+    expect(await screen.findByText('No environments yet.')).toBeInTheDocument()
+    expect(service.listTestEnvironments).toHaveBeenCalledWith('project-1')
+    fireEvent.click(screen.getByRole('button', { name: /close/i }))
+    await waitFor(() => expect(screen.queryByText('No environments yet.')).toBeNull())
+  })
+})
+
 describe('the address of a run', () => {
-  it('with runs off says so and asks for nothing', async () => {
+  it('of a project with runs off says so, and its plans are as before', async () => {
     flags.on = false
+    service.getPlanRun.mockRejectedValue(refused(404, 'Test plan runs are off for this project.'))
     show(`/test-management?tab=plans&planRun=${RUN_ID}`)
     expect(await screen.findByText('Test plan runs are off for this project')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'All plans' }))
@@ -133,8 +169,16 @@ describe('the address of a run', () => {
     await screen.findByText('Pay by card')
     expect(screen.queryByRole('button', { name: 'Runs' })).toBeNull()
     expect(document.querySelector('[data-plan-current-run]')).toBeNull()
-    expect(service.getPlanRun).not.toHaveBeenCalled()
     expect(service.listPlanRuns).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Environments' })).toBeNull()
+  })
+
+  it('opens at the report it names, and loses that view with the run', async () => {
+    service.getPlanRunReport.mockRejectedValue(refused(500, 'The report could not be read.'))
+    show(`/test-management?tab=plans&planRun=${RUN_ID}&view=report`)
+    expect(await screen.findByRole('button', { name: 'Report', pressed: true })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'All plans' }))
+    await waitFor(() => expect(address()).toBe('?tab=plans'))
   })
 
   it('leaves with its project, together with a case the address still names', async () => {

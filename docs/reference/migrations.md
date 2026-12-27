@@ -313,3 +313,4 @@ Alembic revisions extracted without executing migrations. An inventory is not ev
 | [backend/migrations/versions/0303_change_authorship.py](../../backend/migrations/versions/0303_change_authorship.py) | `'0303'` | `'0302'` | Explainable authorship hints for tracked pull requests. |
 | [backend/migrations/versions/0304_agent_hidden_cases.py](../../backend/migrations/versions/0304_agent_hidden_cases.py) | `'0304'` | `'0303'` | Keep selected accepted PR tests private from coding agents. |
 | [backend/migrations/versions/0305_bitbucket_integration.py](../../backend/migrations/versions/0305_bitbucket_integration.py) | `'0305'` | `'0304'` | Connect a project to Bitbucket Data Center or Cloud with separate credentials. |
+| [backend/migrations/versions/0306_run_assignment_environments.py](../../backend/migrations/versions/0306_run_assignment_environments.py) | `'0306'` | `'0305'` | Test plan runs: who runs which case, and on which environment (TM-5 X5, X6). |

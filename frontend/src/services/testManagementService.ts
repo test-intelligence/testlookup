@@ -13,6 +13,7 @@ import type {
   DuplicateMergeRequest,
   ManagedTestCase,
   ManagedTestCaseListResponse,
+  MyExecutionList,
   PaginatedResponse,
   TestBaseline,
   TestBaselineChange,
@@ -23,12 +24,20 @@ import type {
   TestBaselineItemState,
   TestBaselinePreview,
   TestBaselineSource,
+  TestEnvironment,
+  TestEnvironmentType,
   TestPlanRunDetail,
+  TestPlanRunAssigned,
+  TestPlanRunAssignInput,
+  TestPlanRunAssignOptions,
   TestPlanRunFields,
   TestPlanRunItem,
   TestPlanRunItemDetail,
   TestPlanRunList,
+  TestPlanRunReport,
   TestPlanRunResultInput,
+  TestPlanRunStart,
+  TestPlanRunStarted,
   TestCaseComment,
   TestCaseVersionDiff,
   AllowedTestCaseTransition,
@@ -379,12 +388,14 @@ export const testManagementService = {
     return `/api/v1/test-management/cases/history/export?${query.toString()}`
   },
 
-  /** TM-2 E3: a plan's results as data, one row per item (`xlsx` | `csv`). */
-  exportPlanResultsUrl: (planId: string, format: 'xlsx' | 'csv'): string =>
+  /** TM-2 E3: a plan's results as data, one row per item (`xlsx` | `csv`); of one test plan run with `runId` (TM-5). */
+  exportPlanResultsUrl: (planId: string, format: 'xlsx' | 'csv', runId?: string): string => {
     // Two whole paths, not `/export/${format}`: the wire-contract guard reads each route as written.
-    format === 'csv'
+    const path = format === 'csv'
       ? `/api/v1/test-management/plans/${planId}/export/csv`
-      : `/api/v1/test-management/plans/${planId}/export/xlsx`,
+      : `/api/v1/test-management/plans/${planId}/export/xlsx`
+    return runId ? `${path}?run_id=${encodeURIComponent(runId)}` : path
+  },
 
   /** TM-2 E5: the project's requirement links with each requirement's state (404 while traceability is off). */
   exportTraceabilityUrl: (projectId: string, format: DataExportFormat): string =>
@@ -471,8 +482,8 @@ export const testManagementService = {
   listPlanRuns: (planId: string, params?: { page?: number; size?: number }): Promise<TestPlanRunList> =>
     getData(`/api/v1/test-management/plans/${planId}/runs`, { params, suppressToast: true }),
 
-  /** Every test case of the plan, each at its pinned version. The plan then shows this run. */
-  startPlanRun: (planId: string, data: TestPlanRunFields): Promise<TestPlanRunDetail> =>
+  /** Every test case of the plan, each at its pinned version; one run per environment. The plan then shows the last one. */
+  startPlanRun: (planId: string, data: TestPlanRunStart): Promise<TestPlanRunStarted> =>
     postData(`/api/v1/test-management/plans/${planId}/runs`, data, { suppressToast: true }),
 
   getPlanRun: (runId: string): Promise<TestPlanRunDetail> =>
@@ -497,7 +508,7 @@ export const testManagementService = {
     postData(`/api/v1/test-management/plan-runs/${runId}/add-new-cases`, {}, { suppressToast: true }),
 
   listPlanRunItems: (
-    runId: string, params?: { page?: number; size?: number; status?: string; search?: string },
+    runId: string, params?: { page?: number; size?: number; status?: string; search?: string; assigned_to?: string },
   ): Promise<PaginatedResponse<TestPlanRunItem>> =>
     getData(`/api/v1/test-management/plan-runs/${runId}/items`, { params, suppressToast: true }),
 
@@ -507,6 +518,38 @@ export const testManagementService = {
   /** Appends a result; the earlier ones are kept. */
   recordPlanRunResult: (runId: string, itemId: string, data: TestPlanRunResultInput): Promise<TestPlanRunItemDetail> =>
     postData(`/api/v1/test-management/plan-runs/${runId}/items/${itemId}/results`, data, { suppressToast: true }),
+
+  /** Who the test cases can be assigned to, and the run's suites. QA lead. */
+  getPlanRunAssignOptions: (runId: string): Promise<TestPlanRunAssignOptions> =>
+    getData(`/api/v1/test-management/plan-runs/${runId}/assign-options`, { suppressToast: true }),
+
+  /** QA lead. The person gets one notification in the bell. */
+  assignPlanRunCases: (runId: string, data: TestPlanRunAssignInput): Promise<TestPlanRunAssigned> =>
+    postData(`/api/v1/test-management/plan-runs/${runId}/assign`, data, { suppressToast: true }),
+
+  /** The test cases of open runs that are assigned to me; without a project, over all of mine. */
+  listMyExecutions: (
+    params: { project_id?: string; to_do?: boolean; page?: number; size?: number },
+  ): Promise<MyExecutionList> =>
+    getData('/api/v1/test-management/my-executions', { params, suppressToast: true }),
+
+  getPlanRunReport: (runId: string): Promise<TestPlanRunReport> =>
+    getData(`/api/v1/test-management/plan-runs/${runId}/report`, { suppressToast: true }),
+
+  // The project's test environments (TM-5 X6). A QA lead edits them; every member reads them.
+  listTestEnvironments: (projectId: string): Promise<{ items: TestEnvironment[] }> =>
+    getData('/api/v1/test-management/environments', { params: { project_id: projectId }, suppressToast: true }),
+
+  createTestEnvironment: (data: { project_id: string; name: string; type: TestEnvironmentType }): Promise<TestEnvironment> =>
+    postData('/api/v1/test-management/environments', data, { suppressToast: true }),
+
+  /** Its runs, closed ones too, show the new name. */
+  updateTestEnvironment: (id: string, data: { name?: string; type?: TestEnvironmentType }): Promise<TestEnvironment> =>
+    patchData(`/api/v1/test-management/environments/${id}`, data, { suppressToast: true }),
+
+  /** The runs that named it keep the name. */
+  deleteTestEnvironment: (id: string): Promise<void> =>
+    deleteData(`/api/v1/test-management/environments/${id}`, { suppressToast: true }),
 
   /** TM-3 V6: what changed in a case from one saved version to another. */
   getCaseVersionDiff: (caseId: string, from: number, to: number): Promise<TestCaseVersionDiff> =>

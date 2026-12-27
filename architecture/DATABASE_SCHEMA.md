@@ -2659,6 +2659,22 @@ _Constraints:_ UniqueConstraint(`baseline_id`, `test_case_id`); CheckConstraint(
 
 One case of a baseline at the version that was frozen, with the title, status and suite that version had. Its whole text is the `test_case_versions` row of that number. `test_case_id` has no foreign key on purpose: a frozen set does not lose a member when a case row goes.
 
+#### `test_environments`  <sub>(model `TestEnvironment`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `project_id` | `UUID` | FK | NN | → `projects.id` |
+| `name` | `String(100)` |  | NN |  |
+| `type` | `String(20)` |  | NN |  |
+| `created_by_id` | `UUID` | FK |  | → `users.id` |
+| `created_at` | `DateTime` |  | NN def |  |
+| `updated_at` | `DateTime` |  | NN def |  |
+
+_Constraints:_ Index(`uq_test_environments_project_name`, `project_id`, `lower(name)`, unique); CheckConstraint(`ck_test_environments_type`)
+
+One environment a project runs its test plans on (migration 0306, TM-5). A name is used once per project, whatever its capitals. `type` is `development`, `test`, `staging`, `production`, `browser`, `device` or `other`.
+
 #### `test_plan_runs`  <sub>(model `TestPlanRun`)</sub>
 
 | Column | Type | Key | Flags | References |
@@ -2674,14 +2690,17 @@ One case of a baseline at the version that was frozen, with the title, status an
 | `release_id` | `UUID` | FK |  | → `releases.id` |
 | `release_name` | `String(255)` |  |  |  |
 | `build` | `String(200)` |  |  |  |
+| `environment_id` | `UUID` | FK |  | → `test_environments.id` |
+| `environment_name` | `String(100)` |  |  |  |
+| `matrix_id` | `UUID` |  |  |  |
 | `created_by_id` | `UUID` | FK |  | → `users.id` |
 | `created_at` | `DateTime` |  | NN def |  |
 | `closed_by_id` | `UUID` | FK |  | → `users.id` |
 | `closed_at` | `DateTime` |  |  |  |
 
-_Constraints:_ UniqueConstraint(`plan_id`, `number`); Index(`ix_test_plan_runs_project_created`, `project_id`, `created_at`); CheckConstraint(`ck_test_plan_runs_state`); CheckConstraint(`ck_test_plan_runs_source`); CheckConstraint(`ck_test_plan_runs_closed_at`); CheckConstraint(`ck_test_plan_runs_number`)
+_Constraints:_ UniqueConstraint(`plan_id`, `number`); Index(`ix_test_plan_runs_project_created`, `project_id`, `created_at`); Index(`ix_test_plan_runs_environment`, `environment_id`, partial); Index(`ix_test_plan_runs_matrix`, `matrix_id`, partial); CheckConstraint(`ck_test_plan_runs_state`); CheckConstraint(`ck_test_plan_runs_source`); CheckConstraint(`ck_test_plan_runs_closed_at`); CheckConstraint(`ck_test_plan_runs_number`)
 
-One run of a test plan (migration 0287, TM-5). The run with the highest `number` is the plan's current run: its results are the ones `test_plan_items` and the plan's counters show. `state` is `open` or `closed`; a closed run takes no result until it is reopened. `source` is `person` (someone started it), `result` (the first result of a plan without a run opened it) or `import` (it holds results recorded before runs existed). `release_name` stays when the release is deleted.
+One run of a test plan (migration 0287, TM-5). The run with the highest `number` is the plan's current run: its results are the ones `test_plan_items` and the plan's counters show. `state` is `open` or `closed`; a closed run takes no result until it is reopened. `source` is `person` (someone started it), `result` (the first result of a plan without a run opened it) or `import` (it holds results recorded before runs existed). `release_name` stays when the release is deleted, and `environment_name` when the environment is. Runs that were started together, one for each environment, share a `matrix_id`; it is empty for a run started alone.
 
 #### `test_plan_run_items`  <sub>(model `TestPlanRunItem`)</sub>
 
@@ -2699,10 +2718,13 @@ One run of a test plan (migration 0287, TM-5). The run with the highest `number`
 | `executed_by_id` | `UUID` | FK |  | → `users.id` |
 | `executed_at` | `DateTime` |  |  |  |
 | `result_count` | `Integer` |  | NN def |  |
+| `assigned_to_id` | `UUID` | FK |  | → `users.id` |
+| `assigned_by_id` | `UUID` | FK |  | → `users.id` |
+| `assigned_at` | `DateTime` |  |  |  |
 
-_Constraints:_ UniqueConstraint(`run_id`, `test_case_id`); Index(`ix_test_plan_run_items_plan_item`, `plan_item_id`); Index(`ix_test_plan_run_items_case`, `test_case_id`); CheckConstraint(`ck_test_plan_run_items_version`); CheckConstraint(`ck_test_plan_run_items_status`); CheckConstraint(`ck_test_plan_run_items_results`)
+_Constraints:_ UniqueConstraint(`run_id`, `test_case_id`); Index(`ix_test_plan_run_items_plan_item`, `plan_item_id`); Index(`ix_test_plan_run_items_case`, `test_case_id`); Index(`ix_test_plan_run_items_assigned`, `assigned_to_id`, `status`, partial); CheckConstraint(`ck_test_plan_run_items_version`); CheckConstraint(`ck_test_plan_run_items_status`); CheckConstraint(`ck_test_plan_run_items_results`)
 
-One test case of a run at the version the run was started with, with the title and suite that version had. `status`, `executed_by_id` and `executed_at` repeat the newest result; `result_count` is that result's number. `plan_item_id` is empty when the test case was taken out of the plan. `test_case_id` has no foreign key on purpose: a run does not lose a member when a case row goes.
+One test case of a run at the version the run was started with, with the title and suite that version had. `status`, `executed_by_id` and `executed_at` repeat the newest result; `result_count` is that result's number. `assigned_to_id` is who is to run the test case, empty for nobody. `plan_item_id` is empty when the test case was taken out of the plan. `test_case_id` has no foreign key on purpose: a run does not lose a member when a case row goes.
 
 #### `test_plan_run_results`  <sub>(model `TestPlanRunResult`)</sub>
 

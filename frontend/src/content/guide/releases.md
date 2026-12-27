@@ -24,6 +24,8 @@ A verdict is a **snapshot**: TestLookup does not re-evaluate a release when new 
 
 On a release's page, **Release gate** shows the verdict, its scorecard (pass rate, evidence, tests in scope, runs and the count per status), every blocking test, and how the release compares with its **baseline** (the previous release, or the one it names): the pass-rate change in percentage points and the change in tests in scope and evidence, or the reason no comparison is meaningful (no baseline, or too little evidence on either side).
 
+In a project with [test plan runs](/docs/test-management#plans-strategy-and-duplicates), the panel also lists the **Test plan runs** that name the release: the newest run of each plan and environment, with its counts. They are for information and change no verdict, unless the gate policy counts them. Then a failed or blocked test case in a closed run makes the release **No-Go**, and a run that is open or has test cases without a result leaves it **Not evaluated**. An administrator sets this in the policy: **Test plan runs › Test plan runs block the release**.
+
 Daily and weekly digests, and per-release digest emails, carry this recorded verdict for their release: the release the digest names (a per-release subscription, or a saved view that names exactly one release), else the project's active release. The line reads `Release 2026.11 — No-Go (2 blockers) · decided 2026-10-21 14:05 UTC · the project's active release`, or `Release 2026.11 — not evaluated yet` for a release nobody has evaluated (never a Go it did not earn). It sits apart from the digest's latest run decision, which is one run's recommendation, not the release gate.
 
 ### Owner
