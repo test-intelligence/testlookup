@@ -530,6 +530,7 @@ def create_profile(config: Config, *, lookup, read, audit, gates=Gates):
             response = Response(status_code=503)
         response.headers["Cache-Control"] = "no-store"
         await response(scope, receive, send)
+        return None
 
     app.lifespan_context = sdk.router.lifespan_context
     return app

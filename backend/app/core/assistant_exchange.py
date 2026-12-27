@@ -323,6 +323,7 @@ class Exchange:
                 offline=self.offline,
                 complete=complete,
             )(scope, receive, send)
+            return None
 
         return app
 

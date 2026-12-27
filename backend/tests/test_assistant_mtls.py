@@ -165,7 +165,8 @@ def test_workload(pki, case):
                         peer(tls, policy)
                     received = tls.recv(2) == b"ok"
             except (ssl.SSLError, ConnectionResetError):
-                pass
+                # A rejected handshake must not deliver application data.
+                received = False
         expected = (
             "allowed"
             if case in ("good", "rotated")
