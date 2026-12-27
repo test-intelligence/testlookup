@@ -35,6 +35,7 @@ from app.services.user_account_guards import (
     is_erased,
     is_reserved_identity,
 )
+from app.streams import live_access
 
 logger = logging.getLogger(__name__)
 
@@ -494,6 +495,7 @@ async def scim_update_user(
                     await _refuse_last_admin(db, user, LAST_ADMIN_ROLE_DETAIL)
                 changes["role"] = {"old": str(user.role), "new": str(new_role)}
                 user.role = new_role
+                live_access.announce_after_commit(db, user.id)
 
     # Update federated identity attributes owned by this directory.
     if sso_config_id and (

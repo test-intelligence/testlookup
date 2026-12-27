@@ -2013,11 +2013,16 @@ async def resolve_project_scope(
 
 
 async def invalidate_membership_cache(user_id: uuid.UUID) -> None:
-    """Delete a legacy cached project membership set for a user.
+    """After the commit that changed a user's memberships: nothing may go on using the old ones.
 
-    Authorization reads Postgres directly. This cleanup remains for rolling
-    deployments and subject erasure, but its success is not an access control.
+    Their open live connections are checked again now, not at their next turn.
+    The legacy cached membership set is deleted too: authorization reads
+    Postgres directly, so that cleanup only serves rolling deployments and
+    subject erasure, and its success is not an access control.
     """
+    from app.streams import live_access
+
+    await live_access.announce([user_id])
     try:
         from app.db.redis_client import get_redis
         redis = get_redis()

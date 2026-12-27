@@ -39,6 +39,7 @@ from app.models.postgres import (
     User,
     UserRole,
 )
+from app.streams import live_access
 
 logger = logging.getLogger(__name__)
 
@@ -1039,6 +1040,7 @@ async def jit_provision_or_link(
         if user.role != new_role:
             old_role = user.role
             user.role = new_role
+            live_access.announce_after_commit(db, user.id)
             await _log_identity_event(
                 db,
                 IdentityEventType.ROLE_MAPPED,

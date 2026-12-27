@@ -21,6 +21,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastapi import HTTPException, Response
 
+READER = uuid.uuid4()
+
 
 class _Result:
     def __init__(self, value):
@@ -224,7 +226,7 @@ async def test_a_ticket_is_stored_only_as_a_hash_with_a_short_lifetime(redis):
     from app.services import invocation_stream
 
     invocation_id = uuid.uuid4()
-    ticket, ttl = await invocation_stream.issue_stream_ticket(invocation_id, "user-1")
+    ticket, ttl = await invocation_stream.issue_stream_ticket(invocation_id, READER)
 
     (key, (payload, ex)), = redis.store.items()
     assert ticket not in key and hashlib.sha256(ticket.encode()).hexdigest() in key
@@ -242,7 +244,7 @@ async def test_ticket_issue_regenerates_after_a_token_collision(redis, monkeypat
     tokens = iter((collision, replacement))
     monkeypatch.setattr(invocation_stream.secrets, "token_urlsafe", lambda _size: next(tokens))
 
-    ticket, _ = await invocation_stream.issue_stream_ticket(uuid.uuid4(), "user-1")
+    ticket, _ = await invocation_stream.issue_stream_ticket(uuid.uuid4(), READER)
 
     assert ticket == replacement
     assert invocation_stream._key(replacement) in redis.store
@@ -253,7 +255,7 @@ async def test_a_ticket_opens_its_own_invocation_exactly_once(redis):
     from app.services import invocation_stream
 
     invocation_id = uuid.uuid4()
-    ticket, _ = await invocation_stream.issue_stream_ticket(invocation_id, "user-1")
+    ticket, _ = await invocation_stream.issue_stream_ticket(invocation_id, READER)
 
     assert await invocation_stream.redeem_stream_ticket(ticket, invocation_id) is True
     assert await invocation_stream.redeem_stream_ticket(ticket, invocation_id) is False
@@ -263,7 +265,7 @@ async def test_a_ticket_opens_its_own_invocation_exactly_once(redis):
 async def test_a_ticket_does_not_open_another_invocation(redis):
     from app.services import invocation_stream
 
-    ticket, _ = await invocation_stream.issue_stream_ticket(uuid.uuid4(), "user-1")
+    ticket, _ = await invocation_stream.issue_stream_ticket(uuid.uuid4(), READER)
     assert await invocation_stream.redeem_stream_ticket(ticket, uuid.uuid4()) is False
 
 
@@ -293,9 +295,10 @@ async def test_the_stream_guard_admits_a_live_ticket_for_its_invocation(redis):
     from app.services import invocation_stream
 
     invocation_id = uuid.uuid4()
-    ticket, _ = await invocation_stream.issue_stream_ticket(invocation_id, "user-1")
-    request = SimpleNamespace(path_params={"invocation_id": str(invocation_id)})
+    ticket, _ = await invocation_stream.issue_stream_ticket(invocation_id, READER)
+    request = SimpleNamespace(path_params={"invocation_id": str(invocation_id)}, state=SimpleNamespace())
     assert await require_invocation_stream_ticket()(request=request, ticket=ticket) == invocation_id
+    assert request.state.stream_viewer_id == READER
 
 
 @pytest.mark.asyncio
@@ -338,7 +341,7 @@ async def test_the_stream_sends_one_event_per_change_and_stops_when_the_run_fini
 
     frames = [
         frame async for frame in router.invocation_event_stream(
-            invocation.id, request, sleep=AsyncMock(), clock=lambda: 0.0,
+            invocation.id, request, viewer_id=READER, sleep=AsyncMock(), clock=lambda: 0.0,
         )
     ]
 
@@ -372,7 +375,7 @@ async def test_the_stream_emits_when_an_observable_error_changes(monkeypatch):
 
     frames = [
         frame async for frame in router.invocation_event_stream(
-            invocation.id, request, sleep=AsyncMock(), clock=lambda: 0.0,
+            invocation.id, request, viewer_id=READER, sleep=AsyncMock(), clock=lambda: 0.0,
         )
     ]
     events = [frame for frame in frames if frame.startswith("event: invocation")]
@@ -385,7 +388,7 @@ async def test_the_stream_stops_when_the_client_disconnects(monkeypatch):
     from app.routers import agent_invoke as router
 
     request = SimpleNamespace(is_disconnected=AsyncMock(return_value=True))
-    frames = [f async for f in router.invocation_event_stream(uuid.uuid4(), request, sleep=AsyncMock())]
+    frames = [f async for f in router.invocation_event_stream(uuid.uuid4(), request, viewer_id=READER, sleep=AsyncMock())]
     assert frames == []
 
 
@@ -431,9 +434,10 @@ async def test_a_ticket_reaches_the_mounted_eventsource_without_auth_headers(red
     from app.services import invocation_stream
 
     invocation_id = uuid.uuid4()
-    ticket, _ = await invocation_stream.issue_stream_ticket(invocation_id, "user-1")
+    ticket, _ = await invocation_stream.issue_stream_ticket(invocation_id, READER)
 
-    async def _one_event(_invocation_id, _request):
+    async def _one_event(_invocation_id, _request, *, viewer_id):
+        assert viewer_id == READER
         yield 'event: invocation\ndata: {"status":"passed"}\n\n'
 
     monkeypatch.setattr(router, "invocation_event_stream", _one_event)

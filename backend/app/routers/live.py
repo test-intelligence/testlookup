@@ -40,7 +40,7 @@ from app.db.postgres import AsyncSessionLocal, get_db
 from app.models.postgres import User
 from app.services import ws_audit_policy
 from app.services.access_audit_service import log_access_change
-from app.streams import live_frames
+from app.streams import live_access, live_frames
 from app.streams.live_frames import LIVE_PROTOCOL_BATCH, LIVE_PROTOCOL_LEGACY, LiveFramePacer
 
 logger = logging.getLogger(__name__)
@@ -53,7 +53,7 @@ WS_AUTH_TIMEOUT_SECONDS = 5.0
 # How often an open socket's token and project access are checked again. The
 # handshake check alone meant a revoked token, a deactivated account or a
 # removed member kept receiving events until the token expired.
-WS_REVALIDATE_SECONDS = 120.0
+WS_REVALIDATE_SECONDS = live_access.RECHECK_SECONDS
 
 # Grace period after token expiry before we close the socket — gives a
 # well-behaved client time to send {"type":"refresh","token":"<new>"}.
@@ -73,10 +73,18 @@ class WsSession:
     # in memory only, and when it was last checked: an open socket is checked
     # again every WS_REVALIDATE_SECONDS.
     token: str = field(default="", repr=False)
-    checked_at: float = 0.0
+    checked_at: float = 0.0  # when the last check started
+    # The endpoint's wait for the client's next message, while it waits.
+    waiting: Optional[asyncio.Timeout] = field(default=None, repr=False)
 
     def seconds_until_recheck(self) -> float:
+        if live_access.changed_since(self.user_id, self.checked_at):
+            return 0.0
         return WS_REVALIDATE_SECONDS - (time.monotonic() - self.checked_at)
+
+    def stop_waiting(self) -> None:
+        if self.waiting is not None and not self.waiting.expired():
+            self.waiting.reschedule(asyncio.get_running_loop().time())
 
 router = APIRouter(prefix="/ws", tags=["Live Reporting"])
 
@@ -348,6 +356,12 @@ class ConnectionManager:
         if paced is not None:
             self._schedule_flush(websocket, paced)
 
+    def wake_viewer(self, user_id: _uuid.UUID) -> None:
+        """Have each of this person's sockets check their access now instead of at its next turn."""
+        for paced in list(self._paced.values()):
+            if paced.session is not None and paced.session.user_id == user_id:
+                paced.session.stop_waiting()
+
     def _start_flush(self, websocket: Any, paced: _PacedSocket) -> None:
         paced.flush_handle = None
         if self._paced.get(websocket) is not paced:
@@ -540,6 +554,7 @@ async def _authenticate_ws(
         await websocket.close(code=4400, reason="Invalid project_id")
         return None
 
+    checked_at = time.monotonic()
     user, exp_epoch, err = await _validate_token_and_membership(msg["token"], project_uuid)
     if err is not None or user is None or exp_epoch is None:
         code, reason = err if err is not None else (4401, "Auth failed")
@@ -571,7 +586,7 @@ async def _authenticate_ws(
         last_event_id=last_event_id,
         protocol=protocol,
         token=msg["token"],
-        checked_at=time.monotonic(),
+        checked_at=checked_at,
     )
 
 
@@ -579,7 +594,8 @@ async def _recheck_open_socket(session: WsSession, project_id: str) -> Optional[
     """Check an open socket's token and project access again.
 
     ``None`` when the socket may stay open, else the ``(code, reason)`` to
-    close it with. Runs at most once per ``WS_REVALIDATE_SECONDS``. Every
+    close it with. Runs once per ``WS_REVALIDATE_SECONDS``, and at once when
+    a change of this person's access is announced (``live_access``). Every
     refusal fails closed, including code 1013 when the server cannot verify
     revocation state; an unverified socket must not receive project data.
     """
@@ -589,9 +605,10 @@ async def _recheck_open_socket(session: WsSession, project_id: str) -> Optional[
         project_uuid = _uuid.UUID(project_id)
     except ValueError:
         return 4400, "Invalid project_id"
+    checked_at = time.monotonic()
     _user, _exp, refusal = await _validate_token_and_membership(session.token, project_uuid)
     if refusal is None:
-        session.checked_at = time.monotonic()
+        session.checked_at = checked_at
     return refusal
 
 
@@ -866,7 +883,11 @@ async def live_updates(websocket: WebSocket, project_id: str):
 
             try:
                 timeout = min(30.0, session.seconds_until_recheck()) if session.token else 30.0
-                data = await asyncio.wait_for(websocket.receive_text(), timeout=max(0.0, timeout))
+                try:
+                    async with asyncio.timeout(max(0.0, timeout)) as session.waiting:
+                        data = await websocket.receive_text()
+                finally:
+                    session.waiting = None
                 try:
                     msg = json.loads(data)
                 except json.JSONDecodeError:
@@ -886,6 +907,7 @@ async def live_updates(websocket: WebSocket, project_id: str):
                         await websocket.close(code=4400, reason="Invalid project_id")
                         break
                     session.checked_at = float("-inf")
+                    checked_at = time.monotonic()
                     user, exp_epoch, err = await _validate_token_and_membership(
                         msg["token"], proj_uuid
                     )
@@ -899,7 +921,7 @@ async def live_updates(websocket: WebSocket, project_id: str):
                     session.user_name = user.username
                     session.token_exp = exp_epoch
                     session.token = msg["token"]
-                    session.checked_at = time.monotonic()
+                    session.checked_at = checked_at
                     manager.resume_delivery(websocket)
                     await websocket.send_json({"type": "refreshed", "exp": exp_epoch})
             except asyncio.TimeoutError:

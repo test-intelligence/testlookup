@@ -24,7 +24,9 @@ feed:
 """
 from __future__ import annotations
 
+import time
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Optional
 
@@ -468,19 +470,43 @@ def _stream_refusal(status_code: int, code: str) -> HTTPException:
     )
 
 
+def _rechecked_access(user_id: uuid.UUID, project_id: uuid.UUID, token: str) -> Callable[[], Awaitable[bool]]:
+    """Whether an open stream's reader may still read: asked of the database when their access changes, or in time."""
+    from app.core.session_tokens import SessionTokenRefused
+    from app.routers.stream import _authorize_sse_viewer
+    from app.streams import live_access
+
+    checked_at = time.monotonic()
+
+    async def may_still_read() -> bool:
+        nonlocal checked_at
+        now = time.monotonic()
+        if now - checked_at < live_access.RECHECK_SECONDS and not live_access.changed_since(user_id, checked_at):
+            return True
+        try:
+            await _authorize_sse_viewer(token, project_id)
+        except SessionTokenRefused:
+            return False
+        checked_at = now
+        return True
+
+    return may_still_read
+
+
+def _bearer(request: Request) -> str:
+    return request.headers.get("authorization", "").partition(" ")[2].strip()
+
+
 def _stream_lifetime(request: Request) -> tuple[int, str]:
     """(seconds, the ``bye`` reason): 15 min, or the bearer's ``exp`` if sooner.
 
     The guard chain already validated the token; this only reads its ``exp``.
     """
-    import time
-
     from app.core.security import decode_token
     from app.services.activity.live_vocab import MAX_STREAM_SECONDS
 
-    _, _, token = request.headers.get("authorization", "").partition(" ")
     try:
-        exp = float(decode_token(token.strip(), expected_type="access")["exp"])
+        exp = float(decode_token(_bearer(request), expected_type="access")["exp"])
     except Exception:  # noqa: BLE001 -- no exp to honour: the 15 min cap holds
         return MAX_STREAM_SECONDS, "max_age"
     remaining = int(exp - time.time())
@@ -505,8 +531,9 @@ async def stream_activity(
     Declared ABOVE ``/{event_id}`` (else ``stream`` would 422 as a UUID). JWT
     only: an API key polls the feed. Resume with the ``Last-Event-ID`` HEADER.
     The request's pooled connection is released BEFORE the response starts and
-    the generator never touches Postgres: a held session per open tab would
-    starve the 2 + 1 pool. Redis is read with short non-blocking ``XRANGE``.
+    the generator holds none: a held session per open tab would starve the
+    2 + 1 pool. The reader's access is checked again, on a short session, when
+    it changes and every two minutes. Redis is read with short non-blocking ``XRANGE``.
     """
     import re
 
@@ -518,6 +545,7 @@ async def stream_activity(
     if credential_kind(current_user) != CREDENTIAL_KIND_JWT:
         raise _stream_refusal(status.HTTP_403_FORBIDDEN, "interactive_login_required")
     user_id = current_user.id  # read before the session lets the row go
+    may_still_read = _rechecked_access(user_id, project_id, _bearer(request))
     last_event_id = request.headers.get("last-event-id")
     if last_event_id is not None and re.fullmatch(r"\d{1,20}-\d{1,20}", last_event_id) is None:
         raise _stream_refusal(status.HTTP_400_BAD_REQUEST, "invalid_last_event_id")
@@ -546,6 +574,7 @@ async def stream_activity(
             deadline_reason=reason,
             is_disconnected=request.is_disconnected,
             on_close=lambda: live.SLOTS.release(user_id),
+            may_still_read=may_still_read,
         )
         return StreamingResponse(
             frames,

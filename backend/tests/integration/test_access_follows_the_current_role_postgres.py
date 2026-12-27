@@ -9,6 +9,8 @@ administrator uses. Each test names one way in that did not ask:
   in which they are a viewer;
 * the same person could download a finished export of that whole project;
 * a QA lead read the settings changes of every project, not only those they lead;
+* a person who was removed, switched off, signed out or no longer an administrator went
+  on receiving a project's live events for up to two minutes;
 * a key bound to one project read, and cancelled, background work that its owner had
   started in another.
 
@@ -19,7 +21,10 @@ from __future__ import annotations
 
 import hashlib
 import secrets
+import sys
 import uuid
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import delete
@@ -27,6 +32,19 @@ from sqlalchemy import delete
 from tests.integration.defect_w06_world import defect_world
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
+
+
+def _the_apps_own_redis():
+    """Every module of the app reaches Redis through the app again, on a connection of this test's event loop.
+
+    A module that was first imported inside another test's world keeps the client of that world, which is closed.
+    """
+    from app.db import redis_client
+
+    redis_client._client = redis_client._pool = None
+    for name, module in list(sys.modules.items()):
+        if name.startswith("app.") and hasattr(module, "get_redis"):
+            module.get_redis = redis_client.get_redis
 
 
 async def _drop_cached_clients():
@@ -40,9 +58,11 @@ async def _drop_cached_clients():
 
 @pytest.fixture
 async def world():
+    _the_apps_own_redis()
     async with defect_world() as w:
         yield w
     await _drop_cached_clients()
+    _the_apps_own_redis()
 
 
 async def _person(w, role="QA_ENGINEER", **in_project):
@@ -320,3 +340,76 @@ async def test_a_lead_reads_the_settings_changes_of_the_projects_they_lead(world
     finally:
         async with w.sessions.begin() as db:
             await db.execute(delete(SettingsAuditLog).where(SettingsAuditLog.actor_name == w.tag))
+
+
+# ── live connections that are already open ─────────────────────────────────
+
+
+async def test_an_open_live_stream_ends_when_its_reader_loses_access(world, monkeypatch):
+    import asyncio
+
+    from app.routers.stream import sse_stream
+    from app.streams import live_access
+    from app.streams.live_fanout import LiveFanoutSubscriber, publish_live_notification
+
+    w = world
+    monkeypatch.setattr(live_access, "ANNOUNCE_ENABLED", True)
+    readers = {
+        "removed": await _person(w, P="QA_ENGINEER"),
+        "switched off": await _person(w, P="QA_ENGINEER"),
+        "signed out": await _person(w, P="QA_ENGINEER"),
+        "no longer an administrator": await _person(w, "ADMIN"),
+        "lowered, still a member": await _person(w, "QA_LEAD", P="QA_ENGINEER"),
+        "untouched": await _person(w, P="VIEWER"),
+    }
+    seen = {who: [] for who in readers}
+    secret = f"run-{uuid.uuid4().hex}"
+    request = SimpleNamespace(headers={}, query_params={}, is_disconnected=AsyncMock(return_value=False))
+
+    async def follow(who, frames):
+        async for frame in frames:
+            seen[who].append(frame)
+            if secret in frame:
+                return
+
+    subscriber = LiveFanoutSubscriber()
+    await subscriber.initialize()
+    tasks = [asyncio.create_task(subscriber.run())]
+    try:
+        async with asyncio.timeout(30):
+            following = {}
+            for who, user_id in readers.items():
+                token = w.jwt(user_id)["Authorization"].removeprefix("Bearer ")
+                response = await sse_stream(str(w.P), request, token)
+                following[who] = asyncio.create_task(follow(who, response.body_iterator))
+            tasks += following.values()
+            while not all(seen.values()):  # each has its opening frame
+                await asyncio.sleep(0.01)
+
+            url = f"/api/v1/projects/{w.P}/members/{readers['removed']}"
+            assert (await w.client.delete(url, headers=w.admin)).status_code == 204
+            async with asyncio.timeout(10):  # well before the stream's own next check, and with no event to send
+                await following["removed"]
+
+            users = "/api/v1/users"
+            for method, url, body in (
+                ("PATCH", f"{users}/{readers['switched off']}/status", {"is_active": False}),
+                ("POST", f"{users}/{readers['signed out']}/revoke-sessions", {}),
+                ("PATCH", f"{users}/{readers['no longer an administrator']}/role", {"role": "VIEWER"}),
+                ("PATCH", f"{users}/{readers['lowered, still a member']}", {"role": "VIEWER"}),
+            ):
+                answer = await w.client.request(method, url, json=body, headers=w.admin)
+                assert answer.status_code in (200, 204), answer.text
+            while live_access._announcing:
+                await asyncio.sleep(0.01)
+            await publish_live_notification(str(w.P), {"type": "live_run_started", "run_id": secret})
+            await asyncio.gather(*following.values())
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    got_it = {who for who, frames in seen.items() if secret in "".join(frames)}
+    assert got_it == {"lowered, still a member", "untouched"}
+    for who in set(readers) - got_it:
+        assert "access_revoked" in seen[who][-1], (who, seen[who])

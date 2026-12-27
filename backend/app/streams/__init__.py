@@ -50,6 +50,7 @@ LIVE_BATCH_DEDUP_KEY = "testlookup:live:batch_state:{run_id}"
 # ── Limits ────────────────────────────────────────────────────────────────────
 LIVE_STREAM_MAXLEN      = 100_000   # max entries retained in live stream
 LIVE_FANOUT_MAXLEN      = 20_000    # reconnect replay / cross-process fan-out
+LIVE_FANOUT_TTL_SECONDS = 86_400
 LIVE_FANOUT_PROJECT_MAXLEN = 2_000  # retained events per project for reconnect
 ACTIVITY_STREAM_MAXLEN  = 1_000     # activity rows retained per project (MAXLEN ~)
 ACTIVITY_STREAM_TTL_SECONDS = 86_400  # EXPIRE refreshed on every publish
