@@ -196,7 +196,12 @@ async def test_contract(f):
             "idempotentHint": True,
             "openWorldHint": False,
         }
-    assert len(WRITES) == 19 and len(TOOL_HINTS) == 80
+    # Main added the native PR-drafting write and its two progress reads. Keep
+    # the native catalogue pinned while the isolated profile remains search/fetch.
+    assert len(WRITES) == 20 and len(TOOL_HINTS) == 83
+    assert {name: TOOL_HINTS[name].read_only for name in (
+        "list_pull_requests", "get_pr_draft_status", "request_pr_drafts"
+    )} == {"list_pull_requests": True, "get_pr_draft_status": True, "request_pr_drafts": False}
 
 
 def success(res):
@@ -222,10 +227,23 @@ async def test_records(f, caplog):
         assert secret not in caplog.text + repr(f.events)
 
 
-@pytest.mark.parametrize("name", WRITES + ["global_search", "fetch_url", "unknown"])
+@pytest.mark.parametrize(
+    "name", WRITES + ["list_pull_requests", "get_pr_draft_status", "global_search", "fetch_url", "unknown"]
+)
 async def test_no_legacy_calls(f, name):
-    assert (await f.call(name)).status_code == 400
+    args = None
+    if name in {"list_pull_requests", "get_pr_draft_status", "request_pr_drafts"}:
+        # Valid native arguments (including a write-approval handle) must still
+        # be refused here; an input-validation failure would not prove isolation.
+        proof = f.items[f.digest(f.a)]
+        args = {"project_id": str(proof.project)}
+        if name != "list_pull_requests":
+            args["change_request_id"] = str(uuid4())
+        if name == "request_pr_drafts":
+            args.update(snapshot_id=str(uuid4()), revision=1, approval_id=str(uuid4()))
+    assert (await f.call(name, args)).status_code == 400
     assert not f.seen
+    assert success(await f.call())["results"]
 
 
 @pytest.mark.parametrize(
