@@ -266,14 +266,16 @@ def test_the_typed_release_answer_keeps_its_shape(call, backend) -> None:
 
 
 def test_no_tool_that_writes_is_ever_suggested_again() -> None:
-    def writes(project_id: str, limit: int = 5, page: int = 1): ...
+    def writes(project_id: str, limit: int = 5, page: int = 1):
+        pass
 
     advice = result_size.how_to_ask_for_less(writes, read_only=False)
     assert "do not call it again" in advice and "`limit`" not in advice
 
 
 def test_a_tool_whose_hints_are_unknown_counts_as_one_that_writes() -> None:
-    def unknown(limit: int = 5): ...
+    def unknown(limit: int = 5):
+        pass
 
     cut = result_size.limiter(unknown)("line\n" * 20_000)
     assert "do not call it again" in cut
