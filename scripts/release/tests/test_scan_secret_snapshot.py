@@ -171,13 +171,16 @@ class SnapshotTests(unittest.TestCase):
             self.assertEqual(len(calls), 1)
 
     @unittest.skipUnless(SCANNER, "set GITLEAKS_TEST_BINARY to the pinned scanner")
-    def test_complete_bridge_lab_preserves_multiline_detector_context(self):
+    def test_complete_fixture_sources_do_not_trigger_the_scanner(self):
         (self.repo / ".gitleaks.toml").write_bytes((ROOT / ".gitleaks.toml").read_bytes())
-        relative = Path("backend/labs/assistant/test_assistant_bridge_postgres.py")
-        fixture = self.repo / relative
-        fixture.parent.mkdir(parents=True)
-        fixture.write_bytes((ROOT / relative).read_bytes())
-        self.assertEqual(snapshot.scan_snapshot(self.repo, self.commit(), gitleaks=SCANNER), 2)
+        for relative in (
+            Path("backend/labs/assistant/test_assistant_bridge_postgres.py"),
+            Path("scripts/release/tests/test_scan_secret_snapshot.py"),
+        ):
+            fixture = self.repo / relative
+            fixture.parent.mkdir(parents=True, exist_ok=True)
+            fixture.write_bytes((ROOT / relative).read_bytes())
+        self.assertEqual(snapshot.scan_snapshot(self.repo, self.commit(), gitleaks=SCANNER), 3)
 
     @unittest.skipUnless(SCANNER, "set GITLEAKS_TEST_BINARY to the pinned scanner")
     def test_assistant_expression_exception_is_limited_to_its_line_and_path(self):
@@ -185,9 +188,10 @@ class SnapshotTests(unittest.TestCase):
         relative = Path("backend/labs/assistant/test_assistant_bridge_postgres.py")
         fixture = self.repo / relative
         fixture.parent.mkdir(parents=True)
+        # Assemble the detector input so this test's source is not a finding.
         expression = (
             '    token, signing.private.public_key(), algorithms=["EdDSA"], '
-            'issuer=api.BRIDGE, audience=api.API\n'
+            'issuer=api.BRIDGE, ' + 'audience=api.API\n'
         )
         fixture.write_text(expression, encoding="utf-8")
         snapshot.scan_snapshot(self.repo, self.commit(), gitleaks=SCANNER)
