@@ -611,7 +611,7 @@ def test_the_secret_scan_runs_on_every_change_and_blocks() -> None:
     push_check = (ROOT / "scripts" / "push_check.py").read_text(encoding="utf-8")
     assert f"gitleaks/v8@v{version}" in push_check, "push_check.py installs a different gitleaks"
     snapshot = next(step for step in steps if step.get("name") == "Scan the full tracked candidate snapshot")
-    assert snapshot["if"] == "github.event_name == 'push'"
+    assert "if" not in snapshot, "scan every PR and push snapshot, not only added commits"
     assert 'scan_secret_snapshot.py' in snapshot["run"]
     assert '--source-sha "$GITHUB_SHA"' in snapshot["run"]
     assert '--gitleaks /usr/local/bin/gitleaks' in snapshot["run"]
