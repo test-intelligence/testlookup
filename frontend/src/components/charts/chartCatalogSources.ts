@@ -21,7 +21,7 @@
  * typed on that kind (`useCatalogChartData('heatmap', ...)` is a
  * `ChartResponse<MatrixChart>`) and can never be handed another.
  */
-import { useChartData, type ChartFetcher, type ChartKey } from '@/hooks/useChartData'
+import { useChartData, type ChartFetcher, type ChartKey, type UseChartDataOptions } from '@/hooks/useChartData'
 import { chartGet, type ChartFetchResult } from '@/services/chartApi'
 import type { AnyChartSeries, ChartSeries, GraphChart, MatrixChart, PointsChart, TreeChart, ValidationResult } from '@/lib/viz/contracts'
 import { validateAnyChartResponse, validateChartResponse, type ChartResponse, type ChartState } from './chartState'
@@ -138,17 +138,22 @@ export interface CatalogChartDataOptions {
   everHadData: boolean | null
   /** `null` while the caller has nothing to ask for yet. */
   params: CatalogParams | null
+  /** Part of the cache key, never of the request: under a new number the same question is asked again. */
+  round?: number
+  /** Extra SWR options for this chart (`useChartData`'s own policy still wins). */
+  swr?: UseChartDataOptions<unknown>['swr']
 }
 
 /** One chart's data, validated and normalised into a `ChartState`. */
 export function useCatalogChartData<S extends CatalogSource>(
   source: S,
-  { params, everHadData }: CatalogChartDataOptions,
+  { params, everHadData, round = 0, swr }: CatalogChartDataOptions,
 ): ChartState<CatalogResponse<S>> {
-  const key = params === null ? null : catalogKey(source, params)
+  const key = params === null ? null : round === 0 ? catalogKey(source, params) : ([source, params, round] as const)
   const fetcher = catalogFetcher(source, params ?? {})
   return useChartData<CatalogResponse<S>, ChartKey>(key, fetcher, {
     validate: catalogValidator(source),
     everHadData,
+    swr,
   })
 }
