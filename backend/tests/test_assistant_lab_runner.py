@@ -11,7 +11,10 @@ import pytest
 
 
 @pytest.mark.parametrize("init_fails", [False, True])
-def test_bootstrap_password_uses_only_initdb_stdin(tmp_path, monkeypatch, init_fails):
+@pytest.mark.parametrize("collect_coverage", [False, True])
+def test_bootstrap_password_uses_only_initdb_stdin(
+    tmp_path, monkeypatch, init_fails, collect_coverage
+):
     path = Path(__file__).resolve().parents[1] / "labs/assistant/run.py"
     spec = importlib.util.spec_from_file_location("assistant_lab_runner", path)
     runner = importlib.util.module_from_spec(spec)
@@ -24,7 +27,12 @@ def test_bootstrap_password_uses_only_initdb_stdin(tmp_path, monkeypatch, init_f
     bindir.mkdir()
     result = tmp_path / "result.json"
     monkeypatch.setattr(runner, "__file__", str(source / "run.py"))
-    monkeypatch.setattr(sys, "argv", [str(path), str(bindir), str(result)])
+    coverage = tmp_path / "combined.coverage"
+    argv = [str(path), str(bindir), str(result)]
+    if collect_coverage:
+        argv.extend(["--coverage-file", str(coverage)])
+    monkeypatch.setattr(sys, "argv", argv)
+    monkeypatch.setenv("COVERAGE_FILE", str(tmp_path / "untrusted.coverage"))
     monkeypatch.setattr(
         runner, "sys", SimpleNamespace(flags=SimpleNamespace(no_user_site=True), executable=sys.executable)
     )
@@ -47,6 +55,10 @@ def test_bootstrap_password_uses_only_initdb_stdin(tmp_path, monkeypatch, init_f
         calls.append(command)
         folders.append(cwd)
         assert check is True and timeout > 0
+        if collect_coverage:
+            assert env["COVERAGE_FILE"] == str(coverage)
+        else:
+            assert "COVERAGE_FILE" not in env
         if Path(command[0]).name == "initdb":
             # No password file exists even while initdb starts. No secret is
             # passed through its command line or inherited environment.
@@ -69,6 +81,9 @@ def test_bootstrap_password_uses_only_initdb_stdin(tmp_path, monkeypatch, init_f
                 (cwd / "pg/postmaster.pid").unlink()
             else:
                 assert "pytest" in command
+                assert [arg for arg in command if arg.startswith("--cov")] == (
+                    ["--cov=app", "--cov-append", "--cov-report="] if collect_coverage else []
+                )
                 assert bootstrap[0] in env["TL_GRANT_LAB_DSN"]
                 (cwd / "suite.xml").write_text(
                     '<testsuites><testsuite tests="1" errors="0" failures="0" skipped="0" time="0.1">'
@@ -88,3 +103,23 @@ def test_bootstrap_password_uses_only_initdb_stdin(tmp_path, monkeypatch, init_f
         assert result.is_file()
     assert bootstrap
     assert all(not folder.exists() for folder in folders)
+
+
+@pytest.mark.parametrize("destination", ["relative", "directory", "missing_parent"])
+def test_coverage_destination_must_be_an_explicit_file(tmp_path, monkeypatch, destination):
+    path = Path(__file__).resolve().parents[1] / "labs/assistant/run.py"
+    spec = importlib.util.spec_from_file_location("assistant_lab_runner", path)
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    coverage = {
+        "relative": Path("coverage.data"),
+        "directory": tmp_path,
+        "missing_parent": tmp_path / "missing" / "coverage.data",
+    }[destination]
+    monkeypatch.setattr(
+        sys, "argv",
+        [str(path), str(tmp_path), str(tmp_path / "result.json"), "--coverage-file", str(coverage)],
+    )
+    with pytest.raises(SystemExit) as error:
+        runner.main()
+    assert error.value.code == 2

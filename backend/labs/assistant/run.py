@@ -37,6 +37,9 @@ def main():
     parser = argparse.ArgumentParser()
     for name in ("bindir", "result"):
         parser.add_argument(name, type=Path)
+    parser.add_argument(
+        "--coverage-file", type=Path, help="append app coverage to an explicit absolute file"
+    )
     profiles = parser.add_mutually_exclusive_group()
     profiles.add_argument(
         "--chain", action="store_true", help="also run the complete Alembic and lifecycle suite"
@@ -51,6 +54,15 @@ def main():
     )
     profiles.add_argument("--chromium", type=Path, help="isolated browser with intercepted requests")
     args = parser.parse_args()
+    coverage_file = args.coverage_file
+    if coverage_file is not None:
+        if not coverage_file.is_absolute():
+            parser.error("--coverage-file must be absolute")
+        coverage_file = coverage_file.resolve()
+        if not coverage_file.parent.is_dir() or (
+            coverage_file.exists() and not coverage_file.is_file()
+        ):
+            parser.error("--coverage-file requires an existing parent directory and a file path")
     if args.chromium:
         chrome = args.chromium.resolve(strict=True)
         with chrome.open("rb") as src:
@@ -96,6 +108,8 @@ def main():
             "METRICS_ENABLED": "false",
             "OTEL_ENABLED": "false",
         }
+        if coverage_file is not None:
+            env["COVERAGE_FILE"] = str(coverage_file)
         if args.chromium:
             env["PYTHONPATH"] += os.pathsep + str(module.parent)
             env["TL_LAB_CHROME"] = str(chrome)
@@ -157,6 +171,11 @@ def main():
                     module.parent,
                     "--junitxml",
                     tmp / "suite.xml",
+                    *(
+                        ["--cov=app", "--cov-append", "--cov-report="]
+                        if coverage_file is not None
+                        else []
+                    ),
                     module,
                     *(
                         [

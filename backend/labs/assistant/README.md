@@ -28,6 +28,8 @@ done
 "$SDK_PY" -sB "$lab" --sdk "$PGBIN" "$RESULTS/sdk.json"
 ```
 
+CI also runs the chain and four focused profiles against the hosted runner's PostgreSQL binaries, selected with `pg_config --bindir`. It checks the required executables and extensions and records the server and dump versions. Each invocation still creates its own disposable cluster. The protected integration job independently tests PostgreSQL 16. To append in-process application coverage to an existing measurement, pass `--coverage-file /absolute/path/backend.coverage`; the parent directory must exist. The runner does not inherit a coverage destination from the environment. Child interpreters are not included by this option, and the final combined CI run enforces the unchanged 94% floor.
+
 The chain covers a fresh install, upgrade from a seeded 0306 database, storage and privacy lifecycle, delegation and wire checks. The focused runs exercise SQL scoping, invalidation after restore, worker isolation and key and certificate rotation. The SDK profile uses a synthetic provider. The runner rejects skips, failures, duplicate labels, empty results and existing output files. Discard the sandbox after testing.
 
 For the optional intercepted consent UI profile, install Playwright for Python 1.62.0 only in the lab and supply the unpacked Linux x64 Chromium executable from `@sparticuz/chromium` 158.0.1. The runner checks its SHA-256 before launch. No remote browser or live assistant is used.
