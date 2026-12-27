@@ -1486,9 +1486,17 @@ async def get_audit_log(
     (never a secret: those read ``[set]`` / ``[not set]``). They are
     configuration the settings pages show to administrators only, so a QA
     lead gets the field names, as before.
+
+    The log also holds the changes of every project. A QA lead reads those of
+    the projects they lead, and the changes to the installation's own settings.
     """
+    from app.core.deps import _project_ids_with_role
+
     is_admin = getattr(current_user.role, "value", current_user.role) == UserRole.ADMIN.value
-    return await get_settings_audit_log(db, setting_key=setting_key, limit=limit, include_values=is_admin)
+    led = None if is_admin else await _project_ids_with_role(db, current_user, UserRole.QA_LEAD)
+    return await get_settings_audit_log(
+        db, setting_key=setting_key, limit=limit, include_values=is_admin, led_project_ids=led,
+    )
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

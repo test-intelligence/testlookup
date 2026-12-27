@@ -71,6 +71,12 @@ vi.mock('@/hooks/usePermissions', () => ({
   usePermissions: () => ({ isQaLead: state.isQaLead, canAccessManagement: state.isQaLead, isQaEngineer: true }),
 }))
 
+vi.mock('@/services/permissionsService', () => ({
+  permissionsService: {
+    getMine: async (project_id: string) => ({ project_id, project_role: state.isQaLead ? 'QA_LEAD' : 'QA_ENGINEER' }),
+  },
+}))
+
 vi.mock('@/store/projectStore', () => ({
   ALL_PROJECTS_ID: '__ALL__',
   useProjectStore: vi.fn((selector: (s: Record<string, unknown>) => unknown) =>
@@ -345,7 +351,7 @@ describe('Inbox — Approvals (?tab=approvals)', () => {
     expect(within(primary).getByRole('region', { name: 'Run reports' })).toBeInTheDocument()
     expect(within(primary).getByRole('region', { name: 'Quarantine proposals' })).toBeInTheDocument()
     expect(within(primary).getByRole('region', { name: 'Test cases' })).toBeInTheDocument()
-    const defectRegion = within(primary).getByRole('region', { name: 'Defects' })
+    const defectRegion = await within(primary).findByRole('region', { name: 'Defects' })
     expect(await within(defectRegion).findByText('Defect pd1')).toBeInTheDocument()
     expect(within(defectRegion).getByRole('link', { name: 'Open Defects' })).toHaveAttribute('href', '/defects')
     expect(defects.listPendingDefects).toHaveBeenCalledWith('p1', 1, 100)

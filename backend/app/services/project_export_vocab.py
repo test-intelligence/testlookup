@@ -171,6 +171,7 @@ UI_SENTENCES = {      # the frontend renders these verbatim (React text, never H
     "import_heading": "Import as a new project",
     "below_qa_lead_title": "QA lead access required",
     "below_qa_lead_body": "Project data is limited to QA leads and administrators.",
+    "export_needs_project_lead": "Exporting this project needs the QA lead role in it.",
     # ── W30 run history ──
     "include_history": "Include run history",
     "history_window": "Runs from the last",

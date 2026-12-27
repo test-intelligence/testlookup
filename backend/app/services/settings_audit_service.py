@@ -4,9 +4,11 @@ Settings Audit Service — logs who changed what configuration and when.
 from __future__ import annotations
 
 import logging
+import uuid
+from collections.abc import Collection
 from typing import Any, Iterable, Mapping, Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import SettingsAuditLog, User
@@ -87,18 +89,44 @@ async def log_settings_change(
     # Don't commit — caller manages the transaction
 
 
+#: Keys whose rows are about the installation and name no project. A key that is
+#: not here, and does not name a project the reader leads, stays with the
+#: administrators: a new kind of row is hidden until someone decides otherwise.
+INSTANCE_WIDE_KEYS = frozenset({
+    "ai_config", "compliance_signing_key", "embedding_index", "github_app", "identity_event_retention_policy",
+    "integrations_config", "knowledge_rag.confluence_space_scope", "knowledge_rag.domain_allowlist", "mfa_policy",
+    "ml_classifier", "retention_instance_policy", "review_gate", "scim_delete_action", "smtp_config",
+    "storage_config",
+})
+_FEATURE_FLAG_PREFIX = "feature_flag:"
+
+
+def _readable_by_the_lead_of(project_ids: Collection[uuid.UUID]):
+    """Rows about the installation, and rows whose key names one of these projects (``<kind>:<project id>[:…]``)."""
+    return or_(
+        SettingsAuditLog.setting_key.in_(sorted(INSTANCE_WIDE_KEYS)),
+        SettingsAuditLog.setting_key.startswith(_FEATURE_FLAG_PREFIX, autoescape=True),
+        func.split_part(SettingsAuditLog.setting_key, ":", 2).in_(sorted(str(pid) for pid in project_ids)),
+    )
+
+
 async def get_settings_audit_log(
     db: AsyncSession,
     setting_key: Optional[str] = None,
     limit: int = 50,
     *,
     include_values: bool = False,
+    led_project_ids: Optional[Collection[uuid.UUID]] = None,
 ) -> list[dict]:
     """Retrieve recent audit entries, optionally filtered by setting key.
 
     ``include_values`` adds each row's before and after values. They are
     configuration (host names, addresses, models), which the settings pages
     show to an administrator only, so the caller decides who may read them.
+
+    ``led_project_ids`` is None for an administrator, who reads every row. For
+    anyone else it is the projects they lead: the log also holds each project's
+    changes, so the rest of it is left out.
     """
     stmt = (
         select(SettingsAuditLog)
@@ -107,6 +135,8 @@ async def get_settings_audit_log(
     )
     if setting_key:
         stmt = stmt.where(SettingsAuditLog.setting_key == setting_key)
+    if led_project_ids is not None:
+        stmt = stmt.where(_readable_by_the_lead_of(led_project_ids))
 
     result = await db.execute(stmt)
     entries = result.scalars().all()

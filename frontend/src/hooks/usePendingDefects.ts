@@ -3,7 +3,7 @@
  * Approvals › Defects).
  *
  * The server's list is QA_LEAD-only, so the caller passes `enabled` (its
- * `usePermissions().isQaLead`): for anyone else there is no key, no request
+ * `useRoleInProject('QA_LEAD', …)`): for anyone else there is no key, no request
  * and no poll, and so no 403 toast on every Inbox visit. A project is required
  * (the queue belongs to one); in All Projects mode nothing is asked either.
  *

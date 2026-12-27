@@ -443,7 +443,7 @@ def _route_takes_scoped_key_writes(request) -> bool:
     return getattr(endpoint, _TAKES_SCOPED_KEY_WRITES_ATTR, False) is True
 
 
-# ── The role a write needs in the project it names ───────────────────────────
+# ── The role a request needs in the project it names ─────────────────────────
 #
 # A user has a role on the instance (``users.role``) and a role in each project
 # they belong to (``project_members.role``). ``require_role(X)`` reads the
@@ -451,10 +451,12 @@ def _route_takes_scoped_key_writes(request) -> bool:
 # So an instance QA lead who was added to one project as a viewer wrote to that
 # project as a lead (security audit 2026-11-18).
 #
-# The rule: on a write, the LOWER of the two roles decides. A route's
-# ``require_role`` minimum must also be held in the project the request names.
-# An instance ADMIN passes. Reads, and routes with no ``require_role``, are
-# unchanged.
+# The rule: the LOWER of the two roles decides. A route's ``require_role``
+# minimum must also be held in the project the request names, for a read as for
+# a write: until 2026-12-27 a read asked only for a membership, so the same
+# viewer read what the project keeps for its leads. An instance ADMIN passes.
+# Routes with no ``require_role`` take any member, and a route that names no
+# project and reads no project's rows (the instance settings) never comes here.
 #
 # It is applied here, once, not route by route. ``get_current_active_user``
 # reads the route's highest ``require_role`` minimum off the route's own
@@ -551,10 +553,10 @@ def _route_role_requirements(request) -> tuple[RoleRequirement, ...]:
 
 
 def _bind_project_role_floor(user: User, request) -> User:
-    """Record on the request's user the role its writes need in a project."""
+    """Record on the request's user the role it needs in a project, and whether it writes."""
     write = _is_write(request)
-    floor = _route_role_floor(request) if write else None
-    requirements = _route_role_requirements(request) if write else ()
+    floor = _route_role_floor(request)
+    requirements = _route_role_requirements(request)
     # Not guarded: if the minimum could not be recorded the project guards
     # would not apply it, so a failure here must fail the request, not pass.
     setattr(user, _PROJECT_ROLE_FLOOR_ATTR, floor)
@@ -566,18 +568,24 @@ def _bind_project_role_floor(user: User, request) -> User:
 def _project_role_floor(user: User) -> UserRole | None:
     """The role this request needs in a project, or ``None`` for no extra check.
 
-    ``None`` for a read, for a route with no ``require_role``, and for a user
-    object that did not come through ``get_current_active_user`` (a row a
-    service loaded, a test double).
+    ``None`` for a route with no ``require_role``, and for a user object that
+    did not come through ``get_current_active_user`` (a row a service loaded, a
+    test double).
     """
     value = getattr(user, _PROJECT_ROLE_FLOOR_ATTR, None)
     return value if isinstance(value, UserRole) else None
 
 
 def _project_role_requirements(user: User) -> tuple[RoleRequirement, ...]:
-    """The role guards this write must also pass in a project (``()`` for none)."""
+    """The role guards this request must also pass in a project (``()`` for none)."""
     value = getattr(user, _PROJECT_ROLE_REQUIREMENTS_ATTR, ())
     return value if isinstance(value, tuple) else ()
+
+
+def _request_only_reads(user: User) -> bool:
+    """Whether the request was recorded as a read. One never recorded counts as
+    a write, whose permissions are the narrower set."""
+    return getattr(user, _REQUEST_WRITES_ATTR, True) is False
 
 
 def _names_a_permission(requirements: Sequence[RoleRequirement]) -> bool:
@@ -638,19 +646,21 @@ def _requirements_refusal(
     member_additional: object,
     requirements: Sequence[RoleRequirement],
     *,
+    is_write: bool,
     project_id: uuid.UUID | None = None,
 ) -> HTTPException | None:
-    """Hold a member to every role guard of a write; ``None`` when they pass.
+    """Hold a member to every role guard of a request; ``None`` when they pass.
 
     A guard passes on the membership's rank (the rule before permissions) or
-    on its permission, held in BOTH the caller's instance roles and project
-    roles (the intersection: "the lower of the two decides"). An AI agent's
-    permissions are its write grants in ``project_id`` (E01-S04).
+    on its permission: on a write held in BOTH the caller's instance roles and
+    project roles (the intersection), on a read in the project roles
+    (``effective_grants``; ``require_role`` has asked the instance roles). An
+    AI agent's permissions are its grants in ``project_id`` (E01-S04).
     """
     grants = None
     if is_agent(user):
         member_role = UserRole.AGENT
-        grants = dict(agent_project_grants(user, project_id, is_write=True))
+        grants = dict(agent_project_grants(user, project_id, is_write=is_write))
     for min_role, permission, conditional_ok in requirements:
         if _role_at_least(member_role, min_role):
             continue
@@ -658,7 +668,7 @@ def _requirements_refusal(
             if grants is None:
                 try:
                     grants = effective_grants(
-                        user_roles(user), assigned_roles(member_role, member_additional), is_write=True
+                        user_roles(user), assigned_roles(member_role, member_additional), is_write=is_write
                     )
                 except ValueError:
                     grants = {}
@@ -670,9 +680,9 @@ def _requirements_refusal(
 
 
 async def enforce_project_role_floor(db: AsyncSession, user: User, project_id: uuid.UUID | None) -> None:
-    """403 when this request is a write whose route minimum the caller does not
-    hold in ``project_id``. A caller with no membership row is left to the
-    calling guard, which already answers for that in its own words."""
+    """403 when the caller does not hold this request's route minimum in
+    ``project_id``. A caller with no membership row is left to the calling
+    guard, which already answers for that in its own words."""
     floor = _project_role_floor(user)
     if floor is None or project_id is None or _is_instance_admin(user):
         return
@@ -690,7 +700,9 @@ async def enforce_project_role_floor(db: AsyncSession, user: User, project_id: u
         ).one_or_none()
         if row is None:
             return
-        refusal = _requirements_refusal(user, row[0], row[1], requirements, project_id=project_id)
+        refusal = _requirements_refusal(
+            user, row[0], row[1], requirements, is_write=not _request_only_reads(user), project_id=project_id
+        )
         if refusal is not None:
             raise refusal
         return
@@ -752,7 +764,7 @@ async def holds_role_for_project_write(
             )
         ).one_or_none()
         return row is not None and _requirements_refusal(
-            user, row[0], row[1], ((min_role, permission, False),), project_id=project_id
+            user, row[0], row[1], ((min_role, permission, False),), is_write=True, project_id=project_id
         ) is None
     role = (
         await db.execute(
@@ -783,7 +795,7 @@ async def _project_ids_with_role(db: AsyncSession, user: User, floor: UserRole) 
 async def _project_ids_meeting(
     db: AsyncSession, user: User, requirements: Sequence[RoleRequirement]
 ) -> set[uuid.UUID]:
-    """The caller's projects in which they pass every role guard of this write."""
+    """The caller's projects in which they pass every role guard of this request."""
     from app.models.postgres import ProjectMember
 
     result = await db.execute(
@@ -791,15 +803,16 @@ async def _project_ids_meeting(
             ProjectMember.user_id == user.id,
         )
     )
+    is_write = not _request_only_reads(user)
     return {
         row[0]
         for row in result.all()
-        if _requirements_refusal(user, row[1], row[2], requirements, project_id=row[0]) is None
+        if _requirements_refusal(user, row[1], row[2], requirements, is_write=is_write, project_id=row[0]) is None
     }
 
 
-async def _project_ids_for_write(db: AsyncSession, user: User, floor: UserRole) -> set[uuid.UUID]:
-    """Projects this write may reach: by rank, or by the permissions its guards name."""
+async def _project_ids_at_floor(db: AsyncSession, user: User, floor: UserRole) -> set[uuid.UUID]:
+    """Projects this request may reach: by rank, or by the permissions its guards name."""
     requirements = _project_role_requirements(user)
     if _names_a_permission(requirements):
         return await _project_ids_meeting(db, user, requirements)
@@ -1297,8 +1310,9 @@ async def get_current_active_user(
     elif _is_read(request):
         _refuse_scoped_key_without_read_scope(current_user)
     _refuse_scoped_key_without_ai_scope(request, current_user)
-    # A write also needs the route's role in the project it names; the project
-    # guards read this (see "The role a write needs in the project it names").
+    # The route's role is needed in the project the request names as well; the
+    # project guards read this (see "The role a request needs in the project it
+    # names").
     _bind_project_role_floor(current_user, request)
     return current_user
 
@@ -1341,7 +1355,7 @@ async def _authenticate_streaming_api_key(
 ) -> StreamingApiKeyContext:
     """Authenticate the streaming ingest endpoint using an API key only.
 
-    Enforces four rules beyond the standard ``_validate_api_key`` checks:
+    Enforces five rules beyond the standard ``_validate_api_key`` checks:
       1. JWT auth is **not** accepted — streaming is API-key only so the same
          key can be safely embedded in CI configuration.
       2. The API key must be project-scoped — the server derives ``project_id``
@@ -1350,6 +1364,9 @@ async def _authenticate_streaming_api_key(
          an empty/null scopes list are treated as full-access (backwards
          compatible with keys minted before scope enforcement landed).
       4. A project-scoped key is usable only while its project is active.
+      5. The key's owner must still hold the ingest role, on the instance and
+         in the key's project, as on every other ingest route. A key outlives
+         a change of its owner's role, so this is asked on each request.
     """
     if not x_api_key:
         raise HTTPException(
@@ -1412,6 +1429,8 @@ async def _authenticate_streaming_api_key(
         grants = agent_project_grants(user, api_key.project_id, is_write=True)
         if not granted(grants, Permission.RUN_INGEST):
             raise _permission_refusal(Permission.RUN_INGEST, in_project=True)
+    else:
+        await ensure_ingest_role_in_project(db, user, api_key.project_id)
 
     now = datetime.now(timezone.utc)
     if throttle_usage:
@@ -1624,8 +1643,8 @@ def require_role(
             _refuse_scoped_key_without_project_admin(current_user)
         return current_user
 
-    # Read by ``_route_role_floor``: on a write the project guards hold the
-    # caller to this role in the project the request names as well.
+    # Read by ``_route_role_floor``: the project guards hold the caller to this
+    # role in the project the request names as well.
     setattr(_check, _MIN_ROLE_ATTR, min_role)
     setattr(_check, _PERMISSION_ATTR, permission)
     setattr(_check, _CONDITIONAL_OK_ATTR, conditions_checked_in_handler)
@@ -1822,7 +1841,7 @@ def require_project_role(
                 if membership:
                     effective_role = _normalize_user_role(membership.role)
                     # On a write the lower of the two roles decides (see "The
-                    # role a write needs in the project it names"): a project
+                    # role a request needs in the project it names"): a project
                     # lead whose instance role is lower does not write as a
                     # lead. An instance ADMIN is not held to a membership role.
                     instance_role = _normalize_user_role(current_user.role)
@@ -1894,7 +1913,8 @@ async def get_accessible_project_ids(
     Return the set of project IDs this user can access, or None if the user
     is ADMIN (meaning unrestricted access).
 
-    Non-admin users can only access projects they are a member of.
+    Non-admin users can only access projects they are a member of, and on a
+    route with a ``require_role`` minimum only those where they hold that role.
 
     Membership is authorization state, so Postgres is consulted on every
     request. Redis entries are never accepted as authority: a failed cache
@@ -1908,30 +1928,31 @@ async def get_accessible_project_ids(
         if _is_instance_admin(user):
             return {bound_project_id}
         if floor is None:
-            # A read through a key whose owner is not an ADMIN: a bound key
-            # never reaches further than its owner, so the owner must still be
-            # a member of the key's project (the path guards --
-            # ``require_project_access``, ``require_run_access`` -- ask the same
-            # question). Asked of the database each time, like every membership.
+            # A key whose owner is not an ADMIN, on a route with no role
+            # minimum: a bound key never reaches further than its owner, so the
+            # owner must still be a member of the key's project (the path
+            # guards -- ``require_project_access``, ``require_run_access`` --
+            # ask the same question). Asked of the database each time, like
+            # every membership.
             member = await db.execute(
                 select(ProjectMember.project_id).where(
                     ProjectMember.user_id == user.id, ProjectMember.project_id == bound_project_id,
                 )
             )
             return {bound_project_id} if member.first() is not None else set()
-        # A write through a key whose owner is not an ADMIN: the owner must
-        # hold the route's role in the key's project too.
-        return {bound_project_id} & await _project_ids_for_write(db, user, floor)
+        # On a route with a role minimum the owner must hold that role in the
+        # key's project too.
+        return {bound_project_id} & await _project_ids_at_floor(db, user, floor)
 
     if _normalize_user_role(user.role) == UserRole.ADMIN:
         return None  # ADMIN sees everything
 
     if floor is not None:
-        # A write on a route with a role minimum reaches only the projects in
-        # which the caller holds that role (by rank, or by a permission the
-        # route names). Asked of the database each time, like the
-        # membership-only read below.
-        return await _project_ids_for_write(db, user, floor)
+        # A route with a role minimum reaches only the projects in which the
+        # caller holds that role (by rank, or by a permission the route names).
+        # Asked of the database each time, like the membership-only answer
+        # below.
+        return await _project_ids_at_floor(db, user, floor)
 
     result = await db.execute(
         select(ProjectMember.project_id).where(ProjectMember.user_id == user.id)
@@ -2008,11 +2029,16 @@ async def resolve_project_scope(
 
 
 async def invalidate_membership_cache(user_id: uuid.UUID) -> None:
-    """Delete a legacy cached project membership set for a user.
+    """After the commit that changed a user's memberships: nothing may go on using the old ones.
 
-    Authorization reads Postgres directly. This cleanup remains for rolling
-    deployments and subject erasure, but its success is not an access control.
+    Their open live connections are checked again now, not at their next turn.
+    The legacy cached membership set is deleted too: authorization reads
+    Postgres directly, so that cleanup only serves rolling deployments and
+    subject erasure, and its success is not an access control.
     """
+    from app.streams import live_access
+
+    await live_access.announce([user_id])
     try:
         from app.db.redis_client import get_redis
         redis = get_redis()

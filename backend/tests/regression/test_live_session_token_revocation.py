@@ -10,7 +10,9 @@ session:
   sessions in other projects keep working);
 * a session accepts events for at most 24 hours from its creation, however
   many batches keep arriving. The token's Redis lifetime never slides past
-  that point.
+  that point;
+* each batch asks whether the account may still submit results to the project,
+  so a session also ends when the account's role is lowered.
 
 Deleting tokens is best effort: a Redis failure is logged and never fails the
 revocation that triggered it. The 24-hour limit is the backstop.
@@ -26,7 +28,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.core import deps
-from app.models.postgres import LiveSession
+from app.models.postgres import LiveSession, User
 from app.services import stream_service
 
 pytestmark = pytest.mark.regression
@@ -85,6 +87,7 @@ def world(monkeypatch):
     """A fake Redis, a fake session table, and the transport stubbed out."""
     redis = _Redis()
     rows: dict[uuid.UUID, LiveSession] = {}
+    accounts: dict[uuid.UUID, SimpleNamespace] = {}
     clock = SimpleNamespace(now=datetime.now(timezone.utc))
 
     monkeypatch.setattr(stream_service, "get_redis", lambda: redis)
@@ -97,8 +100,8 @@ def world(monkeypatch):
 
     class _Lookup:
         async def __aenter__(self):
-            async def _get(_model, session_uuid):
-                return rows.get(session_uuid)
+            async def _get(model, row_id):
+                return {LiveSession: rows, User: accounts}[model].get(row_id)
 
             return SimpleNamespace(get=_get)
 
@@ -107,12 +110,14 @@ def world(monkeypatch):
 
     monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", lambda: _Lookup())
     # Opening a session also asks for the opener's role in the project; these tests are about
-    # what ends a session afterwards, so the opener simply holds it.
-    monkeypatch.setattr("app.core.deps.ensure_ingest_role_in_project", AsyncMock())
+    # what ends a session afterwards, so the opener simply holds it until a test takes it away.
+    ingest_role = AsyncMock()
+    monkeypatch.setattr("app.core.deps.ensure_ingest_role_in_project", ingest_role)
 
     async def open_session(*, project_id, account_id, api_key_id=None):
         """Open a session the way the route does; return (token, batch)."""
         opener = SimpleNamespace(id=account_id)
+        accounts.setdefault(account_id, SimpleNamespace(id=account_id, is_active=True))
         if api_key_id is not None:
             deps._bind_api_key_grant(
                 opener,
@@ -151,7 +156,9 @@ def world(monkeypatch):
         )
         return response.session_token, batch
 
-    return SimpleNamespace(redis=redis, rows=rows, clock=clock, open_session=open_session)
+    return SimpleNamespace(
+        redis=redis, rows=rows, accounts=accounts, ingest_role=ingest_role, clock=clock, open_session=open_session,
+    )
 
 
 async def _send(token, batch):
@@ -243,6 +250,63 @@ async def test_a_redis_failure_during_revocation_is_logged_not_raised(world, cap
 async def test_revoking_with_nothing_open_is_a_no_op(world):
     assert await stream_service.revoke_session_tokens_for_api_key(uuid.uuid4()) == 0
     assert await stream_service.revoke_session_tokens_for_user(uuid.uuid4()) == 0
+
+
+# ── a role that was lowered ─────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_a_batch_is_refused_once_the_opener_may_no_longer_submit_results(world):
+    """Nothing is revoked here: the session opened by a QA engineer who is a viewer now has a good token."""
+    project_id, account_id = uuid.uuid4(), uuid.uuid4()
+    token, batch = await world.open_session(project_id=project_id, account_id=account_id, api_key_id=uuid.uuid4())
+    assert (await _send(token, batch)).accepted == 1
+    _db, asked_about, in_project = world.ingest_role.await_args.args
+    assert (asked_about.id, in_project) == (account_id, project_id)
+
+    world.ingest_role.side_effect = HTTPException(403, "Requires at least QA_ENGINEER role")
+    stream_service._persist_event_batch.reset_mock()
+    with pytest.raises(HTTPException) as refused:
+        await _send(token, batch)
+    assert refused.value.status_code == 403
+    stream_service._persist_event_batch.assert_not_awaited()
+
+    world.ingest_role.side_effect = None  # raised again: the same session goes on
+    assert (await _send(token, batch)).accepted == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("gone", [True, False], ids=["deleted", "switched off"])
+async def test_a_batch_is_refused_once_the_openers_account_is_unusable(world, gone):
+    """Also when the token outlived the switch-off, because Redis was down at that moment."""
+    account_id = uuid.uuid4()
+    token, batch = await world.open_session(project_id=uuid.uuid4(), account_id=account_id)
+    if gone:
+        del world.accounts[account_id]
+    else:
+        world.accounts[account_id].is_active = False
+    await _assert_refused(token, batch)
+
+
+@pytest.mark.asyncio
+async def test_the_account_a_token_names_cannot_be_changed(world):
+    """The token is looked up by the digest of all of it, the name included."""
+    token, batch = await world.open_session(project_id=uuid.uuid4(), account_id=uuid.uuid4())
+    secret, _, opener = token.partition(".")
+    assert uuid.UUID(hex=opener) in world.accounts
+    await _assert_refused(f"{secret}.{uuid.uuid4().hex}", batch)
+    await _assert_refused(secret, batch)
+    assert (await _send(token, batch)).accepted == 1
+
+
+@pytest.mark.asyncio
+async def test_a_token_from_an_earlier_release_names_nobody_and_still_works(world):
+    token, batch = await world.open_session(project_id=uuid.uuid4(), account_id=uuid.uuid4())
+    earlier = token.partition(".")[0]
+    world.redis.values[stream_service.session_token_key(earlier)] = batch.session_id
+    world.ingest_role.reset_mock()
+    assert (await _send(earlier, batch)).accepted == 1
+    world.ingest_role.assert_not_awaited()
 
 
 # ── the 24-hour limit ────────────────────────────────────────────────────────

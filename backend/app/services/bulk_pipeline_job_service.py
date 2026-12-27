@@ -54,8 +54,11 @@ def job_key(job_id: str) -> str:
     return BULK_JOB_KEY.format(job_id=job_id)
 
 
-def client_key(user_id: Any, token: str) -> str:
-    return BULK_CLIENT_KEY.format(user_id=user_id, token=token)
+def client_key(user_id: Any, token: str, bound_project_id: Any = None) -> str:
+    """One caller's token. A key bound to a project is a caller of its own, so it
+    is never answered with a job its owner started elsewhere."""
+    caller = user_id if bound_project_id is None else f"{user_id}@{bound_project_id}"
+    return BULK_CLIENT_KEY.format(user_id=caller, token=token)
 
 
 # ── the filter ("re-trigger all matching") ─────────────────────────────────
@@ -177,12 +180,14 @@ async def record_queued(
         return False
 
 
-async def claim_client_token(user_id: Any, token: str, job_id: str) -> Optional[str]:
+async def claim_client_token(
+    user_id: Any, token: str, job_id: str, *, bound_project_id: Any = None,
+) -> Optional[str]:
     """``SET NX EX``: None when this request claimed the token (or Redis is
     down: no idempotency then, never a refusal); else the EXISTING job id."""
     try:
         redis = _redis()
-        key = client_key(user_id, token)
+        key = client_key(user_id, token, bound_project_id)
         if await redis.set(key, job_id, nx=True, ex=BULK_CLIENT_TOKEN_TTL_SECONDS):
             return None
         existing = await redis.get(key)

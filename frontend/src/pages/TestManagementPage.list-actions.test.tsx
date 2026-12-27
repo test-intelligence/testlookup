@@ -51,6 +51,8 @@ vi.mock('@/services/testCaseEditingService', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/services/testCaseEditingService')>()
   return { ...real, testCaseEditingService: { ...real.testCaseEditingService, bulkUpdate: vi.fn() } }
 })
+const roleHere = vi.hoisted(() => vi.fn())
+vi.mock('@/services/permissionsService', () => ({ permissionsService: { getMine: (id: string) => roleHere(id) } }))
 vi.mock('@/services/suitesService', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/services/suitesService')>()
   return { suitesService: { ...real.suitesService, listOrphanedCanonicals: vi.fn() } }
@@ -138,6 +140,7 @@ beforeEach(() => {
   localStorage.clear()
   flags.lifecycleV2 = true
   act(() => useAuthStore.setState({ user: { id: 'u-1', username: 'qa', role: 'QA_LEAD' } as never }))
+  roleHere.mockImplementation(async (id: string) => ({ project_id: id, project_role: 'QA_LEAD' }))
   switchTo('project-1')
   health()
   service.listCases.mockResolvedValue(pageOf([REFUND, SSO, CART]))
@@ -253,6 +256,36 @@ describe('the Cases list: what it asks the server for', () => {
     act(() => useAuthStore.setState({ user: { id: 'u-2', role: 'VIEWER' } as never }))
     await arrive()
     expect(within(offer()).getAllByRole('button').map((b) => b.textContent)).toEqual(['Reset filters'])
+  })
+
+  it.each([['QA_LEAD', true], ['QA_ENGINEER', false]])('a %s of the project is offered the version history export: %s', async (here, offered) => {
+    roleHere.mockResolvedValue({ project_id: 'project-1', project_role: here })
+    vi.spyOn(api, 'get').mockResolvedValue({ data: { items: [] } }) // the menu lists its background exports
+    await arrive()
+    await waitFor(() => expect(roleHere).toHaveBeenCalledExactlyOnceWith('project-1'))
+    fireEvent.click(button('Export'))
+    expect(document.querySelector('[data-export-format="excel"]')).not.toBeNull()
+    if (offered) expect(await screen.findByText('History, CSV')).toBeInTheDocument()
+    else expect(screen.queryByText('History, CSV')).toBeNull()
+  })
+
+  it.each([
+    ['QA_ENGINEER', 1],
+    ['TESTER', 0], // the files are shown, their job is not asked for
+  ])('a case written by AI, opened by a %s of the project, reads its generation job %i times', async (here, jobs) => {
+    roleHere.mockResolvedValue({ project_id: 'project-1', project_role: here })
+    const drafted = base({ id: 'c-5', title: 'Checkout totals', ai_generated: true })
+    service.listCases.mockResolvedValue(pageOf([drafted]))
+    service.getCase.mockResolvedValue(drafted)
+    const asked = vi.spyOn(api, 'get').mockResolvedValue({ data: [] })
+    await arrive()
+    openCase(drafted)
+    await waitFor(() => expect(roleHere).toHaveBeenCalledWith('project-1'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Show generated tests' }))
+    await screen.findByText('No test files available for review.')
+    const urls = asked.mock.calls.map(([url]) => url)
+    expect(urls.filter((url) => url.endsWith('/c-5/generated-tests'))).toHaveLength(1)
+    expect(urls.filter((url) => url.endsWith('/c-5/generated-tests/job'))).toHaveLength(jobs)
   })
 
   it('a failed export says so and saves no file', async () => {

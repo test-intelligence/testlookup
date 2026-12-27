@@ -11,7 +11,7 @@ Everything in TestLookup starts with test results arriving. This page is for who
 
 Every path lands in the same place: a **run** in your project, with per-test rows, failure clustering and analysis queued in the background. Ingestion is asynchronous: the API answers `202 Accepted` and the workers do the rest, so a run appears on **Runs** a few seconds later.
 
-**Who can send results.** Writing results needs the `QA_ENGINEER` role or above, whatever the credential, and the caller must be a member of the project. An API key carries its owner's role, so a key created by a QA engineer works; a key cannot exist for a viewer or tester, because only QA engineers and above can create keys.
+**Who can send results.** Writing results needs the `QA_ENGINEER` role or above, whatever the credential, and the caller must be a member of the project. An API key carries its owner's role, so a key created by a QA engineer works; viewers and testers cannot create one. The role is checked on every request: when the owner is lowered below QA engineer, on the instance or in the project, the key and any live session it opened stop sending results until the role is back.
 
 ## Supported formats
 
@@ -284,7 +284,7 @@ Collecting the context **cannot fail your test run**: an unreadable file or any 
 ## Troubleshooting
 
 - **`401`**: the key is missing, revoked or expired, or it was sent as `Authorization: Bearer` instead of `X-API-Key`. A bearer token must be a signed-in session token, not an API key.
-- **`403` "Requires at least QA_ENGINEER role"**: the key's owner is a viewer or tester. Use a key owned by a QA engineer or above.
+- **`403` "Requires at least QA_ENGINEER role"**: the key's owner is a viewer or tester, on the instance or in this project. Use a key owned by a QA engineer or above.
 - **`403` on a project**: the key's owner is not a member of that project, or the key is bound to a different project.
 - **`422`**: the payload did not validate; the response `detail` names the field. A common one is a lower-case `status` in a JSON batch.
 - **`429`** with `Retry-After`: the project's ingest budget for the minute is spent. **`503`** while the cache is under memory pressure, for a Cypress/Playwright report whose flag is off, while another upload is being prepared (`Retry-After: 1`), or when the project already has 100 uploads unresolved or waiting for cleanup (`Retry-After: 60`). A `503` with `X-Upload-Task-ID` is different: the upload was recorded, so poll it and do not upload again ([REST API](#2-rest-api)). See [Sizing & capacity](sizing.md) for the limits.

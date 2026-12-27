@@ -12,7 +12,7 @@ from sqlalchemy import select
 from app.core import deps
 from app.core.config import settings
 from app.core.security import hash_token
-from app.models.postgres import AccessAuditLog, ApiKey, Project, ReportShareLink, TestRun, UserRole
+from app.models.postgres import AccessAuditLog, ApiKey, Project, ProjectMember, ReportShareLink, TestRun, UserRole
 from tests.routers.router_app import auth, database, make_project, make_user, running_app, save
 
 KEY = "example-stream-key"
@@ -89,6 +89,7 @@ async def test_an_unusable_key_is_refused_and_not_counted_as_used(sessions, proj
 
 async def test_no_key_an_unknown_key_and_an_archived_project_are_all_401(sessions, owner):
     archived = await make_project(sessions, is_active=False)
+    await save(sessions, ProjectMember(user_id=owner.id, project_id=archived.id, role=UserRole.QA_ENGINEER.value))
     await _key(sessions, owner, archived)
     assert (await _refusal(sessions, ""))[0] == 401
     assert await _refusal(sessions, "someone-elses") == (401, "Invalid API key")
@@ -104,6 +105,29 @@ async def test_the_key_of_a_switched_off_owner_stops(sessions, project):
     await _key(sessions, gone, project)
     code, detail = await _refusal(sessions)
     assert code == 401 and "owner" in detail
+
+
+@pytest.mark.parametrize("instance,in_project", [
+    (UserRole.TESTER, UserRole.QA_ENGINEER), (UserRole.QA_LEAD, UserRole.VIEWER),
+    (UserRole.RELEASE_MANAGER, UserRole.QA_LEAD), (UserRole.QA_LEAD, None)])
+async def test_a_key_sends_events_only_while_its_owner_may_submit_results(sessions, project, instance, in_project):
+    """The lower of the owner's two roles decides, as on the upload routes; the key itself did not change."""
+    lowered = await make_user(sessions, instance)
+    if in_project is not None:
+        await save(sessions, ProjectMember(user_id=lowered.id, project_id=project.id, role=in_project.value))
+    key = await _key(sessions, lowered, project)
+    for read in (deps.get_live_event_api_key_context, deps.get_streaming_api_key_context):
+        with pytest.raises(HTTPException) as refused:
+            async with sessions() as db:
+                await read(db, KEY)
+        assert refused.value.status_code == 403 and "QA_ENGINEER" in refused.value.detail
+    assert await _last_used(sessions, key.id) is None
+
+
+async def test_an_administrators_key_needs_no_membership(sessions, project):
+    admin = await make_user(sessions, UserRole.ADMIN)
+    await _key(sessions, admin, project)
+    assert (await _event(sessions)).project_id == project.id
 
 
 async def test_a_burst_of_events_moves_the_usage_time_once_a_minute(sessions, project, owner):

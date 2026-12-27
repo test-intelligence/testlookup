@@ -21,6 +21,7 @@ import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import MultiSelect from '@/components/ui/MultiSelect'
 import Pagination from '@/components/ui/Pagination'
 import { usePermissions } from '@/hooks/usePermissions'
+import { useRoleInProject } from '@/hooks/useRoleInProject'
 import { useAuditLog } from '@/hooks/useTestManagement'
 import { useProjectMembers } from '@/hooks/useUserManagement'
 import {
@@ -58,7 +59,7 @@ interface ExportResult { fileName: string; manifest: AuditExportManifest }
 export default function AuditTab({ projectId }: AuditTabProps) {
   const fieldId = useId()
   const { hasRole } = usePermissions()
-  const canExport = hasRole('QA_LEAD')
+  const { holds: canExport } = useRoleInProject('QA_LEAD', projectId, hasRole('QA_LEAD'))
   const [page, setPage] = useState(1)
   const [filters, setFilters] = useState<AuditFilterState>(EMPTY_AUDIT_FILTERS)
   const [exporting, setExporting] = useState<AuditExportFormat | null>(null)

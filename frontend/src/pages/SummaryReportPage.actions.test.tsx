@@ -20,6 +20,8 @@ import SummaryReportPage from './SummaryReportPage'
 vi.mock('@/services/summaryReportService', () => ({
   summaryReportService: { get: vi.fn(), requestExport: vi.fn(), downloadPdf: vi.fn(), downloadXlsx: vi.fn(), downloadAnalysisReport: vi.fn(), listExports: vi.fn() },
 }))
+const roleHere = vi.hoisted(() => vi.fn())
+vi.mock('@/services/permissionsService', () => ({ permissionsService: { getMine: (id: string) => roleHere(id) } }))
 vi.mock('@/services/savedViewsService', () => ({ listSavedViews: vi.fn(), createSavedView: vi.fn(), updateSavedView: vi.fn(), deleteSavedView: vi.fn() }))
 vi.mock('@/hooks/useReleases', () => ({ useReleases: () => ({ data: { items: [] } }) }))
 // The charts have their own tests.
@@ -62,6 +64,7 @@ beforeEach(() => {
   service.requestExport.mockResolvedValue({ delivery: 'download', dispatched: null, export: null } as never)
   service.listExports.mockResolvedValue([])
   vi.mocked(listSavedViews).mockResolvedValue([])
+  roleHere.mockResolvedValue({ project_id: 'p1', project_role: 'QA_ENGINEER' })
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -111,6 +114,21 @@ describe('the analysis report', () => {
     expect(service.downloadAnalysisReport.mock.calls).toEqual([[{ project_id: 'p1', window }]])
     expect(toast.success).toHaveBeenCalledWith('Analysis report downloaded')
     await waitFor(() => expect(item(`Analysis report (${window})`)).toBeEnabled())
+  })
+
+  it.each([
+    ['QA_LEAD', 'TESTER', false],
+    ['QA_LEAD', 'QA_ENGINEER', true],
+    ['TESTER', 'QA_LEAD', false], // the lower of the two roles decides
+  ])('an account %s who is %s in the project is offered it: %s', async (account, here, offered) => {
+    useAuthStore.setState({ user: { id: 'me', role: account } as never })
+    roleHere.mockResolvedValue({ project_id: 'p1', project_role: here })
+    await show()
+    if (account !== 'TESTER') await waitFor(() => expect(roleHere).toHaveBeenCalledWith('p1'))
+    click('More actions')
+    expect(item('Export PDF')).toBeEnabled()
+    if (offered) expect(await screen.findByRole('menuitem', { name: 'Analysis report (1d)' })).toBeEnabled()
+    else expect(screen.queryByRole('menuitem', { name: /Analysis report/ })).toBeNull()
   })
 
   it('a refusal says why and can be tried again', async () => {

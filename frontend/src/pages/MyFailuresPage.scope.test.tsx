@@ -130,6 +130,27 @@ describe('MyFailuresPage — scope toggle (regression)', () => {
     )
   })
 
+  // The role in the project decides whose failures a lead reads there; the answer names it.
+  it('is a personal inbox, without the toggle, when the answer covers only the lead\'s own failures', async () => {
+    mockIsQaLead.mockReturnValue(true)
+    mockList.mockResolvedValue({ ...makeResponse([]), scope: 'mine' })
+    renderPage()
+
+    expect(await screen.findByText(/^Failures assigned to you across /)).toBeInTheDocument()
+    expect(mockList).toHaveBeenCalledWith(expect.objectContaining({ scope: 'team' }))
+    expect(screen.queryByText('Scope')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Every unresolved failure/)).not.toBeInTheDocument()
+  })
+
+  it('says so when the list is the whole team\'s in some projects and their own in the others', async () => {
+    mockIsQaLead.mockReturnValue(true)
+    mockList.mockResolvedValue({ ...makeResponse([]), scope: 'mixed' })
+    renderPage()
+
+    expect(await screen.findByText(/^Every unresolved failure in the projects you lead, and yours in the others/)).toBeInTheDocument()
+    expect(screen.getByText('Scope')).toBeInTheDocument()
+  })
+
   it('a non-lead is still forced to scope=mine', async () => {
     // The toggle is hidden for them, and the server downgrades ?scope=team
     // anyway — but the client must not ASK for team either.

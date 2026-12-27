@@ -149,17 +149,22 @@ async def world(factory: Any) -> SimpleNamespace:
     admin, admin2 = _user(UserRole.ADMIN, "ada"), _user(UserRole.ADMIN, "abe")
     lead, outsider = _user(UserRole.QA_LEAD, "lee"), _user(UserRole.QA_LEAD, "olu")
     engineer, viewer = _user(UserRole.QA_ENGINEER, "eve"), _user(UserRole.VIEWER, "vic")
+    # QA lead on the instance, viewer in the project; and the other way round.
+    guest_lead, local_lead = _user(UserRole.QA_LEAD, "gus"), _user(UserRole.QA_ENGINEER, "lou")
     async with factory() as db:
-        db.add_all([project, other, admin, admin2, lead, outsider, engineer, viewer])
+        db.add_all([project, other, admin, admin2, lead, outsider, engineer, viewer, guest_lead, local_lead])
         await db.flush()
         for member, target in ((lead, project), (engineer, project), (viewer, project), (outsider, other)):
             db.add(ProjectMember(user_id=member.id, project_id=target.id, role=member.role))
+        db.add(ProjectMember(user_id=guest_lead.id, project_id=project.id, role=UserRole.VIEWER.value))
+        db.add(ProjectMember(user_id=local_lead.id, project_id=project.id, role=UserRole.QA_LEAD.value))
         await db.commit()
     bound = SimpleNamespace(id=admin.id, role=UserRole.ADMIN.value, is_active=True, username="ci-key",
                             full_name=None, email="ci@example.test")
     _bind_credential_kind(_bind_api_key_project(bound, project.id), CREDENTIAL_KIND_API_KEY)
     return SimpleNamespace(project=project, other=other, admin=admin, admin2=admin2, lead=lead, outsider=outsider,
-                           engineer=engineer, viewer=viewer, bound=bound)
+                           engineer=engineer, viewer=viewer, bound=bound, guest_lead=guest_lead,
+                           local_lead=local_lead)
 
 
 def _client(factory: Any, user: Any = None) -> AsyncClient:
@@ -284,7 +289,8 @@ async def test_an_unreadable_payload_fails_closed(redis: FakeRedis, stored: str)
 @pytest.mark.parametrize(
     ("who", "job", "expected"),
     [("admin", "ready", 200), ("lead", "ready", 200), ("outsider", "ready", 404), ("engineer", "ready", 404),
-     ("viewer", "ready", 404), ("bound", "ready", 404), ("lead", "foreign", 404), ("admin", "mine", 409),
+     ("viewer", "ready", 404), ("guest_lead", "ready", 404), ("local_lead", "ready", 404),
+     ("bound", "ready", 404), ("lead", "foreign", 404), ("admin", "mine", 409),
      ("admin", "theirs", 404), ("lead", "mine", 404), ("admin", "unknown", 404)],
 )
 async def test_the_ticket_answers_whom_the_download_answers(
@@ -465,7 +471,7 @@ async def test_job_as_ticket_does_not_open_job_b_and_is_spent(
     _assert_link_gone(then_a)
 
 
-@pytest.mark.parametrize("change", ["deactivated", "removed_from_project", "demoted_to_engineer", "deleted"])
+@pytest.mark.parametrize("change", ["deactivated", "removed_from_project", "demoted_to_engineer", "viewer_in_the_project", "deleted"])
 async def test_the_issuer_is_rechecked_at_the_download(
     factory: Any, world: Any, storage: FakeStorage, redis: FakeRedis, change: str,
 ) -> None:
@@ -477,6 +483,9 @@ async def test_the_issuer_is_rechecked_at_the_download(
             await db.execute(update(User).where(lead.id == world.lead.id).values(is_active=False))
         elif change == "removed_from_project":
             await db.execute(ProjectMember.__table__.delete().where(ProjectMember.user_id == world.lead.id))
+        elif change == "viewer_in_the_project":
+            await db.execute(update(ProjectMember).where(ProjectMember.user_id == world.lead.id)
+                             .values(role=UserRole.VIEWER.value))
         elif change == "demoted_to_engineer":
             await db.execute(update(User).where(lead.id == world.lead.id).values(role=UserRole.QA_ENGINEER.value))
         else:

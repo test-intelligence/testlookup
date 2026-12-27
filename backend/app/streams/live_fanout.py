@@ -24,14 +24,15 @@ from app.streams import (
     LIVE_FANOUT_PROJECT_MAXLEN,
     LIVE_FANOUT_PROJECT_STREAM_KEY,
     LIVE_FANOUT_STREAM,
+    LIVE_FANOUT_TTL_SECONDS,
 )
+from app.streams import live_access
 
 logger = logging.getLogger("streams.live_fanout")
 
 FanoutHandler = Callable[[str, dict[str, Any]], Awaitable[None]]
 REPLAY_LIMIT = 1_000
 _project_locks: dict[str, asyncio.Lock] = {}
-_DEDUP_TTL_SECONDS = 86_400
 _MAX_PAYLOAD_BYTES = 65_536
 _PUBLISH_SCRIPT = """
 local existing = redis.call('GET', KEYS[3])
@@ -131,7 +132,7 @@ async def publish_live_notification(
             LIVE_FANOUT_MAXLEN,
             encoded,
             project_id,
-            _DEDUP_TTL_SECONDS,
+            LIVE_FANOUT_TTL_SECONDS,
         )
     except Exception:
         _count_publish("error")
@@ -256,6 +257,8 @@ class LiveFanoutSubscriber:
                         project_id, payload = _decode_entry(message_id, fields)
                         if project_id:
                             await self._handler(project_id, payload)
+                        else:
+                            live_access.apply(payload)
                     except (TypeError, ValueError, json.JSONDecodeError) as exc:
                         logger.warning("Ignoring malformed live fan-out entry id=%s: %s", self._cursor, exc)
             except asyncio.CancelledError:

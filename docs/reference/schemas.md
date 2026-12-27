@@ -34030,6 +34030,16 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Pages",
       "type": "integer"
     },
+    "scope": {
+      "default": "mine",
+      "enum": [
+        "mine",
+        "team",
+        "mixed"
+      ],
+      "title": "Scope",
+      "type": "string"
+    },
     "size": {
       "title": "Size",
       "type": "integer"

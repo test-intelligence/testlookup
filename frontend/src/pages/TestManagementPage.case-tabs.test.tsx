@@ -22,6 +22,7 @@ import type {
 } from '@/types/test-management'
 import { TestCasesTab } from './TestManagementPage'
 
+vi.mock('@/services/permissionsService', async () => (await import('@/test/projectRoleMocks')).sameRoleInEveryProject())
 vi.mock('@/hooks/useTestLibrary', async () => (await import('@/test/testLibraryMocks')).testLibraryHookMocks())
 vi.mock('@/hooks/useUserManagement', () => ({ useProjectMembers: () => ({ data: [] }) }))
 vi.mock('@/components/testManagement/EvidenceGapLists', () => ({ default: () => null }))

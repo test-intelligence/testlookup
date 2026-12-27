@@ -31,6 +31,7 @@ import TestManagementPage from './TestManagementPage'
 beforeEach(() => { useAuthStore.setState({ user: { id: 'u-lead', role: 'QA_LEAD' } as never }) })
 afterEach(() => { useAuthStore.setState({ user: null }) })
 
+vi.mock('@/services/permissionsService', async () => (await import('@/test/projectRoleMocks')).sameRoleInEveryProject())
 vi.mock('@/store/projectStore', () => {
   const state = { activeProjectId: 'project-1', activeProject: { id: 'project-1', name: 'Project One' } }
   return {

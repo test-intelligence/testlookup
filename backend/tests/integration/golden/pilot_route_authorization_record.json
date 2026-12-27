@@ -1492,7 +1492,6 @@
         "callers": [
           "lead",
           "engineer",
-          "engineer_viewer_here",
           "admin",
           "key_read",
           "key_read_write",
@@ -1522,6 +1521,13 @@
           "agent_read"
         ],
         "detail": "Requires at least QA_ENGINEER role",
+        "status": 403
+      },
+      {
+        "callers": [
+          "engineer_viewer_here"
+        ],
+        "detail": "Requires at least QA_ENGINEER role for this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
         "status": 403
       },
       {
