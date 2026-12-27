@@ -11,6 +11,7 @@
  *    screenshots green. Here an `/api` (or `/ws`, `/webhooks`) request with
  *    no handler is aborted and recorded, and `assertHermetic()` fails the spec
  *    naming it. Only a short whitelist has a default answer: `auth/me`,
+ *    `me/permissions` (the same role in the project as on the instance),
  *    `feature-flags/*` (every flag off), the observability beacon (204),
  *    `*\/count` badges and the sidebar's `stream/active` (no run live). A request for any host other than the dev
  *    server's `127.0.0.1` is aborted and fails the spec too (air-gapped).
@@ -238,6 +239,18 @@ export interface MockedApi {
 }
 
 /**
+ * `GET /me/permissions` for an account whose role in the project is the one it has on the instance. A spec about
+ * another role in the project, or about a permission, answers it in its own handlers.
+ */
+function samePermissionsInTheProject(me: unknown, projectId: string | null) {
+  const role = (me as { role?: string } | null)?.role
+  return {
+    role, additional_roles: [], project_id: projectId, project_role: projectId ? role : null,
+    project_additional_roles: [], read_permissions: [], write_permissions: [], conditional: {},
+  }
+}
+
+/**
  * Answer the page's API calls from `handlers` (then `me`, then the
  * whitelist); abort and record everything else. Call before `goto`.
  */
@@ -248,7 +261,12 @@ export async function mockApi(
   options: MockOptions = {},
 ): Promise<MockedApi> {
   const state: MockedApi = { unhandled: [], offHost: [], seen: [] }
-  const all: ApiHandlers = [...handlers, ['/api/v1/auth/me', () => me], ...whitelist(options.flags ?? {})]
+  const all: ApiHandlers = [
+    ...handlers,
+    ['/api/v1/auth/me', () => me],
+    ['/api/v1/me/permissions', ({ url }) => samePermissionsInTheProject(me, url.searchParams.get('project_id'))],
+    ...whitelist(options.flags ?? {}),
+  ]
   const latencyMs = options.latencyMs ?? 0
   // Only what could leave the machine or reach the API is intercepted; the
   // dev server's own module requests (and Vite's HMR socket on `/`, which
