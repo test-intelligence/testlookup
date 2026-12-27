@@ -21,6 +21,7 @@ import {
   type Theme,
 } from './production-pages'
 import { textEscapes } from './chart-text-escapes'
+import { REFRESH_INTERVALS } from '../../src/config/refreshIntervals'
 import { validateAnyChartSeries, validateEnvelopeMeta } from '../../src/lib/viz/contracts'
 import { NOW, PROJECT_ID, USER } from '../visual/production/fixtures'
 
@@ -94,6 +95,35 @@ export async function networkQuiet(page: Page, api: MockedApi) {
       since = Date.now()
     }
   }
+}
+
+/** How long SWR drops a repeated read of one key after its answer (its default `dedupingInterval`; the app sets none). */
+const SWR_DEDUPE_MS = 2_000
+
+/**
+ * The requests `act` makes on the run page, and none of the page's own polls. The page re-reads its run every 5 s
+ * whatever tab is open (`useRun`), so a count over real time holds a poll whenever the load was slow. Here the page's
+ * timers are stopped and moved by hand, by less than one interval between the last poll and the end of the count:
+ *
+ *   1. one interval on, so the polls have just been answered and the next ones are a whole interval away;
+ *   2. past SWR's dedupe window, or a second read of the run made by `act` would be dropped instead of counted;
+ *   3. `act`, then a second for whatever it left on a timer.
+ *
+ * `act` runs with the timers stopped: it can wait for an answer to be drawn, not for a debounce.
+ */
+export async function askedOnRunPage(page: Page, api: MockedApi, act: () => Promise<void>): Promise<string[]> {
+  await networkQuiet(page, api)
+  await page.clock.pauseAt(NOW)
+  await page.clock.runFor(REFRESH_INTERVALS.REALTIME)
+  await networkQuiet(page, api)
+  await page.clock.runFor(SWR_DEDUPE_MS + 500)
+  const before = observed(api).length
+  await act()
+  await page.clock.runFor(1_000)
+  await networkQuiet(page, api)
+  const asked = observed(api).slice(before)
+  await page.clock.resume()
+  return asked
 }
 
 const P = PROJECT_ID
