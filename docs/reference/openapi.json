@@ -130782,7 +130782,7 @@
     },
     "/api/v1/users/{user_id}/access-audit": {
       "get": {
-        "description": "Return the access audit trail the caller may read for a specific user.",
+        "description": "Return the access audit trail the caller may read for a specific user.\n\nAn instance administrator reads all of it; a QA lead reads the entries\nabout active projects in which they are a QA lead too.",
         "operationId": "get_user_access_audit_api_v1_users__user_id__access_audit_get",
         "parameters": [
           {

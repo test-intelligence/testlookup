@@ -605,17 +605,18 @@ async def test_a_non_member_gets_404_for_a_run_and_403_for_the_rest(world):
         assert await ask(w, route, "outsider") == (403, refusal), route
 
 
-async def test_triage_evidence_reads_the_instance_role_and_a_write_takes_the_lower_role(world):
+async def test_a_read_and_a_write_both_take_the_lower_of_the_two_roles(world):
     w = world
     lower = (
         " role for this project. Your role in this project is lower; "
         "ask a project QA lead or an administrator to raise it."
     )
-    # A QA engineer on the instance who is a VIEWER in P reads the evidence...
-    assert await ask(w, "triage_evidence", "engineer_viewer_here") == (200, None)
     assert await ask(w, "triage_evidence", "tester") == (403, "Requires at least QA_ENGINEER role")
-    # ...but writes as the viewer they are there.
-    for route, floor in (("analyze", "QA_ENGINEER"), ("dismiss_stale", "QA_ENGINEER"), ("ai_generate", "TESTER")):
+    # A QA engineer on the instance who is a VIEWER in P reads and writes there as a viewer.
+    for route, floor in (
+        ("triage_evidence", "QA_ENGINEER"), ("analyze", "QA_ENGINEER"), ("dismiss_stale", "QA_ENGINEER"),
+        ("ai_generate", "TESTER"),
+    ):
         assert await ask(w, route, "engineer_viewer_here") == (403, f"Requires at least {floor}{lower}"), route
         assert (await ask(w, route, "engineer"))[0] < 300, route
 
