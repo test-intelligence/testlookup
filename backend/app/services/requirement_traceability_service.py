@@ -4,7 +4,7 @@ Requirement keys on authored test cases, the project's KNOWN keys (its
 requirement records, those links, the generation batches'
 ``requirement_coverage`` ids and the active knowledge chunks' extracted
 ``requirement_id``s, all through ONE normaliser), the uncovered-requirement
-gaps and the "Requirements verified N of M" stat. The records themselves are
+gaps and the "Requirements covered N of M" stat. The records themselves are
 ``requirement_service``'s, the matrix with results ``requirement_matrix_service``'s.
 
 Stage-only: the link writes ``add`` / ``delete`` / ``flush`` and record their

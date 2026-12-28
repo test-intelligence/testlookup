@@ -369,7 +369,7 @@ TRACEABILITY_OFF = "Requirement traceability is off for this project."
 TRACEABILITY_NEEDS_PROJECT = "Choose a project: traceability is per project."
 REQUIREMENT_GAP_TEXT: dict[str, str] = {
     "no_link": "No case links it.", "related_only": "Only \"related\" links: no case verifies it.",
-    "partly_verified": "Only partly verified.",
+    "partly_verified": "Only partly covered.",
 }
 REQUIREMENTS_UNMEASURED_SENTENCE = "No requirement keys are known to this project yet: add one to a test case."
 

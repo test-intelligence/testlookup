@@ -76,7 +76,7 @@ describe('RequirementCoverageCard', () => {
     expect(Array.from(rows).map((row) => row.textContent)).toEqual([
       'REQ-PAY-09 · No case links it.known from a generation batch (claims 3 cases)',
       'req-pay-11 · Only "related" links: no case verifies it.known from a link, a knowledge source',
-      'REQ-PAY-12 · Only partly verified.known from a link',
+      'REQ-PAY-12 · Only partly covered.known from a link',
     ])
     // Opening the card asks nothing.
     expect(useTraceabilityGaps).not.toHaveBeenCalled()

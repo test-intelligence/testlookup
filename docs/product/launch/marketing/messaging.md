@@ -100,7 +100,7 @@ Failure classification, flaky scores and the release gate work with no language 
 Tests seen in runs and cases written by hand share one page. Authored cases have versions, reviews and test plans.
 
 - **Proof:** Nine lifecycle states, Draft to Archived. [Test case guide](../guides/test-case-management.md).
-- **Say it with care:** Test plan runs, with a result for each step, are on for a new install and off after an upgrade. Requirement keys are typed text, not a traceability matrix.
+- **Say it with care:** Test plan runs, with a result for each step, are on for a new install and off after an upgrade. So are requirements. A requirement is verified by results of test plan runs, not of automated runs.
 
 ### Quality metrics and execution coverage
 
@@ -135,7 +135,7 @@ Use one machine or a cluster. TestLookup sends no telemetry to the project.
 | Tempting claim | True wording |
 |---|---|
 | "Code coverage" | Execution coverage: which tests and suites ran |
-| "Requirements traceability matrix" | Typed requirement keys on test cases |
+| "Requirements verified by your automated tests" | A requirements matrix with the results of test plan runs. Automated results do not count |
 | "AI finds the root cause" | A category, a confidence and evidence, from rules, an ML classifier or a language model |
 | Any accuracy figure | Confidence is the engine's own estimate |
 | "A person approves every AI result" | Review is recorded. It blocks only when an administrator enforces it |

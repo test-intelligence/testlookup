@@ -35,7 +35,7 @@ export const LINK_TYPE_OPTIONS: readonly { value: string; label: string }[] = [
 export const GAP_REASON_TEXT: Record<string, string> = {
   no_link: 'No case links it.',
   related_only: 'Only "related" links: no case verifies it.',
-  partly_verified: 'Only partly verified.',
+  partly_verified: 'Only partly covered.',
 }
 
 export const REQUIREMENT_KEY_MAX = 200

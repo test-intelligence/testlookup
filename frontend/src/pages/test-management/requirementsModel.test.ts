@@ -24,7 +24,7 @@ describe('requirementsModel', () => {
     expect(GAP_REASON_TEXT).toEqual({
       no_link: 'No case links it.',
       related_only: 'Only "related" links: no case verifies it.',
-      partly_verified: 'Only partly verified.',
+      partly_verified: 'Only partly covered.',
     })
     expect(REQUIREMENT_KEY_INVALID).toBe('A requirement key is 1 to 200 characters with no control characters.')
     expect(UNMEASURED_TEXT).toBe('No requirement keys are known to this project yet: add one to a test case.')
