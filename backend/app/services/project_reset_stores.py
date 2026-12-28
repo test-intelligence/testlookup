@@ -7,7 +7,9 @@ preview or deletion job could reach the objects. "Wipe project data" left the
 unredacted uploads behind for good.
 
 The reset now notes, before it deletes the runs, which object prefixes and run
-ids they had (:func:`collect`). After its commit a background task removes
+ids they had (:func:`collect`). A full reset also deletes the test plans, so it
+notes the files attached to their results (:func:`evidence_keys`), one key each:
+a file attached to a new plan before the task ran must not go with them. After its commit a background task removes
 them (:func:`purge`). After, not before: a reset that rolls back must not have
 deleted anything, and deleting thousands of prefixes does not fit in a request.
 """
@@ -20,7 +22,7 @@ import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.postgres import TestRun
+from app.models.postgres import TestPlanRunEvidence, TestRun
 
 logger = structlog.get_logger(__name__)
 
@@ -60,6 +62,15 @@ async def collect(db: AsyncSession, project_id: uuid.UUID) -> dict[str, list[str
     }
 
 
+async def evidence_keys(db: AsyncSession, project_id: uuid.UUID) -> list[str]:
+    """The stored files of the project's test plan results, read before a full reset deletes the plans."""
+    keys = await db.execute(
+        select(TestPlanRunEvidence.storage_key).where(TestPlanRunEvidence.project_id == project_id)
+        .order_by(TestPlanRunEvidence.id)
+    )
+    return list(keys.scalars().all())
+
+
 def batches(pending: dict[str, list[str]]) -> list[dict[str, Any]]:
     """Split what :func:`collect` found into task-sized pieces.
 
@@ -95,7 +106,7 @@ async def purge(
     from app.services.semantic_search import purge_runs_documents
 
     project = str(project_id)
-    inside = (f"uploads/{project}/", f"{project}/")
+    inside = (f"uploads/{project}/", f"{project}/", f"test-evidence/{project}/")
     storage = get_storage_provider()
     objects_deleted = 0
     errors = 0

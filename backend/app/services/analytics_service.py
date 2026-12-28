@@ -1352,9 +1352,10 @@ async def list_defects(
             d.ai_confidence_score,
             d.created_at,
             d.resolved_at,
-            tc.test_name,
-            tc.suite_name,
-            r.name AS release_name,
+            COALESCE(tc.test_name, pr.case_title) AS test_name,
+            COALESCE(tc.suite_name, pr.suite_name) AS suite_name,
+            COALESCE(r.name, pr.release_name) AS release_name,
+            pr.run_id AS plan_run_id,
             {_PRIORITY_SQL} AS priority,
             d.owner_team,
             d.assignee_user_id,
@@ -1379,6 +1380,20 @@ async def list_defects(
         LEFT JOIN releases r ON r.id = tr.primary_release_id
         -- W06 DEF-01: the assignee's name (LEFT: most defects have none).
         LEFT JOIN users au ON au.id = d.assignee_user_id
+        -- TM-5 X7: raised by hand from a failed result of a test plan run. No
+        -- execution stands behind it, so the case, its suite and the release
+        -- come from the run (the first result it was put on). LEFT throughout:
+        -- a label may be missing, the defect stays in the list.
+        LEFT JOIN LATERAL (
+            SELECT i.case_title, i.suite_name, i.run_id, rel.name AS release_name
+            FROM test_plan_run_result_defects l
+            LEFT JOIN test_plan_run_results pres ON pres.id = l.result_id
+            LEFT JOIN test_plan_run_items i ON i.id = pres.run_item_id
+            LEFT JOIN releases rel ON rel.id = d.release_id
+            WHERE l.defect_id = d.id AND d.promotion_source = 'test_plan_run'
+            ORDER BY l.linked_at, l.result_id
+            LIMIT 1
+        ) pr ON TRUE
         WHERE 1=1
         {project_filter}
         {status_filter}

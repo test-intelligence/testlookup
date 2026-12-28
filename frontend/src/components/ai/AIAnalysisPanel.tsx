@@ -7,6 +7,7 @@ import { clsx } from 'clsx'
 import toast from 'react-hot-toast'
 import { aiService } from '@/services/aiService'
 import { usePermissions } from '@/hooks/usePermissions'
+import { useRoleInRunProject } from '@/hooks/useRoleInProject'
 import { useAIConfig } from '@/hooks/useAIConfig'
 import type { AnalysisResult, ConfidenceWhy, RoleActions } from '@/types/ai'
 import { confidenceColor } from '@/utils/formatters'
@@ -208,10 +209,11 @@ export default function AIAnalysisPanel({
   const [confirming, setConfirming]   = useState(false)
   const [confirmed, setConfirmed]     = useState(false)
 
-  // Stored analyses (and new ones) are QA engineer and above: a tester or
+  // Stored analyses (and new ones) are QA engineer and above, in the run's project too: a tester or
   // viewer is told so and asks nothing — the 403 toasted "Requires at least
   // QA_ENGINEER role" on every failed test they opened (browser E2E pass).
-  const { canTriggerLlm } = usePermissions()
+  const { holds: canReadAnalysis, waiting: roleUnknown, lowerHere } =
+    useRoleInRunProject('QA_ENGINEER', runId, usePermissions().canTriggerLlm)
   // Whether AI stays on this deployment. The line below used to read
   // "Powered by Ollama (local) -- no data leaves your network" from a
   // build-time default, also where failure context goes to a cloud model.
@@ -220,7 +222,7 @@ export default function AIAnalysisPanel({
   // Auto-load any previously stored analysis so the user sees results immediately
   // without having to click "Analyse Root Cause" again.
   useEffect(() => {
-    if (!canTriggerLlm) return
+    if (!canReadAnalysis) return
     let cancelled = false
     aiService.getAnalysis(testCaseId)
       .then((existing) => {
@@ -229,7 +231,7 @@ export default function AIAnalysisPanel({
       .catch(() => { /* ignore — panel shows the analyse button as fallback */ })
       .finally(() => { if (!cancelled) setInitialLoading(false) })
     return () => { cancelled = true }
-  }, [testCaseId, canTriggerLlm])
+  }, [testCaseId, canReadAnalysis])
 
   const handleAnalyze = async () => {
     setLoading(true)
@@ -290,10 +292,12 @@ export default function AIAnalysisPanel({
   }
 
   // ── A role that cannot read or run analyses (tester, viewer) ──
-  if (!canTriggerLlm) {
+  if (!canReadAnalysis && !roleUnknown) {
     return (
       <div className="card py-8 text-center text-sm text-[var(--color-text-muted)]" data-ai-panel-restricted="">
-        Root cause analysis is available to QA engineers and above.
+        {lowerHere
+          ? 'Root cause analysis is available to QA engineers and above of this project. Your role in this project is lower.'
+          : 'Root cause analysis is available to QA engineers and above.'}
       </div>
     )
   }

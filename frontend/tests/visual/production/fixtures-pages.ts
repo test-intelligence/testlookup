@@ -12,7 +12,7 @@
  */
 import { respond, type ApiHandlers, type ApiRequest } from '../../lib/production-pages'
 import { daysAgo, isoAgo, LAYOUT, NOW, PROJECT_ID, RUN_ID, USER } from './fixtures'
-import { RUN_PAGE } from './fixtures-run'
+import { RUN, RUN_PAGE } from './fixtures-run'
 
 const P = PROJECT_ID
 
@@ -737,6 +737,8 @@ export const TEST_CASE: ApiHandlers = [
   [`${TEST_CASE_API}/steps`, () => STEP_TREE],
   [`${TEST_CASE_API}/step-flips`, () => STEP_FLIPS],
   [`/api/v1/analyze/${TEST_CASE_ID}`, () => ANALYSIS],
+  // Its run names the project whose role decides who reads the analysis.
+  [`/api/v1/runs/${RUN_ID}`, () => RUN],
 ]
 
 // ── Test cases (`/test-management`, from `fold-test-cases.spec.ts`) ────────

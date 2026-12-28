@@ -7410,6 +7410,174 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## DELETE `/api/v1/test-management/plan-runs/{plan_run_id}/files/{file_id}`
+
+Remove Test Plan Run File
+
+Remove a file from an open run: whoever attached it, or a QA engineer or above.
+
+Source: [backend/app/routers/test_management_run_results.py:106](../../../backend/app/routers/test_management_run_results.py#L106).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_run_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_run_id: uuid.UUID, file_id: uuid.UUID, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), run: TestPlanRun=Depends(require_plan_run_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "remove_test_plan_run_file_api_v1_test_management_plan_runs__plan_run_id__files__file_id__delete",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_run_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Run Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "path",
+      "name": "file_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "File Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "204": {
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## GET `/api/v1/test-management/plan-runs/{plan_run_id}/files/{file_id}`
+
+Download Test Plan Run File
+
+One attached file. 502 when the stored file cannot be read.
+
+Source: [backend/app/routers/test_management_run_results.py:80](../../../backend/app/routers/test_management_run_results.py#L80).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_run_access`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_run_id: uuid.UUID, file_id: uuid.UUID, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), run: TestPlanRun=Depends(require_plan_run_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "download_test_plan_run_file_api_v1_test_management_plan_runs__plan_run_id__files__file_id__get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_run_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Run Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "path",
+      "name": "file_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "File Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## GET `/api/v1/test-management/plan-runs/{plan_run_id}/items`
 
 List Test Plan Run Items
@@ -7912,6 +8080,608 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "application/json": {
           "schema": {
             "$ref": "#/components/schemas/TestPlanRunReportResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## GET `/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/defect-draft`
+
+Draft Test Plan Run Defect
+
+What the defect form starts with: the case, its steps with their outcomes, the notes and the files.
+
+Source: [backend/app/routers/test_management_run_results.py:126](../../../backend/app/routers/test_management_run_results.py#L126).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_run_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_run_id: uuid.UUID, result_id: uuid.UUID, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), run: TestPlanRun=Depends(require_plan_run_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "draft_test_plan_run_defect_api_v1_test_management_plan_runs__plan_run_id__results__result_id__defect_draft_get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_run_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Run Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "path",
+      "name": "result_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Result Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestPlanRunDefectDraft"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/defects`
+
+Create Test Plan Run Defect
+
+Raise a defect from a failed result.
+
+A P0 or P1 defect, one for Jira, and every defect of a person without ``defect.create`` waits for a QA lead
+(Inbox, Approvals). The Jira issue is filed on approval.
+
+Source: [backend/app/routers/test_management_run_results.py:161](../../../backend/app/routers/test_management_run_results.py#L161).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_run_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_run_id: uuid.UUID, result_id: uuid.UUID, payload: TestPlanRunDefectCreate, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), run: TestPlanRun=Depends(require_plan_run_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "create_test_plan_run_defect_api_v1_test_management_plan_runs__plan_run_id__results__result_id__defects_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_run_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Run Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "path",
+      "name": "result_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Result Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/TestPlanRunDefectCreate"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "201": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestPlanRunDefectResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/defects/link`
+
+Link Test Plan Run Defect
+
+Link an open defect of the project to a failed result.
+
+Source: [backend/app/routers/test_management_run_results.py:185](../../../backend/app/routers/test_management_run_results.py#L185).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_run_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_run_id: uuid.UUID, result_id: uuid.UUID, payload: TestPlanRunDefectLink, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), run: TestPlanRun=Depends(require_plan_run_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "link_test_plan_run_defect_api_v1_test_management_plan_runs__plan_run_id__results__result_id__defects_link_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_run_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Run Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "path",
+      "name": "result_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Result Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/TestPlanRunDefectLink"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "201": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestPlanRunDefectResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## DELETE `/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/defects/{defect_id}`
+
+Unlink Test Plan Run Defect
+
+Take a defect off the result: whoever linked it, or a QA engineer or above. The defect stays.
+
+Source: [backend/app/routers/test_management_run_results.py:204](../../../backend/app/routers/test_management_run_results.py#L204).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_run_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_run_id: uuid.UUID, result_id: uuid.UUID, defect_id: uuid.UUID, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), run: TestPlanRun=Depends(require_plan_run_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "unlink_test_plan_run_defect_api_v1_test_management_plan_runs__plan_run_id__results__result_id__defects__defect_id__delete",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_run_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Run Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "path",
+      "name": "result_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Result Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "path",
+      "name": "defect_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Defect Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "204": {
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/files`
+
+Attach Test Plan Run File
+
+Attach one file to a result: an image, a video, a PDF, a ZIP or a text file.
+
+409 for a closed run or a full result, 413 over the size limit, 422 for another type or when the malware
+scanner found something, 502 / 503 when the storage or the scanner does not answer.
+
+Source: [backend/app/routers/test_management_run_results.py:48](../../../backend/app/routers/test_management_run_results.py#L48).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_run_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_run_id: uuid.UUID, result_id: uuid.UUID, file: UploadFile=File(...), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), run: TestPlanRun=Depends(require_plan_run_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "attach_test_plan_run_file_api_v1_test_management_plan_runs__plan_run_id__results__result_id__files_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_run_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Run Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "path",
+      "name": "result_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Result Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "multipart/form-data": {
+        "schema": {
+          "$ref": "#/components/schemas/Body_attach_test_plan_run_file_api_v1_test_management_plan_runs__plan_run_id__results__result_id__files_post"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "201": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestPlanRunFileResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## GET `/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/linkable-defects`
+
+List Linkable Test Plan Run Defects
+
+Open defects that can be linked to the result, by title or Jira key: this test case's first.
+
+Source: [backend/app/routers/test_management_run_results.py:141](../../../backend/app/routers/test_management_run_results.py#L141).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_run_access`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_run_id: uuid.UUID, result_id: uuid.UUID, search: Optional[str]=Query(None, max_length=200), db: AsyncSession=Depends(get_db), run: TestPlanRun=Depends(require_plan_run_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "list_linkable_test_plan_run_defects_api_v1_test_management_plan_runs__plan_run_id__results__result_id__linkable_defects_get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_run_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Run Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "path",
+      "name": "result_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Result Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "search",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "maxLength": 200,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Search"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestPlanRunLinkableDefects"
           }
         }
       },

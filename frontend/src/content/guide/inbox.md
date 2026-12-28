@@ -20,7 +20,7 @@ The list shows the failed and broken tests assigned to you that are still **Pend
 
 Each row shows the test (with its error, the step it failed at, and why it was assigned to you when a CODEOWNERS or path rule did it), the suite, the run, how many times it failed, and how long it has waited. Click a row to open the test result. Empty, the tab says **You're caught up**.
 
-**QA leads and administrators** also get a **Scope** filter: **mine** (assigned to you) or **team** (every unresolved failure in the project). For them **team** is the default and the tab reads **Team failures**, because most automatic assignments land on QA-lead accounts and an individual "mine" list can look empty.
+**QA leads and administrators** also get a **Scope** filter: **mine** (assigned to you) or **team** (every unresolved failure of the projects they lead). A QA lead needs that role in the project too: in a project where they are, say, a viewer, they see their own failures only. For them **team** is the default and the tab reads **Team failures**, because most automatic assignments land on QA-lead accounts and an individual "mine" list can look empty.
 
 ### Resolving a failure
 
@@ -49,10 +49,10 @@ The test cases of open test plan runs that a QA lead assigned to you, first the 
 - **Run reports** — reports produced by the analysis pipeline, waiting for a human review.
 - **Quarantine proposals** — tests proposed for quarantine, the same list as **Flaky tests → Proposed**.
 - **Test cases** — authored test cases waiting for review.
-- **Defects** — promoted defects waiting for a QA lead's approval. Shown to **QA leads and administrators only**.
-- **Agent actions** — actions an AI agent proposed, waiting for a decision, and the ones recently decided. Shown to **QA leads and administrators only**.
+- **Defects** — promoted defects waiting for a QA lead's approval. Shown to the **project's QA leads and administrators only**.
+- **Agent actions** — actions an AI agent proposed, waiting for a decision, and the ones recently decided. Shown to the **project's QA leads and administrators only**.
 
-Anyone in the project can see the first three queues; the decision buttons depend on your role. The **Defects** and **Agent actions** sources, and their counts in the tab badge, are there only for QA leads and administrators.
+Anyone in the project can see the first three queues; the decision buttons depend on your role. The **Defects** and **Agent actions** sources, and their counts in the tab badge, are there only for the project's QA leads and administrators.
 
 ### Run reports
 

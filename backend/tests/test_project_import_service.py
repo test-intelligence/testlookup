@@ -289,6 +289,22 @@ async def test_every_refusal_happens_before_any_write(builder, code, fragment):
     _assert_nothing_written(session, calls)
 
 
+@pytest.mark.parametrize("table", [
+    "assistant_identity_link", "assistant_consent_replay", "assistant_consent",
+    "assistant_oauth_grant", "assistant_protocol_receipt", "assistant_disconnect",
+])
+async def test_assistant_entities_are_refused_before_any_write(table):
+    # Exercise the largest native plan: catalog, history, and optional reviews.
+    blob = build_archive(
+        {table: [{}], "test_case_reviews": []},
+        manifest_patch={"schema_version": vocab.SCHEMA_VERSION, "history": {"runs": 0}},
+    )
+    failure, session, calls = await _refused(blob)
+    assert failure.code == "unknown_entity"
+    assert failure.fmt["entity"] == table
+    _assert_nothing_written(session, calls)
+
+
 async def test_a_wrong_type_names_entity_line_file_and_field_never_the_value():
     sentinel = "SENTINELnotAnIntegerXyzzy"
     blob = build_archive({"managed_test_cases": [

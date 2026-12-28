@@ -31,6 +31,7 @@ import { InlineFormSection } from '@/components/ui/inPage/InlineFormSection'
 import { useInlineSlot, type InlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import { useDecidedAgentActions, useDecideAgentAction, usePendingAgentActions } from '@/hooks/useAgentActions'
 import { usePermissions } from '@/hooks/usePermissions'
+import { useRoleInProject } from '@/hooks/useRoleInProject'
 import type { AgentAction, AgentActionDecision } from '@/types/agentActions'
 import type { AgentPolicyListResponse } from '@/types/investigator'
 import { REVIEW_REASON_CODES, REVIEW_REASON_LABEL } from '@/types/review'
@@ -218,9 +219,9 @@ function useCachedInvestigatorMode(projectId: string): string | null {
 }
 
 export default function AgentActionApprovals({ projectId }: { projectId: string }) {
-  const { isQaLead } = usePermissions()
-  const pending = usePendingAgentActions(projectId, isQaLead)
-  const decided = useDecidedAgentActions(projectId, isQaLead)
+  const { holds: leadsHere } = useRoleInProject('QA_LEAD', projectId, usePermissions().isQaLead)
+  const pending = usePendingAgentActions(projectId, leadsHere)
+  const decided = useDecidedAgentActions(projectId, leadsHere)
   const decide = useDecideAgentAction(projectId)
   const investigatorMode = useCachedInvestigatorMode(projectId)
   const slot = useInlineSlot()
@@ -230,7 +231,7 @@ export default function AgentActionApprovals({ projectId }: { projectId: string 
   // A decided row leaves the waiting list at once; the refetch then agrees.
   const [left, setLeft] = useState<ReadonlySet<string>>(() => new Set())
 
-  if (!isQaLead) return null
+  if (!leadsHere) return null
 
   const waiting = (pending.data?.items ?? []).filter((a) => !left.has(a.id))
   const recent = (decided.data?.items ?? []).slice(0, 20)

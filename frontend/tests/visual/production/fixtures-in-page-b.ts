@@ -18,6 +18,7 @@ import {
   type ProjectDataJobStatus,
   type ProjectExportEstimate,
 } from '../../../src/types/projectData'
+import type { Role } from '../../../src/types/permissions'
 import { isoAgo, LAYOUT, PROJECT_ID, SECOND_SUITE_ID, SUITE_DETAIL, SUITE_DETAIL_ON, SUITE_ID, USER } from './fixtures'
 import { flagsHandlers } from './fixtures-agents-billing-flags'
 import { bodyOf, delegate, type RecordedWrite } from './fixtures-in-page'
@@ -1121,6 +1122,8 @@ export interface ProjectDataWorldOptions {
    * `/api/v1/project-data-downloads/<job id>?ticket=${PROJECT_DATA_TICKET}`; or a scripted refusal.
    */
   ticket?: ApiResponse
+  /** The reader's role in the project, which a QA lead needs beside the one on the instance — default QA_LEAD. */
+  projectRole?: Role
 }
 
 /** W37: the ticket the world mints (url-safe, non-hex words) — the navigation GET must carry exactly this. */
@@ -1212,7 +1215,12 @@ export function projectDataWorld(options: ProjectDataWorldOptions = {}) {
     current[answer.id] = answer
     return respond(202, answer)
   }
+  const projectRole = options.projectRole ?? 'QA_LEAD'
   const handlers: ApiHandlers = [
+    ['/api/v1/me/permissions', ({ url }) => ({
+      role: 'QA_LEAD', additional_roles: [], project_id: url.searchParams.get('project_id'), project_role: projectRole,
+      project_additional_roles: [], read_permissions: ['project.read'], write_permissions: [], conditional: {},
+    })],
     [/^\/api\/v1\/projects\/[^/]+\/reset$/, (request) => {
       const body = recordIn(writes, request) as { mode: string }
       return { project_id: request.path.split('/')[4], mode: body.mode, deleted: RESET_DELETED }

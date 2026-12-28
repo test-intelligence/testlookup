@@ -75,4 +75,11 @@ export interface MyFailureListResponse {
    * ``total`` (no resolved concept yet), but kept distinct for forward compat.
    */
   unresolved_total: number
+  /**
+   * Whose failures the server listed. A lead who asks for the team's gets
+   * `mine` where they do not lead the project in view, and `mixed` (every
+   * failure of the projects they lead, their own in the others) across projects.
+   * Absent from an older server.
+   */
+  scope?: 'mine' | 'team' | 'mixed'
 }

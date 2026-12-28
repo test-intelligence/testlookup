@@ -1,6 +1,7 @@
 /** TM-5: one test plan run and its test cases, for the tests of the run screens. */
 import type {
-  MyExecution, TestEnvironment, TestPlanRunDetail, TestPlanRunItem, TestPlanRunItemDetail, TestPlanRunReport,
+  MyExecution, TestEnvironment, TestPlanRunDefect, TestPlanRunDetail, TestPlanRunFile, TestPlanRunItem, TestPlanRunItemDetail, TestPlanRunReport,
+  TestPlanRunResult,
 } from '@/types/test-management'
 
 export const RUN_ID = '9f500000-0000-4000-8000-000000000001'
@@ -22,9 +23,26 @@ export const runItem = (n: number, title: string, over: Partial<TestPlanRunItem>
   suite_name: 'Checkout', case_version: 3, current_version: 3, status: 'not_run', result_count: 0, failed_steps: 0, ...over,
 })
 
+export const FILE_RULES = { extensions: ['jpg', 'log', 'png', 'txt'], max_bytes: 1024 * 1024, per_result: 3 }
+
+export const runFile = (n: number, name: string, over: Partial<TestPlanRunFile> = {}): TestPlanRunFile => ({
+  id: `file-${n}`, result_id: 'r1', file_name: name, media_type: name.endsWith('.png') ? 'image/png' : 'text/plain', size_bytes: 122_880,
+  scan_status: 'clean', uploaded_by_name: 'Tess Tester', uploaded_at: '2026-12-20T10:05:00Z', can_remove: true, ...over,
+})
+
+export const runDefect = (n: number, title: string, over: Partial<TestPlanRunDefect> = {}): TestPlanRunDefect => ({
+  id: `defect-${n}`, title, severity: 'P2', status: 'OPEN', waits_for_review: false, jira_key: null, jira_url: null,
+  linked_by_name: 'Tess Tester', linked_at: '2026-12-20T10:10:00Z', can_remove: true, ...over,
+})
+
+export const runResult = (n: number, status: TestPlanRunResult['status'], over: Partial<TestPlanRunResult> = {}): TestPlanRunResult => ({
+  id: `r${n}`, number: n, status, recorded_at: '2026-12-20T10:00:00Z', recorded_by_name: 'Tess Tester', source: 'person', case_version: 3,
+  steps: [], files: [], defects: [], ...over,
+})
+
 export const runItemDetail = (n: number, title: string, over: Partial<TestPlanRunItemDetail> = {}): TestPlanRunItemDetail => ({
   ...runItem(n, title), run_state: 'open', recorded: true, objective: null, preconditions: 'A signed-in customer', test_data: null,
-  expected_result: 'The order is paid', results: [], next_not_run_id: null,
+  expected_result: 'The order is paid', results: [], next_not_run_id: null, file_rules: FILE_RULES,
   steps: [
     { step_number: 1, action: 'Open the basket', expected_result: 'Two items' },
     { step_number: 2, action: 'Pay by card', expected_result: null },

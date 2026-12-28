@@ -66,7 +66,7 @@ Project scope or time window. See the top of this page.
 Not enough history. Trends need runs over time.
 
 **The Inbox is empty.**
-Failures are assigned to suite owners first and then spread across the project's QA leads, often onto a synthetic default QA-lead account. QA leads and administrators: switch **Scope** to **team**. Everyone else: your suites may have another owner; see [Your inbox and approvals](/docs/inbox#how-failures-get-assigned).
+Failures are assigned to suite owners first and then spread across the project's QA leads, often onto a synthetic default QA-lead account. QA leads of the project and administrators: switch **Scope** to **team**. Everyone else: your suites may have another owner; see [Your inbox and approvals](/docs/inbox#how-failures-get-assigned).
 
 **A chart says "Waiting to retry".**
 Too many chart requests in a minute, usually many tabs or a script on the same account. The chart retries by itself; if it gives up, press **Retry**.

@@ -131,11 +131,13 @@ async def test_api_key_context_tuple_carries_the_kind_too():
 
 
 @pytest.mark.asyncio
-async def test_streaming_context_reports_api_key_without_binding_the_project():
+async def test_streaming_context_reports_api_key_without_binding_the_project(monkeypatch):
     """Streaming is API-key only; it must report the kind but keep its project
     binding on the context, not on the user (unchanged behaviour)."""
     project_id = uuid.uuid4()
     db = _fake_db(_api_key(project_id, scopes=["stream:write"]), _user())
+    # The owner's role is another file's subject (tests/routers/test_streaming_key_authentication.py).
+    monkeypatch.setattr(deps, "ensure_ingest_role_in_project", AsyncMock())
     ctx = await deps.get_streaming_api_key_context(db=db, x_api_key="raw-key")
     assert ctx.project_id == project_id
     assert deps.credential_kind(ctx.user) == deps.CREDENTIAL_KIND_API_KEY

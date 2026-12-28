@@ -790,6 +790,7 @@ def _pending_item(d: Defect) -> PendingDefectItem:
         policy_reasons=[str(r) for r in reasons] if isinstance(reasons, list) else [],
         jira_project_key=str(key) if key else None,
         run_id=str(run_id) if run_id else None,
+        plan_run_id=str(pe["source_plan_run_id"]) if pe.get("source_plan_run_id") else None,
         cluster_id=d.cluster_id,
         ai_confidence_score=d.ai_confidence_score,
     )

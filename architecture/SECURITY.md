@@ -174,9 +174,11 @@ Redis membership cache.
   add a job role's permissions; only the primary role gives the rank.
 - **The lower of the two decides**: on a write into a project the caller's
   instance permissions and project permissions **intersect**; a read uses the
-  project permissions. `enforce_project_role_floor` records every
-  `(rank, permission)` pair a route's guards name and holds a member to all of
-  them.
+  project permissions. A **rank** a route names (`require_role`) is needed on the
+  instance and in the project, for a read as for a write: the guards record every
+  `(rank, permission)` pair the route names, `enforce_project_role_floor` holds a
+  member to all of them, and `get_accessible_project_ids` leaves out of a list the
+  projects where the caller is below them.
 - **Grant ceiling**: a non-admin may give a project role or extra role only
   when every permission of it is in their own effective permissions on that
   project; `RELEASE_MANAGER`, `PROJECT_MANAGER` and `PRODUCT_MANAGER`

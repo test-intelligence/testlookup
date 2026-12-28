@@ -500,6 +500,11 @@ celery_app.conf.update(
             "task": "app.worker.tasks.check_test_plan_run_parity",
             "schedule": crontab(hour=4, minute=40),
         },
+        # TM-5 X4: remove the stored files no test plan result has any more.
+        "nightly-test-evidence-sweep": {
+            "task": "app.worker.tasks.sweep_test_evidence",
+            "schedule": crontab(hour=4, minute=50),
+        },
         # Phase I follow-up: project-wide canonical-deletion reconcile.
         # finalize_run already calls the same service per-run; this beat
         # is the safety net for (a) ingest-time isolated-session failures

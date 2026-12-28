@@ -92,7 +92,7 @@ A background job adds new test results to the semantic index every hour.
 
 ## Search usage
 
-QA leads and administrators see three tiles under the search page's ribbon: **Searches today** (the UTC day), **Zero-result rate** and **p95 latency**. With no search yet today, each reads *Not measured yet: no search ran today.*, never `0 %`. A search that could not reach every source is not counted as finding nothing.
+The selected project's QA leads and administrators see three tiles under the search page's ribbon: **Searches today** (the UTC day), **Zero-result rate** and **p95 latency**. With no search yet today, each reads *Not measured yet: no search ran today.*, never `0 %`. A search that could not reach every source is not counted as finding nothing.
 
 What is recorded, and what is not: one row per search you run on this page with words (not the top-bar list, not later pages of the same search, not the API, MCP or CLI). The row holds **no query text and no user**: a keyed hash of the normalised query (it counts repeats; without the server's secret key it cannot be reversed), its length and the number of words and filters, the scope, the mode asked for and the mode that answered, the result count and the time taken. Rows are kept 30 days, then deleted nightly; a project's [retention purge](/docs/administration#retention-and-purge) deletes its own as well.
 

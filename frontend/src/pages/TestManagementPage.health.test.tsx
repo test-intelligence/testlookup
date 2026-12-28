@@ -27,6 +27,7 @@ import type { LibraryHealth } from '@/types/test-library'
 import type { ManagedTestCase, PaginatedResponse } from '@/types/test-management'
 import { TestCasesTab } from './TestManagementPage'
 
+vi.mock('@/services/permissionsService', async () => (await import('@/test/projectRoleMocks')).sameRoleInEveryProject())
 vi.mock('@/hooks/useTestManagement', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/hooks/useTestManagement')>(),
   useAuditLog: vi.fn(),

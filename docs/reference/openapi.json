@@ -8338,6 +8338,20 @@
         "title": "BisectRunRef",
         "type": "object"
       },
+      "Body_attach_test_plan_run_file_api_v1_test_management_plan_runs__plan_run_id__results__result_id__files_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_attach_test_plan_run_file_api_v1_test_management_plan_runs__plan_run_id__results__result_id__files_post",
+        "type": "object"
+      },
       "Body_draft_release_phases_api_v1_releases__release_id__phases_generate_post": {
         "properties": {
           "file": {
@@ -31673,6 +31687,16 @@
             "title": "Pages",
             "type": "integer"
           },
+          "scope": {
+            "default": "mine",
+            "enum": [
+              "mine",
+              "team",
+              "mixed"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
           "size": {
             "title": "Size",
             "type": "integer"
@@ -33353,6 +33377,17 @@
               }
             ],
             "title": "Owner Team"
+          },
+          "plan_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Run Id"
           },
           "policy_reasons": {
             "items": {
@@ -57770,6 +57805,232 @@
         "title": "TestPlanRunCreate",
         "type": "object"
       },
+      "TestPlanRunDefectCreate": {
+        "properties": {
+          "component": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Component"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 10000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "file_in_jira": {
+            "default": false,
+            "title": "File In Jira",
+            "type": "boolean"
+          },
+          "severity": {
+            "enum": [
+              "P0",
+              "P1",
+              "P2",
+              "P3"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 255,
+            "minLength": 3,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "severity"
+        ],
+        "title": "TestPlanRunDefectCreate",
+        "type": "object"
+      },
+      "TestPlanRunDefectDraft": {
+        "properties": {
+          "always_reviewed": {
+            "title": "Always Reviewed",
+            "type": "boolean"
+          },
+          "component": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Component"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "jira_project_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jira Project Key"
+          },
+          "jira_refusal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jira Refusal"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "severity",
+          "always_reviewed"
+        ],
+        "title": "TestPlanRunDefectDraft",
+        "type": "object"
+      },
+      "TestPlanRunDefectLink": {
+        "properties": {
+          "defect_id": {
+            "format": "uuid",
+            "title": "Defect Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "defect_id"
+        ],
+        "title": "TestPlanRunDefectLink",
+        "type": "object"
+      },
+      "TestPlanRunDefectResponse": {
+        "properties": {
+          "can_remove": {
+            "title": "Can Remove",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "jira_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jira Key"
+          },
+          "jira_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jira Url"
+          },
+          "linked_at": {
+            "format": "date-time",
+            "title": "Linked At",
+            "type": "string"
+          },
+          "linked_by_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked By Id"
+          },
+          "linked_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked By Name"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "waits_for_review": {
+            "title": "Waits For Review",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "waits_for_review",
+          "linked_at",
+          "can_remove"
+        ],
+        "title": "TestPlanRunDefectResponse",
+        "type": "object"
+      },
       "TestPlanRunDetailResponse": {
         "properties": {
           "build": {
@@ -57984,6 +58245,107 @@
         "title": "TestPlanRunDetailResponse",
         "type": "object"
       },
+      "TestPlanRunFileResponse": {
+        "properties": {
+          "can_remove": {
+            "title": "Can Remove",
+            "type": "boolean"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "media_type": {
+            "title": "Media Type",
+            "type": "string"
+          },
+          "result_id": {
+            "format": "uuid",
+            "title": "Result Id",
+            "type": "string"
+          },
+          "scan_status": {
+            "title": "Scan Status",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "uploaded_at": {
+            "format": "date-time",
+            "title": "Uploaded At",
+            "type": "string"
+          },
+          "uploaded_by_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploaded By Id"
+          },
+          "uploaded_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploaded By Name"
+          }
+        },
+        "required": [
+          "id",
+          "result_id",
+          "file_name",
+          "media_type",
+          "size_bytes",
+          "scan_status",
+          "uploaded_at",
+          "can_remove"
+        ],
+        "title": "TestPlanRunFileResponse",
+        "type": "object"
+      },
+      "TestPlanRunFileRules": {
+        "description": "What a result takes, so the page can say so before a file is sent.",
+        "properties": {
+          "extensions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Extensions",
+            "type": "array"
+          },
+          "max_bytes": {
+            "title": "Max Bytes",
+            "type": "integer"
+          },
+          "per_result": {
+            "title": "Per Result",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "extensions",
+          "max_bytes",
+          "per_result"
+        ],
+        "title": "TestPlanRunFileRules",
+        "type": "object"
+      },
       "TestPlanRunItemDetailResponse": {
         "properties": {
           "assigned_at": {
@@ -58101,6 +58463,9 @@
             "default": 0,
             "title": "Failed Steps",
             "type": "integer"
+          },
+          "file_rules": {
+            "$ref": "#/components/schemas/TestPlanRunFileRules"
           },
           "id": {
             "format": "uuid",
@@ -58258,7 +58623,8 @@
           "status",
           "result_count",
           "run_state",
-          "recorded"
+          "recorded",
+          "file_rules"
         ],
         "title": "TestPlanRunItemDetailResponse",
         "type": "object"
@@ -58485,6 +58851,89 @@
           "result_count"
         ],
         "title": "TestPlanRunItemResponse",
+        "type": "object"
+      },
+      "TestPlanRunLinkableDefect": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "jira_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jira Key"
+          },
+          "jira_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jira Url"
+          },
+          "same_case": {
+            "title": "Same Case",
+            "type": "boolean"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "waits_for_review": {
+            "title": "Waits For Review",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "waits_for_review",
+          "same_case"
+        ],
+        "title": "TestPlanRunLinkableDefect",
+        "type": "object"
+      },
+      "TestPlanRunLinkableDefects": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TestPlanRunLinkableDefect"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "TestPlanRunLinkableDefects",
         "type": "object"
       },
       "TestPlanRunListResponse": {
@@ -59045,6 +59494,13 @@
             ],
             "title": "Case Version"
           },
+          "defects": {
+            "items": {
+              "$ref": "#/components/schemas/TestPlanRunDefectResponse"
+            },
+            "title": "Defects",
+            "type": "array"
+          },
           "duration_minutes": {
             "anyOf": [
               {
@@ -59055,6 +59511,13 @@
               }
             ],
             "title": "Duration Minutes"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/TestPlanRunFileResponse"
+            },
+            "title": "Files",
+            "type": "array"
           },
           "id": {
             "format": "uuid",
@@ -61703,6 +62166,13 @@
             ],
             "title": "Detail"
           },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -61760,6 +62230,35 @@
           "title"
         ],
         "title": "TimelineEntry",
+        "type": "object"
+      },
+      "TimelineFile": {
+        "properties": {
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "media_type": {
+            "title": "Media Type",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "file_name",
+          "media_type",
+          "size_bytes"
+        ],
+        "title": "TimelineFile",
         "type": "object"
       },
       "TimelineLink": {
@@ -84337,13 +84836,13 @@
             }
           },
           {
-            "description": "'mine' = caller's assigned failures only; 'team' = all failures across project (QA_LEAD/ADMIN only)",
+            "description": "'mine' = caller's assigned failures only; 'team' = every failure of the projects the caller leads (QA_LEAD there and on the instance, or ADMIN) and their own in the others; `scope` in the answer says which applied",
             "in": "query",
             "name": "scope",
             "required": false,
             "schema": {
               "default": "mine",
-              "description": "'mine' = caller's assigned failures only; 'team' = all failures across project (QA_LEAD/ADMIN only)",
+              "description": "'mine' = caller's assigned failures only; 'team' = every failure of the projects the caller leads (QA_LEAD there and on the instance, or ADMIN) and their own in the others; `scope` in the answer says which applied",
               "pattern": "^(mine|team)$",
               "title": "Scope",
               "type": "string"
@@ -89831,7 +90330,7 @@
     },
     "/api/v1/projects/{project_id}/activity/stream": {
       "get": {
-        "description": "New ledger rows of this project as Server-Sent Events, after their commit.\n\nDeclared ABOVE ``/{event_id}`` (else ``stream`` would 422 as a UUID). JWT\nonly: an API key polls the feed. Resume with the ``Last-Event-ID`` HEADER.\nThe request's pooled connection is released BEFORE the response starts and\nthe generator never touches Postgres: a held session per open tab would\nstarve the 2 + 1 pool. Redis is read with short non-blocking ``XRANGE``.",
+        "description": "New ledger rows of this project as Server-Sent Events, after their commit.\n\nDeclared ABOVE ``/{event_id}`` (else ``stream`` would 422 as a UUID). JWT\nonly: an API key polls the feed. Resume with the ``Last-Event-ID`` HEADER.\nThe request's pooled connection is released BEFORE the response starts and\nthe generator holds none: a held session per open tab would starve the\n2 + 1 pool. The reader's access is checked again, on a short session, when\nit changes and every two minutes. Redis is read with short non-blocking ``XRANGE``.",
         "operationId": "stream_activity_api_v1_projects__project_id__activity_stream_get",
         "parameters": [
           {
@@ -113902,7 +114401,7 @@
     },
     "/api/v1/settings/audit-log": {
       "get": {
-        "description": "Return recent settings change audit entries.\n\nAn administrator also gets each change's ``before`` and ``after`` values\n(never a secret: those read ``[set]`` / ``[not set]``). They are\nconfiguration the settings pages show to administrators only, so a QA\nlead gets the field names, as before.",
+        "description": "Return recent settings change audit entries.\n\nAn administrator also gets each change's ``before`` and ``after`` values\n(never a secret: those read ``[set]`` / ``[not set]``). They are\nconfiguration the settings pages show to administrators only, so a QA\nlead gets the field names, as before.\n\nThe log also holds the changes of every project. A QA lead reads those of\nthe projects they lead, and the changes to the installation's own settings.",
         "operationId": "get_audit_log_api_v1_settings_audit_log_get",
         "parameters": [
           {
@@ -124699,6 +125198,140 @@
         ]
       }
     },
+    "/api/v1/test-management/plan-runs/{plan_run_id}/files/{file_id}": {
+      "delete": {
+        "description": "Remove a file from an open run: whoever attached it, or a QA engineer or above.",
+        "operationId": "remove_test_plan_run_file_api_v1_test_management_plan_runs__plan_run_id__files__file_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Remove Test Plan Run File",
+        "tags": [
+          "Test Management"
+        ]
+      },
+      "get": {
+        "description": "One attached file. 502 when the stored file cannot be read.",
+        "operationId": "download_test_plan_run_file_api_v1_test_management_plan_runs__plan_run_id__files__file_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Download Test Plan Run File",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
     "/api/v1/test-management/plan-runs/{plan_run_id}/items": {
       "get": {
         "description": "The run's cases in plan order, each with its newest result.",
@@ -125135,6 +125768,506 @@
           }
         ],
         "summary": "Get Test Plan Run Report",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/defect-draft": {
+      "get": {
+        "description": "What the defect form starts with: the case, its steps with their outcomes, the notes and the files.",
+        "operationId": "draft_test_plan_run_defect_api_v1_test_management_plan_runs__plan_run_id__results__result_id__defect_draft_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "result_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Result Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPlanRunDefectDraft"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Draft Test Plan Run Defect",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/defects": {
+      "post": {
+        "description": "Raise a defect from a failed result.\n\nA P0 or P1 defect, one for Jira, and every defect of a person without ``defect.create`` waits for a QA lead\n(Inbox, Approvals). The Jira issue is filed on approval.",
+        "operationId": "create_test_plan_run_defect_api_v1_test_management_plan_runs__plan_run_id__results__result_id__defects_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "result_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Result Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestPlanRunDefectCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPlanRunDefectResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Create Test Plan Run Defect",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/defects/link": {
+      "post": {
+        "description": "Link an open defect of the project to a failed result.",
+        "operationId": "link_test_plan_run_defect_api_v1_test_management_plan_runs__plan_run_id__results__result_id__defects_link_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "result_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Result Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestPlanRunDefectLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPlanRunDefectResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Link Test Plan Run Defect",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/defects/{defect_id}": {
+      "delete": {
+        "description": "Take a defect off the result: whoever linked it, or a QA engineer or above. The defect stays.",
+        "operationId": "unlink_test_plan_run_defect_api_v1_test_management_plan_runs__plan_run_id__results__result_id__defects__defect_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "result_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Result Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "defect_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Defect Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Unlink Test Plan Run Defect",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/files": {
+      "post": {
+        "description": "Attach one file to a result: an image, a video, a PDF, a ZIP or a text file.\n\n409 for a closed run or a full result, 413 over the size limit, 422 for another type or when the malware\nscanner found something, 502 / 503 when the storage or the scanner does not answer.",
+        "operationId": "attach_test_plan_run_file_api_v1_test_management_plan_runs__plan_run_id__results__result_id__files_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "result_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Result Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_attach_test_plan_run_file_api_v1_test_management_plan_runs__plan_run_id__results__result_id__files_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPlanRunFileResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Attach Test Plan Run File",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/linkable-defects": {
+      "get": {
+        "description": "Open defects that can be linked to the result, by title or Jira key: this test case's first.",
+        "operationId": "list_linkable_test_plan_run_defects_api_v1_test_management_plan_runs__plan_run_id__results__result_id__linkable_defects_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "result_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Result Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPlanRunLinkableDefects"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List Linkable Test Plan Run Defects",
         "tags": [
           "Test Management"
         ]
@@ -129649,7 +130782,7 @@
     },
     "/api/v1/users/{user_id}/access-audit": {
       "get": {
-        "description": "Return the access audit trail the caller may read for a specific user.",
+        "description": "Return the access audit trail the caller may read for a specific user.\n\nAn instance administrator reads all of it; a QA lead reads the entries\nabout active projects in which they are a QA lead too.",
         "operationId": "get_user_access_audit_api_v1_users__user_id__access_audit_get",
         "parameters": [
           {

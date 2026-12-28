@@ -431,6 +431,8 @@ export interface DefectItem {
   jira_filing_reason?: string | null
   /** The release the defect was found in (already on the wire, now typed). */
   release_name?: string | null
+  /** The test plan run whose failed result it is linked to (TM-5): `test_name` is then that test case. */
+  plan_run_id?: string | null
 }
 
 export type DefectResponse = PaginatedResponse<DefectItem> & { meta?: EnvelopeMeta }

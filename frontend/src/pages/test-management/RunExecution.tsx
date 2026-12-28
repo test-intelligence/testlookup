@@ -2,14 +2,16 @@
  * One test case of a run, in the pane beside the run's list (TM-5): what to
  * do, step by step, at the version the run was started with, and the form that
  * records a result. The result follows from the steps until the tester chooses
- * one; a failed step with another result needs a note. Saving never replaces
- * an earlier result: those stay listed under the form.
+ * one; a failed step with another result needs a note. Files chosen, dropped
+ * or pasted in the form are attached once the result is saved. Saving never
+ * replaces an earlier result: those stay listed under the form (`RunResults`).
  *
  * Typed input asks before the pane moves to another test case or closes
  * (`slot`).
  */
-import { useEffect, useId, useState } from 'react'
-import { ArrowRight, Check } from 'lucide-react'
+import { useCallback, useEffect, useId, useState, type ClipboardEvent } from 'react'
+import { clsx } from 'clsx'
+import { ArrowRight, Check, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import DataUnavailable from '@/components/ui/DataUnavailable'
@@ -20,8 +22,9 @@ import type { InlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import { refreshPlanRunHeader, refreshPlanRuns, usePlanRunItem } from '@/hooks/useTestManagement'
 import { errorSentence } from '@/services/testCaseEditingService'
 import { testManagementService } from '@/services/testManagementService'
-import type { TestPlanRunItemDetail, TestPlanRunResult } from '@/types/test-management'
-import { fmtDateTime } from './format'
+import type { TestPlanRunItemDetail } from '@/types/test-management'
+import { AttachButton, useFileDrop } from './RunFiles'
+import RunResults from './RunResults'
 import {
   ALL_RECORDED,
   EMPTY_DRAFT,
@@ -39,6 +42,8 @@ import {
   type ResultDraft,
   type StepDraft,
 } from './planRunsModel'
+import { attachFiles } from './runFileActions'
+import { DROP_TEXT, PASTE_TEXT, chooseFiles, sizeText } from './runResultModel'
 import { ResultButtons, RunStatusChip } from './runUi'
 
 const LABEL = 'block text-xs text-[var(--color-text-muted)] mb-1'
@@ -54,50 +59,22 @@ function Field({ label, text }: { label: string; text?: string | null }) {
   )
 }
 
-function EarlierResults({ results }: { results: TestPlanRunResult[] }) {
-  if (results.length === 0) return null
-  return (
-    <section aria-label="Results" className="flex flex-col gap-2">
-      <h3 className="m-0 text-sm font-semibold text-[var(--color-text)]">Results</h3>
-      <ol className="m-0 list-none space-y-2 pl-0">
-        {results.map((result) => {
-          const told = result.steps.filter((step) => step.status !== 'passed' || step.note)
-          return (
-            <li key={result.id} className="rounded-md border border-[var(--color-border)] px-3 py-2 text-sm" data-run-result={result.number}>
-              <div className="flex flex-wrap items-center gap-2">
-                <RunStatusChip status={result.status} />
-                <span className="text-xs text-[var(--color-text-secondary)]">
-                  {fmtDateTime(result.recorded_at)}{result.recorded_by_name ? ` by ${result.recorded_by_name}` : ''}
-                  {result.case_version ? `, v${result.case_version}` : ''}
-                  {typeof result.duration_minutes === 'number' ? `, ${result.duration_minutes} min` : ''}
-                </span>
-              </div>
-              {result.notes && <p className="m-0 mt-1 whitespace-pre-line text-[var(--color-text)] [overflow-wrap:anywhere]">{result.notes}</p>}
-              {told.map((step) => (
-                <p key={step.step_number} className="m-0 mt-1 text-xs text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">
-                  Step {step.step_number}: {ITEM_STATUS_LABELS[step.status].toLowerCase()}{step.note ? `. ${step.note}` : ''}
-                </p>
-              ))}
-            </li>
-          )
-        })}
-      </ol>
-    </section>
-  )
-}
-
 interface ResultFormProps {
   item: TestPlanRunItemDetail
   /** False: the run is closed, the person may not record results, or the test case is assigned to someone else. */
   canRecord: boolean
   slot: InlineSlot
-  /** After a save: the next test case without a result (`Save and next`), or none. */
-  onSaved: (nextId: string | null) => void
+  onDirty: (dirty: boolean) => void
+  /** After a save: the next test case without a result (`Save and next`), or none; and the files that were not attached. */
+  onSaved: (nextId: string | null, notAttached: { resultId: string; problems: string[] } | null) => void
 }
 
-function ResultForm({ item, canRecord, slot, onSaved }: ResultFormProps) {
+function ResultForm({ item, canRecord, slot, onDirty, onSaved }: ResultFormProps) {
   const id = useId()
   const [draft, setDraft] = useState<ResultDraft>(EMPTY_DRAFT)
+  const [files, setFiles] = useState<File[]>([])
+  const [fileProblems, setFileProblems] = useState<string[]>([])
+  const [sending, setSending] = useState<string | null>(null)
   const [saving, setSaving] = useState<'next' | 'stay' | null>(null)
   const [refusal, setRefusal] = useState<string | null>(null)
   const steps = stepOutcomes(draft)
@@ -105,18 +82,34 @@ function ResultForm({ item, canRecord, slot, onSaved }: ResultFormProps) {
   const problem = draftProblem(draft)
   const numbers = item.steps.map((step) => step.step_number)
 
-  // A form that goes away takes its typed input with it: nothing left to ask about.
-  const { setDirty } = slot
-  useEffect(() => () => setDirty(false), [setDirty])
+  const dirty = hasInput(draft) || files.length > 0
+  useEffect(() => { onDirty(dirty) }, [dirty, onDirty])
 
   const change = (next: ResultDraft) => {
     setDraft(next)
     setRefusal(null)
-    setDirty(hasInput(next))
   }
   const changeStep = (number: number, patch: Partial<StepDraft>) => change({
     ...draft, steps: { ...draft.steps, [number]: { ...(draft.steps[number] ?? NO_STEP), ...patch } },
   })
+
+  const addFiles = (more: File[]) => {
+    if (more.length === 0) return
+    const { accepted, problems } = chooseFiles(more, files.length, item.file_rules)
+    setFiles([...files, ...accepted])
+    setFileProblems(problems)
+  }
+  const { over, handlers } = useFileDrop(canRecord && saving === null, addFiles)
+  const paste = (event: ClipboardEvent) => {
+    const { files: pasted, types } = event.clipboardData
+    // Text copied from a document brings a picture of itself along: the text is what was meant.
+    if (pasted.length === 0 || saving !== null || types.includes('text/plain')) return
+    event.preventDefault()
+    addFiles(Array.from(pasted, (file, at) => (
+      // A screenshot has no name of its own; every one is called "image.png".
+      file.name === 'image.png' ? new File([file], `screenshot-${files.length + at + 1}.png`, { type: file.type }) : file
+    )))
+  }
 
   async function save(then: 'next' | 'stay') {
     const body = resultBody(draft)
@@ -126,12 +119,20 @@ function ResultForm({ item, canRecord, slot, onSaved }: ResultFormProps) {
     try {
       const saved = await testManagementService.recordPlanRunResult(item.run_id, item.id, body)
       toast.success(`Recorded as ${ITEM_STATUS_LABELS[saved.status].toLowerCase()}`)
+      const recorded = saved.results[0]
+      const { problems } = files.length
+        ? await attachFiles(item.run_id, recorded.id, files, (n) => setSending(`Attaching file ${n} of ${files.length}…`))
+        : { problems: [] }
       if (then === 'next' && !saved.next_not_run_id) toast(ALL_RECORDED)
       slot.close()
       setDraft(EMPTY_DRAFT)
+      setFiles([])
+      setFileProblems([])
+      setSending(null)
       setSaving(null)
       void refreshPlanRuns()
-      onSaved(then === 'next' ? saved.next_not_run_id ?? null : null)
+      // A file that was not attached is said beside its result, so the pane stays there.
+      onSaved(then === 'next' && !problems.length ? saved.next_not_run_id ?? null : null, problems.length ? { resultId: recorded.id, problems } : null)
     } catch (error) {
       setRefusal(errorSentence(error, 'The result could not be recorded. Try again.'))
       void refreshPlanRunHeader(item.run_id)
@@ -187,7 +188,10 @@ function ResultForm({ item, canRecord, slot, onSaved }: ResultFormProps) {
       </section>
       <Field label="Expected result" text={item.expected_result} />
       {canRecord && (
-        <section aria-label="Record a result" className="flex flex-col gap-3 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-secondary)] p-3" data-run-result-form="">
+        <section
+          aria-label="Record a result" data-run-result-form="" onPaste={paste} {...handlers}
+          className={clsx('flex flex-col gap-3 rounded-md border bg-[var(--color-bg-secondary)] p-3', over ? 'border-dashed border-[var(--color-accent)]' : 'border-[var(--color-border)]')}
+        >
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-semibold text-[var(--color-text)]">Result</span>
             <ResultButtons
@@ -211,6 +215,29 @@ function ResultForm({ item, canRecord, slot, onSaved }: ResultFormProps) {
                 onChange={(e) => change({ ...draft, minutes: e.target.value })}
               />
             </div>
+          </div>
+          <div className="space-y-1.5">
+            {files.length > 0 && (
+              <ul aria-label="Files to attach" className="m-0 flex list-none flex-wrap gap-1.5 pl-0">
+                {files.map((file, at) => (
+                  <li key={`${at}-${file.name}`} className="inline-flex max-w-full items-center gap-1 rounded border border-[var(--color-border)] py-0.5 pl-2 pr-1 text-xs text-[var(--color-text)]">
+                    <span className="truncate" title={file.name}>{file.name}</span>
+                    <span className="shrink-0 text-[var(--color-text-muted)]">{sizeText(file.size)}</span>
+                    <button
+                      type="button" aria-label={`Leave out ${file.name}`} title="Leave out" disabled={saving !== null} onClick={() => setFiles(files.filter((_one, index) => index !== at))}
+                      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-[var(--color-text-muted)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]"
+                    >
+                      <X aria-hidden="true" className="h-3 w-3" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="-ml-2 flex flex-wrap items-center gap-1">
+              <AttachButton rules={item.file_rules} disabled={saving !== null || files.length >= item.file_rules.per_result} busyText={sending} onFiles={addFiles} />
+              <span className="ml-2 text-xs text-[var(--color-text-muted)]">{over ? DROP_TEXT : PASTE_TEXT}</span>
+            </div>
+            {fileProblems.map((sentence) => <p key={sentence} role="alert" className="m-0 text-xs text-[var(--ui-danger-ink)] [overflow-wrap:anywhere]">{sentence}</p>)}
           </div>
           {(refusal ?? problem) && (
             <p role="alert" className="m-0 text-sm text-[var(--ui-danger-ink)] [overflow-wrap:anywhere]" data-run-refusal="">{refusal ?? problem}</p>
@@ -250,6 +277,29 @@ export default function RunExecution({
 }: RunExecutionProps) {
   const { data: item, error, mutate } = usePlanRunItem(runId, itemId)
   const canRecord = canExecute && item?.run_state === 'open' && !item.record_refusal
+  const [resultDirty, setResultDirty] = useState(false)
+  const [defectDirty, setDefectDirty] = useState(false)
+  const [notAttached, setNotAttached] = useState<{ resultId: string; problems: string[] } | null>(null)
+  const saved = useCallback((nextId: string | null, problems: typeof notAttached) => {
+    setNotAttached(problems)
+    if (nextId) onNext(nextId)
+  }, [onNext])
+
+  // The pane asks before it goes away with something typed. What goes away with it asks for nothing any more.
+  const { setDirty } = slot
+  useEffect(() => { setDirty(resultDirty || defectDirty) }, [resultDirty, defectDirty, setDirty])
+  useEffect(() => () => setDirty(false), [setDirty])
+
+  // A file dropped beside its target would open in place of the page, and what was typed would be gone.
+  useEffect(() => {
+    const keep = (event: DragEvent) => { if (event.dataTransfer?.types.includes('Files')) event.preventDefault() }
+    window.addEventListener('dragover', keep)
+    window.addEventListener('drop', keep)
+    return () => {
+      window.removeEventListener('dragover', keep)
+      window.removeEventListener('drop', keep)
+    }
+  }, [])
 
   return (
     <DetailPane
@@ -270,7 +320,8 @@ export default function RunExecution({
     >
       {slot.asking && (
         <InlineConfirm
-          message="Discard the result you have not saved?" confirmLabel="Discard" cancelLabel="Keep editing"
+          message={resultDirty || !defectDirty ? 'Discard the result you have not saved?' : 'Discard the defect you have not created?'}
+          confirmLabel="Discard" cancelLabel="Keep editing"
           onConfirm={() => slot.answer(true)} onCancel={() => slot.answer(false)} testId="run-result-discard"
         />
       )}
@@ -288,8 +339,8 @@ export default function RunExecution({
           <Field label="Objective" text={item.objective} />
           <Field label="Preconditions" text={item.preconditions} />
           <Field label="Test data" text={item.test_data} />
-          <ResultForm key={item.id} item={item} canRecord={canRecord} slot={slot} onSaved={(nextId) => { if (nextId) onNext(nextId) }} />
-          <EarlierResults results={item.results} />
+          <ResultForm key={item.id} item={item} canRecord={canRecord} slot={slot} onDirty={setResultDirty} onSaved={saved} />
+          <RunResults item={item} canExecute={canExecute} canRecord={canRecord} notAttached={notAttached} onDefectDirty={setDefectDirty} />
         </>
       )}
     </DetailPane>

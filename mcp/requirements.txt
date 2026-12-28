@@ -1,4 +1,4 @@
-mcp==2.4.0
+mcp==2.4.1
 httpx>=0.29.0
 # Floor 2.14.0: 2.13.0 has GHSA-pxh4-856f-4h89 and CVE-2026-102271 (high) and
 # two medium advisories. The image installs requirements-lock.txt (make lock-python).

@@ -6,6 +6,8 @@ import Tabs, { type TabItem } from '@/components/ui/Tabs';
 import { useTabParam } from '@/components/ui/useTabParam';
 import WorkflowTimeline from '@/components/workflow/WorkflowTimeline';
 import Disclosure from '@/components/ui/Disclosure';
+import LoadingSpinner from '@/components/ui/LoadingSpinner';
+import RoleInProjectNote from '@/components/ui/RoleInProjectNote';
 import { buildAIEvalWorkflow } from '@/components/workflow/workflowPresets';
 import AgentStackTab from '@/components/aiEval/AgentStackTab';
 import DatasetsTab from '@/components/aiEval/DatasetsTab';
@@ -15,6 +17,7 @@ import TierComparisonTab from '@/components/aiEval/TierComparisonTab';
 import { CHIP_CLASS, TONE_CLASS, metricChip, workflowGateResult } from '@/components/aiEval/aiEvalModel';
 import { useShadowPairs } from '@/hooks/useAiEval';
 import { usePermissions } from '@/hooks/usePermissions';
+import { useRoleInProject } from '@/hooks/useRoleInProject';
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore';
 import {
   type EvalGateResult,
@@ -40,8 +43,10 @@ export default function AIEvalDashboardPage() {
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
   // One project pinned, or none (All Projects): the Tiers and Reviewer tabs read per project only.
   const pinnedProjectId = activeProjectId && activeProjectId !== ALL_PROJECTS_ID ? activeProjectId : null;
+  // Both tabs, and the badge, read what the project keeps for its QA leads.
+  const { holds: leadsHere, waiting, lowerHere } = useRoleInProject('QA_LEAD', pinnedProjectId);
   // The Tiers badge: the labelling queue's default view reads the SAME key (one request).
-  const { data: shadowPairs } = useShadowPairs(pinnedProjectId, undefined, 'pending');
+  const { data: shadowPairs } = useShadowPairs(leadsHere ? pinnedProjectId : null, undefined, 'pending');
 
   // Data via SWR instead of load-on-tab-change effects. Dashboard + baselines
   // feed the always-visible workflow timeline, so they stay fetched across
@@ -436,8 +441,14 @@ export default function AIEvalDashboardPage() {
             />
           )}
           {tab === 'stack' && <AgentStackTab isAdmin={isAdmin} />}
-          {tab === 'tiers' && <TierComparisonTab projectId={pinnedProjectId} />}
-          {tab === 'reviewer' && <ReviewerQualityTab projectId={pinnedProjectId} />}
+          {(tab === 'tiers' || tab === 'reviewer') && lowerHere && (
+            <RoleInProjectNote what={tab === 'tiers' ? 'Tier comparisons and shadow pairs are' : 'Reviewer quality is'} />
+          )}
+          {(tab === 'tiers' || tab === 'reviewer') && waiting && (
+            <div className="flex justify-center p-4"><LoadingSpinner size="sm" /></div>
+          )}
+          {tab === 'tiers' && leadsHere && <TierComparisonTab projectId={pinnedProjectId} />}
+          {tab === 'reviewer' && leadsHere && <ReviewerQualityTab projectId={pinnedProjectId} />}
         </>
       )}
 

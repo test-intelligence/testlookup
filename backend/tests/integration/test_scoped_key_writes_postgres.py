@@ -77,6 +77,7 @@ async def world(monkeypatch):
     from app.core.security import create_access_token
     from app.db import postgres as app_postgres
     from app.db.postgres import get_db
+    from app.db.redis_client import close_redis
     from app.main import app
     from app.models.postgres import (
         AccessAuditLog,
@@ -88,6 +89,8 @@ async def world(monkeypatch):
     )
 
     await app_postgres.dispose_engine_for_loop()
+    # The patch below reaches only a late import of get_redis; a module that already holds it uses the app's client.
+    await close_redis()
     engine = create_async_engine(_env("TESTLOOKUP_POSTGRES_TEST_DSN"), pool_size=4, max_overflow=0)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     redis = redis_asyncio.Redis.from_url(_env("REDIS_URL"), decode_responses=True)
@@ -155,6 +158,7 @@ async def world(monkeypatch):
             except Exception as exc:  # noqa: BLE001 -- report, keep cleaning
                 print(f"n32 teardown: {type(exc).__name__}: {str(exc)[:160]}")
         await redis.aclose()
+        await close_redis()
         await engine.dispose()
         await app_postgres.dispose_engine_for_loop()
 

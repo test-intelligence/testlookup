@@ -1,16 +1,17 @@
-"""A write into a project needs the route's role in THAT project too.
+"""A request that names a project needs the route's role in THAT project too.
 
 A user has two roles: one on the instance (``users.role``) and one on each
-project they belong to (``project_members.role``). A route that writes states
-its minimum with ``require_role(X)``, which reads the instance role, and names
-its project through a project guard, which used to check only that a
-membership row exists. So a person who is a QA lead on the instance but was
-added to one project as a viewer wrote to that project as a lead.
+project they belong to (``project_members.role``). A route states its minimum
+with ``require_role(X)``, which reads the instance role, and names its project
+through a project guard, which used to check only that a membership row
+exists. So a person who is a QA lead on the instance but was added to one
+project as a viewer wrote to that project as a lead, and, until 2026-12-27,
+read what that project keeps for its leads.
 
-The rule now: on a write (any method but GET/HEAD/OPTIONS) the lower of the
-two roles decides. The caller needs the route's ``require_role`` minimum on
-the instance AND in the project the request names. An instance ADMIN passes.
-Reads are unchanged, and a route with no ``require_role`` is unchanged.
+The rule now: the lower of the two roles decides. The caller needs the route's
+``require_role`` minimum on the instance AND in the project the request names,
+for a read as for a write. An instance ADMIN passes. A route with no
+``require_role`` is unchanged.
 
 The rule sits in the shared guards, not in each route, so the tests drive a
 small app built from the real dependencies.
@@ -141,8 +142,27 @@ def _app() -> FastAPI:
     ):
         return {"ok": True}
 
+    @app.get("/projects/{project_id}/settings-role-first")
+    async def read_as_lead_role_first(
+        _user=Depends(require_role(UserRole.QA_LEAD)),
+        _access=Depends(require_project_access()),
+    ):
+        return {"ok": True}
+
+    @app.get("/projects/{project_id}/settings-decorator", dependencies=[Depends(require_role(UserRole.QA_LEAD))])
+    async def read_as_lead_decorator(_access=Depends(require_project_access())):
+        return {"ok": True}
+
     @app.post("/projects/{project_id}/notes")
     async def write_as_member(_access=Depends(require_project_access())):
+        return {"ok": True}
+
+    @app.get("/projects/{project_id}/notes")
+    async def read_as_member(_access=Depends(require_project_access())):
+        return {"ok": True}
+
+    @app.get("/instance-settings")
+    async def read_the_installation(_user=Depends(require_role(UserRole.QA_LEAD))):
         return {"ok": True}
 
     @app.post("/runs/{run_id}/defects")
@@ -152,8 +172,22 @@ def _app() -> FastAPI:
     ):
         return {"ok": True}
 
+    @app.get("/runs/{run_id}/defects")
+    async def read_on_run(
+        _access=Depends(require_run_access()),
+        _user=Depends(require_role(UserRole.QA_ENGINEER)),
+    ):
+        return {"ok": True}
+
     @app.post("/releases/{release_id}/gate")
     async def write_on_release(
+        _access=Depends(require_release_access()),
+        _user=Depends(require_role(UserRole.QA_LEAD)),
+    ):
+        return {"ok": True}
+
+    @app.get("/releases/{release_id}/gate")
+    async def read_on_release(
         _access=Depends(require_release_access()),
         _user=Depends(require_role(UserRole.QA_LEAD)),
     ):
@@ -169,6 +203,16 @@ def _app() -> FastAPI:
         return {"project_id": str(project_id) if project_id else None,
                 "allowed": sorted(str(p) for p in allowed) if allowed is not None else None}
 
+    @app.get("/defects")
+    async def read_with_query_project(
+        project_id: str | None = None,
+        db=Depends(get_db),
+        user=Depends(require_role(UserRole.QA_ENGINEER)),
+    ):
+        named, allowed = await resolve_project_scope(db, user, project_id)
+        return {"project_id": str(named) if named else None,
+                "allowed": sorted(str(p) for p in allowed) if allowed is not None else None}
+
     @app.post("/sweep")
     async def write_across_projects(db=Depends(get_db), user=Depends(require_role(UserRole.QA_ENGINEER))):
         ids = await get_accessible_project_ids(db, user)
@@ -181,6 +225,11 @@ def _app() -> FastAPI:
 
     @app.post("/cases/{case_id}/verdict")
     async def write_on_case(case_id: uuid.UUID, db=Depends(get_db), user=Depends(require_role(UserRole.QA_ENGINEER))):
+        await resolve_authorized_test_case(db, user, case_id)
+        return {"ok": True}
+
+    @app.get("/cases/{case_id}/verdict")
+    async def read_on_case(case_id: uuid.UUID, db=Depends(get_db), user=Depends(require_role(UserRole.QA_ENGINEER))):
         await resolve_authorized_test_case(db, user, case_id)
         return {"ok": True}
 
@@ -221,6 +270,8 @@ def _no_membership_cache(monkeypatch):
     monkeypatch.setattr(deps, "_count_auth_failure", lambda reason: None)
 
 
+READ_OR_WRITE = pytest.mark.parametrize("method", ["GET", "POST"])
+
 LEAD_ROUTES = [
     f"/projects/{PROJECT}/settings",
     f"/projects/{PROJECT}/settings-role-first",
@@ -232,36 +283,41 @@ LEAD_ROUTES = [
 # -- the reported case: instance QA lead, project viewer ---------------------
 
 
+@READ_OR_WRITE
 @pytest.mark.parametrize("path", LEAD_ROUTES)
 @pytest.mark.parametrize("project_role", ["VIEWER", "TESTER", "QA_ENGINEER"])
-def test_an_instance_lead_with_a_lower_project_role_cannot_write_as_a_lead(path, project_role):
-    response = _client("QA_LEAD", {PROJECT: project_role}).post(path)
+def test_an_instance_lead_with_a_lower_project_role_does_not_act_as_a_lead(method, path, project_role):
+    response = _client("QA_LEAD", {PROJECT: project_role}).request(method, path)
 
     assert response.status_code == 403
     assert "QA_LEAD" in response.json()["detail"] and FOR_THIS_PROJECT in response.json()["detail"]
 
 
+@READ_OR_WRITE
 @pytest.mark.parametrize("path", LEAD_ROUTES)
-def test_a_lead_on_both_writes(path):
-    assert _client("QA_LEAD", {PROJECT: "QA_LEAD"}).post(path).status_code == 200
+def test_a_lead_on_both_passes(method, path):
+    assert _client("QA_LEAD", {PROJECT: "QA_LEAD"}).request(method, path).status_code == 200
 
 
+@READ_OR_WRITE
 @pytest.mark.parametrize("path", LEAD_ROUTES)
-def test_an_instance_admin_writes_without_a_membership(path):
-    assert _client("ADMIN", {}).post(path).status_code == 200
+def test_an_instance_admin_passes_without_a_membership(method, path):
+    assert _client("ADMIN", {}).request(method, path).status_code == 200
 
 
+@READ_OR_WRITE
 @pytest.mark.parametrize("path", LEAD_ROUTES)
-def test_a_project_lead_below_the_instance_minimum_is_still_refused(path):
+def test_a_project_lead_below_the_instance_minimum_is_still_refused(method, path):
     """The instance role keeps its say: the rule adds a check, it removes none."""
-    response = _client("QA_ENGINEER", {PROJECT: "QA_LEAD"}).post(path)
+    response = _client("QA_ENGINEER", {PROJECT: "QA_LEAD"}).request(method, path)
 
     assert response.status_code == 403
     assert FOR_THIS_PROJECT not in response.json()["detail"]
 
 
-def test_a_non_member_gets_the_access_refusal_not_the_role_one():
-    response = _client("QA_LEAD", {OTHER: "QA_LEAD"}).post(f"/projects/{PROJECT}/settings")
+@READ_OR_WRITE
+def test_a_non_member_gets_the_access_refusal_not_the_role_one(method):
+    response = _client("QA_LEAD", {OTHER: "QA_LEAD"}).request(method, f"/projects/{PROJECT}/settings")
 
     assert response.status_code == 403
     assert response.json()["detail"] == "You do not have access to this project"
@@ -270,33 +326,44 @@ def test_a_non_member_gets_the_access_refusal_not_the_role_one():
 # -- what does not change ----------------------------------------------------
 
 
-def test_a_read_is_not_held_to_the_project_role():
-    assert _client("QA_LEAD", {PROJECT: "VIEWER"}).get(f"/projects/{PROJECT}/settings").status_code == 200
+@READ_OR_WRITE
+def test_a_route_with_no_role_minimum_takes_any_member(method):
+    assert _client("VIEWER", {PROJECT: "VIEWER"}).request(method, f"/projects/{PROJECT}/notes").status_code == 200
 
 
-def test_a_write_route_with_no_role_minimum_takes_any_member():
-    assert _client("VIEWER", {PROJECT: "VIEWER"}).post(f"/projects/{PROJECT}/notes").status_code == 200
+def test_a_read_of_the_installation_asks_the_instance_role_alone():
+    """It names no project and returns no project's rows, so there is no project role to ask for."""
+    assert _client("QA_LEAD", {PROJECT: "VIEWER"}).get("/instance-settings").status_code == 200
+    assert _client("QA_ENGINEER", {PROJECT: "QA_LEAD"}).get("/instance-settings").status_code == 403
 
 
 # -- every way a route names its project -------------------------------------
 
 
-def test_a_run_id_is_held_to_the_role_in_the_runs_project():
-    assert _client("QA_LEAD", {PROJECT: "TESTER"}).post(f"/runs/{RUN}/defects").status_code == 403
-    assert _client("QA_LEAD", {PROJECT: "QA_ENGINEER"}).post(f"/runs/{RUN}/defects").status_code == 200
+@READ_OR_WRITE
+def test_a_run_id_is_held_to_the_role_in_the_runs_project(method):
+    path = f"/runs/{RUN}/defects"
+    assert _client("QA_LEAD", {PROJECT: "TESTER"}).request(method, path).status_code == 403
+    assert _client("QA_LEAD", {PROJECT: "QA_ENGINEER"}).request(method, path).status_code == 200
 
 
-def test_a_test_case_id_is_held_to_the_role_in_its_project():
-    assert _client("QA_LEAD", {PROJECT: "VIEWER"}).post(f"/cases/{CASE}/verdict").status_code == 403
-    assert _client("QA_LEAD", {PROJECT: "QA_ENGINEER"}).post(f"/cases/{CASE}/verdict").status_code == 200
+@READ_OR_WRITE
+def test_a_test_case_id_is_held_to_the_role_in_its_project(method):
+    path = f"/cases/{CASE}/verdict"
+    assert _client("QA_LEAD", {PROJECT: "VIEWER"}).request(method, path).status_code == 403
+    assert _client("QA_LEAD", {PROJECT: "QA_ENGINEER"}).request(method, path).status_code == 200
 
 
-def test_a_project_id_in_the_body_is_held_to_the_role_in_that_project():
-    refused = _client("QA_LEAD", {PROJECT: "VIEWER"}).post("/defects", json={"project_id": str(PROJECT)})
+@pytest.mark.parametrize("ask", [
+    lambda client: client.post("/defects", json={"project_id": str(PROJECT)}),
+    lambda client: client.get("/defects", params={"project_id": str(PROJECT)}),
+], ids=["in the body", "in the query"])
+def test_a_named_project_is_held_to_the_role_in_that_project(ask):
+    refused = ask(_client("QA_LEAD", {PROJECT: "VIEWER"}))
     assert refused.status_code == 403
     assert "QA_ENGINEER" in refused.json()["detail"] and FOR_THIS_PROJECT in refused.json()["detail"]
 
-    allowed = _client("QA_LEAD", {PROJECT: "QA_ENGINEER"}).post("/defects", json={"project_id": str(PROJECT)})
+    allowed = ask(_client("QA_LEAD", {PROJECT: "QA_ENGINEER"}))
     assert allowed.status_code == 200 and allowed.json()["project_id"] == str(PROJECT)
 
 
@@ -307,17 +374,19 @@ def test_a_body_project_the_caller_is_not_in_keeps_the_access_refusal():
     assert response.json()["detail"] == "You do not have access to this project"
 
 
-def test_a_write_naming_no_project_reaches_only_projects_where_the_role_is_held():
+def test_a_request_naming_no_project_reaches_only_projects_where_the_role_is_held():
     client = _client("QA_LEAD", {PROJECT: "VIEWER", OTHER: "QA_ENGINEER"})
 
     assert client.post("/sweep").json() == {"projects": [str(OTHER)]}
     assert client.post("/defects", json={}).json() == {"project_id": None, "allowed": [str(OTHER)]}
-    # A read on the same data still spans every membership.
-    assert client.get("/overview").json() == {"projects": sorted([str(PROJECT), str(OTHER)])}
+    # A read of the same data reaches the same projects.
+    assert client.get("/overview").json() == {"projects": [str(OTHER)]}
+    assert client.get("/defects").json() == {"project_id": None, "allowed": [str(OTHER)]}
 
 
-def test_an_admin_write_naming_no_project_stays_unrestricted():
-    assert _client("ADMIN", {}).post("/sweep").json() == {"projects": None}
+def test_an_admin_request_naming_no_project_stays_unrestricted():
+    client = _client("ADMIN", {})
+    assert client.post("/sweep").json() == client.get("/overview").json() == {"projects": None}
 
 
 # -- require_project_role follows the same rule on a write -------------------

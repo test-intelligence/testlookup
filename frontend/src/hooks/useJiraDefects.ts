@@ -8,6 +8,7 @@ import {
   type JiraDefectPreview,
 } from '@/services/defectJiraService'
 import { usePermissions } from '@/hooks/usePermissions'
+import { useRoleInProject } from '@/hooks/useRoleInProject'
 
 /**
  * Jira picker metadata + availability for the one-click defect dialog
@@ -17,9 +18,9 @@ import { usePermissions } from '@/hooks/usePermissions'
  * server-side; SWR dedupes on top.
  */
 export function useJiraDefectMetadata(projectId: string | null | undefined) {
-  // The route needs QA engineer; a lower role is not asked, so it sees no refusal.
-  const { isQaEngineer } = usePermissions()
-  const key = projectId && isQaEngineer ? ['jira-defect-metadata', projectId] : null
+  // The route needs QA engineer, in this project too; a lower role is not asked, so it sees no refusal.
+  const { holds: engineerHere } = useRoleInProject('QA_ENGINEER', projectId, usePermissions().isQaEngineer)
+  const key = projectId && engineerHere ? ['jira-defect-metadata', projectId] : null
   const { data, error, isLoading } = useSWR<JiraDefectMetadata>(
     key,
     () => defectJiraService.metadata(projectId as string),

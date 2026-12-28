@@ -10,7 +10,7 @@ The activity event registry, grouped by category
 
 Feeds the filter UI. Not project-scoped: the vocabulary is global.
 
-Source: [backend/app/routers/activity.py:223](../../../backend/app/routers/activity.py#L223).
+Source: [backend/app/routers/activity.py:225](../../../backend/app/routers/activity.py#L225).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -89,7 +89,7 @@ without it the read covers every project the caller can reach (ADMIN:
 all; a project-bound key: its project). Part B (mentions) never reads
 beyond the caller's OWN memberships. A read: nothing is written.
 
-Source: [backend/app/routers/activity.py:304](../../../backend/app/routers/activity.py#L304).
+Source: [backend/app/routers/activity.py:306](../../../backend/app/routers/activity.py#L306).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `my_activity_filters`.
 
@@ -279,7 +279,7 @@ One page of the project's activity, newest first.
 
 Any member of the project can read this — see the module docstring.
 
-Source: [backend/app/routers/activity.py:344](../../../backend/app/routers/activity.py#L344).
+Source: [backend/app/routers/activity.py:346](../../../backend/app/routers/activity.py#L346).
 
 Dependency chain: `OAuth2PasswordBearer`, `activity_filters`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -576,7 +576,7 @@ Everything that happened to one entity
 
 Embedded by run and release detail pages.
 
-Source: [backend/app/routers/activity.py:367](../../../backend/app/routers/activity.py#L367).
+Source: [backend/app/routers/activity.py:369](../../../backend/app/routers/activity.py#L369).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -698,7 +698,7 @@ Stream the history out as CSV or NDJSON. Lead-on-THIS-project only.
 Capped at ``EXPORT_MAX_ROWS``; a truncated export says so in a header
 instead of silently returning a prefix that reads as the whole story.
 
-Source: [backend/app/routers/activity.py:392](../../../backend/app/routers/activity.py#L392).
+Source: [backend/app/routers/activity.py:394](../../../backend/app/routers/activity.py#L394).
 
 Dependency chain: `OAuth2PasswordBearer`, `activity_filters`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -1007,10 +1007,11 @@ New ledger rows of this project as Server-Sent Events, after their commit.
 Declared ABOVE ``/{event_id}`` (else ``stream`` would 422 as a UUID). JWT
 only: an API key polls the feed. Resume with the ``Last-Event-ID`` HEADER.
 The request's pooled connection is released BEFORE the response starts and
-the generator never touches Postgres: a held session per open tab would
-starve the 2 + 1 pool. Redis is read with short non-blocking ``XRANGE``.
+the generator holds none: a held session per open tab would starve the
+2 + 1 pool. The reader's access is checked again, on a short session, when
+it changes and every two minutes. Redis is read with short non-blocking ``XRANGE``.
 
-Source: [backend/app/routers/activity.py:492](../../../backend/app/routers/activity.py#L492).
+Source: [backend/app/routers/activity.py:518](../../../backend/app/routers/activity.py#L518).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -1098,7 +1099,7 @@ One activity event, with its before/after diff
 The drawer's payload. Registered LAST so the literal-segment routes
 above (``export``, ``entity``) are matched before this UUID pattern.
 
-Source: [backend/app/routers/activity.py:564](../../../backend/app/routers/activity.py#L564).
+Source: [backend/app/routers/activity.py:593](../../../backend/app/routers/activity.py#L593).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 

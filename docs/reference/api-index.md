@@ -795,11 +795,19 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/test-management/plan-runs/{plan_run_id}/assign` | Assign Test Plan Run Cases | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plan-runs/{plan_run_id}/assign-options` | Get Test Plan Run Assign Options | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plan-runs/{plan_run_id}/close` | Close Test Plan Run | [Test Management](api/test-management.md) |
+| DELETE | `/api/v1/test-management/plan-runs/{plan_run_id}/files/{file_id}` | Remove Test Plan Run File | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/plan-runs/{plan_run_id}/files/{file_id}` | Download Test Plan Run File | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plan-runs/{plan_run_id}/items` | List Test Plan Run Items | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plan-runs/{plan_run_id}/items/{run_item_id}` | Get Test Plan Run Item | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plan-runs/{plan_run_id}/items/{run_item_id}/results` | Record Test Plan Run Result | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plan-runs/{plan_run_id}/reopen` | Reopen Test Plan Run | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plan-runs/{plan_run_id}/report` | Get Test Plan Run Report | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/defect-draft` | Draft Test Plan Run Defect | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/defects` | Create Test Plan Run Defect | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/defects/link` | Link Test Plan Run Defect | [Test Management](api/test-management.md) |
+| DELETE | `/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/defects/{defect_id}` | Unlink Test Plan Run Defect | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/files` | Attach Test Plan Run File | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/linkable-defects` | List Linkable Test Plan Run Defects | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plans` | List Plans | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plans` | Create Plan | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plans/ai-create` | Ai Create Plan | [Test Management](api/test-management.md) |
@@ -894,4 +902,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **885 HTTP operations**, **751 paths**, **98 domain pages**.
+Total: **893 HTTP operations**, **758 paths**, **98 domain pages**.

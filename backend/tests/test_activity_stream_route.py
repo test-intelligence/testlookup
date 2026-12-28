@@ -15,6 +15,7 @@ import uuid
 from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -162,7 +163,7 @@ def _parse(chunks: list[str]) -> list[tuple]:
     return out
 
 
-def _gen(project_id, *, head="0-0", last=None, lifetime=5, reason="max_age", flags=None, closed=None):
+def _gen(project_id, *, head="0-0", last=None, lifetime=5, reason="max_age", flags=None, closed=None, allowed=True):
     closed = closed if closed is not None else []
     return live.stream_frames(
         project_id=project_id,
@@ -172,6 +173,7 @@ def _gen(project_id, *, head="0-0", last=None, lifetime=5, reason="max_age", fla
         deadline_reason=reason,
         is_disconnected=_request(disconnected=flags).is_disconnected,
         on_close=lambda: closed.append(True),
+        may_still_read=allowed if callable(allowed) else AsyncMock(return_value=allowed),
     )
 
 
@@ -244,6 +246,16 @@ async def test_an_overflow_mid_stream_is_refresh_overflow_from_the_newest(clock,
     frames = _parse(await _frames(gen))
     assert ("refresh", "1730000000500-0", '{"reason":"overflow"}') in frames
     assert redis.read_calls[1] == "1730000000500-0", "continues from the newest"
+
+
+async def test_a_reader_whose_access_ended_gets_no_further_row(clock, redis):
+    redis.polls = [[("1-0", '{"id":"r1"}')], [("2-0", '{"id":"r2"}')]]
+    closed: list = []
+    gen = _gen(uuid.uuid4(), lifetime=60, closed=closed, allowed=AsyncMock(side_effect=[True, False]))
+    frames = _parse(await _frames(gen))
+    # The page connects again after this, and is then refused with the reason.
+    assert frames[-2:] == [("activity", "1-0", '{"id":"r1"}'), ("bye", None, '{"reason":"max_age"}')]
+    assert closed == [True]
 
 
 async def test_the_deadline_says_token_expired_when_the_token_ends_first(clock, redis):

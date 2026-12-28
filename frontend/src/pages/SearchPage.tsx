@@ -48,6 +48,7 @@ import AllReleasesBadge from '@/components/ui/AllReleasesBadge'
 import { useInlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import { useNow } from '@/hooks/useNow'
 import { usePermissions } from '@/hooks/usePermissions'
+import { useRoleInProject } from '@/hooks/useRoleInProject'
 import { useSearchIndexStatus } from '@/hooks/useSearchIndexStatus'
 import { useRecentSearches, withRecent, withoutRecents } from '@/hooks/useRecentSearches'
 import { createSavedSearch, useSavedSearches } from '@/hooks/useSavedSearches'
@@ -430,7 +431,9 @@ export default function SearchPage() {
   const recents = useRecentSearches(true)
   const saved = useSavedSearches(pinnedProjectId)
   const suggested = useSuggestedSearches(pinnedProjectId, boxEmpty)
-  const usage = useSearchUsage(pinnedProjectId, isQaLead)
+  // Today's usage is for QA leads, of the pinned project when there is one.
+  const { holds: readsUsage } = useRoleInProject('QA_LEAD', pinnedProjectId, isQaLead)
+  const usage = useSearchUsage(pinnedProjectId, readsUsage)
   const saveSlot = useInlineSlot<'save'>()
 
   // ── Fetch project-scoped entity totals on mount + on project change ──
@@ -806,7 +809,7 @@ export default function SearchPage() {
         indexStatus={indexStatus}
       />
 
-      {isQaLead && (
+      {readsUsage && (
         <SearchUsageStrip usage={usage.data} loading={usage.isLoading} failed={usage.error !== undefined} />
       )}
 

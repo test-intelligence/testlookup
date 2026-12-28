@@ -46,6 +46,8 @@ logger = structlog.get_logger(__name__)
 #: listed ONCE for the whole project — a per-run loop is O(runs) paginated LIST
 #: calls, roughly 100k round-trips on a 100k-run project.
 _UPLOADS_PREFIX = "uploads/{project_id}/"
+#: The files attached to the project's test plan results (TM-5 X4), listed once too.
+_EVIDENCE_PREFIX = "test-evidence/{project_id}/"
 
 #: Mongo collections keyed by ``test_run_id``. Counting these needs the run ids,
 #: which is why the caller passes them in rather than us re-deriving them.
@@ -155,8 +157,8 @@ async def _object_storage_footprint(
 ) -> StoreFootprint:
     """Exact bytes. Every listed object carries its own ``Size``.
 
-    Two prefix families: the per-project uploads tree, listed once, and the
-    per-run ``TestRun.minio_prefix`` values, which are uploader-derived and
+    Three prefix families: the per-project uploads tree and the files attached
+    to its test plan results, each listed once, and the per-run ``TestRun.minio_prefix`` values, which are uploader-derived and
     therefore unbounded in shape — they have to be listed individually, so the
     caller caps how many are passed in.
     """
@@ -164,7 +166,9 @@ async def _object_storage_footprint(
     total_objects = 0
     seen_keys: set[str] = set()
 
-    prefixes = [_UPLOADS_PREFIX.format(project_id=project_id), *minio_prefixes]
+    prefixes = [
+        _UPLOADS_PREFIX.format(project_id=project_id), _EVIDENCE_PREFIX.format(project_id=project_id), *minio_prefixes,
+    ]
     try:
         for prefix in prefixes:
             for obj in await storage.list_objects(prefix):

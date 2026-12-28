@@ -132,6 +132,7 @@ async def test_items_carry_the_key_and_run_under_either_name(world):
         "severity": "HIGH", "component": "payments", "owner_team": "Payments",
         "created_at": newest.isoformat(), "policy_reasons": ["Jira ticket creation requires human approval"],
         "jira_project_key": "PLAT", "run_id": str(RUN), "cluster_id": "cl_9", "ai_confidence_score": 71,
+        "plan_run_id": None,
     }
     assert (integration["jira_project_key"], integration["run_id"]) == ("OPS", str(RUN))
     assert integration["policy_reasons"] == []

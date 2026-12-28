@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 import pytest
 import pytest_asyncio
 from motor.motor_asyncio import AsyncIOMotorClient
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.db import mongo, postgres
@@ -72,6 +72,63 @@ async def test_project_purge_fence_global_capacity_and_single_claim(postgres_out
     async with factory() as db:
         row = (await db.scalars(select(PipelineEventOutbox))).one()
     assert row.status == "sending" and row.attempts == 1
+
+
+async def _setting(db) -> str:
+    return await db.scalar(text("SELECT current_setting('statement_timeout')"))
+
+
+async def test_a_stalled_event_leaves_the_callers_transaction_usable(postgres_outbox, monkeypatch):
+    """The event is optional: when its table is locked for too long, only the event is dropped."""
+    factory, _, pipeline = postgres_outbox
+    monkeypatch.setattr(pipeline_event_log, "_ADMISSION_SECONDS", 0.3)
+    before, after = uuid.uuid4(), uuid.uuid4()
+    insert = text("INSERT INTO projects VALUES (:id)")
+    backend = text("SELECT pg_backend_pid()")
+    async with factory() as blocker, factory() as caller:
+        await blocker.execute(text("LOCK TABLE pipeline_event_outbox IN ACCESS EXCLUSIVE MODE"))
+        await caller.execute(insert, {"id": before})
+        connection = await caller.scalar(backend)
+        # The outer limit only ends the test if the event waits for the lock without one.
+        async with asyncio.timeout(20):
+            assert not await pipeline_event_log.emit_event(str(pipeline), "stage_completed", db=caller)
+        assert await caller.scalar(backend) == connection
+        assert await _setting(caller) == "0"
+        await caller.execute(insert, {"id": after})
+        await caller.commit()
+        await blocker.rollback()
+    async with factory() as db:
+        kept = select(func.count()).select_from(text("projects")).where(text("id IN (:a, :b)"))
+        assert await db.scalar(kept, {"a": before, "b": after}) == 2
+        assert (await db.scalars(select(PipelineEventOutbox))).all() == []
+
+
+@pytest.mark.parametrize("admitted", [True, False])
+@pytest.mark.parametrize(("own", "during"), [("0", "300ms"), ("7s", "300ms"), ("120ms", "120ms")])
+async def test_the_event_limit_ends_with_the_event(postgres_outbox, monkeypatch, own, during, admitted):
+    """A limit set in a savepoint outlives it, so it has to be handed back; a stricter one of the caller's stays."""
+    factory, _, pipeline = postgres_outbox
+    monkeypatch.setattr(pipeline_event_log, "_ADMISSION_SECONDS", 0.3)
+    if not admitted:
+        monkeypatch.setattr(pipeline_event_admission, "PIPELINE_EVENT_CAPACITY", 0)
+    seen = []
+    stage = pipeline_event_log.stage_pipeline_event
+
+    async def watched(db, **event):
+        seen.append(await _setting(db))
+        await stage(db, **event)
+
+    monkeypatch.setattr(pipeline_event_log, "stage_pipeline_event", watched)
+    async with factory() as caller:
+        await caller.execute(text("SELECT set_config('statement_timeout', :own, true)"), {"own": own})
+        assert await pipeline_event_log.emit_event(str(pipeline), "stage_completed", db=caller) is admitted
+        assert (seen, await _setting(caller)) == ([during], own)
+        if own != "120ms":
+            await caller.execute(text("SELECT pg_sleep(0.5)"))
+        await caller.commit()
+        # Nothing reaches the next transaction on this connection.
+        assert await _setting(caller) == "0"
+        assert len((await caller.scalars(select(PipelineEventOutbox))).all()) == admitted
 
 
 async def test_postgres_and_mongo_recover_after_uncertain_receipt(postgres_outbox, monkeypatch):

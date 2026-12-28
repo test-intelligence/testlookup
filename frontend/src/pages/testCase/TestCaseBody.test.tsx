@@ -4,14 +4,16 @@
  * History · Steps · Details (`?tab=`), and the `compact` shape the Run page
  * opens in a side panel.
  */
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { SWRConfig } from 'swr'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import TestCaseBody from './TestCaseBody'
 import { useTestCase, useTestCaseHistory, useTestStepFlips, useTestSteps } from '@/hooks/useRuns'
 import { useSimilarFailures } from '@/hooks/useSimilarFailures'
 import { useHttpExchanges } from '@/hooks/useHttpExchanges'
+import { useAuthStore } from '@/store/authStore'
 
 vi.mock('@/hooks/useRuns', () => ({
   useTestCase: vi.fn(),
@@ -24,6 +26,10 @@ vi.mock('@/store/projectStore', () => ({
   useProjectStore: vi.fn((selector: (s: unknown) => unknown) =>
     selector({ activeProjectId: 'proj-1', activeProject: { id: 'proj-1', name: 'Project One' } })),
 }))
+const roleHere = vi.fn()
+const getRun = vi.fn()
+vi.mock('@/services/runsService', () => ({ runsService: { get: (id: string) => getRun(id) } }))
+vi.mock('@/services/permissionsService', () => ({ permissionsService: { getMine: (id: string) => roleHere(id) } }))
 // The AI panel fetches its stored analysis; here it only has to be where it belongs.
 vi.mock('@/components/ai/AIAnalysisPanel', () => ({
   default: ({ testCaseId }: { testCaseId: string }) => <div data-testid="ai-panel">AI analysis of {testCaseId}</div>,
@@ -348,5 +354,35 @@ describe('TestCaseBody — HTTP exchanges (W23d)', () => {
     expect(tabNames()).toEqual(['History', 'Steps3', 'Details'])
     expect(within(tablist()).getByRole('tab', { name: /History/ })).toHaveAttribute('aria-selected', 'true')
     expect(useHttpExchanges).not.toHaveBeenCalled()
+  })
+})
+
+describe("TestCaseBody — Triage evidence is for the QA engineers of the run's project", () => {
+  beforeEach(() => {
+    roleHere.mockReset()
+    getRun.mockReset().mockResolvedValue({ id: 'run-1', project_id: 'proj-2' }) // the top bar has proj-1
+    useAuthStore.setState({ user: { id: 'u1', role: 'QA_ENGINEER' } as never })
+  })
+  afterEach(() => useAuthStore.setState({ user: null }))
+  const show = () => render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <MemoryRouter><TestCaseBody runId="run-1" testId="test-1" /></MemoryRouter>
+    </SWRConfig>,
+  )
+  const evidence = () => within(tablist()).queryByRole('tab', { name: 'Triage evidence' })
+
+  it("asks for the role in the run's project, not in the one picked in the top bar", async () => {
+    roleHere.mockResolvedValue({ project_id: 'proj-2', project_role: 'QA_ENGINEER' })
+    show()
+    await waitFor(() => expect(evidence()).not.toBeNull())
+    expect(getRun).toHaveBeenCalledExactlyOnceWith('run-1')
+    expect(roleHere).toHaveBeenCalledExactlyOnceWith('proj-2')
+  })
+
+  it('leaves the tab out below that role', async () => {
+    roleHere.mockResolvedValue({ project_id: 'proj-2', project_role: 'TESTER' })
+    show()
+    await waitFor(() => expect(roleHere).toHaveBeenCalledWith('proj-2'))
+    expect(evidence()).toBeNull()
   })
 })

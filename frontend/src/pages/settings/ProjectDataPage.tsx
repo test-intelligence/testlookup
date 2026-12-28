@@ -36,7 +36,9 @@ import InlineFormSection from '@/components/ui/inPage/InlineFormSection'
 import { useInlineSlot, type InlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import { useSlotCloser } from '@/hooks/useSlotCloser'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
+import { useMyPermissions } from '@/hooks/useMyPermissions'
 import { usePermissions } from '@/hooks/usePermissions'
+import { roleAtLeast } from '@/lib/roles'
 import {
   projectsService,
   type ProjectResetMode,
@@ -228,9 +230,15 @@ export default function ProjectDataPage() {
   const activeProjectId = useProjectStore((s) => s.activeProjectId)
   const isAllProjects = activeProjectId === ALL_PROJECTS_ID
   const { isAdmin, canAccessManagement } = usePermissions()
-  // W24: export = QA lead or ADMIN with a project selected (the route's rule); import = ADMIN.
+  // W24: export = ADMIN, or QA lead on the instance and in the selected project (the routes' rule);
+  // import = ADMIN. A role that could not be read leaves the answer to the server.
   const canSeePage = Boolean(isAdmin || canAccessManagement)
-  const canExport = Boolean(canSeePage && project && !isAllProjects)
+  const oneProject = Boolean(canSeePage && project && !isAllProjects)
+  const { permissions, error: permissionsError } = useMyPermissions(project?.id, { enabled: oneProject && !isAdmin })
+  const projectRole = permissions?.project_id === project?.id ? permissions?.project_role : undefined
+  const leadsProject = Boolean(isAdmin || permissionsError || roleAtLeast(projectRole, 'QA_LEAD'))
+  const canExport = oneProject && leadsProject
+  const exportNeedsLead = oneProject && !leadsProject && projectRole !== undefined
   const canImport = Boolean(isAdmin)
 
   // W27b: one typed confirmation open in the Danger zone, under its row (the key is the mode).
@@ -314,7 +322,11 @@ export default function ProjectDataPage() {
         </section>
       )}
 
-      {/* W24: Export (QA lead / ADMIN with the project) and Import (ADMIN), above the Danger zone. */}
+      {exportNeedsLead && (
+        <p className="m-0 text-sm text-[var(--color-text-muted)]">{UI_SENTENCES.export_needs_project_lead}</p>
+      )}
+
+      {/* W24: Export (QA lead of the project / ADMIN) and Import (ADMIN), above the Danger zone. */}
       {(canExport || canImport) && (
         <div className="flex flex-col gap-4" data-project-transfer="">
           {canExport && (

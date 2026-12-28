@@ -547,6 +547,8 @@ EXCLUDED: Mapping[str, str] = {
     "test_plan_run_items": "audit_or_activity",
     "test_plan_run_results": "audit_or_activity",
     "test_plan_run_step_results": "audit_or_activity",
+    "test_plan_run_evidence": "audit_or_activity",
+    "test_plan_run_result_defects": "audit_or_activity",
     # TM-5 X6: the environments those runs name; only the runs use them, so they stay with the runs.
     "test_environments": "audit_or_activity",
     "product_usage_events": "audit_or_activity",
@@ -565,6 +567,9 @@ EXCLUDED: Mapping[str, str] = {
     # an archive never grants access
     "project_members": "access_grant",
     "api_keys": "access_grant",
+    "assistant_consent": "access_grant",
+    "assistant_oauth_grant": "access_grant",
+    "assistant_protocol_receipt": "access_grant",
     "oauth_grants": "access_grant",                 # an assistant's connection to the source instance
     "oauth_authorization_codes": "access_grant",    # an approval waiting sixty seconds to become one
     "oauth_tokens": "access_grant",                 # the hashes of a connection's tokens
@@ -622,6 +627,9 @@ _INSTANCE = "instance-wide setting or secret (never exported)"
 #: Tables that belong to the DEPLOYMENT, not to a project → why.
 NOT_PROJECT_SCOPED: Mapping[str, str] = {
     "users": _IDENTITY,
+    "assistant_identity_link": _IDENTITY,
+    "assistant_consent_replay": _IDENTITY,
+    "assistant_disconnect": _IDENTITY,
     "user_invitations": _IDENTITY,
     "user_ui_dismissals": _IDENTITY,
     "password_reset_tokens": _IDENTITY,

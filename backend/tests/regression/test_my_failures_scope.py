@@ -93,9 +93,12 @@ async def test_count_team_as_qa_lead_drops_assignee_filter():
     from app.routers.my_failures import my_assigned_failures_count
 
     captured: list = []
+    led = uuid.uuid4()
 
     async def capture(stmt):
         captured.append(stmt)
+        if "FROM project_members" in str(stmt):
+            return MagicMock(all=MagicMock(return_value=[(led,)]))
         return _count_result(0)
 
     db = AsyncMock()
@@ -105,7 +108,9 @@ async def test_count_team_as_qa_lead_drops_assignee_filter():
     await my_assigned_failures_count(
         project_id=None, days=30, release_id=None, scope="team", db=db, current_user=user,
     )
-    assert not _emits_assignee_filter(captured[0]), (
+    # The memberships are read first; the count is the last statement.
+    assert "count(test_cases.id)" in str(captured[-1])
+    assert not _emits_assignee_filter(captured[-1]), (
         "scope=team for QA_LEAD must drop the assignee predicate so the "
         "lead can see every unresolved failure on the project."
     )

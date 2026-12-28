@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.agent_principals import PRINCIPAL_AGENT, is_agent
 from app.core.deps import (
     _api_key_bound_project,
+    get_accessible_project_ids,
     get_current_active_user,
     identity_plane_by_a_person,
     require_project_access,
@@ -78,6 +79,7 @@ from app.services.sql_utils import escape_like
 # private name stays importable for this router and its tests.
 from app.services.user_account_guards import assert_not_last_admin as _assert_not_last_admin
 from app.services.user_account_guards import refuse_erased, refuse_reserved_username
+from app.streams import live_access
 
 logger = structlog.get_logger(__name__)
 
@@ -434,6 +436,7 @@ async def update_user_role(
         await _assert_not_last_admin(db, user)
     old_role = str(user.role)
     user.role = payload.role
+    live_access.announce_after_commit(db, user.id)
     kept = _stored_extras(getattr(user, "additional_roles", None))
     if kept:
         user.additional_roles = clean_additional_roles(kept, primary=payload.role) or None
@@ -593,6 +596,7 @@ async def update_user_profile(
             await _assert_not_last_admin(db, user)
         if str(user.role) != str(payload.role):
             access_changes.append(("role_changed", {"role": str(user.role)}, {"role": str(payload.role)}))
+            live_access.announce_after_commit(db, user.id)
         user.role = payload.role
 
     # Enterprise roles D-16: extra job roles. Only the primary role gives the rank; an extra role only adds
@@ -1019,9 +1023,17 @@ async def get_user_access_audit(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.QA_LEAD)),
 ):
-    """Return the access audit trail the caller may read for a specific user."""
+    """Return the access audit trail the caller may read for a specific user.
+
+    An instance administrator reads all of it; a QA lead reads the entries
+    about active projects in which they are a QA lead too.
+    """
     from app.services.access_audit_service import get_access_audit_log
     readable = await _projects_a_caller_may_read_about(db, current_user, user_id)
+    if readable is not None:
+        # Members see who is in a project; who changed that is for its leads.
+        led = await get_accessible_project_ids(db, current_user)
+        readable = readable.where(ProjectMember.project_id.in_(led or ()))
     return await get_access_audit_log(db, target_user_id=user_id, limit=limit, within_projects=readable)
 
 

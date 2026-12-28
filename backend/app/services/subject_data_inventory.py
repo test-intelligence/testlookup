@@ -97,6 +97,16 @@ _INVITATION_COLUMNS = ("role", "created_at", "used_at", "expires_at", "project_m
 
 # ── A. Rows that exist only for the person — DELETE ─────────────────────────
 _A: tuple[Location, ...] = (
+    # Children first. Their user_id is part of the composite FK to the verified link.
+    _row("assistant_consent", "user_id", export_as="none", category=None, erase="delete",
+         label="Pending assistant consent", reason="Short-lived sign-in state carries no portable authority.",
+         drop=("handle_digest", "session_digest", "transaction_digest")),
+    _row("assistant_oauth_grant", "user_id", export_as="metadata", category="sessions", erase="delete",
+         label="Assistant grants", columns=("scope", "created_at", "expires_at", "revoked_at"),
+         drop=("provider_binding", "assurance_id", "link_id", "client_id", "resource")),
+    _row("assistant_identity_link", "user_id", export_as="metadata", category="sso_identities", erase="delete",
+         label="Assistant identity links", columns=("linked_at", "revoked_at"),
+         drop=("issuer", "subject", "evidence_id")),
     _row("api_keys", "user_id", export_as="metadata", category="api_keys", erase="delete", label="API keys",
          columns=("name", "key_hint", "scopes", "project_id", "is_active", "expires_at", "last_used_at", "created_at"),
          drop=("key_hash", "minted_by_key_id"),
@@ -305,6 +315,8 @@ _D_WORK: tuple[Location, ...] = (
     _ref("test_plan_run_items", "assigned_by_id", "Test cases of a run they assigned"),
     _ref("test_environments", "created_by_id", "Test environments they added"),
     _ref("test_plan_run_results", "recorded_by_id", "Test-plan run results they recorded"),
+    _ref("test_plan_run_evidence", "uploaded_by_id", "Files they attached to test-plan run results"),
+    _ref("test_plan_run_result_defects", "linked_by_id", "Defects they linked to test-plan run results"),
     _ref("test_plan_versions", "changed_by_id", "Test-plan versions they saved"),
     _ref("test_plan_versions", "assigned_to_id", "Test-plan versions of a plan assigned to them"),
     _ref("test_strategies", "created_by_id", "Test strategies they created"),
@@ -652,6 +664,7 @@ NOT_A_PERSON: dict[str, str] = {
     "test_cases.package_name": _TEST,
     "test_cases.service_name": _TEAM,
     "test_health_recommendations.test_name": _TEST,
+    "test_plan_run_evidence.file_name": "the name of a file attached to a test result — not a person's name",
     "test_plan_run_items.suite_name": _TEST,
     "test_plan_runs.release_name": "a release name — not a person",
     "test_plan_runs.environment_name": "a test environment's name — not a person",

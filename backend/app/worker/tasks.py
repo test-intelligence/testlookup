@@ -10171,6 +10171,22 @@ def check_test_plan_run_parity() -> dict:
     return cast(dict, _run_async(_run()))
 
 
+@celery_app.task(name="app.worker.tasks.sweep_test_evidence", queue="default", max_retries=0, time_limit=1800)
+def sweep_test_evidence() -> dict:
+    """Remove the stored files of test plan results that no result has any more (nightly at 04:50).
+
+    A file loses its result when the plan is deleted, or when an upload was stored and then not saved. Files
+    younger than a day are left alone, and one night removes at most 1,000."""
+    async def _run() -> dict:
+        from app.db.postgres import AsyncSessionLocal
+        from app.worker.test_evidence_runner import run_sweep
+
+        with _beat_span("sweep_test_evidence"):
+            return await run_sweep(AsyncSessionLocal)
+
+    return cast(dict, _run_async(_run()))
+
+
 @celery_app.task(name="app.worker.tasks.sweep_subject_rights_jobs", queue="default", max_retries=0)
 def sweep_subject_rights_jobs() -> dict:
     """The subject-rights janitor (hourly at :50): expire exports past 72 hours (the ONLY expiry path), remove

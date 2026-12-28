@@ -311,6 +311,24 @@ def _activity_live_publish_off():
 
 
 @pytest.fixture(autouse=True, scope="session")
+def _live_access_announcing_off():
+    """Changes of access are not announced to the live streams unless a test turns it on.
+
+    Off for the whole session for the reasons ``_activity_live_publish_off``
+    gives: every test that changes a membership or a role would otherwise gain
+    a session listener, a task and a Redis call.
+    """
+    try:
+        from app.streams import live_access
+    except Exception:  # pragma: no cover - an import-broken tree fails elsewhere
+        yield
+        return
+    live_access.ANNOUNCE_ENABLED = False
+    yield
+    live_access.ANNOUNCE_ENABLED = True
+
+
+@pytest.fixture(autouse=True, scope="session")
 def _review_gate_date_unset():
     """The review-gate enforcement date is UNSET (loaded, never expiring) for the session.
 

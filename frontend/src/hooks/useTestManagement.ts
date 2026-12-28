@@ -303,6 +303,23 @@ export function usePlanRunItem(runId: string, itemId: string) {
   )
 }
 
+/** What the defect form starts with. Read once: what is typed is not replaced. */
+export function usePlanRunDefectDraft(runId: string, resultId: string) {
+  return useSWR(
+    ['tm-run-defect-draft', runId, resultId],
+    () => testManagementService.getPlanRunDefectDraft(runId, resultId),
+    { revalidateOnFocus: false, revalidateOnReconnect: false, dedupingInterval: 0, shouldRetryOnError: false },
+  )
+}
+
+export function useLinkableDefects(runId: string, resultId: string, search: string) {
+  return useSWR(
+    ['tm-run-linkable-defects', runId, resultId, search],
+    () => testManagementService.listLinkableDefects(runId, resultId, search),
+    { keepPreviousData: true, revalidateOnFocus: false, shouldRetryOnError: false },
+  )
+}
+
 /** Who a run's test cases can be assigned to. Asked for while a QA lead is assigning (null: ask nothing). */
 export function usePlanRunAssignOptions(runId: string | null) {
   return useSWR(

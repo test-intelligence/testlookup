@@ -8838,6 +8838,25 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## Body_attach_test_plan_run_file_api_v1_test_management_plan_runs__plan_run_id__results__result_id__files_post
+
+```json
+{
+  "properties": {
+    "file": {
+      "contentMediaType": "application/octet-stream",
+      "title": "File",
+      "type": "string"
+    }
+  },
+  "required": [
+    "file"
+  ],
+  "title": "Body_attach_test_plan_run_file_api_v1_test_management_plan_runs__plan_run_id__results__result_id__files_post",
+  "type": "object"
+}
+```
+
 ## Body_draft_release_phases_api_v1_releases__release_id__phases_generate_post
 
 ```json
@@ -34011,6 +34030,16 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Pages",
       "type": "integer"
     },
+    "scope": {
+      "default": "mine",
+      "enum": [
+        "mine",
+        "team",
+        "mixed"
+      ],
+      "title": "Scope",
+      "type": "string"
+    },
     "size": {
       "title": "Size",
       "type": "integer"
@@ -35836,6 +35865,17 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Owner Team"
+    },
+    "plan_run_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Plan Run Id"
     },
     "policy_reasons": {
       "items": {
@@ -62090,6 +62130,252 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestPlanRunDefectCreate
+
+```json
+{
+  "properties": {
+    "component": {
+      "anyOf": [
+        {
+          "maxLength": 255,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Component"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "maxLength": 10000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Description"
+    },
+    "file_in_jira": {
+      "default": false,
+      "title": "File In Jira",
+      "type": "boolean"
+    },
+    "severity": {
+      "enum": [
+        "P0",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "title": "Severity",
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 255,
+      "minLength": 3,
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "severity"
+  ],
+  "title": "TestPlanRunDefectCreate",
+  "type": "object"
+}
+```
+
+## TestPlanRunDefectDraft
+
+```json
+{
+  "properties": {
+    "always_reviewed": {
+      "title": "Always Reviewed",
+      "type": "boolean"
+    },
+    "component": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Component"
+    },
+    "description": {
+      "title": "Description",
+      "type": "string"
+    },
+    "jira_project_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Jira Project Key"
+    },
+    "jira_refusal": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Jira Refusal"
+    },
+    "severity": {
+      "title": "Severity",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "description",
+    "severity",
+    "always_reviewed"
+  ],
+  "title": "TestPlanRunDefectDraft",
+  "type": "object"
+}
+```
+
+## TestPlanRunDefectLink
+
+```json
+{
+  "properties": {
+    "defect_id": {
+      "format": "uuid",
+      "title": "Defect Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "defect_id"
+  ],
+  "title": "TestPlanRunDefectLink",
+  "type": "object"
+}
+```
+
+## TestPlanRunDefectResponse
+
+```json
+{
+  "properties": {
+    "can_remove": {
+      "title": "Can Remove",
+      "type": "boolean"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "jira_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Jira Key"
+    },
+    "jira_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Jira Url"
+    },
+    "linked_at": {
+      "format": "date-time",
+      "title": "Linked At",
+      "type": "string"
+    },
+    "linked_by_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Linked By Id"
+    },
+    "linked_by_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Linked By Name"
+    },
+    "severity": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Severity"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "waits_for_review": {
+      "title": "Waits For Review",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "status",
+    "waits_for_review",
+    "linked_at",
+    "can_remove"
+  ],
+  "title": "TestPlanRunDefectResponse",
+  "type": "object"
+}
+```
+
 ## TestPlanRunDetailResponse
 
 ```json
@@ -62309,6 +62595,117 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestPlanRunFileResponse
+
+```json
+{
+  "properties": {
+    "can_remove": {
+      "title": "Can Remove",
+      "type": "boolean"
+    },
+    "file_name": {
+      "title": "File Name",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "media_type": {
+      "title": "Media Type",
+      "type": "string"
+    },
+    "result_id": {
+      "format": "uuid",
+      "title": "Result Id",
+      "type": "string"
+    },
+    "scan_status": {
+      "title": "Scan Status",
+      "type": "string"
+    },
+    "size_bytes": {
+      "title": "Size Bytes",
+      "type": "integer"
+    },
+    "uploaded_at": {
+      "format": "date-time",
+      "title": "Uploaded At",
+      "type": "string"
+    },
+    "uploaded_by_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Uploaded By Id"
+    },
+    "uploaded_by_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Uploaded By Name"
+    }
+  },
+  "required": [
+    "id",
+    "result_id",
+    "file_name",
+    "media_type",
+    "size_bytes",
+    "scan_status",
+    "uploaded_at",
+    "can_remove"
+  ],
+  "title": "TestPlanRunFileResponse",
+  "type": "object"
+}
+```
+
+## TestPlanRunFileRules
+
+```json
+{
+  "description": "What a result takes, so the page can say so before a file is sent.",
+  "properties": {
+    "extensions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Extensions",
+      "type": "array"
+    },
+    "max_bytes": {
+      "title": "Max Bytes",
+      "type": "integer"
+    },
+    "per_result": {
+      "title": "Per Result",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "extensions",
+    "max_bytes",
+    "per_result"
+  ],
+  "title": "TestPlanRunFileRules",
+  "type": "object"
+}
+```
+
 ## TestPlanRunItemDetailResponse
 
 ```json
@@ -62429,6 +62826,9 @@ These are the full generated JSON Schema definitions, including required fields,
       "default": 0,
       "title": "Failed Steps",
       "type": "integer"
+    },
+    "file_rules": {
+      "$ref": "#/components/schemas/TestPlanRunFileRules"
     },
     "id": {
       "format": "uuid",
@@ -62586,7 +62986,8 @@ These are the full generated JSON Schema definitions, including required fields,
     "status",
     "result_count",
     "run_state",
-    "recorded"
+    "recorded",
+    "file_rules"
   ],
   "title": "TestPlanRunItemDetailResponse",
   "type": "object"
@@ -62823,6 +63224,99 @@ These are the full generated JSON Schema definitions, including required fields,
     "result_count"
   ],
   "title": "TestPlanRunItemResponse",
+  "type": "object"
+}
+```
+
+## TestPlanRunLinkableDefect
+
+```json
+{
+  "properties": {
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "jira_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Jira Key"
+    },
+    "jira_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Jira Url"
+    },
+    "same_case": {
+      "title": "Same Case",
+      "type": "boolean"
+    },
+    "severity": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Severity"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "waits_for_review": {
+      "title": "Waits For Review",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "status",
+    "waits_for_review",
+    "same_case"
+  ],
+  "title": "TestPlanRunLinkableDefect",
+  "type": "object"
+}
+```
+
+## TestPlanRunLinkableDefects
+
+```json
+{
+  "properties": {
+    "items": {
+      "items": {
+        "$ref": "#/components/schemas/TestPlanRunLinkableDefect"
+      },
+      "title": "Items",
+      "type": "array"
+    }
+  },
+  "required": [
+    "items"
+  ],
+  "title": "TestPlanRunLinkableDefects",
   "type": "object"
 }
 ```
@@ -63433,6 +63927,13 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Case Version"
     },
+    "defects": {
+      "items": {
+        "$ref": "#/components/schemas/TestPlanRunDefectResponse"
+      },
+      "title": "Defects",
+      "type": "array"
+    },
     "duration_minutes": {
       "anyOf": [
         {
@@ -63443,6 +63944,13 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Duration Minutes"
+    },
+    "files": {
+      "items": {
+        "$ref": "#/components/schemas/TestPlanRunFileResponse"
+      },
+      "title": "Files",
+      "type": "array"
     },
     "id": {
       "format": "uuid",
@@ -66236,6 +66744,13 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Detail"
     },
+    "files": {
+      "items": {
+        "$ref": "#/components/schemas/TimelineFile"
+      },
+      "title": "Files",
+      "type": "array"
+    },
     "id": {
       "title": "Id",
       "type": "string"
@@ -66293,6 +66808,40 @@ These are the full generated JSON Schema definitions, including required fields,
     "title"
   ],
   "title": "TimelineEntry",
+  "type": "object"
+}
+```
+
+## TimelineFile
+
+```json
+{
+  "properties": {
+    "file_name": {
+      "title": "File Name",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "media_type": {
+      "title": "Media Type",
+      "type": "string"
+    },
+    "size_bytes": {
+      "title": "Size Bytes",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "file_name",
+    "media_type",
+    "size_bytes"
+  ],
+  "title": "TimelineFile",
   "type": "object"
 }
 ```

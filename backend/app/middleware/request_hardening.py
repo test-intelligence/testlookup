@@ -164,10 +164,11 @@ class RangeHeaderStripMiddleware:
 
 #: Routes whose body is test output or an archive, so its size follows the
 #: caller's test suite rather than a form: the JSON batch and report-file
-#: ingest, the two live batch routes, and the project import (whole and in
-#: parts). Each has its own lower check (50,000 results, a 50 MiB file, a
-#: 32 MiB part) that answers first with its own message; the limit here is the
-#: backstop for the bytes around them.
+#: ingest, the two live batch routes, the project import (whole and in parts),
+#: and a file attached to a test result. Each has its own lower check (50,000
+#: results, a 50 MiB file, a 32 MiB part, ``EVIDENCE_MAX_FILE_BYTES``) that
+#: answers first with its own message; the limit here is the backstop for the
+#: bytes around them.
 LARGE_BODY_PATHS = frozenset(
     {
         "/api/v1/ingest",
@@ -179,6 +180,7 @@ LARGE_BODY_PATHS = frozenset(
 )
 _LARGE_BODY_PATTERNS = (
     re.compile(r"^/api/v1/project-imports/uploads/[^/]+/parts/[^/]+$"),
+    re.compile(r"^/api/v1/test-management/plan-runs/[^/]+/results/[^/]+/files$"),
 )
 
 

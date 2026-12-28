@@ -101,6 +101,8 @@ const inventoryHeld = [
   `GET /api/v1/saved-views?project_id=${PROJECT_ID}&page=summary_report`,
   // VIZ-607: the reader's background exports.
   `GET /api/v1/reports/summary/exports?project_id=${PROJECT_ID}`,
+  // The analysis report is for the QA engineers of the project: the reader's role in it.
+  `GET /api/v1/me/permissions?project_id=${PROJECT_ID}`,
 ]
 
 for (const width of [1024, 1280, 1440, 1920]) {

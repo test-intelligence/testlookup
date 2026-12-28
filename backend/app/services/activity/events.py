@@ -330,6 +330,11 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
     _spec("quarantine.released", "quality", "quarantine", "{entity_label} was released from quarantine", "attempt"),
     _spec("defect.promoted", "quality", "defect", "Failure cluster promoted to defect {entity_label}"),
     _spec("defect.create_requested", "quality", "defect", "Defect ticket requested for {entity_label}"),
+    # TM-5 X7: raised from, or linked to, a failed result of a test plan run.
+    _spec("defect.created_from_result", "quality", "defect",
+          "Defect {entity_label} created from a failed result of {test_case} in {run}"),
+    _spec("defect.linked_to_result", "quality", "defect",
+          "Defect {entity_label} linked to a failed result of {test_case} in {run}"),
     _spec("defect.ticket_created", "quality", "defect", "Ticket {ticket_key} created for {entity_label}"),
     _spec("defect.commander_run", "quality", "run", "Defect Commander drafted a defect from a failure cluster in {entity_label}", "attempt"),
     # DEF-01 triage (W06): a person changed the status, the assignee, the

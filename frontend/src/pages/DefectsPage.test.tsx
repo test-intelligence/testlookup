@@ -1034,6 +1034,14 @@ describe('DefectsPage — the Owner column and the Ownership dimension (DEF-02)'
     ...extra,
   })
 
+  it('a defect raised from a test plan result leads to the test plan run', async () => {
+    await mockRows([defect('manual', { plan_run_id: 'plan-run-1' }), defect('automated')])
+    renderDefects()
+    await screen.findByRole('table', { name: 'Defects' })
+    expect(within(rowOf('defect manual')).getByRole('link', { name: 'Test plan run' })).toHaveAttribute('href', '/test-management?tab=plans&planRun=plan-run-1')
+    expect(within(rowOf('defect automated')).queryByRole('link', { name: 'Test plan run' })).toBeNull()
+  })
+
   it('has the Owner column between Status and Jira', async () => {
     await mockRows([defect('a')])
     renderDefects()

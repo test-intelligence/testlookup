@@ -49,18 +49,28 @@ async def issue_stream_ticket(invocation_id: uuid.UUID, user_id: Any) -> tuple[s
 
 
 async def redeem_stream_ticket(ticket: str, invocation_id: uuid.UUID) -> bool:
-    """Consume ``ticket``; True only when it was live and issued for ``invocation_id``.
+    """Consume ``ticket``; True only when it was live and issued for ``invocation_id``."""
+    return await redeem_for_viewer(ticket, invocation_id) is not None
+
+
+async def redeem_for_viewer(ticket: str, invocation_id: uuid.UUID) -> uuid.UUID | None:
+    """Consume ``ticket``; the id of the account it was issued to, or None when it opens nothing here.
 
     Fails closed: an unreachable Redis or an unreadable payload is a refusal.
     """
     try:
         raw = await get_redis().getdel(_key(ticket))
     except Exception:  # noqa: BLE001 -- no ticket store means no stream, never an open one
-        return False
+        return None
     if not raw:
-        return False
+        return None
     try:
         data = json.loads(raw)
     except (TypeError, ValueError):
-        return False
-    return isinstance(data, dict) and data.get("invocation_id") == str(invocation_id)
+        return None
+    if not isinstance(data, dict) or data.get("invocation_id") != str(invocation_id):
+        return None
+    try:
+        return uuid.UUID(str(data.get("user_id")))
+    except ValueError:
+        return None

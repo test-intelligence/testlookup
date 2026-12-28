@@ -29,6 +29,11 @@ to 16 KiB. Refusals from contention, capacity, invalid scope or PostgreSQL
 unavailability produce a bounded metric reason and an operational event ID.
 Business processing can continue when telemetry admission is refused.
 
+Admission is limited to two seconds. For an event that shares the source
+transaction, PostgreSQL applies the limit to each statement inside a
+savepoint. A lock or a slow server then costs only the event, counted under
+the reason `storage`; the source transaction and its connection stay usable.
+
 Apply the migration before enabling workers with the new relay. For an
 application rollback, leave the table in place while accepted events drain.
 Migration downgrade refuses to remove a table with pending, leased or failed

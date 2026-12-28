@@ -34,7 +34,8 @@ import { SWRConfig } from 'swr'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AIEvalDashboardPage from './AIEvalDashboardPage'
-import { useShadowPairs } from '@/hooks/useAiEval'
+import { useReviewerQualityRuns, useShadowPairs } from '@/hooks/useAiEval'
+import { useAuthStore } from '@/store/authStore'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import { expectTemplateHeader } from '@/test/expectTemplateHeader'
 import type { AIQualityDashboard } from '../../services/aiEvalService'
@@ -64,7 +65,10 @@ vi.mock('../../services/aiEvalService', async () => {
 // W16: the page reads the shadow-pair badge through the AI-eval hooks and mounts G-D's Tiers tab; neither is this
 // file's subject (each has its own tests), so both answer nothing here.
 vi.mock('@/hooks/useAiEval', async () => (await import('@/test/aiEvalMocks')).aiEvalHookMocks())
-vi.mock('@/components/aiEval/TierComparisonTab', () => ({ default: () => null }))
+vi.mock('@/components/aiEval/TierComparisonTab', () => ({ default: () => <p>tier comparisons</p> }))
+
+const roleHere = vi.fn()
+vi.mock('@/services/permissionsService', () => ({ permissionsService: { getMine: (id: string) => roleHere(id) } }))
 
 function dashboard(
   agreement: AIQualityDashboard['agreement'],
@@ -318,6 +322,37 @@ describe('the six tabs', () => {
     renderAt('/settings/ai-eval')
     expect(vi.mocked(useShadowPairs)).toHaveBeenLastCalledWith('prA1b2C3d4', undefined, 'pending')
     expect(screen.getByRole('tab', { name: /Tiers/ }).querySelector('[data-tab-count]')).toHaveTextContent('3')
+  })
+
+  describe('Tiers and Reviewer are for the QA leads of the pinned project', () => {
+    beforeEach(() => {
+      mockGetDashboard.mockResolvedValue(dashboard(null))
+      useProjectStore.setState({ activeProjectId: 'prA1b2C3d4' })
+      useAuthStore.setState({ user: { id: 'u1', role: 'QA_LEAD' } as never })
+    })
+    afterEach(() => useAuthStore.setState({ user: null }))
+    /** The projects any render asked the badge's read for. */
+    const askedFor = () => new Set(vi.mocked(useShadowPairs).mock.calls.map(([project]) => project))
+
+    it('says so to a lead elsewhere whose role here is lower, and asks for nothing of the project', async () => {
+      roleHere.mockResolvedValue({ project_id: 'prA1b2C3d4', project_role: 'QA_ENGINEER' })
+      renderAt('/settings/ai-eval?tab=tiers')
+      expect(await screen.findByText(/^Tier comparisons and shadow pairs are for QA leads of this project\./)).toBeInTheDocument()
+      expect(screen.queryByText('tier comparisons')).toBeNull()
+      fireEvent.click(screen.getByRole('tab', { name: 'Reviewer' }))
+      expect(await screen.findByText(/^Reviewer quality is for QA leads of this project\./)).toBeInTheDocument()
+      expect(vi.mocked(useReviewerQualityRuns)).not.toHaveBeenCalled()
+      expect(askedFor()).toEqual(new Set([null]))
+    })
+
+    it('opens for a lead of the project', async () => {
+      roleHere.mockResolvedValue({ project_id: 'prA1b2C3d4', project_role: 'QA_LEAD' })
+      renderAt('/settings/ai-eval?tab=tiers')
+      expect(screen.queryByText('tier comparisons')).toBeNull() // not before the role is known
+      expect(await screen.findByText('tier comparisons')).toBeInTheDocument()
+      expect(askedFor()).toEqual(new Set([null, 'prA1b2C3d4']))
+      expect(document.querySelector('[data-role-in-project-note]')).toBeNull()
+    })
   })
 
   it('labels each recent run with its metric kind (legacy unless replay)', async () => {

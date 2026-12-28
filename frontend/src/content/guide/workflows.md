@@ -95,7 +95,7 @@ Task recipes. Each names the role it needs and what success looks like.
 
 ## Generate and share a summary report
 
-**Role:** any with project access; `QA_ENGINEER` or higher for the analysis report
+**Role:** any with project access; `QA_ENGINEER` or higher in the project for the analysis report
 
 1. **Reports → Summary**, pick one project, the window, and **Latest run per suite** or **All runs in window**.
 2. **⋯ → Export PDF** or **Export Excel** (large exports run in the background and stay downloadable for 7 days), or **Analysis report (1d / 7d)** for the single-file HTML report.

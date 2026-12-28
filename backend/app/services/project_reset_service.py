@@ -36,8 +36,9 @@ recorded in the audit row; ``documents`` is ``None`` when no store was given
 Postgres transaction rolls back (nothing in Postgres is deleted), the documents
 already deleted stay deleted, and the admin's retry completes the reset — the
 same position as the nightly purge's execute order. The runs' object-store
-files and search-index entries are removed by a background task after the
-commit (``project_reset_stores``); the audit row records how many prefixes
+files and search-index entries, and in a full reset the files attached to test
+plan results, are removed by a background task after the commit
+(``project_reset_stores``); the audit row records how many prefixes
 were queued and which uploader-supplied ones were left alone.
 """
 from __future__ import annotations
@@ -271,6 +272,10 @@ async def reset_project(
         from app.services import project_reset_stores
 
         stores_pending = await project_reset_stores.collect(db, project_id)
+    if mode == "full":
+        from app.services import project_reset_stores
+
+        stores_pending["prefixes"] += await project_reset_stores.evidence_keys(db, project_id)
 
     if counts["test_runs"]:
         from app.services.release_override_record import (

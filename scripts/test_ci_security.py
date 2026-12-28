@@ -226,12 +226,12 @@ ACCEPTED: set[str] = set()
 # seven util-linux CVEs (Alpine 3.24 ships util-linux 2.42.3-r1; the nginx stage runs apk upgrade).
 
 # Findings accepted inside the Cypress binary of the e2e-runner image, each scoped to that binary's
-# directory and never accepted repo-wide. The suppressed table in job 160751283730
-# on 2026-12-26 still listed these six IDs for Cypress 16.6.0. The plist acceptance
-# is no longer needed. A finding for it must once again fail the image scan.
+# directory and never accepted repo-wide. The unsuppressed scan of Cypress 16.7.0 on
+# 2026-12-26 (job 160825816994) reported exactly these five IDs. The ws and plist
+# acceptances are no longer needed. A finding for either must fail the image scan.
 CYPRESS_BUNDLE = {
     "CVE-2026-104852", "CVE-2026-59892", "CVE-2026-145164", "CVE-2026-145165",
-    "CVE-2026-76844", "CVE-2026-140009",
+    "CVE-2026-76844",
 }
 CYPRESS_LOCK = ROOT / "e2e-runner" / "reporters" / "js" / "package-lock.json"
 
@@ -611,7 +611,7 @@ def test_the_secret_scan_runs_on_every_change_and_blocks() -> None:
     push_check = (ROOT / "scripts" / "push_check.py").read_text(encoding="utf-8")
     assert f"gitleaks/v8@v{version}" in push_check, "push_check.py installs a different gitleaks"
     snapshot = next(step for step in steps if step.get("name") == "Scan the full tracked candidate snapshot")
-    assert snapshot["if"] == "github.event_name == 'push'"
+    assert "if" not in snapshot, "scan every PR and push snapshot, not only added commits"
     assert 'scan_secret_snapshot.py' in snapshot["run"]
     assert '--source-sha "$GITHUB_SHA"' in snapshot["run"]
     assert '--gitleaks /usr/local/bin/gitleaks' in snapshot["run"]

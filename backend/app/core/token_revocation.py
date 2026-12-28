@@ -315,11 +315,14 @@ async def revoke_all_user_tokens(user_id: uuid.UUID, db=None) -> None:
     """
     Revoke every access token previously issued to ``user_id`` by writing a
     cutoff marker. Any token whose ``iat`` is earlier than this marker will
-    be rejected by ``is_token_before_cutoff``.
+    be rejected by ``is_token_before_cutoff``. Live connections opened with one
+    are checked again once the marker is committed.
 
     The TTL matches the access-token max lifetime so the marker self-prunes
     once it can no longer possibly invalidate a still-live token.
     """
+    from app.streams import live_access
+
     cutoff = datetime.now(timezone.utc).timestamp()
     try:
         params = {"jti": f"cutoff:{user_id}", "uid": user_id}
@@ -343,7 +346,9 @@ async def revoke_all_user_tokens(user_id: uuid.UUID, db=None) -> None:
     # whose password change never committed. PostgreSQL is queried first on
     # every read, so caller-transaction writes need no pre-commit cache copy.
     if db is not None:
+        live_access.announce_after_commit(db, user_id)
         return
+    await live_access.announce([user_id])
     redis = await _redis()
     if redis is None:
         _count("revocation_write_failed")

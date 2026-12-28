@@ -3,7 +3,7 @@ import {
   MemoryRouter, Route, Routes, useLocation, useNavigate,
 } from 'react-router-dom'
 import { SWRConfig } from 'swr'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import toast from 'react-hot-toast'
 
@@ -12,6 +12,7 @@ import { SCOPE_SWITCH_LINE } from '@/components/search/searchModel'
 import { expectTemplateHeader } from '@/test/expectTemplateHeader'
 import type { GlobalSearchResponse, GlobalSearchResult, IndexStatus } from '@/types/search'
 import type { SavedView } from '@/services/savedViewsService'
+import { useAuthStore } from '@/store/authStore'
 import { useReleaseStore } from '@/store/releaseStore'
 
 // Per-test mock handles so we can swap return values without re-defining
@@ -60,6 +61,8 @@ vi.mock('@/services/searchService', () => ({
 
 // Saved searches are saved_views rows (page 'search'); the writes go through
 // the shared http helpers with suppressToast.
+const roleHere = vi.fn()
+vi.mock('@/services/permissionsService', () => ({ permissionsService: { getMine: (id: string) => roleHere(id) } }))
 vi.mock('@/services/savedViewsService', () => ({
   listSavedViews: (...args: unknown[]) => mockListSavedViews(...args),
 }))
@@ -786,6 +789,33 @@ describe('SearchPage', () => {
    * server's (GET /search/recent), and the strip's Clear sends ONE
    * DELETE /search/recent (`clearRecent`); Cancel and Escape send nothing.
    */
+  describe("today's usage is for the QA leads of the pinned project", () => {
+    beforeEach(() => {
+      roleHere.mockReset()
+      useAuthStore.setState({ user: { id: 'u1', role: 'QA_LEAD' } as never })
+    })
+    afterEach(() => useAuthStore.setState({ user: null }))
+    const usageStrip = () => screen.queryByRole('region', { name: 'Search usage' })
+
+    it('is read and shown for one', async () => {
+      roleHere.mockResolvedValue({ project_id: 'proj-1', project_role: 'QA_LEAD' })
+      renderAt('/search')
+      expect(mockUsage).not.toHaveBeenCalled()
+      await waitFor(() => expect(mockUsage).toHaveBeenCalledExactlyOnceWith('proj-1', 1))
+      expect(usageStrip()).not.toBeNull()
+    })
+
+    it('is neither for a lead elsewhere who is an engineer here', async () => {
+      roleHere.mockResolvedValue({ project_id: 'proj-1', project_role: 'QA_ENGINEER' })
+      renderAt('/search')
+      await waitFor(() => expect(mockGlobalSearch).toHaveBeenCalled())
+      await waitFor(() => expect(roleHere).toHaveBeenCalledWith('proj-1'))
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+      expect(mockUsage).not.toHaveBeenCalled()
+      expect(usageStrip()).toBeNull()
+    })
+  })
+
   describe('Clear history asks in the recent searches card', () => {
     const RECENTS = {
       items: [

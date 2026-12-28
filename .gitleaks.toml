@@ -45,6 +45,19 @@ description = "Chart axis keys such as p95_duration_ms read as high-entropy gene
 targetRules = ["generic-api-key"]
 stopwords = ["_duration_ms"]
 
+# The detector reads this Python keyword argument as an API key. These are
+# module constants for synthetic URLs, not credential data. Match the exact
+# line, path and detector so real values in the same test remain scanned.
+[[allowlists]]
+description = "Exact Python API audience expression in the isolated assistant bridge lab"
+condition = "AND"
+targetRules = ["generic-api-key"]
+paths = ['''^backend/labs/assistant/test_assistant_bridge_postgres\.py$''']
+regexTarget = "line"
+regexes = [
+  '''^\s*token, signing\.private\.public_key\(\), algorithms=\["EdDSA"\], issuer=api\.BRIDGE, audience=api\.API\s*$''',
+]
+
 # These exact golden chart-metadata lines are deterministic test labels, not
 # credentials. The AND condition permits no other value anywhere in this file.
 [[allowlists]]

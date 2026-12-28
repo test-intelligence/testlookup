@@ -186,17 +186,22 @@ async def world(factory: Any) -> SimpleNamespace:
     admin, admin2 = _user(UserRole.ADMIN, "ada"), _user(UserRole.ADMIN, "abe")
     lead, outsider = _user(UserRole.QA_LEAD, "lee"), _user(UserRole.QA_LEAD, "olu")
     engineer, viewer = _user(UserRole.QA_ENGINEER, "eve"), _user(UserRole.VIEWER, "vic")
+    # QA lead on the instance, viewer in the project; and the other way round.
+    guest_lead, local_lead = _user(UserRole.QA_LEAD, "gus"), _user(UserRole.QA_ENGINEER, "lou")
     async with factory() as db:
-        db.add_all([project, other, admin, admin2, lead, outsider, engineer, viewer])
+        db.add_all([project, other, admin, admin2, lead, outsider, engineer, viewer, guest_lead, local_lead])
         await db.flush()
         for member, target in ((lead, project), (engineer, project), (viewer, project), (outsider, other)):
             db.add(ProjectMember(user_id=member.id, project_id=target.id, role=member.role))
+        db.add(ProjectMember(user_id=guest_lead.id, project_id=project.id, role=UserRole.VIEWER.value))
+        db.add(ProjectMember(user_id=local_lead.id, project_id=project.id, role=UserRole.QA_LEAD.value))
         await db.commit()
     bound = SimpleNamespace(id=admin.id, role=UserRole.ADMIN.value, is_active=True, username="ci-key",
                             full_name=None, email="ci@example.test")
     _bind_credential_kind(_bind_api_key_project(bound, project.id), CREDENTIAL_KIND_API_KEY)
     return SimpleNamespace(project=project, other=other, admin=admin, admin2=admin2, lead=lead, outsider=outsider,
-                           engineer=engineer, viewer=viewer, bound=bound)
+                           engineer=engineer, viewer=viewer, bound=bound, guest_lead=guest_lead,
+                           local_lead=local_lead)
 
 
 def _client(factory: Any, user: Any) -> AsyncClient:
@@ -340,7 +345,8 @@ async def _jobs_of_every_kind(factory: Any, world: Any, storage: FakeStorage) ->
 @pytest.mark.parametrize(
     ("who", "job", "expected"),
     [("admin", "ready", 200), ("lead", "ready", 200), ("outsider", "ready", 404), ("engineer", "ready", 404),
-     ("viewer", "ready", 404), ("bound", "ready", 404), ("lead", "foreign", 404), ("admin", "mine", 200),
+     ("viewer", "ready", 404), ("guest_lead", "ready", 404), ("local_lead", "ready", 404),
+     ("bound", "ready", 404), ("lead", "foreign", 404), ("admin", "mine", 200),
      ("admin", "theirs", 404), ("lead", "mine", 404), ("admin", "unknown", 404)],
 )
 async def test_the_job_get_and_download_share_one_404_and_write_nothing(
@@ -362,6 +368,16 @@ async def test_the_job_get_and_download_share_one_404_and_write_nothing(
         assert read.json() == NOT_FOUND and download.status_code == 404 and download.json() == NOT_FOUND
     else:
         assert read.json()["id"] == str(job_id) and "storage_key" not in read.json()
+
+
+@pytest.mark.parametrize("path", ["data-jobs", "export-estimate"])
+@pytest.mark.parametrize("who", ["guest_lead", "local_lead"])
+async def test_the_exports_of_a_project_need_the_lead_role_on_both_sides(
+    factory: Any, world: Any, who: str, path: str,
+) -> None:
+    async with _client(factory, getattr(world, who)) as client:
+        answer = await client.get(f"/api/v1/projects/{world.project.id}/{path}")
+    assert answer.status_code == 403, answer.text
 
 
 async def test_the_lists_follow_the_same_rules_and_write_nothing(

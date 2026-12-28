@@ -155,20 +155,24 @@ export default function MyFailuresPage() {
   // render instead means the default follows the permission as soon as it
   // arrives, while still respecting an explicit click.
   const [scopeChoice, setScopeChoice] = useState<'mine' | 'team' | null>(null)
-  const canSeeTeam = isQaLead
-  const effectiveScope: 'mine' | 'team' = canSeeTeam ? (scopeChoice ?? 'team') : 'mine'
+  const askedScope: 'mine' | 'team' = isQaLead ? (scopeChoice ?? 'team') : 'mine'
 
   // The page number belongs to one (project, window, scope): changing any of
   // them starts again at page 1. Derived rather than reset in an effect.
-  const listKey = `${activeProjectId}:${days}:${effectiveScope}`
+  const listKey = `${activeProjectId}:${days}:${askedScope}`
   const [paging, setPaging] = useState({ listKey, page: 1 })
   const page = paging.listKey === listKey ? paging.page : 1
   const setPage = (next: number) => setPaging({ listKey, page: next })
 
-  const { data, isLoading, error } = useMyFailures({ days, page, size, scope: effectiveScope }, (answer) => {
+  const { data, isLoading, error } = useMyFailures({ days, page, size, scope: askedScope }, (answer) => {
     // The page asked for has emptied: show the page that is the last one now.
     if (page > Math.max(1, answer.pages)) setPage(Math.max(1, answer.pages))
   })
+  // The role in the project decides whose failures a lead reads there, and the
+  // answer says which it was: asked for the team's and answered with `mine`,
+  // the page is a personal inbox and offers no team scope.
+  const canSeeTeam = isQaLead && !(askedScope === 'team' && data?.scope === 'mine')
+  const effectiveScope: 'mine' | 'team' = canSeeTeam ? askedScope : 'mine'
 
   // D-37: the sidebar badge counts your failures in EVERY project; this list
   // counts one. Asked over this page's window (not the badge's fixed 30 days)
@@ -208,7 +212,9 @@ export default function MyFailuresPage() {
         ? effectiveScope === 'team'
           // The tab reads "Assigned to me" but opens on the team inbox for
           // leads, so the subtitle has to say whose failures these are.
-          ? `Every unresolved failure across ${scopeLabel} in ${windowText}. Updated every 30 seconds.`
+          ? data?.scope === 'mixed'
+            ? `Every unresolved failure in the projects you lead, and yours in the others, in ${windowText}. Updated every 30 seconds.`
+            : `Every unresolved failure across ${scopeLabel} in ${windowText}. Updated every 30 seconds.`
           : `Failures assigned to you across ${scopeLabel} in ${windowText}. Updated every 30 seconds.`
         : 'Sign in to see your assigned failures.'
 
@@ -273,7 +279,7 @@ export default function MyFailuresPage() {
                   optionClassName="capitalize"
                   options={[
                     { id: 'mine', label: 'mine', title: 'Only failures assigned to you' },
-                    { id: 'team', label: 'team', title: 'Every unresolved failure across the project (QA_LEAD/ADMIN)' },
+                    { id: 'team', label: 'team', title: 'Every unresolved failure in the projects you lead' },
                   ]}
                 />
               </>

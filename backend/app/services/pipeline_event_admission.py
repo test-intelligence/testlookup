@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import date, datetime
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import BigInteger, delete, func, literal, select
+from sqlalchemy import BigInteger, delete, func, literal, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import AgentPipelineRun, PipelineEventOutbox, TestCase, TestRun
@@ -56,6 +58,34 @@ def bounded_event_payload(event: dict[str, Any]) -> dict[str, Any]:
         pass
     payload["detail"] = {"detail_omitted": "size_or_content"}
     return cast(dict[str, Any], json.loads(json.dumps(payload, default=_json_value, allow_nan=False)))
+
+
+# The CTE reads the caller's limit before the new one is set. Milliseconds, 0 for none.
+_LIMIT_STATEMENTS = text("""
+    WITH caller AS MATERIALIZED (
+        SELECT setting::int AS ms FROM pg_settings WHERE name = 'statement_timeout'
+    )
+    SELECT ms, set_config('statement_timeout', least(nullif(ms, 0), CAST(:ms AS int))::text, true) FROM caller
+""")
+_RESTORE_LIMIT = text("SELECT set_config('statement_timeout', :ms, true)")
+
+
+@asynccontextmanager
+async def optional_savepoint(db: AsyncSession, seconds: float) -> AsyncIterator[None]:
+    """A savepoint for optional work in the caller's transaction, each statement limited to ``seconds``.
+
+    PostgreSQL enforces the limit. ``asyncio.timeout`` would cancel the
+    statement by closing the connection, and the caller's transaction with it.
+    A limit set in a savepoint stays set after it succeeds, so the caller's own
+    is put back. A stricter one of the caller's is kept.
+    """
+    async with db.begin_nested():
+        if db.get_bind().dialect.name != "postgresql":
+            yield
+            return
+        previous = (await db.execute(_LIMIT_STATEMENTS, {"ms": int(seconds * 1000)})).one().ms
+        yield
+        await db.execute(_RESTORE_LIMIT, {"ms": str(previous)})
 
 
 async def lock_project_event_history(db: AsyncSession, project_id: UUID, *, exclusive: bool = False) -> bool:

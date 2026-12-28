@@ -75,6 +75,8 @@ const APPROVAL_COUNT_LINES = [
   `GET /api/v1/test-management/my-executions?project_id=${P}&to_do=true&page=1&size=25`,
   `GET /api/v1/deep-investigate/defects/pending-review?project_id=${P}&page=1&page_size=100`,
   `GET /api/v1/projects/${P}/agent-actions?view=pending&limit=200`,
+  // The last two are for the QA leads of the project: the reader's role in it.
+  `GET /api/v1/me/permissions?project_id=${P}`,
 ]
 
 test('the assigned failures table starts within the fold budget at 1440 x 900', async ({ page }) => {

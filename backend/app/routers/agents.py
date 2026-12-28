@@ -31,6 +31,7 @@ from app.services.workflow_run_state import (
     public_status,
 )
 from app.core.deps import (
+    _api_key_bound_project,
     get_accessible_project_ids,
     get_current_active_user,
     require_role,
@@ -918,7 +919,7 @@ async def bulk_trigger_pipelines(
     bulk_job_id = str(uuid.uuid4())
     if payload.client_token:
         earlier = await bulk_pipeline_job_service.claim_client_token(
-            current_user.id, payload.client_token, bulk_job_id,
+            current_user.id, payload.client_token, bulk_job_id, bound_project_id=_api_key_bound_project(current_user),
         )
         if earlier is not None:
             return await _bulk_replayed_answer(earlier, payload.workflow_type)
@@ -1075,7 +1076,8 @@ async def _bulk_replayed_answer(bulk_job_id: str, workflow_type: str) -> JSONRes
 # Declared right after the bulk trigger; neither path is matched by a
 # ``/pipelines/{pipeline_id}/...`` route (a literal third segment). A job is
 # readable / cancellable by its requester or an admin only; anyone else gets
-# the same 404 as an unknown job (no oracle).
+# the same 404 as an unknown job (no oracle). A key bound to one project is that
+# project's credential, not its owner: it reaches a job of that project only.
 
 
 def _job_owner(job: dict) -> Optional[uuid.UUID]:
@@ -1083,6 +1085,11 @@ def _job_owner(job: dict) -> Optional[uuid.UUID]:
         return uuid.UUID(str(job.get("requested_by") or ""))
     except ValueError:
         return None
+
+
+def _outside_the_keys_project(job: dict, user: User) -> bool:
+    bound_project_id = _api_key_bound_project(user)
+    return bound_project_id is not None and not set(job["queued_per_project"]) <= {str(bound_project_id)}
 
 
 @router.get("/pipelines/bulk-jobs/{bulk_job_id}", response_model=BulkJobRead)
@@ -1101,7 +1108,8 @@ async def get_bulk_job(
     now = datetime.now(timezone.utc)
     job = await bulk_pipeline_job_service.read_job(job_id)
     if job is not None:
-        if _job_owner(job) != current_user.id and not is_admin:
+        stranger = _job_owner(job) != current_user.id and not is_admin
+        if stranger or _outside_the_keys_project(job, current_user):
             raise HTTPException(404, detail=BULK_JOB_NOT_FOUND)
         progress = await bulk_pipeline_job_service.job_progress(
             db, job_id, run_ids=job["run_ids"], requested_by=_job_owner(job), accessible=accessible,
@@ -1132,6 +1140,8 @@ async def cancel_bulk_job(
     now = datetime.now(timezone.utc)
     job = await bulk_pipeline_job_service.read_job(job_id)
     if job is None or (_job_owner(job) != current_user.id and not is_admin):
+        raise HTTPException(404, detail=BULK_JOB_NOT_FOUND)
+    if _outside_the_keys_project(job, current_user):
         raise HTTPException(404, detail=BULK_JOB_NOT_FOUND)
     progress = await bulk_pipeline_job_service.job_progress(
         db, job_id, run_ids=job["run_ids"], requested_by=_job_owner(job), accessible=accessible,

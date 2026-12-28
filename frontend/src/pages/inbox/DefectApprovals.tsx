@@ -26,6 +26,7 @@ import TransitionReasonDialog from '@/components/testManagement/TransitionReason
 import { useInlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import { usePendingDefects } from '@/hooks/usePendingDefects'
 import { usePermissions } from '@/hooks/usePermissions'
+import { useRoleInProject } from '@/hooks/useRoleInProject'
 import { defectPromotionService } from '@/services/defectPromotionService'
 import type { DefectApprovalResponse, PendingDefect } from '@/types/defect-promotion'
 import { severityStyle } from '@/components/ui/severity'
@@ -87,15 +88,15 @@ function announceApproval(response: DefectApprovalResponse) {
 }
 
 export default function DefectApprovals({ projectId }: { projectId: string }) {
-  const { isQaLead } = usePermissions()
-  const { items, isLoading, error, mutate } = usePendingDefects(projectId, isQaLead)
+  const { holds: leadsHere } = useRoleInProject('QA_LEAD', projectId, usePermissions().isQaLead)
+  const { items, isLoading, error, mutate } = usePendingDefects(projectId, leadsHere)
   // A decided defect leaves the list at once; the refetch then agrees.
   const [decided, setDecided] = useState<ReadonlySet<string>>(() => new Set())
   const [busy, setBusy] = useState<{ id: string; action: 'approve' | 'reject' } | null>(null)
   const [rejecting, setRejecting] = useState<PendingDefect | null>(null)
   const rejectSlot = useInlineSlot()
 
-  if (!isQaLead) return null
+  if (!leadsHere) return null
 
   const rows = items.filter((d) => !decided.has(d.defect_id))
   const markDecided = (id: string) => setDecided((current) => new Set(current).add(id))
@@ -150,7 +151,7 @@ export default function DefectApprovals({ projectId }: { projectId: string }) {
         <EmptyState
           icon={<Bug className="h-10 w-10" />}
           title="No defects are waiting for approval."
-          description="Defects promoted from a failure cluster that need a QA lead's approval appear here."
+          description="Defects promoted from a failure cluster, or raised from a failed test plan result, that need a QA lead's approval appear here."
         />
       ) : rows.length > 0 ? (
         <ul className="divide-y divide-[var(--color-border)] rounded-md border border-[var(--color-border)]" aria-label="Defects awaiting approval">
@@ -208,6 +209,14 @@ export default function DefectApprovals({ projectId }: { projectId: string }) {
                         className="text-[var(--color-accent)] hover:underline"
                       >
                         Open run
+                      </Link>
+                    )}
+                    {defect.plan_run_id && (
+                      <Link
+                        to={`/test-management?tab=plans&planRun=${encodeURIComponent(defect.plan_run_id)}`}
+                        className="text-[var(--color-accent)] hover:underline"
+                      >
+                        Open test plan run
                       </Link>
                     )}
                   </div>

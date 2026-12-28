@@ -24,7 +24,7 @@ the endpoint leaked every tenant's live run (slug, build number, counts,
 timing) to any authenticated user — the ``/active-runs/{run_id}`` sibling
 already gates on ``require_run_access`` but the list did not.
 
-Source: [backend/app/routers/agents.py:1489](../../../backend/app/routers/agents.py#L1489).
+Source: [backend/app/routers/agents.py:1499](../../../backend/app/routers/agents.py#L1499).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -101,7 +101,7 @@ Get Live Run State
 
 Get the current state for a single live test run.
 
-Source: [backend/app/routers/agents.py:1545](../../../backend/app/routers/agents.py#L1545).
+Source: [backend/app/routers/agents.py:1555](../../../backend/app/routers/agents.py#L1555).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -197,7 +197,7 @@ Clients read agent ids here instead of hard-coding stage names. Declared
 first in this router: the planned ``/agents/{agent_id}/invoke`` route must
 come after every literal ``/agents/...`` path (architecture section 3.5).
 
-Source: [backend/app/routers/agents.py:283](../../../backend/app/routers/agents.py#L283).
+Source: [backend/app/routers/agents.py:284](../../../backend/app/routers/agents.py#L284).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -272,7 +272,7 @@ Get Agent Catalog Entry
 
 One agent, with its generated input wrapper and JSON Schemas (E1.1).
 
-Source: [backend/app/routers/agents.py:296](../../../backend/app/routers/agents.py#L296).
+Source: [backend/app/routers/agents.py:297](../../../backend/app/routers/agents.py#L297).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -361,7 +361,7 @@ Run the Defect Commander on a failure cluster.
 Scores the cluster on 7 criticality dimensions, generates a Jira-ready
 defect description, and optionally creates a Jira ticket.
 
-Source: [backend/app/routers/agents.py:1745](../../../backend/app/routers/agents.py#L1745).
+Source: [backend/app/routers/agents.py:1755](../../../backend/app/routers/agents.py#L1755).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -483,7 +483,7 @@ Get Pipeline Event Log Health
 
 Read shared delivery health within the caller's accessible projects.
 
-Source: [backend/app/routers/agents.py:1428](../../../backend/app/routers/agents.py#L1428).
+Source: [backend/app/routers/agents.py:1438](../../../backend/app/routers/agents.py#L1438).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -571,7 +571,7 @@ Replay Pipeline Event Delivery
 
 Requeue one failed delivery; never re-execute pipeline business work.
 
-Source: [backend/app/routers/agents.py:1442](../../../backend/app/routers/agents.py#L1442).
+Source: [backend/app/routers/agents.py:1452](../../../backend/app/routers/agents.py#L1452).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -676,7 +676,7 @@ List Pipelines
 
 List agent pipeline runs, optionally filtered by test run, project, or status.
 
-Source: [backend/app/routers/agents.py:313](../../../backend/app/routers/agents.py#L313).
+Source: [backend/app/routers/agents.py:314](../../../backend/app/routers/agents.py#L314).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -822,7 +822,7 @@ rows on this read (restricted to the caller's current projects). Without
 the request record (expired / flushed) only the caller's own rows are
 counted and ``counters_source`` says ``postgres``. Writes nothing.
 
-Source: [backend/app/routers/agents.py:1088](../../../backend/app/routers/agents.py#L1088).
+Source: [backend/app/routers/agents.py:1095](../../../backend/app/routers/agents.py#L1095).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -912,7 +912,7 @@ line without creating a pipeline; running pipelines keep their own Stop.
 Idempotent (an already-cancelled job answers 200 and records nothing new);
 a finished job is a 409. One ``analysis.bulk_cancelled`` per project.
 
-Source: [backend/app/routers/agents.py:1118](../../../backend/app/routers/agents.py#L1118).
+Source: [backend/app/routers/agents.py:1126](../../../backend/app/routers/agents.py#L1126).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1013,7 +1013,7 @@ admission keys never held a person's trigger); the answer carries a
 ``bulk_job_id`` whose progress ``GET /pipelines/bulk-jobs/{id}`` counts
 from the pipeline rows. ``client_token`` makes a retry queue nothing twice.
 
-Source: [backend/app/routers/agents.py:880](../../../backend/app/routers/agents.py#L880).
+Source: [backend/app/routers/agents.py:881](../../../backend/app/routers/agents.py#L881).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1106,7 +1106,7 @@ and the UUID route would otherwise read ``compare`` as a pipeline id.
 BOTH query ids pass the same 404 / 403 gate as ``/pipelines/{id}``.
 Writes nothing.
 
-Source: [backend/app/routers/agents.py:369](../../../backend/app/routers/agents.py#L369).
+Source: [backend/app/routers/agents.py:370](../../../backend/app/routers/agents.py#L370).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1206,7 +1206,7 @@ Trigger Pipeline
 Manually trigger the agent pipeline for an existing test run.
 Returns 202 Accepted — pipeline runs asynchronously via Celery.
 
-Source: [backend/app/routers/agents.py:415](../../../backend/app/routers/agents.py#L415).
+Source: [backend/app/routers/agents.py:416](../../../backend/app/routers/agents.py#L416).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1303,7 +1303,7 @@ Get Pipeline
 
 Get a single pipeline run with all stage results.
 
-Source: [backend/app/routers/agents.py:398](../../../backend/app/routers/agents.py#L398).
+Source: [backend/app/routers/agents.py:399](../../../backend/app/routers/agents.py#L399).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1388,7 +1388,7 @@ This additive adapter keeps the established timeline API stable while
 exposing selected/skipped capabilities, parent-child task identity,
 allocated budgets, actual usage and terminal stop reasons in one model.
 
-Source: [backend/app/routers/agents.py:1320](../../../backend/app/routers/agents.py#L1320).
+Source: [backend/app/routers/agents.py:1330](../../../backend/app/routers/agents.py#L1330).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1479,7 +1479,7 @@ Cancellation is sticky either way — an automatic retry can never bring a
 cancelled run back. See ``app/services/pipeline_cancellation.py`` for why
 both orderings of the cancel-vs-retry race end ``failed``.
 
-Source: [backend/app/routers/agents.py:796](../../../backend/app/routers/agents.py#L796).
+Source: [backend/app/routers/agents.py:797](../../../backend/app/routers/agents.py#L797).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1572,7 +1572,7 @@ Get Pipeline Replay
 
 Return a deterministic replay document for audit reconstruction.
 
-Source: [backend/app/routers/agents.py:1471](../../../backend/app/routers/agents.py#L1471).
+Source: [backend/app/routers/agents.py:1481](../../../backend/app/routers/agents.py#L1481).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1677,7 +1677,7 @@ run explicitly to produce a fresh proposal. The rejection and ceiling responses
 carry ``links.rerun`` so the caller can deliberately start a fresh run
 rather than being told only "no".
 
-Source: [backend/app/routers/agents.py:593](../../../backend/app/routers/agents.py#L593).
+Source: [backend/app/routers/agents.py:594](../../../backend/app/routers/agents.py#L594).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1777,7 +1777,7 @@ Get Pipeline Stages
 
 Get detailed stage results for a pipeline run.
 
-Source: [backend/app/routers/agents.py:1161](../../../backend/app/routers/agents.py#L1161).
+Source: [backend/app/routers/agents.py:1171](../../../backend/app/routers/agents.py#L1171).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1865,7 +1865,7 @@ Get the full agent timeline with per-stage observability data:
 tokens, cost, latency, confidence, evidence count, route rationale,
 error taxonomy, fallback status, and alerts.
 
-Source: [backend/app/routers/agents.py:1200](../../../backend/app/routers/agents.py#L1200).
+Source: [backend/app/routers/agents.py:1210](../../../backend/app/routers/agents.py#L1210).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1948,7 +1948,7 @@ Run the Regression Watchman on an existing test run.
 Returns classification of each failure cluster as:
   - new_regression | known_flaky_recurrence | environmental_anomaly
 
-Source: [backend/app/routers/agents.py:1797](../../../backend/app/routers/agents.py#L1797).
+Source: [backend/app/routers/agents.py:1807](../../../backend/app/routers/agents.py#L1807).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -2048,7 +2048,7 @@ WF-1: Return the latest pipeline execution status for a run and workflow type.
 Enables the frontend to know when deep/offline analysis ran, whether it
 completed fully, partially, or failed, without scanning the full timeline.
 
-Source: [backend/app/routers/agents.py:1558](../../../backend/app/routers/agents.py#L1558).
+Source: [backend/app/routers/agents.py:1568](../../../backend/app/routers/agents.py#L1568).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -2156,7 +2156,7 @@ Carries the human-review envelope (E8.3): ``requires_human_review``,
 ``review`` and the ``X-TestLookup-AI-Generated`` / ``X-TestLookup-Review-State``
 headers. A deterministic fallback is ``not_applicable``: no AI wrote it.
 
-Source: [backend/app/routers/agents.py:1635](../../../backend/app/routers/agents.py#L1635).
+Source: [backend/app/routers/agents.py:1645](../../../backend/app/routers/agents.py#L1645).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 

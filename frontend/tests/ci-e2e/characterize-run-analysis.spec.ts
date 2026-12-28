@@ -6,7 +6,7 @@
  * the name it keeps (`opened`).
  *
  *  - T1 a failing Tests row → the test opens beside the list (named by the test), its reads exactly (rich detail,
- *    history, step flips once each; the stored AI analysis twice, `paneReads`), `1 of N failures on this page`, Previous disabled
+ *    history, step flips once each; the stored AI analysis, `paneReads`), `1 of N failures on this page`, Previous disabled
  *    at the first; Next failure → the next failing row, its own reads; `Open full page` links
  *    `/runs/{run}/tests/{test}`; `Close panel` closes it;
  *  - A3 in that test's AI panel, Correct → a category (+ a comment) → Record correction:
@@ -58,14 +58,15 @@ const readsOf = (api: Api, id: string) => observed(api).filter((line) => line.in
  * What opening a test pane reads for it today: the SWR reads once each; the stored AI analysis twice, because
  * `AIAnalysisPanel` reads it in a plain effect and the dev build (the one CI's e2e server runs) mounts under
  * `React.StrictMode`, which runs every effect twice. A conversion that mounts the panel once more reads it more.
+ * The first pane of a page load reads it once: its panel mounts before the reader's role in the run's project is
+ * known, and reads when it is.
  */
-const paneReads = (id: string) =>
+const paneReads = (id: string, { firstPane = false } = {}) =>
   [
     `GET ${RUN_TEST}/${id}/rich-detail`,
     `GET ${RUN_TEST}/${id}/history`,
     `GET ${RUN_TEST}/${id}/step-flips`,
-    `GET /api/v1/analyze/${id}`,
-    `GET /api/v1/analyze/${id}`,
+    ...Array<string>(firstPane ? 1 : 2).fill(`GET /api/v1/analyze/${id}`),
   ].sort()
 /** The kinds of request made so far (a poll repeating an existing line is not a new kind). */
 const kinds = (api: Api) => [...new Set(observed(api))].sort()
@@ -96,7 +97,7 @@ test('T1 a failing row opens the test beside the list with exactly its reads; Ne
   await expect(pane.getByRole('button', { name: 'Previous failure' })).toBeDisabled()
   await expect(pane.getByRole('link', { name: /Open full page/ })).toHaveAttribute('href', `/runs/${RUN_ID}/tests/${first.id}`)
   await networkQuiet(page, api)
-  expect(readsOf(api, first.id)).toEqual(paneReads(first.id))
+  expect(readsOf(api, first.id)).toEqual(paneReads(first.id, { firstPane: true }))
 
   await pane.getByRole('button', { name: 'Next failure' }).click()
   pane = opened(page, second.name)
@@ -107,7 +108,7 @@ test('T1 a failing row opens the test beside the list with exactly its reads; Ne
   await expect(pane.getByRole('link', { name: /Open full page/ })).toHaveAttribute('href', `/runs/${RUN_ID}/tests/${second.id}`)
   await networkQuiet(page, api)
   expect(readsOf(api, second.id)).toEqual(paneReads(second.id))
-  expect(readsOf(api, first.id), 'the first test is not read again').toEqual(paneReads(first.id))
+  expect(readsOf(api, first.id), 'the first test is not read again').toEqual(paneReads(first.id, { firstPane: true }))
 
   await pane.getByRole('button', { name: 'Close panel' }).click()
   await expect(pane).toHaveCount(0)
