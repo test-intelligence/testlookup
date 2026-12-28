@@ -26,8 +26,9 @@ seconds until it settles or ``--timeout`` passes, then streams the file to
 ``--output``. Without the flag the command switches to the job by itself when
 the server answers ``export_too_large``, and says so. The plain workbook
 (``xlsx``) is not written in the background: ask for ``xlsx-v2``, ``csv`` or
-``json``. Running the command again while an export of the same kind and
-format is in progress waits for that one instead of starting another.
+``json``. Running the command again while the same export (kind, format and
+filters) is in progress waits for that one instead of starting another; while a
+different one is, the command stops, because that file is not this selection.
 """
 from __future__ import annotations
 
@@ -215,9 +216,42 @@ def _detail(error: Exception) -> dict:
     return detail if isinstance(detail, dict) else {}
 
 
+def _filters(params: dict) -> dict:
+    """The export's own filters: its query without the project."""
+    return {name: value for name, value in params.items() if name != "project_id"}
+
+
 def job_body(fmt: str, params: dict) -> dict:
     """A background export's request body: the format and the export's own filters (the project rides the query)."""
-    return {"format": fmt, **{name: value for name, value in params.items() if name != "project_id"}}
+    return {"format": fmt, **_filters(params)}
+
+
+def selection(filters: Any) -> dict:
+    """Filters in the form two exports are compared in: no blank value (a job keeps none), repeated values in any
+    order, a suite's name in any capitals (as the server matches it)."""
+    kept: dict[str, Any] = {}
+    for name, value in (filters if isinstance(filters, dict) else {}).items():
+        if isinstance(value, bool):         # False is a filter too
+            kept[name] = value
+        elif isinstance(value, (list, tuple)):
+            values = sorted({str(item) for item in value if str(item).strip()})
+            if values:
+                kept[name] = values
+        elif value is not None and str(value).strip():
+            kept[name] = str(value).strip().lower() if name == "suite_name" else str(value)
+    return kept
+
+
+def _said(filters: Any) -> str:
+    """Filters as an error names them: ``status=approved|draft, ai_generated=false``, or ``none``."""
+    said = []
+    for name, value in selection(filters).items():
+        if isinstance(value, bool):
+            value = "true" if value else "false"
+        elif isinstance(value, list):
+            value = "|".join(value)
+        said.append(f"{name}={value}")
+    return ", ".join(said) or "none"
 
 
 def _rows(job: dict) -> str:
@@ -250,7 +284,13 @@ async def background_export(
                 "Wait for it to finish, then run this again.",
                 EXIT_ERROR,
             ) from error
-        output.print_warning("An export of this selection's kind and format is already in progress: waiting for it.")
+        if selection(job.get("filters")) != selection(_filters(params)):
+            raise CLIError(
+                f"Another export of this project is in progress with different filters ({_said(job.get('filters'))}), "
+                "so its file is not this selection. Wait for it to finish, then run this again.",
+                EXIT_ERROR,
+            ) from error
+        output.print_warning("The same export is already in progress: waiting for it.")
     job = job if isinstance(job, dict) else {}
     job_id = job.get("id")
     if not job_id:

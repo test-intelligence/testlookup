@@ -550,11 +550,11 @@ testlookup cases export --project "Checkout Service" --format csv --background -
   It writes `xlsx-v2`, `csv` or `json` (`csv`, `xlsx` or `json` with `--history`), not the plain `xlsx`
   workbook, and at most 100,000 rows. Without the flag, `export` switches to the job by itself when the
   server answers that the selection is too large, and says so. One export of a project runs at a time per
-  person: if another kind or format is already in progress the command exits `1` and names it. The file is
-  kept on the server for 24 hours. With an API key, starting a background export needs the `project:write`
-  scope (a `project:read` key can use only the direct export), and `--history` is refused for a key bound
-  to one project, as every QA-lead route is: sign in with `testlookup auth login`, or use a key that is
-  not bound to a project.
+  person: if one with another kind, format or filters is already in progress, the command exits `1` and names
+  what differs, and never saves that export's file as yours. The file is kept on the server for 24 hours. With
+  an API key, starting a background export needs the `project:write` scope (a `project:read` key can use only
+  the direct export), and `--history` is refused for a key bound to one project, as every QA-lead route is: sign
+  in with `testlookup auth login`, or use a key that is not bound to a project.
 - A refusal exits with the codes below: `4` for a project or case you cannot read (or a project name that
   matches none or several), `5` for no such case, `2` for an unknown status or priority.
 

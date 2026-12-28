@@ -3,7 +3,7 @@
 Pinned: what the job is started with (the format and the export's filters in the body, the project in the
 query); the command reads the job until it settles and streams the file; a selection too large for a direct
 export switches to the job by itself and says so; the plain workbook is refused with the formats to use; an
-export already running is waited for only when it is the same kind and format; a failed job, a refused start
+export already running is waited for only when it is the same kind, format and filters; a failed job, a refused start
 and a timeout each keep their exit code and leave no file.
 """
 from __future__ import annotations
@@ -193,6 +193,43 @@ def test_a_different_export_already_running_is_not_mistaken_for_this_one(api, tm
     assert result.exit_code == 1, result.output
     assert "Another export of this project is in progress (history, xlsx)" in plain
     assert api["saved"] == [] and not out.exists()
+
+
+@pytest.mark.parametrize(("argv", "running"), [
+    # Everything the command sends, as the job row gives it back.
+    (("--status", "draft", "--status", "approved", "--type", "functional", "--priority", "P1", "--suite", "checkout",
+      "--search", "login", "--owner", "me", "--automation", "automated", "--requirement", "REQ-7", "--no-ai-generated"),
+     {"status": ["draft", "approved"], "test_type": ["functional"], "priority": ["P1"], "suite_name": "checkout",
+      "search": "login", "owner": "me", "automation": "automated", "requirement": "REQ-7", "ai_generated": False}),
+    (("--status", "approved", "--status", "draft"), {"status": ["draft", "approved"]}),
+    (("--suite", " Checkout"), {"suite_name": "checkout"}),
+    (("--search", " "), {}),        # the server keeps no blank filter
+])
+def test_an_export_with_the_same_filters_already_running_is_waited_for(api, tmp_path, argv, running):
+    api["start"] = _refusal(409, "export_running", RUNNING, job_id=OTHER)
+    api["reads"] = [_job("running", id=OTHER, filters=running), _job("succeeded", id=OTHER, filters=running, row_count=7)]
+    result, plain = _run("-o", str(tmp_path / "cases.csv"), "--background", *argv)
+    assert result.exit_code == 0, result.output
+    assert "The same export is already in progress: waiting for it" in plain
+    assert api["saved"] == [f"{JOBS}/{OTHER}/download"]
+
+
+@pytest.mark.parametrize(("argv", "running", "said"), [
+    (("--suite", "checkout"), {"suite_name": "payments"}, "(suite_name=payments)"),
+    (("--suite", "checkout"), {}, "(none)"),                          # the whole project is being exported
+    ((), {"suite_name": "checkout", "status": ["draft", "approved"]}, "(suite_name=checkout, status=approved|draft)"),
+    (("--ai-generated",), {"ai_generated": False}, "(ai_generated=false)"),
+    (("--no-ai-generated",), {}, "(none)"),                           # False is a filter, not the same as none
+    ((), {"folder": "f-1"}, "(folder=f-1)"),                          # started on the page
+])
+def test_an_export_with_other_filters_already_running_is_not_saved_as_this_one(api, tmp_path, argv, running, said):
+    api["start"] = _refusal(409, "export_running", RUNNING, job_id=OTHER)
+    api["reads"] = [_job("running", id=OTHER, filters=running), _job("succeeded", id=OTHER, filters=running, row_count=7)]
+    out = tmp_path / "cases.csv"
+    result, plain = _run("-o", str(out), "--background", *argv)
+    assert result.exit_code == 1, result.output
+    assert f"in progress with different filters {said}" in plain and "waiting for it" not in plain
+    assert api["sleeps"] == [] and api["saved"] == [] and not out.exists()
 
 
 def test_a_refused_start_keeps_the_servers_sentence_and_its_exit_code(api, tmp_path):
