@@ -217,7 +217,7 @@ def at_version(
             kept += run
             continue
         changed = True
-        for _use in _uses(run, sizes.get(link, len(run))):
+        for _ in _uses(run, sizes.get(link, len(run))):
             kept += linked(content, Link(block_id, version))
     return _numbered(kept) if changed else None
 

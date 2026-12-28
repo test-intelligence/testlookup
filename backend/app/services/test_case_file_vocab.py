@@ -7,9 +7,12 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
-from app.services.test_evidence_vocab import FILES_MAX as FILES_MAX
+from app.services import test_evidence_vocab
 
 FLAG = "test_case_files"
+
+#: The most files on one test case: as many as on one result.
+FILES_MAX = test_evidence_vocab.FILES_MAX
 
 #: Every file's key starts with this, then its project: ``test-case-files/<project>/<file>``.
 PREFIX = "test-case-files/"
