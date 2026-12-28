@@ -2,9 +2,10 @@
 send only what the Test Management routes read.
 
 FastAPI ignores an undeclared query parameter, so a client that sends
-``suite_name`` to the Excel export (which reads none) gets every suite's cases
-in the workbook and exits 0 (``test_cli_and_mcp_wire_contract.py`` tells the
-history). These compare each client's parameter names with the route's, read
+``include_archived`` to the Excel export (which reads none) gets a file that
+ignores it and exits 0 (``test_cli_and_mcp_wire_contract.py`` tells the
+history; the page's Suite filter and AI drafts view were dropped the same way
+until the exports read both). These compare each client's parameter names with the route's, read
 from the assembled app, as ``test_execution_metrics_clients_wire.py`` does.
 """
 from __future__ import annotations
@@ -34,6 +35,9 @@ LIST_FILTERS = {"project_id", "status", "test_type", "priority", "suite_name", "
 EXPORT_FILTERS = {"project_id", "status", "test_type", "priority", "search", "owner", "automation", "requirement"}
 #: TM-6 L1: read by the list and by every export; the command line does not offer them.
 FOLDER_FILTERS = {"folder", "subfolders"}
+#: What the page's Suite filter and AI drafts view send to the list and to every export; the command line's export
+#: does not offer them.
+SUITE_AND_AI_FILTERS = {"suite_name", "ai_generated"}
 
 
 def _query_names(path: str) -> set[str]:
@@ -85,11 +89,11 @@ def _called_names(func: ast.AST) -> set[str]:
 
 
 def test_the_routes_declare_what_these_tests_assume():
-    assert LIST_FILTERS | FOLDER_FILTERS <= _query_names(CASES)
+    assert LIST_FILTERS | FOLDER_FILTERS | SUITE_AND_AI_FILTERS <= _query_names(CASES)
     excel = _query_names(EXCEL)
-    assert EXPORT_FILTERS | FOLDER_FILTERS <= excel
-    # Why this file exists: the export reads no suite and no include-archived.
-    assert not {"suite_name", "include_archived", "page", "size"} & excel
+    assert EXPORT_FILTERS | FOLDER_FILTERS | SUITE_AND_AI_FILTERS <= excel
+    # Why this file exists: the export reads no include-archived.
+    assert not {"include_archived", "page", "size"} & excel
     assert _query_names(CASE) == set() and _query_names(HISTORY) == set()
 
 
@@ -141,7 +145,8 @@ def test_each_route_cli_cases_export_calls_reads_what_it_sends(constant, path, a
     assert _module_constant(CLI_CASES, constant) == path
     reads = _query_names(path)
     assert EXPORT_FILTERS | adds <= reads, f"{path} does not read {sorted((EXPORT_FILTERS | adds) - reads)}"
-    assert not {"suite_name", "include_archived"} & reads
+    assert SUITE_AND_AI_FILTERS <= reads, f"{path} drops {sorted(SUITE_AND_AI_FILTERS - reads)}, which the page sends"
+    assert "include_archived" not in reads
 
 
 def test_cli_cases_export_offers_the_formats_the_routes_take():
@@ -170,7 +175,9 @@ def test_cli_background_export_calls_the_job_routes_with_a_body_they_read():
     source = CLI_CASES.read_text(encoding="utf-8")
     assert 'f"{JOBS}/{job_id}"' in source and 'f"{JOBS}/{job_id}/download"' in source
     # The body is the format plus the export's filters without the project, which rides the query.
-    assert set(CaseExportRequest.model_fields) == (EXPORT_FILTERS - {"project_id"}) | FOLDER_FILTERS | {"format"}
+    assert set(CaseExportRequest.model_fields) == (
+        (EXPORT_FILTERS - {"project_id"}) | FOLDER_FILTERS | SUITE_AND_AI_FILTERS | {"format"}
+    )
     assert "job_body" in _called_names(_function(CLI_CASES, "background_export"))
     assert tuple(_module_constant(CLI_CASES, "BACKGROUND_CASE_FORMATS")) == vocab.JOB_FORMATS["cases"]
     assert set(_module_constant(CLI_CASES, "HISTORY_FORMATS")) == set(vocab.JOB_FORMATS["history"])

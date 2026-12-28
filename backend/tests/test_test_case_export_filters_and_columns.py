@@ -98,6 +98,40 @@ async def test_the_export_runs_the_lists_filters(scoped):
     assert "NOT IN" not in sql
 
 
+def _where(stmt) -> str:
+    return _sql(stmt).split(" WHERE ", 1)[1].split(" ORDER BY ")[0]
+
+
+@pytest.mark.asyncio
+async def test_the_suite_and_the_ai_filter_are_the_lists_own_predicates(scoped):
+    """The page sent both and neither export read them. Compared with the statement the list pages, not with a copy
+    of the rule; the rows are compared in integration/test_case_export_suite_and_ai_filters_postgres.py."""
+    from app.routers import test_management_exports as exports
+    from app.services.test_management_service import CaseListFilters, managed_case_list_query
+
+    for sent in ({"suite_name": " Checkout "}, {"ai_generated": True}, {"ai_generated": False},
+                 {"suite_name": "Checkout", "ai_generated": True}):
+        db = _ExportSession([])
+        await exports.export_test_cases_excel(
+            project_id=scoped, status=["draft"], db=db, current_user=object(), **sent)
+        exported = db.statements[0]
+        listed = managed_case_list_query(scoped, filters=CaseListFilters(statuses=("draft",)), **sent)
+        assert _where(exported) == _where(listed), sent
+        read = {k: v for k, v in exported.compile().params.items() if not k.startswith("param_")}
+        assert read == listed.compile().params, sent
+        assert ("lower(trim(managed_test_cases.suite_name))" in _where(exported)) is ("suite_name" in sent)
+        assert ("managed_test_cases.ai_generated" in _where(exported)) is ("ai_generated" in sent)
+
+
+def test_a_background_export_keeps_the_suite_and_both_answers_of_the_ai_filter():
+    from app.services.test_case_export_job_service import clean_filters
+
+    assert clean_filters({"suite_name": "Checkout", "ai_generated": True}) == {
+        "suite_name": "Checkout", "ai_generated": True}
+    assert clean_filters({"ai_generated": False}) == {"ai_generated": False}, "false asks for the cases a person wrote"
+    assert clean_filters({"suite_name": " ", "ai_generated": None}) == {}
+
+
 @pytest.mark.asyncio
 async def test_a_direct_call_without_filters_builds_todays_predicates_only(scoped):
     from app.routers import test_management_exports as exports

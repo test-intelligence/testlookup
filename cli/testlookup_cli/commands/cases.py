@@ -8,8 +8,8 @@ Reads the routes the Test Management page reads (``GET /api/v1/test-management/c
 ``--project`` (id or name) is required on ``list`` and ``export``: a non-admin
 who names no project gets an empty list from the server, never an error. A page
 that has more says so ("N shown of M, more — --all or --page …"): never a silent
-cap. ``export`` sends only the export routes' own filters (they have no suite and no
-include-archived: the file holds every status, as the page's export does).
+cap. ``export`` offers no ``--suite``, and the export routes read no
+include-archived: the file holds every status, as the page's export does.
 
 ``export --format`` (TM-2): ``xlsx`` is the workbook the page has always exported;
 ``xlsx-v2``, ``csv`` and ``json`` are the lossless export (every step's expected
@@ -142,9 +142,9 @@ def export_params(
     automation: Optional[str] = None,
     requirement: Optional[str] = None,
 ) -> dict:
-    """``cases export``'s query string: ONLY the Excel route's filters. It
-    reads no ``suite_name`` and no ``include_archived`` (FastAPI would drop
-    them without a word and the workbook would hold every suite)."""
+    """``cases export``'s query string: only filters the export routes read. They
+    read no ``include_archived`` (FastAPI would drop it without a word). They do
+    read ``suite_name`` and ``ai_generated``, which this command does not offer."""
     params: dict[str, Any] = {"project_id": project_id}
     if statuses:
         params["status"] = list(statuses)
@@ -480,7 +480,7 @@ def export_cases(
     ),
     profile_name: str = typer.Option(None, "--profile"),
 ):
-    """The project's cases as a file (the page's Export), or their version history. No --suite: the export reads none."""
+    """The project's cases as a file (the page's Export), or their version history. There is no --suite option."""
     async def go():
         fmt = export_format(file_format, out, history=history)
         if background and not history and fmt not in BACKGROUND_CASE_FORMATS:

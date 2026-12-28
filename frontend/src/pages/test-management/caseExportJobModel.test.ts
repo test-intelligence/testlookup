@@ -35,6 +35,13 @@ describe('caseExportFilters', () => {
     expect(caseExportFilters({ subfolders: false })).toEqual({})
   })
 
+  it('keeps the suite and who wrote the case (the AI drafts view)', () => {
+    expect(caseExportFilters({ suite_name: 'Checkout', status: ['draft'], ai_generated: true, include_automation: true }))
+      .toEqual({ suite_name: 'Checkout', status: ['draft'], ai_generated: true })
+    expect(caseExportFilters({ ai_generated: false })).toEqual({ ai_generated: false })
+    expect(caseExportFilters({ suite_name: ' ', ai_generated: null })).toEqual({})
+  })
+
   it('is empty without filters', () => {
     expect(caseExportFilters()).toEqual({})
     expect(caseExportFilters({ status: null, search: '   ', owner: undefined })).toEqual({})

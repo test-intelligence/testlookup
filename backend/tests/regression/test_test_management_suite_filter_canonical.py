@@ -46,12 +46,17 @@ import pytest
 
 pytest.importorskip("sqlalchemy")
 
+from sqlalchemy import select  # noqa: E402
+
 from app.services import test_management_service as tms  # noqa: E402
 
 pytestmark = pytest.mark.regression
 
-#: The list's filters live in the query it pages; a baseline (TM-3 V3) freezes the same query.
-_MANAGED = inspect.getsource(tms.managed_case_list_query)
+#: The list's filters live in the query it pages; a baseline (TM-3 V3) freezes the same query. Its suite rule is
+#: ``case_suite_clause``, which the exports reach through ``apply_case_list_filters`` as well.
+_MANAGED = "\n".join(inspect.getsource(part) for part in (
+    tms.managed_case_list_query, tms.apply_case_list_filters, tms.case_suite_clause,
+))
 _AUTOMATION = inspect.getsource(tms.list_automation_test_cases)
 
 
@@ -64,6 +69,23 @@ _SOURCES = {
 def test_the_case_list_pages_that_query():
     """The guard below reads the builder, so the list must be built from it."""
     assert "managed_case_list_query(" in inspect.getsource(tms.list_managed_test_cases)
+
+
+@pytest.mark.parametrize("suite", ["api", "API", "  Api "])
+def test_the_list_and_the_exports_compare_the_normalised_suite(suite: str):
+    """The statement itself, not the source: whichever function holds the rule, the
+    list and an export must both reach it. The list also leaves retired cases out by
+    default; an export does not, on purpose."""
+    exported = tms.apply_case_list_filters(
+        select(tms.ManagedTestCase.id), tms.CaseListFilters(suite_name=suite)
+    )
+    where = [
+        str(query.whereclause.compile(compile_kwargs={"literal_binds": True}))
+        for query in (exported, tms.managed_case_list_query(None, suite_name=suite))
+    ]
+    clause = "lower(trim(managed_test_cases.suite_name)) = 'api'"
+    assert where[0] == clause
+    assert where[1].split(" AND ")[-1] == clause
 
 
 @pytest.mark.parametrize("name", sorted(_SOURCES))

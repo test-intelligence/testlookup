@@ -200,7 +200,7 @@ describe('/test-management Cases: the filter bar (W13 TCL-01)', () => {
     const downloads = () => vi.mocked(api.get).mock.calls.filter(([url]) => String(url).includes('/cases/export/'))
     URL.createObjectURL = vi.fn(() => 'blob:x')
     URL.revokeObjectURL = vi.fn()
-    renderTab('/test-management?status=draft,review_requested&owner=me')
+    renderTab('/test-management?status=draft,review_requested&owner=me&cases_suite=Checkout&ai=1')
     // TM-2 E1: Export opens the formats; "Excel" is the workbook it always wrote.
     fireEvent.click(screen.getByRole('button', { name: 'Export' }))
     expect(downloads()).toHaveLength(0)
@@ -210,6 +210,8 @@ describe('/test-management Cases: the filter bar (W13 TCL-01)', () => {
     expect(url.pathname).toBe('/api/v1/test-management/cases/export/excel')
     expect(url.searchParams.getAll('status')).toEqual(['draft', 'review_requested'])
     expect(url.searchParams.get('owner')).toBe('me')
+    expect(url.searchParams.get('suite_name')).toBe('Checkout')
+    expect(url.searchParams.get('ai_generated')).toBe('true')
     expect(url.searchParams.get('project_id')).toBe('project-1')
   })
 })

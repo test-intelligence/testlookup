@@ -111,14 +111,17 @@ async def export_test_cases_excel(
     requirement: Optional[str] = None,
     folder: Optional[str] = None,
     subfolders: bool = True,
+    suite_name: Optional[str] = None,
+    ai_generated: Optional[bool] = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
     """Export test cases to an Excel (.xlsx) file.
 
     Honours the case list's filters (``status`` / ``test_type`` / ``priority``
-    repeatable, ``owner``, ``automation``, ``requirement``, the list's search)
-    and keeps its own default of every status. Columns 1-18 are unchanged;
+    repeatable, ``owner``, ``automation``, ``requirement``, ``folder``,
+    ``suite_name``, ``ai_generated``, the list's search) and keeps its own
+    default of every status. Columns 1-18 are unchanged;
     ``ID``, ``Suite`` and ``Description`` are appended as 19-21 (an import
     reads them back; prepending would renumber the pinned columns).
 
@@ -147,7 +150,7 @@ async def export_test_cases_excel(
     filters, _single = await parse_case_list_filters(
         db, current_user, project_id=project_id, status=status, test_type=test_type,
         priority=priority, owner=owner, automation=automation, requirement=requirement,
-        folder=folder, subfolders=subfolders,
+        folder=folder, subfolders=subfolders, suite_name=suite_name, ai_generated=ai_generated,
     )
     _check_excel_deps()
     import openpyxl
@@ -181,7 +184,8 @@ async def export_test_cases_excel(
     if project_id:
         stmt = stmt.where(ManagedTestCase.project_id == project_id)
     # The list's rule (status IN, type IN, priority IN, owner, automation,
-    # requirement); no default status exclusion: the export lists every status.
+    # requirement, folder, suite, AI); no default status exclusion: the export
+    # lists every status.
     stmt = apply_case_list_filters(stmt, filters)
     if search:
         # The list's search (HON-07 + the requirement term), not the title alone.
@@ -281,6 +285,8 @@ async def export_test_cases_v2(
     requirement: Optional[str] = None,
     folder: Optional[str] = None,
     subfolders: bool = True,
+    suite_name: Optional[str] = None,
+    ai_generated: Optional[bool] = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
@@ -318,7 +324,7 @@ async def export_test_cases_v2(
     filters, _single = await parse_case_list_filters(
         db, current_user, project_id=project_id, status=status, test_type=test_type,
         priority=priority, owner=owner, automation=automation, requirement=requirement,
-        folder=folder, subfolders=subfolders,
+        folder=folder, subfolders=subfolders, suite_name=suite_name, ai_generated=ai_generated,
     )
     if fmt == "xlsx-v2":
         _check_excel_deps()
