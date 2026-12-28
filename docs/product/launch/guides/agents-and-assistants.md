@@ -2,7 +2,7 @@
 
 TestLookup is an open-source software test intelligence product. This guide shows what it analyses on its own after each upload, which workflows you can start yourself, how a person reviews the output, and how to drive all of it from an AI assistant, a CI job or a script. Most of it works with no language model. Each section says where a model is needed and what you get without one.
 
-![Three ways to automate TestLookup, compared by how they sign in, read, write and get approval: the MCP server for AI assistants, where 13 tools wait for a person; the testlookup CLI for CI jobs; and the REST API for your own integration. All three end at the TestLookup API, which checks role, project and key scope on every call and records changes in the activity log.](../diagrams/agents-and-assistants.webp)
+![Three ways to automate TestLookup, compared by how they sign in, read, write and get approval: the MCP server for AI assistants, where 16 tools wait for a person; the testlookup CLI for CI jobs; and the REST API for your own integration. All three end at the TestLookup API, which checks role, project and key scope on every call and records changes in the activity log.](../diagrams/agents-and-assistants.webp)
 
 *The three automation surfaces, how each one signs in, and what each one may change.*
 
@@ -24,7 +24,7 @@ TestLookup has four kinds of automation. They are separate, and it helps to keep
 - **Ask AI** is a chat page that answers questions about a project by reading its data.
 - **Outside callers** are your assistants, CI jobs and scripts. They reach TestLookup through the MCP server, the CLI or the REST API, as the diagram shows.
 
-Every outside caller ends at the same API. The API checks the caller's role, project membership and key scope on each request. The MCP server adds one more step for thirteen tools that change data: a person must approve the exact action in the browser.
+Every outside caller ends at the same API. The API checks the caller's role, project membership and key scope on each request. The MCP server adds one more step for sixteen tools that change data: a person must approve the exact action in the browser.
 
 ## 1. See what runs after every upload
 
@@ -130,7 +130,7 @@ With no model the page opens with its example prompts and a list of recent runs.
 
 ## 6. Connect an AI assistant with the MCP server
 
-The MCP server lets an assistant or coding agent call TestLookup. It offers 83 tools, 11 resources and 7 prompts. Every tool call becomes a REST call as a TestLookup user, so the assistant sees and changes only what that user may.
+The MCP server lets an assistant or coding agent call TestLookup. It offers 88 tools, 11 resources and 7 prompts. Every tool call becomes a REST call as a TestLookup user, so the assistant sees and changes only what that user may.
 
 **Start it.** From a clone:
 
@@ -195,7 +195,7 @@ The file that holds the block depends on the client, and some clients name the t
 | Release | `get_release_gate`, `check_release_readiness`, `check_run_release_readiness`, `get_decision_trail`, `list_release_gate_policies` |
 | Quarantine and defects | `list_quarantine_requests`, `get_quarantine_stats`, `get_defects`, `list_defects` |
 | Activity and settings | `list_project_activity`, `get_activity_event`, `list_saved_views`, `list_digest_subscriptions`, `list_ownership_rules`, `list_feature_flags`, `check_feature_flag`, `get_assignment_options`, `get_transition_policy` |
-| Test management | `list_managed_test_cases`, `get_managed_test_case` |
+| Test management | `list_managed_test_cases`, `get_managed_test_case`, `list_test_plans`, `get_test_plan_run` |
 | Pull request drafts | `list_pull_requests`, `get_pr_draft_status` |
 | Compliance packs | `list_compliance_packs`, `verify_compliance_pack` |
 | Usage | `get_billing_overview`, `get_project_llm_usage`, `get_project_llm_quota` |
@@ -204,12 +204,12 @@ The file that holds the block depends on the client, and some clients name the t
 
 **Tools that write directly (6).** `create_project`, `trigger_ai_analysis`, `trigger_deep_analysis`, `refresh_intelligence`, `start_investigation` and `propose_quarantine`. They start analysis or create a proposal. `create_project` and `propose_quarantine` need an account with the QA Lead role. `trigger_ai_analysis`, `trigger_deep_analysis` and `start_investigation` need QA Engineer. `refresh_intelligence` needs only read access to the run, so any project member can call it. A quarantine proposal still waits for a QA Lead's approval.
 
-**Tools that wait for approval (13).** `invoke_agent`, `assign_failure`, `generate_compliance_pack`, `correct_classification`, `record_fix_outcome`, `set_transition_policy`, `approve_quarantine`, `reject_quarantine`, `release_quarantine`, `promote_ready_quarantines` (when `dry_run` is false), `get_release_gate` (only with `evaluate=true`), `create_share_link` and `request_pr_drafts`.
+**Tools that wait for approval (16).** `invoke_agent`, `assign_failure`, `generate_compliance_pack`, `correct_classification`, `record_fix_outcome`, `set_transition_policy`, `approve_quarantine`, `reject_quarantine`, `release_quarantine`, `promote_ready_quarantines` (when `dry_run` is false), `get_release_gate` (only with `evaluate=true`), `create_share_link`, `request_pr_drafts`, `create_draft_test_case`, `propose_test_case_edit` and `record_test_result`.
 
 The approval works like this:
 
 1. The assistant calls the tool. Nothing changes. It gets back an `approval_id`, a `review_url` and an expiry time 5 minutes ahead. The approval and the repeated call must both happen before it.
-2. A person opens the review page in a separate signed-in browser session, not the one the MCP server uses. An API key cannot decide. It shows the action, the project and the exact arguments.
+2. A person opens the review page in a separate signed-in browser session, not the one the MCP server uses. An API key cannot decide. It shows the action, the project and the exact arguments, and for a test case or a result also its name and its current values.
 3. The person enters a fresh code from their authenticator app and clicks **Approve this exact action**, or clicks **Reject**. An account without MFA cannot approve.
 4. The assistant repeats the same call with the same arguments and the `approval_id`. The approval works once. Changed arguments, a second use, an expired approval or a target that changed after the review do nothing.
 
@@ -217,7 +217,7 @@ The approval works like this:
 
 *The page a person sees before an assistant may approve a quarantine.*
 
-Both accounts need the role of the action in that project: the assistant's account to propose and to repeat the call, and the person's account to approve. That is QA Engineer for `invoke_agent`, `correct_classification` and `record_fix_outcome`, and QA Lead for the other nine. The person who runs the assistant may also be the approver, as long as the approval comes from a separate browser session with MFA.
+Both accounts need the role of the action in that project: the assistant's account to propose and to repeat the call, and the person's account to approve. That is QA Engineer for `invoke_agent`, `correct_classification`, `record_fix_outcome`, `request_pr_drafts`, `create_draft_test_case`, `propose_test_case_edit` and `record_test_result`, and QA Lead for the other nine. The person who runs the assistant may also be the approver, as long as the approval comes from a separate browser session with MFA.
 
 **`create_defect` only previews.** It returns the defect that would be filed, a link into TestLookup and the status `pending_human_review`. A signed-in person files it in the app. No MCP tool creates a Jira issue.
 

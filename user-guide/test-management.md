@@ -98,7 +98,7 @@ A RAG accept/reject records the generation disposition. Accept leaves the case i
 
 `GET /api/v1/test-management/cases` and the Excel export take `status`, `test_type` and `priority` repeatedly (at most 20 values each), `owner` (`me`, or a member's user id with a project: someone outside the project is a `422`), `automation` (`automated` / `not_automated`) and, with traceability on, `requirement` (a normalised key). Any of the new filters answers authored cases only and says so (`automation_rows_excluded: true`). The export honours the same filters and appends the columns `ID`, `Suite` and `Description` (19-21; columns 1-18 are unchanged, so sheets built on them keep working). The list and every case export, direct or in the background, also take `suite_name` (compared without regard to capitals or surrounding spaces) and `ai_generated` (`true` / `false`). Without `status` an export holds every status, deprecated and archived cases included. Saved case views are `saved_views` rows with `page: test_management` and `filters.kind: test_case_view` (their keys are validated: statuses, priorities, types, owner, automation, suite, q, ai_generated, requirement); a shared one belongs to one project, and its `owner: me` means the reader.
 
-The same list, cases, history and exports are readable from a terminal and from an AI assistant, read-only: `testlookup cases list|get|history|export` and `testlookup plans list|export` ([CLI](../cli/README.md#test-cases)) and the MCP tools `list_managed_test_cases` / `get_managed_test_case` ([MCP server](../mcp/README.md#test-management-read-only)).
+The same list, cases, history and exports are readable from a terminal and from an AI assistant: `testlookup cases list|get|history|export` and `testlookup plans list|export` ([CLI](../cli/README.md#test-cases)) and the MCP tools `list_managed_test_cases` / `get_managed_test_case` ([MCP server](../mcp/README.md#test-management)). Both can write too; see [Writing from a pipeline or an assistant](#writing-from-a-pipeline-or-an-assistant).
 
 ## Folders
 
@@ -159,6 +159,10 @@ With the flag off no file can be added. The files that test cases have can still
 ## Cloning a test case or a test plan
 
 `POST /api/v1/test-management/cases/{id}/clone` (`TESTER`; optional `title`) makes a new Draft with the case's content, tags, parameters, suite and folder. Its owner, status, requirement links, automation and results are not copied. `POST /plans/{id}/clone` (`TESTER`; optional `name`) makes a new draft plan with the same cases, order, priorities and pinned versions, without the dates, the person or the results. Both record where the copy came from (`cloned_from_id`, and `cloned_from_version` for a case) and write an audit entry. They need no flag.
+
+## Deleting a test plan
+
+A QA lead can delete a plan nobody has recorded a result in: **Delete** on the plan's card, or `DELETE /api/v1/test-management/plans/{id}` (`QA_LEAD`, `204`). Its runs, its pinned versions and its history go with it. Its test cases stay, and so do baselines made from it and plans cloned from it. A plan with a result, also in an earlier run, answers `409` and changes nothing; the page then offers **Archive plan**. The deletion is kept in the audit trail and in the project's activity.
 
 ## Importing test cases
 
@@ -249,6 +253,7 @@ Every write to the catalogue stages a row in the test-management audit trail (`t
 | A suite's owner assigned or cleared | `suite_owner` | `assigned`, `cleared` |
 | A person's review verdict on a suite's run | `suite_review` | `reviewed` (with the state before and after, and the note) |
 | A duplicate pair merged or dismissed | `duplicate_candidate` | `merged`, `dismissed` |
+| A test plan deleted | `test_plan` | `deleted` (with its name, its status, and how many test cases and runs it had) |
 | A plan or strategy built by AI in the background | `test_plan`, `test_strategy` | `ai_generated` |
 | A baseline made; replaced by a newer one; deleted | `test_baseline` | `created`, `superseded`, `deleted` (with the reason, and what it held) |
 | A test plan run started; its name, release, build or environment changed; test cases added; assigned; closed; reopened; deleted | `test_plan_run` | `created`, `updated`, `cases_added`, `assigned` (with the test cases, the person, and who had them before), `closed` (with the counts), `reopened` (with the reason), `deleted` |
@@ -342,6 +347,21 @@ It records `test_plan.restored` in the activity log and a `restored` entry in th
 ### Adding several cases at once
 
 `POST /api/v1/test-management/plans/{id}/items/bulk` (`TESTER` or above) with `{"test_case_ids": [...]}` (1 to 500) adds them in the order given, after the plan's last case, as one version. It answers `{added, already_in_plan, not_found, plan_version}`. An id that is not a case of the plan's project is counted in `not_found` and never named. **Link Suite** uses this route.
+
+## Writing from a pipeline or an assistant
+
+**From a pipeline.** `testlookup cases create`, `cases update` and `cases import` write test cases, `testlookup plans run create` starts a run of a plan, and `testlookup results record` records a result in it ([CLI](../cli/README.md#writing-test-cases)). They use the routes of the page, so the same rules hold, and a refusal ends the command with the server's reason and a code other than 0.
+
+Give the pipeline's key only what it needs, under **Settings › Account › My API keys**:
+
+| Scopes | What the key can do |
+| --- | --- |
+| `testcase:write`, `project:read` | Create, import, clone, restore and edit test cases, attach files to them, comment, link requirements and ask for a review |
+| `testplan:execute`, `project:read` | Start test plan runs, record results and attach files to them |
+
+Neither key can approve a test case, change its status, delete anything, change many cases at once, close or reopen a run, or change a plan. `project:read` is there because the commands look the project, the case and the run up first. The person who owns the key still needs the role each action asks for.
+
+**From an AI assistant.** The MCP tools `create_draft_test_case`, `propose_test_case_edit` and `record_test_result` ask first. The assistant gets a link; a QA engineer or a role above opens it in their own browser session, sees the proposed values, and for an edit the current ones, and approves with a fresh authenticator code. Only then does the assistant's second call save it. The version is marked **AI** in **History**. If the test case or the run changed after the approval, nothing is saved ([MCP server](../mcp/README.md#test-management)).
 
 ## Test plan runs
 

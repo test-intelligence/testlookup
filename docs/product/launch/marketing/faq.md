@@ -56,11 +56,11 @@ The project publishes no accuracy figure. Each analysis stores a category, a con
 
 ### Does a person have to approve AI output?
 
-Not by default. The review gate records who accepted or rejected a report and blocks nothing until an administrator enforces it. Two things do wait by default. A quarantine starts only when an account with the QA Lead role approves it. Thirteen MCP tools that change data wait for a person to approve in the browser with a fresh MFA code. See the [agents and assistants guide](../guides/agents-and-assistants.md).
+Not by default. The review gate records who accepted or rejected a report and blocks nothing until an administrator enforces it. Two things do wait by default. A quarantine starts only when an account with the QA Lead role approves it. Sixteen MCP tools that change data wait for a person to approve in the browser with a fresh MFA code. See the [agents and assistants guide](../guides/agents-and-assistants.md).
 
 ### Can an AI assistant use TestLookup?
 
-Yes, through the MCP server in the repository. It has 83 tools: 64 read-only, 6 that write directly and 13 that wait for a person's approval. It acts as a TestLookup user or, where the operator allows it, as a scoped API key, so the assistant has exactly that account's role, narrowed by the key's scopes. Claude and Codex connect with a key or an access token. ChatGPT on the web needs OAuth sign-in, which is built, off by default and not yet tried against ChatGPT or Claude. Its `create_defect` tool only previews, and no MCP tool creates a Jira issue. See [Connecting an AI assistant through MCP](../blog/connecting-an-ai-assistant-with-mcp.md).
+Yes, through the MCP server in the repository. It has 88 tools: 66 read-only, 6 that write directly and 16 that wait for a person's approval. It acts as a TestLookup user or, where the operator allows it, as a scoped API key, so the assistant has exactly that account's role, narrowed by the key's scopes. Claude and Codex connect with a key or an access token. ChatGPT on the web needs OAuth sign-in, which is built, off by default and not yet tried against ChatGPT or Claude. Its `create_defect` tool only previews, and no MCP tool creates a Jira issue. See [Connecting an AI assistant through MCP](../blog/connecting-an-ai-assistant-with-mcp.md).
 
 ## Flaky tests and releases
 

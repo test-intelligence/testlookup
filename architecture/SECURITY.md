@@ -551,7 +551,12 @@ an auditor will ask about:
   second way in. Treat key issuance as the sensitive operation it is: keys are
   per-user, listed under Settings → API Keys, revocable, and can be pinned to
   one project. There is currently no policy switch to forbid key creation for
-  MFA-required roles.
+  MFA-required roles. Scopes narrow what a leaked key can do
+  (`app/core/deps.py`, `API_KEY_SCOPES`): `testcase:write` and
+  `testplan:execute` open only the routes marked `takes_narrow_scope`, and
+  every other write refuses them. The marked routes are listed in
+  `tests/regression/test_narrow_write_scopes.py`, so opening one more is a
+  reviewed change.
 - **Password-only sessions minted before the policy changed are challenged on
   refresh.** Turning the requirement on is enforced at `/auth/login` and
   re-evaluated against signed session assurance on every `/auth/refresh` — so

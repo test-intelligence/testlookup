@@ -33,7 +33,7 @@ Runs are linked to a release, and the release gate reads the latest result of ea
 
 No language model is needed. Failure classification by rules and the classifier, flaky scores and the release gate all work without one. A model adds Ask AI and written explanations. The default provider is a local one, Ollama. Hosted providers (OpenAI, Gemini, Anthropic or OpenRouter) can be used only after an administrator turns offline mode off.
 
-TestLookup also manages test cases, shows quality metrics and execution coverage, exports reports, and has an MCP server for AI assistants. Thirteen of its tools make sensitive changes, and each waits for a person's approval in a browser.
+TestLookup also manages test cases, shows quality metrics and execution coverage, exports reports, and has an MCP server for AI assistants. Sixteen of its tools make sensitive changes, and each waits for a person's approval in a browser.
 
 ## How it runs
 

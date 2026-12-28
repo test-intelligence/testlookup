@@ -835,6 +835,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/test-management/plans` | Create Plan | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plans/ai-create` | Ai Create Plan | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plans/ai-create/async` | Ai Create Plan Async | [Test Management](api/test-management.md) |
+| DELETE | `/api/v1/test-management/plans/{plan_id}` | Delete Plan | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plans/{plan_id}` | Get Plan | [Test Management](api/test-management.md) |
 | PATCH | `/api/v1/test-management/plans/{plan_id}` | Update Plan | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plans/{plan_id}/clone` | Clone Plan | [Test Management](api/test-management.md) |
@@ -942,4 +943,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **933 HTTP operations**, **784 paths**, **98 domain pages**.
+Total: **934 HTTP operations**, **784 paths**, **98 domain pages**.
