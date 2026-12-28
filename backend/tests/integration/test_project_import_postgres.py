@@ -406,6 +406,10 @@ async def test_the_round_trip_copies_every_entity_into_a_new_project_and_nothing
             "SELECT count(*) FROM releases WHERE project_id = :p AND baseline_release_id IS NOT NULL"), {"p": new_id}
         )).scalar_one()
     assert chained >= 1                                                   # the baseline chain survived the remap
+    # TM-7: a link keeps the record it points to, and the copy looks nothing up in the source's tracker.
+    assert None not in await _column_values(env, "test_case_requirement_links", "requirement_id", new_id)
+    trackers = "SELECT requirement_tracker FROM projects WHERE id = :p"
+    assert (await _scalar(env, trackers, p=seeded.project_id), await _scalar(env, trackers, p=new_id)) == ("jira", None)
 
     # Authorship by username (the deactivated author → NULL, or the importer where NOT NULL); assignments NULL.
     author_misses = 0
@@ -782,9 +786,11 @@ async def test_a_pre_w25d_archive_imports_with_quality_gates_skipped_and_nothing
     the database it came from). Every W24 export lists all its tables, so without the RETIRED_ENTITIES tolerance
     it would be refused ``unknown_entity`` for ``quality_gates``."""
     from app.services import project_export_vocab as vocab
-    from app.services.project_export_entities import CATALOG_TABLES as EXPORTED_TABLES   # W30: a schema-1 archive
+    from app.services.project_export_entities import CATALOG_TABLES                      # W30: a schema-1 archive
     from tests.integration.project_transfer_seed import exported_counts
 
+    # TM-7: the archive is from before requirement records (0310) and lists no such entity.
+    EXPORTED_TABLES = [table for table in CATALOG_TABLES if table != "requirements"]
     archive = FIXTURE.read_bytes()
     members = _members(archive)
     manifest = json.loads(members["manifest.json"])
@@ -800,9 +806,13 @@ async def test_a_pre_w25d_archive_imports_with_quality_gates_skipped_and_nothing
     assert report["skipped"] == [{"entity": "quality_gates", "column": None, "reason": "retired_table", "count": 1}]
     expected = {table: listed[table] for table in EXPORTED_TABLES}
     assert all(rows > 0 for rows in expected.values()), expected               # declaration is not emission
+    expected["requirements"] = 0
     assert report["inserted"] == expected == job.counts                         # nothing else was lost
     async with env.sessions() as db:
         assert await exported_counts(db, job.project_id) == expected
+    # Its links keep their keys and point to no record: the project counts from the links, as before the records.
+    assert await _column_values(env, "test_case_requirement_links", "requirement_id", job.project_id) == [
+        None] * listed["test_case_requirement_links"]
     # Signed by the key of the database step 0 ran in: "unknown_key" everywhere else (CI), "valid" only there.
     async with env.sessions() as db:
         from app.services import compliance_signing

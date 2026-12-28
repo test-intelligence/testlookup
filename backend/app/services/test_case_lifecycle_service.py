@@ -494,23 +494,29 @@ async def lifecycle_actions_for(
 
 async def requirement_links_of(db: AsyncSession, case_id: uuid.UUID) -> list[dict]:
     """The case's requirement links as a version keeps them, by key (TM-3 V5)."""
+    return (await requirement_links_of_cases(db, [case_id]))[case_id]
+
+
+async def requirement_links_of_cases(db: AsyncSession, case_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[dict]]:
+    """``requirement_links_of`` for several cases, in one statement; a case without links has an empty list."""
     link = TestCaseRequirementLink
+    found: dict[uuid.UUID, list[dict]] = {case_id: [] for case_id in case_ids}
     rows = (
         await db.execute(
-            select(link.requirement_key, link.requirement_key_norm, link.requirement_title, link.link_type)
-            .where(link.test_case_id == case_id)
+            select(link.test_case_id, link.requirement_key, link.requirement_key_norm, link.requirement_title,
+                   link.link_type)
+            .where(link.test_case_id.in_(case_ids))
             .order_by(link.requirement_key_norm)
         )
     ).all()
-    return [
-        {
+    for case_id, key, norm, title, link_type in rows:
+        found[case_id].append({
             "requirement_key": key,
             "requirement_key_norm": norm,
             "requirement_title": title,
             "link_type": link_type,
-        }
-        for key, norm, title, link_type in rows
-    ]
+        })
+    return found
 
 
 def stage_test_case_snapshot(

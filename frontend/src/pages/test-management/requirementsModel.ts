@@ -1,13 +1,15 @@
 /**
- * W13 TCL-06 — requirement traceability "lite" (D10): the copy and the pure
+ * W13 TCL-06 — a test case's links to requirements: the copy and the pure
  * helpers of the case's Requirements section and of the Requirement coverage
- * card (no React, no fetching).
+ * card (no React, no fetching). The Requirements section itself (TM-7) has
+ * its words in `requirementMatrixModel.ts`.
  *
  * `GAP_REASON_TEXT` is the server's `REQUIREMENT_GAP_TEXT` and
  * `REQUIREMENT_KEY_INVALID` its sentence of the same name
  * (`backend/app/core/test_library_vocab.py`), pinned by `requirementsModel.test.ts`.
- * The stat is "Requirements verified" with BOTH numbers ("12 of 15"), never a
- * lone percentage (and never the old invented stat's words: §0.20).
+ * The stat is "Requirements covered" with BOTH numbers ("12 of 15"), never a
+ * lone percentage (and never the old invented stat's words: §0.20). It is what
+ * the links say; "verified" is kept for what the results say (TM-7).
  */
 import type { RequirementCoverageSummary, RequirementGap, RequirementLink } from '@/types/test-library'
 import { formatNumber } from '@/utils/formatters'
@@ -33,7 +35,7 @@ export const LINK_TYPE_OPTIONS: readonly { value: string; label: string }[] = [
 export const GAP_REASON_TEXT: Record<string, string> = {
   no_link: 'No case links it.',
   related_only: 'Only "related" links: no case verifies it.',
-  partly_verified: 'Only partly verified.',
+  partly_verified: 'Only partly covered.',
 }
 
 export const REQUIREMENT_KEY_MAX = 200
@@ -53,7 +55,8 @@ export const ADD_FAILED = 'The requirement could not be added. Try again.'
 export const REMOVE_FAILED = 'The requirement could not be removed. Try again.'
 
 export const COVERAGE_TITLE = 'Requirement coverage'
-export const VERIFIED_LABEL = 'Requirements verified'
+export const COVERED_LABEL = 'Requirements covered'
+export const ALL_REQUIREMENTS = 'All requirements'
 export const UNMEASURED_TEXT = 'No requirement keys are known to this project yet: add one to a test case.'
 export const TRUNCATED_TEXT = 'Counts are lower bounds: a source holds more than 5,000 keys.'
 export const GAPS_ERROR = 'Could not load the gaps.'
@@ -85,9 +88,9 @@ export function verifiedValue(summary: Pick<RequirementCoverageSummary, 'verifie
   return `${formatNumber(summary.verified)} of ${formatNumber(summary.known)}`
 }
 
-/** "2 partly verified". */
+/** "2 partly covered". */
 export function partlyLine(summary: Pick<RequirementCoverageSummary, 'partly_verified'>): string {
-  return `${formatNumber(summary.partly_verified)} partly verified`
+  return `${formatNumber(summary.partly_verified)} partly covered`
 }
 
 /** A gap's reason sentence (the server's words); an unknown reason as written. */
@@ -95,9 +98,10 @@ export function gapReason(gap: Pick<RequirementGap, 'reason'>): string {
   return GAP_REASON_TEXT[gap.reason] ?? gap.reason
 }
 
-/** Where a key is known from: "a link", "a generation batch (claims 3 cases)", "a knowledge source". */
+/** Where a key is known from: "its record", "a link", "a generation batch (claims 3 cases)", "a knowledge source". */
 export function sourcesLine(gap: Pick<RequirementGap, 'sources' | 'batch_claimed_cases'>): string {
   const parts = gap.sources.map((source) => {
+    if (source === 'record') return 'its record'
     if (source === 'link') return 'a link'
     if (source === 'generation_batch') {
       const claimed = gap.batch_claimed_cases ?? 0

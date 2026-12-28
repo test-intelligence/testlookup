@@ -680,6 +680,15 @@ celery_app.conf.update(
             "schedule": crontab(minute="7-59/15"),
             "options": {"queue": "default"},
         },
+        # TM-7 R3: requirement titles and statuses from the tracker each project
+        # chose, HOURLY at :25. A project that chose none is never visited, and
+        # offline mode asks nothing. Each key at most once a day, at most 200
+        # issues per project and five minutes per run, one after another.
+        "hourly-requirement-look-up": {
+            "task": "app.worker.tasks.look_up_requirements",
+            "schedule": crontab(minute=25),
+            "options": {"queue": "default"},
+        },
         # W34 STRAT-13: the drop-folder polling watcher, every minute. Only a
         # deployment that declares project-scoped storage principals may list
         # each active project's <id>/runs/ and <slug>/runs/ and queue a new

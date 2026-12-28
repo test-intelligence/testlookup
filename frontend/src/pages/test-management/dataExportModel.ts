@@ -1,7 +1,7 @@
 /**
  * TM-2 E2 / E3 / E5 — the data exports' formats and copy (no React, no
  * fetching): a case's version history, the history of the cases a list shows,
- * a plan's results, and the requirement links. `DataExportMenu` renders an
+ * a plan's results, and the requirement links with their results. `DataExportMenu` renders an
  * option list; the tests import these, so one sentence lives in one place.
  *
  * The server names each file (`Content-Disposition`); `fileName` is used only
@@ -92,12 +92,16 @@ export function runResultsExportOptions(planId: string, runId: string): DataExpo
 
 export const TRACEABILITY_EXPORT_LABEL = 'Export links'
 export const TRACEABILITY_EXPORT_MENU_LABEL = 'Export requirement links'
-export const TRACEABILITY_EXPORT_NOTE = 'One row per link, with each requirement’s state. A requirement nothing links has a row with no case.'
+export const TRACEABILITY_EXPORT_NOTE = 'One row per link, with each requirement’s state and the last result of the case. A requirement nothing links has a row with no case.'
 export const TRACEABILITY_EXPORT_FAILED = 'The requirement export failed. Try again.'
 
-/** The project's requirement links with each requirement's state. */
-export function traceabilityExportOptions(projectId: string): DataExportOption[] {
-  return options(['csv', 'xlsx', 'json'], 'requirement-traceability', (format) => testManagementService.exportTraceabilityUrl(projectId, format))
+export const REQUIREMENTS_EXPORT_LABEL = 'Export'
+export const REQUIREMENTS_EXPORT_MENU_LABEL = 'Export requirements and test cases'
+export const REQUIREMENTS_EXPORT_NOTE = 'One row per link, for the chosen release and baseline: the requirement and its result, the test case, its last result and the run. A requirement nothing links has a row with no case.'
+
+/** The project's requirement links with each requirement's state, and their results for one release or baseline when one is chosen. */
+export function traceabilityExportOptions(projectId: string, scope: { releaseId?: string; baselineId?: string } = {}): DataExportOption[] {
+  return options(['csv', 'xlsx', 'json'], 'requirement-traceability', (format) => testManagementService.exportTraceabilityUrl(projectId, format, scope))
 }
 
 export const BASELINE_EXPORT_LABEL = 'Export'

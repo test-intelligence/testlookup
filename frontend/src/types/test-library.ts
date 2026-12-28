@@ -68,7 +68,7 @@ export interface RequirementGap {
   normalized_key: string
   /** `no_link` | `related_only` | `partly_verified` */
   reason: string
-  /** `link` | `generation_batch` | `knowledge_source` */
+  /** `record` | `link` | `generation_batch` | `knowledge_source` */
   sources: string[]
   linked_cases?: number
   batch_claimed_cases?: number
@@ -232,6 +232,11 @@ export interface RequirementLink {
   link_type: string
   created_by_name?: string | null
   created_at: string
+  /** Null: a link from before requirement records (TM-7). */
+  requirement_id?: string | null
+  /** `active` | `retired` */
+  requirement_status?: string | null
+  external_url?: string | null
 }
 
 export interface RequirementLinkList {

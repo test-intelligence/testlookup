@@ -7,7 +7,8 @@ route here is under ``/api/v1/test-management``:
 - ``GET /cases/{case_id}/timeline`` — one timeline per authored case (TCL-05).
 - ``POST /cases/import`` — CSV / XLSX import, a dry run by default (TCL-04).
 - ``GET`` / ``POST /cases/{case_id}/requirements``, ``DELETE /cases/{case_id}/requirements/{requirement_link_id}``,
-  ``GET /traceability/gaps`` — requirement traceability "lite" behind its flag (TCL-06).
+  ``GET /traceability/gaps`` — requirement links behind their flag (TCL-06); the records and the matrix are in
+  ``test_management_requirements``.
 
 Every QUERY ``project_id`` goes through ``resolve_project_scope`` FIRST; every
 ``{case_id}`` route depends on ``require_case_access``. The services are
@@ -34,7 +35,7 @@ from app.core.test_library_vocab import (
     TRACEABILITY_OFF,
 )
 from app.db.postgres import get_db
-from app.models.postgres import ManagedTestCase, User, UserRole
+from app.models.postgres import ManagedTestCase, Requirement, User, UserRole
 from app.models.schemas import (
     LibraryHealthResponse,
     RequirementLinkCreate,
@@ -135,7 +136,7 @@ async def import_test_cases(
     return result
 
 
-# ── TCL-06: requirement traceability "lite" (behind its flag) ────────────────
+# ── TCL-06: a test case's requirement links (behind their flag) ──────────────
 
 
 async def _require_traceability(db: AsyncSession, project_id: uuid.UUID, user: User) -> None:
@@ -171,8 +172,9 @@ async def add_case_requirement(
     link = await add_link(db, case, payload, current_user)
     await db.commit()
     await db.refresh(link)
+    record = await db.get(Requirement, link.requirement_id) if link.requirement_id else None
     name = (current_user.full_name or "").strip() or (current_user.username or "").strip() or None
-    return link_read(link, name)
+    return link_read(link, name, record)
 
 
 @router.delete(

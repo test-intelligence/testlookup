@@ -7,7 +7,7 @@
  *    link_type }`; a second link of the same normalised key renders the server's 409 in the form; **Remove** asks in
  *    the row and sends ONE `DELETE …/requirements/<link id>`;
  *  - a key click filters the list (`requirement=<normalised>` in the URL and on the wire, the removable chip);
- *  - Insights' sixth card **Requirement coverage**: `Requirements verified 12 of 15`, the gaps with their reasons;
+ *  - Insights' sixth card **Requirement coverage**: `Requirements covered 12 of 15`, the gaps with their reasons;
  *    **Show all gaps** pages `GET /traceability/gaps` (asked only then);
  *  - a VIEWER reads the links but has no Add / Remove; the flag OFF: no section, no sixth card, the old placeholder.
  *
@@ -105,13 +105,13 @@ test('TCL-06 a key filters the list: requirement=<normalised> in the URL and on 
   assertHermetic(api, errors)
 })
 
-test('TCL-06 Insights\' sixth card: Requirements verified 12 of 15, the gaps; Show all gaps asks only then', async ({ page }) => {
+test('TCL-06 Insights\' sixth card: Requirements covered 12 of 15, the gaps; Show all gaps asks only then', async ({ page }) => {
   const { world, api, errors } = await openCase(page, 'QA_LEAD')
   await page.getByRole('button', { name: /^Insights/ }).click()
   const insights = opened(page, 'Insights')
   await expect(insights.locator('[data-insights] > *')).toHaveCount(6)
   const card = insights.getByTestId('tm-requirement-coverage')
-  await expect(card.locator('[data-requirements-verified]')).toContainText('Requirements verified')
+  await expect(card.locator('[data-requirements-verified]')).toContainText('Requirements covered')
   await expect(card.locator('[data-requirements-verified]')).toContainText('12 of 15')
   await expect(card.locator('[data-requirement-gap="REQ-PAY-12"]')).toContainText('No case links it.')
   await expect(card.locator('[data-requirement-gap="REQ-PAY-11"]')).toContainText('Only "related" links: no case verifies it.')

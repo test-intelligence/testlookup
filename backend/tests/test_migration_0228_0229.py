@@ -248,7 +248,8 @@ def test_0229_the_orm_declares_the_same_names_types_and_defaults():
     _, migrated, checks, _ = _created(op)
     table = TestCaseRequirementLink.__table__
     assert table.name == "test_case_requirement_links"
-    assert [c.name for c in table.columns] == LINK_COLUMNS
+    # 0310 (TM-7) added the record a link belongs to, and its own index.
+    assert [c.name for c in table.columns if c.name != "requirement_id"] == LINK_COLUMNS
     for name, column in migrated.items():
         declared = table.c[name]
         assert declared.nullable is column.nullable, name
@@ -265,5 +266,5 @@ def test_0229_the_orm_declares_the_same_names_types_and_defaults():
     assert declared_checks == {n: _sql(c.sqltext) for n, c in checks.items()}
     (unique,) = [c for c in table.constraints if isinstance(c, sa.UniqueConstraint)]
     assert unique.name == "uq_tcrl_case_key" and [c.name for c in unique.columns] == ["test_case_id", "requirement_key_norm"]
-    (index,) = table.indexes
+    (index,) = [one for one in table.indexes if one.name != "ix_tcrl_requirement"]
     assert index.name == "ix_tcrl_project_key" and [c.name for c in index.columns] == ["project_id", "requirement_key_norm"]

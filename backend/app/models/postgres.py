@@ -441,6 +441,11 @@ class Project(Base):
     require_electronic_signatures: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False, server_default=text("false")
     )
+    # Migration 0310 (TM-7 R3): where requirement keys are looked up, one of
+    # requirement_vocab.TRACKERS. NULL (the default): nowhere. When that last ran, and what stopped it.
+    requirement_tracker: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    requirement_tracker_checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    requirement_tracker_error: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), onupdate=func.now(), server_default=func.now())
 
@@ -3694,10 +3699,68 @@ class TestCaseComment(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), onupdate=func.now(), server_default=func.now())
 
 
+class Requirement(Base):
+    """A requirement of a project: what its test cases verify (TM-7 R1, migration 0310).
+
+    ``key_norm`` is ``key`` through ``normalize_requirement_key``, the form
+    every comparison uses (unique per project). ``source``: where the record
+    came from. One with ``test_case`` exists because a test case links the key
+    and nobody has changed it since: it goes with its last link, and it is no
+    known requirement by itself. A change makes it ``manual``. The
+    ``tracker_*`` columns are the last look-up's answer (R3), never typed.
+    """
+    __tablename__ = "requirements"
+    __table_args__ = (
+        CheckConstraint("key_norm <> ''", name="ck_requirements_key_norm_nonempty"),
+        CheckConstraint("status IN ('active', 'retired')", name="ck_requirements_status"),
+        CheckConstraint(
+            "source IN ('manual', 'test_case', 'generation_batch', 'knowledge_source')", name="ck_requirements_source",
+        ),
+        CheckConstraint("tracker IN ('jira', 'github', 'gitlab')", name="ck_requirements_tracker"),
+        UniqueConstraint("project_id", "key_norm", name="uq_requirements_project_key"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    #: as first written
+    key: Mapped[str] = mapped_column(String(200), nullable=False)
+    key_norm: Mapped[str] = mapped_column(String(200), nullable=False)
+    title: Mapped[Optional[str]] = mapped_column(String(500))
+    description: Mapped[Optional[str]] = mapped_column(Text)
+    #: requirement_vocab.STATUSES. A retired one is in no count, and no test case can be linked to it.
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="active", server_default=text("'active'")
+    )
+    #: requirement_vocab.SOURCES
+    source: Mapped[str] = mapped_column(String(20), nullable=False)
+    external_url: Mapped[Optional[str]] = mapped_column(String(1000))
+
+    #: requirement_vocab.TRACKERS: the one that answered last
+    tracker: Mapped[Optional[str]] = mapped_column(String(20))
+    tracker_title: Mapped[Optional[str]] = mapped_column(String(500))
+    tracker_status: Mapped[Optional[str]] = mapped_column(String(100))
+    tracker_url: Mapped[Optional[str]] = mapped_column(String(1000))
+    tracker_checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    tracker_error: Mapped[Optional[str]] = mapped_column(String(200))
+
+    created_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
 class TestCaseRequirementLink(Base):
     """A requirement key a person typed on an authored test case (W13 TCL-06, migration 0229).
 
-    MANUAL only: no source column, no knowledge-source key, no backfill.
+    ``requirement_id`` (0310) is the project's record of that key: NULL on a
+    link from before it that the backfill has not reached.
     ``requirement_key`` is the key as written; ``requirement_key_norm`` the
     same key through ``core.test_library_vocab.normalize_requirement_key``,
     the form every comparison uses (unique per case). ``project_id`` is the
@@ -3715,6 +3778,7 @@ class TestCaseRequirementLink(Base):
         CheckConstraint("requirement_key_norm <> ''", name="ck_tcrl_key_norm_nonempty"),
         UniqueConstraint("test_case_id", "requirement_key_norm", name="uq_tcrl_case_key"),
         Index("ix_tcrl_project_key", "project_id", "requirement_key_norm"),
+        Index("ix_tcrl_requirement", "requirement_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -3729,6 +3793,9 @@ class TestCaseRequirementLink(Base):
     requirement_title: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     link_type: Mapped[str] = mapped_column(
         String(20), nullable=False, default="verifies", server_default=text("'verifies'")
+    )
+    requirement_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("requirements.id", ondelete="SET NULL"), nullable=True
     )
     created_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
@@ -4133,6 +4200,10 @@ class TestBaselineItem(Base):
     case_title: Mapped[str] = mapped_column(String(500), nullable=False)
     case_status: Mapped[Optional[str]] = mapped_column(String(30))
     suite_name: Mapped[Optional[str]] = mapped_column(String(500))
+    #: The case's requirement links when it was frozen (TM-7, migration 0310), shaped like
+    #: ``TestCaseVersion.requirement_links``. NULL: read them from the frozen version instead (a baseline
+    #: from before 0310, or a plan item pinned to an older version).
+    requirement_links: Mapped[Optional[list]] = mapped_column(JSONB(none_as_null=True), nullable=True)
 
 
 class TestEnvironment(Base):

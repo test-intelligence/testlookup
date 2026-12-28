@@ -217,7 +217,7 @@ async def test_the_summary_and_the_gaps_measure_only_this_project(world):
 
 async def test_a_batch_id_and_a_chunk_id_equal_a_typed_key(world):
     async with world.factory() as s:
-        known, _ = await svc._known_keys(s, world.a.id)
+        known, _ = await svc.known_keys(s, world.a.id)
     assert known["REQ-12"]["sources"] == {"link", "generation_batch", "knowledge_source"}
     assert known["REQ-12"]["key"] == "req-12" and known["REQ-12"]["verified"] is True
     assert known["REQ-12"]["batch_claimed_cases"] == 2

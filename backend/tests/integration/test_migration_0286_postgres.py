@@ -29,6 +29,9 @@ from app.models.postgres import TestBaseline as BaselineRow, TestBaselineItem as
 pytest.importorskip("asyncpg")
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
+# Columns that later migrations added: head has them, the scratch schema does not.
+LATER_COLUMNS = {"requirement_links"}  # 0310
+
 MIGRATION = Path(__file__).resolve().parents[2] / "migrations" / "versions" / "0286_test_baselines.py"
 FLAG = "test_baselines"
 PARENTS = ("users", "projects", "releases", "test_plans")
@@ -186,7 +189,8 @@ async def test_the_tables_match_the_orm_and_go_with_the_downgrade(conn):
             got = await _rows(
                 conn, "SELECT column_name, is_nullable FROM information_schema.columns "
                       "WHERE table_schema = :s AND table_name = :t", s=schema, t=model.__tablename__)
-            assert set(got) == want, (schema, model.__tablename__)
+            later = LATER_COLUMNS if schema == scratch else set()
+            assert set(got) == {c for c in want if c[0] not in later}, (schema, model.__tablename__)
     await _run(conn, "downgrade")
     assert await _rows(
         conn, "SELECT table_name FROM information_schema.tables WHERE table_schema = :s "

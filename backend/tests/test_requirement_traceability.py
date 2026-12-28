@@ -53,8 +53,8 @@ def test_a_key_that_is_empty_too_long_or_holds_a_control_character_is_refused(ra
 
 
 class _Result:
-    def __init__(self, scalar=None, one=None, rows=()):
-        self._scalar, self._one, self._rows = scalar, one, list(rows)
+    def __init__(self, scalar=None, one=None, rows=(), rowcount=0):
+        self._scalar, self._one, self._rows, self.rowcount = scalar, one, list(rows), rowcount
 
     def scalar(self):
         return self._scalar
@@ -115,14 +115,23 @@ def _actor(role=UserRole.TESTER):
                            email="t@x.test", is_service_account=False)
 
 
+def _free(**record):
+    """The answers of a link that can be made: not on the case yet, and the project has a record of the key."""
+    row = SimpleNamespace(**{"id": uuid.uuid4(), "key": "REQ-PAY-07", "status": "active", "source": "manual",
+                             "title": None, "tracker_title": None, "external_url": None, "tracker_url": None, **record})
+    return [_Result(scalar=None), _Result(rowcount=0), _Result(one=row)]
+
+
 def _payload(key="REQ-PAY-07", link_type="verifies", title=None):
     return SimpleNamespace(requirement_key=key, link_type=link_type, requirement_title=title)
 
 
 async def test_add_link_stages_the_link_and_its_activity_row():
     case, actor = _case(), _actor()
-    db = _Session([_Result(scalar=None)])
+    record_id = uuid.uuid4()
+    db = _Session(_free(id=record_id))
     link = await svc.add_link(db, case, _payload(key=" req-pay-07 ", title="Card\tpayments"), actor)
+    assert link.requirement_id == record_id
     assert (link.requirement_key, link.requirement_key_norm, link.link_type) == ("req-pay-07", "REQ-PAY-07", "verifies")
     assert link.project_id == case.project_id and link.test_case_id == case.id and link.created_by_id == actor.id
     assert link.requirement_title == "Card payments"                     # a control character never stored
@@ -156,6 +165,16 @@ async def test_a_retired_case_and_an_existing_key_are_409():
     assert not db.added
 
 
+async def test_a_retired_requirement_takes_no_link():
+    db = _Session(_free(status="retired"))
+    with pytest.raises(HTTPException) as exc:
+        await svc.add_link(db, _case(), _payload(), _actor())
+    assert (exc.value.status_code, exc.value.detail) == (
+        409, "REQ-PAY-07 is retired. Restore the requirement to link test cases to it.",
+    )
+    assert not db.added
+
+
 async def test_remove_link_of_another_case_is_the_unknown_id_404():
     db = _Session([_Result(one=None)])
     case = _case()
@@ -171,7 +190,7 @@ async def test_remove_link_stages_the_delete_and_its_activity_row():
     case = _case()
     link = Link(id=uuid.uuid4(), project_id=case.project_id, test_case_id=case.id,
                                    requirement_key="REQ-1", requirement_key_norm="REQ-1", link_type="related")
-    db = _Session([_Result(one=link)])
+    db = _Session([_Result(one=link), _Result(one=None)])      # no record that only links kept
     await svc.remove_link(db, case, link.id, _actor())
     assert db.deleted == [link]
     events = [o for o in db.added if isinstance(o, ProjectActivityEvent)]
@@ -213,7 +232,7 @@ def _base(case_id):
 
 async def test_a_tester_adds_and_the_router_commits_once(monkeypatch, flag):
     case = _case()
-    session = _Session([_Result(scalar=None)], case=case)
+    session = _Session(_free(), case=case)
     async with _client(session, _actor(), monkeypatch, {case.project_id}) as client:
         res = await client.post(_base(case.id), json={"requirement_key": "req-pay-07", "link_type": "partially_verifies"})
     assert res.status_code == 201, res.text

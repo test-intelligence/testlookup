@@ -1439,6 +1439,8 @@ jobs:
           tests/integration/test_library_health_postgres.py
           tests/integration/test_test_case_timeline_postgres.py
           tests/integration/test_requirement_traceability_postgres.py
+          tests/integration/test_requirements_postgres.py
+          tests/integration/test_requirement_lookup_postgres.py
           tests/integration/test_test_case_import_postgres.py
           tests/integration/test_test_management_data_export_postgres.py
           tests/integration/test_test_management_audit_coverage_postgres.py
