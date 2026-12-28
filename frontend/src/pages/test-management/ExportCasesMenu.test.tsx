@@ -224,13 +224,15 @@ describe('ExportCasesMenu', () => {
       jobs.start.mockResolvedValue(job())
       jobs.get.mockResolvedValueOnce(job({ status: 'running' })).mockResolvedValue(done())
       jobs.download.mockResolvedValue('/api/v1/test-management-downloads/job-1?ticket=t')
-      render(<ExportCasesMenu projectId="project-1" params={{ ...FILTERS, limit: 50, offset: 100 }} />)
+      render(<ExportCasesMenu projectId="project-1"
+        params={{ ...FILTERS, suite_name: 'Checkout', ai_generated: true, limit: 50, offset: 100 }} />)
       open()
       fireEvent.click(item('CSV, all fields'))
 
       await waitFor(() => expect(jobs.start).toHaveBeenCalledTimes(1))
       // The list's filters, as lists; nothing empty, and none of the list read's paging.
-      expect(jobs.start).toHaveBeenCalledWith('project-1', 'cases', 'csv', { status: ['draft', 'review_requested'], owner: 'me' })
+      expect(jobs.start).toHaveBeenCalledWith('project-1', 'cases', 'csv',
+        { status: ['draft', 'review_requested'], owner: 'me', suite_name: 'Checkout', ai_generated: true })
       await waitFor(() => expect(toastInfo).toHaveBeenCalledWith(BACKGROUND_STARTED))
       expect(toastError).not.toHaveBeenCalled()
       expect(downloadBlob).not.toHaveBeenCalled()

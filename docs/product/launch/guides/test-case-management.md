@@ -202,7 +202,7 @@ Choosing a file runs a check and writes nothing. You see a summary and every row
 - **Invalid rows are reported and the rest are still created.**
 - **Formulas stay text.** A cell that starts with `=`, `+`, `-` or `@` is stored as typed.
 
-**Export** downloads the project's authored cases as an Excel workbook with 21 columns. It applies the search and the **Status**, **Type**, **Priority** and **Owner** filters. It does not apply the **Suite** filter or the **AI drafts** view, it leaves out observed tests, and with no **Status** filter it includes deprecated and archived cases. Every project member sees the button and can export, a Viewer included.
+**Export** downloads the project's authored cases as an Excel workbook with 21 columns. It applies the search and the list's filters, the **Suite** filter and the **AI drafts** view included. It leaves out observed tests, and with no **Status** filter it includes deprecated and archived cases. Every project member sees the button and can export, a Viewer included.
 
 An exported file can be imported: the columns the import does not read (**Status**, **AI Generated**, **AI Quality Score**, **Last Execution Status**, **Version**, **Created At**, **ID**) are ignored. Test data and the expected result of each step are not in the export. In the same project the rows are skipped as duplicates.
 

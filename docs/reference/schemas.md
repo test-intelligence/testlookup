@@ -10727,6 +10727,17 @@ These are the full generated JSON Schema definitions, including required fields,
 {
   "description": "What to export: a format of the kind, and the case list's filters (all optional).",
   "properties": {
+    "ai_generated": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Ai Generated"
+    },
     "automation": {
       "anyOf": [
         {
@@ -10826,6 +10837,18 @@ These are the full generated JSON Schema definitions, including required fields,
       "default": true,
       "title": "Subfolders",
       "type": "boolean"
+    },
+    "suite_name": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Suite Name"
     },
     "test_type": {
       "anyOf": [

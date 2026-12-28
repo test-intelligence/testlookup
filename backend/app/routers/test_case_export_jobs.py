@@ -81,6 +81,8 @@ class CaseExportRequest(BaseModel):
     requirement: Optional[str] = Field(None, max_length=200)
     folder: Optional[str] = Field(None, max_length=40)
     subfolders: bool = True
+    suite_name: Optional[str] = Field(None, max_length=500)
+    ai_generated: Optional[bool] = None
 
 
 class CaseExportJobRead(BaseModel):

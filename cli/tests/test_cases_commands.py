@@ -263,7 +263,7 @@ def test_the_new_exports_keep_the_refusals_exit_codes(api, tmp_path, argv, statu
 
 
 def test_export_offers_no_suite():
-    """The Excel route reads no suite_name: an offered --suite would be dropped silently."""
+    """The command has no --suite, and says so instead of exporting every suite."""
     result = _run("cases", "export", "-p", P1, "-o", "x.xlsx", "--suite", "checkout")
     # Typer forces Rich's terminal output when GITHUB_ACTIONS is set (read at import), so on CI the usage
     # error arrives styled: compare its plain text.
