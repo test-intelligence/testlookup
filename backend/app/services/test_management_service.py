@@ -282,6 +282,7 @@ async def parse_folder_filter(
     not in the project (another project's reads like one that never was).
     """
     from app.models.postgres import TestCaseFolder
+    from app.core.test_library_vocab import NO_FOLDER
     from app.services import test_case_folder_vocab as folder_vocab
 
     text = folder.strip() if isinstance(folder, str) else ""
@@ -289,7 +290,7 @@ async def parse_folder_filter(
         return None
     if project_id is None:
         raise HTTPException(status_code=422, detail=folder_vocab.FILTER_NEEDS_PROJECT)
-    if text.lower() == folder_vocab.NO_FOLDER:
+    if text.lower() == NO_FOLDER:
         return FolderFilter(project_id=project_id, folder_id=None)
     try:
         folder_id = uuid.UUID(text)

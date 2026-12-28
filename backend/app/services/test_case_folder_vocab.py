@@ -4,8 +4,6 @@ from __future__ import annotations
 import unicodedata
 from typing import Iterable, Optional
 
-from app.core.test_library_vocab import NO_FOLDER as NO_FOLDER
-
 FLAG = "test_case_folders"
 
 #: ``entity_type`` of a folder's rows in the audit trail.
