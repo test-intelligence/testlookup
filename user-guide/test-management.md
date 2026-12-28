@@ -131,6 +131,31 @@ A project can define its own test case fields and templates for new test cases (
 
 With the flag off the field and template routes answer `404`, a case cannot be given a value, no field is required, and forms and files show none. What there is stays stored.
 
+## Shared steps
+
+Steps that many test cases have in common can be kept once per project, with versions (migration `0313`, flag `test_case_shared_steps`, per project). The page is **Test Management › More › Shared steps**; how to use it is in the in-app guide.
+
+- A test case keeps the text of every step. A step that comes from shared steps also has `shared_block_id` and `shared_block_version`. So the list, the exports, a test plan run, a comparison and duplicate detection read the steps as before, and an older version of a case never changes.
+- `GET /api/v1/test-management/shared-steps?project_id=` (any member) lists them with `used_by` and `outdated`: how many test cases have them, and how many of those an older version. Deprecated and archived cases do not count as outdated. `GET /shared-steps/{id}` adds the steps and the test cases, `GET /shared-steps/{id}/versions` the versions.
+- `POST /shared-steps`, `PATCH /shared-steps/{id}` (with `expected_version`; `409` when somebody else saved in between) and `DELETE /shared-steps/{id}` need `QA_ENGINEER`. At most 500 per project, with at most 50 steps each. Only other steps make a new version; a name or a description does not.
+- On `POST /cases`, `PATCH /cases/{id}` and in a template, the steps of one use have to stand together, in order and with the text of that version; otherwise the answer is `422`. Leave the two keys out to make the steps the case's own.
+- `POST /cases/bulk` with `action: update_shared_steps`, `shared_block_id` and `expected_versions` (`TESTER`, at most 200 cases) takes the current version to the cases. Each is an edit of its own: a new version, an audit entry, and **Edited after approval** where the project requires reviews.
+- `DELETE` removes them for good when no test case, saved version or template has them. Otherwise they are kept as removed: they cannot be added any more, and what has them keeps its steps.
+- Agents and draft jobs cannot change shared steps.
+
+With the flag off the shared steps routes answer `404` and a test case cannot start to use any. The test cases that have some keep them.
+
+## Files on test cases
+
+A test case holds at most 10 files (migration `0313`, flag `test_case_files`, per project). The types, the size limit (`EVIDENCE_MAX_FILE_BYTES`) and the malware check are those of [files on results](#attaching-files-to-a-result).
+
+- `POST /api/v1/test-management/case-files` (`TESTER`; multipart `project_id` and `file`) stores a file and answers its `id`. It belongs to a test case once that is saved with the id in `file_ids`, on `POST /cases` or `PATCH /cases/{id}`; `file_ids` is the whole list, so leaving an id out takes the file off. A file that no test case and no saved version has is removed by the nightly task, a day after it was sent.
+- `GET /case-files/{id}` (any member) sends the file as a download and records it in the settings audit log. `GET /case-files/rules?project_id=` says which types and sizes are taken.
+- The files belong to the version: a change of them is a new version, shown in the history and in the comparison. When a version with files is signed, the signature covers which files it has.
+- The bytes are in the object store under `test-case-files/<project id>/`. Test case exports and project archives do not contain them.
+
+With the flag off no file can be added. The files that test cases have can still be opened and taken off.
+
 ## Cloning a test case or a test plan
 
 `POST /api/v1/test-management/cases/{id}/clone` (`TESTER`; optional `title`) makes a new Draft with the case's content, tags, parameters, suite and folder. Its owner, status, requirement links, automation and results are not copied. `POST /plans/{id}/clone` (`TESTER`; optional `name`) makes a new draft plan with the same cases, order, priorities and pinned versions, without the dates, the person or the results. Both record where the copy came from (`cloned_from_id`, and `cloned_from_version` for a case) and write an audit entry. They need no flag.
@@ -146,7 +171,7 @@ Imported text is untrusted and stored as typed: a cell starting `=`, `+`, `-`, `
 `GET /api/v1/test-management/cases/export/v2?format=` (any member; the list's filters, as on the Excel export) writes the same cases as `xlsx-v2`, `csv` or `json`. The Excel export's **Steps** column holds each step's action only, so a step's expected result does not survive it. The v2 formats keep columns 1-21 as they are and append three:
 
 - **Test Data**: the case's test data.
-- **Steps JSON**: a JSON list, one object per step with `step_number`, `action` and `expected_result`.
+- **Steps JSON**: a JSON list, one object per step with `step_number`, `action` and `expected_result`, and `shared_block_id` and `shared_block_version` where the step comes from [shared steps](#shared-steps).
 - **Parameters JSON**: a JSON list of `name`, `value`, `mode`, `masked`. A masked parameter is written with `value: null`; its value never leaves the product.
 
 The `json` format is one document (`kind: testlookup.test_cases`, `schema_version: 1`, `cases`) described by [`contracts/test-management/test-cases-export.v1.schema.json`](../contracts/test-management/test-cases-export.v1.schema.json); it carries text as stored. The spreadsheet formats write a text cell that starts like a formula with a leading `'`, as the Excel export does, and leave the two JSON cells as they are. `xlsx-v2` answers `422` when one case's steps or parameters are longer than an Excel cell holds (32,767 characters): use `csv` or `json` for that list.
@@ -218,6 +243,7 @@ Every write to the catalogue stages a row in the test-management audit trail (`t
 | A case put in another folder, or in none | `test_case` | `moved` (with the folder before and after) |
 | A custom field added, changed, removed, brought back or put in another order | `test_case_field` | `created`, `updated`, `removed` (with how many cases keep a value) or `deleted`, `restored`, `reordered` |
 | A test case template added, changed or deleted | `test_case_template` | `created`, `updated`, `deleted` |
+| Shared steps added, changed or deleted | `shared_steps` | `created`, `updated`, `deleted` (with how many test cases keep the steps) |
 | A suite created, edited, deleted or made the default | `test_suite` | `created`, `updated`, `deleted`, `set_default` |
 | Automated tests moved to another suite | `suite_membership` | `moved` |
 | A suite's owner assigned or cleared | `suite_owner` | `assigned`, `cleared` |

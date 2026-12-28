@@ -176,6 +176,9 @@ IMPORT_ROW_CONFLICT = (
     "Export it again and reapply the edit."
 )
 IMPORT_WARN_STATUS_UPDATE = "Status '{value}' is not applied: an import never changes a case's status."
+IMPORT_WARN_SHARED_STEPS = (
+    "Its shared steps became the test case's own steps: this project has none that read the same."
+)
 IMPORT_WARN_STEPS_V1 = (
     "Steps is not applied to an existing case, because it holds no expected results: use Steps JSON."
 )

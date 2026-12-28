@@ -47,6 +47,8 @@ from app.core.test_library_vocab import (
 from app.services import test_case_field_service as field_service
 from app.services import test_case_field_vocab as field_vocab
 from app.services import test_case_folder_service as folder_service
+from app.services.shared_step_service import kept_links
+from app.services.shared_step_vocab import link_keys, link_of, links_in, read_link
 from app.services.test_case_field_vocab import Field, FieldError
 from app.services.test_case_folder_vocab import FolderNameError, key_of, key_of_names, split_path
 from app.services.test_management_audit_service import activity_summarised_elsewhere
@@ -303,7 +305,7 @@ def parse_steps_json(text: str) -> Optional[list[dict]]:
     """``Steps JSON`` -> steps renumbered 1..n, each expected result kept; ``None`` = not readable.
 
     Every item needs a text ``action``; ``expected_result`` is text or absent.
-    A blank action is refused (never dropped): a lossless column that silently
+    An item from shared steps keeps saying so (:func:`_with_shared_steps` judges it). A blank action is refused (never dropped): a lossless column that silently
     lost a step would not be lossless.
     """
     items = _json_objects(text)
@@ -317,7 +319,8 @@ def parse_steps_json(text: str) -> Optional[list[dict]]:
             return None
         if expected is not None and not isinstance(expected, str):
             return None
-        steps.append({"step_number": len(steps) + 1, "action": action.strip(), "expected_result": expected or ""})
+        steps.append({"step_number": len(steps) + 1, "action": action.strip(), "expected_result": expected or "",
+                      **link_keys(read_link(item))})
     return steps
 
 
@@ -537,7 +540,7 @@ def _row_result(check: RowCheck, outcome: str, **extra: Any) -> dict:
 
 async def import_cases(db: Any, *, project_id: Any, actor: Any, file_name: str, content: bytes,
                        dry_run: bool, mode: str = "create", folders: bool = False,
-                       custom: Sequence[Field] = ()) -> dict:
+                       custom: Sequence[Field] = (), shared: bool = False) -> dict:
     """A ``TestCaseImportResponse`` body. A dry run writes nothing (no add, no flush); an apply
     creates each valid row in its own SAVEPOINT and stages ONE ``test_case.imported`` row.
 
@@ -549,7 +552,9 @@ async def import_cases(db: Any, *, project_id: Any, actor: Any, file_name: str, 
     dry run and added by the apply.
 
     ``custom``: the project's own fields in use (none while they are off): a
-    ``Field: <name>`` column sets the field, and a new case needs the required ones."""
+    ``Field: <name>`` column sets the field, and a new case needs the required ones.
+
+    ``shared``: shared steps are on for the project (:func:`_with_shared_steps`)."""
     from app.core.test_library_vocab import IMPORT_DUPLICATE_EXISTING, IMPORT_DUPLICATE_ROW, IMPORT_SAVE_FAILED
     from app.models.schemas import ManagedTestCaseCreate
 
@@ -565,8 +570,9 @@ async def import_cases(db: Any, *, project_id: Any, actor: Any, file_name: str, 
     seen_rows: dict[str, int] = {}
     results: list[dict] = []
     to_create: list[tuple[RowCheck, ManagedTestCaseCreate, str]] = []
-    for row, raw in parsed.rows:
-        check = check_row(row, raw, custom)
+    checks = [check_row(row, raw, custom) for row, raw in parsed.rows]
+    await _with_shared_steps(db, project_id, checks, [raw for _row, raw in parsed.rows], stored, enabled=shared)
+    for check, (row, raw) in zip(checks, parsed.rows):
         if upsert and raw.get("case_id", "").strip():
             planned = plan_update(check, raw, parsed.fields, stored, seen_ids, name, folder_keys, columns)
             results.append(planned.result)
@@ -647,6 +653,38 @@ async def _stored_cases(db: Any, project_id: Any, parsed: ParsedImport) -> dict[
         M.project_id == project_id, M.id.in_(ids),
     )
     return {r.id: r for r in (await db.execute(stmt)).all()}
+
+
+def _stored_id(raw: dict[str, str]) -> Any:
+    import uuid as _uuid
+
+    try:
+        return _uuid.UUID(raw.get("case_id", "").strip())
+    except ValueError:
+        return None
+
+
+async def _with_shared_steps(db: Any, project_id: Any, checks: Sequence[RowCheck], raws: Sequence[dict[str, str]],
+                             stored: dict[Any, Any], *, enabled: bool) -> None:
+    """TM-6 L2: a step the file says is shared stays so where the project's shared steps read the same.
+
+    The others become the case's own, and the row says it. Reads nothing when
+    no row has any."""
+    from app.core.test_library_vocab import IMPORT_WARN_SHARED_STEPS
+
+    named = [
+        (check, getattr(stored.get(_stored_id(raw)), "steps", None))
+        for check, raw in zip(checks, raws) if links_in([check.fields.get("steps")])
+    ]
+    if not named:
+        return
+    kept = await kept_links(
+        db, project_id, [(check.fields["steps"], has) for check, has in named], enabled=enabled,
+    )
+    for (check, _has), steps in zip(named, kept):
+        if any(link_of(before) and not link_of(after) for before, after in zip(check.fields["steps"], steps)):
+            check.warnings.append(IMPORT_WARN_SHARED_STEPS)
+        check.fields["steps"] = steps
 
 
 async def _folder_keys(db: Any, stored: dict[Any, Any]) -> dict[Any, str]:
@@ -750,6 +788,10 @@ def plan_update(check: RowCheck, raw: dict[str, str], columns: set[str], stored_
     if raw.get("steps", "").strip() and "steps_json" not in columns:
         check.warnings.append(v.IMPORT_WARN_STEPS_V1)
     changes = _changes(check, raw, columns, stored)
+    if "steps" not in changes:                             # the case keeps its steps as they are, shared ones too
+        check.warnings = [w for w in check.warnings if w != v.IMPORT_WARN_SHARED_STEPS]
+    elif links_in([stored.steps]) - links_in([changes["steps"]]) and v.IMPORT_WARN_SHARED_STEPS not in check.warnings:
+        check.warnings.append(v.IMPORT_WARN_SHARED_STEPS)
     if own_changes:
         changes["custom_fields"] = own_changes
     # An empty cell takes the case out of its folder, as it clears any other text.

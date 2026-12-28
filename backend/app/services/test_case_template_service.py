@@ -9,7 +9,7 @@ Behind the same flag as the custom fields. Stages only; the route commits.
 from __future__ import annotations
 
 import uuid
-from typing import Any, Mapping, Optional
+from typing import Any, Mapping, Optional, Sequence
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import TestCaseTemplate, User
+from app.services import shared_step_service as shared_steps
 from app.services import test_case_field_service as field_service
 from app.services import test_case_field_vocab as vocab
 from app.services.test_management_audit_service import audit_event
@@ -73,6 +74,17 @@ async def listed(db: AsyncSession, project_id: uuid.UUID) -> list[TestCaseTempla
     ).scalars().all())
 
 
+async def shown(db: AsyncSession, templates: Sequence[TestCaseTemplate]) -> list[dict[str, Any]]:
+    """The templates as they are answered, each with the shared steps it names."""
+    blocks = await shared_steps.named_in(db, [template.steps for template in templates])
+    return [
+        {**{name: getattr(template, name) for name in ("id", "project_id", "name", "created_at", "updated_at")},
+         **{name: getattr(template, name) for name in (*CONTENT, "custom_fields")},
+         "shared_steps": shared_steps.named_of(template.steps, blocks) or None}
+        for template in templates
+    ]
+
+
 async def create(db: AsyncSession, project_id: uuid.UUID, sent: Mapping[str, Any], actor: User) -> TestCaseTemplate:
     name = _clean_name(sent["name"])
     # Two requests cannot both take the last free place.
@@ -82,12 +94,14 @@ async def create(db: AsyncSession, project_id: uuid.UUID, sent: Mapping[str, Any
         raise HTTPException(status_code=422, detail=vocab.TEMPLATE_TOO_MANY)
     await _name_free(db, project_id, name)
     fields = await field_service.held_fields(db, project_id)
+    content = {field: _kept(field, sent.get(field)) for field in CONTENT}
+    content["steps"] = await shared_steps.checked_steps(db, project_id, content["steps"], None, actor)
     template = TestCaseTemplate(
         id=uuid.uuid4(), project_id=project_id, name=name, name_key=vocab.name_key(name), created_by_id=actor.id,
         custom_fields=await field_service.template_values(
             db, project_id, fields, None, sent.get("custom_fields") or {},
         ),
-        **{field: _kept(field, sent.get(field)) for field in CONTENT},
+        **content,
     )
     db.add(template)
     await _flushed(db, name)
@@ -116,9 +130,14 @@ async def change(db: AsyncSession, template: TestCaseTemplate, sent: Mapping[str
             await _name_free(db, current.project_id, name, besides=current.id)
             current.name, current.name_key = name, vocab.name_key(name)
             changed.append("name")
-    for field in CONTENT:
-        if field in sent and _kept(field, sent[field]) != getattr(current, field):
-            setattr(current, field, _kept(field, sent[field]))
+    content = {field: _kept(field, sent[field]) for field in CONTENT if field in sent}
+    if content.get("steps"):
+        content["steps"] = await shared_steps.checked_steps(
+            db, current.project_id, content["steps"], current.steps, actor,
+        )
+    for field, value in content.items():
+        if value != getattr(current, field):
+            setattr(current, field, value)
             changed.append(field)
     if "custom_fields" in sent:
         values = await field_service.template_values(

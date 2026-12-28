@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.db.storage import get_storage_provider
 from app.models.postgres import (
+    TestCaseFile,
     TestPlan,
     TestPlanRun,
     TestPlanRunEvidence,
@@ -113,8 +114,13 @@ async def read_file(upload: UploadFile) -> tuple[str, bytes]:
     return name, whole
 
 
-async def check_and_store(project_id: uuid.UUID, name: str, content: bytes) -> StoredFile:
-    """Scan the file and put it in the object store. Call it without an open transaction."""
+async def check_and_store(
+    project_id: uuid.UUID, name: str, content: bytes, *, prefix: Optional[str] = None,
+) -> StoredFile:
+    """Scan the file and put it in the object store, under ``prefix`` when it is no result's.
+
+    Call it without an open transaction.
+    """
     try:
         scan_status = await malware_scan.scan(content)
     except malware_scan.MalwareFound as found:
@@ -125,7 +131,7 @@ async def check_and_store(project_id: uuid.UUID, name: str, content: bytes) -> S
     digest = await asyncio.to_thread(lambda: hashlib.sha256(content).hexdigest())
     stored = StoredFile(
         id=file_id, name=name, media_type=words.TYPES[words.extension_of(name)][0], size=len(content),
-        sha256=digest, key=f"{words.project_prefix(project_id)}{file_id}", scan_status=scan_status,
+        sha256=digest, key=f"{prefix or words.project_prefix(project_id)}{file_id}", scan_status=scan_status,
     )
     try:
         await get_storage_provider().put_object(stored.key, content, stored.media_type)
@@ -192,7 +198,7 @@ async def file_of_run(db: AsyncSession, run: TestPlanRun, file_id: uuid.UUID) ->
     return row
 
 
-async def open_file(row: TestPlanRunEvidence) -> AsyncIterator[bytes]:
+async def open_file(row: TestPlanRunEvidence | TestCaseFile) -> AsyncIterator[bytes]:
     """The file's bytes. The first part is read here, so a file that is not there is a 502 and not half a download."""
     chunks = get_storage_provider().stream_object(row.storage_key)
     try:

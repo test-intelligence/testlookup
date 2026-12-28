@@ -280,6 +280,7 @@ async def _seed_catalog(db: AsyncSession, seed: SeededProject, s: Sentinels, now
     await db.flush()
     case_a.folder_id, case_b.folder_id = inner.id, top.id
     case_c.cloned_from_id, case_c.cloned_from_version = case_b.id, 1
+    login_id = uuid.uuid4()
     # TM-6: a custom field of each kind the copy treats differently, and a template. Set here for the same reason.
     db.add_all([
         m.TestCaseFieldDefinition(project_id=pid, key=key, name=name, name_key=name.lower(), type=type_,
@@ -294,7 +295,34 @@ async def _seed_catalog(db: AsyncSession, seed: SeededProject, s: Sentinels, now
     db.add(m.TestCaseTemplate(
         project_id=pid, name="Payment", name_key="payment", priority="high", created_by_id=seed.author_id,
         custom_fields={"browser": "Safari", "expert": str(seed.assignee_id)},
+        steps=[{"step_number": 1, "action": "Sign in", "expected_result": None, "shared_block_id": str(login_id),
+                "shared_block_version": 2}],
     ))
+    # TM-6: shared steps with two versions, and removed ones of the same name. A case has a step of the first, one
+    # of its own and one of shared steps that are in no archive (they were of a project that is gone).
+    for block_id, version, archived in ((login_id, 2, None), (uuid.uuid4(), 1, now)):
+        db.add(m.SharedStepBlock(id=block_id, project_id=pid, name="Log in", name_key="log in", version=version,
+                                 description="Token " + s.github_pat, archived_at=archived,
+                                 created_by_id=seed.author_id, updated_by_id=seed.author_id))
+        await db.flush()
+        db.add_all([
+            m.SharedStepVersion(block_id=block_id, version=number, changed_by_id=seed.author_id, steps=[
+                {"step_number": 1, "action": "Sign in" if number > 1 else "Sign in with " + s.jwt, "expected_result": None},
+            ]) for number in range(1, version + 1)
+        ])
+    case_b.steps = [
+        {"step_number": 1, "action": "Sign in", "expected_result": None, "shared_block_id": str(login_id),
+         "shared_block_version": 2},
+        {"step_number": 2, "action": "Refund", "expected_result": None},
+        {"step_number": 3, "action": "Sign out", "expected_result": None, "shared_block_id": str(uuid.uuid4()),
+         "shared_block_version": 1},
+    ]
+    # TM-6: a file on a case. The case travels, the file does not.
+    file = m.TestCaseFile(id=uuid.uuid4(), project_id=pid, file_name="card.png", media_type="image/png", size_bytes=3,
+                          sha256="0" * 64, storage_key=f"test-case-files/{pid}/{uuid.uuid4()}",
+                          scan_status="clean", uploaded_by_id=seed.author_id)
+    db.add(file)
+    case_b.file_ids = [str(file.id)]
     await transition(db, case_b.id, "request_review", author)       # arrives as "draft" on import
     seed.placements.update({
         "github_pat": ("managed_test_cases", "description"), "gitlab_pat": ("managed_test_cases", "parameters"),

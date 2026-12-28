@@ -48,6 +48,8 @@ logger = structlog.get_logger(__name__)
 _UPLOADS_PREFIX = "uploads/{project_id}/"
 #: The files attached to the project's test plan results (TM-5 X4), listed once too.
 _EVIDENCE_PREFIX = "test-evidence/{project_id}/"
+#: The files of its test cases (TM-6 L4), the same way.
+_CASE_FILES_PREFIX = "test-case-files/{project_id}/"
 
 #: Mongo collections keyed by ``test_run_id``. Counting these needs the run ids,
 #: which is why the caller passes them in rather than us re-deriving them.
@@ -167,7 +169,8 @@ async def _object_storage_footprint(
     seen_keys: set[str] = set()
 
     prefixes = [
-        _UPLOADS_PREFIX.format(project_id=project_id), _EVIDENCE_PREFIX.format(project_id=project_id), *minio_prefixes,
+        _UPLOADS_PREFIX.format(project_id=project_id), _EVIDENCE_PREFIX.format(project_id=project_id),
+        _CASE_FILES_PREFIX.format(project_id=project_id), *minio_prefixes,
     ]
     try:
         for prefix in prefixes:

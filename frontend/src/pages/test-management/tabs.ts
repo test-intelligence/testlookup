@@ -13,6 +13,7 @@ export const TM_PRIMARY_TABS = [
 export const TM_MORE_TABS = [
   { id: 'requirements', label: 'Requirements' },
   { id: 'strategy', label: 'Strategy' },
+  { id: 'shared-steps', label: 'Shared steps' },
   { id: 'baselines', label: 'Baselines' },
   { id: 'duplicates', label: 'Duplicates' },
   { id: 'audit', label: 'Audit log' },

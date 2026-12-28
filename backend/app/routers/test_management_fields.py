@@ -147,7 +147,8 @@ async def list_case_templates(
 ):
     """The project's test case templates, by name."""
     wanted = await _project(db, project_id, current_user)
-    return {"project_id": wanted, "items": await templates.listed(db, wanted), "max_templates": vocab.MAX_TEMPLATES}
+    return {"project_id": wanted, "items": await templates.shown(db, await templates.listed(db, wanted)),
+            "max_templates": vocab.MAX_TEMPLATES}
 
 
 # activity: none - a template is no case; the audit log has who added it.
@@ -165,7 +166,7 @@ async def create_case_template(
     )
     await db.commit()
     await db.refresh(template)
-    return template
+    return (await templates.shown(db, [template]))[0]
 
 
 # activity: none - a template is no case; the audit log has what changed.
@@ -180,7 +181,7 @@ async def update_case_template(
     """Change a template. What is left out stays; ``custom_fields`` replaces all of its values."""
     changed = await templates.change(db, template, payload.model_dump(exclude_unset=True), current_user)
     await db.commit()
-    return changed
+    return (await templates.shown(db, [changed]))[0]
 
 
 # activity: none - a template is no case; the audit log has the one that went.

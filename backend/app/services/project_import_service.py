@@ -80,6 +80,7 @@ from app.services.project_export_entities import (
 )
 from app.services.project_import_rows import row_model_for, row_values
 from app.services.safe_archive import UnsafeZipError, looks_like_zip, scan_zip
+from app.services.shared_step_vocab import relinked
 from app.services.test_case_field_vocab import USER as PERSON_FIELD
 
 _slog = structlog.get_logger(__name__)
@@ -1062,6 +1063,10 @@ class _Context:
         raise ValueError(f"unknown import value {value.name}")
 
 
+#: TM-6 L2: the tables whose ``steps`` can come from shared blocks.
+_WITH_SHARED_STEPS = frozenset({"test_case_templates", "managed_test_cases", "test_case_versions"})
+
+
 def _entity_rules(ctx: _Context, spec: EntitySpec, values: dict[str, Any], source_id: Any) -> None:
     """The per-entity rules of contract §2.1 that are not plain column specs."""
     if spec.table == "test_case_field_definitions" and values.get("type") == PERSON_FIELD:
@@ -1072,6 +1077,9 @@ def _entity_rules(ctx: _Context, spec: EntitySpec, values: dict[str, Any], sourc
         if len(kept_values) != len(values["custom_fields"]):
             ctx.cleared[(spec.table, "custom_fields", "assignment")] += 1
         values["custom_fields"] = kept_values or None
+    if spec.table in _WITH_SHARED_STEPS and values.get("steps"):
+        # TM-6: the steps name their shared block by its id, which is a new one here
+        values["steps"] = relinked(values["steps"], ctx.remap.get("shared_step_blocks", {}))
     if spec.table == "managed_test_cases" and values.get("status") in vocab.REVIEW_RESET_STATES:
         kept = ctx.review_cases.get(source_id)              # W37 F-7: only with Keep reviews (D-6)
         if kept is None:

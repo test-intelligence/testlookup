@@ -11,11 +11,12 @@ import toast from 'react-hot-toast'
 import { refreshPlanRuns } from '@/hooks/useTestManagement'
 import type { TestPlanRunItemDetail, TestPlanRunResult } from '@/types/test-management'
 import { CreateDefect, LinkDefect, RunDefectList } from './RunDefects'
-import { AttachButton, RunFileList, useFileDrop } from './RunFiles'
+import { RunFileList } from './RunFiles'
+import { AttachButton, useFileDrop } from './StoredFiles'
+import { attachFiles } from './fileActions'
+import { DROP_TEXT, attachedText, chooseFiles, resultLimits } from './fileModel'
 import { fmtDateTime } from './format'
 import { ITEM_STATUS_LABELS } from './planRunsModel'
-import { attachFiles } from './runFileActions'
-import { DROP_TEXT, attachedText, chooseFiles } from './runResultModel'
 import { RunStatusChip } from './runUi'
 
 type DefectPanel = 'create' | 'link'
@@ -39,17 +40,18 @@ function ResultCard({ item, result, canExecute, canRecord, problems, panel, held
   const [sending, setSending] = useState<string | null>(null)
   const [refused, setRefused] = useState<string[] | null>(null)
   const told = result.steps.filter((step) => step.status !== 'passed' || step.note)
-  const full = result.files.length >= item.file_rules.per_result
+  const limits = resultLimits(item.file_rules)
+  const full = result.files.length >= limits.most
   const canAttach = canRecord && !full && sending === null
   const sentences = refused ?? problems
 
   async function attach(files: File[]) {
     if (files.length === 0) return
-    const { accepted, problems: notSent } = chooseFiles(files, result.files.length, item.file_rules)
+    const { accepted, problems: notSent } = chooseFiles(files, result.files.length, limits)
     setRefused(notSent)
     if (accepted.length === 0) return
     const answer = await attachFiles(item.run_id, result.id, accepted, (n) => setSending(accepted.length === 1 ? 'Attaching…' : `Attaching ${n} of ${accepted.length}…`))
-    if (answer.names.length) toast.success(attachedText(answer.names))
+    if (answer.added.length) toast.success(attachedText(answer.added.map((one) => one.file_name)))
     setRefused([...notSent, ...answer.problems])
     setSending(null)
     void refreshPlanRuns()
@@ -91,7 +93,7 @@ function ResultCard({ item, result, canExecute, canRecord, problems, panel, held
         <p className="m-0 text-xs text-[var(--color-accent-ink)]">{DROP_TEXT}</p>
       ) : (((canRecord && !full) || offersDefect) && panel === null) && (
         <div className="-ml-2 flex flex-wrap items-center gap-1">
-          {canRecord && !full && <AttachButton rules={item.file_rules} disabled={sending !== null} busyText={sending} onFiles={(files) => void attach(files)} />}
+          {canRecord && !full && <AttachButton limits={limits} disabled={sending !== null} busyText={sending} onFiles={(files) => void attach(files)} />}
           {offersDefect && !held && (
             <>
               <button type="button" className="btn-ghost btn-sm inline-flex items-center gap-1" onClick={() => onPanel('create')}>

@@ -54,6 +54,7 @@ from app.models.postgres import ManagedTestCase
 from app.services.case_last_run_service import last_runs
 from app.services.csv_safe import CSV_BOM
 from app.services.test_case_field_service import usernames
+from app.services.shared_step_vocab import link_keys, link_of
 from app.services.test_case_field_vocab import HEADER_PREFIX, LIST_SEPARATOR, USER, Field, people_in
 from app.services.test_case_folder_service import paths_of
 from app.services.test_case_parameters import mask_parameters
@@ -115,7 +116,8 @@ def normalised_steps(steps: Any) -> list[dict]:
     """The stored steps as ``{step_number, action, expected_result}``, renumbered 1..n.
 
     A stored step that is not an object, or has no action, is left out: the
-    same rule the editor applies ("a step with no action is dropped").
+    same rule the editor applies ("a step with no action is dropped"). A step
+    from shared steps also says which and at which version (TM-6 L2).
     """
     result: list[dict] = []
     if not isinstance(steps, list):
@@ -131,6 +133,7 @@ def normalised_steps(steps: Any) -> list[dict]:
             "step_number": len(result) + 1,
             "action": action,
             "expected_result": str(expected) if expected not in (None, "") else None,
+            **link_keys(link_of(step)),
         })
     return result
 

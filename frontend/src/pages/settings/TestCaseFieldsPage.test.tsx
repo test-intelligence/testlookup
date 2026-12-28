@@ -33,7 +33,7 @@ vi.mock('@/hooks/usePermissions', () => ({ usePermissions: () => ({ isQaLead: ma
 vi.mock('@/hooks/useRoleInProject', () => ({
   useRoleInProject: (_role: string, _project: string, held: boolean) => ({ holds: held, waiting: false, lowerHere: false }),
 }))
-vi.mock('@/hooks/useFeatureFlags', () => ({ useFeatureFlagStatus: () => may.flag }))
+vi.mock('@/hooks/useFeatureFlags', () => ({ useFeatureFlagStatus: () => may.flag, useFeatureEnabled: () => false }))
 vi.mock('@/hooks/useUserManagement', () => ({
   useProjectMembers: () => ({ data: [{ user_id: 'u-priya', username: 'priya', full_name: 'Priya Shah' }] }),
 }))
@@ -56,7 +56,6 @@ function renderPage() {
 }
 const fieldsPanel = () => within(screen.getByTestId('case-fields-panel'))
 const templatesPanel = () => within(screen.getByTestId('case-templates-panel'))
-const fieldRow = (key: string) => within(document.querySelector(`[data-case-field-row="${key}"]`) as HTMLElement)
 const type = (element: HTMLElement, value: string) => fireEvent.change(element, { target: { value } })
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 const reads = (url: string) => http.getData.mock.calls.filter(([one]) => one === url).length

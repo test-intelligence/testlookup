@@ -1,11 +1,12 @@
 """Which stored objects travel with run history, and the key rule both sides apply (W30 ADM-05 phase 2).
 
-Five object places exist (contract §0.11 / §2.3); only ONE travels: the run's
+Six object places exist (contract §0.11 / §2.3); only ONE travels: the run's
 uploaded result files and attachments under its validated ``TestRun.minio_prefix``
 (root ``{project_id}/…``), copied byte-for-byte. Raw ingest uploads
 (``uploads/{project}/{run}/…``), pipeline scratch (the ``pipeline-artifacts``
-bucket), knowledge content, compliance packs and the files attached to results
-of test plan runs (``test-evidence/{project}/…``) stay out.
+bucket), knowledge content, compliance packs, the files attached to results of
+test plan runs (``test-evidence/{project}/…``) and to test cases
+(``test-case-files/{project}/…``) stay out.
 
 R-1 the key rule: the export stores an object's key as a SUFFIX under its run's
 validated root (``split_key``); the import rebuilds the root from NEW ids
@@ -32,6 +33,7 @@ OBJECT_CLASSES: Mapping[str, tuple[str, str]] = {
     "knowledge_content": ("excluded", "Knowledge-source content is not run history."),
     "compliance_pack": ("excluded", "Compliance packs and earlier exports are not run history."),
     "test_evidence": ("excluded", "Files attached to results of test plan runs (test-evidence/<project>/) are not run history."),
+    "test_case_files": ("excluded", "Files attached to test cases (test-case-files/<project>/) are not run history."),
 }
 #: The manifest's ``history.excluded_objects`` lines (contract §1.3).
 EXCLUDED_OBJECT_NOTES: tuple[str, ...] = (

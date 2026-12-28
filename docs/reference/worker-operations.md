@@ -1891,10 +1891,11 @@ check_test_plan_run_parity()
 
 [backend/app/worker/tasks.py:10266](../../backend/app/worker/tasks.py#L10266)
 
-Remove the stored files of test plan results that no result has any more (nightly at 04:50).
+Remove the stored files of test plan results and test cases that nothing has any more (nightly at 04:50).
 
-A file loses its result when the plan is deleted, or when an upload was stored and then not saved. Files
-younger than a day are left alone, and one night removes at most 1,000.
+A file loses its result when the plan is deleted, and its test case when no saved version names it. An upload
+that was stored and then not saved has none. Files younger than a day are left alone, and one night removes at
+most 1,000.
 
 ```python
 celery_app.task(name='app.worker.tasks.sweep_test_evidence', queue='default', max_retries=0, time_limit=1800)
@@ -1903,7 +1904,7 @@ sweep_test_evidence()
 
 ## sweep_subject_rights_jobs
 
-[backend/app/worker/tasks.py:10282](../../backend/app/worker/tasks.py#L10282)
+[backend/app/worker/tasks.py:10283](../../backend/app/worker/tasks.py#L10283)
 
 The subject-rights janitor (hourly at :50): expire exports past 72 hours (the ONLY expiry path), remove
 the objects of failed / expired exports, fail an export a dead worker left ``running``, re-send a queued
@@ -1916,7 +1917,7 @@ sweep_subject_rights_jobs()
 
 ## poll_github_pull_requests
 
-[backend/app/worker/tasks.py:10450](../../backend/app/worker/tasks.py#L10450)
+[backend/app/worker/tasks.py:10451](../../backend/app/worker/tasks.py#L10451)
 
 List one page per due GitHub project and durably request PR refreshes.
 
@@ -1927,7 +1928,7 @@ poll_github_pull_requests()
 
 ## refresh_github_pull_requests
 
-[backend/app/worker/tasks.py:10469](../../backend/app/worker/tasks.py#L10469)
+[backend/app/worker/tasks.py:10470](../../backend/app/worker/tasks.py#L10470)
 
 Consume committed GitHub refresh requests. Expired claims can be retried.
 
@@ -1938,7 +1939,7 @@ refresh_github_pull_requests()
 
 ## generate_pr_drafts
 
-[backend/app/worker/tasks.py:10488](../../backend/app/worker/tasks.py#L10488)
+[backend/app/worker/tasks.py:10489](../../backend/app/worker/tasks.py#L10489)
 
 Claim one project in PostgreSQL. Redelivery never replays a paid call.
 
@@ -1949,7 +1950,7 @@ generate_pr_drafts()
 
 ## update_pr_draft_comment
 
-[backend/app/worker/tasks.py:10507](../../backend/app/worker/tasks.py#L10507)
+[backend/app/worker/tasks.py:10508](../../backend/app/worker/tasks.py#L10508)
 
 Deliver one opted-in GitHub comment independently of PR generation.
 
@@ -1960,7 +1961,7 @@ update_pr_draft_comment()
 
 ## watch_drop_folders
 
-[backend/app/worker/tasks.py:10527](../../backend/app/worker/tasks.py#L10527)
+[backend/app/worker/tasks.py:10528](../../backend/app/worker/tasks.py#L10528)
 
 Scheduled task (beat, every minute): the drop-folder polling watcher (W34 STRAT-13).
 

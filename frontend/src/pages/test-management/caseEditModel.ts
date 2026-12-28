@@ -12,25 +12,18 @@
  *  - rebaseForm(base, mine, theirs): "Keep editing" after a conflict — a field
  *    the reader did not touch takes theirs, a field the reader changed keeps
  *    the reader's value.
- *  - the step operations: add / move / remove / update; steps are numbered by
- *    position (1..n) on every change, and a step with a blank action is
- *    dropped on Save.
+ *
+ * The steps are `stepsModel`'s: numbered by position (1..n) on every change,
+ * and a step with a blank action is dropped on Save.
  */
-import type { CaseField as CustomField } from '@/types/test-library'
+import type { CaseField as CustomField, TestCaseFile } from '@/types/test-library'
 import type {
   ManagedTestCase,
   ManagedTestCaseUpdateBody,
   TestCaseParameter,
-  TestStep,
 } from '@/types/test-management'
 import { FIELDS_LABEL, NO_CASE_FIELDS, changedValues, draftsOf, type FieldDrafts } from './customFieldModel'
-
-export interface StepForm {
-  /** React key only; never sent. */
-  key: number
-  action: string
-  expected_result: string
-}
+import { rowKey, stepForms, stepsBody, type StepForm } from './stepsModel'
 
 export interface ParameterForm {
   key: number
@@ -69,6 +62,8 @@ export interface CaseForm {
   automation_status: string
   /** TM-6 L3: the project's own fields, by key. */
   custom_fields: FieldDrafts
+  /** TM-6 L4: its files, in order. */
+  files: TestCaseFile[]
   change_summary: string
 }
 
@@ -80,7 +75,7 @@ export type CaseField = keyof CaseChanges
 export const CASE_FIELDS: readonly CaseField[] = [
   'title', 'objective', 'description', 'preconditions', 'steps', 'expected_result', 'test_data', 'parameters',
   'test_type', 'priority', 'severity', 'feature_area', 'suite_name', 'folder_id', 'tags', 'assignee_id',
-  'estimated_duration_minutes', 'is_automated', 'automation_status', 'custom_fields',
+  'estimated_duration_minutes', 'is_automated', 'automation_status', 'custom_fields', 'file_ids',
 ]
 
 export const FIELD_LABELS: Record<CaseField | 'status', string> = {
@@ -104,6 +99,7 @@ export const FIELD_LABELS: Record<CaseField | 'status', string> = {
   is_automated: 'Automated',
   automation_status: 'Automation status',
   custom_fields: FIELDS_LABEL,
+  file_ids: 'Files',
   status: 'Status',
 }
 
@@ -118,12 +114,6 @@ export const AUTOMATION_STATUSES = ['not_automated', 'in_progress', 'automated',
 
 export const TITLE_TOO_SHORT = 'Title must be at least 3 characters'
 export const NO_CHANGES = 'No changes to save'
-
-let nextKey = 1
-function key(): number {
-  nextKey += 1
-  return nextKey
-}
 
 const MASKED_MODES = new Set(['masked', 'hidden'])
 
@@ -147,11 +137,7 @@ export function formFromCase(caseItem: ManagedTestCase): CaseForm {
     objective: text(caseItem.objective),
     description: text(caseItem.description),
     preconditions: text(caseItem.preconditions),
-    steps: (caseItem.steps ?? []).map((step) => ({
-      key: key(),
-      action: text(step.action),
-      expected_result: text(step.expected_result),
-    })),
+    steps: stepForms(caseItem.steps, caseItem.shared_steps),
     expected_result: text(caseItem.expected_result),
     test_data: text(caseItem.test_data),
     parameters: (caseItem.parameters ?? [])
@@ -159,7 +145,7 @@ export function formFromCase(caseItem: ManagedTestCase): CaseForm {
       .map((parameter) => {
         const masked = isMaskedParameter(parameter)
         return {
-          key: key(),
+          key: rowKey(),
           name: text(parameter.name),
           // Never prefilled: whatever the answer carried, a masked value stays out of the DOM.
           value: masked ? '' : text(parameter.value),
@@ -181,6 +167,7 @@ export function formFromCase(caseItem: ManagedTestCase): CaseForm {
     is_automated: caseItem.is_automated === true,
     automation_status: text(caseItem.automation_status),
     custom_fields: draftsOf(caseItem.custom_fields),
+    files: caseItem.files ?? [],
     change_summary: '',
   }
 }
@@ -190,16 +177,6 @@ export function formFromCase(caseItem: ManagedTestCase): CaseForm {
 function normText(value: string | null | undefined): string | null {
   const trimmed = text(value).trim()
   return trimmed ? trimmed : null
-}
-
-function normSteps(steps: Array<{ action?: string | null; expected_result?: string | null }>): TestStep[] {
-  return steps
-    .filter((step) => text(step.action).trim())
-    .map((step, index) => ({
-      step_number: index + 1,
-      action: text(step.action).trim(),
-      expected_result: text(step.expected_result).trim(),
-    }))
 }
 
 function normParameterRow(row: { name?: string | null; value?: string | null; masked?: boolean; mode?: string }): TestCaseParameter | null {
@@ -274,8 +251,8 @@ export function payloadFrom(base: ManagedTestCase, form: CaseForm, fields: reado
     if (mine !== normText(base[field])) changes[field] = mine
   }
 
-  const steps = normSteps(form.steps)
-  if (!same(steps, normSteps(base.steps ?? []))) changes.steps = steps
+  const steps = stepsBody(form.steps)
+  if (!same(steps, stepsBody(base.steps ?? []))) changes.steps = steps
 
   const parameters = normParameters(form.parameters)
   if (!same(parameters, normParameters(asOpened(base.parameters ?? [])))) changes.parameters = parameters
@@ -301,6 +278,9 @@ export function payloadFrom(base: ManagedTestCase, form: CaseForm, fields: reado
 
   const values = changedValues(fields, form.custom_fields, base.custom_fields)
   if (Object.keys(values).length > 0) changes.custom_fields = values
+
+  const files = form.files.map((file) => file.id)
+  if (!same(files, (base.files ?? []).map((file) => file.id))) changes.file_ids = files
 
   return changes
 }
@@ -335,7 +315,7 @@ export function rebaseForm(
     next[field] = mine[field]
   }
   for (const field of CASE_FIELDS) {
-    if (touched.has(field) && field !== 'custom_fields') assign(field as keyof CaseForm)
+    if (touched.has(field) && field !== 'custom_fields') assign(field === 'file_ids' ? 'files' : field)
   }
   const changed = Object.keys(changedValues(fields, mine.custom_fields, base.custom_fields))
   next.custom_fields = {
@@ -362,33 +342,10 @@ export function fieldLabels(fields: ReadonlyArray<CaseField | 'status'>): string
   return fields.map((field) => FIELD_LABELS[field]).join(', ')
 }
 
-// ── Step operations (steps are numbered by position) ────────────────────────
-
-export function addStep(steps: StepForm[]): StepForm[] {
-  return [...steps, { key: key(), action: '', expected_result: '' }]
-}
-
-export function removeStep(steps: StepForm[], index: number): StepForm[] {
-  return steps.filter((_, i) => i !== index)
-}
-
-export function moveStep(steps: StepForm[], index: number, direction: -1 | 1): StepForm[] {
-  const target = index + direction
-  if (index < 0 || index >= steps.length || target < 0 || target >= steps.length) return steps
-  const next = [...steps]
-  const [moved] = next.splice(index, 1)
-  next.splice(target, 0, moved)
-  return next
-}
-
-export function updateStep(steps: StepForm[], index: number, field: 'action' | 'expected_result', value: string): StepForm[] {
-  return steps.map((step, i) => (i === index ? { ...step, [field]: value } : step))
-}
-
 // ── Parameter operations ────────────────────────────────────────────────────
 
 export function addParameter(parameters: ParameterForm[]): ParameterForm[] {
-  return [...parameters, { key: key(), name: '', value: '', masked: false }]
+  return [...parameters, { key: rowKey(), name: '', value: '', masked: false }]
 }
 
 export function removeParameter(parameters: ParameterForm[], index: number): ParameterForm[] {

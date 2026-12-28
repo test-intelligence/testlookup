@@ -3,7 +3,8 @@
  * sentences of its tables. Pure: no React, no request. The rules of a name, an
  * option and a value are the server's; its sentence is shown where they break.
  */
-import { addStep, parseTags, updateStep, type StepForm } from '@/pages/test-management/caseEditModel'
+import { parseTags } from '@/pages/test-management/caseEditModel'
+import { addStep, stepForms, stepsBody, type StepForm } from '@/pages/test-management/stepsModel'
 import { isChoice, usableDrafts, valuesFrom, type FieldDrafts } from '@/pages/test-management/customFieldModel'
 import type {
   CaseField, CaseFieldCreate, CaseFieldType, CaseFieldUpdate, CaseTemplate, CaseTemplateContent,
@@ -105,12 +106,6 @@ export interface TemplateForm {
   customFields: FieldDrafts
 }
 
-function stepForms(template: CaseTemplate | null): StepForm[] {
-  return (template?.steps ?? []).reduce<StepForm[]>((steps, step, index) => (
-    updateStep(updateStep(addStep(steps), index, 'action', step.action ?? ''), index, 'expected_result', step.expected_result ?? '')
-  ), [])
-}
-
 export function templateForm(template: CaseTemplate | null, fields: readonly CaseField[]): TemplateForm {
   return {
     name: template?.name ?? '',
@@ -118,7 +113,7 @@ export function templateForm(template: CaseTemplate | null, fields: readonly Cas
     testType: template?.test_type ?? '',
     priority: template?.priority ?? '',
     preconditions: template?.preconditions ?? '',
-    steps: template ? stepForms(template) : addStep([]),
+    steps: template ? stepForms(template.steps, template.shared_steps) : addStep([]),
     expectedResult: template?.expected_result ?? '',
     tags: (template?.tags ?? []).join(', '),
     customFields: usableDrafts(fields, template?.custom_fields),
@@ -127,7 +122,7 @@ export function templateForm(template: CaseTemplate | null, fields: readonly Cas
 
 /** The whole template, for a new one and for an edit: what is empty is sent as nothing. */
 export function templateBody(form: TemplateForm, fields: readonly CaseField[]): CaseTemplateContent {
-  const steps = form.steps.filter((step) => step.action.trim())
+  const steps = stepsBody(form.steps)
   const tags = parseTags(form.tags)
   const values = valuesFrom(fields, form.customFields)
   return {
@@ -136,7 +131,7 @@ export function templateBody(form: TemplateForm, fields: readonly CaseField[]): 
     test_type: form.testType || null,
     priority: form.priority || null,
     preconditions: form.preconditions.trim() || null,
-    steps: steps.length ? steps.map((step, index) => ({ step_number: index + 1, action: step.action, expected_result: step.expected_result })) : null,
+    steps: steps.length ? steps : null,
     expected_result: form.expectedResult.trim() || null,
     tags: tags.length ? tags : null,
     custom_fields: Object.keys(values).length ? values : null,

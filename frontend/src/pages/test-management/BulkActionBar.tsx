@@ -20,7 +20,7 @@ import { useId, useMemo, useState, type Ref } from 'react'
 import { useProjectMembers } from '@/hooks/useUserManagement'
 import { errorSentence, testCaseEditingService } from '@/services/testCaseEditingService'
 import type { CaseField, TestCaseFolder } from '@/types/test-library'
-import type { ManagedTestCase, TestCaseBulkAction, TestCaseBulkResponse } from '@/types/test-management'
+import type { ManagedTestCase, TestCaseBulkResponse } from '@/types/test-management'
 import {
   BULK_PRIORITIES,
   UNASSIGNED,
@@ -30,6 +30,7 @@ import {
   bulkTransitionOptions,
   needsReason,
   skippedLines,
+  type BarAction,
   summarize,
   type BulkChoice,
   type BulkTransition,
@@ -179,7 +180,7 @@ export default function BulkActionBar({
           className={CONTROL}
           value={effective.action}
           disabled={applying}
-          onChange={(e) => update({ action: e.target.value as TestCaseBulkAction | '' })}
+          onChange={(e) => update({ action: e.target.value as BarAction | '' })}
         >
           <option value="">Choose an action…</option>
           {actionOptions.map((option) => (

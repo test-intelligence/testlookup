@@ -46,6 +46,7 @@ import {
   type CaseField,
   type CaseForm,
 } from './caseEditModel'
+import CaseFilesField from './CaseFilesField'
 import CustomFieldInputs from './CustomFieldInputs'
 import { NO_CASE_FIELDS, fieldProblem } from './customFieldModel'
 import { NO_FOLDER_LABEL } from './folderModel'
@@ -99,6 +100,8 @@ export default function CaseEditForm({
   const [base, setBase] = useState<ManagedTestCase>(caseItem)
   const [form, setForm] = useState<CaseForm>(() => formFromCase(caseItem))
   const [saving, setSaving] = useState(false)
+  /** Files are on their way: saved now, the test case would not have them. */
+  const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [conflict, setConflict] = useState<Conflict | null>(null)
   const [conflictUnreadable, setConflictUnreadable] = useState(false)
@@ -246,7 +249,7 @@ export default function CaseEditForm({
             Cancel
           </button>
           {!conflictUnreadable && (
-            <button type="button" className="btn-primary flex items-center gap-2" onClick={() => void save()} disabled={saving}>
+            <button type="button" className="btn-primary flex items-center gap-2" onClick={() => void save()} disabled={saving || sending}>
               {saving && <LoadingSpinner size="sm" />}
               {saving ? 'Saving…' : onAccept ? 'Save and accept' : 'Save changes'}
             </button>
@@ -301,7 +304,10 @@ export default function CaseEditForm({
           <textarea id={fid('preconditions')} className="input w-full h-16 resize-y" value={form.preconditions} onChange={(e) => set('preconditions', e.target.value)} />
         ))}
 
-        <StepsEditor steps={form.steps} onChange={(change) => setForm((f) => ({ ...f, steps: change(f.steps) }))} onButton={edited} />
+        <StepsEditor
+          projectId={caseItem.project_id} steps={form.steps} onButton={edited}
+          onChange={(change) => setForm((f) => ({ ...f, steps: change(f.steps) }))}
+        />
 
         {field('expected', 'Overall expected result', (
           <textarea id={fid('expected')} className="input w-full h-16 resize-y" value={form.expected_result} onChange={(e) => set('expected_result', e.target.value)} />
@@ -309,8 +315,12 @@ export default function CaseEditForm({
         {field('test-data', 'Test data', (
           <textarea id={fid('test-data')} className="input w-full h-16 resize-y" value={form.test_data} onChange={(e) => set('test_data', e.target.value)} />
         ))}
+        <CaseFilesField
+          projectId={caseItem.project_id} files={form.files} labelClassName={LABEL} onSending={setSending}
+          onChange={(change) => { setForm((f) => ({ ...f, files: change(f.files) })); edited() }}
+        />
 
-        <fieldset className="m-0 min-w-0 border-0 p-0">
+        <fieldset className="min-w-0">
           <legend className={LABEL}>Parameters</legend>
           <div className="space-y-2">
             {form.parameters.map((parameter, index) => {

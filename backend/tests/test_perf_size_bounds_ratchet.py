@@ -160,6 +160,7 @@ MAXIMA: dict[str, int] = {
     "GET /api/v1/test-management/plans size": 100,
     "GET /api/v1/test-management/plans/{plan_id}/history limit": 100,
     "GET /api/v1/test-management/plans/{plan_id}/runs size": 200,
+    "GET /api/v1/test-management/shared-steps/{block_id}/versions limit": 200,
     "GET /api/v1/test-management/strategies/{strategy_id}/history limit": 100,
     "GET /api/v1/test-management/suite-reviews limit": 500,
     "GET /api/v1/test-management/suites/{suite_name}/cases limit": 500,

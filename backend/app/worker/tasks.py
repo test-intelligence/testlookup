@@ -10264,10 +10264,11 @@ def check_test_plan_run_parity() -> dict:
 
 @celery_app.task(name="app.worker.tasks.sweep_test_evidence", queue="default", max_retries=0, time_limit=1800)
 def sweep_test_evidence() -> dict:
-    """Remove the stored files of test plan results that no result has any more (nightly at 04:50).
+    """Remove the stored files of test plan results and test cases that nothing has any more (nightly at 04:50).
 
-    A file loses its result when the plan is deleted, or when an upload was stored and then not saved. Files
-    younger than a day are left alone, and one night removes at most 1,000."""
+    A file loses its result when the plan is deleted, and its test case when no saved version names it. An upload
+    that was stored and then not saved has none. Files younger than a day are left alone, and one night removes at
+    most 1,000."""
     async def _run() -> dict:
         from app.db.postgres import AsyncSessionLocal
         from app.worker.test_evidence_runner import run_sweep

@@ -562,6 +562,7 @@ def stage_test_case_snapshot(
         test_suite_id=getattr(test_case, "test_suite_id", None),
         folder_id=getattr(test_case, "folder_id", None),
         custom_fields=getattr(test_case, "custom_fields", None),
+        file_ids=getattr(test_case, "file_ids", None),
         tags=getattr(test_case, "tags", None),
         estimated_duration_minutes=getattr(test_case, "estimated_duration_minutes", None),
         is_automated=getattr(test_case, "is_automated", None),

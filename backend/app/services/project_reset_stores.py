@@ -22,7 +22,7 @@ import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.postgres import TestPlanRunEvidence, TestRun
+from app.models.postgres import TestCaseFile, TestPlanRunEvidence, TestRun
 
 logger = structlog.get_logger(__name__)
 
@@ -63,12 +63,12 @@ async def collect(db: AsyncSession, project_id: uuid.UUID) -> dict[str, list[str
 
 
 async def evidence_keys(db: AsyncSession, project_id: uuid.UUID) -> list[str]:
-    """The stored files of the project's test plan results, read before a full reset deletes the plans."""
-    keys = await db.execute(
-        select(TestPlanRunEvidence.storage_key).where(TestPlanRunEvidence.project_id == project_id)
-        .order_by(TestPlanRunEvidence.id)
-    )
-    return list(keys.scalars().all())
+    """The stored files of the project's test plan results and test cases, read before a full reset deletes them."""
+    found: list[str] = []
+    for model in (TestPlanRunEvidence, TestCaseFile):
+        keys = await db.execute(select(model.storage_key).where(model.project_id == project_id).order_by(model.id))
+        found += keys.scalars().all()
+    return found
 
 
 def batches(pending: dict[str, list[str]]) -> list[dict[str, Any]]:
@@ -106,7 +106,7 @@ async def purge(
     from app.services.semantic_search import purge_runs_documents
 
     project = str(project_id)
-    inside = (f"uploads/{project}/", f"{project}/", f"test-evidence/{project}/")
+    inside = (f"uploads/{project}/", f"{project}/", f"test-evidence/{project}/", f"test-case-files/{project}/")
     storage = get_storage_provider()
     objects_deleted = 0
     errors = 0

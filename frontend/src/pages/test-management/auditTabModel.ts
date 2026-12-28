@@ -16,7 +16,7 @@ export const AUDIT_ENTITY_TYPES = [
   'test_case', 'test_plan', 'test_plan_item', 'test_strategy', 'automation_case',
   'test_suite', 'suite_membership', 'suite_owner', 'suite_review', 'duplicate_candidate',
   'test_baseline', 'test_plan_run', 'test_plan_run_item', 'test_environment', 'requirement', 'test_case_folder',
-  'test_case_field', 'test_case_template', 'project',
+  'test_case_field', 'test_case_template', 'shared_steps', 'project',
 ] as const
 
 export const AUDIT_ACTIONS = [

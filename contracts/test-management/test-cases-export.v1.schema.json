@@ -37,7 +37,20 @@
       "properties": {
         "step_number": { "type": "integer", "minimum": 1 },
         "action": { "type": "string", "minLength": 1 },
-        "expected_result": { "$ref": "#/$defs/nullableText" }
+        "expected_result": { "$ref": "#/$defs/nullableText" },
+        "shared_block_id": {
+          "type": "string",
+          "description": "The shared steps this step comes from. Only a step that comes from some has it."
+        },
+        "shared_block_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The version of those shared steps. Always beside shared_block_id."
+        }
+      },
+      "dependentRequired": {
+        "shared_block_id": ["shared_block_version"],
+        "shared_block_version": ["shared_block_id"]
       }
     },
     "parameter": {

@@ -25,9 +25,11 @@ from app.models.schemas import (
     ManagedTestCaseResponse,
     ManagedTestCaseUpdate,
     ReviewActionRequest,
+    SharedStepUse,
     TestCaseCommentCreate,
     TestCaseCloneRequest,
     TestCaseCommentResponse,
+    TestCaseFileResponse,
     TestCaseReviewResponse,
     TestCaseDeprecateRequest,
     EvidenceGapListResponse,
@@ -59,7 +61,9 @@ from app.services.test_management_service import (
     request_test_case_review,
     update_managed_test_case,
 )
+from app.services.shared_step_service import named_in, named_of
 from app.services.test_case_field_service import people_in_cases, people_of
+from app.services.test_case_file_service import files_in, files_of
 from app.services.test_case_folder_service import paths_of as folder_paths
 from app.services.test_case_lifecycle_service import (
     RUNNABLE_STATES,
@@ -193,6 +197,17 @@ async def _attach_people(
         resp.custom_field_people = people_of(case.custom_fields, names)
 
 
+async def _attach_shared_steps_and_files(
+    db: AsyncSession, pairs: list[tuple[ManagedTestCase, ManagedTestCaseResponse]],
+) -> None:
+    """What the cases' shared steps are called, and their files (TM-6 L2, L4); one query each, none without any."""
+    blocks = await named_in(db, [case.steps for case, _ in pairs])
+    files = await files_in(db, [case.file_ids for case, _ in pairs])
+    for case, resp in pairs:
+        resp.shared_steps = [SharedStepUse(**use) for use in named_of(case.steps, blocks)] or None
+        resp.files = [TestCaseFileResponse(**file) for file in files_of(case.file_ids, files)] or None
+
+
 def _validate_case(test_case: ManagedTestCase) -> ManagedTestCaseResponse:
     """The ORM row as the response model, its masked parameter values removed.
 
@@ -271,6 +286,7 @@ async def one_case_response(
     await _attach_latest_executions(db, [(test_case, response)])
     await _attach_folders(db, [(test_case, response)])
     await _attach_people(db, [(test_case, response)])
+    await _attach_shared_steps_and_files(db, [(test_case, response)])
     if test_case.cloned_from_id is not None:
         response.cloned_from_title = (
             await db.execute(select(ManagedTestCase.title).where(ManagedTestCase.id == test_case.cloned_from_id))
@@ -395,6 +411,7 @@ async def list_test_cases(
         await _attach_latest_executions(db, list(zip(items, responses)))
         await _attach_folders(db, list(zip(items, responses)))
         await _attach_people(db, list(zip(items, responses)))
+        await _attach_shared_steps_and_files(db, list(zip(items, responses)))
         return {
             "items": responses,
             "total": total,
@@ -452,6 +469,7 @@ async def list_test_cases(
     await _attach_latest_executions(db, managed_responses)
     await _attach_folders(db, managed_responses)
     await _attach_people(db, managed_responses)
+    await _attach_shared_steps_and_files(db, managed_responses)
     by_identity = {
         **{("managed", item.id): response for item, response in managed_responses},
         **{("automation", item["id"]): item for item in automation_rows},

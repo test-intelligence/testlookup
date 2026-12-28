@@ -99,7 +99,7 @@ export default function TemplateForm({ projectId, template, fields, slot, onSave
         </div>
         {area('preconditions', 'Preconditions')}
         <StepsEditor
-          steps={form.steps} onButton={() => slot.setDirty(true)}
+          projectId={projectId} steps={form.steps} onButton={() => slot.setDirty(true)}
           onChange={(change) => { setForm((was) => ({ ...was, steps: change(was.steps) })); setError(null) }}
         />
         {area('expectedResult', 'Expected result')}

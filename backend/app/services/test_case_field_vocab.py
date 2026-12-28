@@ -240,7 +240,7 @@ def clean_value(field: Field, value: Any, stored: Any = None) -> Any:
             raise FieldError(VALUE_TEXT_LONG.format(name=field.name))
         return text or None
     if field.type == NUMBER:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:  # nan is not itself
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or (isinstance(value, float) and math.isnan(value)):
             raise FieldError(VALUE_NUMBER.format(name=field.name))
         if abs(value) > NUMBER_MAX:  # an integer of any length can be compared; math.isfinite() cannot take it
             raise FieldError(VALUE_NUMBER_LARGE.format(name=field.name))

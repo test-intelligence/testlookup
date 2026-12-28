@@ -27,6 +27,7 @@ from app.core.password_limits import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
 from app.core.password_policy import check_new_password
 # W30 (ADM-05 phase 2): the project-export caps and sentences (a pure constants module, no app import).
 from app.services import project_export_vocab as _pdv
+from app.services import shared_step_vocab as _shared_step_vocab
 from app.services import test_signature_vocab as _signature_vocab
 # W11 (REL-05 / REL-07): the bulk-phase bound lives with the release-planning
 # vocabulary, which the services and the tests import too.
@@ -4498,6 +4499,25 @@ class TestCaseStepSchema(BaseModel):
     step_number: int = Field(..., ge=1)
     action: str = Field(..., min_length=1, max_length=MAX_LONG_TEXT)
     expected_result: Optional[str] = Field(None, max_length=MAX_LONG_TEXT)
+    # TM-6 L2: the shared steps this step comes from, and at which version. Only a step that has them says so.
+    shared_block_id: Optional[uuid.UUID] = None
+    shared_block_version: Optional[int] = Field(None, ge=1, le=_shared_step_vocab.VERSION_MAX)
+
+    @model_validator(mode="after")
+    def _names_both(self) -> "TestCaseStepSchema":
+        if (self.shared_block_id is None) != (self.shared_block_version is None):
+            raise ValueError(_shared_step_vocab.HALF_A_LINK)
+        return self
+
+    @model_serializer(mode="wrap")
+    def _own_steps_say_nothing(self, handler):  # no return annotation: it would replace the published JSON schema
+        data = handler(self)
+        if data.get("shared_block_id") is None:
+            data.pop("shared_block_id", None)
+            data.pop("shared_block_version", None)
+        else:
+            data["shared_block_id"] = str(data["shared_block_id"])
+        return data
 
 
 class TestCaseParameterSchema(BaseModel):
@@ -4589,6 +4609,8 @@ class ManagedTestCaseCreate(BaseModel):
     folder_id: Optional[uuid.UUID] = None
     # TM-6 L3: {field key: value} of the project's own fields; 404 while they are off for it.
     custom_fields: Optional[Dict[str, Any]] = Field(None, max_length=MAX_CUSTOM_FIELDS)
+    # TM-6 L4: files that POST /test-management/case-files took for this project.
+    file_ids: Optional[List[uuid.UUID]] = Field(None, max_length=100)
 
     # The same rules the CSV / Excel import applies (``test_case_import_service``):
     # validators, not Literals, so the published OpenAPI schema stays the same.
@@ -4647,6 +4669,29 @@ class ManagedTestCaseUpdate(BaseModel):
     folder_id: Optional[uuid.UUID] = None
     # TM-6 L3: a field left out keeps its value; a null empties it.
     custom_fields: Optional[Dict[str, Any]] = Field(None, max_length=MAX_CUSTOM_FIELDS)
+    # TM-6 L4: every file the case has from now on; omitted = keep, an empty list = none.
+    file_ids: Optional[List[uuid.UUID]] = Field(None, max_length=100)
+
+
+class SharedStepUse(BaseModel):
+    """Shared steps that a test case, a version or a template has, at the version it has them (TM-6 L2)."""
+    id: uuid.UUID
+    name: str
+    version: int
+    step_count: int
+    current_version: int                    # higher than ``version``: the test case can be updated
+    removed: bool                           # taken off the list; the steps stay where they are used
+
+
+class TestCaseFileResponse(BaseModel):
+    """One file on a test case (TM-6 L4). GET /test-management/case-files/{id} sends it."""
+    id: uuid.UUID
+    file_name: str
+    media_type: str
+    size_bytes: int
+    scan_status: str                        # clean | not_scanned (no malware scanner is set up)
+    uploaded_by_name: Optional[str] = None
+    uploaded_at: datetime
 
 
 class ManagedTestCaseResponse(BaseModel):
@@ -4696,6 +4741,10 @@ class ManagedTestCaseResponse(BaseModel):
     # TM-6 L3 (migration 0312): {field key: value}; the fields are GET /test-management/case-fields.
     custom_fields: Optional[Dict[str, Any]] = None
     custom_field_people: Optional[Dict[str, str]] = None    # the names of the people the values name, by user id
+    # TM-6 L2, L4 (migration 0313): what the steps' ``shared_block_id`` stand for, and the case's files.
+    shared_steps: Optional[List[SharedStepUse]] = None
+    file_ids: Optional[List[uuid.UUID]] = None
+    files: Optional[List[TestCaseFileResponse]] = None
     tags: Optional[List[Any]] = None
     status: str
     version: int
@@ -4828,6 +4877,9 @@ class TestCaseVersionResponse(BaseModel):
     # TM-6 L3 (migration 0312): {field key: value} as the case had it, and the names of the people in it
     custom_fields: Optional[Dict[str, Any]] = None
     custom_field_people: Optional[Dict[str, str]] = None
+    # TM-6 L2, L4 (migration 0313): the shared steps and the files the case had
+    shared_steps: Optional[List[SharedStepUse]] = None
+    files: Optional[List[TestCaseFileResponse]] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -4881,6 +4933,18 @@ class TestCaseCustomFieldChange(BaseModel):
     after: Optional[str] = None
 
 
+class TestCaseSharedStepChange(BaseModel):
+    """Shared steps that came, went or are at another version."""
+    name: str
+    before: Optional[int] = None            # the version; null: they were not in the test case
+    after: Optional[int] = None
+
+
+class TestCaseFileChange(BaseModel):
+    file_name: str
+    kind: Literal["added", "removed"]
+
+
 class TestCaseFieldChange(BaseModel):
     field: str
     label: str
@@ -4890,6 +4954,8 @@ class TestCaseFieldChange(BaseModel):
     parameters: Optional[List[TestCaseParameterChange]] = None
     requirement_links: Optional[List[TestCaseRequirementChange]] = None
     custom_fields: Optional[List[TestCaseCustomFieldChange]] = None
+    shared_steps: Optional[List[TestCaseSharedStepChange]] = None       # with field "steps"
+    files: Optional[List[TestCaseFileChange]] = None                    # with field "file_ids"
 
 
 class TestCaseVersionDiffResponse(BaseModel):
@@ -5320,6 +5386,8 @@ class TestPlanRunStep(BaseModel):
     step_number: int
     action: str
     expected_result: Optional[str] = None
+    shared_block_id: Optional[uuid.UUID] = None         # TM-6 L2: named in ``shared_steps`` of the case
+    shared_block_version: Optional[int] = None
 
 
 class TestPlanRunStepResultResponse(BaseModel):
@@ -5422,6 +5490,8 @@ class TestPlanRunItemDetailResponse(TestPlanRunItemResponse):
     test_data: Optional[str] = None
     expected_result: Optional[str] = None
     steps: List[TestPlanRunStep] = Field(default_factory=list)
+    shared_steps: List[SharedStepUse] = Field(default_factory=list)
+    files: List[TestCaseFileResponse] = Field(default_factory=list)          # of the version that is run
     results: List[TestPlanRunResultResponse] = Field(default_factory=list)   # newest first, at most 100
     next_not_run_id: Optional[uuid.UUID] = None         # the next case of the run without a result
     record_refusal: Optional[str] = None                # why the reader cannot record a result: it is assigned to another
@@ -5778,6 +5848,7 @@ class TestCaseTemplateResponse(BaseModel):
     expected_result: Optional[str] = None
     tags: Optional[List[str]] = None
     custom_fields: Optional[Dict[str, Any]] = None
+    shared_steps: Optional[List[SharedStepUse]] = None
     created_at: datetime
     updated_at: datetime
 
@@ -5788,6 +5859,89 @@ class TestCaseTemplateListResponse(BaseModel):
     project_id: uuid.UUID
     items: List[TestCaseTemplateResponse]
     max_templates: int
+
+
+# ── TM-6 L2: shared steps ─────────────────────────────────────────────────────
+
+
+class SharedStepText(BaseModel):
+    """One step as it is written; its number is its place."""
+    action: str = Field(..., max_length=MAX_LONG_TEXT)
+    expected_result: Optional[str] = Field(None, max_length=MAX_LONG_TEXT)
+
+
+class SharedStepsCreate(BaseModel):
+    """Steps that many test cases use."""
+    project_id: uuid.UUID
+    name: str = Field(..., max_length=500)
+    description: Optional[str] = Field(None, max_length=_shared_step_vocab.DESCRIPTION_MAX)
+    steps: List[SharedStepText] = Field(..., max_length=200)
+
+
+class SharedStepsUpdate(BaseModel):
+    """What is left out stays. Other steps are a new version; another name or description is not."""
+    expected_version: int = Field(..., ge=1)
+    name: Optional[str] = Field(None, max_length=500)
+    description: Optional[str] = Field(None, max_length=_shared_step_vocab.DESCRIPTION_MAX)
+    steps: Optional[List[SharedStepText]] = Field(None, max_length=200)
+    change_summary: Optional[str] = Field(None, max_length=500)
+
+
+class SharedStepsResponse(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    name: str
+    description: Optional[str] = None
+    version: int
+    step_count: int
+    used_by: int                            # test cases that have them, at any version
+    outdated: int                           # those of them at an older version that can be edited
+    updated_at: datetime
+    updated_by_name: Optional[str] = None
+
+
+class SharedStepsListResponse(BaseModel):
+    project_id: uuid.UUID
+    items: List[SharedStepsResponse]        # by name
+    max_blocks: int
+
+
+class SharedStepsTestCase(BaseModel):
+    id: uuid.UUID
+    title: str
+    status: str
+    version: int
+    uses_versions: List[int]                # the versions of the shared steps it has, lowest first
+    outdated: bool                          # at an older version, and it can be edited
+
+
+class SharedStepsDetailResponse(SharedStepsResponse):
+    steps: List[TestCaseStepSchema]
+    test_cases: List[SharedStepsTestCase]   # by title, at most 1,000
+
+
+class SharedStepsVersionResponse(BaseModel):
+    version: int
+    steps: List[TestCaseStepSchema]
+    change_summary: Optional[str] = None
+    changed_by_name: Optional[str] = None
+    created_at: datetime
+
+
+class SharedStepsDeleteResponse(BaseModel):
+    id: uuid.UUID
+    deleted: bool                           # False: kept as removed, because test cases or versions have the steps
+    test_cases: int                         # test cases that keep the steps
+
+
+# ── TM-6 L4: files on a test case ─────────────────────────────────────────────
+
+
+class TestCaseFileRules(BaseModel):
+    """What a test case takes, so the form can say so before a file is sent."""
+    extensions: List[str]
+    max_bytes: int
+    per_case: int
 
 
 class TestCaseBulkRequest(BaseModel):
@@ -5804,6 +5958,7 @@ class TestCaseBulkRequest(BaseModel):
     folder_id: Optional[uuid.UUID] = None              # move_to_folder; None = out of every folder
     field: Optional[str] = Field(None, max_length=60)  # set_field: a custom field's key
     value: Any = None                                  # set_field: its new value; None empties it
+    shared_block_id: Optional[uuid.UUID] = None        # update_shared_steps: the shared steps, taken to their newest version
 
 
 class TestPlanItemsBulkCreate(BaseModel):

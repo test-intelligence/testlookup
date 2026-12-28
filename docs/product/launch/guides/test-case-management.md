@@ -19,6 +19,8 @@ This guide is for the people who keep a team's test cases: testers who write and
 | Add, edit, retire and restore requirements, choose the tracker to look them up in | `QA_LEAD` or `PRODUCT_MANAGER` | The same flag. Results also need `test_plan_runs` | Jira, GitHub or GitLab, only for the look-up |
 | Folders: add, rename, move and fill them | `TESTER`. Deleting a folder and making folders from the suites: `QA_ENGINEER` | `test_case_folders`: on for a new install, off for an upgraded install | None |
 | The project's own fields, and templates for new test cases | Fields: `QA_LEAD`. Templates: `QA_ENGINEER`. Filling in a field: `TESTER` | `test_case_custom_fields`: on for a new install, off for an upgraded install | None |
+| Shared steps | Adding, changing and deleting them: `QA_ENGINEER`. Using them in a test case: `TESTER` | `test_case_shared_steps`: on for a new install, off for an upgraded install | None |
+| Files on test cases | `TESTER` | `test_case_files`: on for a new install, off for an upgraded install | Object storage, as for test results |
 | **AI Generate**, **Run AI Review** | `TESTER` | None | A language model your instance can reach |
 | Generate from documents, **AI Create Plan**, **Generate Strategy** | `QA_ENGINEER` | Documents need `knowledge_rag`, off by default | A language model |
 
@@ -103,6 +105,10 @@ Open **Test cases** in the sidebar. The page title is **Test Case Management**. 
 **Views.** **My drafts**, **My P0/P1**, **Unautomated** and **AI drafts** apply a set of filters in one click. **Save view** stores the current filters under a name, for you or for every member of the project.
 
 **Your own fields.** A QA lead adds fields in **Settings**, **Test case fields**: text, number, date, single choice, multiple choice or person, optional or required, up to 30 per project. They appear in the forms, on the test case and in its history. **Fields** above the list filters by them, and the exports with all fields and the import have a column for each one. On the same page a QA engineer adds templates. **New test case** then has a **Template** list, and choosing one fills in the type, priority, steps, tags and fields.
+
+**Shared steps.** Steps that many test cases need, such as logging in, are kept once in **More**, **Shared steps**. **Add shared steps** in the form of a test case puts them among its steps. When the shared steps change, their page lists the test cases that have an older version, and you choose which ones to update. Each update is a new version of that test case.
+
+**Files.** A test case can hold up to 10 files, such as a screenshot or a data file. They are kept with each saved version and shown to the person who runs the test case. Exports do not contain them.
 
 **Folders.** The **Folders** button opens the project's folder tree beside the list. Choose a folder to list the cases in it and below it, and drag cases onto a folder to move them. A case is in one folder at most, folders go six levels deep, and suites stay as they are. **Create from suites** makes the first folders from the suites or feature areas you already have, and shows the result before it saves. Moving a case is audited and saves no new version.
 

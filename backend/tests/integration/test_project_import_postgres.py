@@ -426,6 +426,21 @@ async def test_the_round_trip_copies_every_entity_into_a_new_project_and_nothing
     assert set(values) == {"browser", "notes"} and values["browser"] == "Chrome" and "ghp_" not in values["notes"]
     assert await _column_values(env, "test_case_templates", "custom_fields", new_id) == [{"browser": "Safari"}]
     assert sorted(await _column_values(env, "test_case_field_definitions", "key", new_id)) == ["browser", "expert", "notes"]
+    # TM-6: shared steps travel with their versions, and what names them names the copy's. Files stay behind.
+    blocks = "SELECT id FROM shared_step_blocks WHERE project_id = :p AND archived_at IS NULL"
+    login = str(await _scalar(env, blocks, p=new_id))
+    assert login != str(await _scalar(env, blocks, p=seeded.project_id))
+    versions = "SELECT array_agg(version ORDER BY version) FROM shared_step_versions WHERE block_id = :b"
+    assert await _scalar(env, versions, b=uuid.UUID(login)) == [1, 2]
+    [steps] = [value for value in await _column_values(env, "managed_test_cases", "steps", new_id)
+               if value and len(value) == 3]
+    assert [(step["action"], step.get("shared_block_id"), step.get("shared_block_version")) for step in steps] == [
+        ("Sign in", login, 2), ("Refund", None, None), ("Sign out", None, None),
+    ]
+    [[step]] = await _column_values(env, "test_case_templates", "steps", new_id)
+    assert (step["shared_block_id"], step["shared_block_version"]) == (login, 2)
+    assert set(map(str, await _column_values(env, "managed_test_cases", "file_ids", new_id))) == {"None"}
+    assert await _scalar(env, "SELECT count(*) FROM test_case_files WHERE project_id = :p", p=new_id) == 0
     trackers = "SELECT requirement_tracker FROM projects WHERE id = :p"
     assert (await _scalar(env, trackers, p=seeded.project_id), await _scalar(env, trackers, p=new_id)) == ("jira", None)
 
@@ -807,9 +822,10 @@ async def test_a_pre_w25d_archive_imports_with_quality_gates_skipped_and_nothing
     from app.services.project_export_entities import CATALOG_TABLES                      # W30: a schema-1 archive
     from tests.integration.project_transfer_seed import exported_counts
 
-    # TM-7, TM-6: the archive is from before requirement records (0310), folders (0311) and custom fields and
-    # templates (0312), and lists none of them.
-    newer = ("requirements", "test_case_folders", "test_case_field_definitions", "test_case_templates")
+    # TM-7, TM-6: the archive is from before requirement records (0310), folders (0311), custom fields and
+    # templates (0312) and shared steps (0313), and lists none of them.
+    newer = ("requirements", "test_case_folders", "test_case_field_definitions", "test_case_templates",
+             "shared_step_blocks", "shared_step_versions")
     EXPORTED_TABLES = [table for table in CATALOG_TABLES if table not in newer]
     archive = FIXTURE.read_bytes()
     members = _members(archive)

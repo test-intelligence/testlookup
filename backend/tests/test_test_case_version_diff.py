@@ -38,13 +38,20 @@ def _short(change: dict) -> dict:
         ]
     if "custom_fields" in change:
         short["custom_fields"] = [[c["key"], c["name"], c["before"], c["after"]] for c in change["custom_fields"]]
+    if "shared_steps" in change:
+        short["shared_steps"] = [[c["name"], c["before"], c["after"]] for c in change["shared_steps"]]
+    if "files" in change:
+        short["files"] = [[c["kind"], c["file_name"]] for c in change["files"]]
     return short
 
 
 @pytest.mark.parametrize("case", SHARED["cases"], ids=lambda case: case["name"])
 def test_the_shared_cases_answer_as_the_history_tab_does(case):
     names = {field["key"]: field["name"] for field in SHARED["fields"]}
-    changes = diff_versions(_version(case["before"]), _version(case["after"]), field_names=names, people=SHARED["people"])
+    changes = diff_versions(
+        _version(case["before"]), _version(case["after"]), field_names=names, people=SHARED["people"],
+        block_names=SHARED["shared_steps"], file_names=SHARED["files"],
+    )
     assert [_short(change) for change in changes] == case["changes"]
 
 

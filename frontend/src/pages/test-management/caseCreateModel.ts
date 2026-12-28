@@ -5,10 +5,11 @@
  * A template (TM-6 L5) fills in only what is still as the form, or the template
  * chosen before it, left it. What the reader typed stays.
  */
-import type { CaseField, CaseTemplate } from '@/types/test-library'
-import type { ManagedTestCase, TestStep } from '@/types/test-management'
+import type { CaseField, CaseTemplate, TestCaseFile } from '@/types/test-library'
+import type { ManagedTestCase } from '@/types/test-management'
 import { parseTags } from './caseEditModel'
 import { usableDrafts, valuesFrom, type FieldDraft, type FieldDrafts } from './customFieldModel'
+import { addStep, sameSteps, stepForms, stepsBody, type StepForm } from './stepsModel'
 
 export interface CreateCaseDraft {
   title: string
@@ -20,32 +21,31 @@ export interface CreateCaseDraft {
   folderId: string
   objective: string
   preconditions: string
-  steps: TestStep[]
+  steps: StepForm[]
   expectedResult: string
   testData: string
   estimatedDuration: string
   /** Comma-separated as typed. */
   tags: string
   customFields: FieldDrafts
+  /** TM-6 L4 */
+  files: TestCaseFile[]
 }
 
 export const DEFAULT_TYPE = 'functional'
 export const DEFAULT_PRIORITY = 'medium'
 export const CREATE_FAILED = 'Failed to create test case'
 
-const EMPTY_STEP: TestStep = { step_number: 1, action: '', expected_result: '' }
 const FILLED = ['testType', 'priority', 'preconditions', 'steps', 'expectedResult', 'tags'] as const
 
 /** What the form holds for a template; without one, what an empty form holds. */
 function filledIn(template: CaseTemplate | null, fields: readonly CaseField[]): Pick<CreateCaseDraft, (typeof FILLED)[number] | 'customFields'> {
-  const steps = (template?.steps ?? []).map((step, index) => ({
-    step_number: index + 1, action: step.action ?? '', expected_result: step.expected_result ?? '',
-  }))
+  const steps = stepForms(template?.steps, template?.shared_steps)
   return {
     testType: template?.test_type || DEFAULT_TYPE,
     priority: template?.priority || DEFAULT_PRIORITY,
     preconditions: template?.preconditions ?? '',
-    steps: steps.length ? steps : [{ ...EMPTY_STEP }],
+    steps: steps.length ? steps : addStep([]),
     expectedResult: template?.expected_result ?? '',
     tags: (template?.tags ?? []).join(', '),
     customFields: usableDrafts(fields, template?.custom_fields),
@@ -54,7 +54,7 @@ function filledIn(template: CaseTemplate | null, fields: readonly CaseField[]): 
 
 export function emptyDraft(folderId = ''): CreateCaseDraft {
   return {
-    title: '', assigneeId: '', featureArea: '', suiteName: '', folderId, objective: '', testData: '', estimatedDuration: '',
+    title: '', assigneeId: '', featureArea: '', suiteName: '', folderId, objective: '', testData: '', estimatedDuration: '', files: [],
     ...filledIn(null, []),
   }
 }
@@ -68,7 +68,7 @@ export function applyTemplate(
   const now = filledIn(to, fields)
   const next: CreateCaseDraft = { ...draft, customFields: { ...draft.customFields } }
   for (const key of FILLED) {
-    if (same(draft[key], was[key])) Object.assign(next, { [key]: now[key] })
+    if (key === 'steps' ? sameSteps(draft.steps, was.steps) : same(draft[key], was[key])) Object.assign(next, { [key]: now[key] })
   }
   const blank = (value: FieldDraft | undefined) => (Array.isArray(value) && value.length === 0 ? '' : value)
   for (const { key } of fields) {
@@ -94,11 +94,12 @@ export function createBody(projectId: string, draft: CreateCaseDraft, fields: re
     folder_id: draft.folderId || undefined,
     objective: draft.objective || undefined,
     preconditions: draft.preconditions || undefined,
-    steps: draft.steps.filter((step) => step.action.trim()).map((step, index) => ({ ...step, step_number: index + 1 })),
+    steps: stepsBody(draft.steps),
     expected_result: draft.expectedResult || undefined,
     test_data: draft.testData || undefined,
     tags: tags.length ? tags : undefined,
     custom_fields: Object.keys(values).length ? values : undefined,
+    file_ids: draft.files.length ? draft.files.map((file) => file.id) : undefined,
     estimated_duration_minutes: draft.estimatedDuration ? Math.max(1, Math.round(Number(draft.estimatedDuration))) : undefined,
     severity: 'medium',
     is_automated: false,

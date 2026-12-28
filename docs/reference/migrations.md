@@ -320,3 +320,4 @@ Alembic revisions extracted without executing migrations. An inventory is not ev
 | [backend/migrations/versions/0310_requirements.py](../../backend/migrations/versions/0310_requirements.py) | `'0310'` | `'0309'` | Requirement records (TM-7 R1, R2, R3). |
 | [backend/migrations/versions/0311_test_case_folders.py](../../backend/migrations/versions/0311_test_case_folders.py) | `'0311'` | `'0310'` | Test case folders, and where a cloned case or plan came from. |
 | [backend/migrations/versions/0312_test_case_custom_fields.py](../../backend/migrations/versions/0312_test_case_custom_fields.py) | `'0312'` | `'0311'` | Custom fields of test cases, and test case templates. |
+| [backend/migrations/versions/0313_shared_steps_case_files.py](../../backend/migrations/versions/0313_shared_steps_case_files.py) | `'0313'` | `'0312'` | Steps that test cases share, and files on test cases. |

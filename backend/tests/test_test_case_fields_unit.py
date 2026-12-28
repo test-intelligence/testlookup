@@ -151,7 +151,8 @@ async def test_the_fields_of_a_project(world):
 async def test_a_field_that_is_not_added(world, body, status, sentence):
     await field(world, "Ticket")
     await add(world, removed(world, "Zone"))
-    assert (await field(world, body.pop("name"), body.pop("type", "text"), expect=status, **body))["detail"] == sentence
+    refused = await field(world, expect=status, **{"type": "text", **body})
+    assert refused["detail"] == sentence
 
 
 def removed(world, name, **more):

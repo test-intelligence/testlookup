@@ -12,9 +12,11 @@ from app.core.deps import get_current_active_user, resolve_project_scope
 from app.db.postgres import get_db
 from app.models.postgres import (
     ManagedTestCase,
+    SharedStepBlock,
     TestBaseline,
     TestCase,
     TestCaseFieldDefinition,
+    TestCaseFile,
     TestCaseFolder,
     TestCaseTemplate,
     TestPlan,
@@ -139,6 +141,40 @@ async def require_template_access(
     await resolve_project_scope(db, current_user, str(template.project_id))
     await require_fields(db, template.project_id, current_user)
     return cast(TestCaseTemplate, template)
+
+
+async def require_shared_steps_access(
+    block_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> SharedStepBlock:
+    """Dependency: load shared steps, enforce project access, then the project's ``test_case_shared_steps`` flag.
+
+    Removed ones read as unknown: only the test cases that have them still name them."""
+    from app.services.shared_step_service import require_shared_steps  # noqa: PLC0415
+    from app.services.shared_step_vocab import NOT_FOUND  # noqa: PLC0415
+
+    block = await get_or_404(db, SharedStepBlock, block_id, NOT_FOUND)
+    await resolve_project_scope(db, current_user, str(block.project_id))
+    await require_shared_steps(db, block.project_id, current_user)
+    if block.archived_at is not None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return cast(SharedStepBlock, block)
+
+
+async def require_case_file_access(
+    file_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> TestCaseFile:
+    """Dependency: load a file of a project's test cases, enforce project access, then its ``test_case_files`` flag."""
+    from app.services.test_case_file_service import require_files  # noqa: PLC0415
+    from app.services.test_case_file_vocab import NOT_FOUND  # noqa: PLC0415
+
+    file = await get_or_404(db, TestCaseFile, file_id, NOT_FOUND)
+    await resolve_project_scope(db, current_user, str(file.project_id))
+    await require_files(db, file.project_id, current_user)
+    return cast(TestCaseFile, file)
 
 
 async def require_folder_access(

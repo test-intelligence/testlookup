@@ -37,7 +37,7 @@ Postgres transaction rolls back (nothing in Postgres is deleted), the documents
 already deleted stay deleted, and the admin's retry completes the reset — the
 same position as the nightly purge's execute order. The runs' object-store
 files and search-index entries, and in a full reset the files attached to test
-plan results, are removed by a background task after the commit
+cases and to test plan results, are removed by a background task after the commit
 (``project_reset_stores``); the audit row records how many prefixes
 were queued and which uploader-supplied ones were left alone.
 """
@@ -72,6 +72,7 @@ from app.models.postgres import (
     SuiteMembership,
     SuiteMembershipEvent,
     TestBaseline,
+    TestCaseFile,
     TestCaseFolder,
     TestPlan,
     TestRun,
@@ -114,9 +115,9 @@ logger = structlog.get_logger(__name__)
 # run pointers are SET NULL), the transaction rolled back, and nothing at
 # all was deleted, ``test_runs`` included.
 #
-# Kept on purpose: ``test_case_field_definitions`` and ``test_case_templates``
-# (TM-6). They are how the project is set up, like its environments, and hold
-# nothing a run or a test case wrote.
+# Kept on purpose: ``test_case_field_definitions``, ``test_case_templates`` and
+# ``shared_step_blocks`` (TM-6). They are how the project is set up, like its
+# environments, and hold nothing a run or a test case wrote.
 _FULL_RESET_TABLES = [
     ("change_requests", ChangeRequest),  # snapshots cascade
     ("change_request_settings", ChangeRequestSettings),
@@ -134,6 +135,7 @@ _FULL_RESET_TABLES = [
     ("test_baselines", TestBaseline),
     ("managed_test_cases", ManagedTestCase),  # includes accepted PR evidence by cascade
     ("test_case_folders", TestCaseFolder),  # TM-6; the cases that were in them are gone
+    ("test_case_files", TestCaseFile),  # TM-6; the bytes go with the stores (project_reset_stores)
     ("requirements", Requirement),  # TM-7; the links that point to them went with the cases
     ("generation_batches", GenerationBatch),  # PR batches only, see the scope below
     ("test_plans", TestPlan),

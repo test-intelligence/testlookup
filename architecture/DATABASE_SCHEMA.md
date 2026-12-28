@@ -57,7 +57,7 @@ The curated domain map groups the documented core tables into nine functional do
 | AI Analysis Pipeline | 15 | Agent pipeline runs + per-stage results, classifications, clusters, deep findings, provenance, agent memory |
 | AI Evaluation & Models | 7 | Model versions, eval datasets/runs/baselines, candidate replay item outputs, pre-release and tier gates, shadow pairs |
 | Defects, Releases & Gates | 11 | Defects + candidates, release decisions and outcomes, releases/phases, gate policies, compliance packs, coverage |
-| Test Management (Authored Cases) | 15 | Managed cases, their folders, a project's own fields and case templates, versions, reviews, comments, requirements and their links, duplicate review, plans, strategies, case audit |
+| Test Management (Authored Cases) | 18 | Managed cases, their folders, a project's own fields and case templates, shared steps, attached files, versions, reviews, comments, requirements and their links, duplicate review, plans, strategies, case audit |
 | Knowledge, RAG & Generation | 6 | Knowledge sources, sync events, chunks, generation batches + sources, requirement coverage |
 | Analytics, Comparison & Health | 12 | Run baselines/diffs/compare reports, perf baselines, tenant metrics, onboarding, usage, flaky coach/quarantine, health recs |
 | Platform, Ops & Integrations | 25 | Settings + secrets, feature flags, notifications, integration health, webhooks, GitHub, saved views, digests, share links, report exports, ownership, LLM quota/usage, chat |
@@ -971,7 +971,7 @@ verify against `backend/app/db/mongo.py`, `redis_client.py`, `storage.py`,
 
 | Bucket (default) | Holds |
 |------------------|-------|
-| `test-telemetry` | Raw uploaded report files + parsed JSON |
+| `test-telemetry` | Raw uploaded report files + parsed JSON, and the files attached to test plan results (`test-evidence/`) and to test cases (`test-case-files/`) |
 | `knowledge-docs` | Cached + chunked RAG knowledge docs |
 | `training-data` | JSONL fine-tune exports |
 | (presigned) | Report PDFs, compliance-pack ZIPs |
@@ -2340,6 +2340,7 @@ _Constraints:_ UniqueConstraint(`project_id`, `snapshot_date`)
 | `cloned_from_id` | `UUID` | FK |  | → `managed_test_cases.id` |
 | `cloned_from_version` | `Integer` |  |  |  |
 | `custom_fields` | `JSONB` |  |  |  |
+| `file_ids` | `JSONB` |  |  |  |
 | `tags` | `JSON` |  |  |  |
 | `status` | `String(30)` |  | NN IX def |  |
 | `version` | `Integer` |  | NN def |  |
@@ -2370,7 +2371,7 @@ _Constraints:_ UniqueConstraint(`project_id`, `snapshot_date`)
 
 _Constraints:_ Index(`ix_mtc_project_status`, `project_id`, `status`); Index(`ix_mtc_author`, `author_id`); Index(`ix_mtc_fingerprint`, `test_fingerprint`); Index(`ix_mtc_dup_fingerprint`, `dup_fingerprint`); Index(`ix_mtc_folder`, `folder_id`, WHERE it is set); Index(`ix_mtc_cloned_from`, `cloned_from_id`, WHERE it is set); `folder_id` / `cloned_from_id` ON DELETE SET NULL
 
-`folder_id` is the one folder the case is in (NULL: none); its suite is a separate thing. `cloned_from_id` and `cloned_from_version` say what a clone was made from (migration 0311, TM-6). `custom_fields` holds the values of the project's own fields as `{field key: value}` (migration 0312): text, a date and an option are strings, a number is a number, several options are a list, a person is a user id. NULL: the case has none.
+`folder_id` is the one folder the case is in (NULL: none); its suite is a separate thing. `cloned_from_id` and `cloned_from_version` say what a clone was made from (migration 0311, TM-6). `custom_fields` holds the values of the project's own fields as `{field key: value}` (migration 0312): text, a date and an option are strings, a number is a number, several options are a list, a person is a user id. NULL: the case has none. `file_ids` lists the ids of the case's files in `test_case_files`, in order (migration 0313); NULL: it has none.
 
 #### `test_case_folders`  <sub>(model `TestCaseFolder`)</sub>
 
@@ -2438,6 +2439,61 @@ _Constraints:_ UNIQUE `uq_test_case_templates_project_name` (`project_id`, `name
 
 What the New Test Case form can start from (TM-6 L5, migration 0312), at most 50 for each project. A test case keeps no link to its template. Behind the same `test_case_custom_fields` flag.
 
+#### `shared_step_blocks`  <sub>(model `SharedStepBlock`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `project_id` | `UUID` | FK | NN | → `projects.id` |
+| `name` | `String(100)` |  | NN |  |
+| `name_key` | `String(200)` |  | NN |  |
+| `description` | `String(500)` |  |  |  |
+| `version` | `Integer` |  | NN def |  |
+| `archived_at` | `DateTime` |  |  |  |
+| `created_by_id` | `UUID` | FK |  | → `users.id` |
+| `updated_by_id` | `UUID` | FK |  | → `users.id` |
+| `created_at` | `DateTime` |  | NN def |  |
+| `updated_at` | `DateTime` |  | NN def |  |
+
+_Constraints:_ CHECK `ck_shared_step_blocks_version` (`version` ≥ 1); UNIQUE INDEX `uq_shared_step_blocks_project_name` (`project_id`, `name_key`) WHERE `archived_at IS NULL`; `project_id` ON DELETE CASCADE, `created_by_id` and `updated_by_id` ON DELETE SET NULL
+
+Steps that test cases of a project share (TM-6 L2, migration 0313), at most 500 for each project. `version` is the current one. `name_key` is the name in lower case. `archived_at` is set when they are removed while a case, a saved version or a template names them. A step of a case that comes from here keeps its own text and has `shared_block_id` and `shared_block_version` beside it, so no reader of the steps needs this table. Only `shared_step_service` writes these rows. Behind the `test_case_shared_steps` flag.
+
+#### `shared_step_versions`  <sub>(model `SharedStepVersion`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `block_id` | `UUID` | FK | NN | → `shared_step_blocks.id` |
+| `version` | `Integer` |  | NN |  |
+| `steps` | `JSONB` |  | NN |  |
+| `change_summary` | `String(500)` |  |  |  |
+| `changed_by_id` | `UUID` | FK |  | → `users.id` |
+| `created_at` | `DateTime` |  | NN def |  |
+
+_Constraints:_ UNIQUE `uq_shared_step_versions_block_version` (`block_id`, `version`); `block_id` ON DELETE CASCADE, `changed_by_id` ON DELETE SET NULL
+
+The steps of one version of the shared steps, as `[{step_number, action, expected_result}]` (TM-6 L2, migration 0313). Written once, never changed.
+
+#### `test_case_files`  <sub>(model `TestCaseFile`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `project_id` | `UUID` | FK | NN | → `projects.id` |
+| `file_name` | `String(255)` |  | NN |  |
+| `media_type` | `String(100)` |  | NN |  |
+| `size_bytes` | `BigInteger` |  | NN |  |
+| `sha256` | `String(64)` |  | NN |  |
+| `storage_key` | `String(300)` |  | NN |  |
+| `scan_status` | `String(16)` |  | NN |  |
+| `uploaded_by_id` | `UUID` | FK |  | → `users.id` |
+| `uploaded_at` | `DateTime` |  | NN def |  |
+
+_Constraints:_ CHECK `ck_test_case_files_size` (`size_bytes` > 0); CHECK `ck_test_case_files_scan` (`scan_status` is `clean` or `not_scanned`); UNIQUE `uq_test_case_files_storage_key` (`storage_key`); INDEX `ix_test_case_files_project` (`project_id`); `project_id` ON DELETE CASCADE, `uploaded_by_id` ON DELETE SET NULL
+
+A file attached to test cases (TM-6 L4, migration 0313). The cases and the saved versions that have it name its id in `file_ids`; there is no foreign key, and the nightly `sweep_test_evidence` removes a file that none of them names, a day after it was uploaded. The bytes are in the object store under `storage_key` (`test-case-files/<project>/<file>`), which no API answer contains. Behind the `test_case_files` flag.
+
 #### `test_case_versions`  <sub>(model `TestCaseVersion`)</sub>
 
 | Column | Type | Key | Flags | References |
@@ -2459,11 +2515,12 @@ What the New Test Case form can start from (TM-6 L5, migration 0312), at most 50
 | `label` | `String(60)` |  |  |  |
 | `folder_id` | `UUID` |  |  |  |
 | `custom_fields` | `JSONB` |  |  |  |
+| `file_ids` | `JSONB` |  |  |  |
 | `created_at` | `DateTime` |  | NN def |  |
 
 _Constraints:_ Index(`ix_tcv_test_case`, `test_case_id`)
 
-`requirement_links` holds the case's requirement links when the version was saved, as `[{requirement_key, requirement_key_norm, requirement_title, link_type}]` (migration 0285, TM-3 V5): NULL = not recorded (a version from before 0285), `[]` = the case linked none. `label` is an optional short name, set once (TM-3 V6). `folder_id` is the folder the case was in when the version was saved (migration 0311); it is not a foreign key, because a version never changes and a folder can be deleted. `custom_fields` holds the custom field values the case had when the version was saved (migration 0312).
+`requirement_links` holds the case's requirement links when the version was saved, as `[{requirement_key, requirement_key_norm, requirement_title, link_type}]` (migration 0285, TM-3 V5): NULL = not recorded (a version from before 0285), `[]` = the case linked none. `label` is an optional short name, set once (TM-3 V6). `folder_id` is the folder the case was in when the version was saved (migration 0311); it is not a foreign key, because a version never changes and a folder can be deleted. `custom_fields` holds the custom field values the case had when the version was saved (migration 0312). `file_ids` lists the files it had then (migration 0313).
 
 #### `test_case_reviews`  <sub>(model `TestCaseReview`)</sub>
 

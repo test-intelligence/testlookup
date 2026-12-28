@@ -1,6 +1,5 @@
 /** New Test Case: an in-page form (`ModalWrap`) above the cases list, optionally started from one of the project's templates. */
-import { useId, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { useState } from 'react'
 import toast from 'react-hot-toast'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import ScopedLink from '@/components/ui/ScopedLink'
@@ -11,13 +10,14 @@ import { useProjectPeople } from '@/hooks/useProjectPeople'
 import { errorSentence } from '@/services/testCaseEditingService'
 import { testManagementService } from '@/services/testManagementService'
 import type { CaseField, CaseTemplate, TestCaseFolder } from '@/types/test-library'
-import type { TestStep } from '@/types/test-management'
 import { CREATE_FAILED, applyTemplate, createBody, emptyDraft, type CreateCaseDraft } from './caseCreateModel'
 import { PRIORITIES, TEST_TYPES, TITLE_TOO_SHORT } from './caseEditModel'
+import CaseFilesField from './CaseFilesField'
 import CustomFieldInputs from './CustomFieldInputs'
 import { fieldProblem } from './customFieldModel'
 import FolderSelect from './FolderSelect'
 import { NO_FOLDER_LABEL, folderById } from './folderModel'
+import StepsEditor from './StepsEditor'
 import { ModalWrap } from './tmUi'
 
 export interface CreateCaseFormProps {
@@ -41,10 +41,11 @@ const capitalised = (value: string) => value.charAt(0).toUpperCase() + value.sli
 export default function CreateCaseForm({
   projectId, onClose, onCreated, slot, folders, folder, fieldsEnabled = false, fields = NO_FIELDS,
 }: CreateCaseFormProps) {
-  const id = useId()
   const [draft, setDraft] = useState<CreateCaseDraft>(() => emptyDraft(folderById(folders, folder)?.id ?? ''))
   const [template, setTemplate] = useState<CaseTemplate | null>(null)
   const [saving, setSaving] = useState(false)
+  /** Files are on their way: saved now, the test case would not have them. */
+  const [sending, setSending] = useState(false)
   const { data: templates } = useTestCaseTemplates(projectId, fieldsEnabled)
   const { isQaEngineer } = usePermissions()
   // The project's active members: who the backend accepts as an assignee.
@@ -54,9 +55,6 @@ export default function CreateCaseForm({
   const testTypes = (TEST_TYPES as readonly string[]).includes(draft.testType) ? TEST_TYPES : [...TEST_TYPES, draft.testType]
 
   const set = <K extends keyof CreateCaseDraft>(key: K, value: CreateCaseDraft[K]) => setDraft((was) => ({ ...was, [key]: value }))
-  const numbered = (steps: TestStep[]) => steps.map((step, index) => ({ ...step, step_number: index + 1 }))
-  const updateStep = (index: number, key: 'action' | 'expected_result', value: string) =>
-    set('steps', draft.steps.map((step, i) => (i === index ? { ...step, [key]: value } : step)))
   const chooseTemplate = (templateId: string) => {
     const next = templates?.items.find((one) => one.id === templateId) ?? null
     setDraft((was) => applyTemplate(was, template, next, fields))
@@ -89,7 +87,7 @@ export default function CreateCaseForm({
     <ModalWrap onClose={onClose} title="New Test Case" width="max-w-3xl" slot={slot}>
       <div className="space-y-4">
         {templates?.items.length === 0 && isQaEngineer && (
-          <p className="m-0 text-xs text-[var(--color-text-muted)]">
+          <p className="text-xs text-[var(--color-text-muted)]">
             <ScopedLink to="/settings/test-case-fields" className="text-[var(--color-accent)] hover:underline">Add templates and your own fields</ScopedLink>
             {' '}to this form.
           </p>
@@ -164,37 +162,10 @@ export default function CreateCaseForm({
           <textarea id="tm-field-7" className={AREA} value={draft.preconditions} onChange={e => set('preconditions', e.target.value)} placeholder="Required state before executing" />
         </div>
 
-        {/* Steps editor */}
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <span id={`${id}-steps`} className="text-xs text-[var(--color-text-muted)]">Test Steps</span>
-            <button
-              onClick={() => set('steps', [...draft.steps, { step_number: draft.steps.length + 1, action: '', expected_result: '' }])}
-              className="text-xs text-[var(--color-text)] hover:text-[var(--color-text-secondary)] flex items-center gap-1"
-            >
-              <Plus className="h-3 w-3" /> Add Step
-            </button>
-          </div>
-          <div className="space-y-2" role="group" aria-labelledby={`${id}-steps`}>
-            {draft.steps.map((step, i) => (
-              <div key={i} className="flex gap-2 items-start bg-[var(--color-bg-secondary)] rounded-lg p-2">
-                <span className="text-xs text-[var(--color-text-muted)] w-6 mt-2 flex-shrink-0">#{i + 1}</span>
-                <div className="flex-1 grid grid-cols-2 gap-2">
-                  <input className="input text-xs" value={step.action} onChange={e => updateStep(i, 'action', e.target.value)} placeholder="Action" />
-                  <input className="input text-xs" value={step.expected_result} onChange={e => updateStep(i, 'expected_result', e.target.value)} placeholder="Expected result" />
-                </div>
-                {draft.steps.length > 1 && (
-                  <button
-                    onClick={() => set('steps', numbered(draft.steps.filter((_, index) => index !== i)))}
-                    className="text-[var(--color-text-faint)] hover:text-[var(--ui-danger)] mt-2"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
+        <StepsEditor
+          projectId={projectId} steps={draft.steps} columns={2} legend="Test Steps" addLabel="Add Step" onButton={() => slot?.setDirty(true)}
+          onChange={(change) => setDraft((was) => ({ ...was, steps: change(was.steps) }))}
+        />
 
         <div>
           <label htmlFor="tm-field-8" className={LABEL}>Overall Expected Result</label>
@@ -211,9 +182,14 @@ export default function CreateCaseForm({
           </div>
         </div>
 
+        <CaseFilesField
+          projectId={projectId} files={draft.files} labelClassName={LABEL} onSending={setSending}
+          onChange={(change) => { setDraft((was) => ({ ...was, files: change(was.files) })); slot?.setDirty(true) }}
+        />
+
         <div className="flex justify-end gap-3 pt-2 border-t border-[var(--color-border)]">
           <button onClick={onClose} className="btn-secondary">Cancel</button>
-          <button onClick={handleSubmit} disabled={saving} className="btn-primary flex items-center gap-2">
+          <button onClick={handleSubmit} disabled={saving || sending} className="btn-primary flex items-center gap-2">
             {saving && <LoadingSpinner size="sm" />}
             {saving ? 'Saving…' : 'Create Test Case'}
           </button>

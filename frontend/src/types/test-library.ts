@@ -6,7 +6,7 @@
  * module, `core/test_library_vocab.py`); every text field is rendered as React
  * TEXT, never as HTML, an `href` or a `style`.
  */
-import type { TestStep } from './test-management'
+import type { ManagedTestCase, TestStep } from './test-management'
 
 // ── TCL-03: library health (GET /api/v1/test-management/health) ────────────
 
@@ -357,6 +357,8 @@ export interface CaseTemplateContent {
 export interface CaseTemplate extends CaseTemplateContent {
   id: string
   project_id: string
+  /** The shared steps among its steps. */
+  shared_steps?: SharedStepUse[] | null
   created_at: string
   updated_at: string
 }
@@ -365,6 +367,102 @@ export interface CaseTemplateList {
   project_id: string
   items: CaseTemplate[]
   max_templates: number
+}
+
+// ── TM-6 L2: shared steps (GET /api/v1/test-management/shared-steps) ─────────
+
+/** Shared steps that a test case, a version of one or a template has, at the version it has them. */
+export interface SharedStepUse {
+  id: string
+  name: string
+  version: number
+  step_count: number
+  /** Higher than `version`: the test case can be updated. */
+  current_version: number
+  /** Taken off the list; the steps stay where they are used. */
+  removed: boolean
+}
+
+export interface SharedSteps {
+  id: string
+  project_id: string
+  name: string
+  description?: string | null
+  version: number
+  step_count: number
+  /** Test cases that have them, at any version. */
+  used_by: number
+  /** Those of them at an older version. Deprecated and archived ones are not edited, so they do not count. */
+  outdated: number
+  updated_at: string
+  updated_by_name?: string | null
+}
+
+export interface SharedStepsList {
+  project_id: string
+  /** By name. */
+  items: SharedSteps[]
+  max_blocks: number
+}
+
+export interface SharedStepsTestCase {
+  id: string
+  title: string
+  status: ManagedTestCase['status']
+  version: number
+  /** The versions of the shared steps it has, lowest first. */
+  uses_versions: number[]
+  /** At an older version, and it can be edited. */
+  outdated: boolean
+}
+
+export interface SharedStepsDetail extends SharedSteps {
+  steps: TestStep[]
+  /** By title, at most 1,000. */
+  test_cases: SharedStepsTestCase[]
+}
+
+export interface SharedStepsVersion {
+  version: number
+  steps: TestStep[]
+  change_summary?: string | null
+  changed_by_name?: string | null
+  created_at: string
+}
+
+export interface SharedStepsWrite {
+  name: string
+  description: string | null
+  steps: Array<{ action: string; expected_result: string | null }>
+  change_summary?: string
+}
+
+export interface SharedStepsDeleted {
+  id: string
+  /** False: kept as removed, because test cases or versions of them have the steps. */
+  deleted: boolean
+  test_cases: number
+}
+
+// ── TM-6 L4: files on a test case ───────────────────────────────────────────
+
+export interface TestCaseFile {
+  id: string
+  file_name: string
+  media_type: string
+  size_bytes: number
+  /** `clean`; `not_scanned`: no malware scanner is set up. */
+  scan_status: string
+  uploaded_by_name?: string | null
+  uploaded_at: string
+}
+
+/** What the server takes as a file of a test case. */
+export interface TestCaseFileRules {
+  extensions: string[]
+  max_bytes: number
+  /** The most files one test case has. */
+  per_case: number
 }
 
 // ── TM-6 L1: folders (GET /api/v1/test-management/folders) ──────────────────

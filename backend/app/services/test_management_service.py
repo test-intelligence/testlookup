@@ -61,6 +61,7 @@ from app.services.test_case_lifecycle_service import (
     transition,
     version_source,
 )
+from app.services.shared_step_vocab import without_links
 from app.services.test_case_field_vocab import FieldTest
 from app.services.test_case_parameters import mask_parameters, merge_masked_parameters
 from app.services import test_management_webhooks as webhooks
@@ -924,8 +925,8 @@ def _json_normalized(value: object) -> object:
         return value
 
 
-def _audit_values(update_data: dict) -> dict:
-    """The edit's ``new_values`` as the audit row can store them.
+def _audit_values(update_data: dict, file_names: Optional[list[str]] = None) -> dict:
+    """The edit's ``new_values`` as the audit row can store them; the files by name.
 
     JSON-safe (a UUID / datetime as text: the column is JSON, and the suite id
     or the new owner id would fail the flush) and with masked parameter values
@@ -935,15 +936,22 @@ def _audit_values(update_data: dict) -> dict:
     for key, value in update_data.items():
         if key == "parameters":
             value = mask_parameters(value)
+        if key == "file_ids":
+            key, value = "files", file_names or []
         safe[key] = _json_normalized(value)
     return safe
 
 
 def _definition_changed(test_case: ManagedTestCase, update_data: dict) -> bool:
-    """Whether the edit really changes steps, the expected result or preconditions."""
+    """Whether the edit really changes steps, the expected result or preconditions.
+
+    Steps that read as before are the same, whether they are shared or the case's own (TM-6 L2).
+    """
+    def read(field: str, value: object) -> object:
+        return _json_normalized(without_links(value) if field == "steps" and isinstance(value, list) else value)
+
     return any(
-        field in update_data
-        and _json_normalized(update_data[field]) != _json_normalized(getattr(test_case, field, None))
+        field in update_data and read(field, update_data[field]) != read(field, getattr(test_case, field, None))
         for field in DEFINITION_FIELDS
     )
 
@@ -975,13 +983,17 @@ async def create_managed_test_case(
         await folder_for_cases(db, payload.project_id, payload.folder_id, current_user)
     from app.services.test_case_field_service import values_for_new
     custom_fields = await values_for_new(db, payload.project_id, payload.custom_fields, current_user)
+    values = payload.model_dump(exclude_unset=True, exclude={"change_summary", "custom_fields"})
+    if values.get("steps"):
+        from app.services.shared_step_service import checked_steps
+        values["steps"] = await checked_steps(db, payload.project_id, values["steps"], None, current_user)
+    if "file_ids" in values:
+        from app.services.test_case_file_service import checked_files
+        values["file_ids"] = await checked_files(db, payload.project_id, values["file_ids"] or [], None, current_user)
 
     test_case = await _stage_new_case(
         db, current_user, payload.project_id,
-        {
-            **payload.model_dump(exclude_unset=True, exclude={"change_summary", "custom_fields"}),
-            "custom_fields": custom_fields,
-        },
+        {**values, "custom_fields": custom_fields},
         change_summary="Initial creation",
     )
     await audit_event(
@@ -1037,7 +1049,7 @@ async def _stage_new_case(
             "priority", "severity", "feature_area", "suite_name", "tags",
             "estimated_duration_minutes", "is_automated", "automation_status",
             "test_fingerprint", "status",
-            *(["custom_fields"] if values.get("custom_fields") else []),
+            *(field for field in ("custom_fields", "file_ids") if values.get(field)),
         ],
         requirement_links=[],
     )
@@ -1050,7 +1062,7 @@ async def _stage_new_case(
 CLONED_FIELDS: tuple[str, ...] = (
     "description", "objective", "preconditions", "steps", "parameters", "expected_result", "test_data",
     "test_type", "priority", "severity", "feature_area", "suite_name", "tags", "estimated_duration_minutes",
-    "folder_id", "custom_fields",
+    "folder_id", "custom_fields", "file_ids",
 )
 
 
@@ -1157,6 +1169,21 @@ async def update_managed_test_case(
             del update_data["custom_fields"]
         else:
             update_data["custom_fields"] = values
+    if update_data.get("steps") and change_type != "restored":
+        # Shared steps come whole and in their own text. A restore puts back what the older version had.
+        from app.services.shared_step_service import checked_steps
+        update_data["steps"] = await checked_steps(
+            db, test_case.project_id, update_data["steps"], test_case.steps, current_user,
+        )
+    file_names: Optional[list[str]] = None
+    if "file_ids" in update_data:
+        from app.services import test_case_file_service as case_files
+        files = await case_files.edited_files(db, test_case, update_data["file_ids"] or [], change_type, current_user)
+        if files == (test_case.file_ids or None):
+            del update_data["file_ids"]
+        else:
+            update_data["file_ids"] = files
+            file_names = await case_files.names_of(db, files)
     if not update_data:
         return test_case
 
@@ -1226,7 +1253,7 @@ async def update_managed_test_case(
     )
     await audit_event(
         db, "test_case", test_case.id, test_case.project_id, "updated", current_user,
-        old_values=old, new_values=_audit_values(update_data),
+        old_values=old, new_values=_audit_values(update_data, file_names),
     )
     return test_case
 

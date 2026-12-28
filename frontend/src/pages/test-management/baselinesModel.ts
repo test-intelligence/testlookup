@@ -153,6 +153,9 @@ export function toFieldChanges(changes: readonly TestCaseFieldDiff[]): FieldChan
           position: step.position, kind: step.kind, before: side(step.before), after: side(step.after),
           ...(step.part ? { part: step.part === 'expected_result' ? 'expected' as const : 'action' as const } : {}),
         })),
+        ...(change.shared_steps ? {
+          sharedSteps: change.shared_steps.map((one) => ({ name: one.name, before: one.before ?? null, after: one.after ?? null })),
+        } : {}),
       }
     }
     if (change.parameters) {
@@ -170,6 +173,7 @@ export function toFieldChanges(changes: readonly TestCaseFieldDiff[]): FieldChan
         })),
       }
     }
+    if (change.files) return { ...base, files: change.files.map((one) => ({ name: one.file_name, kind: one.kind })) }
     if (change.custom_fields) {
       return {
         ...base,

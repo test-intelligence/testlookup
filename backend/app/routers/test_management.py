@@ -8,6 +8,7 @@ from app.routers import (
     test_management_ai,
     test_management_audit,
     test_management_baselines,
+    test_management_case_files,
     test_management_cases,
     test_management_data_exports,
     test_management_editing,
@@ -20,6 +21,7 @@ from app.routers import (
     test_management_folders,
     test_management_requirements,
     test_management_run_results,
+    test_management_shared_steps,
     test_management_signatures,
     test_management_strategies,
     test_management_suite_reviews,
@@ -39,6 +41,8 @@ router.include_router(test_management_run_results.router)
 router.include_router(test_management_environments.router)
 router.include_router(test_management_folders.router)
 router.include_router(test_management_fields.router)
+router.include_router(test_management_shared_steps.router)
+router.include_router(test_management_case_files.router)
 router.include_router(test_management_requirements.router)
 router.include_router(test_management_strategies.router)
 router.include_router(test_management_baselines.router)

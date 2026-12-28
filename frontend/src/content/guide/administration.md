@@ -163,7 +163,7 @@ Purging is irreversible. The operator guide in the repository (`user-guide/admin
 - The arrows set the order the forms show the fields in. **Test cases** counts the cases with a value.
 - An option you take out stays on the test cases that have it, until their field is edited.
 - **Remove** takes a field out of the forms, the filters and the exports. The values stay in the history, and **Bring back** shows the field and its values again.
-- **Add template**: a name, and whatever a new test case should start with: test type, priority, preconditions, steps, expected result, tags and your own fields. A project has at most **50** templates. They are offered under **Template** in **New Test Case**; a template and the test cases made from it do not follow each other afterwards.
+- **Add template**: a name, and whatever a new test case should start with: test type, priority, preconditions, steps (shared steps too), expected result, tags and your own fields. A project has at most **50** templates. They are offered under **Template** in **New Test Case**; a template and the test cases made from it do not follow each other afterwards.
 - Both are on for a new installation. After an upgrade an administrator turns them on with the feature flag `test_case_custom_fields`.
 
 ### Project data

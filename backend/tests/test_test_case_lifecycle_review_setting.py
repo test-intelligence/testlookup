@@ -607,7 +607,7 @@ def case_client(monkeypatch):
         description=None, objective=None, preconditions=None, steps=None, parameters=None,
         expected_result=None, test_data=None, test_type="functional", priority="medium",
         severity="major", feature_area=None, suite_name=None, test_suite_id=None, folder_id=None,
-        cloned_from_id=None, cloned_from_version=None, custom_fields=None, tags=None, is_automated=False, automation_status="not_automated", test_fingerprint=None,
+        cloned_from_id=None, cloned_from_version=None, custom_fields=None, file_ids=None, tags=None, is_automated=False, automation_status="not_automated", test_fingerprint=None,
         ai_generated=False, ai_quality_score=None, ai_review_notes=None,
         estimated_duration_minutes=None, last_executed_at=None, last_execution_status=None,
         created_at=now, updated_at=now,

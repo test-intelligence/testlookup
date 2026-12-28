@@ -85,6 +85,9 @@ import StrategyTab from '@/pages/test-management/StrategyTab'
 import TestCasesTabBar from '@/pages/test-management/TestCasesTabBar'
 // W28 (TCM-01..05): G-C's edit form and Status moves; G-D's bulk bar, history panel and plan item version.
 import CaseEditForm from '@/pages/test-management/CaseEditForm'
+import CaseFiles from '@/pages/test-management/CaseFiles'
+import CaseSteps from '@/pages/test-management/CaseSteps'
+import { CaseContentContext } from '@/pages/test-management/caseContent'
 import CaseStatusControl from '@/pages/test-management/CaseStatusControl'
 import BulkActionBar from '@/pages/test-management/BulkActionBar'
 import { isSelectable, pruneSelection } from '@/pages/test-management/bulkActionModel'
@@ -114,7 +117,6 @@ import {
   type TestCaseReview,
   type TestPlan,
   type TestPlanItem,
-  type TestStep,
 } from '@/types/test-management'
 import {
   buildTestCaseListParams,
@@ -154,11 +156,12 @@ import type { CaseField, TestCaseFolder } from '@/types/test-library'
 import CreateCaseForm from '@/pages/test-management/CreateCaseForm'
 import CustomFieldFilter, { FieldFilterChips } from '@/pages/test-management/CustomFieldFilter'
 import type { FieldPerson } from '@/pages/test-management/CustomFieldInput'
-import { NO_CASE_FIELDS, shownValue } from '@/pages/test-management/customFieldModel'
+import { shownValue } from '@/pages/test-management/customFieldModel'
 import { useCaseFields } from '@/pages/test-management/useCaseFields'
 
 // TM-3 V3: read only when the section is opened.
 import PlanCurrentRun, { planTakesResults } from '@/pages/test-management/PlanCurrentRun'
+const SharedStepsTab = lazyWithRetry(() => import('@/pages/test-management/SharedStepsTab'))
 const BaselinesTab = lazyWithRetry(() => import('@/pages/test-management/BaselinesTab'))
 const RequirementsTab = lazyWithRetry(() => import('@/pages/test-management/RequirementsTab'))
 const PlanRunsPanel = lazyWithRetry(() => import('@/pages/test-management/PlanRunsPanel'))
@@ -537,25 +540,7 @@ function CaseDetailPanel({
               {caseItem.steps && caseItem.steps.length > 0 && (
                 <div>
                   <p className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-2">Test Steps</p>
-                  <div className="space-y-2">
-                    {caseItem.steps.map(step => (
-                      <div key={step.step_number} className="bg-[var(--color-bg-secondary)] rounded-lg p-3">
-                        <div className="flex items-start gap-3">
-                          <span className="text-xs text-[var(--color-text-muted)] w-5 flex-shrink-0 mt-0.5">#{step.step_number}</span>
-                          <div className="flex-1 grid grid-cols-2 gap-3 text-sm">
-                            <div>
-                              <span className="text-xs text-[var(--color-text-muted)] block mb-0.5">Action</span>
-                              <span className="text-[var(--color-text-secondary)]">{step.action}</span>
-                            </div>
-                            <div>
-                              <span className="text-xs text-[var(--color-text-muted)] block mb-0.5">Expected</span>
-                              <span className="text-[var(--color-text-secondary)]">{step.expected_result}</span>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  <CaseSteps steps={caseItem.steps} uses={caseItem.shared_steps} />
                 </div>
               )}
               {caseItem.expected_result && (
@@ -570,6 +555,7 @@ function CaseDetailPanel({
                   <pre className="text-xs text-[var(--color-text-secondary)] bg-[var(--color-bg-secondary)] rounded-lg p-3 overflow-x-auto whitespace-pre-wrap">{caseItem.test_data}</pre>
                 </div>
               )}
+              <CaseFiles files={caseItem.files} labelClassName="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-1" />
               {caseItem.draft_author && (
                 <p className="text-sm break-words text-[var(--color-text-secondary)]">
                   <span className="font-medium">Author</span> {caseItem.draft_author}
@@ -4162,18 +4148,22 @@ export default function TestManagementPage() {
   const requirementTraceability = useFeatureEnabled('test_case_requirement_traceability')
   const foldersEnabled = useFeatureEnabled('test_case_folders')
   const customFieldsEnabled = useFeatureEnabled('test_case_custom_fields')
+  const sharedSteps = useFeatureEnabled('test_case_shared_steps')
+  const caseFiles = useFeatureEnabled('test_case_files')
+  const caseContent = useMemo(() => ({ sharedSteps, files: caseFiles }), [sharedSteps, caseFiles])
   const baselines = useFeatureEnabled('test_baselines')
   // The More menu offers a section only while the project has its feature on.
   const hiddenTabs = useMemo<TmTab[]>(() => [
     ...(requirementTraceability ? [] : ['requirements' as const]),
+    ...(sharedSteps ? [] : ['shared-steps' as const]),
     ...(baselines ? [] : ['baselines' as const]),
-  ], [requirementTraceability, baselines])
+  ], [requirementTraceability, sharedSteps, baselines])
   const followInPage = useAiTasks(projectId)
-  // A requirement, a case, a baseline or a test plan run that the URL still names leaves with its project. In ONE write: a second one
+  // A requirement, a case, shared steps, a baseline or a test plan run that the URL still names leaves with its project. In ONE write: a second one
   // in the same tick would start from the address before the first. On the Cases tab an open case closes itself.
   const routeState: unknown = useLocation().state
   useProjectSwitch(useCallback(() => {
-    const named = ['case', 'req', 'baseline', 'planRun', 'view'].filter((key) => searchParams.has(key))
+    const named = ['case', 'req', 'shared', 'baseline', 'planRun', 'view'].filter((key) => searchParams.has(key))
     if (named.length === 0 || (activeTab === 'cases' && named.includes('case'))) return
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev)
@@ -4209,10 +4199,12 @@ export default function TestManagementPage() {
 
       <div data-tab-panel={activeTab}>
         {activeTab === 'cases'      && (
-          <TestCasesTab
-            projectId={tabProjectId} lifecycleV2={lifecycleV2} followAiTask={followInPage}
-            requirementTraceability={requirementTraceability} foldersEnabled={foldersEnabled} customFieldsEnabled={customFieldsEnabled}
-          />
+          <CaseContentContext.Provider value={caseContent}>
+            <TestCasesTab
+              projectId={tabProjectId} lifecycleV2={lifecycleV2} followAiTask={followInPage}
+              requirementTraceability={requirementTraceability} foldersEnabled={foldersEnabled} customFieldsEnabled={customFieldsEnabled}
+            />
+          </CaseContentContext.Provider>
         )}
         {activeTab === 'suites'     && <TestSuitesTab key={projectKey} projectId={tabProjectId} />}
         {activeTab === 'plans'      && <TestPlansTab projectId={tabProjectId} />}
@@ -4221,6 +4213,11 @@ export default function TestManagementPage() {
         {activeTab === 'requirements' && (
           <Suspense fallback={<div className="flex justify-center py-12"><LoadingSpinner /></div>}>
             <RequirementsTab key={projectKey} projectId={tabProjectId} />
+          </Suspense>
+        )}
+        {activeTab === 'shared-steps' && (
+          <Suspense fallback={<div className="flex justify-center py-12"><LoadingSpinner /></div>}>
+            <SharedStepsTab key={projectKey} projectId={tabProjectId} />
           </Suspense>
         )}
         {activeTab === 'baselines'  && (

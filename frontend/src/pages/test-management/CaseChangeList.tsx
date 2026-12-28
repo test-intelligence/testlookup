@@ -1,10 +1,12 @@
 /**
  * What changed between two versions of a test case, as before → after lines:
  * steps by position, parameters by name (a masked value is never shown),
- * requirement links by key, the project's own fields by name. Used by the History tab's cards, its "Compare with
- * current" block and its comparison of any two versions.
+ * requirement links by key, the project's own fields, shared steps and files by name. Used by the History tab's
+ * cards, its "Compare with current" block and its comparison of any two versions.
  */
-import type { CustomFieldChange, FieldChange, ParameterChange, RequirementChange, StepChange } from './caseHistoryModel'
+import type {
+  CustomFieldChange, FieldChange, FileChange, ParameterChange, RequirementChange, SharedStepsChange, StepChange,
+} from './caseHistoryModel'
 import { DiffOneSide, DiffPair } from './historyDiff'
 
 function stepLine(change: StepChange) {
@@ -47,11 +49,24 @@ function customFieldLine(change: CustomFieldChange) {
   return <DiffPair key={`field-${change.key}`} label={change.name} before={change.before} after={change.after} long={long} />
 }
 
+function sharedStepsLine(change: SharedStepsChange) {
+  const key = `shared-${change.name}`
+  const label = `Shared steps ${change.name}`
+  if (change.before === null) return <DiffOneSide key={key} label={`${label} added`} value={`version ${change.after}`} />
+  if (change.after === null) return <DiffOneSide key={key} label={`${label} no longer used`} />
+  return <DiffPair key={key} label={label} before={`version ${change.before}`} after={`version ${change.after}`} />
+}
+
+const fileLine = (change: FileChange, at: number) => (
+  <DiffOneSide key={`file-${at}-${change.name}`} label={`File ${change.name} ${change.kind}`} />
+)
+
 export default function CaseChangeList({ changes, testId }: { changes: FieldChange[]; testId: string }) {
   return (
     <ul className="m-0 space-y-1 pl-0 list-none text-xs text-[var(--color-text)]" data-testid={testId}>
       {changes.map((change) => {
-        if (change.steps) return change.steps.map(stepLine)
+        if (change.steps) return [...(change.sharedSteps ?? []).map(sharedStepsLine), ...change.steps.map(stepLine)]
+        if (change.files) return change.files.map(fileLine)
         if (change.parameters) return change.parameters.map(parameterLine)
         if (change.requirements) return change.requirements.map(requirementLine)
         if (change.customFields) return change.customFields.map(customFieldLine)

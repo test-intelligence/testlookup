@@ -57,7 +57,10 @@ export const MAX_TAG_LENGTH = 100
 export const MAX_TAGS = 20
 
 /** The Action select, in order; `transition` only with lifecycle v2. */
-export const BULK_ACTION_LABELS: Record<TestCaseBulkAction, string> = {
+/** `update_shared_steps` has its own place, on the shared steps (`SharedStepsDetail`). */
+export type BarAction = Exclude<TestCaseBulkAction, 'update_shared_steps'>
+
+export const BULK_ACTION_LABELS: Record<BarAction, string> = {
   transition: 'Change status',
   set_owner: 'Owner',
   set_priority: 'Priority',
@@ -68,13 +71,13 @@ export const BULK_ACTION_LABELS: Record<TestCaseBulkAction, string> = {
   set_field: 'Set a field',
 }
 
-const ACTION_ORDER: TestCaseBulkAction[] = [
+const ACTION_ORDER: BarAction[] = [
   'transition', 'set_owner', 'set_priority', 'add_tags', 'remove_tags', 'move_to_suite', 'move_to_folder', 'set_field',
 ]
 
 /** What the reader chose in the bar. Every field is the control's raw value ('' = not chosen). */
 export interface BulkChoice {
-  action: TestCaseBulkAction | ''
+  action: BarAction | ''
   /** Change status: one of BULK_TRANSITIONS. */
   transition?: BulkTransition | ''
   /** Change status: required for BULK_REASON_TRANSITIONS. */
@@ -103,8 +106,8 @@ export function canRetireRole(role: string | null | undefined): boolean {
 /** The Action select's options; `folders` / `fields`: the project has them on and at least one. */
 export function bulkActionOptions(
   lifecycleV2: boolean, folders = false, fields = false,
-): Array<{ value: TestCaseBulkAction; label: string }> {
-  const offered: Partial<Record<TestCaseBulkAction, boolean>> = { transition: lifecycleV2, move_to_folder: folders, set_field: fields }
+): Array<{ value: BarAction; label: string }> {
+  const offered: Partial<Record<BarAction, boolean>> = { transition: lifecycleV2, move_to_folder: folders, set_field: fields }
   return ACTION_ORDER
     .filter((action) => offered[action] !== false)
     .map((action) => ({ value: action, label: BULK_ACTION_LABELS[action] }))

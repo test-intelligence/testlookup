@@ -103,6 +103,7 @@ TEXT_PASS_EXEMPT: Mapping[str, frozenset[str]] = {
     "test_case_folders": frozenset({"name", "path", "path_key"}),
     "test_case_field_definitions": frozenset({"key", "name", "name_key", "type"}),
     "test_case_templates": frozenset({"name", "name_key", "test_type", "priority"}),
+    "shared_step_blocks": frozenset({"name", "name_key"}),
     "managed_test_cases": frozenset({
         "title", "test_type", "priority", "severity", "feature_area", "suite_name", "status",
         "needs_update_reason", "automation_status", "test_fingerprint", "dup_fingerprint",
