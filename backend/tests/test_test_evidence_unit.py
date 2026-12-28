@@ -68,7 +68,7 @@ def test_a_size_reads_as_people_write_it(size, text):
 
 
 @pytest.fixture
-def scanner(monkeypatch):
+async def scanner(monkeypatch):
     """A daemon that speaks ``INSTREAM`` and gives the answer it is told to; ``None`` hangs up."""
     servers = []
 
@@ -90,8 +90,10 @@ def scanner(monkeypatch):
         return got
 
     yield _start
+    # An async fixture, so the test's loop is still open here: on Windows a closed one cannot close a server.
     for server in servers:
         server.close()
+        await server.wait_closed()
 
 
 async def test_the_whole_file_is_sent_and_a_clean_answer_is_clean(scanner):

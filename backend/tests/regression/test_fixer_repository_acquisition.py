@@ -360,7 +360,8 @@ def test_patch_staging_and_git_configuration_are_isolated(monkeypatch, tmp_path)
         patch_path = Path(raw_path)
         assert patch_path.parent == control
         assert os.path.commonpath((workspace, patch_path)) != str(workspace)
-        assert stat.S_IMODE(patch_path.stat().st_mode) == 0o600
+        if os.name != "nt":  # NTFS has no POSIX permission bits to observe
+            assert stat.S_IMODE(patch_path.stat().st_mode) == 0o600
     assert not patch_path.exists()
 
     assert env["HOME"] == str(control)

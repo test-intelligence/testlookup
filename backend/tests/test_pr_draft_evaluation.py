@@ -2,6 +2,7 @@
 
 import csv
 import json
+import os
 import subprocess
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -142,7 +143,8 @@ async def test_run_records_versioned_validated_results_with_retry_and_exclusive_
     )
     assert row["evidence"]["E1"]["kind"] == "title"
     assert evaluation.project_policy.await_count == 3
-    assert not (path.stat().st_mode & 0o077)
+    if os.name != "nt":  # NTFS has no POSIX permission bits to observe
+        assert not (path.stat().st_mode & 0o077)
     with pytest.raises(FileExistsError):
         await evaluation.run(*args)
     assert runner.calls == 2
