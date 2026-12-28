@@ -2208,3 +2208,110 @@ describe('FailureAnalysisPage — Classification hints (W07 FAIL-10)', () => {
     expect(screen.queryByTestId('open-classification-hints')).toBeNull()
   })
 })
+
+// The banner divided by passed + failed + SKIPPED and never read broken, while the
+// comparison on the same page (and every other pass rate in the product) divides by
+// passed + failed + BROKEN: one window, two pass rates.
+describe('FailureAnalysisPage — one pass rate per window (broken counts, skipped does not)', () => {
+  type Counts = { passed: number; failed: number; skipped: number; broken: number }
+  const day = (offset: number, c: Counts, total = c.passed + c.failed + c.skipped + c.broken) => ({
+    date: shiftDayIso(utcDayIso(), offset), ...c, total,
+    pass_rate: c.passed + c.failed + c.broken ? (c.passed / (c.passed + c.failed + c.broken)) * 100 : 0,
+  })
+
+  /** `current` is the page's 30-day window; the comparison's 60-day request also gets `prior`. */
+  async function seed(current: ReturnType<typeof day>[], prior: ReturnType<typeof day>[] = [], topFailing: unknown[] = []) {
+    const { useFlakyTests, useFailureCategories, useTopFailing, useTrendData } = await import('@/hooks/useMetrics')
+    const { useRuns } = await import('@/hooks/useRuns')
+    ;(useFlakyTests as ReturnType<typeof vi.fn>).mockReturnValue({ data: { items: [] }, isLoading: false })
+    ;(useFailureCategories as ReturnType<typeof vi.fn>).mockReturnValue({ data: { items: [] }, isLoading: false })
+    ;(useTopFailing as ReturnType<typeof vi.fn>).mockReturnValue({ data: { items: topFailing }, isLoading: false })
+    ;(useRuns as ReturnType<typeof vi.fn>).mockReturnValue({ data: { items: [] }, isLoading: false })
+    ;(useTrendData as ReturnType<typeof vi.fn>).mockImplementation((days: number) => ({
+      data: { data: days > 30 ? [...prior, ...current] : current }, isLoading: false,
+    }))
+  }
+
+  const banner = () => screen.findByRole('region', { name: 'Failure verdict' })
+  /** The whole text of the card with this title: in the KPI strip, or in the comparison panel. */
+  const card = (title: string, where: 'strip' | 'comparison') => {
+    const strip = screen.getByRole('region', { name: 'Failure metrics' })
+    const found = screen.getAllByText(title)
+      .map(el => el.closest<HTMLElement>('[data-metric-card]'))
+      .filter((el): el is HTMLElement => el !== null && !el.hasAttribute('data-dimension'))
+      .filter(el => strip.contains(el) === (where === 'strip'))
+    expect(found).toHaveLength(1)
+    return found[0]
+  }
+  const dimension = (id: string) => document.querySelector(`[data-dimension="${id}"]`) as HTMLElement
+
+  beforeEach(() => {
+    try { localStorage.removeItem('testlookup-time-window') } catch { /* ignore */ }
+    useTimeWindowStore.setState({ days: 30 })
+  })
+
+  it('the banner, the stability score and the comparison show the same rate', async () => {
+    // 6 of 10 evaluated passed: 60.0%. Leaving broken out and counting skipped read 6 of 18 = 33.3%.
+    await seed(
+      [
+        day(-1, { passed: 4, failed: 1, skipped: 7, broken: 2 }),
+        day(0, { passed: 2, failed: 1, skipped: 3, broken: 0 }),
+      ],
+      [day(-35, { passed: 9, failed: 0, skipped: 5, broken: 1 })],
+    )
+    renderFailures()
+
+    expect(await banner()).toHaveTextContent('Pass rate 60.0%')
+    // Every result is an execution, in the tile as in the comparison.
+    expect(card('Total executions', 'strip')).toHaveTextContent(/^Total executions20$/)
+
+    await openDisclosure('How this score is computed')
+    expect(dimension('pass_rate').querySelector('[data-dimension-value]')).toHaveTextContent(/^60$/)
+
+    fireEvent.click(screen.getByRole('button', { name: /Compare to previous window/ }))
+    expect(card('Pass rate', 'comparison')).toHaveTextContent(/^Pass rate60\.0%.*vs prior 90\.0%$/)
+    expect(card('Test executions', 'comparison')).toHaveTextContent(/^Test executions20.*vs prior 15$/)
+    expect(await banner()).toHaveTextContent('Pass rate 60.0%')
+  })
+
+  it('a window with only skipped results has no pass rate and no score, never 0% and never Stable', async () => {
+    await seed([day(0, { passed: 0, failed: 0, skipped: 4, broken: 0 })])
+    renderFailures()
+
+    const verdict = await banner()
+    expect(verdict.querySelector('[data-verdict]')).toHaveAttribute('data-verdict', 'PENDING')
+    expect(verdict).toHaveTextContent('Pass rate —')
+    expect(verdict).toHaveTextContent('Stability —')
+    expect(verdict).toHaveTextContent('no test passed or failed')
+    expect(verdict).not.toHaveTextContent('0.0%')
+    // The four skipped results are still executions.
+    expect(card('Total executions', 'strip')).toHaveTextContent(/^Total executions4$/)
+
+    await openDisclosure('How this score is computed')
+    expect(dimension('pass_rate')).toHaveAttribute('data-measured', 'false')
+    expect(dimension('pass_rate').querySelector('[data-dimension-value]')).toHaveTextContent(/^—$/)
+
+    // One day of data is "not enough" for the comparison; it says so and does not crash.
+    fireEvent.click(screen.getByRole('button', { name: /Compare to previous window/ }))
+    expect(screen.getByText(/Not enough trend data to compare/)).toBeInTheDocument()
+  })
+
+  it('broken results are failures to the verdict and to a test\'s share, as in the failing-tests list', async () => {
+    // The top-failing list counts FAILED and BROKEN. With only `failed` as the total, one test that
+    // broke three times and failed once was "400% of failures", and a broken-only window was "Stable".
+    await seed(
+      [day(0, { passed: 4, failed: 1, skipped: 0, broken: 3 })], [],
+      [{ test_name: 'checkout_flow', fail_count: 4, test_fingerprint: 'fp-top' }],
+    )
+    const { unmount } = renderFailures()
+    await banner()
+    expect(document.querySelector('[data-failure-rate]')).toHaveTextContent('100% of failures here')
+    unmount()
+
+    await seed([day(0, { passed: 4, failed: 0, skipped: 0, broken: 1 })])
+    renderFailures()
+    const verdict = await banner()
+    expect(verdict.querySelector('[data-verdict]')).toHaveAttribute('data-verdict', 'FIRST_TIME')
+    expect(verdict).toHaveTextContent('Pass rate 80.0%')
+  })
+})
