@@ -67,6 +67,8 @@ const SINGLE_PROJECT_ROUTES: ReadonlySet<string> = new Set([
   '/settings/retention',
   // W23a TRND-03: a project's expected runs; All Projects shows the picker prompt.
   '/settings/expected-runs',
+  // TM-6: a project's own test case fields and templates; All Projects shows the picker prompt.
+  '/settings/test-case-fields',
 ])
 
 /** The declared routes, for tests and for anyone auditing the list. */

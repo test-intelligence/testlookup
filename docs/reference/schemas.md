@@ -9337,6 +9337,31 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## Body_upload_case_file_api_v1_test_management_case_files_post
+
+```json
+{
+  "properties": {
+    "file": {
+      "contentMediaType": "application/octet-stream",
+      "title": "File",
+      "type": "string"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "file"
+  ],
+  "title": "Body_upload_case_file_api_v1_test_management_case_files_post",
+  "type": "object"
+}
+```
+
 ## BudgetConfig
 
 ```json
@@ -10749,6 +10774,21 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Automation"
+    },
+    "custom_field": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Custom Field"
     },
     "folder": {
       "anyOf": [
@@ -17634,6 +17674,19 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Change Summary"
     },
+    "custom_fields": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "maxProperties": 300,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Custom Fields"
+    },
     "description": {
       "anyOf": [
         {
@@ -17685,6 +17738,22 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Feature Area"
+    },
+    "file_ids": {
+      "anyOf": [
+        {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "File Ids"
     },
     "folder_id": {
       "anyOf": [
@@ -31680,6 +31749,19 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Automation Status",
       "type": "string"
     },
+    "custom_fields": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "maxProperties": 300,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Custom Fields"
+    },
     "description": {
       "anyOf": [
         {
@@ -31726,6 +31808,22 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Feature Area"
+    },
+    "file_ids": {
+      "anyOf": [
+        {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "File Ids"
     },
     "folder_id": {
       "anyOf": [
@@ -32082,6 +32180,32 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Created At",
       "type": "string"
     },
+    "custom_field_people": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Custom Field People"
+    },
+    "custom_fields": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Custom Fields"
+    },
     "deprecated_at": {
       "anyOf": [
         {
@@ -32187,6 +32311,35 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Feature Area"
+    },
+    "file_ids": {
+      "anyOf": [
+        {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "File Ids"
+    },
+    "files": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/TestCaseFileResponse"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Files"
     },
     "folder_id": {
       "anyOf": [
@@ -32385,6 +32538,20 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Severity",
       "type": "string"
     },
+    "shared_steps": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/SharedStepUse"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Shared Steps"
+    },
     "source": {
       "default": "managed",
       "title": "Source",
@@ -32543,6 +32710,19 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Change Summary"
     },
+    "custom_fields": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "maxProperties": 300,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Custom Fields"
+    },
     "description": {
       "anyOf": [
         {
@@ -32594,6 +32774,22 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Feature Area"
+    },
+    "file_ids": {
+      "anyOf": [
+        {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "File Ids"
     },
     "folder_id": {
       "anyOf": [
@@ -53949,6 +54145,535 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## SharedStepText
+
+```json
+{
+  "description": "One step as it is written; its number is its place.",
+  "properties": {
+    "action": {
+      "maxLength": 50000,
+      "title": "Action",
+      "type": "string"
+    },
+    "expected_result": {
+      "anyOf": [
+        {
+          "maxLength": 50000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Result"
+    }
+  },
+  "required": [
+    "action"
+  ],
+  "title": "SharedStepText",
+  "type": "object"
+}
+```
+
+## SharedStepUse
+
+```json
+{
+  "description": "Shared steps that a test case, a version or a template has, at the version it has them (TM-6 L2).",
+  "properties": {
+    "current_version": {
+      "title": "Current Version",
+      "type": "integer"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "removed": {
+      "title": "Removed",
+      "type": "boolean"
+    },
+    "step_count": {
+      "title": "Step Count",
+      "type": "integer"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "version",
+    "step_count",
+    "current_version",
+    "removed"
+  ],
+  "title": "SharedStepUse",
+  "type": "object"
+}
+```
+
+## SharedStepsCreate
+
+```json
+{
+  "description": "Steps that many test cases use.",
+  "properties": {
+    "description": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Description"
+    },
+    "name": {
+      "maxLength": 500,
+      "title": "Name",
+      "type": "string"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/components/schemas/SharedStepText"
+      },
+      "maxItems": 200,
+      "title": "Steps",
+      "type": "array"
+    }
+  },
+  "required": [
+    "project_id",
+    "name",
+    "steps"
+  ],
+  "title": "SharedStepsCreate",
+  "type": "object"
+}
+```
+
+## SharedStepsDeleteResponse
+
+```json
+{
+  "properties": {
+    "deleted": {
+      "title": "Deleted",
+      "type": "boolean"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "test_cases": {
+      "title": "Test Cases",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "deleted",
+    "test_cases"
+  ],
+  "title": "SharedStepsDeleteResponse",
+  "type": "object"
+}
+```
+
+## SharedStepsDetailResponse
+
+```json
+{
+  "properties": {
+    "description": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Description"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "outdated": {
+      "title": "Outdated",
+      "type": "integer"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "step_count": {
+      "title": "Step Count",
+      "type": "integer"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/components/schemas/TestCaseStepSchema"
+      },
+      "title": "Steps",
+      "type": "array"
+    },
+    "test_cases": {
+      "items": {
+        "$ref": "#/components/schemas/SharedStepsTestCase"
+      },
+      "title": "Test Cases",
+      "type": "array"
+    },
+    "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+    },
+    "updated_by_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Updated By Name"
+    },
+    "used_by": {
+      "title": "Used By",
+      "type": "integer"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "project_id",
+    "name",
+    "version",
+    "step_count",
+    "used_by",
+    "outdated",
+    "updated_at",
+    "steps",
+    "test_cases"
+  ],
+  "title": "SharedStepsDetailResponse",
+  "type": "object"
+}
+```
+
+## SharedStepsListResponse
+
+```json
+{
+  "properties": {
+    "items": {
+      "items": {
+        "$ref": "#/components/schemas/SharedStepsResponse"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "max_blocks": {
+      "title": "Max Blocks",
+      "type": "integer"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "items",
+    "max_blocks"
+  ],
+  "title": "SharedStepsListResponse",
+  "type": "object"
+}
+```
+
+## SharedStepsResponse
+
+```json
+{
+  "properties": {
+    "description": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Description"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "outdated": {
+      "title": "Outdated",
+      "type": "integer"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "step_count": {
+      "title": "Step Count",
+      "type": "integer"
+    },
+    "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+    },
+    "updated_by_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Updated By Name"
+    },
+    "used_by": {
+      "title": "Used By",
+      "type": "integer"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "project_id",
+    "name",
+    "version",
+    "step_count",
+    "used_by",
+    "outdated",
+    "updated_at"
+  ],
+  "title": "SharedStepsResponse",
+  "type": "object"
+}
+```
+
+## SharedStepsTestCase
+
+```json
+{
+  "properties": {
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "outdated": {
+      "title": "Outdated",
+      "type": "boolean"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "uses_versions": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "Uses Versions",
+      "type": "array"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "status",
+    "version",
+    "uses_versions",
+    "outdated"
+  ],
+  "title": "SharedStepsTestCase",
+  "type": "object"
+}
+```
+
+## SharedStepsUpdate
+
+```json
+{
+  "description": "What is left out stays. Other steps are a new version; another name or description is not.",
+  "properties": {
+    "change_summary": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Change Summary"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Description"
+    },
+    "expected_version": {
+      "minimum": 1.0,
+      "title": "Expected Version",
+      "type": "integer"
+    },
+    "name": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Name"
+    },
+    "steps": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/SharedStepText"
+          },
+          "maxItems": 200,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Steps"
+    }
+  },
+  "required": [
+    "expected_version"
+  ],
+  "title": "SharedStepsUpdate",
+  "type": "object"
+}
+```
+
+## SharedStepsVersionResponse
+
+```json
+{
+  "properties": {
+    "change_summary": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Change Summary"
+    },
+    "changed_by_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Changed By Name"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/components/schemas/TestCaseStepSchema"
+      },
+      "title": "Steps",
+      "type": "array"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "steps",
+    "created_at"
+  ],
+  "title": "SharedStepsVersionResponse",
+  "type": "object"
+}
+```
+
 ## SignatureInput
 
 ```json
@@ -58597,6 +59322,21 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Automation"
     },
+    "custom_field": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Custom Field"
+    },
     "folder": {
       "anyOf": [
         {
@@ -58855,6 +59595,18 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Expected Versions",
       "type": "object"
     },
+    "field": {
+      "anyOf": [
+        {
+          "maxLength": 60,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Field"
+    },
     "folder_id": {
       "anyOf": [
         {
@@ -58896,6 +59648,18 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Reason"
     },
+    "shared_block_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Shared Block Id"
+    },
     "suite_name": {
       "anyOf": [
         {
@@ -58934,6 +59698,9 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Transition"
+    },
+    "value": {
+      "title": "Value"
     }
   },
   "required": [
@@ -59378,6 +60145,52 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestCaseCustomFieldChange
+
+```json
+{
+  "description": "One of the project's own fields: its values as text, a person by name.",
+  "properties": {
+    "after": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "After"
+    },
+    "before": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Before"
+    },
+    "key": {
+      "title": "Key",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "key",
+    "name"
+  ],
+  "title": "TestCaseCustomFieldChange",
+  "type": "object"
+}
+```
+
 ## TestCaseDeprecateRequest
 
 ```json
@@ -59672,9 +60485,37 @@ These are the full generated JSON Schema definitions, including required fields,
     "before": {
       "title": "Before"
     },
+    "custom_fields": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/TestCaseCustomFieldChange"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Custom Fields"
+    },
     "field": {
       "title": "Field",
       "type": "string"
+    },
+    "files": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/TestCaseFileChange"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Files"
     },
     "label": {
       "title": "Label",
@@ -59708,6 +60549,20 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Requirement Links"
     },
+    "shared_steps": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/TestCaseSharedStepChange"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Shared Steps"
+    },
     "steps": {
       "anyOf": [
         {
@@ -59728,6 +60583,442 @@ These are the full generated JSON Schema definitions, including required fields,
     "label"
   ],
   "title": "TestCaseFieldChange",
+  "type": "object"
+}
+```
+
+## TestCaseFieldCreate
+
+```json
+{
+  "description": "A field of the project's own (TM-6 L3). The rules are ``test_case_field_vocab``.",
+  "properties": {
+    "help_text": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Help Text"
+    },
+    "name": {
+      "maxLength": 500,
+      "title": "Name",
+      "type": "string"
+    },
+    "options": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 200,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Options"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "required": {
+      "default": false,
+      "title": "Required",
+      "type": "boolean"
+    },
+    "type": {
+      "maxLength": 20,
+      "title": "Type",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "name",
+    "type"
+  ],
+  "title": "TestCaseFieldCreate",
+  "type": "object"
+}
+```
+
+## TestCaseFieldDeleteResponse
+
+```json
+{
+  "properties": {
+    "cases": {
+      "title": "Cases",
+      "type": "integer"
+    },
+    "deleted": {
+      "title": "Deleted",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "deleted",
+    "cases"
+  ],
+  "title": "TestCaseFieldDeleteResponse",
+  "type": "object"
+}
+```
+
+## TestCaseFieldListResponse
+
+```json
+{
+  "description": "Every field of a project in the forms' order, removed ones included.",
+  "properties": {
+    "items": {
+      "items": {
+        "$ref": "#/components/schemas/TestCaseFieldResponse"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "max_fields": {
+      "title": "Max Fields",
+      "type": "integer"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "items",
+    "max_fields"
+  ],
+  "title": "TestCaseFieldListResponse",
+  "type": "object"
+}
+```
+
+## TestCaseFieldOrderRequest
+
+```json
+{
+  "properties": {
+    "field_ids": {
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Field Ids",
+      "type": "array"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "field_ids"
+  ],
+  "title": "TestCaseFieldOrderRequest",
+  "type": "object"
+}
+```
+
+## TestCaseFieldResponse
+
+```json
+{
+  "properties": {
+    "cases": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Cases"
+    },
+    "help_text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Help Text"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "key": {
+      "title": "Key",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "options": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Options",
+      "type": "array"
+    },
+    "position": {
+      "title": "Position",
+      "type": "integer"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "removed": {
+      "title": "Removed",
+      "type": "boolean"
+    },
+    "required": {
+      "title": "Required",
+      "type": "boolean"
+    },
+    "type": {
+      "title": "Type",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "project_id",
+    "key",
+    "name",
+    "type",
+    "options",
+    "required",
+    "position",
+    "removed"
+  ],
+  "title": "TestCaseFieldResponse",
+  "type": "object"
+}
+```
+
+## TestCaseFieldUpdate
+
+```json
+{
+  "description": "What to change of a field; its key and its type stay. ``removed: false`` brings a removed one back.",
+  "properties": {
+    "help_text": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Help Text"
+    },
+    "name": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Name"
+    },
+    "options": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 200,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Options"
+    },
+    "removed": {
+      "anyOf": [
+        {
+          "const": false,
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Removed"
+    },
+    "required": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Required"
+    },
+    "type": {
+      "anyOf": [
+        {
+          "maxLength": 20,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Type"
+    }
+  },
+  "title": "TestCaseFieldUpdate",
+  "type": "object"
+}
+```
+
+## TestCaseFileChange
+
+```json
+{
+  "properties": {
+    "file_name": {
+      "title": "File Name",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "added",
+        "removed"
+      ],
+      "title": "Kind",
+      "type": "string"
+    }
+  },
+  "required": [
+    "file_name",
+    "kind"
+  ],
+  "title": "TestCaseFileChange",
+  "type": "object"
+}
+```
+
+## TestCaseFileResponse
+
+```json
+{
+  "description": "One file on a test case (TM-6 L4). GET /test-management/case-files/{id} sends it.",
+  "properties": {
+    "file_name": {
+      "title": "File Name",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "media_type": {
+      "title": "Media Type",
+      "type": "string"
+    },
+    "scan_status": {
+      "title": "Scan Status",
+      "type": "string"
+    },
+    "size_bytes": {
+      "title": "Size Bytes",
+      "type": "integer"
+    },
+    "uploaded_at": {
+      "format": "date-time",
+      "title": "Uploaded At",
+      "type": "string"
+    },
+    "uploaded_by_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Uploaded By Name"
+    }
+  },
+  "required": [
+    "id",
+    "file_name",
+    "media_type",
+    "size_bytes",
+    "scan_status",
+    "uploaded_at"
+  ],
+  "title": "TestCaseFileResponse",
+  "type": "object"
+}
+```
+
+## TestCaseFileRules
+
+```json
+{
+  "description": "What a test case takes, so the form can say so before a file is sent.",
+  "properties": {
+    "extensions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Extensions",
+      "type": "array"
+    },
+    "max_bytes": {
+      "title": "Max Bytes",
+      "type": "integer"
+    },
+    "per_case": {
+      "title": "Per Case",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "extensions",
+    "max_bytes",
+    "per_case"
+  ],
+  "title": "TestCaseFileRules",
   "type": "object"
 }
 ```
@@ -61215,6 +62506,47 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestCaseSharedStepChange
+
+```json
+{
+  "description": "Shared steps that came, went or are at another version.",
+  "properties": {
+    "after": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "After"
+    },
+    "before": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Before"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "title": "TestCaseSharedStepChange",
+  "type": "object"
+}
+```
+
 ## TestCaseStepChange
 
 ```json
@@ -61303,6 +62635,31 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Expected Result"
+    },
+    "shared_block_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Shared Block Id"
+    },
+    "shared_block_version": {
+      "anyOf": [
+        {
+          "maximum": 2147483647.0,
+          "minimum": 1.0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Shared Block Version"
     },
     "step_number": {
       "minimum": 1.0,
@@ -61463,6 +62820,441 @@ These are the full generated JSON Schema definitions, including required fields,
     "failure_kind"
   ],
   "title": "TestCaseSummary",
+  "type": "object"
+}
+```
+
+## TestCaseTemplateCreate
+
+```json
+{
+  "description": "What a new test case can start from (TM-6 L5).",
+  "properties": {
+    "custom_fields": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "maxProperties": 300,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Custom Fields"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Description"
+    },
+    "expected_result": {
+      "anyOf": [
+        {
+          "maxLength": 50000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Result"
+    },
+    "name": {
+      "maxLength": 500,
+      "title": "Name",
+      "type": "string"
+    },
+    "preconditions": {
+      "anyOf": [
+        {
+          "maxLength": 50000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Preconditions"
+    },
+    "priority": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Priority"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "steps": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/TestCaseStepSchema"
+          },
+          "maxItems": 200,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Steps"
+    },
+    "tags": {
+      "anyOf": [
+        {
+          "items": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Tags"
+    },
+    "test_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Test Type"
+    }
+  },
+  "required": [
+    "project_id",
+    "name"
+  ],
+  "title": "TestCaseTemplateCreate",
+  "type": "object"
+}
+```
+
+## TestCaseTemplateListResponse
+
+```json
+{
+  "properties": {
+    "items": {
+      "items": {
+        "$ref": "#/components/schemas/TestCaseTemplateResponse"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "max_templates": {
+      "title": "Max Templates",
+      "type": "integer"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "items",
+    "max_templates"
+  ],
+  "title": "TestCaseTemplateListResponse",
+  "type": "object"
+}
+```
+
+## TestCaseTemplateResponse
+
+```json
+{
+  "properties": {
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "custom_fields": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Custom Fields"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Description"
+    },
+    "expected_result": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Result"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "preconditions": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Preconditions"
+    },
+    "priority": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Priority"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "shared_steps": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/SharedStepUse"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Shared Steps"
+    },
+    "steps": {
+      "anyOf": [
+        {
+          "items": {},
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Steps"
+    },
+    "tags": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Tags"
+    },
+    "test_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Test Type"
+    },
+    "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "project_id",
+    "name",
+    "created_at",
+    "updated_at"
+  ],
+  "title": "TestCaseTemplateResponse",
+  "type": "object"
+}
+```
+
+## TestCaseTemplateUpdate
+
+```json
+{
+  "description": "What is left out stays; ``custom_fields`` replaces all of the template's values.",
+  "properties": {
+    "custom_fields": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "maxProperties": 300,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Custom Fields"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Description"
+    },
+    "expected_result": {
+      "anyOf": [
+        {
+          "maxLength": 50000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Result"
+    },
+    "name": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Name"
+    },
+    "preconditions": {
+      "anyOf": [
+        {
+          "maxLength": 50000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Preconditions"
+    },
+    "priority": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Priority"
+    },
+    "steps": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/TestCaseStepSchema"
+          },
+          "maxItems": 200,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Steps"
+    },
+    "tags": {
+      "anyOf": [
+        {
+          "items": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Tags"
+    },
+    "test_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Test Type"
+    }
+  },
+  "title": "TestCaseTemplateUpdate",
   "type": "object"
 }
 ```
@@ -61896,6 +63688,32 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Created At",
       "type": "string"
     },
+    "custom_field_people": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Custom Field People"
+    },
+    "custom_fields": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Custom Fields"
+    },
     "description": {
       "anyOf": [
         {
@@ -61946,6 +63764,20 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Feature Area"
+    },
+    "files": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/TestCaseFileResponse"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Files"
     },
     "folder_id": {
       "anyOf": [
@@ -62068,6 +63900,20 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Severity"
+    },
+    "shared_steps": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/SharedStepUse"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Shared Steps"
     },
     "source": {
       "anyOf": [
@@ -64712,6 +66558,13 @@ These are the full generated JSON Schema definitions, including required fields,
     "file_rules": {
       "$ref": "#/components/schemas/TestPlanRunFileRules"
     },
+    "files": {
+      "items": {
+        "$ref": "#/components/schemas/TestCaseFileResponse"
+      },
+      "title": "Files",
+      "type": "array"
+    },
     "id": {
       "format": "uuid",
       "title": "Id",
@@ -64819,6 +66672,13 @@ These are the full generated JSON Schema definitions, including required fields,
     "run_state": {
       "title": "Run State",
       "type": "string"
+    },
+    "shared_steps": {
+      "items": {
+        "$ref": "#/components/schemas/SharedStepUse"
+      },
+      "title": "Shared Steps",
+      "type": "array"
     },
     "status": {
       "title": "Status",
@@ -66215,6 +68075,29 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Expected Result"
+    },
+    "shared_block_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Shared Block Id"
+    },
+    "shared_block_version": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Shared Block Version"
     },
     "step_number": {
       "title": "Step Number",

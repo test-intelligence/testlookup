@@ -6,6 +6,7 @@
  * module, `core/test_library_vocab.py`); every text field is rendered as React
  * TEXT, never as HTML, an `href` or a `style`.
  */
+import type { ManagedTestCase, TestStep } from './test-management'
 
 // ── TCL-03: library health (GET /api/v1/test-management/health) ────────────
 
@@ -277,6 +278,191 @@ export interface CaseViewFilters {
   folder?: string | null
   /** False: the folder alone, without the folders below it. */
   subfolders?: boolean
+  /** TM-6 L3: `<field key>:<value>` each; several values of one field are alternatives. */
+  custom_field?: string[]
+}
+
+// ── TM-6 L3: a project's own fields (GET /api/v1/test-management/case-fields) ──
+
+export type CaseFieldType = 'text' | 'number' | 'date' | 'single_choice' | 'multi_choice' | 'user'
+
+/** One value: text, a number, `YYYY-MM-DD`, an option, a list of options, or a user's id. */
+export type CustomFieldValue = string | number | string[]
+/** A case's values by field key; a field without a value has no key. */
+export type CustomFieldValues = Record<string, CustomFieldValue>
+
+export interface CaseField {
+  id: string
+  project_id: string
+  /** What the values are stored under; it stays when the field is renamed. */
+  key: string
+  name: string
+  type: CaseFieldType
+  /** Empty for a field that is no choice. */
+  options: string[]
+  required: boolean
+  help_text?: string | null
+  position: number
+  /** Out of the forms, filters and exports; the history still names it. */
+  removed: boolean
+  /** Test cases with a value of it; only when the list was asked for it. */
+  cases?: number | null
+}
+
+export interface CaseFieldList {
+  project_id: string
+  /** In the forms' order, removed ones included. */
+  items: CaseField[]
+  /** In use at a time. */
+  max_fields: number
+}
+
+export interface CaseFieldCreate {
+  name: string
+  type: CaseFieldType
+  options?: string[]
+  required: boolean
+  help_text?: string | null
+}
+
+export interface CaseFieldUpdate {
+  name?: string
+  options?: string[]
+  required?: boolean
+  help_text?: string | null
+  /** Brings a removed field back. */
+  removed?: false
+}
+
+export interface CaseFieldDeleted {
+  /** False: kept as removed, because saved versions have values of it. */
+  deleted: boolean
+  cases: number
+}
+
+// ── TM-6 L5: what a new test case can start from ────────────────────────────
+
+export interface CaseTemplateContent {
+  name: string
+  description?: string | null
+  test_type?: string | null
+  priority?: string | null
+  preconditions?: string | null
+  steps?: TestStep[] | null
+  expected_result?: string | null
+  tags?: string[] | null
+  custom_fields?: CustomFieldValues | null
+}
+
+export interface CaseTemplate extends CaseTemplateContent {
+  id: string
+  project_id: string
+  /** The shared steps among its steps. */
+  shared_steps?: SharedStepUse[] | null
+  created_at: string
+  updated_at: string
+}
+
+export interface CaseTemplateList {
+  project_id: string
+  items: CaseTemplate[]
+  max_templates: number
+}
+
+// ── TM-6 L2: shared steps (GET /api/v1/test-management/shared-steps) ─────────
+
+/** Shared steps that a test case, a version of one or a template has, at the version it has them. */
+export interface SharedStepUse {
+  id: string
+  name: string
+  version: number
+  step_count: number
+  /** Higher than `version`: the test case can be updated. */
+  current_version: number
+  /** Taken off the list; the steps stay where they are used. */
+  removed: boolean
+}
+
+export interface SharedSteps {
+  id: string
+  project_id: string
+  name: string
+  description?: string | null
+  version: number
+  step_count: number
+  /** Test cases that have them, at any version. */
+  used_by: number
+  /** Those of them at an older version. Deprecated and archived ones are not edited, so they do not count. */
+  outdated: number
+  updated_at: string
+  updated_by_name?: string | null
+}
+
+export interface SharedStepsList {
+  project_id: string
+  /** By name. */
+  items: SharedSteps[]
+  max_blocks: number
+}
+
+export interface SharedStepsTestCase {
+  id: string
+  title: string
+  status: ManagedTestCase['status']
+  version: number
+  /** The versions of the shared steps it has, lowest first. */
+  uses_versions: number[]
+  /** At an older version, and it can be edited. */
+  outdated: boolean
+}
+
+export interface SharedStepsDetail extends SharedSteps {
+  steps: TestStep[]
+  /** By title, at most 1,000. */
+  test_cases: SharedStepsTestCase[]
+}
+
+export interface SharedStepsVersion {
+  version: number
+  steps: TestStep[]
+  change_summary?: string | null
+  changed_by_name?: string | null
+  created_at: string
+}
+
+export interface SharedStepsWrite {
+  name: string
+  description: string | null
+  steps: Array<{ action: string; expected_result: string | null }>
+  change_summary?: string
+}
+
+export interface SharedStepsDeleted {
+  id: string
+  /** False: kept as removed, because test cases or versions of them have the steps. */
+  deleted: boolean
+  test_cases: number
+}
+
+// ── TM-6 L4: files on a test case ───────────────────────────────────────────
+
+export interface TestCaseFile {
+  id: string
+  file_name: string
+  media_type: string
+  size_bytes: number
+  /** `clean`; `not_scanned`: no malware scanner is set up. */
+  scan_status: string
+  uploaded_by_name?: string | null
+  uploaded_at: string
+}
+
+/** What the server takes as a file of a test case. */
+export interface TestCaseFileRules {
+  extensions: string[]
+  max_bytes: number
+  /** The most files one test case has. */
+  per_case: number
 }
 
 // ── TM-6 L1: folders (GET /api/v1/test-management/folders) ──────────────────

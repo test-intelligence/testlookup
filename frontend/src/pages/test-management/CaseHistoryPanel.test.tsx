@@ -21,6 +21,10 @@ vi.mock('@/services/testCaseEditingService', async (importOriginal) => {
 })
 vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: (...a: unknown[]) => toastSuccess(...a), error: vi.fn() }) }))
 
+vi.mock('@/hooks/useTestCaseFields', () => ({ useTestCaseFields: vi.fn(() => ({ data: undefined })) }))
+
+import { useTestCaseFields } from '@/hooks/useTestCaseFields'
+import { FIELD_LIST, PRIYA } from '@/test/caseFieldFixtures'
 import CaseHistoryPanel from './CaseHistoryPanel'
 import CaseVersionLabel from './CaseVersionLabel'
 
@@ -71,6 +75,28 @@ function renderPanel(over: Partial<React.ComponentProps<typeof CaseHistoryPanel>
 
 const card = (n: number) => document.querySelector(`[data-history-version="${n}"]`) as HTMLElement
 const lines = (el: Element | null) => Array.from(el?.querySelectorAll('li') ?? []).map((li) => li.textContent)
+
+describe("the project's own fields (TM-6 L3)", () => {
+  it('names each by the project, a removed one too, and a person by name', () => {
+    vi.mocked(useTestCaseFields).mockReturnValue({ data: FIELD_LIST } as unknown as ReturnType<typeof useTestCaseFields>)
+    const before = version(1, { custom_fields: { browser: 'Chrome', zone: 'A', platforms: ['Web'] } })
+    const after = version(2, {
+      custom_fields: { browser: 'Firefox', signed_by: PRIYA, platforms: ['Web', 'iOS'] }, custom_field_people: { [PRIYA]: 'Priya Shah' },
+      changed_fields: ['custom_fields'],
+    })
+    renderPanel({ caseItem: { ...CASE, version: 2, custom_fields: after.custom_fields }, versions: [after, before] })
+    expect(vi.mocked(useTestCaseFields)).toHaveBeenLastCalledWith('p-1', true)
+    expect(lines(card(2))).toEqual([
+      'Browser: Chrome → Firefox', 'Platforms: Web → Web, iOS', 'Signed by: — → Priya Shah', 'Zone: A → —',
+    ])
+  })
+
+  it('reads no field list for a case that never had a value', () => {
+    vi.mocked(useTestCaseFields).mockClear()
+    renderPanel()
+    for (const [, enabled] of vi.mocked(useTestCaseFields).mock.calls) expect(enabled).toBe(false)
+  })
+})
 
 describe('CaseHistoryPanel', () => {
   beforeEach(() => {

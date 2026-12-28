@@ -67,7 +67,7 @@ export const DEFECT = { waits: '9f560000-0000-4000-8000-000000000001', filed: '9
 export const FAILED_RESULT = '9f520000-0000-4000-8000-000000000003'
 export const malwareIn = (name: string) => `The malware scanner found Win.Test.EICAR_HDB-1 in "${name}", so it was not attached.`
 /** A shop's page with an error, 480 × 270. */
-const SCREENSHOT = Buffer.from(
+export const SCREENSHOT = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAeAAAAEOCAMAAABmRDRVAAAAG1BMVEUfOl/WRUX////09vjJ1uR6iJn96Oi0KirZioq9BK5kAAACLElEQVR42u3dyw2AIBRFQf/af8XGBpREQHjOqeDl'
   + 'zo6FDoMkSZIkSZIkZW68yTqAr6Zi4QEswIABAwYMGDBgwIABAxZgAQYMGLAAC7AkSZIkSZJUplmhAwxYgAVYgAVYgAUYsAALsAALsAALMGABFmAB1rfAUyO5691dgAEbErAhAQMGDBiw'
   + 'uwC7CzBgQwI2JGDAvQAvlUsd0l3PdwEGbEjAhgQMGDBgwO4C7C7AgA0J2JCAAQMGDNhdgN0FGLAhARsSMGDAgAEDBuwuwO4CDNiQgA0JGDBgwIDdBdhdgAEbErAhAQMGDBgwYMDuAgwY'

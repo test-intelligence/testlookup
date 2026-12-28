@@ -40,6 +40,9 @@ from app.models.enums import (  # noqa: F401
     WorkflowType,
 )
 
+#: JSONB whose ``None`` is NULL in the table, not a JSON ``null``; JSON on the SQLite some tests run on.
+NULLABLE_JSONB = JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql")
+
 
 # ── Enums ────────────────────────────────────────────────────
 
@@ -3470,7 +3473,7 @@ class ManagedTestCase(Base):
     description: Mapped[Optional[str]] = mapped_column(Text)
     objective: Mapped[Optional[str]] = mapped_column(Text)          # What this test verifies
     preconditions: Mapped[Optional[str]] = mapped_column(Text)
-    steps: Mapped[Optional[list]] = mapped_column(JSON)             # [{step_number, action, expected_result}]
+    steps: Mapped[Optional[list]] = mapped_column(JSON)             # [{step_number, action, expected_result, shared_block_id?, shared_block_version?}]
     expected_result: Mapped[Optional[str]] = mapped_column(Text)
     test_data: Mapped[Optional[str]] = mapped_column(Text)          # Required test data / fixtures
 
@@ -3497,6 +3500,10 @@ class ManagedTestCase(Base):
         ForeignKey("managed_test_cases.id", ondelete="SET NULL"), nullable=True
     )
     cloned_from_version: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # TM-6 L3 (migration 0312): the project's own fields, {field key: value}; NULL = none has a value.
+    custom_fields: Mapped[Optional[dict]] = mapped_column(NULLABLE_JSONB, nullable=True)
+    #: TM-6 L4 (migration 0313): the ids of its files, in order; the rows are ``test_case_files``
+    file_ids: Mapped[Optional[list]] = mapped_column(NULLABLE_JSONB, nullable=True)
     tags: Mapped[Optional[list]] = mapped_column(JSON)              # list[str]
     # Optional authored parameter definitions. Values are masked at the rich
     # detail boundary when the author marks them sensitive.
@@ -3628,6 +3635,10 @@ class TestCaseVersion(Base):
     # The folder the case was in when this version was saved (migration 0311); no
     # foreign key, because a version is never changed and a folder can go.
     folder_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
+    # {field key: value} as the case had it (migration 0312)
+    custom_fields: Mapped[Optional[dict]] = mapped_column(NULLABLE_JSONB, nullable=True)
+    #: TM-6 L4 (migration 0313): the ids of its files, in order; the rows are ``test_case_files``
+    file_ids: Mapped[Optional[list]] = mapped_column(NULLABLE_JSONB, nullable=True)
     tags: Mapped[Optional[list]] = mapped_column(JSON)
     estimated_duration_minutes: Mapped[Optional[int]] = mapped_column(Integer)
     is_automated: Mapped[Optional[bool]] = mapped_column(Boolean)
@@ -3753,6 +3764,190 @@ class TestCaseFolder(Base):
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class TestCaseFieldDefinition(Base):
+    """One of a project's own test case fields (TM-6 L3, migration 0312).
+
+    ``key`` is what the values are stored under (``custom_fields`` of a case and
+    of its saved versions). It is made from the name once and never changes, so
+    a rename touches no case. ``archived_at``: the field was removed while a
+    saved version holds a value of it, so its history keeps a name. The rules
+    are in ``test_case_field_vocab``; only ``test_case_field_service`` writes here.
+    """
+    __tablename__ = "test_case_field_definitions"
+    __table_args__ = (
+        CheckConstraint(
+            "type IN ('text', 'number', 'date', 'single_choice', 'multi_choice', 'user')",
+            name="ck_test_case_fields_type",
+        ),
+        CheckConstraint(
+            "(type IN ('single_choice', 'multi_choice')) = (options IS NOT NULL)", name="ck_test_case_fields_options",
+        ),
+        UniqueConstraint("project_id", "key", name="uq_test_case_fields_project_key"),
+        UniqueConstraint("project_id", "name_key", name="uq_test_case_fields_project_name"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    key: Mapped[str] = mapped_column(String(60), nullable=False)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    name_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    type: Mapped[str] = mapped_column(String(20), nullable=False)
+    options: Mapped[Optional[list]] = mapped_column(NULLABLE_JSONB, nullable=True)     # list[str], choice fields only
+    required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    help_text: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    archived_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    created_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class TestCaseTemplate(Base):
+    """What a new test case of a project can start from (TM-6 L5, migration 0312).
+
+    The New Test Case form fills itself in from it. A case keeps no link to it,
+    so changing or deleting a template changes no case.
+    """
+    __tablename__ = "test_case_templates"
+    __table_args__ = (
+        UniqueConstraint("project_id", "name_key", name="uq_test_case_templates_project_name"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    name_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    test_type: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    priority: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    preconditions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    steps: Mapped[Optional[list]] = mapped_column(NULLABLE_JSONB, nullable=True)
+    expected_result: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    tags: Mapped[Optional[list]] = mapped_column(NULLABLE_JSONB, nullable=True)
+    custom_fields: Mapped[Optional[dict]] = mapped_column(NULLABLE_JSONB, nullable=True)     # as on a case
+
+    created_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class SharedStepBlock(Base):
+    """Steps that many test cases of a project use (TM-6 L2, migration 0313).
+
+    ``version`` is the current one; the steps are in :class:`SharedStepVersion`.
+    A test case's step that comes from a block names it and the version beside
+    its own text, so a case reads in full without this table. ``archived_at``:
+    the block was removed while a case or a saved version names it. Only
+    ``shared_step_service`` writes here.
+    """
+    __tablename__ = "shared_step_blocks"
+    __table_args__ = (
+        CheckConstraint("version >= 1", name="ck_shared_step_blocks_version"),
+        Index(
+            "uq_shared_step_blocks_project_name", "project_id", "name_key", unique=True,
+            postgresql_where=text("archived_at IS NULL"), sqlite_where=text("archived_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    name_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default=text("1"))
+    archived_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    created_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    updated_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class SharedStepVersion(Base):
+    """The steps of one version of a shared block. Written once, never changed (TM-6 L2, migration 0313)."""
+    __tablename__ = "shared_step_versions"
+    __table_args__ = (
+        UniqueConstraint("block_id", "version", name="uq_shared_step_versions_block_version"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    block_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("shared_step_blocks.id", ondelete="CASCADE"), nullable=False
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    steps: Mapped[list] = mapped_column(NULLABLE_JSONB, nullable=False)       # [{step_number, action, expected_result}]
+    change_summary: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    changed_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class TestCaseFile(Base):
+    """A file for the test cases of a project: a screenshot, a data file (TM-6 L4, migration 0313).
+
+    A case names its files in ``file_ids``, and so does each saved version. The
+    file stays as long as one of them names it; a nightly task removes the rest.
+    The bytes are in the object store under ``storage_key``, which no API answer
+    contains. A row is written once and never changed.
+    """
+    __tablename__ = "test_case_files"
+    __table_args__ = (
+        UniqueConstraint("storage_key", name="uq_test_case_files_storage_key"),
+        Index("ix_test_case_files_project", "project_id"),
+        CheckConstraint("size_bytes > 0", name="ck_test_case_files_size"),
+        CheckConstraint("scan_status IN ('clean', 'not_scanned')", name="ck_test_case_files_scan"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    #: from the file's extension, checked against its content (test_evidence_vocab.TYPES)
+    media_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(300), nullable=False)
+    #: malware_scan.STATUSES (clean | not_scanned: no scanner is set up)
+    scan_status: Mapped[str] = mapped_column(String(16), nullable=False)
+    uploaded_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    uploaded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
 

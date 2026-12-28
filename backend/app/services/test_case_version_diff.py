@@ -17,8 +17,9 @@ cases both sides are tested on, so the two cannot drift apart.
 """
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 
+from app.services.shared_step_vocab import links_in
 from app.services.test_case_parameters import is_masked_parameter
 
 #: The compared fields and their labels, in the History tab's reading order.
@@ -30,7 +31,8 @@ DIFF_FIELDS: tuple[tuple[str, str], ...] = (
     ("test_type", "Test type"), ("priority", "Priority"), ("severity", "Severity"),
     ("feature_area", "Feature area"), ("suite_name", "Suite"), ("tags", "Tags"),
     ("estimated_duration_minutes", "Estimated duration"), ("is_automated", "Automated"),
-    ("automation_status", "Automation status"),
+    ("automation_status", "Automation status"), ("custom_fields", "Custom fields"),
+    ("file_ids", "Files"),
 )
 
 
@@ -61,6 +63,36 @@ def diff_steps(before: Any, after: Any) -> list[dict[str, Any]]:
                     changes.append({"position": position, "kind": "changed", "part": part,
                                     "before": was, "after": now})
     return changes
+
+
+def diff_shared_steps(before: Any, after: Any, *, names: Mapping[str, str]) -> list[dict[str, Any]]:
+    """``[{name, before, after}]``: the shared steps that came, went or are at another version, by name.
+
+    ``names``: a block's id -> its name. A block used at two versions at once counts at its highest.
+    """
+    def used(steps: Any) -> dict[str, int]:
+        highest: dict[str, int] = {}
+        for link in links_in([steps]):
+            highest[link.block_id] = max(link.version, highest.get(link.block_id, 0))
+        return highest
+
+    old, new = used(before), used(after)
+    changed = [block_id for block_id in {*old, *new} if old.get(block_id) != new.get(block_id)]
+    return sorted(
+        ({"name": names.get(block_id, "Shared steps"), "before": old.get(block_id), "after": new.get(block_id)}
+         for block_id in changed),
+        key=lambda one: str(one["name"]).lower(),
+    )
+
+
+def diff_files(before: Any, after: Any, *, names: Mapping[str, str]) -> list[dict[str, Any]]:
+    """``[{file_name, kind: added | removed}]``; ``names``: a file's id -> its name."""
+    old, new = ([str(item) for item in side] if isinstance(side, list) else [] for side in (before, after))
+    return [
+        {"file_name": names.get(file_id, "File"), "kind": kind}
+        for kind, ids, others in (("removed", old, new), ("added", new, old))
+        for file_id in ids if file_id not in others
+    ]
 
 
 def diff_parameters(before: Any, after: Any) -> list[dict[str, Any]]:
@@ -108,6 +140,31 @@ def diff_requirement_links(before: Any, after: Any) -> list[dict[str, Any]]:
     return changes
 
 
+def diff_custom_fields(
+    before: Any, after: Any, *, names: Mapping[str, str], people: Mapping[str, str],
+) -> list[dict[str, Any]]:
+    """``[{key, name, before, after}]`` by field, as text; ``names``: key -> the field's name.
+
+    ``people``: a user id -> that person's name. The fields come in the order
+    of ``names``, the project's own.
+    """
+    old, new = before if isinstance(before, dict) else {}, after if isinstance(after, dict) else {}
+
+    def shown(value: Any) -> Optional[str]:
+        if value is None:
+            return None
+        if isinstance(value, list):
+            return ", ".join(str(item) for item in value)
+        return people.get(str(value), str(value))
+
+    ordered = [key for key in names if key in old or key in new]
+    ordered += sorted({*old, *new} - set(ordered))
+    return [
+        {"key": key, "name": names.get(key, key), "before": shown(old.get(key)), "after": shown(new.get(key))}
+        for key in ordered if old.get(key) != new.get(key)
+    ]
+
+
 def _plain(field: str, value: Any) -> Any:
     if field == "tags":
         return list(value) if isinstance(value, list) else []
@@ -118,11 +175,19 @@ def _plain(field: str, value: Any) -> Any:
     return value or None
 
 
-def diff_versions(before: Any, after: Any) -> list[dict[str, Any]]:
+def diff_versions(
+    before: Any, after: Any, *, field_names: Optional[Mapping[str, str]] = None,
+    people: Optional[Mapping[str, str]] = None, block_names: Optional[Mapping[str, str]] = None,
+    file_names: Optional[Mapping[str, str]] = None,
+) -> list[dict[str, Any]]:
     """Every field that differs from ``before`` to ``after``, in ``DIFF_FIELDS`` order.
 
-    Each entry is ``{field, label, before, after}``; ``steps``, ``parameters``
-    and ``requirement_links`` carry their own list instead of before / after.
+    Each entry is ``{field, label, before, after}``; ``steps``, ``parameters``,
+    ``requirement_links``, ``custom_fields`` and ``file_ids`` (as ``files``)
+    carry their own list instead of before / after. ``steps`` also says which
+    shared steps came, went or changed version, when some did, even where the
+    text is the same. ``field_names`` and ``people``: :func:`diff_custom_fields`;
+    ``block_names``: :func:`diff_shared_steps`; ``file_names``: :func:`diff_files`.
     """
     changes: list[dict[str, Any]] = []
     for field, label in DIFF_FIELDS:
@@ -130,12 +195,23 @@ def diff_versions(before: Any, after: Any) -> list[dict[str, Any]]:
         entry: dict[str, Any] = {"field": field, "label": label}
         if field == "steps":
             entry["steps"] = diff_steps(old, new)
+            shared = diff_shared_steps(old, new, names=block_names or {})
+            if shared:
+                changes.append({**entry, "shared_steps": shared})
+                continue
         elif field == "parameters":
             entry["parameters"] = diff_parameters(old, new)
         elif field == "requirement_links":
             if not isinstance(old, list) or not isinstance(new, list):
                 continue
             entry["requirement_links"] = diff_requirement_links(old, new)
+        elif field == "custom_fields":
+            entry["custom_fields"] = diff_custom_fields(old, new, names=field_names or {}, people=people or {})
+        elif field == "file_ids":
+            files = diff_files(old, new, names=file_names or {})
+            if files:
+                changes.append({**entry, "files": files})
+            continue
         elif field == "assignee_id" and not (getattr(before, "source", None) and getattr(after, "source", None)):
             continue
         else:

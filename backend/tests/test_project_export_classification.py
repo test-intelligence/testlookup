@@ -47,6 +47,11 @@ SCHEMA_V1_REQUIRED_COLUMNS = frozenset({
     "requirements.key", "requirements.key_norm", "requirements.source",
     # TM-6 L1 (deliberate): the same for the folders of the test case library.
     "test_case_folders.name", "test_case_folders.path", "test_case_folders.path_key", "test_case_folders.depth",
+    # TM-6 L3, L5 (deliberate): and for the project's own fields and its templates.
+    "test_case_field_definitions.key", "test_case_field_definitions.name", "test_case_field_definitions.name_key",
+    "test_case_field_definitions.type", "test_case_templates.name", "test_case_templates.name_key",
+    # TM-6 L2 (deliberate): and for the shared steps and their versions.
+    "shared_step_blocks.name", "shared_step_blocks.name_key", "shared_step_versions.version", "shared_step_versions.steps",
     "canonical_test_cases.test_fingerprint", "canonical_test_cases.test_name",
     "test_plans.name", "test_strategies.name", "releases.name", "release_phases.name",
     "release_gate_policies.version", "release_gate_policies.name", "release_gate_policies.rules",
@@ -88,10 +93,11 @@ SCHEMA_V2_HISTORY_REQUIRED_COLUMNS = frozenset({
 SCHEMA_V3_OPTIONAL_REQUIRED_COLUMNS = frozenset({"test_case_comments.content"})
 
 # Guard (6') phase 1's 29 catalog entities, in phase 1's order, the requirements of TM-7 (migration 0310) before
-# the links that point to them, and the folders of TM-6 (0311) before the cases in them: a schema-1 export writes
-# exactly these. An older archive has neither entity.
+# the links that point to them, and the folders, custom fields, shared steps and templates of TM-6 (0311 to 0313)
+# before the cases: a schema-1 export writes exactly these. An older archive has none of them.
 PHASE_1_PLAN = (
-    "projects", "test_suites", "test_case_folders", "managed_test_cases", "test_case_versions", "requirements",
+    "projects", "test_suites", "test_case_folders", "test_case_field_definitions",
+    "shared_step_blocks", "shared_step_versions", "test_case_templates", "managed_test_cases", "test_case_versions", "requirements",
     "test_case_requirement_links", "dismissed_duplicate_pairs", "canonical_test_cases", "test_plans", "test_plan_items", "test_strategies",
     "releases", "release_phases", "release_gate_policies", "release_attribution_rules",
     "quarantine_lifecycle_policies", "notification_transition_policies", "team_notification_channels",
@@ -578,12 +584,15 @@ def test_8_pinned_counts():
     # TM-4 A5 (deliberate): + test_signatures under EXCLUDED, audit_or_activity (111 → 112)
     # TM-7 R1 (deliberate): + requirements under EXPORTED, with the links that point to them (58 → 59)
     # TM-6 L1 (deliberate): + test_case_folders under EXPORTED, with the cases in them (59 → 60)
-    assert counts == (60, 112, 36), (
+    # TM-6 L3, L5 (deliberate): + test_case_field_definitions and test_case_templates under EXPORTED (60 → 62)
+    # TM-6 L2, L4 (deliberate): + shared_step_blocks and shared_step_versions under EXPORTED (62 → 64), and
+    # test_case_files under EXCLUDED, as the files themselves stay (112 → 113)
+    assert counts == (64, 113, 36), (
         f"EXPORTED / EXCLUDED / NOT_PROJECT_SCOPED = {counts}: a table was added or moved — "
         "classify it in project_export_entities.py and update this pin deliberately"
     )
     assert sum(counts) == len(TABLES)
-    assert (len(e.CATALOG), len(e.OPTIONAL), len(e.HISTORY)) == (31, 2, 27)
+    assert (len(e.CATALOG), len(e.OPTIONAL), len(e.HISTORY)) == (35, 2, 27)
     assert e.OPTIONAL_REASON == "exported only when the exporter ticks Include reviews"
     # without Include reviews they are left out exactly as W24 did — under their W24 reason (a schema-1 manifest)
     assert dict(e.OPTIONAL_UNTICKED_REASONS) == {t: "per_user_state" for t in e.OPTIONAL_TABLES}

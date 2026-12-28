@@ -105,6 +105,7 @@ const ApiKeysPage = lazy(() => import('@/pages/settings/ApiKeysPage'))
 const ProjectDataPage = lazy(() => import('@/pages/settings/ProjectDataPage'))
 const RetentionPage = lazy(() => import('@/pages/settings/RetentionPage'))
 const ExpectedRunsPage = lazy(() => import('@/pages/settings/ExpectedRunsPage'))
+const TestCaseFieldsPage = lazy(() => import('@/pages/settings/TestCaseFieldsPage'))
 const MfaPolicyPage = lazy(() => import('@/pages/settings/MfaPolicyPage'))
 const AIAgentsPage = lazy(() => import('@/pages/settings/AIAgentsPage'))
 const AgentActivityPage = lazy(() => import('@/pages/settings/AgentActivityPage'))
@@ -211,6 +212,8 @@ const appRoutes: AppRoute[] = [
   // W23a TRND-03: a project's expected runs. Every role READS them (the API's reads are any member's) and a
   // QA lead edits, so the route is here (the REL-09 precedent); the settings item is QA lead+ (settingsNav).
   { path: 'settings/expected-runs', component: ExpectedRunsPage },
+  // TM-6 L3 / L5: every role reads a project's test case fields and templates; who may change them the page asks.
+  { path: 'settings/test-case-fields', component: TestCaseFieldsPage },
 ]
 
 /**

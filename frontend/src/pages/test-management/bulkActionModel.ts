@@ -9,6 +9,7 @@
  * one place the bar's rule lives; the bar shows them only when the host says
  * `canRetire`.
  */
+import type { CaseField } from '@/types/test-library'
 import type {
   ManagedTestCase,
   TestCaseBulkAction,
@@ -17,6 +18,7 @@ import type {
   TestCaseTransitionAction,
 } from '@/types/test-management'
 import { STATUS_MOVE_LABELS, moveTitle } from './caseStatusModel'
+import { NO_CASE_FIELDS, fieldProblem, valueOf, type FieldDraft } from './customFieldModel'
 import { NO_FOLDER } from './folderModel'
 import { roleAtLeast } from '@/lib/roles'
 
@@ -55,7 +57,10 @@ export const MAX_TAG_LENGTH = 100
 export const MAX_TAGS = 20
 
 /** The Action select, in order; `transition` only with lifecycle v2. */
-export const BULK_ACTION_LABELS: Record<TestCaseBulkAction, string> = {
+/** `update_shared_steps` has its own place, on the shared steps (`SharedStepsDetail`). */
+export type BarAction = Exclude<TestCaseBulkAction, 'update_shared_steps'>
+
+export const BULK_ACTION_LABELS: Record<BarAction, string> = {
   transition: 'Change status',
   set_owner: 'Owner',
   set_priority: 'Priority',
@@ -63,13 +68,16 @@ export const BULK_ACTION_LABELS: Record<TestCaseBulkAction, string> = {
   remove_tags: 'Remove tags',
   move_to_suite: 'Move to suite',
   move_to_folder: 'Move to folder',
+  set_field: 'Set a field',
 }
 
-const ACTION_ORDER: TestCaseBulkAction[] = ['transition', 'set_owner', 'set_priority', 'add_tags', 'remove_tags', 'move_to_suite', 'move_to_folder']
+const ACTION_ORDER: BarAction[] = [
+  'transition', 'set_owner', 'set_priority', 'add_tags', 'remove_tags', 'move_to_suite', 'move_to_folder', 'set_field',
+]
 
 /** What the reader chose in the bar. Every field is the control's raw value ('' = not chosen). */
 export interface BulkChoice {
-  action: TestCaseBulkAction | ''
+  action: BarAction | ''
   /** Change status: one of BULK_TRANSITIONS. */
   transition?: BulkTransition | ''
   /** Change status: required for BULK_REASON_TRANSITIONS. */
@@ -83,6 +91,10 @@ export interface BulkChoice {
   suiteName?: string
   /** Move to folder: a folder's id, or NO_FOLDER. */
   folder?: string
+  /** Set a field: the key of one of the project's own fields, its raw value, and "Empty it" in place of one. */
+  field?: string
+  fieldValue?: FieldDraft
+  emptyField?: boolean
 }
 
 /** Whether this role may Deprecate / Archive / Reinstate: QA leads and administrators only (the AMENDMENT).
@@ -91,10 +103,13 @@ export function canRetireRole(role: string | null | undefined): boolean {
   return roleAtLeast(role, 'QA_LEAD')
 }
 
-/** The Action select's options; `folders`: the project has folders on and at least one. */
-export function bulkActionOptions(lifecycleV2: boolean, folders = false): Array<{ value: TestCaseBulkAction; label: string }> {
+/** The Action select's options; `folders` / `fields`: the project has them on and at least one. */
+export function bulkActionOptions(
+  lifecycleV2: boolean, folders = false, fields = false,
+): Array<{ value: BarAction; label: string }> {
+  const offered: Partial<Record<BarAction, boolean>> = { transition: lifecycleV2, move_to_folder: folders, set_field: fields }
   return ACTION_ORDER
-    .filter((action) => (action !== 'transition' || lifecycleV2) && (action !== 'move_to_folder' || folders))
+    .filter((action) => offered[action] !== false)
     .map((action) => ({ value: action, label: BULK_ACTION_LABELS[action] }))
 }
 
@@ -132,7 +147,7 @@ export function needsReason(choice: BulkChoice): boolean {
  * Why Apply is not available yet, as one sentence, or null when it is. Apply
  * is never available at 0 selected.
  */
-export function applyBlocker(choice: BulkChoice, selectedCount: number): string | null {
+export function applyBlocker(choice: BulkChoice, selectedCount: number, fields: readonly CaseField[] = NO_CASE_FIELDS): string | null {
   if (selectedCount <= 0) return 'Select cases with the checkboxes to edit them together.'
   switch (choice.action) {
     case '':
@@ -157,6 +172,13 @@ export function applyBlocker(choice: BulkChoice, selectedCount: number): string 
       return (choice.suiteName ?? '').trim() ? null : 'Name the suite to move to'
     case 'move_to_folder':
       return choice.folder ? null : 'Choose a folder.'
+    case 'set_field': {
+      const field = fields.find((one) => one.key === choice.field)
+      if (!field) return 'Choose a field.'
+      if (choice.emptyField && !field.required) return null
+      const drafts = { [field.key]: choice.fieldValue ?? '' }
+      return valueOf(field, choice.fieldValue) === null ? `Give a value for ${field.name}.` : fieldProblem([field], drafts)
+    }
     default:
       return 'Choose an action.'
   }
@@ -167,7 +189,9 @@ export function applyBlocker(choice: BulkChoice, selectedCount: number): string 
  * each one's version as the reader saw it (a case changed since is skipped by
  * the server, never overwritten), the action and only its own field.
  */
-export function bulkRequestFor(projectId: string, selected: ManagedTestCase[], choice: BulkChoice): TestCaseBulkRequest {
+export function bulkRequestFor(
+  projectId: string, selected: ManagedTestCase[], choice: BulkChoice, fields: readonly CaseField[] = NO_CASE_FIELDS,
+): TestCaseBulkRequest {
   const caseIds: string[] = []
   const expectedVersions: Record<string, number> = {}
   for (const tc of selected) {
@@ -194,6 +218,11 @@ export function bulkRequestFor(projectId: string, selected: ManagedTestCase[], c
       return { ...base, action: 'move_to_suite', suite_name: (choice.suiteName ?? '').trim() }
     case 'move_to_folder':
       return { ...base, action: 'move_to_folder', folder_id: !choice.folder || choice.folder === NO_FOLDER ? null : choice.folder }
+    case 'set_field': {
+      const field = fields.find((one) => one.key === choice.field)
+      const emptied = !field || (choice.emptyField && !field.required)
+      return { ...base, action: 'set_field', field: choice.field ?? '', value: emptied ? null : valueOf(field, choice.fieldValue) }
+    }
     default:
       throw new Error('bulkRequestFor: no action chosen')
   }

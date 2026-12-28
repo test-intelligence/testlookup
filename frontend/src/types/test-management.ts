@@ -1,4 +1,5 @@
 import type { PaginatedResponse } from './common'
+import type { CustomFieldValue, CustomFieldValues, SharedStepUse, TestCaseFile } from './test-library'
 
 export type { PaginatedResponse }
 
@@ -115,6 +116,9 @@ export interface TestStep {
   step_number: number
   action: string
   expected_result?: string
+  /** TM-6 L2: a step of shared steps names them and the version it is from. A test case's own step has neither. */
+  shared_block_id?: string
+  shared_block_version?: number
 }
 
 export interface TestCaseParameter {
@@ -225,6 +229,14 @@ export interface ManagedTestCase {
   cloned_from_id?: string | null
   cloned_from_version?: number | null
   cloned_from_title?: string | null
+  /** TM-6 L3: the values of the project's own fields, by field key, and the names of the people in them by user id. */
+  custom_fields?: CustomFieldValues | null
+  custom_field_people?: Record<string, string> | null
+  /** TM-6 L2: the shared steps among its steps; null = none. */
+  shared_steps?: SharedStepUse[] | null
+  /** TM-6 L4: its files, in its order; null = none. */
+  file_ids?: string[] | null
+  files?: TestCaseFile[] | null
 }
 
 /** W28 TCM-05: a plan execution recorded against one case version. */
@@ -288,6 +300,12 @@ export interface TestCaseVersion {
   requirement_links?: TestCaseVersionLink[] | null
   /** TM-3 V6: a short name such as "release 2.4", set once. */
   label?: string | null
+  /** TM-6 L3: as the case had them, with the names of the people in them. */
+  custom_fields?: CustomFieldValues | null
+  custom_field_people?: Record<string, string> | null
+  /** TM-6 L2 / L4: the shared steps and the files it had. */
+  shared_steps?: SharedStepUse[] | null
+  files?: TestCaseFile[] | null
 }
 
 export interface TestCaseReview {
@@ -493,9 +511,15 @@ export interface ManagedTestCaseUpdateBody {
   is_automated?: boolean
   automation_status?: string
   assignee_id?: string | null
+  /** TM-6 L3: only the fields that changed; null empties one. */
+  custom_fields?: Record<string, CustomFieldValue | null>
+  /** TM-6 L4: every file it is to have, in order; none = []. */
+  file_ids?: string[]
 }
 
-export type TestCaseBulkAction = 'transition' | 'set_owner' | 'set_priority' | 'add_tags' | 'remove_tags' | 'move_to_suite' | 'move_to_folder'
+export type TestCaseBulkAction =
+  | 'transition' | 'set_owner' | 'set_priority' | 'add_tags' | 'remove_tags' | 'move_to_suite' | 'move_to_folder' | 'set_field'
+  | 'update_shared_steps'
 
 export interface TestCaseBulkRequest {
   project_id: string
@@ -510,6 +534,11 @@ export interface TestCaseBulkRequest {
   suite_name?: string
   /** move_to_folder; null = out of every folder. */
   folder_id?: string | null
+  /** set_field: one of the project's own fields by its key, and its value; null empties it. */
+  field?: string
+  value?: CustomFieldValue | null
+  /** update_shared_steps: the shared steps the test cases take the newest version of. */
+  shared_block_id?: string
 }
 
 export interface TestCaseBulkItemResult {
@@ -756,6 +785,8 @@ export interface TestBaselineSource {
   test_type?: string[]
   priority?: string[]
   automation?: string
+  /** TM-6 L3: `<field key>:<value>`, as in the case list. */
+  custom_field?: string[]
 }
 
 export interface TestBaselinePreview {
@@ -864,6 +895,11 @@ export interface TestCaseFieldDiff {
     before?: string | null
     after?: string | null
   }> | null
+  custom_fields?: Array<{ key: string; name: string; before?: string | null; after?: string | null }> | null
+  /** With field `steps`: the shared steps that came, went or are at another version. */
+  shared_steps?: Array<{ name: string; before?: number | null; after?: number | null }> | null
+  /** With field `file_ids`. */
+  files?: Array<{ file_name: string; kind: 'added' | 'removed' }> | null
 }
 
 export interface TestCaseVersionDiff {
@@ -980,6 +1016,8 @@ export interface TestPlanRunStep {
   step_number: number
   action: string
   expected_result?: string | null
+  shared_block_id?: string | null
+  shared_block_version?: number | null
 }
 
 export interface TestPlanRunStepOutcome {
@@ -1083,6 +1121,9 @@ export interface TestPlanRunItemDetail extends TestPlanRunItem {
   test_data?: string | null
   expected_result?: string | null
   steps: TestPlanRunStep[]
+  /** Those of the version that is run. */
+  shared_steps?: SharedStepUse[] | null
+  files?: TestCaseFile[] | null
   file_rules: TestPlanRunFileRules
   /** Newest first, at most 100. */
   results: TestPlanRunResult[]

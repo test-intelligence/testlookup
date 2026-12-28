@@ -35,8 +35,8 @@ PLANS = "/api/v1/test-management/plans"
 EXPORT_FILTERS = {"project_id", "status", "test_type", "priority", "suite_name", "search", "owner", "automation",
                   "requirement", "ai_generated"}
 LIST_FILTERS = EXPORT_FILTERS | {"include_archived", "page", "size"}
-#: TM-6 L1: read by the list and by every export; the command line does not offer them.
-FOLDER_FILTERS = {"folder", "subfolders"}
+#: TM-6 L1, L3: read by the list and by every export; the command line does not offer them.
+FOLDER_FILTERS = {"folder", "subfolders", "custom_field"}
 
 
 def _query_names(path: str) -> set[str]:

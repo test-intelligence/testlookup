@@ -85,6 +85,9 @@ import StrategyTab from '@/pages/test-management/StrategyTab'
 import TestCasesTabBar from '@/pages/test-management/TestCasesTabBar'
 // W28 (TCM-01..05): G-C's edit form and Status moves; G-D's bulk bar, history panel and plan item version.
 import CaseEditForm from '@/pages/test-management/CaseEditForm'
+import CaseFiles from '@/pages/test-management/CaseFiles'
+import CaseSteps from '@/pages/test-management/CaseSteps'
+import { CaseContentContext } from '@/pages/test-management/caseContent'
 import CaseStatusControl from '@/pages/test-management/CaseStatusControl'
 import BulkActionBar from '@/pages/test-management/BulkActionBar'
 import { isSelectable, pruneSelection } from '@/pages/test-management/bulkActionModel'
@@ -114,7 +117,6 @@ import {
   type TestCaseReview,
   type TestPlan,
   type TestPlanItem,
-  type TestStep,
 } from '@/types/test-management'
 import {
   buildTestCaseListParams,
@@ -146,14 +148,20 @@ import SavedGenerationCitations from '@/components/rag/SavedGenerationCitations'
 import RequirementCoverageCard from '@/pages/test-management/RequirementCoverageCard'
 // TM-6: folders (the tree and its first set-up load when they are shown) and clones.
 import { CaseClonedFrom, CloneButton, PlanClonedFrom } from '@/pages/test-management/ClonedFrom'
-import FolderSelect from '@/pages/test-management/FolderSelect'
-import { ALL_CASES_LABEL, FOLDERS_TITLE, NO_FOLDER_LABEL, emptyFolderText, folderById, folderFilterText, shownPath } from '@/pages/test-management/folderModel'
+import { ALL_CASES_LABEL, FOLDERS_TITLE, NO_FOLDER_LABEL, emptyFolderText, folderFilterText, shownPath } from '@/pages/test-management/folderModel'
 import { useCaseFolders } from '@/pages/test-management/useCaseFolders'
 import { testCaseFoldersService } from '@/services/testCaseFoldersService'
-import type { TestCaseFolder } from '@/types/test-library'
+import type { CaseField, TestCaseFolder } from '@/types/test-library'
+// TM-6 L3 / L5: the project's own fields and its case templates.
+import CreateCaseForm from '@/pages/test-management/CreateCaseForm'
+import CustomFieldFilter, { FieldFilterChips } from '@/pages/test-management/CustomFieldFilter'
+import type { FieldPerson } from '@/pages/test-management/CustomFieldInput'
+import { shownValue } from '@/pages/test-management/customFieldModel'
+import { useCaseFields } from '@/pages/test-management/useCaseFields'
 
 // TM-3 V3: read only when the section is opened.
 import PlanCurrentRun, { planTakesResults } from '@/pages/test-management/PlanCurrentRun'
+const SharedStepsTab = lazyWithRetry(() => import('@/pages/test-management/SharedStepsTab'))
 const BaselinesTab = lazyWithRetry(() => import('@/pages/test-management/BaselinesTab'))
 const RequirementsTab = lazyWithRetry(() => import('@/pages/test-management/RequirementsTab'))
 const PlanRunsPanel = lazyWithRetry(() => import('@/pages/test-management/PlanRunsPanel'))
@@ -182,209 +190,9 @@ const PLAN_STATUS_COLORS: Record<string, string> = {
 // ─── Sub-components (the forms) ───────────────────────────────────────────────
 //
 // W27b PAN-05: every form of this page renders IN THE PAGE, where its action
-// lives (`ModalWrap` and the two forms below are in-page sections; the reason
-// form opens under its case row), never a modal over it.
-
-// ── Create Test Case form ─────────────────────────────────────────────────────
-
-interface CreateCaseModalProps {
-  projectId: string
-  onClose: () => void
-  onCreated: () => void
-  slot?: InlineSlot
-  /** TM-6 L1: the project's folders (none = no Folder field) and the one the list shows. */
-  folders: readonly TestCaseFolder[]
-  folder: string | null
-}
-
-function CreateCaseModal({ projectId, onClose, onCreated, slot, folders, folder }: CreateCaseModalProps) {
-  const [title, setTitle] = useState('')
-  const [testType, setTestType] = useState('functional')
-  const [priority, setPriority] = useState('medium')
-  const [assigneeId, setAssigneeId] = useState<string>('')
-  const [featureArea, setFeatureArea] = useState('')
-  const [suiteName, setSuiteName] = useState('')
-  const [folderId, setFolderId] = useState(() => folderById(folders, folder)?.id ?? '')
-  const [objective, setObjective] = useState('')
-  const [preconditions, setPreconditions] = useState('')
-  const [steps, setSteps] = useState<TestStep[]>([{ step_number: 1, action: '', expected_result: '' }])
-  const [expectedResult, setExpectedResult] = useState('')
-  const [testData, setTestData] = useState('')
-  const [estimatedDuration, setEstimatedDuration] = useState('')
-  const [saving, setSaving] = useState(false)
-  // The project's active members: who the backend accepts as an assignee.
-  // It listed every user on the instance, and the pick was then dropped
-  // (browser E2E pass, 2026-10-08).
-  const { data: members } = useProjectMembers(projectId || null)
-  const assignees = useMemo(
-    () => (members ?? [])
-      .map(m => ({ id: m.user_id, name: m.full_name || m.username }))
-      .sort((x, y) => x.name.localeCompare(y.name)),
-    [members],
-  )
-
-  const addStep = () => setSteps(s => [...s, { step_number: s.length + 1, action: '', expected_result: '' }])
-  const removeStep = (i: number) => setSteps(s => s.filter((_, idx) => idx !== i).map((st, idx) => ({ ...st, step_number: idx + 1 })))
-  const updateStep = (i: number, field: keyof TestStep, value: string) =>
-    setSteps(s => s.map((st, idx) => idx === i ? { ...st, [field]: value } : st))
-
-  const handleSubmit = async () => {
-    if (title.trim().length < 3) { toast.error('Title must be at least 3 characters'); return }
-    setSaving(true)
-    try {
-      await testManagementService.createCase({
-        project_id: projectId,
-        title: title.trim(),
-        test_type: testType,
-        priority,
-        // Only who the list offers: the person picked may belong to the project that was left.
-        assignee_id: assignees.find(a => a.id === assigneeId)?.id,
-        feature_area: featureArea || undefined,
-        suite_name: suiteName || undefined,
-        folder_id: folderById(folders, folderId)?.id,
-        objective: objective || undefined,
-        preconditions: preconditions || undefined,
-        steps: steps.filter(s => s.action.trim()).map((s, i) => ({ ...s, step_number: i + 1 })),
-        expected_result: expectedResult || undefined,
-        test_data: testData || undefined,
-        estimated_duration_minutes: estimatedDuration ? Math.max(1, Math.round(Number(estimatedDuration))) : undefined,
-        severity: 'medium',
-        is_automated: false,
-        automation_status: 'not_automated',
-      })
-      toast.success('Test case created')
-      onCreated()
-      onClose()
-    } catch {
-      toast.error('Failed to create test case')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <ModalWrap onClose={onClose} title="New Test Case" width="max-w-3xl" slot={slot}>
-      <div className="space-y-4">
-        <div>
-          <label htmlFor="tm-field-0" className="block text-xs text-[var(--color-text-muted)] mb-1">Title *</label>
-          <input id="tm-field-0" className="input w-full" value={title} onChange={e => setTitle(e.target.value)} placeholder="Describe what this test verifies" />
-        </div>
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="tm-field-1" className="block text-xs text-[var(--color-text-muted)] mb-1">Test Type</label>
-            <select id="tm-field-1" className="input w-full" value={testType} onChange={e => setTestType(e.target.value)}>
-              {['functional','integration','e2e','regression','smoke','performance','security','usability','accessibility','api'].map(t => (
-                <option key={t} value={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="tm-field-2" className="block text-xs text-[var(--color-text-muted)] mb-1">Priority</label>
-            <select id="tm-field-2" className="input w-full" value={priority} onChange={e => setPriority(e.target.value)}>
-              {['critical','high','medium','low'].map(p => (
-                <option key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-        <div>
-          <label htmlFor="tm-field-3" className="block text-xs text-[var(--color-text-muted)] mb-1">Assignee (optional)</label>
-          <select id="tm-field-3" className="input w-full" value={assigneeId} onChange={e => setAssigneeId(e.target.value)}>
-            <option value="">Unassigned</option>
-            {assignees.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="tm-field-4" className="block text-xs text-[var(--color-text-muted)] mb-1">Feature Area</label>
-            <input id="tm-field-4" className="input w-full" value={featureArea} onChange={e => setFeatureArea(e.target.value)} placeholder="e.g. Authentication, Checkout" />
-          </div>
-          <div>
-            <label htmlFor="tm-field-5" className="block text-xs text-[var(--color-text-muted)] mb-1">Suite Name</label>
-            <input id="tm-field-5" className="input w-full" value={suiteName} onChange={e => setSuiteName(e.target.value)} placeholder="e.g. LoginSuite, CheckoutTests" />
-          </div>
-        </div>
-        {folders.length > 0 && (
-          <div>
-            <label htmlFor="tm-field-folder" className="block text-xs text-[var(--color-text-muted)] mb-1">Folder</label>
-            <FolderSelect id="tm-field-folder" folders={folders} value={folderId} onChange={setFolderId} before={[{ value: '', label: NO_FOLDER_LABEL }]} />
-          </div>
-        )}
-        <div>
-          <label htmlFor="tm-field-6" className="block text-xs text-[var(--color-text-muted)] mb-1">Objective</label>
-          <textarea id="tm-field-6" className="input w-full h-16 resize-none" value={objective} onChange={e => setObjective(e.target.value)} placeholder="What is the goal of this test?" />
-        </div>
-        <div>
-          <label htmlFor="tm-field-7" className="block text-xs text-[var(--color-text-muted)] mb-1">Preconditions</label>
-          <textarea id="tm-field-7" className="input w-full h-16 resize-none" value={preconditions} onChange={e => setPreconditions(e.target.value)} placeholder="Required state before executing" />
-        </div>
-
-        {/* Steps editor */}
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <label className="text-xs text-[var(--color-text-muted)]">Test Steps</label>
-            <button onClick={addStep} className="text-xs text-[var(--color-text)] hover:text-[var(--color-text-secondary)] flex items-center gap-1">
-              <Plus className="h-3 w-3" /> Add Step
-            </button>
-          </div>
-          <div className="space-y-2">
-            {steps.map((step, i) => (
-              <div key={i} className="flex gap-2 items-start bg-[var(--color-bg-secondary)] rounded-lg p-2">
-                <span className="text-xs text-[var(--color-text-muted)] w-6 mt-2 flex-shrink-0">#{i + 1}</span>
-                <div className="flex-1 grid grid-cols-2 gap-2">
-                  <input
-                    className="input text-xs"
-                    value={step.action}
-                    onChange={e => updateStep(i, 'action', e.target.value)}
-                    placeholder="Action"
-                  />
-                  <input
-                    className="input text-xs"
-                    value={step.expected_result}
-                    onChange={e => updateStep(i, 'expected_result', e.target.value)}
-                    placeholder="Expected result"
-                  />
-                </div>
-                {steps.length > 1 && (
-                  <button onClick={() => removeStep(i)} className="text-[var(--color-text-faint)] hover:text-[var(--status-failed)] mt-2">
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div>
-          <label htmlFor="tm-field-8" className="block text-xs text-[var(--color-text-muted)] mb-1">Overall Expected Result</label>
-          <textarea id="tm-field-8" className="input w-full h-16 resize-none" value={expectedResult} onChange={e => setExpectedResult(e.target.value)} placeholder="Overall expected outcome" />
-        </div>
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="tm-field-9" className="block text-xs text-[var(--color-text-muted)] mb-1">Test Data</label>
-            <textarea id="tm-field-9" className="input w-full h-16 resize-none" value={testData} onChange={e => setTestData(e.target.value)} placeholder="Test data or data setup notes" />
-          </div>
-          <div>
-            <label htmlFor="tm-field-10" className="block text-xs text-[var(--color-text-muted)] mb-1">Estimated Duration (min)</label>
-            <input id="tm-field-10" className="input w-full" type="number" min="1" step="1" value={estimatedDuration} onChange={e => setEstimatedDuration(e.target.value)} placeholder="e.g. 5" />
-          </div>
-        </div>
-
-        <div className="flex justify-end gap-3 pt-2 border-t border-[var(--color-border)]">
-          <button onClick={onClose} className="btn-secondary">Cancel</button>
-          <button onClick={handleSubmit} disabled={saving} className="btn-primary flex items-center gap-2">
-            {saving && <LoadingSpinner size="sm" />}
-            {saving ? 'Saving…' : 'Create Test Case'}
-          </button>
-        </div>
-      </div>
-    </ModalWrap>
-  )
-}
+// lives (`ModalWrap` and the form below are in-page sections; the reason
+// form opens under its case row), never a modal over it. New test case is
+// `./test-management/CreateCaseForm`.
 
 // ── Case Detail Panel ─────────────────────────────────────────────────────────
 
@@ -478,6 +286,8 @@ interface CaseDetailPanelProps {
   onFilterRequirement?: (normalizedKey: string) => void
   /** TM-6 L1: the project's folders; null = it does not use them. */
   folders: readonly TestCaseFolder[] | null
+  /** TM-6 L3: the project's own fields in use. */
+  customFields: readonly CaseField[]
   /** TM-6 L5: a clone was made (it opens), and the original of one is opened. */
   onCloned: (made: ManagedTestCase) => void
   onOpenCase: (caseId: string) => void
@@ -494,7 +304,7 @@ interface CaseDetailPanelProps {
 function CaseDetailPanel({
   caseItem, onClose, onRefresh, onCaseChanged, lifecycleV2, projectId, slot, suiteOptions,
   position, onPrev, onNext, expanded, onToggleExpand,
-  requirementTraceability = false, onFilterRequirement = () => undefined, folders, onCloned, onOpenCase,
+  requirementTraceability = false, onFilterRequirement = () => undefined, folders, customFields, onCloned, onOpenCase,
 }: CaseDetailPanelProps) {
   const [activeTab, setActiveTab] = useState<DetailTab>('details')
   const [runningAiReview, setRunningAiReview] = useState(false)
@@ -667,6 +477,7 @@ function CaseDetailPanel({
               caseItem={caseItem}
               suiteOptions={suiteOptions}
               folders={folders ?? undefined}
+              customFields={customFields}
               slot={slot}
               onCancel={() => slot.close()}
               onSaved={(updated) => {
@@ -729,25 +540,7 @@ function CaseDetailPanel({
               {caseItem.steps && caseItem.steps.length > 0 && (
                 <div>
                   <p className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-2">Test Steps</p>
-                  <div className="space-y-2">
-                    {caseItem.steps.map(step => (
-                      <div key={step.step_number} className="bg-[var(--color-bg-secondary)] rounded-lg p-3">
-                        <div className="flex items-start gap-3">
-                          <span className="text-xs text-[var(--color-text-muted)] w-5 flex-shrink-0 mt-0.5">#{step.step_number}</span>
-                          <div className="flex-1 grid grid-cols-2 gap-3 text-sm">
-                            <div>
-                              <span className="text-xs text-[var(--color-text-muted)] block mb-0.5">Action</span>
-                              <span className="text-[var(--color-text-secondary)]">{step.action}</span>
-                            </div>
-                            <div>
-                              <span className="text-xs text-[var(--color-text-muted)] block mb-0.5">Expected</span>
-                              <span className="text-[var(--color-text-secondary)]">{step.expected_result}</span>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  <CaseSteps steps={caseItem.steps} uses={caseItem.shared_steps} />
                 </div>
               )}
               {caseItem.expected_result && (
@@ -762,6 +555,7 @@ function CaseDetailPanel({
                   <pre className="text-xs text-[var(--color-text-secondary)] bg-[var(--color-bg-secondary)] rounded-lg p-3 overflow-x-auto whitespace-pre-wrap">{caseItem.test_data}</pre>
                 </div>
               )}
+              <CaseFiles files={caseItem.files} labelClassName="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-1" />
               {caseItem.draft_author && (
                 <p className="text-sm break-words text-[var(--color-text-secondary)]">
                   <span className="font-medium">Author</span> {caseItem.draft_author}
@@ -797,6 +591,20 @@ function CaseDetailPanel({
                     </p>
                   </div>
                 )}
+                {!isAutomation && customFields.map((field) => {
+                  const value = caseItem.custom_fields?.[field.key]
+                  if (value === undefined || value === null) return null
+                  const shown = shownValue(field, value, caseItem.custom_field_people)
+                  const wide = shown.length > 40 || shown.includes('\n')
+                  return (
+                    <div key={field.key} className={clsx('bg-[var(--color-bg-secondary)] rounded-lg p-3', wide && 'col-span-2')} data-case-field={field.key}>
+                      <p className="text-xs text-[var(--color-text-muted)] mb-0.5 [overflow-wrap:anywhere]">{field.name}</p>
+                      <p className="text-[var(--color-text-secondary)] whitespace-pre-wrap [overflow-wrap:anywhere]">
+                        {shown}
+                      </p>
+                    </div>
+                  )
+                })}
               </div>
               {caseItem.tags && caseItem.tags.length > 0 && (
                 <div>
@@ -1147,16 +955,21 @@ interface TestCasesTabProps {
   requirementTraceability?: boolean
   /** TM-6 L1: the `test_case_folders` flag, read once by the page as well. */
   foldersEnabled?: boolean
+  /** TM-6 L3 / L5: the `test_case_custom_fields` flag, read once by the page. */
+  customFieldsEnabled?: boolean
 }
 
 /** The search box's words; with traceability on it also matches requirement keys. */
 const SEARCH_PLACEHOLDER = 'Search by title, tags or ID…'
 const SEARCH_PLACEHOLDER_REQUIREMENTS = 'Search by title, tags, ID or requirement…'
 
-export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGeneration, requirementTraceability = false, foldersEnabled = false }: TestCasesTabProps) {
+export function TestCasesTab({
+  projectId, lifecycleV2, followAiTask: followGeneration, requirementTraceability = false, foldersEnabled = false, customFieldsEnabled = false,
+}: TestCasesTabProps) {
   // ── Filter state (W13 TCL-01) ───────────────────────────────────────
   // Every filter lives in the URL (`caseFilterState.ts`: `status`, `priority`,
-  // `type`, `owner`, `automation`, `cases_suite`, `q`, `ai`, `requirement`),
+  // `type`, `owner`, `automation`, `cases_suite`, `q`, `ai`, `requirement`,
+  // `folder`, `field`),
   // written with `replace` so a click adds no history entry; `tab` and `case`
   // are kept. Unknown values are dropped on read, so they are never sent; a
   // reload restores the exact list. Any change resets the page to 1 (and the
@@ -1280,6 +1093,14 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
     },
   })
   const folderFilter = folders.filter
+  // TM-6 L3: the project's own fields, and the list's filter by them.
+  const caseFields = useCaseFields({ enabled: customFieldsEnabled, projectId, filters, applyFilters })
+  const fieldFilter = caseFields.filter
+  const people = useMemo<FieldPerson[]>(
+    () => ownerOptions.filter((option) => option.value !== 'me').map((option) => ({ id: option.value, name: option.label })),
+    [ownerOptions],
+  )
+  const [showFieldFilter, setShowFieldFilter] = useState(false)
 
   // One value of a list filter is sent as today's plain string, several as
   // repeated keys; the owner as `owner` (never the `assignee_id` the route ignored).
@@ -1302,15 +1123,16 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
       requirement: filters.requirement,
       folder: folderFilter,
       subfolders: filters.subfolders,
+      customFields: fieldFilter,
     })
-  }, [page, filters, folderFilter, projectId, includeAutomation])
+  }, [page, filters, folderFilter, fieldFilter, projectId, includeAutomation])
 
   const {
     data,
     isLoading,
     error: casesError,
     mutate: mutateCases,
-  } = useTestCases(params, folders.ready)
+  } = useTestCases(params, folders.ready && caseFields.ready)
   // Was a hardcoded "knowledge graph rebuilt just now" -- a fabricated
   // freshness claim (#893) about an event this page cannot observe. Report
   // when the payload actually arrived instead.
@@ -1671,12 +1493,22 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
         includeAutomation={includeAutomation}
         onToggleAutomation={(v) => { setIncludeAutomation(v); setPage(1) }}
         searchPlaceholder={requirementTraceability ? SEARCH_PLACEHOLDER_REQUIREMENTS : SEARCH_PLACEHOLDER}
+        fields={caseFields.items.length > 0 ? {
+          open: showFieldFilter, count: fieldFilter.length, onToggle: () => setShowFieldFilter((shown) => !shown),
+        } : null}
       />
+      {showFieldFilter && caseFields.items.length > 0 && (
+        <CustomFieldFilter
+          fields={caseFields.items} people={people} filters={fieldFilter}
+          onChange={(customFields) => applyFilters({ ...filters, customFields })}
+        />
+      )}
       {/* One line under the bar, only when there is something to say: the
           authored-only answer (a filter the merged automation path cannot
-          apply) and the requirement filter's removable chip (set from a link
-          or a gap, TCL-06). Absent in every default world. */}
-      {(data?.automation_rows_excluded || filters.requirement || (folderFilter && !folders.column)) && (
+          apply) and the removable chips of the filters no control above shows:
+          the requirement (set from a link or a gap, TCL-06), the folder, the
+          project's own fields. Absent in every default world. */}
+      {(data?.automation_rows_excluded || filters.requirement || (folderFilter && !folders.column) || (fieldFilter.length > 0 && caseFields.items.length > 0)) && (
         <div className="flex items-center gap-3 flex-wrap text-xs text-[var(--color-text-muted)]" data-cases-filter-note>
           {filters.requirement && (
             <span className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] px-2 py-0.5 text-[var(--color-text)]">
@@ -1706,6 +1538,12 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
                 ×
               </button>
             </span>
+          )}
+          {caseFields.items.length > 0 && (
+            <FieldFilterChips
+              fields={caseFields.items} people={people} filters={fieldFilter}
+              onChange={(customFields) => applyFilters({ ...filters, customFields })}
+            />
           )}
           {data?.automation_rows_excluded && <span role="note">{AUTOMATION_ROWS_EXCLUDED_TEXT}</span>}
         </div>
@@ -1755,6 +1593,7 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
           canRetire={canRetire}
           suiteOptions={suiteOptions}
           folders={folders.items}
+          customFields={caseFields.items}
           onSelectPage={() => setSelection(selectableOnPage.map((tc) => tc.id))}
           onClear={() => setSelection([], false)}
           onApplied={handleBulkApplied}
@@ -1765,13 +1604,15 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
       {/* New test case / AI Generate (the list toolbar and the empty state):
           in the page, full width, above the cases row; one at a time. */}
       {topSlot.openKey === 'create' && projectId && (
-        <CreateCaseModal
+        <CreateCaseForm
           projectId={projectId}
           slot={topSlot}
           onClose={() => closeTop('create')}
           onCreated={handleRefresh}
           folders={folders.items}
           folder={folderFilter}
+          fieldsEnabled={caseFields.on}
+          fields={caseFields.items}
         />
       )}
       {topSlot.openKey === 'ai' && projectId && (
@@ -1832,6 +1673,7 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
             requirementTraceability={requirementTraceability}
             onFilterRequirement={filterByRequirement}
             folders={folders.on ? folders.items : null}
+            customFields={caseFields.items}
             onCloned={(made) => {
               handleRefresh()
               leaveCase(() => openCase(made))()
@@ -2022,6 +1864,8 @@ interface CasesFilterBarProps {
   onToggleAutomation: (v: boolean) => void
   /** W13 TCL-06: the search also matches requirement keys while traceability is on. */
   searchPlaceholder?: string
+  /** TM-6 L3: opens the filter by the project's own fields; null when it has none. */
+  fields: { open: boolean; count: number; onToggle: () => void } | null
 }
 
 /** The Priority filter's options (= the server's `CASE_PRIORITIES`). */
@@ -2051,6 +1895,7 @@ function CasesFilterBar({
   includeAutomation,
   onToggleAutomation,
   searchPlaceholder = 'Search by title, tags or ID…',
+  fields,
 }: CasesFilterBarProps) {
   const suiteChoices = useMemo(() => suiteOptions.map((s) => ({ value: s, label: s })), [suiteOptions])
   return (
@@ -2142,6 +1987,14 @@ function CasesFilterBar({
           onChange={(next) => onFiltersChange({ ...filters, owner: next[0] ?? null })}
           triggerData={{ 'data-case-filter': 'owner' }}
         />
+      )}
+      {fields && (
+        <button
+          type="button" className="btn-ghost btn-sm aria-expanded:text-[var(--color-text)]" aria-expanded={fields.open}
+          data-case-filter="fields" onClick={fields.onToggle}
+        >
+          Fields{fields.count > 0 && ` (${fields.count})`}
+        </button>
       )}
     </div>
   )
@@ -4294,18 +4147,23 @@ export default function TestManagementPage() {
   // W13 TCL-06: read ONCE here, beside the lifecycle flag, and passed down.
   const requirementTraceability = useFeatureEnabled('test_case_requirement_traceability')
   const foldersEnabled = useFeatureEnabled('test_case_folders')
+  const customFieldsEnabled = useFeatureEnabled('test_case_custom_fields')
+  const sharedSteps = useFeatureEnabled('test_case_shared_steps')
+  const caseFiles = useFeatureEnabled('test_case_files')
+  const caseContent = useMemo(() => ({ sharedSteps, files: caseFiles }), [sharedSteps, caseFiles])
   const baselines = useFeatureEnabled('test_baselines')
   // The More menu offers a section only while the project has its feature on.
   const hiddenTabs = useMemo<TmTab[]>(() => [
     ...(requirementTraceability ? [] : ['requirements' as const]),
+    ...(sharedSteps ? [] : ['shared-steps' as const]),
     ...(baselines ? [] : ['baselines' as const]),
-  ], [requirementTraceability, baselines])
+  ], [requirementTraceability, sharedSteps, baselines])
   const followInPage = useAiTasks(projectId)
-  // A requirement, a case, a baseline or a test plan run that the URL still names leaves with its project. In ONE write: a second one
+  // A requirement, a case, shared steps, a baseline or a test plan run that the URL still names leaves with its project. In ONE write: a second one
   // in the same tick would start from the address before the first. On the Cases tab an open case closes itself.
   const routeState: unknown = useLocation().state
   useProjectSwitch(useCallback(() => {
-    const named = ['case', 'req', 'baseline', 'planRun', 'view'].filter((key) => searchParams.has(key))
+    const named = ['case', 'req', 'shared', 'baseline', 'planRun', 'view'].filter((key) => searchParams.has(key))
     if (named.length === 0 || (activeTab === 'cases' && named.includes('case'))) return
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev)
@@ -4341,10 +4199,12 @@ export default function TestManagementPage() {
 
       <div data-tab-panel={activeTab}>
         {activeTab === 'cases'      && (
-          <TestCasesTab
-            projectId={tabProjectId} lifecycleV2={lifecycleV2} followAiTask={followInPage}
-            requirementTraceability={requirementTraceability} foldersEnabled={foldersEnabled}
-          />
+          <CaseContentContext.Provider value={caseContent}>
+            <TestCasesTab
+              projectId={tabProjectId} lifecycleV2={lifecycleV2} followAiTask={followInPage}
+              requirementTraceability={requirementTraceability} foldersEnabled={foldersEnabled} customFieldsEnabled={customFieldsEnabled}
+            />
+          </CaseContentContext.Provider>
         )}
         {activeTab === 'suites'     && <TestSuitesTab key={projectKey} projectId={tabProjectId} />}
         {activeTab === 'plans'      && <TestPlansTab projectId={tabProjectId} />}
@@ -4353,6 +4213,11 @@ export default function TestManagementPage() {
         {activeTab === 'requirements' && (
           <Suspense fallback={<div className="flex justify-center py-12"><LoadingSpinner /></div>}>
             <RequirementsTab key={projectKey} projectId={tabProjectId} />
+          </Suspense>
+        )}
+        {activeTab === 'shared-steps' && (
+          <Suspense fallback={<div className="flex justify-center py-12"><LoadingSpinner /></div>}>
+            <SharedStepsTab key={projectKey} projectId={tabProjectId} />
           </Suspense>
         )}
         {activeTab === 'baselines'  && (

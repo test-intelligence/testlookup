@@ -114,6 +114,48 @@ Folders organise a project's test cases in a tree beside their suites (migration
 
 With the flag off every folder route answers `404`, files have no **Folder path** column and nothing can be put in a folder; folders that exist stay stored.
 
+## Custom fields and templates
+
+A project can define its own test case fields and templates for new test cases (migration `0312`, one flag for both: `test_case_custom_fields`, per project). The page is **Settings › Test case fields**; what a tester does with the fields is in the in-app guide.
+
+- A field has a `name`, a `type` (`text`, `number`, `date`, `single_choice`, `multi_choice` or `user`), `options` for the two choice types, `required`, `help_text` and a `position`. A project has at most 30 in use. Its `key` is made from the name when the field is added and never changes, so a renamed field keeps its values. The type cannot be changed.
+- `GET /api/v1/test-management/case-fields?project_id=` (any member) lists them, removed ones too (`removed: true`); `usage=true` adds how many cases have a value. `POST /case-fields`, `PATCH /case-fields/{id}`, `DELETE /case-fields/{id}` and `PUT /case-fields/order` need `QA_LEAD`.
+- `DELETE` removes a field for good when no case and no saved version has a value of it. Any other field is kept as removed: it leaves the forms, filters and files, its values stay, and `PATCH` with `removed: false` brings it back.
+- A case takes `custom_fields`, an object of `key: value`, on `POST /cases` and `PATCH /cases/{id}`. On `PATCH` what is left out stays and `null` empties a field. A number is a JSON number, a date is `YYYY-MM-DD`, a multiple choice is a list, and a person is the id of an active member of the project. `POST /cases/bulk` sets one field for up to 200 cases (`action: set_field`, `field`, `value`).
+- The values belong to the version, so an edit of one is a new version, shown in the history, the comparison of two versions and the audit log. When a version with values is signed, the signature covers them.
+- **Required** is checked when a case is created on the page, through the API or by an import (`422` with the field's name), and a required value cannot be emptied. It is not checked for the cases there were before, for generated drafts, or for a clone or a restored version.
+- An option that was taken out of the list stays on the cases that have it until their field is edited.
+- `GET /cases`, every case export, a saved view and a baseline's filter take `custom_field=<key>:<value>`, up to 20 times, with a project selected: `browser:Chrome`, `risk:1..5`, `review_by:2026-01-01..`, `ticket:PAY` (contains), and `browser:` for no value. Values of one field are alternatives; different fields all have to match.
+- `GET /case-templates?project_id=` lists the templates. `POST /case-templates`, `PATCH /case-templates/{id}` and `DELETE /case-templates/{id}` need `QA_ENGINEER`; a project has at most 50. A template prefills the form and nothing else: a case keeps no link to it, and a later change of the template changes no case.
+- Agents and draft jobs cannot change fields or templates.
+
+With the flag off the field and template routes answer `404`, a case cannot be given a value, no field is required, and forms and files show none. What there is stays stored.
+
+## Shared steps
+
+Steps that many test cases have in common can be kept once per project, with versions (migration `0313`, flag `test_case_shared_steps`, per project). The page is **Test Management › More › Shared steps**; how to use it is in the in-app guide.
+
+- A test case keeps the text of every step. A step that comes from shared steps also has `shared_block_id` and `shared_block_version`. So the list, the exports, a test plan run, a comparison and duplicate detection read the steps as before, and an older version of a case never changes.
+- `GET /api/v1/test-management/shared-steps?project_id=` (any member) lists them with `used_by` and `outdated`: how many test cases have them, and how many of those an older version. Deprecated and archived cases do not count as outdated. `GET /shared-steps/{id}` adds the steps and the test cases, `GET /shared-steps/{id}/versions` the versions.
+- `POST /shared-steps`, `PATCH /shared-steps/{id}` (with `expected_version`; `409` when somebody else saved in between) and `DELETE /shared-steps/{id}` need `QA_ENGINEER`. At most 500 per project, with at most 50 steps each. Only other steps make a new version; a name or a description does not.
+- On `POST /cases`, `PATCH /cases/{id}` and in a template, the steps of one use have to stand together, in order and with the text of that version; otherwise the answer is `422`. Leave the two keys out to make the steps the case's own.
+- `POST /cases/bulk` with `action: update_shared_steps`, `shared_block_id` and `expected_versions` (`TESTER`, at most 200 cases) takes the current version to the cases. Each is an edit of its own: a new version, an audit entry, and **Edited after approval** where the project requires reviews.
+- `DELETE` removes them for good when no test case, saved version or template has them. Otherwise they are kept as removed: they cannot be added any more, and what has them keeps its steps.
+- Agents and draft jobs cannot change shared steps.
+
+With the flag off the shared steps routes answer `404` and a test case cannot start to use any. The test cases that have some keep them.
+
+## Files on test cases
+
+A test case holds at most 10 files (migration `0313`, flag `test_case_files`, per project). The types, the size limit (`EVIDENCE_MAX_FILE_BYTES`) and the malware check are those of [files on results](#attaching-files-to-a-result).
+
+- `POST /api/v1/test-management/case-files` (`TESTER`; multipart `project_id` and `file`) stores a file and answers its `id`. It belongs to a test case once that is saved with the id in `file_ids`, on `POST /cases` or `PATCH /cases/{id}`; `file_ids` is the whole list, so leaving an id out takes the file off. A file that no test case and no saved version has is removed by the nightly task, a day after it was sent.
+- `GET /case-files/{id}` (any member) sends the file as a download and records it in the settings audit log. `GET /case-files/rules?project_id=` says which types and sizes are taken.
+- The files belong to the version: a change of them is a new version, shown in the history and in the comparison. When a version with files is signed, the signature covers which files it has.
+- The bytes are in the object store under `test-case-files/<project id>/`. Test case exports and project archives do not contain them.
+
+With the flag off no file can be added. The files that test cases have can still be opened and taken off.
+
 ## Cloning a test case or a test plan
 
 `POST /api/v1/test-management/cases/{id}/clone` (`TESTER`; optional `title`) makes a new Draft with the case's content, tags, parameters, suite and folder. Its owner, status, requirement links, automation and results are not copied. `POST /plans/{id}/clone` (`TESTER`; optional `name`) makes a new draft plan with the same cases, order, priorities and pinned versions, without the dates, the person or the results. Both record where the copy came from (`cloned_from_id`, and `cloned_from_version` for a case) and write an audit entry. They need no flag.
@@ -129,12 +171,12 @@ Imported text is untrusted and stored as typed: a cell starting `=`, `+`, `-`, `
 `GET /api/v1/test-management/cases/export/v2?format=` (any member; the list's filters, as on the Excel export) writes the same cases as `xlsx-v2`, `csv` or `json`. The Excel export's **Steps** column holds each step's action only, so a step's expected result does not survive it. The v2 formats keep columns 1-21 as they are and append three:
 
 - **Test Data**: the case's test data.
-- **Steps JSON**: a JSON list, one object per step with `step_number`, `action` and `expected_result`.
+- **Steps JSON**: a JSON list, one object per step with `step_number`, `action` and `expected_result`, and `shared_block_id` and `shared_block_version` where the step comes from [shared steps](#shared-steps).
 - **Parameters JSON**: a JSON list of `name`, `value`, `mode`, `masked`. A masked parameter is written with `value: null`; its value never leaves the product.
 
 The `json` format is one document (`kind: testlookup.test_cases`, `schema_version: 1`, `cases`) described by [`contracts/test-management/test-cases-export.v1.schema.json`](../contracts/test-management/test-cases-export.v1.schema.json); it carries text as stored. The spreadsheet formats write a text cell that starts like a formula with a leading `'`, as the Excel export does, and leave the two JSON cells as they are. `xlsx-v2` answers `422` when one case's steps or parameters are longer than an Excel cell holds (32,767 characters): use `csv` or `json` for that list.
 
-While the project has folders on, all three formats end with the case's folder: the column **Folder path** (`Checkout/Payments`), or `folder_path` in `json`.
+While the project has folders on, all three formats end with the case's folder: the column **Folder path** (`Checkout/Payments`), or `folder_path` in `json`. While it has custom fields, one column for each follows, `Field: <name>`, or `custom_fields` by key in `json`. A person is written as a username, and several choices are separated by `; `.
 
 The import reads these columns back. **Steps JSON** wins over **Steps** when a row has both; each step needs a text `action`. A **Steps JSON** or **Parameters JSON** cell that is not a readable list makes that row invalid with the reason, and no step is dropped silently. An imported masked parameter has no value until someone types one. By default the import only creates cases (an `ID` is ignored) and starts every case as a Draft. On the page, **Export** opens the formats: **Excel** is the workbook as before, and **Excel, all fields**, **CSV, all fields** and **JSON** are these three.
 
@@ -146,6 +188,7 @@ The import reads these columns back. **Steps JSON** wins over **Steps** when a r
 - **Version** is required and must be the case's current version. A case that changed after the export is reported as `conflict` and is not overwritten: export again and reapply the edit.
 - Only columns the file has are applied. An empty text cell (objective, preconditions, expected result, feature area, suite, description, test data, tags) clears the field; an empty **Type**, **Priority**, **Severity**, **Automated** or **Automation Status** cell keeps the stored value.
 - **Folder path** (while the project has folders on) moves the case. A folder that does not exist is added, and the check lists it in `new_folders`; an empty cell takes the case out of its folder. A row that changes only the folder saves no version.
+- **Field: …** (while the project has custom fields) sets that field; an empty cell clears it, and is refused for a required field that has a value. A person is a username or an email address of a member. A cell that is as it was exported changes nothing.
 - Steps change only from **Steps JSON**. The **Steps** column is not applied to an existing case, because it holds no expected results. A masked parameter written without its value keeps the stored value.
 - **Status** is never applied, and a retired (deprecated or archived) case is not edited.
 
@@ -198,6 +241,9 @@ Every write to the catalogue stages a row in the test-management audit trail (`t
 | A saved version given its label | `test_case` | `version_labelled` (with the version and the label) |
 | A folder added, renamed, moved or deleted | `test_case_folder` | `created`, `renamed`, `moved`, `deleted` (with the path before and after; a deletion also says where its cases went) |
 | A case put in another folder, or in none | `test_case` | `moved` (with the folder before and after) |
+| A custom field added, changed, removed, brought back or put in another order | `test_case_field` | `created`, `updated`, `removed` (with how many cases keep a value) or `deleted`, `restored`, `reordered` |
+| A test case template added, changed or deleted | `test_case_template` | `created`, `updated`, `deleted` |
+| Shared steps added, changed or deleted | `shared_steps` | `created`, `updated`, `deleted` (with how many test cases keep the steps) |
 | A suite created, edited, deleted or made the default | `test_suite` | `created`, `updated`, `deleted`, `set_default` |
 | Automated tests moved to another suite | `suite_membership` | `moved` |
 | A suite's owner assigned or cleared | `suite_owner` | `assigned`, `cleared` |

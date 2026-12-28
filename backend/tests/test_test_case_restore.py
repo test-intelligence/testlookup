@@ -50,7 +50,7 @@ def test_restorable_fields_never_include_status_owner_or_fingerprint():
     assert RESTORABLE_FIELDS == (
         "title", "description", "objective", "preconditions", "steps", "parameters", "expected_result",
         "test_data", "test_type", "priority", "severity", "feature_area", "suite_name", "tags",
-        "estimated_duration_minutes", "is_automated", "automation_status",
+        "estimated_duration_minutes", "is_automated", "automation_status", "custom_fields", "file_ids",
     )
 
 

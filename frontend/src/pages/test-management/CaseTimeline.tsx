@@ -22,8 +22,8 @@ import { useTestCaseTimeline } from '@/hooks/useTestLibrary'
 import type { TimelineEntry } from '@/types/test-library'
 import { formatCompactDateTime } from '@/utils/formatters'
 import { STATUS_COLORS } from './format'
-import { downloadRunFile, sentenceOf } from './runFileActions'
-import { sizeText } from './runResultModel'
+import { downloadRunFile, sentenceOf } from './fileActions'
+import { sizeText } from './fileModel'
 import { StatusPill } from './tmUi'
 import {
   LOAD_MORE_TEXT,

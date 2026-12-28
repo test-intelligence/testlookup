@@ -176,20 +176,16 @@ describe('New Test Case', () => {
     await waitFor(() => expect(form()).toBeNull())
   })
 
-  it('removing a step keeps the others, renumbered from 1; the last step cannot be removed', async () => {
+  it('removing a step keeps the others, renumbered from 1', async () => {
     const ui = openForm()
     type(ui.getByLabelText('Title *'), 'Three steps')
-    // One step only: there is nothing to remove it with.
-    const stepButtons = () => actions().map((input) => (input.parentElement?.parentElement as HTMLElement).querySelector('button'))
-    expect(stepButtons()).toEqual([null])
-
     fireEvent.click(ui.getByRole('button', { name: 'Add Step' }))
     fireEvent.click(ui.getByRole('button', { name: 'Add Step' }))
     type(actions()[0], 'first')
     type(actions()[1], 'second')
     type(actions()[2], 'third')
     type(results()[2], 'third is done')
-    fireEvent.click(stepButtons()[1] as HTMLButtonElement)
+    fireEvent.click(ui.getByRole('button', { name: 'Remove step 2' }))
 
     expect(actions().map((input) => input.value)).toEqual(['first', 'third'])
     save()

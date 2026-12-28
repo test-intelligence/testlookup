@@ -221,6 +221,7 @@ def scoped(monkeypatch):
     monkeypatch.setattr(export_service, "last_runs", _never_ran)
     # TM-6: folders off, as this file's fake session has no flag to read (on: test_test_case_folders_unit.py).
     monkeypatch.setattr("app.services.test_case_folder_service.folders_enabled", AsyncMock(return_value=False))
+    monkeypatch.setattr("app.services.test_case_field_service.fields_enabled", AsyncMock(return_value=False))
     return project_id, calls
 
 

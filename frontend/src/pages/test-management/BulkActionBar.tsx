@@ -1,6 +1,7 @@
 /**
  * The bulk bar on the Cases tab (W28 TCM-03): change the status, owner,
- * priority, tags, suite or folder of the selected cases in ONE request.
+ * priority, tags, suite, folder or one of the project's own fields of the
+ * selected cases in ONE request.
  *
  * In the page, between the alerts and the cases layout (the host places it),
  * never an overlay. Every row of it wraps (`flex-wrap`, no fixed widths): CI's
@@ -12,13 +13,14 @@
  *
  * Deprecate / Archive / Reinstate are offered only when `canRetire` (QA leads
  * and admins: the contract's AMENDMENT; the server refuses them below QA_LEAD
- * for the whole request). The owner list is read only once Owner is chosen.
+ * for the whole request). The project's members are read only once Owner or a
+ * Person field is chosen.
  */
 import { useId, useMemo, useState, type Ref } from 'react'
 import { useProjectMembers } from '@/hooks/useUserManagement'
 import { errorSentence, testCaseEditingService } from '@/services/testCaseEditingService'
-import type { TestCaseFolder } from '@/types/test-library'
-import type { ManagedTestCase, TestCaseBulkAction, TestCaseBulkResponse } from '@/types/test-management'
+import type { CaseField, TestCaseFolder } from '@/types/test-library'
+import type { ManagedTestCase, TestCaseBulkResponse } from '@/types/test-management'
 import {
   BULK_PRIORITIES,
   UNASSIGNED,
@@ -28,10 +30,13 @@ import {
   bulkTransitionOptions,
   needsReason,
   skippedLines,
+  type BarAction,
   summarize,
   type BulkChoice,
   type BulkTransition,
 } from './bulkActionModel'
+import CustomFieldInput from './CustomFieldInput'
+import { NO_CASE_FIELDS } from './customFieldModel'
 import { NO_FOLDER, NO_FOLDER_LABEL } from './folderModel'
 import FolderSelect from './FolderSelect'
 
@@ -48,6 +53,8 @@ interface BulkActionBarProps {
   suiteOptions: string[]
   /** TM-6 L1: the project's folders; none = no "Move to folder". */
   folders?: readonly TestCaseFolder[]
+  /** TM-6 L3: the project's own fields in use; none = no "Set a field". */
+  customFields?: readonly CaseField[]
   onSelectPage: () => void
   onClear: () => void
   /** The host refreshes both rolls and prunes the selection (pruneSelection). */
@@ -72,6 +79,7 @@ export default function BulkActionBar({
   canRetire,
   suiteOptions,
   folders = NO_FOLDERS,
+  customFields = NO_CASE_FIELDS,
   onSelectPage,
   onClear,
   onApplied,
@@ -83,7 +91,10 @@ export default function BulkActionBar({
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<{ response: TestCaseBulkResponse; selected: ManagedTestCase[] } | null>(null)
 
-  const actionOptions = useMemo(() => bulkActionOptions(lifecycleV2, folders.length > 0), [lifecycleV2, folders.length])
+  const actionOptions = useMemo(
+    () => bulkActionOptions(lifecycleV2, folders.length > 0, customFields.length > 0),
+    [lifecycleV2, folders.length, customFields.length],
+  )
   const transitionOptions = useMemo(() => bulkTransitionOptions(canRetire), [canRetire])
 
   // What the controls hold, narrowed to what this viewer may choose now (a lost permission or a v2 switch drops it).
@@ -94,12 +105,14 @@ export default function BulkActionBar({
     }
     return choice
   }, [choice, lifecycleV2, transitionOptions])
+  const field = effective.action === 'set_field' ? customFields.find((one) => one.key === effective.field) : undefined
+  const emptied = Boolean(field && !field.required && effective.emptyField)
 
-  // Read only when Owner is chosen (no request on page load), and REUSE the list the page already holds (W13): the
+  // Read only when Owner (or a Person field) is chosen (no request on page load), and REUSE the list the page already holds (W13): the
   // bar subscribes late, and SWR's default would re-read a cached key older than its 2 s dedup window — a second
   // members request on a slow CI runner (test-case-bulk.spec.ts, W32). With nothing cached it still fetches.
   const { data: members, isLoading: membersLoading } = useProjectMembers(
-    effective.action === 'set_owner' ? projectId : null,
+    effective.action === 'set_owner' || field?.type === 'user' ? projectId : null,
     { revalidateIfStale: false },
   )
   const owners = useMemo(
@@ -110,7 +123,7 @@ export default function BulkActionBar({
   )
 
   const count = selected.length
-  const blocker = applyBlocker(effective, count)
+  const blocker = applyBlocker(effective, count, customFields)
   const reasonShown = needsReason(effective)
 
   const update = (next: Partial<BulkChoice>) => {
@@ -122,7 +135,7 @@ export default function BulkActionBar({
   const apply = async () => {
     if (blocker || applying) return
     const snapshot = selected
-    const body = bulkRequestFor(projectId, snapshot, effective)
+    const body = bulkRequestFor(projectId, snapshot, effective, customFields)
     setApplying(true)
     setError(null)
     setResult(null)
@@ -167,7 +180,7 @@ export default function BulkActionBar({
           className={CONTROL}
           value={effective.action}
           disabled={applying}
-          onChange={(e) => update({ action: e.target.value as TestCaseBulkAction | '' })}
+          onChange={(e) => update({ action: e.target.value as BarAction | '' })}
         >
           <option value="">Choose an action…</option>
           {actionOptions.map((option) => (
@@ -261,6 +274,42 @@ export default function BulkActionBar({
             before={[{ value: '', label: 'Choose a folder…' }, { value: NO_FOLDER, label: NO_FOLDER_LABEL }]}
             onChange={(folder) => update({ folder })}
           />
+        )}
+
+        {effective.action === 'set_field' && (
+          <select
+            aria-label="Field"
+            className={CONTROL}
+            value={field?.key ?? ''}
+            disabled={applying}
+            onChange={(e) => update({ field: e.target.value, fieldValue: '', emptyField: false })}
+          >
+            <option value="">Choose a field…</option>
+            {customFields.map((one) => <option key={one.key} value={one.key}>{one.name}</option>)}
+          </select>
+        )}
+        {field && !emptied && (
+          <CustomFieldInput
+            key={field.key}
+            field={field}
+            aria-label={field.name}
+            className={field.type === 'text' ? 'input w-auto min-w-0 flex-1 basis-48 text-xs py-1.5' : CONTROL}
+            oneLine
+            emptyLabel="Choose a value…"
+            value={effective.fieldValue}
+            people={owners}
+            disabled={applying}
+            onChange={(fieldValue) => update({ fieldValue })}
+          />
+        )}
+        {field && !field.required && (
+          <label className="inline-flex items-center gap-1.5 text-xs text-[var(--color-text-secondary)]">
+            <input
+              type="checkbox" className="accent-[var(--color-accent)]" checked={emptied} disabled={applying}
+              onChange={(e) => update({ emptyField: e.target.checked })}
+            />
+            Empty it
+          </label>
         )}
 
         {reasonShown && (

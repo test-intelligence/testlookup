@@ -12,16 +12,18 @@
  * (backend/app/services/test_case_version_diff.py). Both are tested on
  * `__fixtures__/caseVersionDiffs.json`.
  */
+import type { CaseField, CustomFieldValue, CustomFieldValues, SharedStepUse, TestCaseFile } from '@/types/test-library'
 import type { ManagedTestCase, TestCaseParameter, TestCaseVersion, TestCaseVersionLink, TestStep } from '@/types/test-management'
 import { statusLabel } from './caseStatusModel'
+import { FIELDS_LABEL, shownValue } from './customFieldModel'
 
 export type HistoryFieldKey =
   | 'title' | 'status' | 'assignee_id' | 'description' | 'objective' | 'preconditions' | 'steps' | 'expected_result'
   | 'parameters' | 'test_data' | 'requirement_links' | 'test_type' | 'priority' | 'severity' | 'feature_area' | 'suite_name' | 'tags'
-  | 'estimated_duration_minutes' | 'is_automated' | 'automation_status'
+  | 'estimated_duration_minutes' | 'is_automated' | 'automation_status' | 'custom_fields' | 'file_ids'
 
 /** The restorable fields + status + owner, labelled, in reading order. */
-export const HISTORY_FIELDS: Array<{ key: keyof TestCaseVersion & HistoryFieldKey; label: string }> = [
+export const HISTORY_FIELDS: Array<{ key: HistoryFieldKey; label: string }> = [
   { key: 'title', label: 'Title' },
   { key: 'status', label: 'Status' },
   { key: 'assignee_id', label: 'Owner' },
@@ -42,6 +44,8 @@ export const HISTORY_FIELDS: Array<{ key: keyof TestCaseVersion & HistoryFieldKe
   { key: 'estimated_duration_minutes', label: 'Estimated duration' },
   { key: 'is_automated', label: 'Automated' },
   { key: 'automation_status', label: 'Automation status' },
+  { key: 'custom_fields', label: FIELDS_LABEL },
+  { key: 'file_ids', label: 'Files' },
 ]
 
 const LABELS = new Map<string, string>(HISTORY_FIELDS.map((f) => [f.key, f.label]))
@@ -82,6 +86,27 @@ export interface RequirementChange {
   after?: string
 }
 
+/** Another value of one of the project's own fields (TM-6 L3), as text. */
+export interface CustomFieldChange {
+  key: string
+  name: string
+  before: string
+  after: string
+}
+
+/** Shared steps that came (`before` null), went (`after` null) or are at another version (TM-6 L2). */
+export interface SharedStepsChange {
+  name: string
+  before: number | null
+  after: number | null
+}
+
+/** A file put on the test case or taken off (TM-6 L4). */
+export interface FileChange {
+  name: string
+  kind: 'added' | 'removed'
+}
+
 export interface FieldChange {
   key: HistoryFieldKey
   label: string
@@ -91,8 +116,12 @@ export interface FieldChange {
   /** Stack before over after. */
   long?: boolean
   steps?: StepChange[]
+  /** With `steps`, which is empty when the text is the same. */
+  sharedSteps?: SharedStepsChange[]
+  files?: FileChange[]
   parameters?: ParameterChange[]
   requirements?: RequirementChange[]
+  customFields?: CustomFieldChange[]
 }
 
 type Side = TestCaseVersion | ManagedTestCase
@@ -100,6 +129,10 @@ type Side = TestCaseVersion | ManagedTestCase
 export interface DiffOptions {
   /** A user id's name for the Owner row (the case's owner, the people who changed it); else "user <first 8>". */
   nameOf?: (userId: string) => string | null | undefined
+  /** The project's own fields in its order, the removed ones too: a change names the field, not its key. */
+  fields?: readonly Pick<CaseField, 'key' | 'name' | 'type'>[]
+  /** The names of the people those fields' values name, by user id. */
+  people?: Record<string, string>
 }
 
 function isVersion(side: Side): side is TestCaseVersion {
@@ -147,6 +180,36 @@ export function diffSteps(before: TestStep[] | undefined, after: TestStep[] | un
     }
   }
   return changes
+}
+
+/** Shared steps by name. Those a side has at two versions at once count at the higher one. */
+export function diffSharedSteps(
+  before: readonly SharedStepUse[] | null | undefined, after: readonly SharedStepUse[] | null | undefined,
+): SharedStepsChange[] {
+  const highest = (uses: readonly SharedStepUse[] | null | undefined) => {
+    const found = new Map<string, SharedStepUse>()
+    for (const use of uses ?? []) if (use.version > (found.get(use.id)?.version ?? 0)) found.set(use.id, use)
+    return found
+  }
+  const old = highest(before)
+  const now = highest(after)
+  return [...new Map([...old, ...now]).values()]
+    .filter((use) => old.get(use.id)?.version !== now.get(use.id)?.version)
+    .map((use) => ({ name: use.name, before: old.get(use.id)?.version ?? null, after: now.get(use.id)?.version ?? null }))
+    .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+}
+
+/** What went, then what came. */
+export function diffFiles(
+  before: readonly TestCaseFile[] | null | undefined, after: readonly TestCaseFile[] | null | undefined,
+): FileChange[] {
+  const missing = (from: readonly TestCaseFile[], inside: readonly TestCaseFile[]) => (
+    from.filter((file) => !inside.some((one) => one.id === file.id)).map((file) => file.file_name)
+  )
+  return [
+    ...missing(before ?? [], after ?? []).map((name) => ({ name, kind: 'removed' as const })),
+    ...missing(after ?? [], before ?? []).map((name) => ({ name, kind: 'added' as const })),
+  ]
 }
 
 /** Parameters by name (the before side's order, then the new ones); masked values never carried. */
@@ -202,6 +265,26 @@ export function diffRequirementLinks(before: TestCaseVersionLink[], after: TestC
   return changes
 }
 
+/** The project's own fields whose value differs, in the project's order; a field it no longer knows comes last. */
+export function diffCustomFields(
+  before: CustomFieldValues | null | undefined, after: CustomFieldValues | null | undefined, options: DiffOptions = {},
+): CustomFieldChange[] {
+  const old = before ?? {}
+  const now = after ?? {}
+  const fields = options.fields ?? []
+  const known = fields.map((field) => field.key)
+  const others = Array.from(new Set([...Object.keys(old), ...Object.keys(now)])).filter((key) => !known.includes(key)).sort()
+  return [...known, ...others].filter((key) => !sameJson(old[key], now[key])).map((key) => {
+    const field = fields.find((one) => one.key === key)
+    const words = (value: CustomFieldValue | undefined) => {
+      if (value === undefined || value === null) return EMPTY
+      if (field) return shownValue(field, value, options.people)
+      return options.people?.[String(value)] ?? (Array.isArray(value) ? value.join(', ') : String(value))
+    }
+    return { key, name: field?.name ?? key, before: words(old[key]), after: words(now[key]) }
+  })
+}
+
 /** The links a side recorded; null when it recorded none of them (an older version, or the case itself). */
 function linksOf(side: Side): TestCaseVersionLink[] | null {
   return isVersion(side) && Array.isArray(side.requirement_links) ? side.requirement_links : null
@@ -247,7 +330,13 @@ export function diffVersions(before: Side, after: Side, options: DiffOptions = {
     switch (key) {
       case 'steps': {
         const steps = diffSteps(before.steps, after.steps)
-        if (steps.length) changes.push({ key, label: 'Steps', steps })
+        const sharedSteps = diffSharedSteps(before.shared_steps, after.shared_steps)
+        if (steps.length || sharedSteps.length) changes.push({ key, label: 'Steps', steps, ...(sharedSteps.length ? { sharedSteps } : {}) })
+        break
+      }
+      case 'file_ids': {
+        const files = diffFiles(before.files, after.files)
+        if (files.length) changes.push({ key, label: 'Files', files })
         break
       }
       case 'parameters': {
@@ -265,6 +354,11 @@ export function diffVersions(before: Side, after: Side, options: DiffOptions = {
         if (!old || !now) break
         const requirements = diffRequirementLinks(old, now)
         if (requirements.length) changes.push({ key, label: 'Requirements', requirements })
+        break
+      }
+      case 'custom_fields': {
+        const customFields = diffCustomFields(before.custom_fields, after.custom_fields, options)
+        if (customFields.length) changes.push({ key, label: FIELDS_LABEL, customFields })
         break
       }
       case 'tags': {

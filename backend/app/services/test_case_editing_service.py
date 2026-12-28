@@ -1,6 +1,6 @@
 """Editing services for authored test cases (W28: TCM-03 bulk, TCM-04 restore and history).
 
-* :func:`apply_bulk_action` changes the status, owner, priority, tags, suite or folder of
+* :func:`apply_bulk_action` changes the status, owner, priority, tags, suite, folder or one custom field of
   up to :data:`BULK_MAX_IDS` cases of ONE project in one request. Every case is
   isolated in a SAVEPOINT, so one refused case rolls back only itself and the
   answer says, per case, ``changed`` / ``unchanged`` / ``skipped`` (with one
@@ -51,8 +51,12 @@ from app.models.schemas import (
     TestCaseVersionExecution,
     TestCaseVersionResponse,
 )
+from app.services import shared_step_service as shared_steps
+from app.services import test_case_field_service as custom_fields
+from app.services import test_case_file_service as case_files
 from app.services import test_case_folder_service as folders
 from app.services.activity.service import ActorRef, record as record_activity
+from app.services.shared_step_vocab import at_version
 from app.services.test_case_folder_vocab import DELETED_FOLDER_LABEL
 from app.services.test_case_lifecycle_service import (
     RETIRE_ACTIONS,
@@ -74,7 +78,7 @@ logger = structlog.get_logger(__name__)
 
 BULK_MAX_IDS = 200
 BULK_ACTIONS = ("transition", "set_owner", "set_priority", "add_tags", "remove_tags", "move_to_suite",
-                "move_to_folder")
+                "move_to_folder", "set_field", "update_shared_steps")
 BULK_TRANSITIONS = (
     "activate", "revise", "flag_stale", "request_review", "deprecate", "archive", "reinstate",
 )
@@ -83,7 +87,8 @@ PRIORITIES = ("critical", "high", "medium", "low")
 RESTORABLE_FIELDS = (
     "title", "description", "objective", "preconditions", "steps", "parameters", "expected_result",
     "test_data", "test_type", "priority", "severity", "feature_area", "suite_name", "tags",
-    "estimated_duration_minutes", "is_automated", "automation_status",
+    "estimated_duration_minutes", "is_automated", "automation_status", "custom_fields",
+    "file_ids",
 )   # never status, owner or fingerprint
 
 #: The retire moves (the lifecycle's ``RETIRE_ACTIONS``). They stay QA_LEAD or
@@ -185,6 +190,11 @@ async def _validated_value(
         # Locked here, before any case is: the order a folder's deletion takes them in.
         folder = await folders.folder_for_cases(db, payload.project_id, payload.folder_id, actor)
         return folder, folders.moved_label(folder)
+    if action == "set_field":
+        return await custom_fields.bulk_value(db, payload.project_id, payload.field, payload.value, actor)
+    if action == "update_shared_steps":
+        block = await shared_steps.newest(db, payload.project_id, payload.shared_block_id, actor)
+        return block, f"shared steps \"{block['name']}\" → v{block['version']}"
     # set_owner: None unassigns; anyone else must be assignable in THIS project.
     if payload.assignee_id is None:
         return None, "owner → unassigned"
@@ -204,6 +214,15 @@ def _metadata_update(
         field, new = "assignee_id", value
     elif action == "move_to_suite":
         field, new = "suite_name", value
+    elif action == "set_field":
+        key, wanted = value
+        has = (getattr(case, "custom_fields", None) or {}).get(key)
+        return None if has == wanted else ("custom_fields", {key: wanted})
+    elif action == "update_shared_steps":
+        steps = at_version(
+            getattr(case, "steps", None), value["id"], value["version"], value["steps"], value["sizes"],
+        )
+        return None if steps is None else ("steps", steps)
     else:
         existing = [str(tag) for tag in (getattr(case, "tags", None) or [])]
         if action == "add_tags":
@@ -242,6 +261,8 @@ _CHANGED_FIELDS = {
     "remove_tags": ["tags"],
     "move_to_suite": ["suite_name"],
     "move_to_folder": ["folder_id"],
+    "set_field": ["custom_fields"],
+    "update_shared_steps": ["steps"],
 }
 
 
@@ -530,8 +551,9 @@ async def _run_executions(
 async def case_history(
     db: AsyncSession, test_case: ManagedTestCase, *, runs: bool = False,
 ) -> list[TestCaseVersionResponse]:
-    """Newest first, at most :data:`HISTORY_LIMIT` versions; two statements at most, and one more for the
-    names of the folders the versions were saved in.
+    """Newest first, at most :data:`HISTORY_LIMIT` versions; two statements at most, one more for the names
+    of the folders the versions were saved in, two for the people their custom fields name, one for their
+    shared steps and one for their files.
 
     ``runs`` (the flag ``test_plan_runs``): the executions come from the plans' runs, one per run, and
     only those of a plan without a run from its items (a third statement).
@@ -584,6 +606,11 @@ async def case_history(
         ))
 
     paths = await folders.paths_of(db, (getattr(version, "folder_id", None) for version, *_ in rows))
+    people = await custom_fields.people_in_cases(
+        db, ((test_case.project_id, getattr(version, "custom_fields", None)) for version, *_ in rows),
+    )
+    blocks = await shared_steps.named_in(db, [getattr(version, "steps", None) for version, *_ in rows])
+    files = await case_files.files_in(db, [getattr(version, "file_ids", None) for version, *_ in rows])
     ai_generated = getattr(test_case, "ai_generated", None) is True
     history: list[TestCaseVersionResponse] = []
     for version, full_name, username in rows:
@@ -597,6 +624,9 @@ async def case_history(
         data["executions"] = by_version.get(number, []) if isinstance(number, int) else []
         folder_id = getattr(version, "folder_id", None)
         data["folder_path"] = paths.get(folder_id, DELETED_FOLDER_LABEL) if folder_id is not None else None
+        data["custom_field_people"] = custom_fields.people_of(getattr(version, "custom_fields", None), people)
+        data["shared_steps"] = shared_steps.named_of(getattr(version, "steps", None), blocks) or None
+        data["files"] = case_files.files_of(getattr(version, "file_ids", None), files) or None
         history.append(TestCaseVersionResponse.model_validate(data))
     return history
 

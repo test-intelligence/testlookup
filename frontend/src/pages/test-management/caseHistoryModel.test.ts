@@ -14,6 +14,7 @@ import {
   diffVersions,
   hasMaskedParameter,
   isMaskedParameter,
+  type DiffOptions,
 } from './caseHistoryModel'
 
 function version(n: number, over: Partial<TestCaseVersion> = {}): TestCaseVersion {
@@ -70,8 +71,8 @@ function current(over: Partial<ManagedTestCase> = {}): ManagedTestCase {
 describe('HISTORY_FIELDS', () => {
   it('lists the restorable fields plus status and owner, labelled', () => {
     expect(HISTORY_FIELDS.map((f) => f.key).sort()).toEqual([
-      'assignee_id', 'automation_status', 'description', 'estimated_duration_minutes', 'expected_result', 'feature_area',
-      'is_automated', 'objective', 'parameters', 'preconditions', 'priority', 'requirement_links', 'severity', 'status', 'steps', 'suite_name',
+      'assignee_id', 'automation_status', 'custom_fields', 'description', 'estimated_duration_minutes', 'expected_result', 'feature_area',
+      'file_ids', 'is_automated', 'objective', 'parameters', 'preconditions', 'priority', 'requirement_links', 'severity', 'status', 'steps', 'suite_name',
       'tags', 'test_data', 'test_type', 'title',
     ])
     expect(HISTORY_FIELDS.find((f) => f.key === 'suite_name')?.label).toBe('Suite')
@@ -231,10 +232,25 @@ describe('the comparison GET /cases/{id}/diff makes too (shared cases)', () => {
     ...(change.requirements ? {
       requirement_links: change.requirements.map((r) => [r.kind, r.requirement, none(r.before), none(r.after)]),
     } : {}),
+    ...(change.customFields ? { custom_fields: change.customFields.map((f) => [f.key, f.name, none(f.before), none(f.after)]) } : {}),
+    ...(change.sharedSteps ? { shared_steps: change.sharedSteps.map((s) => [s.name, s.before, s.after]) } : {}),
+    ...(change.files ? { files: change.files.map((f) => [f.kind, f.name]) } : {}),
   })
+  /** What an answer gives beside the ids that a version holds: the names of its shared steps and of its files. */
+  const named = (version: TestCaseVersion & { file_ids?: string[] | null }): TestCaseVersion => {
+    const uses = (version.steps ?? []).flatMap((step) => (step.shared_block_id ? [{
+      id: step.shared_block_id, version: step.shared_block_version ?? 0, step_count: 1, current_version: 9, removed: false,
+      name: (shared.shared_steps as Record<string, string>)[step.shared_block_id],
+    }] : []))
+    const files = (version.file_ids ?? []).map((id) => ({
+      id, file_name: (shared.files as Record<string, string>)[id], media_type: 'image/png', size_bytes: 1, scan_status: 'clean', uploaded_at: '',
+    }))
+    return { ...version, shared_steps: uses.length ? uses : null, files: files.length ? files : null }
+  }
   it.each(shared.cases.map((c) => [c.name, c] as const))('%s', (_name, one) => {
-    const side = (n: number, over: object) => ({ id: `v-${n}`, test_case_id: 'tc-1', version: n, change_type: 'updated', ...shared.base, ...over }) as unknown as TestCaseVersion
-    expect(diffVersions(side(1, one.before), side(2, one.after)).map(asSent)).toEqual(one.changes)
+    const side = (n: number, over: object) => named({ id: `v-${n}`, test_case_id: 'tc-1', version: n, change_type: 'updated', ...shared.base, ...over } as unknown as TestCaseVersion)
+    const options = { fields: shared.fields as DiffOptions['fields'], people: shared.people }
+    expect(diffVersions(side(1, one.before), side(2, one.after), options).map(asSent)).toEqual(one.changes)
   })
 })
 

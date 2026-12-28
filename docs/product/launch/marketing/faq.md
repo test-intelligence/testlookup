@@ -16,7 +16,7 @@ No. "Coverage" in TestLookup means execution coverage: which tests and suites ra
 
 ### Does it replace my test case management tool?
 
-It depends on what you use that tool for. TestLookup holds authored test cases with versions and folders, a nine-state lifecycle with reviews, import and export, test plans that you can run again and again, with a result and a note for each step, and a matrix of requirements against test cases. It has no scheduling of manual runs. Manual results do not change pass rates; they count in a release's gate only when the project's gate policy says so. Test plan runs and requirements are on for a new install and off after an upgrade until an administrator turns them on. Read "Good to know" in the [test case guide](../guides/test-case-management.md) before you decide.
+It depends on what you use that tool for. TestLookup holds authored test cases with versions, folders, your own fields, shared steps and attached files, a nine-state lifecycle with reviews, import and export, test plans that you can run again and again, with a result and a note for each step, and a matrix of requirements against test cases. It has no scheduling of manual runs. Manual results do not change pass rates; they count in a release's gate only when the project's gate policy says so. Test plan runs and requirements are on for a new install and off after an upgrade until an administrator turns them on. Read "Good to know" in the [test case guide](../guides/test-case-management.md) before you decide.
 
 ## Getting results in
 

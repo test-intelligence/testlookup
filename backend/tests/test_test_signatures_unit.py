@@ -32,7 +32,7 @@ APP = Path(__file__).resolve().parents[1] / "app"
 
 
 def _version(**changed):
-    row = SimpleNamespace(**{name: None for name in signatures.CASE_FIELDS}, parameters=[], label=None)
+    row = SimpleNamespace(**{name: None for name in signatures.CASE_FIELDS}, parameters=[], label=None, custom_fields=None, file_ids=None)
     values = {"test_case_id": uuid.UUID(int=1), "version": 3, "title": "Pay by card", "status": "approved",
               "tags": ["pay"], "steps": [{"step_number": 1, "action": "Pay"}], **changed}
     for name, value in values.items():
@@ -62,6 +62,22 @@ def test_a_masked_value_is_not_in_the_digest_and_its_name_is():
     assert with_parameter("card", "4111", True) != with_parameter("iban", "4111", True)
 
 
+def test_custom_fields_are_signed_where_there_are_some():
+    """A version from before they existed keeps the digest it was signed with (TM-6 L3)."""
+    plain = signatures.case_facts(_version())
+    assert "custom_fields" not in plain and signatures.case_facts(_version(custom_fields={})) == plain
+    chrome, safari = (signatures.case_facts(_version(custom_fields={"browser": one})) for one in ("Chrome", "Safari"))
+    assert len({signatures.digest_of("case", facts) for facts in (plain, chrome, safari)}) == 3
+
+
+def test_files_are_signed_where_there_are_some():
+    """As with the custom fields (TM-6 L4)."""
+    plain = signatures.case_facts(_version())
+    assert "file_ids" not in plain and signatures.case_facts(_version(file_ids=[])) == plain
+    one, other = (signatures.case_facts(_version(file_ids=[name])) for name in ("a", "b"))
+    assert len({signatures.digest_of("case", facts) for facts in (plain, one, other)}) == 3
+
+
 def test_the_digest_does_not_depend_on_the_time_zone_or_the_order_of_the_keys():
     moment = datetime(2026, 12, 27, 12, 0, tzinfo=timezone.utc)
     other = moment.astimezone(timezone(timedelta(hours=5)))
@@ -70,7 +86,7 @@ def test_the_digest_does_not_depend_on_the_time_zone_or_the_order_of_the_keys():
 
 
 @pytest.mark.parametrize("model, covered, left_out", [
-    (CaseVersionRow, (*signatures.CASE_FIELDS, "parameters"),
+    (CaseVersionRow, (*signatures.CASE_FIELDS, "parameters", "custom_fields", "file_ids"),
      # who saved it and when, how it came about, what is set on it later, ids beside a name that is signed, and the
      # folder it was in (TM-6: a move to another folder is no change of the case)
      {"id", "changed_by_id", "created_at", "change_type", "changed_fields", "change_summary", "source", "label",

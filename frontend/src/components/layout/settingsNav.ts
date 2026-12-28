@@ -68,6 +68,8 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
       // W23a TRND-03: a QA lead's tool, so the item is QA lead+; its route is open to every role (anyone who
       // has the URL reads the table, without actions) — the one item stricter than its route, on purpose.
       { id: 'expected-runs', label: 'Expected runs', description: 'When a run is expected, so a missing one is noticed', to: '/settings/expected-runs', requires: 'management' },
+      // TM-6: a QA engineer keeps the templates (a QA lead the fields too); the route is open to every role.
+      { id: 'test-case-fields', label: 'Test case fields', description: "The project's own test case fields and its templates", to: '/settings/test-case-fields', requires: 'engineer' },
       { id: 'project-data', label: 'Project data', description: 'Export with run history, import, reset', to: '/settings/project-data', requires: 'management' },
     ],
   },

@@ -6,6 +6,7 @@
  */
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { LOGIN_STEPS, LOGIN_USE, from, numbered, step } from '@/test/sharedStepsFixtures'
 import type { TestCaseVersion, TestPlanItem } from '@/types/test-management'
 
 const useTestCaseHistory = vi.fn()
@@ -96,6 +97,22 @@ describe('PlanItemVersionSteps', () => {
     expect(box).toHaveTextContent('Expected result: Signed in')
     expect(box).not.toHaveTextContent('Open /sign-in')
     expect(box).not.toHaveTextContent('Signed in (v2)')
+  })
+
+  it('names the shared steps once, where they start, and lists the files of the version (TM-6)', () => {
+    useTestCaseHistory.mockReturnValue({
+      data: [version(1, {
+        steps: numbered([step(1, 'Pay'), ...from(LOGIN_STEPS)]), shared_steps: [{ ...LOGIN_USE, removed: true }],
+        files: [{ id: 'file-1', file_name: 'cards.csv', media_type: 'text/csv', size_bytes: 2048, scan_status: 'clean', uploaded_at: '2026-12-01T10:00:00Z' }],
+      })],
+      error: undefined, isLoading: false,
+    })
+    render(<PlanItemVersionSteps item={item({ execution_status: 'passed', executed_case_version: 1, case_version: 1 })} />)
+    expect(Array.from(document.querySelectorAll('[data-plan-item-step]')).map((li) => li.textContent)).toEqual([
+      '#1 Pay', 'Log in · shared steps, version 1#2 Open the sign-in pageExpected: The form is shown', '#3 Sign in',
+    ])
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(screen.getByRole('list', { name: 'Files' })).toHaveTextContent('cards.csv')
   })
 
   it('a version older than the history keeps: says so', () => {

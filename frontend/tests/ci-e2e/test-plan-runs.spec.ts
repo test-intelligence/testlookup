@@ -386,7 +386,7 @@ test('TM-5 files: they go on with the result, the scanner names what it refuses,
   const saved = pane(page).locator('[data-run-result]').first()
   await expect(saved).toContainText(malwareIn('infected.png'))
   await expect(page.getByText(malwareIn('infected.png'))).toHaveCount(1)
-  await expect(saved.locator('[data-run-file]')).toHaveText([/total\.png/, /checkout\.log/])
+  await expect(saved.locator('[data-file]')).toHaveText([/total\.png/, /checkout\.log/])
   await expect(chosen).toHaveCount(0)
   expect(world.writes.map((w) => [w.line.replace(/results\/[0-9a-f-]+/, 'results/:id'), (w.body as { file?: string }).file])).toEqual([
     [`POST ${PLAN_RUN_API}/${RUN_2}/items/${ITEM.third}/results`, undefined],
@@ -407,8 +407,8 @@ test('TM-5 files: they go on with the result, the scanner names what it refuses,
   expect((await downloads).suggestedFilename()).toBe('checkout-service-2026-09-18.log')
 
   await failedResult(page).getByRole('button', { name: 'Remove basket-total.png' }).click()
-  await page.getByTestId('run-file-remove').getByRole('button', { name: 'Remove' }).click()
-  await expect(failedResult(page).locator('[data-run-file]')).toHaveCount(1)
+  await page.getByTestId('file-remove').getByRole('button', { name: 'Remove' }).click()
+  await expect(failedResult(page).locator('[data-file]')).toHaveCount(1)
   expect(world.writes.slice(-1)[0].line).toBe(`DELETE ${PLAN_RUN_API}/${RUN_2}/files/${FILE.shot}`)
   await networkQuiet(page, api)
   await expectNoOverlay(page)
@@ -568,7 +568,7 @@ test('TM-5 a VIEWER reads the runs and is offered nothing that changes them', as
   await expect(pane(page).locator('[data-run-result-form]')).toHaveCount(0)
   // The files and the defects of a result are there to read, and nothing to add or take off.
   await openCase(page, 6)
-  await expect(failedResult(page).locator('[data-run-file]')).toHaveCount(2)
+  await expect(failedResult(page).locator('[data-file]')).toHaveCount(2)
   await expect(failedResult(page).locator('[data-run-defect]')).toHaveCount(1)
   await networkQuiet(page, api)
   await expect(failedResult(page).getByRole('button', { name: /^(Attach files|Create defect|Link a defect|Remove .*|Take .*)$/ })).toHaveCount(0)
