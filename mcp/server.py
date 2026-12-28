@@ -99,6 +99,8 @@ from tools import agents
 from tools import activity
 from tools import pr_drafts
 from tools import test_management
+from tools import test_management_writes
+from tools import test_plan_runs
 from resources import registry
 from prompts import templates
 
@@ -203,11 +205,15 @@ mcp = MCPServer(
         "pass `top_n`.\n\n"
         "Use list_pull_requests and get_pr_draft_status for progress. request_pr_drafts requires browser "
         "approval and may consume project budget. Only a person can review and activate tests. "
-        "Test management (W34, read-only): `list_managed_test_cases` lists a project's "
+        "Test management: `list_managed_test_cases` lists a project's "
         "authored test cases (status, type, priority, suite, owner, automation and "
         "requirement filters; paged) and `get_managed_test_case` returns one with its "
         "steps and, on request, its version history. `list_test_cases` is different: "
-        "it reads one run's executed results."
+        "it reads one run's executed results. `list_test_plans` and `get_test_plan_run` read "
+        "the test plans and the cases in a run of one. `create_draft_test_case`, "
+        "`propose_test_case_edit` and `record_test_result` save nothing until a person approves "
+        "the exact values in the browser; a new case is always a draft, and only a person "
+        "reviews, approves or deletes test cases."
     ),
 )
 
@@ -265,6 +271,8 @@ agents.register(marked_tools)           # E1.5 agent catalog + single-agent invo
 activity.register(marked_tools)         # W18 DEV-04 project activity ledger (read-only)
 pr_drafts.register(marked_tools)
 test_management.register(marked_tools)  # W34 STRAT-11 authored test cases (read-only)
+test_plan_runs.register(marked_tools)  # TM-8 W2 test plans and their runs (read-only)
+test_management_writes.register(marked_tools)  # TM-8 W2 draft, edit and result, each approved in the browser
 
 # A name in TESTLOOKUP_MCP_DISABLED_TOOLS that matches no tool switches nothing off:
 # say so, or a misspelt name leaves the tool on with nobody the wiser.
