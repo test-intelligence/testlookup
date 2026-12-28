@@ -137,7 +137,11 @@ class EntitySpec:
 _PROJECTS = EntitySpec(
     "projects", scope=SCOPE_ROOT,
     # the copy gets its own id / name / slug (chosen on import), starts active, gets fresh stamps
-    drop=("id", "name", "slug", "is_active", "archived_at", "archived_by_user_id", "created_at", "updated_at"),
+    drop=(
+        "id", "name", "slug", "is_active", "archived_at", "archived_by_user_id", "created_at", "updated_at",
+        # 0310: a copy looks nothing up in a tracker until someone turns that on
+        "requirement_tracker", "requirement_tracker_checked_at", "requirement_tracker_error",
+    ),
     # provisioning gives the copy its own synthetic QA lead; the manager is an assignment
     cleared=("manager_user_id", "default_qa_lead_user_id"),
 )
@@ -160,9 +164,14 @@ _TEST_CASE_VERSIONS = EntitySpec(
     fks={"test_case_id": "managed_test_cases", "test_suite_id": "test_suites"},
     natural_key=("test_case_id", "version"),
 )
+_REQUIREMENTS = EntitySpec(
+    # TM-7: an archive from before 0310 has none; its links keep their keys and the copy counts from those.
+    "requirements", user_refs=("created_by_id",), scrub=SCRUB_URLS, natural_key=("key_norm",),
+)
 _TEST_CASE_REQUIREMENT_LINKS = EntitySpec(
     "test_case_requirement_links", user_refs=("created_by_id",),
-    fks={"test_case_id": "managed_test_cases"}, natural_key=("test_case_id", "requirement_key_norm"),
+    fks={"test_case_id": "managed_test_cases", "requirement_id": "requirements"},
+    natural_key=("test_case_id", "requirement_key_norm"),
 )
 _DISMISSED_DUPLICATE_PAIRS = EntitySpec(
     # NOTE (import): ck_dismissed_dup_canonical_order requires case_a_id < case_b_id — after the
@@ -436,10 +445,11 @@ _TEST_CASE_COMMENTS = EntitySpec(
     user_refs=("author_id",), fks={"test_case_id": "managed_test_cases"}, self_fks=("parent_id",),
 )
 
-#: Phase 1's 29 settings + catalog entities, in phase 1's order (a schema-1 export writes exactly these).
+#: Phase 1's 29 settings + catalog entities, in phase 1's order, with the requirements of TM-7 before the links
+#: that point to them (a schema-1 export writes exactly these).
 CATALOG: tuple[EntitySpec, ...] = (
     _PROJECTS,
-    _TEST_SUITES, _MANAGED_TEST_CASES, _TEST_CASE_VERSIONS, _TEST_CASE_REQUIREMENT_LINKS,
+    _TEST_SUITES, _MANAGED_TEST_CASES, _TEST_CASE_VERSIONS, _REQUIREMENTS, _TEST_CASE_REQUIREMENT_LINKS,
     _DISMISSED_DUPLICATE_PAIRS, _CANONICAL_TEST_CASES, _TEST_PLANS, _TEST_PLAN_ITEMS, _TEST_STRATEGIES,
     _RELEASES, _RELEASE_PHASES, _RELEASE_GATE_POLICIES, _RELEASE_ATTRIBUTION_RULES,
     _QUARANTINE_LIFECYCLE_POLICIES, _NOTIFICATION_TRANSITION_POLICIES, _TEAM_NOTIFICATION_CHANNELS,

@@ -10131,6 +10131,97 @@ def backfill_test_strategy_baselines(max_strategies: int = 50_000) -> dict:
     return result
 
 
+# ── TM-7 / TM-9 B4: a requirement record for every key that test cases already link ──
+
+
+@celery_app.task(name="app.worker.tasks.backfill_requirements", queue="default", max_retries=0, time_limit=900)
+def backfill_requirements(max_links: int = 200_000) -> dict:
+    """Point every requirement link from before requirement records to a record, making the missing ones.
+
+    Batches of 500 links, one short transaction each, safe to run again and safe to stop. No requirement count
+    changes. Started by an administrator (``POST /admin/maintenance/backfill-requirements``); a key the task has not
+    reached yet gets its record when a case next links it."""
+    async def _run() -> dict:
+        from app.db.postgres import AsyncSessionLocal
+        from app.worker.requirement_backfill_runner import run_requirement_backfill
+
+        return await run_requirement_backfill(AsyncSessionLocal, max_links=max_links)
+
+    result = cast(dict, _run_async(_run()))
+    logger.info("backfill_requirements done: %s", result)
+    return result
+
+
+# ── TM-7 R3: the title and status of requirements, from the project's tracker ──
+
+
+async def _look_up_project(project_id: uuid.UUID, *, owner: str, everything: bool, max_seconds: float) -> dict[str, Any]:
+    """One project's look-up, never two at once; without Redis nothing is asked (the next hour does it)."""
+    from app.db.postgres import AsyncSessionLocal
+    from app.services import requirement_vocab as vocab
+    from app.worker.requirement_lookup_runner import run_project_lookup
+
+    key = f"requirement-lookup:{project_id}"
+    lock = await _claim_sweep_lock(key, ttl=vocab.LOOKUP_LOCK_TTL_SECONDS, owner=owner)
+    if lock != "acquired":
+        return {"skipped": "already_running" if lock == "held" else "lock_unavailable"}
+    try:
+        return await run_project_lookup(
+            AsyncSessionLocal, project_id, everything=everything, max_seconds=max_seconds,
+        )
+    finally:
+        await _release_sweep_lock(key, owner)
+
+
+async def _look_up_all_projects(*, owner: str) -> dict[str, Any]:
+    """The hourly look-up: every project that chose a tracker, the one that waited longest first, for 5 minutes at most."""
+    from app.db.postgres import AsyncSessionLocal
+    from app.services import requirement_lookup_service
+    from app.services import requirement_vocab as vocab
+
+    until = time.monotonic() + vocab.LOOKUP_MAX_SECONDS
+    async with AsyncSessionLocal() as db:
+        project_ids = await requirement_lookup_service.projects_to_look_up(db)
+    summary = {"projects": 0, "looked_up": 0, "not_found": 0, "stopped": 0, "failed": 0, "left": 0}
+    for number, project_id in enumerate(project_ids):
+        left = until - time.monotonic()
+        if left <= 0:
+            summary["left"] = len(project_ids) - number
+            break
+        try:
+            out = await _look_up_project(project_id, owner=owner, everything=False, max_seconds=left)
+        except Exception as exc:  # noqa: BLE001 - one project's trouble is not the next one's
+            summary["failed"] += 1
+            _slog.warning("requirement_lookup_failed", project_id=str(project_id), error_type=type(exc).__name__)
+            continue
+        summary["projects"] += 1
+        summary["looked_up"] += int(out.get("looked_up", 0))
+        summary["not_found"] += int(out.get("not_found", 0))
+        summary["stopped"] += bool(out.get("stopped"))
+    return summary
+
+
+@celery_app.task(
+    bind=True, name="app.worker.tasks.look_up_requirements", queue="default", max_retries=0, time_limit=900,
+)
+def look_up_requirements(self, project_id: str | None = None) -> dict:
+    """Read the title and status of requirements from the tracker each project chose (TM-7 R3).
+
+    With ``project_id``: that project now, also the keys that were looked up today (a QA lead asked for it, or has
+    just chosen the tracker). Without: every project that chose a tracker, hourly, each key at most once a day.
+    At most 200 issues per project and run, one after another with a pause between them. Offline mode asks nothing."""
+    owner = str(self.request.id or uuid.uuid4())
+
+    async def _run() -> dict:
+        if project_id is not None:
+            return await _look_up_project(uuid.UUID(project_id), owner=owner, everything=True, max_seconds=300)
+        return await _look_up_all_projects(owner=owner)
+
+    result = cast(dict, _run_async(_run()))
+    logger.info("look_up_requirements done: %s", result)
+    return result
+
+
 # ── TM-5 / TM-9 B1, M4: older plan results into runs, and the nightly comparison ──
 
 

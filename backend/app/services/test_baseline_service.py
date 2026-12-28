@@ -42,7 +42,11 @@ from app.services import test_management_webhooks as webhooks
 from app.services import test_signature_service as signatures
 from app.services import test_signature_vocab as signature_vocab
 from app.services.activity.service import ActorRef, record as record_activity
-from app.services.test_case_lifecycle_service import requirement_links_of, stage_test_case_snapshot
+from app.services.test_case_lifecycle_service import (
+    requirement_links_of,
+    requirement_links_of_cases,
+    stage_test_case_snapshot,
+)
 from app.services.test_management_audit_service import audit_event
 from app.services.test_management_service import CaseListFilters, managed_case_list_query
 
@@ -372,11 +376,15 @@ async def create_baseline(
             if raced and older is not None else vocab.NAME_TAKEN.format(name=name),
         ) from None
     for start in range(0, len(cases), _CHUNK):
+        # Linking a requirement saves no version, so a case frozen as it is now keeps the links it has now.
+        links = await requirement_links_of_cases(
+            db, [item.case_id for item in cases[start:start + _CHUNK] if item.current],
+        )
         await db.execute(insert(_I), [
             {
                 "id": uuid.uuid4(), "baseline_id": baseline.id, "test_case_id": item.case_id,
                 "case_version": item.version, "case_title": item.title, "case_status": item.status,
-                "suite_name": item.suite_name,
+                "suite_name": item.suite_name, "requirement_links": links.get(item.case_id),
             }
             for item in cases[start:start + _CHUNK]
         ])

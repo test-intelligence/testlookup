@@ -351,7 +351,8 @@ def timeline_title(kind: str, **facts: Any) -> str:
 TRACEABILITY_FLAG = "test_case_requirement_traceability"
 REQUIREMENT_LINK_TYPES: tuple[str, ...] = ("verifies", "partially_verifies", "related")
 REQUIREMENT_GAP_REASONS: tuple[str, ...] = ("no_link", "related_only", "partly_verified")
-REQUIREMENT_KEY_SOURCES: tuple[str, ...] = ("link", "generation_batch", "knowledge_source")
+#: What names a key: ``record`` is a requirement someone added or changed (TM-7).
+REQUIREMENT_KEY_SOURCES: tuple[str, ...] = ("record", "link", "generation_batch", "knowledge_source")
 REQUIREMENT_KEY_MAX = 200
 REQUIREMENT_TITLE_MAX = 500
 #: Per source, distinct normalised keys.

@@ -57,7 +57,7 @@ The curated domain map groups the documented core tables into nine functional do
 | AI Analysis Pipeline | 15 | Agent pipeline runs + per-stage results, classifications, clusters, deep findings, provenance, agent memory |
 | AI Evaluation & Models | 7 | Model versions, eval datasets/runs/baselines, candidate replay item outputs, pre-release and tier gates, shadow pairs |
 | Defects, Releases & Gates | 11 | Defects + candidates, release decisions and outcomes, releases/phases, gate policies, compliance packs, coverage |
-| Test Management (Authored Cases) | 11 | Managed cases, versions, reviews, comments, requirement links, duplicate review, plans, strategies, case audit |
+| Test Management (Authored Cases) | 12 | Managed cases, versions, reviews, comments, requirements and their links, duplicate review, plans, strategies, case audit |
 | Knowledge, RAG & Generation | 6 | Knowledge sources, sync events, chunks, generation batches + sources, requirement coverage |
 | Analytics, Comparison & Health | 12 | Run baselines/diffs/compare reports, perf baselines, tenant metrics, onboarding, usage, flaky coach/quarantine, health recs |
 | Platform, Ops & Integrations | 25 | Settings + secrets, feature flags, notifications, integration health, webhooks, GitHub, saved views, digests, share links, report exports, ownership, LLM quota/usage, chat |
@@ -1065,6 +1065,9 @@ Generated incrementally from `backend/app/models/postgres.py`. Every declared ta
 | `require_electronic_signatures` | `Boolean` |  | NN def |  |
 | `created_at` | `DateTime` |  | NN def |  |
 | `updated_at` | `DateTime` |  | NN def |  |
+| `requirement_tracker` | `String(20)` |  |  |  |
+| `requirement_tracker_checked_at` | `DateTime` |  |  |  |
+| `requirement_tracker_error` | `String(200)` |  |  |  |
 
 _Constraints:_ CHECK `ck_projects_automation_target_pct` (`automation_target_pct BETWEEN 0 AND 100`, migration 0228 only; default 60 — the library health's automation target, W13 TCL-03)
 
@@ -2425,6 +2428,33 @@ _Constraints:_ Index(`ix_tcr_test_case`, `test_case_id`); Index(`ix_tcr_reviewer
 
 _Constraints:_ Index(`ix_tcc_test_case`, `test_case_id`)
 
+#### `requirements`  <sub>(model `Requirement`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `project_id` | `UUID` | FK | NN | `projects.id` |
+| `key` | `String(200)` |  | NN |  |
+| `key_norm` | `String(200)` |  | NN |  |
+| `title` | `String(500)` |  |  |  |
+| `description` | `Text` |  |  |  |
+| `status` | `String(20)` |  | NN def |  |
+| `source` | `String(20)` |  | NN |  |
+| `external_url` | `String(1000)` |  |  |  |
+| `tracker` | `String(20)` |  |  |  |
+| `tracker_title` | `String(500)` |  |  |  |
+| `tracker_status` | `String(100)` |  |  |  |
+| `tracker_url` | `String(1000)` |  |  |  |
+| `tracker_checked_at` | `DateTime` |  |  |  |
+| `tracker_error` | `String(200)` |  |  |  |
+| `created_by_id` | `UUID` | FK |  | `users.id` |
+| `created_at` | `DateTime` |  | NN def |  |
+| `updated_at` | `DateTime` |  | NN def |  |
+
+_Constraints:_ UNIQUE `uq_requirements_project_key` (`project_id`, `key_norm`)
+
+One requirement of a project (TM-7, migration 0310). `key` is as somebody wrote it, `key_norm` is the normalised key that links and searches use. `source` is where the key was first known from: added by hand, a test case's link, a generation batch or a knowledge source. `status` is `active` or `retired`; a retired requirement keeps its links and counts nowhere. The `tracker_*` columns hold what Jira, GitHub or GitLab last answered for the key, and are written only by the look-up that `projects.requirement_tracker` turns on.
+
 #### `test_case_requirement_links`  <sub>(model `TestCaseRequirementLink`)</sub>
 
 | Column | Type | Key | Flags | References |
@@ -2436,6 +2466,7 @@ _Constraints:_ Index(`ix_tcc_test_case`, `test_case_id`)
 | `requirement_key_norm` | `String(200)` |  | NN |  |
 | `requirement_title` | `String(500)` |  |  |  |
 | `link_type` | `String(20)` |  | NN def |  |
+| `requirement_id` | `UUID` | FK | IX | → `requirements.id` |
 | `created_by_id` | `UUID` | FK |  | → `users.id` |
 | `created_at` | `DateTime` |  | NN def |  |
 
@@ -2655,6 +2686,7 @@ A named, frozen set of case versions (migration 0286, TM-3 V3), taken from the c
 | `case_title` | `String(500)` |  | NN |  |
 | `case_status` | `String(30)` |  |  |  |
 | `suite_name` | `String(500)` |  |  |  |
+| `requirement_links` | `JSONB` |  |  |  |
 
 _Constraints:_ UniqueConstraint(`baseline_id`, `test_case_id`); CheckConstraint(`ck_test_baseline_items_version`)
 

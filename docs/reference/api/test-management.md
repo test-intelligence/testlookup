@@ -1127,7 +1127,7 @@ A baseline's cases: one row each with the frozen version, how it read and what b
 ``format`` is ``csv``, ``xlsx`` or ``json``; the JSON document also carries
 the baseline's name, release, source and content digest.
 
-Source: [backend/app/routers/test_management_data_exports.py:223](../../../backend/app/routers/test_management_data_exports.py#L223).
+Source: [backend/app/routers/test_management_data_exports.py:243](../../../backend/app/routers/test_management_data_exports.py#L243).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_baseline_access`.
 
@@ -3546,7 +3546,7 @@ One project per file (422 without ``project_id``). ``format`` is ``csv``,
 ``export_too_large`` with the count, never a shortened file (TM-2 E4:
 ``POST /case-exports/history`` exports them in the background).
 
-Source: [backend/app/routers/test_management_data_exports.py:66](../../../backend/app/routers/test_management_data_exports.py#L66).
+Source: [backend/app/routers/test_management_data_exports.py:71](../../../backend/app/routers/test_management_data_exports.py#L71).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -3782,7 +3782,7 @@ A dry run by default (nothing written); ``dry_run=false`` creates every valid ro
 row without an ``ID`` is created as before. The default ``mode=create``
 ignores ``ID`` and ``Version``.
 
-Source: [backend/app/routers/test_management_library.py:106](../../../backend/app/routers/test_management_library.py#L106).
+Source: [backend/app/routers/test_management_library.py:107](../../../backend/app/routers/test_management_library.py#L107).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -5355,7 +5355,7 @@ Every saved version of one case, oldest first: what changed, who saved it, the w
 Open to every member of the case's project, like the History panel, and
 not limited to its 100 newest versions. ``format`` is ``csv``, ``xlsx`` or ``json``.
 
-Source: [backend/app/routers/test_management_data_exports.py:116](../../../backend/app/routers/test_management_data_exports.py#L116).
+Source: [backend/app/routers/test_management_data_exports.py:121](../../../backend/app/routers/test_management_data_exports.py#L121).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -5633,7 +5633,7 @@ List Case Requirements
 
 The case's manual requirement links, oldest first.
 
-Source: [backend/app/routers/test_management_library.py:146](../../../backend/app/routers/test_management_library.py#L146).
+Source: [backend/app/routers/test_management_library.py:147](../../../backend/app/routers/test_management_library.py#L147).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -5714,7 +5714,7 @@ Add Case Requirement
 
 Link a requirement key to the case (TESTER+); records ``test_case.requirement_linked``.
 
-Source: [backend/app/routers/test_management_library.py:159](../../../backend/app/routers/test_management_library.py#L159).
+Source: [backend/app/routers/test_management_library.py:160](../../../backend/app/routers/test_management_library.py#L160).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -5805,7 +5805,7 @@ Remove Case Requirement
 
 Unlink one of THIS case's requirement links (TESTER+); records ``test_case.requirement_unlinked``.
 
-Source: [backend/app/routers/test_management_library.py:178](../../../backend/app/routers/test_management_library.py#L178).
+Source: [backend/app/routers/test_management_library.py:180](../../../backend/app/routers/test_management_library.py#L180).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -6256,7 +6256,7 @@ Get Test Case Timeline
 
 The case's timeline (TCL-05): newest first, keyset-paged by ``cursor``.
 
-Source: [backend/app/routers/test_management_library.py:83](../../../backend/app/routers/test_management_library.py#L83).
+Source: [backend/app/routers/test_management_library.py:84](../../../backend/app/routers/test_management_library.py#L84).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -6810,7 +6810,7 @@ Get Library Health
 
 Library health for ONE project (All Projects has none: 422 with the sentence).
 
-Source: [backend/app/routers/test_management_library.py:64](../../../backend/app/routers/test_management_library.py#L64).
+Source: [backend/app/routers/test_management_library.py:65](../../../backend/app/routers/test_management_library.py#L65).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -9673,7 +9673,7 @@ Export Test Plan Results Csv
 
 A plan's results as CSV: the same rows and columns as ``/export/xlsx``.
 
-Source: [backend/app/routers/test_management_data_exports.py:177](../../../backend/app/routers/test_management_data_exports.py#L177).
+Source: [backend/app/routers/test_management_data_exports.py:182](../../../backend/app/routers/test_management_data_exports.py#L182).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
 
@@ -9964,7 +9964,7 @@ Export Test Plan Results Xlsx
 A plan's results as a workbook: one row per item with the case, the version its result ran
 against, the result, the tester, the date, the notes and the duration. With ``run_id``, one run's.
 
-Source: [backend/app/routers/test_management_data_exports.py:164](../../../backend/app/routers/test_management_data_exports.py#L164).
+Source: [backend/app/routers/test_management_data_exports.py:169](../../../backend/app/routers/test_management_data_exports.py#L169).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
 
@@ -11061,6 +11061,335 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "application/json": {
           "schema": {
             "$ref": "#/components/schemas/TestPlanRunStartedResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/requirements`
+
+Create Requirement
+
+Add a requirement. 409 when the project has one with this key, whatever its capitals.
+
+Source: [backend/app/routers/test_management_requirements.py:176](../../../backend/app/routers/test_management_requirements.py#L176).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+payload: RequirementCreate, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_permission(Permission.REQUIREMENT_WRITE))
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "create_requirement_api_v1_test_management_requirements_post",
+  "parameters": [
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/RequirementCreate"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "201": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/RequirementRead"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## DELETE `/api/v1/test-management/requirements/{requirement_id}`
+
+Delete Requirement
+
+Delete a requirement that no test case links; 409 otherwise.
+
+Source: [backend/app/routers/test_management_requirements.py:218](../../../backend/app/routers/test_management_requirements.py#L218).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_requirement_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+requirement_id: uuid.UUID, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_permission(Permission.REQUIREMENT_WRITE)), requirement: Requirement=Depends(require_requirement_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "delete_requirement_api_v1_test_management_requirements__requirement_id__delete",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "requirement_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Requirement Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "204": {
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## GET `/api/v1/test-management/requirements/{requirement_id}`
+
+Get Requirement
+
+One requirement, with its description.
+
+Source: [backend/app/routers/test_management_requirements.py:189](../../../backend/app/routers/test_management_requirements.py#L189).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_requirement_access`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+requirement_id: uuid.UUID, db: AsyncSession=Depends(get_db), requirement: Requirement=Depends(require_requirement_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "get_requirement_api_v1_test_management_requirements__requirement_id__get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "requirement_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Requirement Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/RequirementRead"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## PATCH `/api/v1/test-management/requirements/{requirement_id}`
+
+Update Requirement
+
+Change the title, description or link, or retire (``status`` ``retired``) and restore it.
+
+A retired requirement keeps its links and counts nowhere.
+
+Source: [backend/app/routers/test_management_requirements.py:200](../../../backend/app/routers/test_management_requirements.py#L200).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_requirement_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+requirement_id: uuid.UUID, payload: RequirementUpdate, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_permission(Permission.REQUIREMENT_WRITE)), requirement: Requirement=Depends(require_requirement_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "update_requirement_api_v1_test_management_requirements__requirement_id__patch",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "requirement_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Requirement Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/RequirementUpdate"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/RequirementRead"
           }
         }
       },
@@ -13367,19 +13696,23 @@ Contract limit: at least one response has an unstructured schema. Read the linke
 
 Export Traceability
 
-The project's requirements and the cases linked to each: key, title, state, case, link type.
+The project's requirements and the cases linked to each: key, title, state, case, link type, last result.
 
 Needs requirement traceability on for the project (404 otherwise, like the
 Traceability tab's reads). ``format`` is ``csv``, ``xlsx`` or ``json``.
+With ``release_id`` only results of that release's closed runs count; with
+``baseline_id`` the links are those of the baseline's frozen cases, and only
+results of the frozen versions count. Without test plan runs the result
+columns are empty.
 
-Source: [backend/app/routers/test_management_data_exports.py:192](../../../backend/app/routers/test_management_data_exports.py#L192).
+Source: [backend/app/routers/test_management_data_exports.py:197](../../../backend/app/routers/test_management_data_exports.py#L197).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: Optional[uuid.UUID]=Query(None), format: str=Query('csv'), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+project_id: Optional[uuid.UUID]=Query(None), format: str=Query('csv'), release_id: Optional[uuid.UUID]=Query(None), baseline_id: Optional[uuid.UUID]=Query(None), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -13422,6 +13755,40 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "default": "csv",
         "title": "Format",
         "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "release_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Release Id"
+      }
+    },
+    {
+      "in": "query",
+      "name": "baseline_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Baseline Id"
       }
     },
     {
@@ -13483,7 +13850,7 @@ Get Traceability Gaps
 
 The project's uncovered requirements, paged, and the cases linking none.
 
-Source: [backend/app/routers/test_management_library.py:195](../../../backend/app/routers/test_management_library.py#L195).
+Source: [backend/app/routers/test_management_library.py:197](../../../backend/app/routers/test_management_library.py#L197).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -13570,6 +13937,490 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "application/json": {
           "schema": {
             "$ref": "#/components/schemas/TraceabilityGapsResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## GET `/api/v1/test-management/traceability/look-up`
+
+Get Requirement Lookup
+
+Where the project's requirement keys are looked up, how the last look-up went, and what can be chosen.
+
+Source: [backend/app/routers/test_management_requirements.py:108](../../../backend/app/routers/test_management_requirements.py#L108).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: Optional[uuid.UUID]=Query(None), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=422, detail=TRACEABILITY_NEEDS_PROJECT)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "get_requirement_lookup_api_v1_test_management_traceability_look_up_get",
+  "parameters": [
+    {
+      "in": "query",
+      "name": "project_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Project Id"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/RequirementLookupSettings"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/traceability/look-up`
+
+Look Up Requirements Now
+
+Look the project's keys up again now, also those that were looked up today.
+
+Source: [backend/app/routers/test_management_requirements.py:148](../../../backend/app/routers/test_management_requirements.py#L148).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+payload: RequirementLookupRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_permission(Permission.REQUIREMENT_WRITE))
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=409, detail=reason)
+HTTPException(status_code=409, detail=vocab.LOOKUP_OFF)
+HTTPException(status_code=503, detail='The task queue is unavailable, so nothing was looked up. Try again later.')
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "look_up_requirements_now_api_v1_test_management_traceability_look_up_post",
+  "parameters": [
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/RequirementLookupRequest"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "202": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/RequirementLookupQueued"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## PUT `/api/v1/test-management/traceability/look-up`
+
+Set Requirement Lookup
+
+Choose Jira, GitHub or GitLab, or null for nowhere. A tracker that is not connected answers 409 with why.
+
+The first look-up is queued at once. After that the keys are looked up
+every hour, each one at most once a day.
+
+Source: [backend/app/routers/test_management_requirements.py:122](../../../backend/app/routers/test_management_requirements.py#L122).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+payload: RequirementLookupChoice, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_permission(Permission.REQUIREMENT_WRITE))
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=409, detail=reason)
+HTTPException(status_code=422, detail=vocab.TRACKER_INVALID)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "set_requirement_lookup_api_v1_test_management_traceability_look_up_put",
+  "parameters": [
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/RequirementLookupChoice"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/RequirementLookupSettings"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## GET `/api/v1/test-management/traceability/matrix`
+
+Get Requirement Matrix
+
+The project's requirements with the test cases that link each one and what came of them.
+
+``coverage`` says what the links alone say (``verified``,
+``partly_verified``, ``related_only``, ``no_link``); ``result`` what closed
+test plan runs say (``verified``, ``partly_verified``, ``failed``,
+``blocked``, ``not_run``, ``not_covered``). ``release_id`` counts only the
+runs of that release. ``baseline_id`` takes the links as they were frozen
+and only results recorded against the frozen versions. The totals in
+``summary`` are those of every requirement, whatever the filters.
+
+Source: [backend/app/routers/test_management_requirements.py:62](../../../backend/app/routers/test_management_requirements.py#L62).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: Optional[uuid.UUID]=Query(None), release_id: Optional[uuid.UUID]=Query(None), baseline_id: Optional[uuid.UUID]=Query(None), q: Optional[str]=Query(None, max_length=200), coverage: Optional[str]=Query(None, max_length=20), result: Optional[str]=Query(None, max_length=20), page: int=Query(1, ge=1), size: int=Query(25, ge=1, le=vocab.PAGE_SIZE_MAX), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=422, detail=TRACEABILITY_NEEDS_PROJECT)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "get_requirement_matrix_api_v1_test_management_traceability_matrix_get",
+  "parameters": [
+    {
+      "in": "query",
+      "name": "project_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Project Id"
+      }
+    },
+    {
+      "in": "query",
+      "name": "release_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Release Id"
+      }
+    },
+    {
+      "in": "query",
+      "name": "baseline_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Baseline Id"
+      }
+    },
+    {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "maxLength": 200,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Q"
+      }
+    },
+    {
+      "in": "query",
+      "name": "coverage",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "maxLength": 20,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Coverage"
+      }
+    },
+    {
+      "in": "query",
+      "name": "result",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "maxLength": 20,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Result"
+      }
+    },
+    {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+        "default": 1,
+        "minimum": 1,
+        "title": "Page",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "query",
+      "name": "size",
+      "required": false,
+      "schema": {
+        "default": 25,
+        "maximum": 100,
+        "minimum": 1,
+        "title": "Size",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/RequirementMatrixResponse"
           }
         }
       },

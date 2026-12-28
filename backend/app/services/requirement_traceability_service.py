@@ -1,11 +1,11 @@
-"""Requirement traceability "lite" (W13 TCL-06, owner decision D10).
+"""Requirement links on test cases, and what the project's requirements are covered by (W13 TCL-06, TM-7).
 
-Manual requirement keys on authored test cases, the project's KNOWN keys
-(those links, the generation batches' ``requirement_coverage`` ids and the
-active knowledge chunks' extracted ``requirement_id``s, all through ONE
-normaliser), the uncovered-requirement gaps and the "Requirements verified N of
-M" stat. No matrix, no Jira, no automatic backfill. ``requirement_states``
-feeds the links' export (TM-2 E5, ``test_management_data_export``).
+Requirement keys on authored test cases, the project's KNOWN keys (its
+requirement records, those links, the generation batches'
+``requirement_coverage`` ids and the active knowledge chunks' extracted
+``requirement_id``s, all through ONE normaliser), the uncovered-requirement
+gaps and the "Requirements verified N of M" stat. The records themselves are
+``requirement_service``'s, the matrix with results ``requirement_matrix_service``'s.
 
 Stage-only: the link writes ``add`` / ``delete`` / ``flush`` and record their
 activity row and their audit row (TM-4 A3) on the request session; the router
@@ -35,7 +35,6 @@ from app.core.test_library_vocab import (
     REQUIREMENT_LINK_NOT_FOUND,
     REQUIREMENT_LINK_TYPE_INVALID,
     REQUIREMENT_LINK_TYPES,
-    REQUIREMENT_TITLE_MAX,
     REQUIREMENTS_UNMEASURED_SENTENCE,
     RETIRED_STATES,
     RUNNABLE_STATES,
@@ -45,10 +44,13 @@ from app.core.test_library_vocab import (
 from app.models.postgres import (
     KnowledgeChunk,
     ManagedTestCase,
+    Requirement,
     RequirementCoverage,
     TestCaseRequirementLink,
     User,
 )
+from app.services import requirement_service as records
+from app.services import requirement_vocab
 from app.services.activity.service import ActorRef, record as record_activity
 from app.services.test_case_lifecycle_service import pr_review_satisfied
 from app.services.test_management_audit_service import audit_event
@@ -56,6 +58,7 @@ from app.services.test_management_audit_service import audit_event
 CASES_WITHOUT_REQUIREMENTS_PREVIEW = 25
 _L = TestCaseRequirementLink
 _M = ManagedTestCase
+_R = Requirement
 
 
 async def traceability_enabled(db: AsyncSession, *, project_id: uuid.UUID, user: Any) -> bool:
@@ -69,12 +72,17 @@ def _name(full_name: Optional[str], username: Optional[str]) -> Optional[str]:
     return (full_name or "").strip() or (username or "").strip() or None
 
 
-def link_read(link: TestCaseRequirementLink, created_by_name: Optional[str]) -> dict:
-    """A ``RequirementLinkRead`` body."""
+def link_read(
+    link: TestCaseRequirementLink, created_by_name: Optional[str], record: Optional[Requirement] = None,
+) -> dict:
+    """A ``RequirementLinkRead`` body: the record's title when it has one, else the title typed with the link."""
     return {
         "id": link.id, "test_case_id": link.test_case_id, "requirement_key": link.requirement_key,
-        "normalized_key": link.requirement_key_norm, "requirement_title": link.requirement_title,
+        "normalized_key": link.requirement_key_norm,
+        "requirement_title": (records.shown_title(record) if record else None) or link.requirement_title,
         "link_type": link.link_type, "created_by_name": created_by_name, "created_at": link.created_at,
+        "requirement_id": record.id if record else None, "requirement_status": record.status if record else None,
+        "external_url": (record.external_url or record.tracker_url) if record else None,
     }
 
 
@@ -89,13 +97,6 @@ def validated_key(raw: Any) -> tuple[str, str]:
     return key, normalized
 
 
-def _clean_title(raw: Optional[str]) -> Optional[str]:
-    if raw is None:
-        return None
-    text = REQUIREMENT_KEY_CONTROL_RE.sub(" ", raw).strip()
-    return text[:REQUIREMENT_TITLE_MAX] or None
-
-
 def _refuse_retired(case: ManagedTestCase) -> None:
     if case.status in RETIRED_STATES:
         raise HTTPException(status_code=409, detail=REQUIREMENT_CASE_RETIRED)
@@ -104,12 +105,13 @@ def _refuse_retired(case: ManagedTestCase) -> None:
 async def list_links(db: AsyncSession, case: ManagedTestCase) -> list[dict]:
     """The case's links, oldest first, each with its author's name (one statement)."""
     stmt = (
-        select(_L, User.full_name, User.username)
+        select(_L, User.full_name, User.username, _R)
         .outerjoin(User, User.id == _L.created_by_id)
+        .outerjoin(_R, _R.id == _L.requirement_id)
         .where(_L.test_case_id == case.id, _L.project_id == case.project_id)
         .order_by(_L.created_at.asc(), _L.id.asc())
     )
-    return [link_read(link, _name(full, user)) for link, full, user in (await db.execute(stmt)).all()]
+    return [link_read(link, _name(full, user), record) for link, full, user, record in (await db.execute(stmt)).all()]
 
 
 async def _existing_link_id(db: AsyncSession, case_id: uuid.UUID, normalized: str) -> Optional[uuid.UUID]:
@@ -122,7 +124,8 @@ async def add_link(db: AsyncSession, case: ManagedTestCase, payload: Any, actor:
     """Stage one manual link (and its ``test_case.requirement_linked`` row); the router commits.
 
     422 key / link type; 409 a retired case; 409 the normalised key already on
-    the case (checked first, and the unique index answers the same under a race).
+    the case (checked first, and the unique index answers the same under a
+    race); 409 a retired requirement. A key the project has no record of gets one.
     """
     key, normalized = validated_key(payload.requirement_key)
     link_type = (payload.link_type or "verifies").strip()
@@ -132,10 +135,14 @@ async def add_link(db: AsyncSession, case: ManagedTestCase, payload: Any, actor:
     already = REQUIREMENT_ALREADY_LINKED.format(key=normalized)
     if await _existing_link_id(db, case.id, normalized) is not None:
         raise HTTPException(status_code=409, detail=already)
+    title, actor_id = records.clean_title(payload.requirement_title), getattr(actor, "id", None)
+    record = await records.ensure_for_link(
+        db, case.project_id, key=key, normalized=normalized, title=title, actor_id=actor_id,
+    )
     link = TestCaseRequirementLink(
         id=uuid.uuid4(), project_id=case.project_id, test_case_id=case.id, requirement_key=key,
-        requirement_key_norm=normalized, requirement_title=_clean_title(payload.requirement_title),
-        link_type=link_type, created_by_id=getattr(actor, "id", None),
+        requirement_key_norm=normalized, requirement_title=title, link_type=link_type,
+        requirement_id=record.id, created_by_id=actor_id,
     )
     try:
         async with db.begin_nested():
@@ -170,8 +177,10 @@ async def remove_link(db: AsyncSession, case: ManagedTestCase, link_id: uuid.UUI
         raise HTTPException(status_code=404, detail=REQUIREMENT_LINK_NOT_FOUND)
     _refuse_retired(case)
     key, link_type, title = link.requirement_key, link.link_type, link.requirement_title
+    normalized = link.requirement_key_norm
     await db.delete(link)
     await db.flush()
+    await records.drop_unused(db, case.project_id, normalized)
     await record_activity(
         db,
         project_id=case.project_id,
@@ -231,19 +240,36 @@ def known_key_statements(project_id: Any) -> tuple[Any, Any, Any]:
     return links_stmt, batch_stmt, chunk_stmt
 
 
-async def _known_keys(db: AsyncSession, project_id: Any) -> tuple[dict[str, dict], bool]:
-    """Every key the project knows, by normalised key (three bounded statements), and ``truncated``."""
+def records_statement(project_id: Any) -> Any:
+    """The project's requirement records, bounded like the other sources; without their descriptions."""
+    return (
+        select(_R.id, _R.key, _R.key_norm, _R.title, _R.status, _R.source, _R.external_url, _R.tracker,
+               _R.tracker_title, _R.tracker_status, _R.tracker_url, _R.tracker_checked_at, _R.tracker_error)
+        .where(_R.project_id == project_id)
+        .order_by(_R.key_norm)
+        .limit(KNOWN_KEYS_CAP + 1)
+    )
+
+
+async def known_keys(db: AsyncSession, project_id: Any) -> tuple[dict[str, dict], bool]:
+    """Every requirement of the project, by normalised key (four bounded statements), and ``truncated``.
+
+    A record that exists only because test cases link its key counts as those
+    links do, so records changed no number when they were introduced. A retired
+    requirement is not here, whatever still names its key.
+    """
     links_stmt, batch_stmt, chunk_stmt = known_key_statements(project_id)
     links = (await db.execute(links_stmt)).all()
     batches = (await db.execute(batch_stmt)).all()
     chunks = (await db.execute(chunk_stmt)).all()
-    truncated = any(len(rows) > KNOWN_KEYS_CAP for rows in (links, batches, chunks))
+    rows = (await db.execute(records_statement(project_id))).all()
+    truncated = any(len(found) > KNOWN_KEYS_CAP for found in (links, batches, chunks, rows))
     known: dict[str, dict] = {}
 
     def entry(normalized: str, key: str) -> dict:
         return known.setdefault(normalized, {
             "key": key, "normalized_key": normalized, "sources": set(), "linked_cases": 0,
-            "batch_claimed_cases": 0, "verified": False, "partly": False,
+            "batch_claimed_cases": 0, "verified": False, "partly": False, "record": None,
         })
 
     for normalized, typed, verified, partly, linked in links[:KNOWN_KEYS_CAP]:
@@ -260,10 +286,26 @@ async def _known_keys(db: AsyncSession, project_id: Any) -> tuple[dict[str, dict
         normalized = normalize_requirement_key(raw or "")
         if normalized:
             entry(normalized, raw.strip())["sources"].add("knowledge_source")
+    for row in rows[:KNOWN_KEYS_CAP]:
+        if row.status == requirement_vocab.RETIRED:
+            known.pop(row.key_norm, None)
+            continue
+        kept = row.source != requirement_vocab.FROM_CASE
+        if kept or row.key_norm in known:
+            item = entry(row.key_norm, row.key)
+            item.update(key=row.key, record=row)
+            if kept:
+                item["sources"].add("record")
     return known, truncated
 
 
-def _gap_reason(item: dict) -> Optional[str]:
+async def known_sources(db: AsyncSession, project_id: uuid.UUID, normalized: str) -> set[str]:
+    """What names this key in the project now (``REQUIREMENT_KEY_SOURCES``); empty when nothing does."""
+    known, _truncated = await known_keys(db, project_id)
+    return set(known.get(normalized, {}).get("sources", ()))
+
+
+def gap_reason(item: dict) -> Optional[str]:
     if item["verified"]:
         return None
     if item["partly"]:
@@ -276,7 +318,7 @@ def _gaps(known: dict[str, dict]) -> list[dict]:
     rank = {reason: index for index, reason in enumerate(REQUIREMENT_GAP_REASONS)}
     rows = []
     for item in known.values():
-        reason = _gap_reason(item)
+        reason = gap_reason(item)
         if reason is None:
             continue
         rows.append({
@@ -305,10 +347,10 @@ async def requirement_states(db: AsyncSession, project_id: Any) -> tuple[dict[st
     ``state`` is ``verified`` or the gap reason the Traceability tab shows
     (``partly_verified`` / ``related_only`` / ``no_link``). Never writes.
     """
-    known, truncated = await _known_keys(db, project_id)
+    known, truncated = await known_keys(db, project_id)
     return (
         {
-            normalized: {"key": item["key"], "state": _gap_reason(item) or "verified", "sources": set(item["sources"])}
+            normalized: {"key": item["key"], "state": gap_reason(item) or "verified", "sources": set(item["sources"])}
             for normalized, item in known.items()
         },
         truncated,
@@ -316,15 +358,15 @@ async def requirement_states(db: AsyncSession, project_id: Any) -> tuple[dict[st
 
 
 async def requirement_summary(db: AsyncSession, *, project_id: uuid.UUID, top_gaps: int = 5) -> dict:
-    """A ``RequirementCoverageSummary`` body (three statements). Never writes."""
-    known, truncated = await _known_keys(db, project_id)
+    """A ``RequirementCoverageSummary`` body (four statements). Never writes."""
+    known, truncated = await known_keys(db, project_id)
     return _summary(known, truncated, _gaps(known), top_gaps)
 
 
 async def traceability_gaps(db: AsyncSession, *, project_id: uuid.UUID, page: int, size: int) -> dict:
     """A ``TraceabilityGapsResponse`` body: the summary, a page of gaps, and the approved / active
     cases that link no requirement at all (oldest first, at most 25, with their total). Never writes."""
-    known, truncated = await _known_keys(db, project_id)
+    known, truncated = await known_keys(db, project_id)
     gaps = _gaps(known)
     no_link = ~exists(select(_L.id).where(_L.test_case_id == _M.id))
     stmt = (

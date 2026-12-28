@@ -9,8 +9,9 @@ Three tables a team could read on screen but not take away:
   case, the version its recorded result ran against, the result, the tester,
   the date, the notes and the duration.
 * **Requirement links** (``traceability_table``): one row per requirement and
-  linked case with the link type and the requirement's verified state; a known
-  requirement that nothing links is one row with no case.
+  linked case with the link type, the requirement's verified state and (with
+  test plan runs on) the case's last result, for a release or a baseline when
+  one is chosen; a known requirement that nothing links is one row with no case.
 
 Every table renders as CSV (``csv_safe``: a cell that starts like a formula is
 written inert), as a workbook (the case export's cell rule) or as a JSON
@@ -49,6 +50,7 @@ from app.models.postgres import (
     TestPlanRunStepResult,
     User,
 )
+from app.services import requirement_vocab as vocab
 from app.services import test_signature_service as signatures
 from app.services import test_signature_vocab as signature_vocab
 from app.services.csv_safe import CSV_BOM, csv_line, filename_segment
@@ -97,6 +99,12 @@ TRACEABILITY_COLUMNS: tuple[tuple[str, str], ...] = (
     ("sources", "Known From"), ("case_id", "Case ID"), ("case_title", "Case Title"),
     ("case_status", "Case Status"), ("link_type", "Link Type"), ("linked_by", "Linked By"),
     ("linked_at", "Linked At"),
+    # TM-7: the requirement's record and what its tracker says, then what the closed test plan runs say.
+    ("requirement_status", "Requirement Status"), ("requirement_url", "Requirement URL"),
+    ("tracker_title", "Tracker Title"), ("tracker_status", "Tracker Status"),
+    ("requirement_result", "Requirement Result"), ("result", "Last Result"), ("executed_at", "Result At"),
+    ("run", "Run"), ("run_number", "Run Number"), ("environment", "Environment"), ("release", "Release"),
+    ("case_version", "Case Version"),
 )
 #: TM-3 V3: a baseline's cases, each with the frozen version and what became of it since.
 BASELINE_COLUMNS: tuple[tuple[str, str], ...] = (
@@ -396,23 +404,14 @@ async def plan_run_results_table(db: AsyncSession, plan: TestPlan, *, run_id: Op
 # ── requirement links (E5) ───────────────────────────────────────────────────
 
 
-async def traceability_table(db: AsyncSession, *, project_id: uuid.UUID) -> Table:
-    """Every requirement the project knows, one row per linked case (one row, no case, when nothing links it).
-
-    ``state`` is the Traceability tab's: ``verified`` when a live case
-    verifies the requirement, else the gap reason. A link from a deprecated or
-    archived case is listed (with the case's status) and verifies nothing.
-    """
-    from app.core.test_library_vocab import REQUIREMENT_KEY_SOURCES  # noqa: PLC0415
-    from app.services.requirement_traceability_service import requirement_states  # noqa: PLC0415
-
-    states, truncated = await requirement_states(db, project_id)
+async def _today_links(db: AsyncSession, project_id: uuid.UUID) -> list[dict]:
+    """Every link of the project as it is now, those of retired cases too."""
     link = TestCaseRequirementLink
     statement = (
         select(
             link.requirement_key, link.requirement_key_norm, link.requirement_title, link.link_type,
             link.created_at, ManagedTestCase.id, ManagedTestCase.title, ManagedTestCase.status,
-            User.full_name, User.username,
+            ManagedTestCase.version, User.full_name, User.username,
         )
         .select_from(link)
         .join(ManagedTestCase, ManagedTestCase.id == link.test_case_id)
@@ -421,46 +420,120 @@ async def traceability_table(db: AsyncSession, *, project_id: uuid.UUID) -> Tabl
         .order_by(link.requirement_key_norm, ManagedTestCase.title, ManagedTestCase.id)
         .limit(DATA_EXPORT_MAX_ROWS + 1)
     )
-    found = (await db.execute(statement)).all()
-    refuse_too_many(len(found))
+    return [
+        {
+            "norm": row.requirement_key_norm, "requirement_key": row.requirement_key,
+            "requirement_title": row.requirement_title, "case_id": str(row.id), "case_title": row.title,
+            "case_status": row.status.value if hasattr(row.status, "value") else row.status,
+            "case_version": row.version, "link_type": row.link_type,
+            "linked_by": _name(row.full_name, row.username), "linked_at": _stamp(row.created_at),
+        }
+        for row in (await db.execute(statement)).all()
+    ]
 
-    def sources(normalized: str) -> list[str]:
-        known = states.get(normalized, {}).get("sources", ())
-        return [name for name in REQUIREMENT_KEY_SOURCES if name in known]
+
+def _result_columns(cell: Optional[dict]) -> dict:
+    """The result that speaks for a linked case, or nothing: then the case has none in a closed run."""
+    run = (cell or {}).get("run") or {}
+    return {
+        "result": (cell or {}).get("result"), "executed_at": _stamp(run.get("executed_at")), "run": run.get("name"),
+        "run_number": run.get("number"), "environment": run.get("environment"), "release": run.get("release_name"),
+    }
+
+
+async def traceability_table(
+    db: AsyncSession, *, project_id: uuid.UUID, release_id: Optional[uuid.UUID] = None,
+    baseline_id: Optional[uuid.UUID] = None, with_results: bool = False,
+) -> Table:
+    """Every requirement the project knows, one row per linked case (one row, no case, when nothing links it).
+
+    ``state`` is the Traceability tab's: ``verified`` when a live case
+    verifies the requirement, else the gap reason. A link from a deprecated or
+    archived case is listed (with the case's status) and verifies nothing.
+
+    ``requirement_result`` and the result columns come from the closed test
+    plan runs, those of ``release_id`` when it is given. With ``baseline_id``
+    the links are the ones its cases had when it was made, and nobody is named
+    as having made them.
+    """
+    from app.core.test_library_vocab import REQUIREMENT_KEY_SOURCES  # noqa: PLC0415
+    from app.services import requirement_matrix_service as matrices  # noqa: PLC0415
+    from app.services.requirement_service import retired_keys  # noqa: PLC0415
+
+    release = await matrices.release_of(db, project_id, release_id) if release_id else None
+    baseline = await matrices.baseline_of(db, project_id, baseline_id) if baseline_id else None
+    asked: dict[str, Any] = {"release_id": release_id, "baseline_id": baseline_id, "with_results": with_results}
+    items, truncated = await matrices.requirements_with_coverage(db, project_id, **asked)
+    known = {item["normalized_key"]: item for item in items}
+    cells: list[tuple[str, dict]] = []
+    if with_results or baseline is not None:
+        cells = await matrices.every_cell(db, project_id, **asked, limit=DATA_EXPORT_MAX_ROWS + 1)
+        refuse_too_many(len(cells))
+    if baseline is None:
+        found = await _today_links(db, project_id)
+    else:
+        found = [
+            {
+                "norm": norm, "requirement_key": known.get(norm, {}).get("key", norm), "requirement_title": None,
+                "case_id": str(cell["test_case_id"]), "case_title": cell["title"], "case_status": cell["status"],
+                "case_version": cell["version"], "link_type": cell["link_type"], "linked_by": None, "linked_at": None,
+            }
+            for norm, cell in cells
+        ]
+    refuse_too_many(len(found))
+    spoken = {(norm, str(cell["test_case_id"])): cell for norm, cell in cells}
+    retired = await retired_keys(db, project_id)
+
+    def facts(norm: str) -> dict:
+        """The columns every row of one requirement shares. An unknown key has no measured state: say so, don't guess."""
+        item = known.get(norm, {})
+        tracker = item.get("tracker") or {}
+        return {
+            "state": item.get("coverage"), "sources": item.get("sources") or ["link"],
+            "requirement_status": "retired" if norm in retired else "active" if item.get("requirement_id") else None,
+            "requirement_url": item.get("external_url") or tracker.get("url"),
+            "tracker_title": tracker.get("title"), "tracker_status": tracker.get("status"),
+            "requirement_result": item.get("result"),
+        }
 
     rows: list[dict] = []
     linked: set[str] = set()
     for row in found:
-        linked.add(row.requirement_key_norm)
+        norm = row.pop("norm")
+        linked.add(norm)
         rows.append({
-            "requirement_key": row.requirement_key,
-            "requirement_title": row.requirement_title,
-            # A link beyond the known-keys cap has no measured state: say so rather than guess.
-            "state": states.get(row.requirement_key_norm, {}).get("state"),
-            "sources": sources(row.requirement_key_norm) or ["link"],
-            "case_id": str(row.id),
-            "case_title": row.title,
-            "case_status": row.status.value if hasattr(row.status, "value") else row.status,
-            "link_type": row.link_type,
-            "linked_by": _name(row.full_name, row.username),
-            "linked_at": _stamp(row.created_at),
+            **row, "requirement_title": row["requirement_title"] or known.get(norm, {}).get("title"), **facts(norm),
+            **_result_columns(spoken.get((norm, row["case_id"]))),
         })
-    for normalized in sorted(set(states) - linked):
-        item = states[normalized]
-        rows.append({
-            "requirement_key": item["key"], "requirement_title": None, "state": item["state"],
-            "sources": sources(normalized), "case_id": None, "case_title": None, "case_status": None,
-            "link_type": None, "linked_by": None, "linked_at": None,
-        })
+    for norm, item in known.items():
+        if norm not in linked:
+            rows.append({
+                "requirement_key": item["key"], "requirement_title": item["title"], **facts(norm),
+                **dict.fromkeys(("case_id", "case_title", "case_status", "case_version", "link_type", "linked_by",
+                                 "linked_at")),
+                **_result_columns(None),
+            })
     rows.sort(key=lambda r: ((r["requirement_key"] or "").upper(), r["case_title"] or ""))
     refuse_too_many(len(rows))
+    known_from = {name: position for position, name in enumerate(REQUIREMENT_KEY_SOURCES)}
+    for exported in rows:
+        exported["sources"] = sorted(exported["sources"], key=lambda name: known_from.get(name, len(known_from)))
     counts = {state: 0 for state in REQUIREMENT_STATES}
-    for item in states.values():
-        counts[item["state"]] = counts.get(item["state"], 0) + 1
-    meta = {"project_id": str(project_id), "requirements": len(states), "requirement_states": counts,
-            "truncated": truncated}
-    return Table("testlookup.requirement_traceability", TRACEABILITY_COLUMNS, rows, "requirement-traceability",
-                 "Traceability", meta)
+    for item in items:
+        counts[item["coverage"]] = counts.get(item["coverage"], 0) + 1
+    meta: dict[str, Any] = {"project_id": str(project_id), "requirements": len(items), "requirement_states": counts,
+                            "truncated": truncated}
+    if with_results:
+        meta["requirement_results"] = {
+            state: sum(1 for item in items if item["result"] == state) for state in vocab.RESULT_STATES
+        }
+    if release is not None:
+        meta["release"] = {"id": str(release.id), "name": release.name}
+    if baseline is not None:
+        meta["baseline"] = {"id": str(baseline.id), "name": baseline.name}
+    place = baseline or release
+    stem = "requirement-traceability" + (f"-{filename_segment(place.name, fallback=str(place.id)[:8])}" if place is not None else "")
+    return Table("testlookup.requirement_traceability", TRACEABILITY_COLUMNS, rows, stem, "Traceability", meta)
 
 
 # ── a baseline (TM-3 V3) ─────────────────────────────────────────────────────

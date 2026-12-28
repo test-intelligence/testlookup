@@ -93,6 +93,10 @@ NOT_IN_THE_HANDLER: dict[str, Any] = {
         "issues a 60-second, single-use download credential; the download it opens is recorded in the "
         "settings audit log"
     ),
+    f"POST {PREFIX}/traceability/look-up": Exempt(
+        "reads the project's tracker again in the background; the title and status it brings are the tracker's, not "
+        "a change to a requirement. Choosing the tracker is audited"
+    ),
     "POST /api/v1/projects/{project_id}/duplicate-candidates/detect": Exempt(
         "fills the review queue with candidate pairs and changes no case; resolving a pair (merge, dismiss) is audited"
     ),

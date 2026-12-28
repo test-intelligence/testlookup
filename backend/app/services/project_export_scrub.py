@@ -72,6 +72,7 @@ URL_COLUMNS: Mapping[str, frozenset[str]] = {
     "github_integrations": frozenset({"api_base_url"}),
     "gitlab_integrations": frozenset({"base_url"}),
     "releases": frozenset({"external_url"}),
+    "requirements": frozenset({"external_url", "tracker_url"}),
     # ── W30 S-8 ──
     "test_runs": frozenset({"ci_run_url"}),
     "test_execution_reviews": frozenset({"defect_link"}),
@@ -108,6 +109,7 @@ TEXT_PASS_EXEMPT: Mapping[str, frozenset[str]] = {
         "title", "test_type", "priority", "severity", "feature_area", "suite_name", "automation_status",
         "test_fingerprint", "status", "change_type", "source", "label",
     }),
+    "requirements": frozenset({"key", "key_norm", "title", "status", "source", "tracker"}),
     "test_case_requirement_links": frozenset({"requirement_key", "requirement_key_norm", "requirement_title", "link_type"}),
     "canonical_test_cases": frozenset({"test_fingerprint", "test_name", "class_name", "status", "source", "review_tag"}),
     "test_plans": frozenset({"name", "status"}),

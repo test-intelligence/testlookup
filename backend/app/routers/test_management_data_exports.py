@@ -15,7 +15,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import get_current_active_user, require_role, resolve_project_scope
+from app.core.deps import (
+    get_current_active_user,
+    require_role,
+    resolve_project_scope,
+    resolve_release_query_scope,
+)
 from app.db.postgres import get_db
 from app.models.postgres import ManagedTestCase, TestBaseline, TestCaseVersion, TestPlan, TestPlanRun, User, UserRole
 from app.routers.test_management_shared import require_baseline_access, require_case_access, require_plan_access
@@ -193,13 +198,19 @@ async def export_test_plan_results_csv(
 async def export_traceability(
     project_id: Optional[uuid.UUID] = Query(None),
     format: str = Query("csv"),
+    release_id: Optional[uuid.UUID] = Query(None),
+    baseline_id: Optional[uuid.UUID] = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
-    """The project's requirements and the cases linked to each: key, title, state, case, link type.
+    """The project's requirements and the cases linked to each: key, title, state, case, link type, last result.
 
     Needs requirement traceability on for the project (404 otherwise, like the
     Traceability tab's reads). ``format`` is ``csv``, ``xlsx`` or ``json``.
+    With ``release_id`` only results of that release's closed runs count; with
+    ``baseline_id`` the links are those of the baseline's frozen cases, and only
+    results of the frozen versions count. Without test plan runs the result
+    columns are empty.
     """
     from app.core.test_library_vocab import TRACEABILITY_NEEDS_PROJECT, TRACEABILITY_OFF  # noqa: PLC0415
     from app.services.requirement_traceability_service import traceability_enabled  # noqa: PLC0415
@@ -212,7 +223,16 @@ async def export_traceability(
         raise HTTPException(status_code=404, detail=TRACEABILITY_OFF)
     fmt = data_export.export_format(format)
     _excel_ready(fmt)
-    table = await data_export.traceability_table(db, project_id=project_id)
+    from app.services import test_plan_run_service as runs  # noqa: PLC0415
+
+    release_id = release_id if isinstance(release_id, uuid.UUID) else None
+    if release_id is not None:
+        await resolve_release_query_scope(db, str(release_id), current_user)
+    table = await data_export.traceability_table(
+        db, project_id=project_id, with_results=await runs.runs_enabled(db, project_id=project_id, user=current_user),
+        release_id=release_id,
+        baseline_id=baseline_id if isinstance(baseline_id, uuid.UUID) else None,
+    )
     return await _send(db, table, fmt, action=download_audit.TRACEABILITY_DOWNLOADED,
                        project_id=project_id, actor=current_user)
 

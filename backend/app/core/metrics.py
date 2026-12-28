@@ -98,6 +98,13 @@ test_strategy_baselines_backfilled_total = Counter(
     "Test strategies given their first history version by the backfill task",
 )
 
+# ── Requirement records (TM-7, TM-9 B4) ───────────────────────────────────────
+# Incremented by ``worker/requirement_backfill_runner.run_requirement_backfill`` after each committed batch.
+requirement_links_backfilled_total = Counter(
+    "testlookup_requirement_links_backfilled_total",
+    "Requirement links of test cases given their requirement record by the backfill task",
+)
+
 # ── Test plan runs (TM-5, TM-9 B1 and M4) ──────────────────────────────────────
 # Both are incremented in ``worker/test_plan_run_runner``: the first after each plan's commit, by the
 # results that plan gained; the second once per nightly comparison (its answer is a ``data_backfills`` row).
