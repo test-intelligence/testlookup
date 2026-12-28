@@ -1,9 +1,9 @@
 """TM-7: the parts of requirement records, the matrix and the tracker look-up that need no database.
 
-The request paths are driven on PostgreSQL in ``tests/integration/test_requirements_postgres.py`` and
-``test_requirement_lookup_postgres.py``. This file pins which keys name an issue of the project's tracker, what a
-result state means, the order of the keys, the backfill's runner, task and administrator route, and that the
-messages the look-up queues are ones its task takes.
+The routes and their statements run in ``test_requirement_{records,matrix,lookup}_unit.py`` (in memory) and in
+``tests/integration/test_requirements_postgres.py`` and ``test_requirement_lookup_postgres.py``. This file pins which
+keys name an issue of the project's tracker, what a result state means, the order of the keys, the backfill's runner,
+the tasks, the administrator route, and that the messages the look-up queues are ones its task takes.
 """
 from __future__ import annotations
 
@@ -204,6 +204,44 @@ def test_a_look_up_that_is_running_or_a_missing_redis_asks_nothing(monkeypatch):
         monkeypatch.setattr(tasks, "_claim_sweep_lock", claim)
         found = asyncio.run(tasks._look_up_project(uuid.uuid4(), owner="me", everything=True, max_seconds=1))
         assert found == {"skipped": reason}
+
+
+def test_the_task_looks_up_the_project_it_is_given_or_all_of_them(monkeypatch):
+    from app.worker import tasks
+
+    done = []
+
+    async def one(project_id, **how):
+        done.append((project_id, how["everything"]))
+        return {"looked_up": 3}
+
+    async def every(*, owner):
+        done.append(owner)
+        return {"projects": 2}
+
+    monkeypatch.setattr(tasks, "_look_up_project", one)
+    monkeypatch.setattr(tasks, "_look_up_all_projects", every)
+    project = uuid.uuid4()
+    # A lead who asks wants the keys that were asked today too; the hourly one does not.
+    assert tasks.look_up_requirements.apply(kwargs={"project_id": str(project)}, throw=True).get() == {"looked_up": 3}
+    assert tasks.look_up_requirements.apply(task_id="beat-1", throw=True).get() == {"projects": 2}
+    assert done == [(project, True), "beat-1"]                 # its lock is held in the task's own name
+
+
+def test_the_backfill_task_passes_its_limit_on(monkeypatch):
+    from app.db import postgres as app_postgres
+    from app.worker import requirement_backfill_runner, tasks
+
+    asked = []
+
+    async def backfill(session_factory, *, max_links):
+        asked.append((session_factory, max_links))
+        return {"linked": 7}
+
+    monkeypatch.setattr(requirement_backfill_runner, "run_requirement_backfill", backfill)
+    assert tasks.backfill_requirements.apply(kwargs={"max_links": 700}, throw=True).get() == {"linked": 7}
+    tasks.backfill_requirements.apply(throw=True).get()
+    assert asked == [(app_postgres.AsyncSessionLocal, 700), (app_postgres.AsyncSessionLocal, 200_000)]
 
 
 # ── the administrator's trigger ──────────────────────────────────────────────

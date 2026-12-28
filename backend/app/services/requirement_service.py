@@ -74,11 +74,6 @@ async def creator_name(db: AsyncSession, row: Requirement) -> Optional[str]:
     return ((found.full_name or "").strip() or found.username) if found else None
 
 
-async def find(db: AsyncSession, project_id: uuid.UUID, normalized: str) -> Optional[Requirement]:
-    statement = select(_R).where(_R.project_id == project_id, _R.key_norm == normalized)
-    return (await db.execute(statement)).scalar_one_or_none()
-
-
 async def listed(
     db: AsyncSession, project_id: uuid.UUID, *, status: Optional[str] = None, q: Optional[str] = None,
     page: int = 1, size: int = 25,
