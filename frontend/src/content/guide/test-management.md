@@ -166,13 +166,35 @@ The automated runs and defects are those of the case's automated test (the obser
 
 ### Requirements
 
-With the `test_case_requirement_traceability` feature flag on for the project, a case's **Details** end with **Requirements**: the requirement keys someone typed on it (for example `REQ-PAY-07`), each with an optional title, its link type (**verifies**, **partly verifies** or **related**) and who added it. **Add requirement** and **Remove** need `TESTER` or higher, one project selected and a case that is not deprecated or archived. Keys are compared after brackets around the key are dropped, spaces collapsed and letters upper-cased, so `[REQ-12]`, `(req-12)` and `REQ-12` are one key; a case links each key once. Clicking a key filters the list to the cases that link it (the **Requirement:** chip under the filter bar removes the filter).
+With the `test_case_requirement_traceability` feature flag on for the project, a case's **Details** end with **Requirements**: the requirement keys someone typed on it (for example `REQ-PAY-07`), each with an optional title, its link type (**verifies**, **partly verifies** or **related**) and who added it. **Add requirement** and **Remove** need `TESTER` or higher, one project selected and a case that is not deprecated or archived. Keys are compared after brackets around the key are dropped, spaces collapsed and letters upper-cased, so `[REQ-12]`, `(req-12)` and `REQ-12` are one key; a case links each key once. Clicking a key filters the list to the cases that link it (the **Requirement:** chip under the filter bar removes the filter); its title opens the requirement.
 
-A **Requirement coverage** card joins **Insights**: **Requirements verified** `12 of 15` (always both numbers). A project's known requirements are the keys typed on its cases, the requirement ids of its generation batches and the requirement ids found in its active knowledge sources; a requirement is verified when at least one case that is not deprecated or archived **verifies** it. The gaps say why: "No case links it.", "Only "related" links: no case verifies it." or "Only partly verified.", and where the key is known from (a generation batch's claim that cases cover it is shown, but only a link counts). **Show all gaps** pages through them; the card also counts the approved or active cases that link no requirement. With no key known yet the card says "No requirement keys are known to this project yet: add one to a test case."
+**More › Requirements** lists every requirement of the project with two answers. **Covered** is what the links say: a test case that is not deprecated or archived **verifies** the requirement (**Partly covered**: only **partly verifies** links; **Related only**; **No test case**). **Verified** is what the results say: the newest result of every test case that covers the requirement, from closed test plan runs.
 
-**Export links** on the card downloads every link as **CSV**, **Excel** or **JSON**: one row per link with the requirement's state, the case and its status, the link type, and who linked it and when. A requirement that no case links has a row with no case.
+| Result | When |
+|---|---|
+| **Verified** | A test case that verifies it passed, and none of its test cases failed or is blocked. |
+| **Partly verified** | Only test cases that partly verify it passed, and none failed or is blocked. |
+| **Failed** / **Blocked** | A test case that covers it failed, or is blocked. |
+| **Not run** | It has test cases, and none has a result in a closed run. |
+| **Not covered** | No test case covers it. |
 
-This is traceability "lite": no requirement matrix and no Jira look-up. The flag is on for a new installation and off for an upgraded one; an administrator turns it on under [Feature flags](/docs/administration#feature-flags). With it off, none of this is shown and the search placeholder does not mention requirements.
+Automated results do not count, and neither does a run that is still open. Click a number above the list to see only those requirements. **Release** counts only the runs of that release; with a release or a baseline chosen, a test case that ran in several environments counts with its worst result. **Test cases of** takes a baseline: the links as they were frozen, and only results recorded on the frozen versions. With test plan runs off for the project, only the coverage is shown.
+
+**Grid** shows the same page as a matrix: one row per requirement, one column per test case, a mark where they are linked.
+
+Click a key to open the requirement with its description, its link, where its key is known from, and its test cases with their last results. A QA lead, a product manager or an administrator can:
+
+- **Add requirement**: a key, and if you like a title, a description and a web address. The key cannot be changed later.
+- **Edit** the title, the description and the link. A key that nobody added (it was typed on a test case, or named by an AI generation or a knowledge source) gets the same with **Add details**.
+- **Retire** a requirement that no longer applies. It keeps its test cases and is no longer counted or offered. **Retired** lists those, with **Restore**, and with **Delete** for one that no test case links.
+
+**Look up in a tracker** fills in titles and status from Jira, GitHub or GitLab, over the connection the project already has. It is off until someone chooses a tracker. Keys that name an issue are looked up: `PAY-12` in the Jira project of the TestLookup project, `#12` or `GH-12` in its GitHub repository, `#12` or `GL-12` in its GitLab project. They are looked up when you turn it on, then hourly, each key at most once a day; **Look up now** asks again. A title that someone typed stays. Nothing is written to the tracker, and nothing is looked up in offline mode.
+
+The **Requirement coverage** card in **Insights** counts the links: **Requirements covered** `12 of 15` (always both numbers). A project's known requirements are the ones someone added, the keys typed on its cases, the requirement ids of its generation batches and the requirement ids found in its active knowledge sources, without the retired ones. The gaps say why: "No case links it.", "Only "related" links: no case verifies it." or "Only partly verified.", and where the key is known from (a generation batch's claim that cases cover it is shown, but only a link counts). **Show all gaps** pages through them; the card also counts the approved or active cases that link no requirement. With no key known yet the card says "No requirement keys are known to this project yet: add one to a test case."
+
+**Export links**, on the card and in **More › Requirements**, downloads every link as **CSV**, **Excel** or **JSON**: one row per link with the requirement's title and state, the case and its status, the link type, who linked it and when, and the case's last result with its run. A requirement that no case links has a row with no case. In **More › Requirements** the file is for the release and the baseline you chose.
+
+The flag is on for a new installation and off for an upgraded one; an administrator turns it on under [Feature flags](/docs/administration#feature-flags). With it off, none of this is shown and the search placeholder does not mention requirements.
 
 ### Authored test cases and reviews
 

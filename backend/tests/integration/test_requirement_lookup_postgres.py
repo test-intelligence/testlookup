@@ -75,9 +75,7 @@ async def world(monkeypatch):
         monkeypatch.setattr(lookup, "resolve_jira_config", _jira)
         monkeypatch.setattr(lookup, "create_integration_http_client", made.wire.client)
         monkeypatch.setattr(vocab, "LOOKUP_PAUSE_SECONDS", 0)
-        from app.routers import test_management_requirements as routes
-
-        monkeypatch.setattr(routes, "_queue_lookup", lambda project_id: made.queued.append(project_id) or "task-1")
+        monkeypatch.setattr(lookup, "queue_lookup", lambda project_id: made.queued.append(project_id) or True)
         try:
             yield made
         finally:
@@ -284,7 +282,7 @@ async def test_a_lead_chooses_and_a_change_drops_the_old_answers(world):
     await run(world)
     assert (await rows(world))["PAY-1"].tracker_title == "Pay" and len(world.queued) == 1
     now = await call(world, "POST", "/traceability/look-up", user=world.lena, expect=202, json={"project_id": str(world.project.id)})
-    assert now == {"queued": True, "task_id": "task-1"} and len(world.queued) == 2
+    assert now == {"queued": True} and len(world.queued) == 2
 
     answer = await choose(world, None)
     assert (answer["tracker"], answer["checked_at"], answer["looked_up"], len(world.queued)) == (None, None, 0, 2)

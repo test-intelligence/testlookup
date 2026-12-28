@@ -41472,6 +41472,104 @@
         "title": "RequirementLinkRead",
         "type": "object"
       },
+      "RequirementListItem": {
+        "properties": {
+          "external_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Url"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "linked_cases": {
+            "default": 0,
+            "title": "Linked Cases",
+            "type": "integer"
+          },
+          "normalized_key": {
+            "title": "Normalized Key",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "normalized_key",
+          "status",
+          "updated_at"
+        ],
+        "title": "RequirementListItem",
+        "type": "object"
+      },
+      "RequirementListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RequirementListItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "pages": {
+            "title": "Pages",
+            "type": "integer"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "size",
+          "pages"
+        ],
+        "title": "RequirementListResponse",
+        "type": "object"
+      },
       "RequirementLookupChoice": {
         "properties": {
           "project_id": {
@@ -41504,17 +41602,6 @@
           "queued": {
             "title": "Queued",
             "type": "boolean"
-          },
-          "task_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Task Id"
           }
         },
         "required": [
@@ -129535,6 +129622,133 @@
       }
     },
     "/api/v1/test-management/requirements": {
+      "get": {
+        "description": "The project's requirement records by key, retired ones too unless ``status`` says otherwise.\n\nA key that only an AI generation or a knowledge source names has no record,\nso it is in the matrix and not here. ``linked_cases`` counts every link, a\nretired test case's too: a requirement with one cannot be deleted.",
+        "operationId": "list_requirements_api_v1_test_management_requirements_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List Requirements",
+        "tags": [
+          "Test Management"
+        ]
+      },
       "post": {
         "description": "Add a requirement. 409 when the project has one with this key, whatever its capitals.",
         "operationId": "create_requirement_api_v1_test_management_requirements_post",
@@ -132005,7 +132219,7 @@
     },
     "/api/v1/test-management/traceability/matrix": {
       "get": {
-        "description": "The project's requirements with the test cases that link each one and what came of them.\n\n``coverage`` says what the links alone say (``verified``,\n``partly_verified``, ``related_only``, ``no_link``); ``result`` what closed\ntest plan runs say (``verified``, ``partly_verified``, ``failed``,\n``blocked``, ``not_run``, ``not_covered``). ``release_id`` counts only the\nruns of that release. ``baseline_id`` takes the links as they were frozen\nand only results recorded against the frozen versions. The totals in\n``summary`` are those of every requirement, whatever the filters.",
+        "description": "The project's requirements with the test cases that link each one and what came of them.\n\n``coverage`` says what the links alone say (``verified``,\n``partly_verified``, ``related_only``, ``no_link``); ``result`` what closed\ntest plan runs say (``verified``, ``partly_verified``, ``failed``,\n``blocked``, ``not_run``, ``not_covered``). ``release_id`` counts only the\nruns of that release. ``baseline_id`` takes the links as they were frozen\nand only results recorded against the frozen versions. ``key`` gives the one\nrequirement with that key, whatever its capitals. The totals in\n``summary`` are those of every requirement, whatever the filters.",
         "operationId": "get_requirement_matrix_api_v1_test_management_traceability_matrix_get",
         "parameters": [
           {
@@ -132057,6 +132271,23 @@
                 }
               ],
               "title": "Baseline Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Key"
             }
           },
           {

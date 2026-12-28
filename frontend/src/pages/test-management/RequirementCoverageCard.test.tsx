@@ -4,6 +4,7 @@
  * `useTraceabilityGaps` only once opened and paging it.
  */
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RequirementCoverageSummary, RequirementGap, TraceabilityGaps } from '@/types/test-library'
 
@@ -50,6 +51,7 @@ const onOpenCase = vi.fn()
 function renderCard(summary: RequirementCoverageSummary = SUMMARY) {
   return render(
     <RequirementCoverageCard projectId="p-1" summary={summary} onFilterRequirement={onFilterRequirement} onOpenCase={onOpenCase} />,
+    { wrapper: MemoryRouter },
   )
 }
 
@@ -66,9 +68,9 @@ describe('RequirementCoverageCard', () => {
     renderCard()
     expect(screen.getByRole('heading', { name: 'Requirement coverage' })).toBeInTheDocument()
     const stat = document.querySelector('[data-requirements-verified]') as HTMLElement
-    expect(within(stat).getByText('Requirements verified')).toBeInTheDocument()
+    expect(within(stat).getByText('Requirements covered')).toBeInTheDocument()
     expect(within(stat).getByText('12 of 15')).toBeInTheDocument()
-    expect(within(stat).getByText('2 partly verified')).toBeInTheDocument()
+    expect(within(stat).getByText('2 partly covered')).toBeInTheDocument()
     expect(screen.queryByText(/%/)).toBeNull()
     const rows = document.querySelectorAll('[data-requirement-top-gaps] [data-requirement-gap]')
     expect(Array.from(rows).map((row) => row.textContent)).toEqual([

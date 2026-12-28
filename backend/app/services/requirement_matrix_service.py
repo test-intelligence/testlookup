@@ -360,8 +360,8 @@ def _matches(item: dict, needle: str, needle_key: str) -> bool:
 
 async def matrix(
     db: AsyncSession, project_id: uuid.UUID, *, release_id: Optional[uuid.UUID] = None,
-    baseline_id: Optional[uuid.UUID] = None, q: Optional[str] = None, coverage: Optional[str] = None,
-    result: Optional[str] = None, page: int = 1, size: int = 25, with_results: bool = True,
+    baseline_id: Optional[uuid.UUID] = None, key: Optional[str] = None, q: Optional[str] = None,
+    coverage: Optional[str] = None, result: Optional[str] = None, page: int = 1, size: int = 25, with_results: bool = True,
 ) -> dict[str, Any]:
     """A ``RequirementMatrixResponse`` body: a page of requirements with their test cases, and the totals of all."""
     if coverage is not None and coverage not in vocab.LINK_STATES:
@@ -381,9 +381,10 @@ async def matrix(
         } if with_results else None,
     }
     needle = (q or "").strip()
+    only = None if key is None else normalize_requirement_key(key)
     shown = [
         one for one in items
-        if (coverage is None or one["coverage"] == coverage) and (result is None or one["result"] == result)
+        if (only is None or one["normalized_key"] == only) and (coverage is None or one["coverage"] == coverage) and (result is None or one["result"] == result)
         and (not needle or _matches(one, needle.casefold(), normalize_requirement_key(needle)))
     ]
     start = (page - 1) * size

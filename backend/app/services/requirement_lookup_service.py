@@ -23,6 +23,7 @@ from typing import Any, Optional
 from urllib.parse import quote
 
 import httpx
+import structlog
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -37,6 +38,7 @@ from app.services.requirement_service import clean_title
 from app.services.test_management_audit_service import audit_event
 from app.services.url_safety import IntegrationScope, egress_block_reason
 
+logger = structlog.get_logger(__name__)
 _R = Requirement
 _TIMEOUT = httpx.Timeout(10.0)
 _NUMBER = r"(?P<number>[1-9]\d{0,8})"
@@ -372,3 +374,15 @@ async def choose_tracker(db: AsyncSession, project_id: uuid.UUID, tracker: Optio
         details=f"Requirements are looked up in {_name(tracker)}" if tracker else "Requirements are no longer looked up",
     )
     return True
+
+
+def queue_lookup(project_id: uuid.UUID) -> bool:
+    """Queue a look-up of the project's keys; False when the task queue is down (the hourly one does it later)."""
+    try:
+        from app.worker.tasks import look_up_requirements  # noqa: PLC0415
+
+        look_up_requirements.apply_async(kwargs={"project_id": str(project_id)})
+        return True
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("requirement_lookup_not_queued", project_id=str(project_id), error_type=type(exc).__name__)
+        return False

@@ -4,6 +4,7 @@
  * a retired case / All Projects, and a key click filtering by the NORMALISED key.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ManagedTestCase } from '@/types/test-management'
 import type { RequirementLink, RequirementLinkList } from '@/types/test-library'
@@ -57,6 +58,7 @@ const onFilterRequirement = vi.fn()
 function renderSection(over: { caseItem?: ManagedTestCase; canEdit?: boolean } = {}) {
   return render(
     <CaseRequirementsSection caseItem={over.caseItem ?? CASE} canEdit={over.canEdit ?? true} onFilterRequirement={onFilterRequirement} />,
+    { wrapper: MemoryRouter },
   )
 }
 

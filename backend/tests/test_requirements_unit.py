@@ -158,7 +158,6 @@ async def test_the_backfill_stops_at_max_links(monkeypatch):
 
 
 def test_the_tasks_are_registered_and_take_the_messages_that_are_queued(monkeypatch):
-    from app.routers import test_management_requirements as routes
     from app.worker import tasks
     from app.worker.celery_app import celery_app
 
@@ -168,17 +167,16 @@ def test_the_tasks_are_registered_and_take_the_messages_that_are_queued(monkeypa
     sent = {}
     project = uuid.uuid4()
     monkeypatch.setattr(tasks.look_up_requirements, "apply_async", lambda **message: sent.update(message) or SimpleNamespace(id="t-1"))
-    assert routes._queue_lookup(project) == "t-1"
+    assert lookup.queue_lookup(project) is True
     inspect.signature(tasks.look_up_requirements.run).bind(**sent["kwargs"])
     assert sent["kwargs"] == {"project_id": str(project)}
 
 
 def test_a_queue_that_is_down_is_told_and_not_raised(monkeypatch):
-    from app.routers import test_management_requirements as routes
     from app.worker import tasks
 
     monkeypatch.setattr(tasks.look_up_requirements, "apply_async", MagicMock(side_effect=ConnectionError("redis")))
-    assert routes._queue_lookup(uuid.uuid4()) is None
+    assert lookup.queue_lookup(uuid.uuid4()) is False
 
 
 def test_the_look_up_is_scheduled_hourly_and_ends_well_before_its_lock_does():

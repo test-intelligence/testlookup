@@ -361,6 +361,8 @@ async def test_the_flag_on_adds_the_requirement_summary(monkeypatch, flag):
         _Result(rows=[("REQ-1", "req-1", True, False, 2), ("REQ-2", "REQ-2", False, False, 1)]),   # links
         _Result(rows=[("[REQ-3]", 4)]),                                                          # batches
         _Result(rows=[("REQ-1",)]),                                                              # chunks
+        _Result(rows=[_row(key="REQ-1", key_norm="REQ-1", title="Refunds", tracker_title=None, status="active",
+                           source="test_case")]),                                                # records
     ]
     session = _Session(answers)
     body = (await _get(session, _user(), {"project_id": str(project)}, monkeypatch, {project})).json()
@@ -368,7 +370,7 @@ async def test_the_flag_on_adds_the_requirement_summary(monkeypatch, flag):
     assert (req["known"], req["verified"], req["gaps"], req["measured"]) == (3, 1, 2, True)
     assert [(g["normalized_key"], g["reason"]) for g in req["top_gaps"]] == [("REQ-3", "no_link"),
                                                                              ("REQ-2", "related_only")]
-    assert len(session.statements) == 11
+    assert len(session.statements) == 12
 
 
 async def test_a_malformed_project_id_is_refused(monkeypatch, flag):

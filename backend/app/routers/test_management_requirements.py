@@ -11,8 +11,8 @@ from __future__ import annotations
 import uuid
 from typing import Optional, cast
 
-import structlog
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import status as http
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_active_user, require_permission, resolve_project_scope, resolve_release_query_scope
@@ -22,6 +22,7 @@ from app.db.postgres import get_db
 from app.models.postgres import Requirement, User
 from app.models.schemas import (
     RequirementCreate,
+    RequirementListResponse,
     RequirementLookupChoice,
     RequirementLookupQueued,
     RequirementLookupRequest,
@@ -39,7 +40,6 @@ from app.services.requirement_traceability_service import traceability_enabled
 from app.services.test_plan_run_service import runs_enabled
 
 router = APIRouter()
-logger = structlog.get_logger(__name__)
 
 
 async def _project(db: AsyncSession, project_id: uuid.UUID, user: User) -> None:
@@ -64,6 +64,7 @@ async def get_requirement_matrix(
     project_id: Optional[uuid.UUID] = Query(None),
     release_id: Optional[uuid.UUID] = Query(None),
     baseline_id: Optional[uuid.UUID] = Query(None),
+    key: Optional[str] = Query(None, max_length=200),
     q: Optional[str] = Query(None, max_length=200),
     coverage: Optional[str] = Query(None, max_length=20),
     result: Optional[str] = Query(None, max_length=20),
@@ -79,7 +80,8 @@ async def get_requirement_matrix(
     test plan runs say (``verified``, ``partly_verified``, ``failed``,
     ``blocked``, ``not_run``, ``not_covered``). ``release_id`` counts only the
     runs of that release. ``baseline_id`` takes the links as they were frozen
-    and only results recorded against the frozen versions. The totals in
+    and only results recorded against the frozen versions. ``key`` gives the one
+    requirement with that key, whatever its capitals. The totals in
     ``summary`` are those of every requirement, whatever the filters.
     """
     if project_id is None:
@@ -88,21 +90,10 @@ async def get_requirement_matrix(
     if release_id is not None:
         await resolve_release_query_scope(db, str(release_id), current_user)
     return await matrices.matrix(
-        db, project_id, release_id=release_id, baseline_id=baseline_id, q=q, coverage=coverage or None,
-        result=result or None, page=page, size=size,
+        db, project_id, release_id=release_id, baseline_id=baseline_id, key=key or None, q=q,
+        coverage=coverage or None, result=result or None, page=page, size=size,
         with_results=await runs_enabled(db, project_id=project_id, user=current_user),
     )
-
-
-def _queue_lookup(project_id: uuid.UUID) -> Optional[str]:
-    """Queue a look-up of the project's keys; None when the task queue is down."""
-    try:
-        from app.worker.tasks import look_up_requirements  # noqa: PLC0415
-
-        return str(look_up_requirements.apply_async(kwargs={"project_id": str(project_id)}).id)
-    except Exception as exc:  # noqa: BLE001 - the hourly look-up does it later
-        logger.warning("requirement_lookup_not_queued", project_id=str(project_id), error_type=type(exc).__name__)
-        return None
 
 
 @router.get("/traceability/look-up", response_model=RequirementLookupSettings)
@@ -140,12 +131,12 @@ async def set_requirement_lookup(
     changed = await lookup.choose_tracker(db, payload.project_id, payload.tracker, current_user)
     await db.commit()
     if changed and payload.tracker is not None:
-        _queue_lookup(payload.project_id)
+        lookup.queue_lookup(payload.project_id)
     return await lookup.lookup_settings(db, payload.project_id)
 
 
 # activity: none - it reads the tracker again; no requirement changes.
-@router.post("/traceability/look-up", response_model=RequirementLookupQueued, status_code=status.HTTP_202_ACCEPTED)
+@router.post("/traceability/look-up", response_model=RequirementLookupQueued, status_code=http.HTTP_202_ACCEPTED)
 async def look_up_requirements_now(
     payload: RequirementLookupRequest,
     db: AsyncSession = Depends(get_db),
@@ -159,21 +150,42 @@ async def look_up_requirements_now(
     reason = await lookup.unavailable_reason(db, payload.project_id, tracker)
     if reason is not None:
         raise HTTPException(status_code=409, detail=reason)
-    task_id = _queue_lookup(payload.project_id)
-    if task_id is None:
+    if not lookup.queue_lookup(payload.project_id):
         raise HTTPException(
             status_code=503,
             detail="The task queue is unavailable, so nothing was looked up. Try again later.",
         )
-    return {"queued": True, "task_id": task_id}
+    return {"queued": True}
 
 
 async def _read(db: AsyncSession, row: Requirement) -> dict:
     return requirements.requirement_facts(row, created_by_name=await requirements.creator_name(db, row))
 
 
+@router.get("/requirements", response_model=RequirementListResponse)
+async def list_requirements(
+    project_id: Optional[uuid.UUID] = Query(None),
+    status: Optional[str] = Query(None, max_length=20),
+    q: Optional[str] = Query(None, max_length=200),
+    page: int = Query(1, ge=1),
+    size: int = Query(25, ge=1, le=vocab.PAGE_SIZE_MAX),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """The project's requirement records by key, retired ones too unless ``status`` says otherwise.
+
+    A key that only an AI generation or a knowledge source names has no record,
+    so it is in the matrix and not here. ``linked_cases`` counts every link, a
+    retired test case's too: a requirement with one cannot be deleted.
+    """
+    if project_id is None:
+        raise HTTPException(status_code=422, detail=TRACEABILITY_NEEDS_PROJECT)
+    await _project(db, project_id, current_user)
+    return await requirements.listed(db, project_id, status=status or None, q=q, page=page, size=size)
+
+
 # activity: none - a requirement is planning data; the audit log has who changed it and how. Linking a test case to one is in the feed.
-@router.post("/requirements", response_model=RequirementRead, status_code=status.HTTP_201_CREATED)
+@router.post("/requirements", response_model=RequirementRead, status_code=http.HTTP_201_CREATED)
 async def create_requirement(
     payload: RequirementCreate,
     db: AsyncSession = Depends(get_db),
@@ -215,7 +227,7 @@ async def update_requirement(
 
 
 # activity: none - a requirement is planning data; the audit log has who changed it and how. Linking a test case to one is in the feed.
-@router.delete("/requirements/{requirement_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/requirements/{requirement_id}", status_code=http.HTTP_204_NO_CONTENT)
 async def delete_requirement(
     requirement_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),

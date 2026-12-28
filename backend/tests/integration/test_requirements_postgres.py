@@ -22,6 +22,7 @@ from app.models.postgres import (
     KnowledgeChunk,
     KnowledgeSource,
     ManagedTestCase,
+    ProjectMember,
     Requirement,
     RequirementCoverage,
     TestBaselineItem as BaselineItemRow,
@@ -89,6 +90,12 @@ async def unlink(world, case_id, link_id):
 
 async def matrix(world, *, by=None, expect=200, **params):
     return await call(world, "GET", "/traceability/matrix", user=by or world.vera, expect=expect, params={
+        "project_id": str(world.project.id), **{name: str(value) for name, value in params.items()},
+    })
+
+
+async def listed(world, *, by=None, expect=200, **params):
+    return await call(world, "GET", "/requirements", user=by or world.vera, expect=expect, params={
         "project_id": str(world.project.id), **{name: str(value) for name, value in params.items()},
     })
 
@@ -180,6 +187,9 @@ async def test_what_is_refused(world):
     assert (await matrix(world, coverage="most", expect=422))["detail"] == vocab.LINK_STATE_INVALID
     assert (await matrix(world, result="green", expect=422))["detail"] == vocab.RESULT_STATE_INVALID
     await matrix(world, size=101, expect=422)
+    assert (await listed(world, status="done", expect=422))["detail"] == vocab.STATUS_INVALID
+    await listed(world, size=101, expect=422)
+    await call(world, "GET", "/requirements", user=world.vera, expect=422)       # a project is needed
     assert list(await records(world)) == ["REQ-1"]
 
 
@@ -190,10 +200,15 @@ async def test_another_project_is_closed_and_so_is_the_flag(world):
     await change(world, made["id"], by=world.outsider, title="Mine", expect=403)
     await call(world, "DELETE", path, user=world.outsider, expect=403)
     await matrix(world, by=world.outsider, expect=403)
+    await listed(world, by=world.outsider, expect=403)
     await requirement(world, "REQ-X", by=world.outsider, expect=403)
     await requirement(world, "REQ-X", project=world.other, expect=403)
     unknown = f"/requirements/{uuid.uuid4()}"
     assert (await call(world, "GET", unknown, expect=404))["detail"] == vocab.NOT_FOUND
+    await matrix(world, release_id=world.foreign_release.id, expect=403)          # of a project this person cannot see
+    async with world.factory() as session:
+        session.add(ProjectMember(user_id=world.vera.id, project_id=world.other.id, role="VIEWER"))
+        await session.commit()
     assert (await matrix(world, release_id=world.foreign_release.id, expect=404))["detail"] == vocab.RELEASE_NOT_FOUND
     assert (await matrix(world, baseline_id=uuid.uuid4(), expect=404))["detail"] == vocab.BASELINE_NOT_FOUND
     world.traceability.on = False
@@ -201,6 +216,7 @@ async def test_another_project_is_closed_and_so_is_the_flag(world):
         answer = await call(world, method, target, user=world.lena, expect=404, **({"json": body} if body else {}))
         assert answer["detail"].startswith("Requirement")
     await matrix(world, expect=404)
+    await listed(world, expect=404)
     await requirement(world, "REQ-2", expect=404)
 
 
@@ -285,6 +301,34 @@ async def test_a_retired_requirement_takes_no_link_and_a_linked_one_is_not_delet
     assert await rows(world) == {}
 
 
+async def test_the_records_are_listed_by_status_with_every_link(world):
+    pay, old = await case(world, "Pay"), await case(world, "Old")
+    held = {key: await requirement(world, key, title=title) for key, title in (
+        ("REQ-1", "Pay by card"), ("REQ-2", "Refund 100% of it"), ("REQ-3", None))}
+    await link(world, pay, "REQ-3")
+    await link(world, old, "REQ-3")
+    async with world.factory() as session:
+        await session.execute(update(ManagedTestCase).where(ManagedTestCase.id == old).values(status="deprecated"))
+        batch = GenerationBatch(id=uuid.uuid4(), project_id=world.project.id)
+        session.add(batch)
+        await session.flush()                             # only a batch names REQ-9: it has no record, so it is not listed
+        session.add(RequirementCoverage(
+            batch_id=batch.id, project_id=world.project.id, requirement_id="REQ-9", covered_by_case_ids=[]))
+        await session.commit()
+    await change(world, held["REQ-1"]["id"], status="retired")
+
+    everything = await listed(world)
+    assert [(one["key"], one["title"], one["status"], one["linked_cases"]) for one in everything["items"]] == [
+        ("REQ-1", "Pay by card", "retired", 0), ("REQ-2", "Refund 100% of it", "active", 0), ("REQ-3", None, "active", 2)]
+    assert (everything["total"], everything["pages"]) == (3, 1) and everything["items"][0]["id"] == held["REQ-1"]["id"]
+    assert [one["key"] for one in (await listed(world, status="retired"))["items"]] == ["REQ-1"]
+    assert [one["key"] for one in (await listed(world, status="active", page=2, size=1))["items"]] == ["REQ-3"]
+    assert [one["key"] for one in (await listed(world, q="CARD"))["items"]] == ["REQ-1"]
+    assert [one["key"] for one in (await listed(world, q="req-2"))["items"]] == ["REQ-2"]
+    assert [one["key"] for one in (await listed(world, q="100%"))["items"]] == ["REQ-2"]
+    assert (await listed(world, q="_"))["total"] == 0     # a wildcard is a character here
+
+
 async def test_linking_and_unlinking_at_once_never_loses_the_record(world):
     cases = [await case(world, f"Case {number}") for number in range(4)]
     first = await link(world, cases[0], "REQ-1")
@@ -365,6 +409,9 @@ async def test_filters_pages_and_totals(world):
     assert (await matrix(world, result="not_covered"))["total"] == 11
     assert (await matrix(world, q="refund"))["total"] == 6
     assert sorted(await rows(world, q="req-1")) == ["REQ-1", "REQ-10", "REQ-11", "REQ-12"]
+    one = await matrix(world, key="req-1")                # the key itself, not what it is a part of
+    assert ([item["key"] for item in one["items"]], one["total"], one["summary"]["requirements"]) == (["REQ-1"], 1, 12)
+    assert (await matrix(world, key="REQ-99"))["items"] == []
     nothing = await matrix(world, q="50%")
     assert (nothing["total"], nothing["summary"]["requirements"], nothing["reason"]) == (0, 12, None)
 
@@ -475,7 +522,7 @@ async def test_the_export_holds_what_the_matrix_shows(world):
         ("REQ-1", "Pay", "verified"), ("REQ-1", "Refund", "verified"), ("REQ-9", None, "no_link")]
     assert then["baseline"]["name"] == "Sprint 42"
     await exported(expect=404, baseline_id=str(uuid.uuid4()))
-    await exported(expect=404, release_id=str(uuid.uuid4()))
+    await exported(expect=403, release_id=str(uuid.uuid4()))      # unknown and forbidden answer alike
 
     # A retired requirement's link is still listed, and says so. Without runs there is no result at all.
     held = (await records(world))["REQ-1"]

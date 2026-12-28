@@ -6482,6 +6482,25 @@ class RequirementRead(BaseModel):
     updated_at: datetime
 
 
+class RequirementListItem(BaseModel):
+    id: uuid.UUID
+    key: str
+    normalized_key: str
+    title: Optional[str] = None                # the record's title, else the tracker's
+    status: str                                # active | retired
+    external_url: Optional[str] = None
+    linked_cases: int = 0                      # test cases with a link to it, retired ones too
+    updated_at: datetime
+
+
+class RequirementListResponse(BaseModel):
+    items: List[RequirementListItem]
+    total: int
+    page: int
+    size: int
+    pages: int
+
+
 class RequirementCellRun(BaseModel):
     """The test plan run a case's result was recorded in."""
     id: uuid.UUID
@@ -6583,7 +6602,6 @@ class RequirementLookupRequest(BaseModel):
 
 class RequirementLookupQueued(BaseModel):
     queued: bool
-    task_id: Optional[str] = None
 
 
 class CanonicalTestCaseLinkRequest(BaseModel):

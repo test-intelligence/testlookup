@@ -1,6 +1,6 @@
 /**
- * W13 TCL-06 — the Requirements an authored case links (traceability "lite",
- * D10: keys a person types, nothing inferred). Shown at the end of the case's
+ * W13 TCL-06 — the Requirements an authored case links (keys a person types,
+ * nothing inferred). Shown at the end of the case's
  * Details tab only while `test_case_requirement_traceability` is ON (the host
  * mounts it; this component reads `useCaseRequirements(caseId, true)`).
  *
@@ -10,10 +10,12 @@
  * in-page form) and **Remove** one (asked in the row, `InlineConfirm`). The
  * server's 409 / 422 sentence renders in the form.
  *
- * Keys and titles are React TEXT; nothing builds an `href` or a `style` from them.
+ * Keys and titles are React TEXT. A title opens the requirement (TM-7); its own
+ * address is offered only when it is a web address (`OutsideLink`).
  */
 import { Fragment, useId, useState, type FormEvent } from 'react'
 import { Plus, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { InlineConfirm } from '@/components/ui/inPage/InlineConfirm'
@@ -23,6 +25,7 @@ import { testLibraryService } from '@/services/testLibraryService'
 import type { ManagedTestCase } from '@/types/test-management'
 import type { RequirementLink } from '@/types/test-library'
 import { serverSentence } from './importCasesModel'
+import { OutsideLink } from './requirementUi'
 import {
   ADD_FAILED,
   ADD_TITLE,
@@ -216,8 +219,15 @@ export default function CaseRequirementsSection({ caseItem, canEdit, onFilterReq
                   {link.requirement_key}
                 </button>
                 <div className="min-w-0">
-                  <p className="m-0 truncate text-sm text-[var(--color-text)]" title={link.requirement_title ?? undefined}>
-                    {link.requirement_title || <span className="text-[var(--color-text-faint)]">—</span>}
+                  <p className="m-0 flex min-w-0 items-center gap-1.5 text-sm text-[var(--color-text)]">
+                    <Link
+                      className="min-w-0 truncate hover:underline" title={link.requirement_title ?? undefined}
+                      to={`/test-management?tab=requirements&req=${encodeURIComponent(link.normalized_key)}`}
+                    >
+                      {link.requirement_title || 'Open the requirement'}
+                    </Link>
+                    <OutsideLink href={link.external_url} title={`Open the page of ${link.requirement_key}`} />
+                    {link.requirement_status === 'retired' && <span className="flex-none text-xs text-[var(--color-text-muted)]">Retired</span>}
                   </p>
                   <p className="m-0 truncate text-xs text-[var(--color-text-muted)]">{addedByLine(link)}</p>
                 </div>

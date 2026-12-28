@@ -41,7 +41,7 @@ class _DB:
             ]
             return _Result(actions[-1] if actions else None)
         if "test_case_requirement_links" in sql:  # a saved version records the case's links (TM-3 V5)
-            return SimpleNamespace(all=lambda: [("PAY-1", "PAY-1", "Refunds", "verifies")])
+            return SimpleNamespace(all=lambda: [(self.case.id, "PAY-1", "PAY-1", "Refunds", "verifies")])
         raise AssertionError(sql)
 
     def add(self, row):

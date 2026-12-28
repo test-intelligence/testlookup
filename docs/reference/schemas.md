@@ -44547,6 +44547,114 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## RequirementListItem
+
+```json
+{
+  "properties": {
+    "external_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "External Url"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "key": {
+      "title": "Key",
+      "type": "string"
+    },
+    "linked_cases": {
+      "default": 0,
+      "title": "Linked Cases",
+      "type": "integer"
+    },
+    "normalized_key": {
+      "title": "Normalized Key",
+      "type": "string"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Title"
+    },
+    "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "key",
+    "normalized_key",
+    "status",
+    "updated_at"
+  ],
+  "title": "RequirementListItem",
+  "type": "object"
+}
+```
+
+## RequirementListResponse
+
+```json
+{
+  "properties": {
+    "items": {
+      "items": {
+        "$ref": "#/components/schemas/RequirementListItem"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "page": {
+      "title": "Page",
+      "type": "integer"
+    },
+    "pages": {
+      "title": "Pages",
+      "type": "integer"
+    },
+    "size": {
+      "title": "Size",
+      "type": "integer"
+    },
+    "total": {
+      "title": "Total",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "items",
+    "total",
+    "page",
+    "size",
+    "pages"
+  ],
+  "title": "RequirementListResponse",
+  "type": "object"
+}
+```
+
 ## RequirementLookupChoice
 
 ```json
@@ -44587,17 +44695,6 @@ These are the full generated JSON Schema definitions, including required fields,
     "queued": {
       "title": "Queued",
       "type": "boolean"
-    },
-    "task_id": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "title": "Task Id"
     }
   },
   "required": [

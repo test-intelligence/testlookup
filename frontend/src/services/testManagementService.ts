@@ -430,9 +430,11 @@ export const testManagementService = {
     return runId ? `${path}?run_id=${encodeURIComponent(runId)}` : path
   },
 
-  /** TM-2 E5: the project's requirement links with each requirement's state (404 while traceability is off). */
-  exportTraceabilityUrl: (projectId: string, format: DataExportFormat): string =>
-    `/api/v1/test-management/traceability/export?project_id=${encodeURIComponent(projectId)}&format=${format}`,
+  /** TM-2 E5: the project's requirement links with each requirement's state and results, for a release or a baseline when one is named (404 while traceability is off). */
+  exportTraceabilityUrl: (projectId: string, format: DataExportFormat, scope: { releaseId?: string; baselineId?: string } = {}): string =>
+    `/api/v1/test-management/traceability/export?project_id=${encodeURIComponent(projectId)}&format=${format}`
+    + (scope.releaseId ? `&release_id=${encodeURIComponent(scope.releaseId)}` : '')
+    + (scope.baselineId ? `&baseline_id=${encodeURIComponent(scope.baselineId)}` : ''),
 
   /**
    * One data export as a file. The caller renders a refusal itself

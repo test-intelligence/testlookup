@@ -16,11 +16,11 @@ from typing import Any, Optional
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException
-from sqlalchemy import exists, func, select, update
+from sqlalchemy import exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import aggregate_order_by, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.test_library_vocab import REQUIREMENT_KEY_CONTROL_RE, REQUIREMENT_TITLE_MAX
+from app.core.test_library_vocab import REQUIREMENT_KEY_CONTROL_RE, REQUIREMENT_TITLE_MAX, normalize_requirement_key
 from app.models.postgres import Requirement, TestCaseRequirementLink, User
 from app.services import requirement_vocab as vocab
 from app.services.test_management_audit_service import audit_event
@@ -77,6 +77,47 @@ async def creator_name(db: AsyncSession, row: Requirement) -> Optional[str]:
 async def find(db: AsyncSession, project_id: uuid.UUID, normalized: str) -> Optional[Requirement]:
     statement = select(_R).where(_R.project_id == project_id, _R.key_norm == normalized)
     return (await db.execute(statement)).scalar_one_or_none()
+
+
+async def listed(
+    db: AsyncSession, project_id: uuid.UUID, *, status: Optional[str] = None, q: Optional[str] = None,
+    page: int = 1, size: int = 25,
+) -> dict[str, Any]:
+    """A ``RequirementListResponse`` body: the project's records, retired ones too, by key."""
+    if status is not None and status not in vocab.STATUSES:
+        raise HTTPException(status_code=422, detail=vocab.STATUS_INVALID)
+    wanted = [_R.project_id == project_id]
+    if status is not None:
+        wanted.append(_R.status == status)
+    needle = (q or "").strip()
+    if needle:
+        words = func.lower(func.coalesce(_R.title, _R.tracker_title, ""))
+        found = words.contains(needle.lower(), autoescape=True)
+        key = normalize_requirement_key(needle)
+        wanted.append(or_(found, _R.key_norm.contains(key, autoescape=True)) if key else found)
+    total = int(await db.scalar(select(func.count()).select_from(_R).where(*wanted)) or 0)
+    rows = (await db.execute(
+        select(_R).where(*wanted).order_by(_R.key_norm, _R.id).offset((page - 1) * size).limit(size)
+    )).scalars().all()
+    # Every link counts here, a retired test case's too: it is what a deletion is refused for.
+    links: dict[str, int] = {}
+    if rows:
+        counted = await db.execute(
+            select(_L.requirement_key_norm, func.count(func.distinct(_L.test_case_id))).where(
+                _L.project_id == project_id, _L.requirement_key_norm.in_([row.key_norm for row in rows]),
+            ).group_by(_L.requirement_key_norm)
+        )
+        links = {key: int(count) for key, count in counted.all()}
+    return {
+        "items": [
+            {
+                "id": row.id, "key": row.key, "normalized_key": row.key_norm, "title": shown_title(row), "status": row.status,
+                "external_url": row.external_url, "linked_cases": links.get(row.key_norm, 0), "updated_at": row.updated_at,
+            }
+            for row in rows
+        ],
+        "total": total, "page": page, "size": size, "pages": max(1, -(-total // size)),
+    }
 
 
 async def retired_keys(db: AsyncSession, project_id: uuid.UUID) -> set[str]:

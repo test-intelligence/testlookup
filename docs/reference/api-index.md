@@ -835,6 +835,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/test-management/plans/{plan_id}/runs` | List Test Plan Runs | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plans/{plan_id}/runs` | Start Test Plan Run | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/rag/status` | Rag Status | [RAG Generation](api/rag-generation.md) |
+| GET | `/api/v1/test-management/requirements` | List Requirements | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/requirements` | Create Requirement | [Test Management](api/test-management.md) |
 | DELETE | `/api/v1/test-management/requirements/{requirement_id}` | Delete Requirement | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/requirements/{requirement_id}` | Get Requirement | [Test Management](api/test-management.md) |
@@ -916,4 +917,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **907 HTTP operations**, **768 paths**, **98 domain pages**.
+Total: **908 HTTP operations**, **768 paths**, **98 domain pages**.

@@ -11085,13 +11085,168 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## GET `/api/v1/test-management/requirements`
+
+List Requirements
+
+The project's requirement records by key, retired ones too unless ``status`` says otherwise.
+
+A key that only an AI generation or a knowledge source names has no record,
+so it is in the matrix and not here. ``linked_cases`` counts every link, a
+retired test case's too: a requirement with one cannot be deleted.
+
+Source: [backend/app/routers/test_management_requirements.py:165](../../../backend/app/routers/test_management_requirements.py#L165).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: Optional[uuid.UUID]=Query(None), status: Optional[str]=Query(None, max_length=20), q: Optional[str]=Query(None, max_length=200), page: int=Query(1, ge=1), size: int=Query(25, ge=1, le=vocab.PAGE_SIZE_MAX), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=422, detail=TRACEABILITY_NEEDS_PROJECT)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "list_requirements_api_v1_test_management_requirements_get",
+  "parameters": [
+    {
+      "in": "query",
+      "name": "project_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Project Id"
+      }
+    },
+    {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "maxLength": 20,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Status"
+      }
+    },
+    {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "maxLength": 200,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Q"
+      }
+    },
+    {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+        "default": 1,
+        "minimum": 1,
+        "title": "Page",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "query",
+      "name": "size",
+      "required": false,
+      "schema": {
+        "default": 25,
+        "maximum": 100,
+        "minimum": 1,
+        "title": "Size",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/RequirementListResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## POST `/api/v1/test-management/requirements`
 
 Create Requirement
 
 Add a requirement. 409 when the project has one with this key, whatever its capitals.
 
-Source: [backend/app/routers/test_management_requirements.py:176](../../../backend/app/routers/test_management_requirements.py#L176).
+Source: [backend/app/routers/test_management_requirements.py:188](../../../backend/app/routers/test_management_requirements.py#L188).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -11172,7 +11327,7 @@ Delete Requirement
 
 Delete a requirement that no test case links; 409 otherwise.
 
-Source: [backend/app/routers/test_management_requirements.py:218](../../../backend/app/routers/test_management_requirements.py#L218).
+Source: [backend/app/routers/test_management_requirements.py:230](../../../backend/app/routers/test_management_requirements.py#L230).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_requirement_access`, `require_role.<locals>._check`.
 
@@ -11246,7 +11401,7 @@ Get Requirement
 
 One requirement, with its description.
 
-Source: [backend/app/routers/test_management_requirements.py:189](../../../backend/app/routers/test_management_requirements.py#L189).
+Source: [backend/app/routers/test_management_requirements.py:201](../../../backend/app/routers/test_management_requirements.py#L201).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_requirement_access`.
 
@@ -11329,7 +11484,7 @@ Change the title, description or link, or retire (``status`` ``retired``) and re
 
 A retired requirement keeps its links and counts nowhere.
 
-Source: [backend/app/routers/test_management_requirements.py:200](../../../backend/app/routers/test_management_requirements.py#L200).
+Source: [backend/app/routers/test_management_requirements.py:212](../../../backend/app/routers/test_management_requirements.py#L212).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_requirement_access`, `require_role.<locals>._check`.
 
@@ -13967,7 +14122,7 @@ Get Requirement Lookup
 
 Where the project's requirement keys are looked up, how the last look-up went, and what can be chosen.
 
-Source: [backend/app/routers/test_management_requirements.py:108](../../../backend/app/routers/test_management_requirements.py#L108).
+Source: [backend/app/routers/test_management_requirements.py:99](../../../backend/app/routers/test_management_requirements.py#L99).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -14061,7 +14216,7 @@ Look Up Requirements Now
 
 Look the project's keys up again now, also those that were looked up today.
 
-Source: [backend/app/routers/test_management_requirements.py:148](../../../backend/app/routers/test_management_requirements.py#L148).
+Source: [backend/app/routers/test_management_requirements.py:139](../../../backend/app/routers/test_management_requirements.py#L139).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -14153,7 +14308,7 @@ Choose Jira, GitHub or GitLab, or null for nowhere. A tracker that is not connec
 The first look-up is queued at once. After that the keys are looked up
 every hour, each one at most once a day.
 
-Source: [backend/app/routers/test_management_requirements.py:122](../../../backend/app/routers/test_management_requirements.py#L122).
+Source: [backend/app/routers/test_management_requirements.py:113](../../../backend/app/routers/test_management_requirements.py#L113).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -14246,7 +14401,8 @@ The project's requirements with the test cases that link each one and what came 
 test plan runs say (``verified``, ``partly_verified``, ``failed``,
 ``blocked``, ``not_run``, ``not_covered``). ``release_id`` counts only the
 runs of that release. ``baseline_id`` takes the links as they were frozen
-and only results recorded against the frozen versions. The totals in
+and only results recorded against the frozen versions. ``key`` gives the one
+requirement with that key, whatever its capitals. The totals in
 ``summary`` are those of every requirement, whatever the filters.
 
 Source: [backend/app/routers/test_management_requirements.py:62](../../../backend/app/routers/test_management_requirements.py#L62).
@@ -14256,7 +14412,7 @@ Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_curren
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: Optional[uuid.UUID]=Query(None), release_id: Optional[uuid.UUID]=Query(None), baseline_id: Optional[uuid.UUID]=Query(None), q: Optional[str]=Query(None, max_length=200), coverage: Optional[str]=Query(None, max_length=20), result: Optional[str]=Query(None, max_length=20), page: int=Query(1, ge=1), size: int=Query(25, ge=1, le=vocab.PAGE_SIZE_MAX), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+project_id: Optional[uuid.UUID]=Query(None), release_id: Optional[uuid.UUID]=Query(None), baseline_id: Optional[uuid.UUID]=Query(None), key: Optional[str]=Query(None, max_length=200), q: Optional[str]=Query(None, max_length=200), coverage: Optional[str]=Query(None, max_length=20), result: Optional[str]=Query(None, max_length=20), page: int=Query(1, ge=1), size: int=Query(25, ge=1, le=vocab.PAGE_SIZE_MAX), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -14322,6 +14478,23 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
           }
         ],
         "title": "Baseline Id"
+      }
+    },
+    {
+      "in": "query",
+      "name": "key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "maxLength": 200,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Key"
       }
     },
     {
