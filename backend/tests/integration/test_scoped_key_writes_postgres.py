@@ -18,6 +18,9 @@ The rule now:
 * QA_LEAD+ (``require_role``, ``require_project_role``) needs ``project:admin``;
 * two handlers take a scoped key's writes and confine them themselves
   (``takes_scoped_key_writes``): ``POST /api/v1/keys``, ``DELETE /api/v1/keys/{key_id}``;
+* ``testcase:write`` and ``testplan:execute`` (TM-8 W3) are enough on the few
+  routes marked with them (``test_narrow_key_scopes_postgres.py``), and on no
+  door here;
 * the ingest routes authenticate through their own dependencies and never
   reach the rule;
 * ``POST /api/v1/keys`` refuses a scope outside ``project:read``,
@@ -64,6 +67,8 @@ _KEYS = {
     "writer": (["project:write"], True),
     "writer_unbound": (["project:write"], False),
     "ai": (["ai"], True),
+    "case_writer": (["testcase:write"], True),
+    "result_recorder": (["testplan:execute"], True),
     "admin": (["project:admin"], True),
     "legacy": ([], True),
 }
@@ -197,7 +202,7 @@ def test_every_non_safe_method_has_a_door():
     assert methods == {"POST", "PUT", "PATCH", "DELETE"}
 
 
-@pytest.mark.parametrize("key", ["stream", "stream_unbound", "reader", "ai"])
+@pytest.mark.parametrize("key", ["stream", "stream_unbound", "reader", "ai", "case_writer", "result_recorder"])
 @pytest.mark.parametrize("door", _DOORS)
 async def test_a_key_without_a_write_scope_cannot_write(world, door, key):
     from app.core.deps import PROJECT_WRITE_SCOPE_DETAIL
@@ -221,7 +226,7 @@ async def test_a_write_scope_a_legacy_key_or_a_jwt_passes_authorization(world, d
     assert resp.status_code == authorized, resp.text
 
 
-@pytest.mark.parametrize("key", ["stream", "stream_unbound", "writer", "writer_unbound", "ai"])
+@pytest.mark.parametrize("key", ["stream", "stream_unbound", "writer", "writer_unbound", "ai", "case_writer", "result_recorder"])
 async def test_a_key_without_a_read_scope_cannot_read(world, key):
     from app.core.deps import PROJECT_READ_SCOPE_DETAIL
 
@@ -391,7 +396,7 @@ async def test_an_unenforced_scope_name_is_refused(world, scopes, caller):
 
 @pytest.mark.parametrize("scopes", [
     ["project:read"], ["stream:write"], ["project:write"], ["project:admin"],
-    ["stream:write", "project:write"], [],
+    ["stream:write", "project:write"], ["project:read", "testcase:write"], ["testplan:execute"], [],
 ])
 async def test_every_enforced_scope_name_is_mintable(world, scopes):
     resp = await world.client.post(
@@ -402,9 +407,12 @@ async def test_every_enforced_scope_name_is_mintable(world, scopes):
     assert resp.json()["scopes"] == scopes
 
 
-async def test_the_vocabulary_is_the_five_enforced_scopes():
+async def test_the_vocabulary_is_the_enforced_scopes():
     from app.core.deps import API_KEY_SCOPES
 
     # E01 added project:read (an AI agent's usual key scope; it grants no write, see the cannot-write test).
     # ``ai`` covers the routes that use a language model (tests/regression/test_api_keys_have_an_ai_scope.py).
-    assert list(API_KEY_SCOPES) == ["project:read", "stream:write", "project:write", "project:admin", "ai"]
+    # TM-8 W3 added the two test-management scopes (tests/regression/test_narrow_write_scopes.py).
+    assert list(API_KEY_SCOPES) == [
+        "project:read", "stream:write", "project:write", "project:admin", "ai", "testcase:write", "testplan:execute",
+    ]

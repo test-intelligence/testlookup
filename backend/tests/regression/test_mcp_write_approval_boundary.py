@@ -21,6 +21,7 @@ EXPECTED_ACTIONS = {
     "classification.correct", "classification.outcome", "failure.assign",
     "notifications.transition_policy", "compliance.generate", "agent.invoke",
     "release.evaluate", "report.share",
+    "case.create", "case.update", "plan_run.record_result",
 }
 
 

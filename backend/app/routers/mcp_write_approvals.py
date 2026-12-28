@@ -59,10 +59,11 @@ def _refused(exc: approvals.ApprovalRefused) -> HTTPException:
         "approval_action_mismatch": "This approval belongs to a different action.",
         "approval_not_consumed": "The approval must be consumed before dispatch.",
         "approval_execution_unconfirmed": "Only the guarded mutation transaction can record successful execution.",
+        "arguments_unknown": "The proposal has a value that this action does not take.",
     }
     return HTTPException(
         status_code=exc.status_code,
-        detail={"code": exc.code, "message": messages.get(exc.code, "The MCP approval was refused.")},
+        detail={"code": exc.code, "message": exc.message or messages.get(exc.code, "The MCP approval was refused.")},
     )
 
 
@@ -77,10 +78,13 @@ async def enforce_execution_approval(
     action: str,
     arguments: dict[str, Any],
     user: User,
-) -> None:
-    """Translate the shared execution guard's stable refusals for API routes."""
+) -> bool:
+    """Translate the shared execution guard's stable refusals for API routes.
+
+    True when the request carries an approval: an assistant proposed it and a person approved it.
+    """
     try:
-        await approvals.enforce_execution(
+        enforced = await approvals.enforce_execution(
             db,
             approval_id=approval_id,
             action=action,
@@ -89,6 +93,7 @@ async def enforce_execution_approval(
         )
     except approvals.ApprovalRefused as exc:
         raise _refused(exc) from None
+    return enforced is not None
 
 
 # activity: none - stages a private review request in the approval audit without changing the target.
@@ -140,7 +145,10 @@ async def review_write(
         row = await approvals.load_for_review(db, approval_id, current_user)
     except approvals.ApprovalRefused as exc:
         raise _refused(exc) from None
-    return {**approvals.public_status(row), "arguments": row.arguments}
+    answer = {**approvals.public_status(row), "arguments": row.arguments}
+    # TM-8 W2: the target in words and what an edit replaces, for the actions that name one by its id only.
+    described = await approvals.describe_target(db, row)
+    return {**answer, **described} if described else answer
 
 
 # activity: none - records a private review decision in the approval audit before any target write.

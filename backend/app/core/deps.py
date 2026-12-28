@@ -196,6 +196,16 @@ AI_SCOPE_DETAIL = (
     "requires. Mint a key with that scope (or use a signed-in session)."
 )
 
+#: The two test-management scopes (TM-8 W3). Each lets a scoped key use the
+#: routes marked with it (:func:`takes_narrow_scope`) without ``project:write``,
+#: so a pipeline can write test cases, or start test plan runs and record
+#: results, and nothing else. Neither reads: a client that looks a case or a
+#: run up first needs ``project:read`` beside it. The key's owner still needs
+#: the role each route asks for.
+TESTCASE_WRITE_SCOPE = "testcase:write"
+TESTPLAN_EXECUTE_SCOPE = "testplan:execute"
+NARROW_WRITE_SCOPES: tuple[str, ...] = (TESTCASE_WRITE_SCOPE, TESTPLAN_EXECUTE_SCOPE)
+
 #: The complete server-side scope vocabulary (re-audit N31). ``POST
 #: /api/v1/keys`` refuses any other name with a 422, so every scope a key can
 #: be minted with is enforced somewhere:
@@ -212,7 +222,8 @@ AI_SCOPE_DETAIL = (
 #:   :func:`ensure_ingest_status_read_scope`.
 #: * ``project:write``: every non-safe request of a scoped key that reaches
 #:   ``get_current_active_user`` (all role and project guards), unless the
-#:   route is marked :func:`takes_scoped_key_writes`.
+#:   route is marked :func:`takes_scoped_key_writes`, or :func:`takes_narrow_scope`
+#:   with a scope the key holds.
 #: * ``project:admin``: ``require_role`` at QA_LEAD and above (any method) and
 #:   ``require_project_role`` at QA_LEAD and above (writes); implies
 #:   ``project:read`` and ``project:write``.
@@ -220,6 +231,8 @@ AI_SCOPE_DETAIL = (
 #: * ``ai``: the routes marked :func:`uses_ai`. On a route that only asks a question it lets a
 #:   scoped key through without ``project:write``; with ``API_KEY_AI_SCOPE_REQUIRED`` a scoped key
 #:   needs it on every marked route.
+#: * ``testcase:write`` and ``testplan:execute``: the routes marked :func:`takes_narrow_scope`,
+#:   and no other write.
 #:
 #: An EMPTY list is a legacy full-access key and passes every check above.
 API_KEY_SCOPES: dict[str, str] = {
@@ -228,6 +241,8 @@ API_KEY_SCOPES: dict[str, str] = {
     PROJECT_WRITE_SCOPE: "Write below the QA_LEAD role (runs, triage, suites, feedback, ...)",
     PROJECT_ADMIN_SCOPE: "Administer the key's project; implies project:read and project:write",
     AI_SCOPE: "Ask questions and generate with AI (chat, generation, agent invocation)",
+    TESTCASE_WRITE_SCOPE: "Create, import and edit test cases, and no other write",
+    TESTPLAN_EXECUTE_SCOPE: "Start test plan runs and record results in them, and no other write",
 }
 
 _API_KEY_GRANT_ATTR = "_testlookup_api_key_grant"
@@ -347,15 +362,22 @@ def ensure_ingest_status_read_scope(
     _refuse_scoped_key_without_read_scope(user)
 
 
-def _refuse_scoped_key_without_write_scope(user: User) -> None:
+def _refuse_scoped_key_without_write_scope(user: User, request=None) -> None:
     """403 when the request's API key is scoped and holds neither
-    ``project:write`` nor ``project:admin`` (re-audit N32)."""
+    ``project:write`` nor ``project:admin`` (re-audit N32).
+
+    ``request`` names the narrower scope its route takes as well, if any."""
     grant = api_key_grant(user)
     if grant is not None and not grant.allows_write():
         _count_auth_failure("insufficient_role")
+        narrow = _route_narrow_scope(request)
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=PROJECT_WRITE_SCOPE_DETAIL,
+            detail=PROJECT_WRITE_SCOPE_DETAIL if narrow is None else (
+                f"This API key's scopes do not include {narrow!r}, {PROJECT_WRITE_SCOPE!r} or "
+                f"{PROJECT_ADMIN_SCOPE!r}, one of which this endpoint requires. "
+                "Mint a key with one of them (or use a signed-in session)."
+            ),
         )
 
 
@@ -367,8 +389,8 @@ def _refuse_scoped_key_write(request: Request, user: User, *, admin: bool = Fals
         return
     if admin:
         _refuse_scoped_key_without_project_admin(user)
-    elif not _ai_scope_alone_allows_this_write(request, user):
-        _refuse_scoped_key_without_write_scope(user)
+    elif not _narrower_scope_allows_this_write(request, user):
+        _refuse_scoped_key_without_write_scope(user, request)
 
 
 _USES_AI_ATTR = "_testlookup_uses_ai"
@@ -406,6 +428,43 @@ def _ai_scope_alone_allows_this_write(request, user: User) -> bool:
     """A scoped key holding ``ai`` on a route that only asks a question."""
     grant = api_key_grant(user)
     return grant is not None and AI_SCOPE in grant.scopes and _route_ai_kind(request) == AI_ASK
+
+
+_NARROW_SCOPE_ATTR = "_testlookup_narrow_write_scope"
+
+
+def takes_narrow_scope(scope: str) -> Callable[[Callable], Callable]:
+    """Mark a route handler that a scoped key may use with ``scope`` alone (TM-8 W3).
+
+    ``scope`` is one of :data:`NARROW_WRITE_SCOPES`. A key holding ``project:write`` or
+    ``project:admin``, a legacy key and a JWT pass as before, and every role and project guard of
+    the route still runs. Not for a route that approves, deletes or needs a QA lead. The marked
+    routes are pinned by ``tests/regression/test_narrow_write_scopes.py``.
+    """
+    if scope not in NARROW_WRITE_SCOPES:
+        raise ValueError(f"not a narrow write scope: {scope!r}")
+
+    def mark(endpoint: Callable) -> Callable:
+        setattr(endpoint, _NARROW_SCOPE_ATTR, scope)
+        return endpoint
+
+    return mark
+
+
+def _route_narrow_scope(request) -> str | None:
+    scope = getattr(request, "scope", None)
+    endpoint = scope.get("endpoint") if isinstance(scope, dict) else None
+    marked = getattr(endpoint, _NARROW_SCOPE_ATTR, None)
+    return marked if marked in NARROW_WRITE_SCOPES else None
+
+
+def _narrower_scope_allows_this_write(request, user: User) -> bool:
+    """A scoped key without ``project:write`` that may use this route all the same: it holds the
+    narrow scope the route is marked with, or ``ai`` on a route that only asks a question."""
+    if _ai_scope_alone_allows_this_write(request, user):
+        return True
+    grant = api_key_grant(user)
+    return grant is not None and _route_narrow_scope(request) in grant.scopes
 
 
 def _refuse_scoped_key_without_ai_scope(request, user: User) -> None:
@@ -1286,7 +1345,8 @@ async def get_current_active_user(
     and project guard resolves through this dependency, so a non-empty scope
     list needs ``project:read`` or ``project:admin`` on GET/HEAD, and
     ``project:write`` or ``project:admin`` on other non-safe methods unless
-    the handler is marked :func:`takes_scoped_key_writes`. This prevents a
+    the handler is marked :func:`takes_scoped_key_writes`, or
+    :func:`takes_narrow_scope` with a scope the key holds. This prevents a
     ``stream:write`` or ``ai`` key from inheriting its owner's read access.
     A legacy key (empty list) and a JWT pass as before. The API-key ingest
     routes (``/api/v1/stream/*``, ``/api/v1/ingest*``, ``/ws/events``)
@@ -1304,9 +1364,9 @@ async def get_current_active_user(
     if (
         _is_write(request)
         and not _route_takes_scoped_key_writes(request)
-        and not _ai_scope_alone_allows_this_write(request, current_user)
+        and not _narrower_scope_allows_this_write(request, current_user)
     ):
-        _refuse_scoped_key_without_write_scope(current_user)
+        _refuse_scoped_key_without_write_scope(current_user, request)
     elif _is_read(request):
         _refuse_scoped_key_without_read_scope(current_user)
     _refuse_scoped_key_without_ai_scope(request, current_user)

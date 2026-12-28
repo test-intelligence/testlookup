@@ -49,6 +49,33 @@ describe('MCP write approval review', () => {
     expect(decideReview).not.toHaveBeenCalled()
   })
 
+  it('names the target in words and shows the values an edit replaces until it is decided', async () => {
+    getReview.mockResolvedValue({
+      ...REVIEW,
+      action: 'case.update',
+      action_title: 'Edit test case',
+      arguments: { case_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', expected_version: 3, title: 'New title' },
+      target: 'TC-CCCCCC Old title (version 3, approved)',
+      current: { title: 'Old title' },
+    })
+    renderPage()
+    expect(await screen.findByText('TC-CCCCCC Old title (version 3, approved)')).toBeInTheDocument()
+    expect(document.querySelector('[data-approval-current]')).toHaveTextContent('{ "title": "Old title" }')
+    expect(document.querySelector('[data-approval-arguments]')).toHaveTextContent('"title": "New title"')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+    expect(await screen.findByText(/cannot be decided again/)).toBeInTheDocument()
+    expect(document.querySelector('[data-approval-current]')).toBeNull()
+  })
+
+  it('leaves the target and the current values out when the action has none', async () => {
+    getReview.mockResolvedValue({ ...REVIEW, target: null, current: null })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Create public report link' })
+    expect(screen.queryByText('Target')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Current values' })).not.toBeInTheDocument()
+  })
+
   it('requires and sends fresh MFA proof with approval', async () => {
     renderPage()
     const approve = await screen.findByRole('button', { name: 'Approve this exact action' })

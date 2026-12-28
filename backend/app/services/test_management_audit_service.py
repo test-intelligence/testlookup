@@ -138,6 +138,8 @@ def _activity_event(
             return "test_plan.created"
         if action == "updated":
             return "test_plan.updated"
+        if action == "deleted":
+            return "test_plan.deleted"
     return None
 
 

@@ -1,12 +1,18 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any, List, Optional
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
+from typing import Annotated, Any, List, Optional
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import human_case_decision, get_current_active_user, require_role
+from app.core.deps import (
+    TESTCASE_WRITE_SCOPE,
+    get_current_active_user,
+    human_case_decision,
+    require_role,
+    takes_narrow_scope,
+)
 from app.core.test_library_vocab import EVIDENCE_GAP_KIND_PATTERN
 from app.db.postgres import get_db
 from app.models.postgres import (
@@ -40,13 +46,16 @@ from app.models.schemas import (
     TestCaseVersionLabelResponse,
     TestCaseVersionResponse,
 )
+from app.routers.mcp_write_approvals import enforce_execution_approval
 from app.routers.test_management_signatures import signed_by
 from app.routers.test_management_shared import (
     require_case_access,
     require_case_access_for_review_target,
     row,
 )
+from app.services import mcp_test_management_writes as assistant_writes
 from app.services.case_last_run_service import last_runs
+from app.services.mcp_write_approval_service import EXECUTION_HEADER
 from app.services.test_management_service import (
     add_test_case_comment,
     apply_review_action,
@@ -86,6 +95,9 @@ from app.services.test_management_metrics_service import emit_staged_test_manage
 from app.services.test_suite_service import list_test_case_evidence_gaps
 
 router = APIRouter()
+
+#: The approval an assistant's write carries (TM-8 W2). Nobody else sends it, and nothing changes without it.
+ApprovalHeader = Annotated[Optional[uuid.UUID], Header(alias=EXECUTION_HEADER)]
 
 # W28 (TCM-01, the API role gap): every route that writes a test case, its
 # review, its comments or its AI notes takes its floor AS A PARAMETER
@@ -486,12 +498,19 @@ async def list_test_cases(
 
 
 @router.post("/cases", response_model=ManagedTestCaseResponse, status_code=status.HTTP_201_CREATED)
+@takes_narrow_scope(TESTCASE_WRITE_SCOPE)
 async def create_test_case(
     payload: ManagedTestCaseCreate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.TESTER)),
+    mcp_approval_id: ApprovalHeader = None,
 ):
-    test_case = await create_managed_test_case(db, payload, current_user)
+    # TM-8 W2: an assistant's proposal that a person approved, saved exactly as it was approved.
+    approved = await enforce_execution_approval(
+        db, approval_id=mcp_approval_id, action=assistant_writes.CREATE,
+        arguments=payload.model_dump(mode="json", exclude_unset=True), user=current_user,
+    )
+    test_case = await create_managed_test_case(db, payload, current_user, from_assistant=approved)
     await db.commit()
     await emit_staged_test_management_metrics(db)
     await db.refresh(test_case)
@@ -500,6 +519,7 @@ async def create_test_case(
 
 # activity: none - nothing to add here: audit_event puts the new case in the feed.
 @router.post("/cases/{case_id}/clone", response_model=ManagedTestCaseResponse, status_code=status.HTTP_201_CREATED)
+@takes_narrow_scope(TESTCASE_WRITE_SCOPE)
 async def clone_test_case(
     case_id: uuid.UUID,
     payload: Optional[TestCaseCloneRequest] = None,
@@ -566,6 +586,7 @@ async def get_test_case(
 
 
 @router.patch("/cases/{case_id}", response_model=ManagedTestCaseResponse)
+@takes_narrow_scope(TESTCASE_WRITE_SCOPE)
 @human_case_decision("update")
 async def update_test_case(
     case_id: uuid.UUID,
@@ -573,8 +594,13 @@ async def update_test_case(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.TESTER)),
     _case=Depends(require_case_access),
+    mcp_approval_id: ApprovalHeader = None,
 ):
-    test_case = await update_managed_test_case(db, case_id, payload, current_user)
+    approved = await enforce_execution_approval(
+        db, approval_id=mcp_approval_id, action=assistant_writes.UPDATE,
+        arguments={"case_id": str(case_id), **payload.model_dump(mode="json", exclude_unset=True)}, user=current_user,
+    )
+    test_case = await update_managed_test_case(db, case_id, payload, current_user, from_assistant=approved)
     await db.commit()
     await emit_staged_test_management_metrics(db)
     await db.refresh(test_case)
@@ -645,6 +671,7 @@ async def label_test_case_version(
 
 
 @router.post("/cases/{case_id}/request-review", response_model=TestCaseReviewResponse)
+@takes_narrow_scope(TESTCASE_WRITE_SCOPE)
 async def request_review(
     case_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
@@ -752,6 +779,7 @@ async def list_comments(
 
 
 @router.post("/cases/{case_id}/comments", response_model=TestCaseCommentResponse, status_code=status.HTTP_201_CREATED)
+@takes_narrow_scope(TESTCASE_WRITE_SCOPE)
 async def add_comment(
     case_id: uuid.UUID,
     payload: TestCaseCommentCreate,

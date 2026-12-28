@@ -11,6 +11,9 @@ import {
 import { extractErrorMessage } from '@/services/apiErrors'
 import { formatCompactDateTime } from '@/utils/formatters'
 
+const VALUES_CLASS =
+  'max-h-[28rem] overflow-auto whitespace-pre-wrap rounded border border-[var(--color-border)] bg-[var(--color-bg)] p-4 text-sm text-[var(--color-text)]'
+
 type ReviewRequestError = { response?: { status?: number; data?: { detail?: unknown } } }
 
 function reviewError(caught: unknown): string {
@@ -94,6 +97,7 @@ function ApprovalReview({ approvalId }: { approvalId: string }) {
       </section>
 
       <dl className="grid gap-2 text-sm sm:grid-cols-[10rem_1fr]">
+        {review.target ? <><dt className="font-medium">Target</dt><dd className="break-words font-medium" data-approval-target="">{review.target}</dd></> : null}
         <dt className="font-medium">Status</dt><dd>{review.status}</dd>
         <dt className="font-medium">Project</dt><dd className="font-mono">{review.project_id}</dd>
         <dt className="font-medium">Action code</dt><dd className="font-mono">{review.action}</dd>
@@ -101,9 +105,16 @@ function ApprovalReview({ approvalId }: { approvalId: string }) {
         <dt className="font-medium">Argument digest</dt><dd className="break-all font-mono">{review.argument_digest}</dd>
       </dl>
 
+      {pending && review.current ? (
+        <section>
+          <h2 className="mb-2 text-lg font-semibold">Current values</h2>
+          <pre className={VALUES_CLASS} data-approval-current="">{JSON.stringify(review.current, null, 2)}</pre>
+        </section>
+      ) : null}
+
       <section>
         <h2 className="mb-2 text-lg font-semibold">Exact action data</h2>
-        <pre className="max-h-[28rem] overflow-auto whitespace-pre-wrap rounded border border-[var(--color-border)] bg-[var(--color-bg)] p-4 text-sm text-[var(--color-text)]" data-approval-arguments="">
+        <pre className={VALUES_CLASS} data-approval-arguments="">
           {JSON.stringify(review.arguments, null, 2)}
         </pre>
       </section>

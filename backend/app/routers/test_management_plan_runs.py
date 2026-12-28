@@ -14,16 +14,18 @@ automated run.
 from __future__ import annotations
 
 import uuid
-from typing import Optional
+from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Header, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import (
+    TESTPLAN_EXECUTE_SCOPE,
     get_current_active_user,
     require_permission,
     resolve_project_scope,
     resolve_release_query_scope,
+    takes_narrow_scope,
 )
 from app.core.permissions import Permission
 from app.db.postgres import get_db
@@ -46,14 +48,17 @@ from app.models.schemas import (
     TestPlanRunStartedResponse,
     TestPlanRunUpdate,
 )
+from app.routers.mcp_write_approvals import enforce_execution_approval
 from app.routers.test_management_shared import require_plan_access, require_plan_run_access
 from app.routers.test_management_signatures import signed_by
+from app.services import mcp_test_management_writes as assistant_writes
 from app.services import test_plan_run_assignment_service as assignments
 from app.services import test_plan_run_read_service as reads
 from app.services import test_plan_run_report_service as reports
 from app.services import test_plan_run_service as runs
 from app.services import test_plan_run_vocab as vocab
 from app.services import test_signature_vocab as signature_vocab
+from app.services.mcp_write_approval_service import EXECUTION_HEADER
 
 router = APIRouter()
 
@@ -73,6 +78,7 @@ async def list_test_plan_runs(
 
 
 @router.post("/plans/{plan_id}/runs", response_model=TestPlanRunStartedResponse, status_code=status.HTTP_201_CREATED)
+@takes_narrow_scope(TESTPLAN_EXECUTE_SCOPE)
 async def start_test_plan_run(
     plan_id: uuid.UUID,
     payload: TestPlanRunCreate,
@@ -226,6 +232,7 @@ async def get_test_plan_run_item(
     "/plan-runs/{plan_run_id}/items/{run_item_id}/results", response_model=TestPlanRunItemDetailResponse,
     status_code=status.HTTP_201_CREATED,
 )
+@takes_narrow_scope(TESTPLAN_EXECUTE_SCOPE)
 async def record_test_plan_run_result(
     plan_run_id: uuid.UUID,
     run_item_id: uuid.UUID,
@@ -233,6 +240,7 @@ async def record_test_plan_run_result(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission(Permission.TESTPLAN_EXECUTE)),
     run: TestPlanRun = Depends(require_plan_run_access),
+    mcp_approval_id: Annotated[Optional[uuid.UUID], Header(alias=EXECUTION_HEADER)] = None,
 ):
     """Record a result, for the case as a whole or step by step. Earlier results are kept.
 
@@ -241,6 +249,12 @@ async def record_test_plan_run_result(
     is closed. 403 when the case is assigned to somebody else and the caller
     is below QA engineer.
     """
+    # TM-8 W2: an assistant's proposal that a person approved, recorded exactly as it was approved.
+    await enforce_execution_approval(
+        db, approval_id=mcp_approval_id, action=assistant_writes.RECORD, user=current_user,
+        arguments={"plan_run_id": str(plan_run_id), "run_item_id": str(run_item_id),
+                   **payload.model_dump(mode="json", exclude_unset=True)},
+    )
     item = await runs.record_run_result(
         db, run, run_item_id, current_user, status=payload.status, notes=payload.notes,
         duration_minutes=payload.duration_minutes,

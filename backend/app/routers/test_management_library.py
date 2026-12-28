@@ -24,7 +24,13 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import get_current_active_user, require_role, resolve_project_scope
+from app.core.deps import (
+    TESTCASE_WRITE_SCOPE,
+    get_current_active_user,
+    require_role,
+    resolve_project_scope,
+    takes_narrow_scope,
+)
 from app.core.test_library_vocab import (
     HEALTH_NEEDS_PROJECT_SENTENCE,
     TIMELINE_KIND_INVALID,
@@ -108,6 +114,7 @@ async def get_test_case_timeline(
 
 
 @router.post("/cases/import", response_model=TestCaseImportResponse)
+@takes_narrow_scope(TESTCASE_WRITE_SCOPE)
 async def import_test_cases(
     project_id: uuid.UUID = Query(...),
     dry_run: bool = Query(True),
@@ -172,6 +179,7 @@ async def list_case_requirements(
 @router.post(
     "/cases/{case_id}/requirements", response_model=RequirementLinkRead, status_code=status.HTTP_201_CREATED,
 )
+@takes_narrow_scope(TESTCASE_WRITE_SCOPE)
 async def add_case_requirement(
     case_id: uuid.UUID,
     payload: RequirementLinkCreate,

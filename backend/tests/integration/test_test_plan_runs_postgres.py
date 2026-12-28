@@ -36,8 +36,10 @@ from app.models.postgres import (
     TestPlanRun as RunRow,
     TestPlanRunItem as RunItemRow,
     TestPlanRunResult as ResultRow,
+    TestPlanVersion as PlanVersionRow,
 )
 from app.services import test_plan_run_service as service, test_plan_run_vocab as vocab
+from app.services.test_management_service import record_test_plan_execution
 from tests.integration.plan_run_world import (
     BASE,
     STEPS,
@@ -389,6 +391,115 @@ async def test_only_a_run_without_results_can_be_deleted(world):
     assert (await _counters(world, plan_id)).statuses == ["passed"]
     await _call(world, "GET", f"/plan-runs/{second['id']}", expect=404)
     await _agree(world)
+
+
+# ── deleting the plan itself (TM-8 W4) ───────────────────────────────────────
+
+
+async def _left(world, plan_id):
+    """How many rows the plan still has: itself, its items, versions and runs."""
+    async with world.factory() as session:
+        return [
+            await session.scalar(select(func.count()).select_from(model).where(column == plan_id))
+            for model, column in (
+                (PlanRow, PlanRow.id), (PlanItemRow, PlanItemRow.plan_id),
+                (PlanVersionRow, PlanVersionRow.plan_id), (RunRow, RunRow.plan_id),
+            )
+        ]
+
+
+async def test_a_plan_without_results_is_deleted_with_its_history(world):
+    plan_id, _cases = await _plan(world, "Pay by card", "Pay by invoice")
+    await _start(world, plan_id, name="Smoke")
+    clone = await _call(world, "POST", f"/plans/{plan_id}/clone", expect=201)
+    frozen = await _call(
+        world, "POST", "/baselines", user=world.lena, expect=201,
+        json={"project_id": str(world.project.id), "name": "Before", "source": {"kind": "plan", "plan_id": str(plan_id)}},
+    )
+    assert frozen["source_plan_id"] == str(plan_id)
+
+    for person in (world.vera, world.tess, world.enzo, world.outsider):
+        await _call(world, "DELETE", f"/plans/{plan_id}", user=person, expect=403)
+    assert (await _left(world, plan_id))[0] == 1
+    await _call(world, "DELETE", f"/plans/{plan_id}", user=world.lena, expect=204)
+
+    assert await _left(world, plan_id) == [0, 0, 0, 0]
+    await _call(world, "GET", f"/plans/{plan_id}", expect=404)
+    await _call(world, "DELETE", f"/plans/{plan_id}", user=world.lena, expect=404)
+    # What was made from the plan stays; only its link goes.
+    assert (await _call(world, "GET", f"/plans/{clone['id']}"))["cloned_from_id"] is None
+    kept = await _call(world, "GET", f"/baselines/{frozen['id']}")
+    assert (kept["source_plan_id"], kept["source_label"], kept["item_count"]) == (None, "Sprint 42", 2)
+    async with world.factory() as session:
+        audit = (await session.execute(
+            select(AuditRow).where(AuditRow.entity_id == plan_id, AuditRow.action == "deleted")
+        )).scalar_one()
+        feed = (await session.execute(
+            select(ProjectActivityEvent).where(ProjectActivityEvent.event_type == "test_plan.deleted")
+            .where(ProjectActivityEvent.project_id == world.project.id)
+        )).scalar_one()
+    assert (audit.actor_id, audit.details) == (world.lena.id, "Test plan 'Sprint 42' deleted: it had no results")
+    assert audit.old_values == {
+        "name": "Sprint 42", "status": "draft", "version": 3, "test_cases": 2, "runs": ["Smoke"],
+    }
+    assert (feed.summary, feed.source_id) == ("Test plan Sprint 42 was deleted", audit.id)
+
+
+@pytest.mark.parametrize("where", ["the current run", "an earlier run", "before runs"])
+async def test_a_plan_with_a_result_is_not_deleted(world, where):
+    plan_id, cases = await _plan(world, "Pay by card")
+    if where == "before runs":
+        await _execute(world, plan_id, cases["Pay by card"][1], "passed")
+        async with world.factory() as session:
+            await session.execute(delete(RunRow).where(RunRow.plan_id == plan_id))
+            await session.commit()
+    else:
+        run = await _start(world, plan_id)
+        item = (await _items(world, run["id"]))["Pay by card"]
+        await _record(world, run["id"], item["id"], status="failed", notes="no receipt")
+        if where == "an earlier run":
+            await _start(world, plan_id)
+            assert (await _counters(world, plan_id)).statuses == ["not_run"]
+    before = await _left(world, plan_id)
+
+    refused = await _call(world, "DELETE", f"/plans/{plan_id}", user=world.lena, expect=409)
+
+    assert refused["detail"] == '"Sprint 42" has recorded results, so it cannot be deleted. Archive it instead.'
+    await _call(world, "PATCH", f"/plans/{plan_id}", json={"status": "archived"})
+    refused = await _call(world, "DELETE", f"/plans/{plan_id}", user=world.lena, expect=409)
+    assert refused["detail"] == '"Sprint 42" has recorded results, so it cannot be deleted.'
+    assert before[0] == 1
+    plan_rows, item_rows, version_rows, run_rows = await _left(world, plan_id)
+    assert [plan_rows, item_rows, version_rows - 1, run_rows] == before     # archiving saved a version
+    async with world.factory() as session:
+        assert not (await session.execute(
+            select(AuditRow).where(AuditRow.entity_id == plan_id, AuditRow.action == "deleted")
+        )).all()
+
+
+async def test_a_result_sent_while_the_plan_is_deleted_finds_no_plan(world):
+    plan_id, cases = await _plan(world, "Pay by card")
+    async with world.factory() as session:
+        await service.delete_plan_without_results(session, plan_id, world.lena)
+        late = asyncio.create_task(_execute(world, plan_id, cases["Pay by card"][1], "passed", expect=404))
+        await asyncio.sleep(0.3)
+        assert not late.done()     # it waits for the plan's row
+        await session.commit()
+    assert (await late)["detail"] == "Test plan not found"
+    assert await _left(world, plan_id) == [0, 0, 0, 0]
+
+
+async def test_a_plan_with_a_result_sent_first_is_not_deleted(world):
+    plan_id, cases = await _plan(world, "Pay by card")
+    async with world.factory() as session:
+        await record_test_plan_execution(
+            session, plan_id, cases["Pay by card"][1], "passed", None, None, world.tess,
+        )
+        late = asyncio.create_task(_call(world, "DELETE", f"/plans/{plan_id}", user=world.lena, expect=409))
+        await asyncio.sleep(0.3)
+        assert not late.done()
+        await session.commit()
+    assert (await late)["detail"] == vocab.PLAN_HAS_RESULTS.format(name="Sprint 42") + vocab.ARCHIVE_INSTEAD
 
 
 # ── the feature off, other projects, roles ───────────────────────────────────

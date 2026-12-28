@@ -148,6 +148,7 @@ import SavedGenerationCitations from '@/components/rag/SavedGenerationCitations'
 import RequirementCoverageCard from '@/pages/test-management/RequirementCoverageCard'
 // TM-6: folders (the tree and its first set-up load when they are shown) and clones.
 import { CaseClonedFrom, CloneButton, PlanClonedFrom } from '@/pages/test-management/ClonedFrom'
+import { PlanDeleteButton, PlanDeletePanel } from '@/pages/test-management/PlanDelete'
 import { ALL_CASES_LABEL, FOLDERS_TITLE, NO_FOLDER_LABEL, emptyFolderText, folderFilterText, shownPath } from '@/pages/test-management/folderModel'
 import { useCaseFolders } from '@/pages/test-management/useCaseFolders'
 import { testCaseFoldersService } from '@/services/testCaseFoldersService'
@@ -2857,6 +2858,8 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
   const [expandedPlan, setExpandedPlan] = useState<string | null>(null)
   // TM-3 V1 / TM-5: what the open plan shows under its buttons: its test cases, its runs, or its history.
   const [planView, setPlanView] = useState<'history' | 'items' | 'runs'>('items')
+  // TM-8: the plan whose Delete was clicked; the question shows under its buttons.
+  const [deletingPlan, setDeletingPlan] = useState<string | null>(null)
   // TM-5: a run opens in place of the plans (`?planRun=<id>`); the list keeps its page and its open plan.
   const runsOn = useFeatureEnabled('test_plan_runs')
   const openRun = useDetailParam('planRun', RUN_WITH_VIEW)
@@ -3147,7 +3150,22 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
                         failedText={PLAN_RESULTS_FAILED}
                         disabled={downloadingPlan !== null}
                       />
+                      <PlanDeleteButton plan={plan} asking={deletingPlan === plan.id} onAsk={() => setDeletingPlan(plan.id)} />
                     </div>
+                    {deletingPlan === plan.id && (
+                      <PlanDeletePanel
+                        plan={plan}
+                        onCancel={() => setDeletingPlan(null)}
+                        onChanged={() => { setDeletingPlan(null); void mutate() }}
+                        onDeleted={() => {
+                          setDeletingPlan(null)
+                          setExpandedPlan(null)
+                          // The last plan of a later page: that page is gone too.
+                          if (plans.length === 1 && page > 1) setPage(page - 1)
+                          else void mutate()
+                        }}
+                      />
+                    )}
                     <div className="flex gap-1 border-b border-[var(--color-border)]" data-plan-views="">
                       {(runsOn ? PLAN_VIEWS_WITH_RUNS : PLAN_VIEWS).map(([view, label]) => (
                         <button

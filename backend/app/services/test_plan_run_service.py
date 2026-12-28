@@ -11,7 +11,8 @@ every result recorded for them. The plan itself shows its newest run
 * A result is appended, never changed. A failed step makes the result failed,
   unless the tester says in the notes why it is not.
 * A closed run takes no results and no edits. Reopening it needs a reason.
-* A run without results can be deleted; one with results cannot.
+* A run without results can be deleted; one with results cannot. The same
+  holds for the whole plan (:func:`delete_plan_without_results`).
 
 ``PATCH /plans/{id}/items/{item}/execute`` keeps its shape and writes to the
 plan's current run (:func:`run_for_a_plan_result`), with the feature on or off,
@@ -315,6 +316,38 @@ async def delete_empty_run(db: AsyncSession, run: TestPlanRun, actor: User) -> N
         await mirror_plan(db, plan, newest)
 
 
+async def delete_plan_without_results(db: AsyncSession, plan_id: uuid.UUID, actor: User) -> None:
+    """Remove a plan nothing was ever recorded in, with its items, versions and empty runs (TM-8 W4).
+
+    409 for a plan with a result: in its current run, in an earlier one, or
+    from before runs. Such a plan is archived instead. Every way to record a
+    result locks the plan first, so none can arrive between this check and the
+    delete: it waits, and then finds no plan.
+    """
+    plan = await get_plan_or_404(db, plan_id, for_update=True)
+    recorded = await db.scalar(
+        select(func.sum(_ITEM.result_count)).join(TestPlanRun, TestPlanRun.id == _ITEM.run_id)
+        .where(TestPlanRun.plan_id == plan.id)
+    )
+    if recorded or await plan_needs_import(db, plan.id):
+        instead = "" if plan.status == "archived" else vocab.ARCHIVE_INSTEAD
+        raise _refuse(vocab.PLAN_HAS_RESULTS.format(name=plan.name) + instead)
+    names = (
+        await db.scalars(select(TestPlanRun.name).where(TestPlanRun.plan_id == plan.id).order_by(TestPlanRun.number))
+    ).all()
+    await audit_event(
+        db, "test_plan", plan.id, plan.project_id, "deleted", actor,
+        old_values={
+            "name": plan.name, "status": plan.status, "version": plan.version, "test_cases": plan.total_cases,
+            "runs": list(names),
+        },
+        details=f"Test plan '{plan.name}' deleted: it had no results",
+    )
+    # The database removes the plan's items, versions and runs with it, and
+    # empties the link of a baseline or a clone made from it.
+    await db.execute(delete(TestPlan).where(TestPlan.id == plan.id))
+
+
 # ── results ──────────────────────────────────────────────────────────────────
 
 
@@ -364,6 +397,25 @@ async def _checked_steps(
     return sorted(sent)
 
 
+async def checked_result(
+    db: AsyncSession, item: TestPlanRunItem, project_id: uuid.UUID, actor: User, *,
+    status: Optional[str], notes: Optional[str], steps: Sequence[tuple[int, str, Optional[str]]],
+) -> tuple[str, list[tuple[int, str, Optional[str]]]]:
+    """The result's status and step outcomes, once ``actor`` may record them on this item; 403 or 422 otherwise."""
+    await require_may_record(db, item, project_id, actor)
+    # A later approval or a change to the plan pin cannot authorize the
+    # earlier case version at which this run was started.
+    await _require_reviewed_pr_version(db, item.test_case_id, item.case_version)
+    checked = await _checked_steps(db, item, steps)
+    outcome = status or vocab.status_from_steps(step_status for _number, step_status, _note in checked)
+    if outcome is None:
+        raise HTTPException(status_code=422, detail=vocab.RESULT_NEEDED)
+    a_step_failed = any(step_status == vocab.FAILED for _number, step_status, _note in checked)
+    if a_step_failed and outcome != vocab.FAILED and not notes:
+        raise HTTPException(status_code=422, detail=vocab.FAILED_STEP_NEEDS_NOTE)
+    return outcome, checked
+
+
 async def record_run_result(
     db: AsyncSession, run: TestPlanRun, run_item_id: uuid.UUID, actor: User, *,
     status: Optional[str], notes: Optional[str] = None, duration_minutes: Optional[int] = None,
@@ -380,17 +432,9 @@ async def record_run_result(
     item = (await db.execute(statement)).scalar_one_or_none()
     if item is None:
         raise HTTPException(status_code=404, detail=vocab.ITEM_NOT_FOUND)
-    await require_may_record(db, item, plan.project_id, actor)
-    # A later approval or a change to the plan pin cannot authorize the
-    # earlier case version at which this run was started.
-    await _require_reviewed_pr_version(db, item.test_case_id, item.case_version)
-    checked = await _checked_steps(db, item, steps)
-    outcome = status or vocab.status_from_steps(step_status for _number, step_status, _note in checked)
-    if outcome is None:
-        raise HTTPException(status_code=422, detail=vocab.RESULT_NEEDED)
-    a_step_failed = any(step_status == vocab.FAILED for _number, step_status, _note in checked)
-    if a_step_failed and outcome != vocab.FAILED and not notes:
-        raise HTTPException(status_code=422, detail=vocab.FAILED_STEP_NEEDS_NOTE)
+    outcome, checked = await checked_result(
+        db, item, plan.project_id, actor, status=status, notes=notes, steps=steps,
+    )
     await _write_result(
         db, plan, run, item, actor, steps=checked,
         status=outcome, notes=notes, duration_minutes=duration_minutes,

@@ -265,6 +265,11 @@ export function refreshPlanRunHeader(runId: string) {
   return appMutate((key) => Array.isArray(key) && key[0] === 'tm-plan-run' && key[1] === runId)
 }
 
+/** After a plan is deleted: the plan lists and what other plans show, but nothing about the plan that is gone. */
+export function refreshAfterPlanDelete(planId: string) {
+  return appMutate((key) => Array.isArray(key) && typeof key[0] === 'string' && key[0].startsWith('tm-plan') && !key.includes(planId))
+}
+
 /** After a delete: everything but the run that is gone, so nothing asks for it. */
 export function refreshAfterPlanRunDelete(runId: string) {
   return appMutate((key) => Array.isArray(key) && typeof key[0] === 'string' && key[0].startsWith('tm-plan') && key[1] !== runId)

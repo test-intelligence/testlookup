@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import get_current_active_user, require_permission
+from app.core.deps import TESTPLAN_EXECUTE_SCOPE, get_current_active_user, require_permission, takes_narrow_scope
 from app.core.permissions import Permission
 from app.db.postgres import get_db, release_read_connection
 from app.models.postgres import TestPlanRun, User
@@ -50,6 +50,7 @@ router = APIRouter()
     response_model=TestPlanRunFileResponse, status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_permission(Permission.TESTPLAN_EXECUTE))],
 )
+@takes_narrow_scope(TESTPLAN_EXECUTE_SCOPE)
 async def attach_test_plan_run_file(
     plan_run_id: uuid.UUID,
     result_id: uuid.UUID,

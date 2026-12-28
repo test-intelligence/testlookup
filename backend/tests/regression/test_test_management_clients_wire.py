@@ -40,16 +40,16 @@ FOLDER_FILTERS = {"folder", "subfolders", "custom_field"}
 SUITE_AND_AI_FILTERS = {"suite_name", "ai_generated"}
 
 
-def _query_names(path: str) -> set[str]:
+def _query_names(path: str, method: str = "GET") -> set[str]:
     from fastapi.dependencies.utils import get_flat_dependant
 
     from app.main import app
 
     for route in app.routes:
-        if getattr(route, "path", None) == path and "GET" in (getattr(route, "methods", None) or ()) \
+        if getattr(route, "path", None) == path and method in (getattr(route, "methods", None) or ()) \
                 and getattr(route, "dependant", None):
             return {param.alias for param in get_flat_dependant(route.dependant).query_params}
-    raise AssertionError(f"no GET route serves {path}")
+    raise AssertionError(f"no {method} route serves {path}")
 
 
 def _function(path: Path, name: str) -> ast.AST:
@@ -213,3 +213,82 @@ def test_the_by_id_reads_send_no_query():
                 assert not any(kw.arg == "params" for kw in node.keywords), (
                     f"{func.name} sends a query to a route that reads none"
                 )
+
+
+# ── TM-8 W2: the tools that write, and the two reads they need ────────────────
+
+MCP_WRITES = REPO_ROOT / "mcp" / "tools" / "test_management_writes.py"
+MCP_RUNS = REPO_ROOT / "mcp" / "tools" / "test_plan_runs.py"
+
+
+@pytest.mark.parametrize(("tool", "action"), [
+    ("create_draft_test_case", "case.create"), ("propose_test_case_edit", "case.update"),
+    ("record_test_result", "plan_run.record_result"),
+])
+def test_each_mcp_write_offers_exactly_what_may_be_proposed(tool, action):
+    """An argument the server does not take would be refused after the assistant wrote it; a missing one is lost."""
+    from app.services.mcp_test_management_writes import FIELDS
+
+    func = _function(MCP_WRITES, tool)
+    takes = {a.arg for a in func.args.args + func.args.kwonlyargs}
+    assert takes - {"approval_id"} == FIELDS[action]
+
+
+def test_the_mcp_plan_tools_send_only_what_the_routes_read():
+    plans = _params_literal(_function(MCP_RUNS, "list_test_plans"))
+    assert plans == {"project_id", "status", "page", "size"} <= _query_names(PLANS)
+    assert {"page", "size"} <= _query_names(f"{PLANS}/{{plan_id}}/runs")
+    assert {"status", "search", "page", "size"} <= _query_names("/api/v1/test-management/plan-runs/{plan_run_id}/items")
+    assert _query_names("/api/v1/test-management/plan-runs/{plan_run_id}") == set()
+
+
+# ── TM-8 W1: the CLI commands that write ──────────────────────────────────────
+
+CLI_WRITES = REPO_ROOT / "cli" / "testlookup_cli" / "commands" / "case_writes.py"
+CLI_RUNS = REPO_ROOT / "cli" / "testlookup_cli" / "commands" / "plan_runs.py"
+
+
+def test_the_cli_writes_and_leaves_alone_exactly_the_fields_of_a_case():
+    """``cases get -o json`` prints the response; each field of it is either one the routes take or one that is
+    known to be read-only, so an edited file can be sent back and a mistyped field is refused."""
+    from app.models.schemas import ManagedTestCaseCreate, ManagedTestCaseResponse, ManagedTestCaseUpdate
+
+    writable, read_only = (_module_constant(CLI_WRITES, name) for name in ("WRITABLE", "READ_ONLY"))
+    assert set(writable) == set(ManagedTestCaseCreate.model_fields) - {"project_id"}
+    assert set(writable) == set(ManagedTestCaseUpdate.model_fields) - {"expected_version", "change_summary"}
+    assert set(writable) | set(read_only) == set(ManagedTestCaseResponse.model_fields)
+    assert not set(writable) & set(read_only)
+
+
+def _bodies(func: ast.AST) -> set[str]:
+    """The keywords given to ``_options(...)``: each is a field of the request body."""
+    return {kw.arg for node in ast.walk(func) if isinstance(node, ast.Call)
+            and getattr(node.func, "id", "") == "_options" for kw in node.keywords}
+
+
+def test_the_cli_write_options_are_fields_of_the_routes():
+    from app.models.schemas import (
+        ManagedTestCaseCreate,
+        ManagedTestCaseUpdate,
+        TestPlanRunCreate,
+        TestPlanRunResultCreate,
+        TestPlanRunStepOutcome,
+    )
+
+    assert "title" in _bodies(_function(CLI_WRITES, "create_case")) <= set(ManagedTestCaseCreate.model_fields)
+    assert "change_summary" in _bodies(_function(CLI_WRITES, "update_case")) <= set(ManagedTestCaseUpdate.model_fields)
+    assert {"name", "build", "release_id", "environment_ids"} == set(TestPlanRunCreate.model_fields)
+    assert {"status", "notes", "duration_minutes", "steps"} == set(TestPlanRunResultCreate.model_fields)
+    assert {"step_number", "status", "note"} == set(TestPlanRunStepOutcome.model_fields)
+    source = CLI_RUNS.read_text(encoding="utf-8")
+    for field in ("release_id", "environment_ids", "duration_minutes", "note"):
+        assert f'"{field}"' in source
+
+
+def test_the_cli_import_sends_the_query_the_route_reads():
+    sent = {"project_id", "dry_run", "mode"}
+    dicts = [{k.value for k in node.keys if isinstance(k, ast.Constant)}
+             for node in ast.walk(_function(CLI_WRITES, "import_cases")) if isinstance(node, ast.Dict)]
+    assert sent in dicts and sent <= _query_names("/api/v1/test-management/cases/import", "POST")
+    from app.core.test_library_vocab import IMPORT_MODES
+    assert set(IMPORT_MODES) == {"create", "upsert"}
