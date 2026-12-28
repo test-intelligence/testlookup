@@ -30,14 +30,13 @@ HISTORY_EXPORT = "/api/v1/test-management/cases/history/export"
 CLI_PLANS = REPO_ROOT / "cli" / "testlookup_cli" / "commands" / "plans.py"
 PLANS = "/api/v1/test-management/plans"
 
-LIST_FILTERS = {"project_id", "status", "test_type", "priority", "suite_name", "search", "owner",
-                "automation", "requirement", "include_archived", "page", "size"}
-EXPORT_FILTERS = {"project_id", "status", "test_type", "priority", "search", "owner", "automation", "requirement"}
+#: What the command line's ``cases export`` sends: the filters its ``cases list`` sends, without include-archived
+#: (an export without a status holds every status) and without paging.
+EXPORT_FILTERS = {"project_id", "status", "test_type", "priority", "suite_name", "search", "owner", "automation",
+                  "requirement", "ai_generated"}
+LIST_FILTERS = EXPORT_FILTERS | {"include_archived", "page", "size"}
 #: TM-6 L1, L3: read by the list and by every export; the command line does not offer them.
 FOLDER_FILTERS = {"folder", "subfolders", "custom_field"}
-#: What the page's Suite filter and AI drafts view send to the list and to every export; the command line's export
-#: does not offer them.
-SUITE_AND_AI_FILTERS = {"suite_name", "ai_generated"}
 
 
 def _query_names(path: str, method: str = "GET") -> set[str]:
@@ -89,9 +88,9 @@ def _called_names(func: ast.AST) -> set[str]:
 
 
 def test_the_routes_declare_what_these_tests_assume():
-    assert LIST_FILTERS | FOLDER_FILTERS | SUITE_AND_AI_FILTERS <= _query_names(CASES)
+    assert LIST_FILTERS | FOLDER_FILTERS <= _query_names(CASES)
     excel = _query_names(EXCEL)
-    assert EXPORT_FILTERS | FOLDER_FILTERS | SUITE_AND_AI_FILTERS <= excel
+    assert EXPORT_FILTERS | FOLDER_FILTERS <= excel
     # Why this file exists: the export reads no include-archived.
     assert not {"include_archived", "page", "size"} & excel
     assert _query_names(CASE) == set() and _query_names(HISTORY) == set()
@@ -145,7 +144,6 @@ def test_each_route_cli_cases_export_calls_reads_what_it_sends(constant, path, a
     assert _module_constant(CLI_CASES, constant) == path
     reads = _query_names(path)
     assert EXPORT_FILTERS | adds <= reads, f"{path} does not read {sorted((EXPORT_FILTERS | adds) - reads)}"
-    assert SUITE_AND_AI_FILTERS <= reads, f"{path} drops {sorted(SUITE_AND_AI_FILTERS - reads)}, which the page sends"
     assert "include_archived" not in reads
 
 
@@ -161,7 +159,7 @@ def test_cli_background_export_calls_the_job_routes_with_a_body_they_read():
     """TM-2 E4: ``cases export --background`` starts, reads and downloads a job on routes the server has, sends
     a body made of the export's own filters, and offers exactly the formats a job writes."""
     from app.main import app
-    from app.routers.test_case_export_jobs import CaseExportRequest
+    from app.routers.test_case_export_jobs import CaseExportJobRead, CaseExportRequest
     from app.services import test_case_export_job_vocab as vocab
 
     jobs = _module_constant(CLI_CASES, "JOBS")
@@ -175,10 +173,11 @@ def test_cli_background_export_calls_the_job_routes_with_a_body_they_read():
     source = CLI_CASES.read_text(encoding="utf-8")
     assert 'f"{JOBS}/{job_id}"' in source and 'f"{JOBS}/{job_id}/download"' in source
     # The body is the format plus the export's filters without the project, which rides the query.
-    assert set(CaseExportRequest.model_fields) == (
-        (EXPORT_FILTERS - {"project_id"}) | FOLDER_FILTERS | SUITE_AND_AI_FILTERS | {"format"}
-    )
+    assert set(CaseExportRequest.model_fields) == (EXPORT_FILTERS - {"project_id"}) | FOLDER_FILTERS | {"format"}
     assert "job_body" in _called_names(_function(CLI_CASES, "background_export"))
+    # Before it waits for an export already running, the command compares these with its own.
+    assert {"kind", "format", "filters"} <= set(CaseExportJobRead.model_fields)
+    assert "selection" in _called_names(_function(CLI_CASES, "background_export"))
     assert tuple(_module_constant(CLI_CASES, "BACKGROUND_CASE_FORMATS")) == vocab.JOB_FORMATS["cases"]
     assert set(_module_constant(CLI_CASES, "HISTORY_FORMATS")) == set(vocab.JOB_FORMATS["history"])
     # The command's own waiting ends before the server gives up on a running job.
