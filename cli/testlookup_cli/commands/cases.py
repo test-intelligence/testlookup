@@ -8,8 +8,9 @@ Reads the routes the Test Management page reads (``GET /api/v1/test-management/c
 ``--project`` (id or name) is required on ``list`` and ``export``: a non-admin
 who names no project gets an empty list from the server, never an error. A page
 that has more says so ("N shown of M, more — --all or --page …"): never a silent
-cap. ``export`` offers no ``--suite``, and the export routes read no
-include-archived: the file holds every status, as the page's export does.
+cap. ``export`` takes the list's filters except ``--include-archived``, which the
+export routes do not read: without ``--status`` the file holds every status, as
+the page's export does.
 
 ``export --format`` (TM-2): ``xlsx`` is the workbook the page has always exported;
 ``xlsx-v2``, ``csv`` and ``json`` are the lossless export (every step's expected
@@ -25,8 +26,9 @@ seconds until it settles or ``--timeout`` passes, then streams the file to
 ``--output``. Without the flag the command switches to the job by itself when
 the server answers ``export_too_large``, and says so. The plain workbook
 (``xlsx``) is not written in the background: ask for ``xlsx-v2``, ``csv`` or
-``json``. Running the command again while an export of the same kind and
-format is in progress waits for that one instead of starting another.
+``json``. Running the command again while the same export (kind, format and
+filters) is in progress waits for that one instead of starting another; while a
+different one is, the command stops, because that file is not this selection.
 """
 from __future__ import annotations
 
@@ -74,6 +76,10 @@ PLAIN_WORKBOOK_TOO_LARGE = (
     "The plain workbook (xlsx) holds at most 10,000 cases and is not written in the background. "
     "Use --format xlsx-v2, csv or json: a larger selection is then exported in the background."
 )
+#: ``list`` and ``export`` take these two filters under one name with one help text.
+SUITE_HELP = "Suite name (exact, case-insensitive)."
+AI_GENERATED_FLAGS = "--ai-generated/--no-ai-generated"
+AI_GENERATED_HELP = "Only the cases marked as AI-generated, or only the others (default: both)."
 
 
 def _fail(e: Exception) -> None:
@@ -103,12 +109,14 @@ def list_params(
     owner: Optional[str] = None,
     automation: Optional[str] = None,
     requirement: Optional[str] = None,
+    ai_generated: Optional[bool] = None,
     include_archived: bool = False,
     page: int = 1,
     size: int = DEFAULT_SIZE,
 ) -> dict:
     """``cases list``'s query string, with the REST names; an unused option is
-    not sent (the route's own default applies)."""
+    not sent (the route's own default applies). ``ai_generated=False`` is a
+    filter too, so only ``None`` is left out."""
     params: dict[str, Any] = {"project_id": project_id, "page": page, "size": size}
     if statuses:
         params["status"] = list(statuses)
@@ -126,6 +134,8 @@ def list_params(
         params["automation"] = automation
     if requirement:
         params["requirement"] = requirement
+    if ai_generated is not None:
+        params["ai_generated"] = ai_generated
     if include_archived:
         params["include_archived"] = True
     return params
@@ -137,14 +147,16 @@ def export_params(
     statuses: Optional[list[str]] = None,
     test_types: Optional[list[str]] = None,
     priorities: Optional[list[str]] = None,
+    suite: Optional[str] = None,
     search: Optional[str] = None,
     owner: Optional[str] = None,
     automation: Optional[str] = None,
     requirement: Optional[str] = None,
+    ai_generated: Optional[bool] = None,
 ) -> dict:
-    """``cases export``'s query string: only filters the export routes read. They
-    read no ``include_archived`` (FastAPI would drop it without a word). They do
-    read ``suite_name`` and ``ai_generated``, which this command does not offer."""
+    """``cases export``'s query string (a background export sends the same filters
+    in its body): the list's filters, as every export route reads them. They read
+    no ``include_archived`` (FastAPI would drop it without a word)."""
     params: dict[str, Any] = {"project_id": project_id}
     if statuses:
         params["status"] = list(statuses)
@@ -152,6 +164,8 @@ def export_params(
         params["test_type"] = list(test_types)
     if priorities:
         params["priority"] = list(priorities)
+    if suite:
+        params["suite_name"] = suite
     if search:
         params["search"] = search
     if owner:
@@ -160,6 +174,8 @@ def export_params(
         params["automation"] = automation
     if requirement:
         params["requirement"] = requirement
+    if ai_generated is not None:
+        params["ai_generated"] = ai_generated
     return params
 
 
@@ -200,9 +216,42 @@ def _detail(error: Exception) -> dict:
     return detail if isinstance(detail, dict) else {}
 
 
+def _filters(params: dict) -> dict:
+    """The export's own filters: its query without the project."""
+    return {name: value for name, value in params.items() if name != "project_id"}
+
+
 def job_body(fmt: str, params: dict) -> dict:
     """A background export's request body: the format and the export's own filters (the project rides the query)."""
-    return {"format": fmt, **{name: value for name, value in params.items() if name != "project_id"}}
+    return {"format": fmt, **_filters(params)}
+
+
+def selection(filters: Any) -> dict:
+    """Filters in the form two exports are compared in: no blank value (a job keeps none), repeated values in any
+    order, a suite's name in any capitals (as the server matches it)."""
+    kept: dict[str, Any] = {}
+    for name, value in (filters if isinstance(filters, dict) else {}).items():
+        if isinstance(value, bool):         # False is a filter too
+            kept[name] = value
+        elif isinstance(value, (list, tuple)):
+            values = sorted({str(item) for item in value if str(item).strip()})
+            if values:
+                kept[name] = values
+        elif value is not None and str(value).strip():
+            kept[name] = str(value).strip().lower() if name == "suite_name" else str(value)
+    return kept
+
+
+def _said(filters: Any) -> str:
+    """Filters as an error names them: ``status=approved|draft, ai_generated=false``, or ``none``."""
+    said = []
+    for name, value in selection(filters).items():
+        if isinstance(value, bool):
+            value = "true" if value else "false"
+        elif isinstance(value, list):
+            value = "|".join(value)
+        said.append(f"{name}={value}")
+    return ", ".join(said) or "none"
 
 
 def _rows(job: dict) -> str:
@@ -235,7 +284,13 @@ async def background_export(
                 "Wait for it to finish, then run this again.",
                 EXIT_ERROR,
             ) from error
-        output.print_warning("An export of this selection's kind and format is already in progress: waiting for it.")
+        if selection(job.get("filters")) != selection(_filters(params)):
+            raise CLIError(
+                f"Another export of this project is in progress with different filters ({_said(job.get('filters'))}), "
+                "so its file is not this selection. Wait for it to finish, then run this again.",
+                EXIT_ERROR,
+            ) from error
+        output.print_warning("The same export is already in progress: waiting for it.")
     job = job if isinstance(job, dict) else {}
     job_id = job.get("id")
     if not job_id:
@@ -321,11 +376,12 @@ def list_cases(
     statuses: list[str] = typer.Option(None, "--status", help="Repeatable lifecycle state: draft, review_requested, under_review, approved, active, rejected, needs_update, deprecated, archived."),
     test_types: list[str] = typer.Option(None, "--type", help="Repeatable test type, e.g. functional, regression."),
     priorities: list[str] = typer.Option(None, "--priority", help="Repeatable: critical, high, medium, low (or P0-P3)."),
-    suite: str = typer.Option(None, "--suite", help="Suite name (exact, case-insensitive)."),
+    suite: str = typer.Option(None, "--suite", help=SUITE_HELP),
     search: str = typer.Option(None, "--search", help="Title, description, tags, a TC- id prefix, or a requirement key."),
     owner: str = typer.Option(None, "--owner", help="'me' or a user id."),
     automation: str = typer.Option(None, "--automation", help="automated|not_automated"),
     requirement: str = typer.Option(None, "--requirement", help="Only cases linked to this requirement key."),
+    ai_generated: Optional[bool] = typer.Option(None, AI_GENERATED_FLAGS, help=AI_GENERATED_HELP),
     include_archived: bool = typer.Option(False, "--include-archived", help="Also list archived cases (deprecated ones need --status deprecated)."),
     page: int = typer.Option(1, "--page", help="Page to read (from 1)."),
     size: int = typer.Option(None, "--size", help=f"Cases per page (1-{MAX_SIZE}; default {DEFAULT_SIZE}, or {MAX_SIZE} with --all)."),
@@ -344,7 +400,7 @@ def list_cases(
         pid = await release_resolver.resolve_project(project, profile_name=profile_name)
         params = list_params(
             project_id=pid, statuses=statuses, test_types=test_types, priorities=priorities, suite=suite,
-            search=search, owner=owner, automation=automation, requirement=requirement,
+            search=search, owner=owner, automation=automation, requirement=requirement, ai_generated=ai_generated,
             include_archived=include_archived, page=page, size=size,
         )
         return await _pages(params, fetch_all=fetch_all, profile_name=profile_name)
@@ -466,10 +522,12 @@ def export_cases(
     statuses: list[str] = typer.Option(None, "--status", help="Repeatable lifecycle state (default: every status, deprecated and archived included)."),
     test_types: list[str] = typer.Option(None, "--type", help="Repeatable test type."),
     priorities: list[str] = typer.Option(None, "--priority", help="Repeatable: critical, high, medium, low (or P0-P3)."),
+    suite: str = typer.Option(None, "--suite", help=SUITE_HELP),
     search: str = typer.Option(None, "--search", help="As on `cases list`."),
     owner: str = typer.Option(None, "--owner", help="'me' or a user id."),
     automation: str = typer.Option(None, "--automation", help="automated|not_automated"),
     requirement: str = typer.Option(None, "--requirement", help="Only cases linked to this requirement key."),
+    ai_generated: Optional[bool] = typer.Option(None, AI_GENERATED_FLAGS, help=AI_GENERATED_HELP),
     background: bool = typer.Option(
         False, "--background",
         help="Export through a server job and wait for it: for more than 10,000 cases (50,000 versions with --history). "
@@ -480,15 +538,15 @@ def export_cases(
     ),
     profile_name: str = typer.Option(None, "--profile"),
 ):
-    """The project's cases as a file (the page's Export), or their version history. There is no --suite option."""
+    """The project's cases as a file (the page's Export), or their version history. Without --status: every status."""
     async def go():
         fmt = export_format(file_format, out, history=history)
         if background and not history and fmt not in BACKGROUND_CASE_FORMATS:
             raise CLIError(PLAIN_WORKBOOK_TOO_LARGE, EXIT_VALIDATION)
         pid = await release_resolver.resolve_project(project, profile_name=profile_name)
         params = export_params(
-            project_id=pid, statuses=statuses, test_types=test_types, priorities=priorities,
-            search=search, owner=owner, automation=automation, requirement=requirement,
+            project_id=pid, statuses=statuses, test_types=test_types, priorities=priorities, suite=suite,
+            search=search, owner=owner, automation=automation, requirement=requirement, ai_generated=ai_generated,
         )
         if not background:
             path, query = export_request(fmt, params, history=history)

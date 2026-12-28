@@ -1,7 +1,9 @@
 """W34 STRAT-11: ``testlookup cases`` reads the Test Management routes, read-only.
 
-Pinned: the exact query each command sends (the export ONLY the Excel route's
-filters); a project name resolves; table / json / yaml; a page with more says so;
+Pinned: the exact query each command sends (the export ONLY filters its routes
+read, which are the list's without include-archived); ``--suite`` and
+``--ai-generated`` are named and described alike on ``list`` and ``export``; a
+project name resolves; table / json / yaml; a page with more says so;
 ``--all`` follows the pages in order and stops at the cap, saying so; a ``TC-``
 short id resolves when exactly one case matches and exits 2 otherwise; the
 mapped refusals keep their exit codes; export writes the bytes.
@@ -13,6 +15,7 @@ import re
 
 import pytest
 import yaml
+from typer.main import get_command
 from typer.testing import CliRunner
 
 from testlookup_cli import client
@@ -92,14 +95,26 @@ def test_list_sends_the_project_and_the_route_defaults(api):
 def test_list_sends_every_filter_under_its_rest_name(api):
     result = _run("cases", "list", "-p", P1, "--status", "draft", "--status", "approved", "--type", "functional",
                   "--priority", "P1", "--suite", "checkout", "--search", "login", "--owner", "me",
-                  "--automation", "automated", "--requirement", "REQ-7", "--include-archived",
+                  "--automation", "automated", "--requirement", "REQ-7", "--ai-generated", "--include-archived",
                   "--page", "2", "--size", "10", "-o", "json")
     assert result.exit_code == 0, result.output
     assert _sent(api, LIST) == [{
         "project_id": P1, "page": 2, "size": 10, "status": ["draft", "approved"], "test_type": ["functional"],
         "priority": ["P1"], "suite_name": "checkout", "search": "login", "owner": "me",
-        "automation": "automated", "requirement": "REQ-7", "include_archived": True,
+        "automation": "automated", "requirement": "REQ-7", "ai_generated": True, "include_archived": True,
     }]
+
+
+@pytest.mark.parametrize(("argv", "sent"), [
+    ((), {}),
+    (("--ai-generated",), {"ai_generated": True}),
+    (("--no-ai-generated",), {"ai_generated": False}),      # a filter too: not the same as leaving it out
+])
+def test_ai_generated_is_sent_both_ways_and_only_when_asked_for(api, tmp_path, argv, sent):
+    assert _run("cases", "list", "-p", P1, "-o", "json", *argv).exit_code == 0
+    assert _sent(api, LIST) == [{"project_id": P1, "page": 1, "size": 25, **sent}]
+    assert _run("cases", "export", "-p", P1, "-o", str(tmp_path / "x.xlsx"), *argv).exit_code == 0
+    assert _sent(api, EXPORT) == [{"project_id": P1, **sent}]
 
 
 def test_list_table_shows_the_short_id_and_says_there_is_more(api):
@@ -194,11 +209,12 @@ def test_export_writes_the_bytes_and_sends_only_the_excel_routes_filters(api, tm
     assert out.read_bytes() == b"PK\x03\x04xlsx-bytes"
     assert _sent(api, EXPORT) == [{"project_id": P1}]
     _run("cases", "export", "-p", P1, "-o", str(out), "--status", "approved", "--type", "functional",
-         "--priority", "high", "--search", "login", "--owner", "me", "--automation", "not_automated",
-         "--requirement", "REQ-7")
+         "--priority", "high", "--suite", "checkout", "--search", "login", "--owner", "me",
+         "--automation", "not_automated", "--requirement", "REQ-7", "--ai-generated")
     assert _sent(api, EXPORT)[-1] == {
         "project_id": P1, "status": ["approved"], "test_type": ["functional"], "priority": ["high"],
-        "search": "login", "owner": "me", "automation": "not_automated", "requirement": "REQ-7",
+        "suite_name": "checkout", "search": "login", "owner": "me", "automation": "not_automated",
+        "requirement": "REQ-7", "ai_generated": True,
     }
 
 
@@ -214,9 +230,11 @@ def test_export_format_picks_the_route_and_sends_the_format(api, tmp_path, argv,
     """TM-2: the lossless formats go to the v2 route, --history to the history route, each with its format
     and the same filters; the v1 workbook route is not called."""
     out = tmp_path / "out.bin"
-    result = _run("cases", "export", "-p", P1, "-o", str(out), "--status", "approved", "--requirement", "REQ-7", *argv)
+    result = _run("cases", "export", "-p", P1, "-o", str(out), "--status", "approved", "--requirement", "REQ-7",
+                  "--suite", "Checkout", "--no-ai-generated", *argv)
     assert result.exit_code == 0, result.output
-    assert _sent(api, path) == [{"project_id": P1, "status": ["approved"], "requirement": "REQ-7", "format": fmt}]
+    assert _sent(api, path) == [{"project_id": P1, "status": ["approved"], "requirement": "REQ-7",
+                                 "suite_name": "Checkout", "ai_generated": False, "format": fmt}]
     assert _sent(api, EXPORT) == [], "the v1 workbook was not asked for"
     assert out.read_bytes() == b"PK\x03\x04xlsx-bytes"
     assert f"({fmt})" in result.output and ("history" in result.output) is ("--history" in argv)
@@ -262,13 +280,30 @@ def test_the_new_exports_keep_the_refusals_exit_codes(api, tmp_path, argv, statu
     assert not out.exists(), "a refused export leaves no file"
 
 
-def test_export_offers_no_suite():
-    """The command has no --suite, and says so instead of exporting every suite."""
-    result = _run("cases", "export", "-p", P1, "-o", "x.xlsx", "--suite", "checkout")
+def _options(command):
+    """The options of ``cases <command>``, by parameter name."""
+    return {param.name: param for param in get_command(app).commands["cases"].commands[command].params}
+
+
+@pytest.mark.parametrize(("name", "on", "off"), [
+    ("suite", ["--suite"], []),
+    ("ai_generated", ["--ai-generated"], ["--no-ai-generated"]),
+])
+def test_list_and_export_name_and_describe_the_filter_alike(name, on, off):
+    listed, exported = _options("list")[name], _options("export")[name]
+    assert (listed.opts, listed.secondary_opts) == (exported.opts, exported.secondary_opts) == (on, off)
+    assert listed.help and listed.help == exported.help
+    assert listed.default is None and exported.default is None
+
+
+def test_export_offers_no_include_archived():
+    """The export routes read none: an offered --include-archived would be dropped silently. Without --status the
+    file holds every status, archived included."""
+    result = _run("cases", "export", "-p", P1, "-o", "x.xlsx", "--include-archived")
     # Typer forces Rich's terminal output when GITHUB_ACTIONS is set (read at import), so on CI the usage
     # error arrives styled: compare its plain text.
     plain = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
-    assert result.exit_code == 2 and "No such option" in plain and "--suite" in plain
+    assert result.exit_code == 2 and "No such option" in plain and "--include-archived" in plain
 
 
 @pytest.mark.parametrize(("status", "code"), [(403, 4), (404, 5), (422, 2)])
