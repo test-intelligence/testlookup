@@ -13,6 +13,7 @@ A bare ``postgres:16-alpine`` (or ``docker.io/...``) here would bring that back.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,7 @@ pytestmark = pytest.mark.regression
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+COMPOSE_QUEUE_PROOF = REPO_ROOT / "backend" / "tests" / "integration" / "test_compose_queue_delivery_redis.py"
 
 
 def _registry(image: str) -> str:
@@ -44,6 +46,21 @@ def test_service_images_come_from_a_registry_other_than_docker_hub():
     assert images, "ci.yml declares no service containers: this test no longer guards anything"
     pulled_from_hub = {where: image for where, image in images.items() if _registry(image) in ("docker.io", "registry-1.docker.io")}
     assert pulled_from_hub == {}
+
+
+def test_the_compose_queue_proof_pulls_the_broker_ci_pulls():
+    """The proof starts its own broker, and only for a change it covers. It kept the ECR
+    Public name after the service containers had moved, so when that repository was
+    removed (2026-12-28) it failed on every such change, long after the jobs had started."""
+    if not CI_WORKFLOW.exists():
+        pytest.skip("ci.yml not present in this checkout")
+    jobs = yaml.safe_load(CI_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    brokers = {
+        spec["services"]["redis"]["image"]
+        for spec in jobs.values() if "redis" in (spec.get("services") or {})
+    }
+    named = re.findall(r'^BROKER_IMAGE = "([^"]+)"$', COMPOSE_QUEUE_PROOF.read_text(encoding="utf-8"), re.M)
+    assert brokers == set(named)
 
 
 def test_every_buildx_setup_pulls_buildkit_and_base_images_through_mirrors():

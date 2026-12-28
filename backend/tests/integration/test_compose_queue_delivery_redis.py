@@ -25,9 +25,9 @@ TOPOLOGIES = (
     ("gcp-vm", ("docker-compose.release.yml", "docker-compose.gcp-vm.yml")),
     ("airgap", ("docker-compose.release.yml", "docker-compose.airgap.yml")),
 )
-# The broker every Compose stack ships (Valkey), from the mirror ci.yml's own
-# services use: CI runners share Docker Hub's anonymous pull limit, and ECR
-# Public stopped serving the image on 2026-12-28.
+# The broker every Compose stack ships (Valkey), pulled from Google's Docker Hub
+# mirror like CI's service containers: runners share Docker Hub's anonymous pull
+# limit, and ECR Public no longer has the repository (2026-12-28).
 BROKER_IMAGE = "mirror.gcr.io/valkey/valkey:8.1-alpine"
 # Compose renders MongoDB in the air-gap profile, but the queue proof only
 # starts the broker and workers. This reference is never pulled.

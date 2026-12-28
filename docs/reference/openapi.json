@@ -10074,6 +10074,17 @@
       "CaseExportRequest": {
         "description": "What to export: a format of the kind, and the case list's filters (all optional).",
         "properties": {
+          "ai_generated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Generated"
+          },
           "automation": {
             "anyOf": [
               {
@@ -10188,6 +10199,18 @@
             "default": true,
             "title": "Subfolders",
             "type": "boolean"
+          },
+          "suite_name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suite Name"
           },
           "test_type": {
             "anyOf": [
@@ -125824,7 +125847,7 @@
     },
     "/api/v1/test-management/cases/export/excel": {
       "get": {
-        "description": "Export test cases to an Excel (.xlsx) file.\n\nHonours the case list's filters (``status`` / ``test_type`` / ``priority``\nrepeatable, ``owner``, ``automation``, ``requirement``, the list's search)\nand keeps its own default of every status. Columns 1-18 are unchanged;\n``ID``, ``Suite`` and ``Description`` are appended as 19-21 (an import\nreads them back; prepending would renumber the pinned columns).\n\nHolds at most 10,000 cases: more is ``422`` ``export_too_large`` (TM-2 E4;\n``POST /case-exports/cases`` exports them in the background).",
+        "description": "Export test cases to an Excel (.xlsx) file.\n\nHonours the case list's filters (``status`` / ``test_type`` / ``priority``\nrepeatable, ``owner``, ``automation``, ``requirement``, ``folder``,\n``suite_name``, ``ai_generated``, the list's search) and keeps its own\ndefault of every status. Columns 1-18 are unchanged;\n``ID``, ``Suite`` and ``Description`` are appended as 19-21 (an import\nreads them back; prepending would renumber the pinned columns).\n\nHolds at most 10,000 cases: more is ``422`` ``export_too_large`` (TM-2 E4;\n``POST /case-exports/cases`` exports them in the background).",
         "operationId": "export_test_cases_excel_api_v1_test_management_cases_export_excel_get",
         "parameters": [
           {
@@ -126008,6 +126031,38 @@
                 }
               ],
               "title": "Custom Field"
+            }
+          },
+          {
+            "in": "query",
+            "name": "suite_name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Suite Name"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ai_generated",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ai Generated"
             }
           },
           {
@@ -126257,6 +126312,38 @@
             }
           },
           {
+            "in": "query",
+            "name": "suite_name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Suite Name"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ai_generated",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ai Generated"
+            }
+          },
+          {
             "in": "header",
             "name": "X-API-Key",
             "required": false,
@@ -126500,6 +126587,38 @@
                 }
               ],
               "title": "Custom Field"
+            }
+          },
+          {
+            "in": "query",
+            "name": "suite_name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Suite Name"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ai_generated",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ai Generated"
             }
           },
           {

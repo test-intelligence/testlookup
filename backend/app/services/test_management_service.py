@@ -198,22 +198,38 @@ class CaseListFilters:
     requirement_key: str | None = None         # normalize_requirement_key(...) of the QUERY value
     folder: FolderFilter | None = None
     custom_fields: tuple[FieldTest, ...] = ()  # TM-6 L3, from ``test_case_field_service.parse_filters``
+    suite_name: str | None = None              # as asked for; case_suite_clause normalises it
+    ai_generated: bool | None = None
 
     @property
     def authored_only(self) -> bool:
         """Only authored cases can answer: an owner, an automation state, a
-        requirement, a folder, a custom field, or several values of one list
-        (the automation union filters by none of them)."""
+        requirement, a folder, a custom field, who wrote it (AI or a person), or
+        several values of one list (the automation union filters by none of
+        them; it does filter by a suite)."""
         return bool(
             self.owner_id is not None
             or self.folder is not None
             or self.custom_fields
+            or self.ai_generated is not None
             or self.automation is not None
             or self.requirement_key
             or len(self.statuses) > 1
             or len(self.test_types) > 1
             or len(self.priorities) > 1
         )
+
+
+def case_suite_clause(suite_name: str):
+    """The authored cases of a suite, by its name.
+
+    Case-insensitive, like every other suite filter in the product. A raw
+    ``==`` made this the odd one out: measured live, suite "api" returned 5
+    rows here while "API" returned 0, where both ``analytics/coverage`` and
+    ``runs/compare`` returned 5 for either spelling. See
+    ``run_compare_service.normalize_suite_name``.
+    """
+    return func.lower(func.trim(ManagedTestCase.suite_name)) == normalize_suite_name(suite_name)
 
 
 def apply_case_list_filters(query, filters: CaseListFilters):
@@ -223,8 +239,10 @@ def apply_case_list_filters(query, filters: CaseListFilters):
     assignee, else the author (the Owner column's rule); ``automated`` is
     ``is_automated IS TRUE`` and ``not_automated`` counts a NULL as not
     automated; a requirement is an exact match on the normalised key of a
-    link in the case's own project. Each term sits on ``managed_test_cases``
-    itself (no OR across tables). An empty ``CaseListFilters`` adds nothing.
+    link in the case's own project; a suite is ``case_suite_clause``;
+    ``ai_generated`` is a filter when it is ``False`` too. Each term sits on
+    ``managed_test_cases`` itself (no OR across tables). An empty
+    ``CaseListFilters`` adds nothing.
     """
     from sqlalchemy import exists, false
 
@@ -258,6 +276,10 @@ def apply_case_list_filters(query, filters: CaseListFilters):
         from app.services.test_case_field_service import filter_clause
 
         query = query.where(filter_clause(filters.custom_fields))
+    if filters.ai_generated is not None:
+        query = query.where(ManagedTestCase.ai_generated == filters.ai_generated)
+    if filters.suite_name:
+        query = query.where(case_suite_clause(filters.suite_name))
     return query
 
 
@@ -430,6 +452,8 @@ async def parse_case_list_filters(
     folder: object = None,
     subfolders: object = True,
     custom_field: object = None,
+    suite_name: object = None,
+    ai_generated: object = None,
 ) -> tuple[CaseListFilters, dict]:
     """W13 TCL-01: the case list's QUERY filters, judged ONE way for the list and the export.
 
@@ -442,7 +466,9 @@ async def parse_case_list_filters(
     aliased (``P0``-``P3``, any case) and must be one of ``CASE_PRIORITIES``,
     a status one of ``LIFECYCLE_STATES``, a type at most 50 characters (422 otherwise).
     ``folder`` / ``subfolders``: ``parse_folder_filter``. ``custom_field``:
-    ``test_case_field_service.parse_filters``.
+    ``test_case_field_service.parse_filters``. The exports pass ``suite_name``
+    and ``ai_generated`` here; the list route gives both to
+    ``managed_case_list_query`` (its automation union reads the suite as well).
     """
     from app.core.test_library_vocab import (
         AUTOMATION_INVALID_SENTENCE,
@@ -474,6 +500,8 @@ async def parse_case_list_filters(
         requirement_key=requirement_key,
         folder=await parse_folder_filter(db, project_id, folder, subfolders),
         custom_fields=await parse_filters(db, project_id, custom_field, current_user),
+        suite_name=suite_name if isinstance(suite_name, str) and suite_name else None,
+        ai_generated=ai_generated if isinstance(ai_generated, bool) else None,
     )
     single = {
         "status": statuses[0] if len(statuses) == 1 else None,
@@ -547,18 +575,8 @@ def managed_case_list_query(
         query = query.where(ManagedTestCase.priority == priority)
     if feature_area:
         query = query.where(ManagedTestCase.feature_area == feature_area)
-    if ai_generated is not None:
-        query = query.where(ManagedTestCase.ai_generated == ai_generated)
-    if suite_name:
-        # Case-insensitive, like every other suite filter in the product.
-        # A raw ``==`` made this the odd one out: measured live, suite "api"
-        # returned 5 rows here while "API" returned 0, where both
-        # ``analytics/coverage`` and ``runs/compare`` returned 5 for either
-        # spelling. See ``run_compare_service.normalize_suite_name``.
-        query = query.where(
-            func.lower(func.trim(ManagedTestCase.suite_name))
-            == normalize_suite_name(suite_name)
-        )
+    # The exports' own two predicates, so a filtered export cannot drift from the list.
+    query = apply_case_list_filters(query, CaseListFilters(ai_generated=ai_generated, suite_name=suite_name))
     if search:
         query = query.where(managed_case_search_clause(search, requirements=search_requirements))
     return query
@@ -648,10 +666,7 @@ async def list_combined_test_case_identities(
     if test_type:
         managed = managed.where(ManagedTestCase.test_type == test_type)
     if suite_name:
-        managed = managed.where(
-            func.lower(func.trim(ManagedTestCase.suite_name))
-            == normalize_suite_name(suite_name)
-        )
+        managed = managed.where(case_suite_clause(suite_name))
     if search:
         managed = managed.where(managed_case_search_clause(search, requirements=search_requirements))
 

@@ -42,7 +42,7 @@ _slog = structlog.get_logger(__name__)
 
 #: The list filters a job keeps, as the list route names them: these repeat, the rest are single values.
 LIST_FILTERS: tuple[str, ...] = ("status", "test_type", "priority", "custom_field")
-TEXT_FILTERS: tuple[str, ...] = ("search", "owner", "automation", "requirement", "folder")
+TEXT_FILTERS: tuple[str, ...] = ("search", "owner", "automation", "requirement", "folder", "suite_name")
 
 
 class ExportRunning(Exception):
@@ -74,6 +74,8 @@ def clean_filters(given: Mapping[str, Any]) -> dict:
             kept[name] = value
     if "folder" in kept and given.get("subfolders") is False:
         kept["subfolders"] = False
+    if isinstance(given.get("ai_generated"), bool):     # False is a filter too: the cases a person wrote
+        kept["ai_generated"] = given["ai_generated"]
     return kept
 
 
@@ -99,6 +101,7 @@ async def filtered_statement(
         priority=filters.get("priority"), owner=filters.get("owner"), automation=filters.get("automation"),
         requirement=filters.get("requirement"), folder=filters.get("folder"),
         subfolders=filters.get("subfolders", True), custom_field=filters.get("custom_field"),
+        suite_name=filters.get("suite_name"), ai_generated=filters.get("ai_generated"),
     )
     statement = cases_export.case_export_statement() if kind == KIND_CASES else data_export.history_statement()
     # A queued worker has its own session, independent of the authenticated request.

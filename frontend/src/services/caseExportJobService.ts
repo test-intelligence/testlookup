@@ -47,6 +47,9 @@ export interface CaseExportFilters {
   subfolders?: boolean
   /** TM-6 L3: `<field key>:<value>` each. */
   custom_field?: string[]
+  suite_name?: string
+  /** The AI drafts view sends true; false keeps the cases a person wrote. */
+  ai_generated?: boolean
 }
 
 export const CASE_EXPORT_TICKET_UNAVAILABLE = 'A download link cannot be issued right now. Try again in a moment.'

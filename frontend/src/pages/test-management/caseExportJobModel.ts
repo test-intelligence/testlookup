@@ -24,7 +24,7 @@ export const BACKGROUND_DOWNLOAD_FAILED = 'The download could not be started. Tr
 export const BACKGROUND_DOWNLOAD_LABEL = 'Download'
 
 const LIST_FILTERS = ['status', 'test_type', 'priority', 'custom_field'] as const
-const TEXT_FILTERS = ['search', 'owner', 'automation', 'requirement', 'folder'] as const
+const TEXT_FILTERS = ['search', 'owner', 'automation', 'requirement', 'folder', 'suite_name'] as const
 
 /** The list read's params as a job's body: only the filters, lists as lists, nothing empty. */
 export function caseExportFilters(params?: Record<string, unknown>): CaseExportFilters {
@@ -42,6 +42,7 @@ export function caseExportFilters(params?: Record<string, unknown>): CaseExportF
     if (typeof given === 'string' && given.trim()) filters[name] = given
   }
   if (filters.folder && params.subfolders === false) filters.subfolders = false
+  if (typeof params.ai_generated === 'boolean') filters.ai_generated = params.ai_generated
   return filters
 }
 
