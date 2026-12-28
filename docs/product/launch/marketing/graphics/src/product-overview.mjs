@@ -54,7 +54,7 @@ const outputs = [
   ['Go or No-Go', 'For each release, the release gate records Go, No-Go or Not evaluated.', 'green'],
   ['Reports', 'Summary report as PDF or Excel, a run report as PDF and an evidence bundle.', 'neutral'],
   ['Notifications', 'Email, Slack and Teams, limited by offline mode. Outbound webhooks need it off.', 'amber'],
-  ['An AI assistant', "Through the MCP server. Twelve of its write tools wait for a person's approval.", 'purple'],
+  ['An AI assistant', "Through the MCP server. Thirteen of its write tools wait for a person's approval.", 'purple'],
 ];
 const oh = (bottom - top - 24 - 24 - 4 * 10) / 5;
 y = top + 24;

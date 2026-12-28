@@ -128,9 +128,9 @@ Each stage writes:
 - a **decision trail** — the non-obvious branches it took and why, in its own words,
 - an **agent contract** carrying whether a fallback was used, a confidence value, evidence references and a decision reason.
 
-The pipeline is then **verified** against the plan it was given. The verifier checks, among other things, that every planned stage completed, that no unplanned stage ran, that routing rationales were persisted, and that any agent producing output also produced a contract. If that verification fails, the decision report is not published.
+The pipeline is then **verified** against the plan it was given. The verifier checks, among other things, that every planned stage completed, that no unplanned stage ran, that routing rationales were persisted, and that any agent producing output also produced a contract. If that verification fails, the decision report is not published, and the run's **Analysis** tab says that the latest attempt was rejected and which checks failed.
 
-> **Note.** This is why you may see a run marked `partial`. It means the pipeline produced output but its own verification did not pass — deliberately visible rather than hidden.
+> **Note.** A pipeline can also be **Completed** and tagged **DEGRADED**. That means at least one step failed and the run went on without it. Hover the tag to see which steps and why.
 
 ## Budgets and configuration
 

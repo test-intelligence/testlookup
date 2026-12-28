@@ -43,13 +43,13 @@ TestLookup does not run tests. Your CI system and test frameworks stay as they a
 
 **Purpose.** It holds written test cases and the plans and cycles in which they are run.
 
-**TestLookup does.** It lists the tests seen in your runs beside authored cases with steps, versions and nine lifecycle states. A test plan records passed, failed or blocked for each case. See [test case management](../guides/test-case-management.md).
+**TestLookup does.** It lists the tests seen in your runs beside authored cases with steps, versions and nine lifecycle states. A test plan can be run again and again, with a result and a note for each step. See [test case management](../guides/test-case-management.md).
 
-**Limits.** There are no test cycles, per-step results or UAT features. Manual results do not reach pass rates or the release gate. There is no traceability matrix.
+**Limits.** There are no UAT features and no scheduling of manual runs. Manual results do not reach pass rates, and they count in a release's gate only when the gate policy says so. Test plan runs are off after an upgrade until an administrator turns them on. There is no traceability matrix.
 
 - **Use both when** manual testing is a large part of your process.
 - **Use TestLookup alone when** most tests are automated and you need a light catalogue of cases.
-- **Stay with what you have when** you depend on cycles or per-step results.
+- **Stay with what you have when** you depend on scheduled test cycles or UAT sign-off.
 
 ## 4. A hosted flaky-test or test-analytics service
 
@@ -130,7 +130,7 @@ See [integrations](../../../operations/integrations.md) and [deployment](../../.
 
 - You want a hosted service and do not want to run servers.
 - You need code coverage.
-- You need test cycles, per-step manual results or UAT features.
+- You need scheduled test cycles or UAT features.
 - You need a requirements traceability matrix.
 - You need arm64 images.
 - You want the CLI, SDKs or MCP server from a package registry, or a marketplace CI action.

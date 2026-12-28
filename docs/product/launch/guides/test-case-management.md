@@ -206,6 +206,8 @@ There is no import of test plans and no import from another test management tool
 
 A test plan is a named set of authored cases with one current result for each. It is the only place where a manual result is recorded.
 
+The steps below describe a plan with **test plan runs** off, which is how an upgraded install starts. On a new install they are on. An open plan then has **Runs** beside **Test cases**: **Start a run** copies the plan's cases into a new run, you give each step a result and a note, and earlier runs keep their results. An administrator turns this on or off with the `test_plan_runs` flag in **Settings › Feature flags**.
+
 1. Open the **Plans** tab and press **New Plan** (`TESTER`). Fill in **Plan Name** (required), **Description**, **Objective**, **Planned Start** and **Planned End**, then press **Create Plan**.
 2. Click the plan to open it and press **Link Suite**. Pick a suite. This adds the suite's Approved and Active authored cases. Tick **Also add cases that are not Approved or Active** to add its Draft and in-review cases too. Deprecated and archived cases are never added. The message says how many were linked and how many were left out. One link reads at most 500 cases of a suite and warns when the suite has more.
 3. On each row press **passed**, **failed** or **blocked**. The row's **Status** changes, and **Ran against** shows the version of the case the result was recorded against, for example `v2`. When the case has changed since, it reads `v3 · case now v5`.
@@ -221,8 +223,8 @@ A test plan is a named set of authored cases with one current result for each. I
 What a manual result does and does not do:
 
 - It updates the plan's counts and the row. It appears in the case's **Timeline** and under the version in **History**, and in the **Audit log** tab.
-- It does not create a run. It does not appear on **Runs**, **Trends** or **Failures**, and it does not change a pass rate, a flaky score or a release gate. It is the case's **Last run** when it is the newest result.
-- A plan item holds one current result. Recording again replaces it. Earlier results stay in the timeline and the audit log.
+- It does not create a run. It does not appear on **Runs**, **Trends** or **Failures**, and it does not change a pass rate or a flaky score. It counts in a release's gate only when test plan runs are on, the run names that release and the project's gate policy says test plan runs block. It is the case's **Last run** when it is the newest result.
+- With test plan runs off, a plan item holds one current result. Recording again replaces it. Earlier results stay in the timeline and the audit log.
 
 ## 6. Link requirement keys
 
@@ -321,9 +323,9 @@ testlookup cases export --project "Checkout Service" --priority P0 -o p0-cases.x
 
 ## Good to know
 
-- **Manual results stay in plans.** There is no test run or test cycle for manual execution, no result for each step, no evidence attachment on a result, and no scheduling.
+- **Manual results stay in plans.** With test plan runs on, a plan can be run many times and each step has a result. There is no scheduling.
 - **A plan is filled a suite at a time.** The page has no button to add one case to a plan. The API has.
-- **The page records passed, failed or blocked only**, with no notes.
+- **With test plan runs off, the page records passed, failed or blocked only**, with no notes.
 - **Linking is by fingerprint.** An automated test and an authored case with different names are linked only through **Promote**, which creates a new Draft.
 - **Renaming an automated test breaks its link.** The renamed test is a new observed test with a new fingerprint.
 - **Review is off by default.** Until a QA lead turns the project setting on, any tester can make a Draft active.

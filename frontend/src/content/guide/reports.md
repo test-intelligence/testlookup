@@ -38,7 +38,7 @@ The rule of thumb: **counts, scores and verdicts are computed; prose is generate
 
 The deep pipeline ends with a critic that checks the report against the plan the pipeline was given — that every planned stage completed, that no unplanned stage ran, that routing rationales were recorded, and that anything producing output also produced a contract with its evidence.
 
-> **Important.** If that verification fails, the report is **withheld** rather than published, and the run is marked `partial`. A missing report is a deliberate signal, not a glitch.
+> **Important.** If that verification fails, the report is **withheld** rather than published. The run's **Analysis** tab then says that the latest attempt was rejected and which checks failed, and shows the last verified report if there is one. A missing report is a deliberate signal, not a glitch.
 
 Every run report is also a **review request** for a human. Until a QA lead accepts it, the report carries a **Draft: awaiting human review** banner; see [Your inbox and approvals](/docs/inbox#run-reports).
 
@@ -113,7 +113,7 @@ The page shows "Not enough data yet to estimate engineering hours saved." with t
 
 ## Sharing and retention
 
-**⋯ → Share report** on the release gate creates a read-only link to that decision report and copies it to your clipboard. Anyone with the link can open it without signing in, as a web page or a PDF, until it expires (7 days by default; up to 30 through the API) or is revoked. Every access is recorded in the audit log. If human review of AI reports is mandatory, an unreviewed report cannot be shared.
+**⋯ → Share report** on the release gate opens a form. Choose the layout and how long the link lasts (1, 7, 14 or 30 days; 7 is the default), press **Create link**, then **Copy**. The link is shown only once. Anyone with it can open the decision report without signing in, as a web page or a PDF, until it expires or is revoked; the form lists the run's links and can revoke them. Every access is recorded in the audit log. If human review of AI reports is mandatory, an unreviewed report cannot be shared.
 
 How long runs, artifacts and audit records are kept is an administrative setting; see [Settings and administration](/docs/administration#retention-and-purge).
 

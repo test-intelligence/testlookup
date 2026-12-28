@@ -200,6 +200,11 @@ The engine evaluates these in sequence and takes the first that matches:
 
 The first rule is a hard floor. A catastrophic pass rate produces NO-GO regardless of how the composite scored — no combination of otherwise-healthy dimensions can talk the gate out of it.
 
+Two floors then hold the result down, whatever the score says:
+
+- An open **Critical** or **High** defect anywhere in the project makes it **NO-GO**.
+- A failed test that is not quarantined, and not classed as flaky or infrastructure, allows at most **CONDITIONAL GO**.
+
 Policy rules then apply on top: a **BLOCK** rule that fires forces NO-GO, and a **WARN** rule turns a GO into a CONDITIONAL GO. Rules only ever make the verdict stricter.
 
 ## Pass-rate bands can only make it stricter
@@ -230,7 +235,7 @@ Scoring is deterministic: dimensions are scored, combined into a risk score, and
 
 ## Overrides
 
-A recommendation can be overridden. On the release gate, **Override decision** opens **QA Lead Override**: choose **GO**, **CONDITIONAL GO** or **NO GO**, write the reason (required), and **Apply Override**. The override is recorded alongside the computed verdict, with who made it and why, and listed under **History** — the point is an auditable decision, not a silent one. A policy's **Override Restrictions** rule can forbid some overrides. On a quick-look recommendation (no deep investigation has run for the run yet) **Override decision** is disabled and says to run deep investigation first: there is no stored decision to override.
+A recommendation can be overridden. On the release gate, **Override decision** opens **QA Lead Override**: choose **Go**, **Conditional** or **No-Go**, write the reason (required), and **Apply Override**. The override is recorded alongside the computed verdict, with who made it and why, and listed under **History** — the point is an auditable decision, not a silent one. A policy's **Override Restrictions** rule can forbid some overrides. On a quick-look recommendation (no deep investigation has run for the run yet) **Override decision** is disabled and says to run deep investigation first: there is no stored decision to override.
 
 Required role: `QA_LEAD` or higher to override. If you override the same rule week after week, change the policy instead.
 

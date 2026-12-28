@@ -132,7 +132,7 @@ Nothing has changed for the test yet. A proposal has no effect on the release ga
 
 ![The Proposed tab with one request for testCreateOrderIdempotency: proposed by QA Lead, flip rate 60%, window 10, status PROPOSED, and the actions Approve, Reject and File defect](images/flaky-tests-proposed.png)
 
-*A proposal waiting for a decision.*
+*A proposal waiting for a decision. The column shown here as Flip rate is now called **Failure rate**.*
 
 **File defect** opens a defect form for the test. The button is labelled **File Jira** when offline mode is off. It needs the QA Engineer role.
 
@@ -145,7 +145,7 @@ Other ways to propose:
 
 A test has one live request at a time. Proposing it again updates that request.
 
-On the Proposed and Quarantined tabs, **Flip rate** is the share of results that failed and **Window** is the number of results it was measured over. It is a failure share, not a count of flips. Both are measured once, when the proposal is made, from the passed and failed results of the last 30 days. The Detected row keeps moving as runs arrive, so the two can differ. In the screenshots the request reads 60% over 10, and the Detected row, two runs later, 67% over 12.
+On the Proposed and Quarantined tabs, **Failure rate** is the share of results that failed and **Window** is the number of results it was measured over. It is a failure share, not a count of flips. Both are measured once, when the proposal is made, from the passed and failed results of the last 30 days. The Detected row keeps moving as runs arrive, so the two can differ. In the screenshots the request reads 60% over 10, and the Detected row, two runs later, 67% over 12.
 
 ## 4. Approve or reject
 
@@ -158,7 +158,7 @@ Approval puts the quarantine in force at once. The request moves to the **Quaran
 
 ![The Quarantined tab with testCreateOrderIdempotency: owner QA Lead, flip rate 60% over a window of 10, status QUARANTINED, SLA due 7 Jan 2027, and the actions Release and File defect](images/flaky-tests-quarantined.png)
 
-*A quarantine in force. Approved on 24 December with the default 14-day SLA.*
+*A quarantine in force. Approved on 24 December with the default 14-day SLA. The column shown here as Flip rate is now called **Failure rate**.*
 
 Rules that apply to the decision:
 
@@ -236,7 +236,7 @@ Open the **Policy** tab. Everyone in the project can read it. A QA lead can chan
 | File an internal defect when a quarantine is approved | `auto_create_defect` | Off | |
 | Release automatically after N consecutive passes (checkbox) | `auto_promote` | Off | |
 | Release automatically after N consecutive passes (number) | `promote_after_passes` | 20 | 1 to 1000 |
-| Detection threshold (flip rate, %) | `detection_flip_rate_threshold` | 20% (0.20) | 0 to 1 |
+| Detection threshold (failure %) | `detection_flip_rate_threshold` | 20% (0.20) | 0 to 1 |
 | Minimum runs | `detection_min_runs` | 10 | 1 to 1000 |
 | Warn when more than this many tests are quarantined | `max_active_quarantined` | 8 | 0 to 1000, 0 is no limit |
 
@@ -248,7 +248,7 @@ Open the **Policy** tab. Everyone in the project can read it. A QA lead can chan
 
 ## The Fixer
 
-The Fixer is an optional agent that tries to repair quarantined tests. For a project where it is enabled, it picks the quarantined tests with the highest flip rate, asks the configured language model for a change to test code only, reruns the test with the change in a container, and can open a draft pull request on GitHub for a change that passed every rerun.
+The Fixer is an optional agent that tries to repair quarantined tests. For a project where it is enabled, it picks the quarantined tests with the highest failure rate, asks the configured language model for a change to test code only, reruns the test with the change in a container, and can open a draft pull request on GitHub for a change that passed every rerun.
 
 Be clear about its state before you plan on it:
 
@@ -272,7 +272,7 @@ Its settings are on the **Fixer** card under **Admin**, **AI agents**. A QA Lead
 | **Flakiness score (4 signals)** | The weighted mean of the four signals, with the confidence beside it | Last 30 days, as of the nightly job or the last Refresh |
 | **Impact** | Failure rate × log2(results + 1) × 20, capped at 100. It only orders the list | Same results as Fail % |
 | **Proposed**, **Quarantined**, **History** tab counts | Requests in each group of states | All time |
-| **Flip rate** and **Window** on a request | The share of results that failed, and how many results that was measured over | At the time of the proposal or of the last recheck |
+| **Failure rate** and **Window** on a request | The share of results that failed, and how many results that was measured over | At the time of the proposal or of the last recheck |
 | **SLA due** | The approval date, or the date of the last renewal, plus the SLA days stored on the request at approval | |
 
 ## Automate it

@@ -1,6 +1,6 @@
 # TestLookup MCP Server
 
-The MCP (Model Context Protocol) server exposes TestLookup to AI assistants, IDEs and CI agents. It has **80 tools**, **11 resources** and **7 prompts**, over three transports: stdio for a local client, Streamable HTTP for hosted assistants and API connectors, and SSE for older networked clients. Every tool call becomes a REST call to the TestLookup API, made as a TestLookup user or API key, so the backend's role, project and scope checks apply unchanged.
+The MCP (Model Context Protocol) server exposes TestLookup to AI assistants, IDEs and CI agents. It has tools ([full list](#tool-reference)), resources and prompts, over three transports: stdio for a local client, Streamable HTTP for hosted assistants and API connectors, and SSE for older networked clients. Every tool call becomes a REST call to the TestLookup API, made as a TestLookup user or API key, so the backend's role, project and scope checks apply unchanged.
 
 To connect Claude, Codex or another assistant product, start with [Connecting AI assistants](../user-guide/assistant-connectors.md). The plugin and ready-made configuration are in [integrations/assistants](../integrations/assistants/README.md), and the scope of each integration is in [Assistant connectors](../docs/architecture/assistant-connectors.md).
 
@@ -197,7 +197,7 @@ Show the LLM cost budget overview: which projects are closest to their cap?
 List open quarantine proposals and approve the one with the highest failure rate
 ```
 
-## Tool reference (80 tools)
+## Tool reference
 
 A `?` marks an optional parameter.
 

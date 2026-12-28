@@ -100,7 +100,7 @@ Failure classification, flaky scores and the release gate work with no language 
 Tests seen in runs and cases written by hand share one page. Authored cases have versions, reviews and test plans.
 
 - **Proof:** Nine lifecycle states, Draft to Archived. [Test case guide](../guides/test-case-management.md).
-- **Say it with care:** There are no test cycles or per-step results. Requirement keys are typed text, not a traceability matrix.
+- **Say it with care:** Test plan runs, with a result for each step, are on for a new install and off after an upgrade. Requirement keys are typed text, not a traceability matrix.
 
 ### Quality metrics and execution coverage
 
@@ -120,8 +120,8 @@ Export what a manager or an auditor asks for, or send one link to someone with n
 
 An analysis pipeline runs after every upload. An AI assistant reads the same data through the MCP server, with its account's role.
 
-- **Proof:** 80 MCP tools: 62 read-only, 6 direct writes, and 12 that wait for a person to approve in a browser with a fresh MFA code. [Agents guide](../guides/agents-and-assistants.md), [MCP post](../blog/connecting-an-ai-assistant-with-mcp.md).
-- **Say it with care:** The MCP server signs in as a user, not with an API key. Its `create_defect` tool only previews.
+- **Proof:** 83 MCP tools: 64 read-only, 6 direct writes, and 13 that wait for a person to approve in a browser with a fresh MFA code. [Agents guide](../guides/agents-and-assistants.md), [MCP post](../blog/connecting-an-ai-assistant-with-mcp.md).
+- **Say it with care:** The MCP server acts as a user. Over the network it accepts an API key only when the operator allows it. Its `create_defect` tool only previews.
 
 ### Run it yourself
 

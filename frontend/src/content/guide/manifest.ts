@@ -19,6 +19,7 @@ import {
   Rocket,
   BookOpen,
   Boxes,
+  HelpCircle,
   Upload,
   Bot,
   SearchCheck,
@@ -297,6 +298,15 @@ export const DOC_PAGES: DocPage[] = [
     summary:
       'Project isolation, what leaves the deployment, and administrator responsibilities.',
     keywords: ['security', 'privacy', 'isolation', 'tenant', 'offline', 'data'],
+  },
+  {
+    id: 'faq',
+    label: 'Frequently asked questions',
+    group: 'Reference',
+    icon: HelpCircle,
+    summary:
+      'Short answers about each feature, and what to do when something goes wrong.',
+    keywords: ['faq', 'questions', 'answers', 'how do i', 'why', 'problem', 'error', '401', '403', '503', 'empty', 'missing'],
   },
   {
     id: 'troubleshooting',

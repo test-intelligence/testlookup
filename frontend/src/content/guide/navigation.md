@@ -12,7 +12,7 @@ The sidebar is grouped into sections. What you see depends on your role: a viewe
 | **Inbox** | `/my-failures` | Assigned to me, My executions, Approvals, Activity, Insights | Everyone |
 | **Runs** | `/runs` | History, Live, Compare | Everyone |
 | **Failures** | `/failures` | Failures, Defects, Root cause | Everyone |
-| **Flaky tests** | `/flaky` | Detected, Proposed, Quarantined, History | Everyone |
+| **Flaky tests** | `/flaky` | Detected, Proposed, Quarantined, History, Policy | Everyone |
 | **Trends** | `/trends` | Trends, Coverage, Explorer | Everyone |
 | **Suites** | `/suites` | | Everyone |
 | **Test cases** | `/test-management` | | Everyone |
@@ -39,7 +39,7 @@ Two items carry a live badge: **Inbox** shows how many failures are assigned to 
 
 ### The time window
 
-There is no time-window control in the top bar: each page that needs one has its own window picker (24h, 7d, 14d, 30d, 90d), and every windowed page offers 14d. They all share one setting, so the window you choose on one page is the window the next page opens with: pick 14d on Trends and Summary, Defects, My failures, Value metrics, Activity and the Audit dashboard open on 14 days too. It starts at **30 days** and is remembered in your browser. Live stops at 30 days and Value metrics adds a year; a page that does not offer your current window uses the nearest one it has, without changing your setting.
+There is no time-window control in the top bar: each page that needs one has its own window picker (24h, 7d, 14d, 30d, 90d), and every windowed page offers 14d. They all share one setting, so the window you choose on one page is the window the next page opens with: pick 14d on Trends and Summary, Defects, My failures, Value metrics, Activity and the Audit dashboard open on 14 days too. It starts at **30 days** and is remembered in your browser. **Trends** is the exception: it opens on 14 days whatever you chose before, until you pick a window there. Live stops at 30 days and Value metrics adds a year; a page that does not offer your current window uses the nearest one it has, without changing your setting.
 
 ## The Help menu
 

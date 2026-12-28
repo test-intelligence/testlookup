@@ -68,7 +68,7 @@ How it decides: the CLI fetches the run's FAILED/BROKEN tests and the project's 
   id: upload
   run: |
     RUN_ID=$(testlookup upload file target/surefire-reports/results.xml \
-      --project "$PROJECT_ID" --build "$GITHUB_RUN_NUMBER" --output json | jq -r '.run_id')
+      --project "$PROJECT_ID" --build "$GITHUB_RUN_NUMBER" --wait --output json | jq -r '.run_id')
     echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
   env:
     TESTLOOKUP_URL: ${{ vars.TESTLOOKUP_URL }}
@@ -90,7 +90,7 @@ stage('Quarantine-aware gate') {
     sh '''
       mvn test || true
       RUN_ID=$(testlookup upload file target/surefire-reports/results.xml \
-        --project "$PROJECT_ID" --build "$BUILD_NUMBER" --output json | jq -r '.run_id')
+        --project "$PROJECT_ID" --build "$BUILD_NUMBER" --wait --output json | jq -r '.run_id')
       testlookup ci-verdict --run "$RUN_ID" --project "$PROJECT_ID" --timeout-seconds 120
     '''
   }
@@ -104,9 +104,11 @@ verdict:
   stage: gate
   script:
     - pytest --junitxml=results.xml || true
-    - RUN_ID=$(testlookup upload file results.xml --project "$PROJECT_ID" --build "$CI_PIPELINE_IID" --output json | jq -r '.run_id')
+    - RUN_ID=$(testlookup upload file results.xml --project "$PROJECT_ID" --build "$CI_PIPELINE_IID" --wait --output json | jq -r '.run_id')
     - testlookup ci-verdict --run "$RUN_ID" --project "$PROJECT_ID" --timeout-seconds 120
 ```
+
+Keep `--wait` on the upload. Without it the command returns before the run exists, and `ci-verdict` then exits 2 because it cannot find the run.
 
 Note the `|| true` on the raw test command: the runner must not stop on the framework's own red exit, or the verdict step never runs. The gate's honesty moves to `ci-verdict` — which still fails the build on any real failure.
 

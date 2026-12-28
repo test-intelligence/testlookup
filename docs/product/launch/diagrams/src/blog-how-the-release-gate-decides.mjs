@@ -73,5 +73,5 @@ d.box(IX + 3 * (w3 + g3), by3, w3, bh3, 'GET /releases/{id}/gate', [
 ], { tone: 'blue' });
 for (let i = 0; i < 3; i++) d.arrow([[IX + (i + 1) * w3 + i * g3, by3 + bh3 / 2], [IX + (i + 1) * (w3 + g3), by3 + bh3 / 2]]);
 
-d.footer('A release verdict is GO, NO_GO or NOT_EVALUATED. This path does not read the gate policy, and there is no override.');
+d.footer('A release verdict is GO, NO_GO or NOT_EVALUATED. Two gate policy settings can make it stricter. There is no override.');
 d.save(new URL('../blog-how-the-release-gate-decides.svg', import.meta.url).pathname);

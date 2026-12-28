@@ -73,7 +73,7 @@ A run report is marked **Draft: awaiting human review** until a QA Lead accepts 
 
 Click **Failures**. The page title is **Failure Analysis**. It answers three questions for the window: what is failing, is it new, and what kind of failure is it.
 
-**Is it new or repeating.** The banner gives one verdict for the window: **First-time failure**, **Repeat failure**, **Flaky**, **Recovering** or **Stable**. In the **Top failing tests** table, the **Signal** column marks each test as a repeat failure or as flaky with its failure rate. The tiles show **Repeat failures**, **Flaky tests**, **Uncategorized**, **Total executions** and **Median time to fix**. To compare one run with the one before it, use **Compare** under Runs, which labels each test as a new failure, still failing, fixed and so on.
+**Is it new or repeating.** The banner gives one verdict for the window: **First-time failure**, **Repeat failure**, **Flaky**, **Stable** or **Pending** (no results in the window). In the **Top failing tests** table, the **Signal** column marks each test as a repeat failure or as flaky with its failure rate. The tiles show **Repeat failures**, **Flaky tests**, **Uncategorized**, **Total executions** and **Median time to fix**. To compare one run with the one before it, use **Compare** under Runs, which labels each test as a new failure, still failing, fixed and so on.
 
 **Grouped by error.** Open the **Groups** tab.
 

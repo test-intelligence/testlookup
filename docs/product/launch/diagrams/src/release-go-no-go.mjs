@@ -19,7 +19,7 @@ d.box(LX + bx, FY + 24, bw, 104, 'One test run', [
 d.box(RX + bx, FY + 24, bw, 104, 'All runs linked to one release', [
   'Recorded when a QA lead presses Evaluate gate. Reads the latest result',
   'of each test, plus open defects that affect the release.',
-  'Fixed rule. It does not use the gate policy.',
+  'Fixed rule. Two policy settings can make it stricter.',
 ], { tone: 'blue' });
 d.arrow([[LX + W / 2, FY + 128], [LX + W / 2, FY + 150]]);
 d.arrow([[RX + W / 2, FY + 128], [RX + W / 2, FY + 150]]);
