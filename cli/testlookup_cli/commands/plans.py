@@ -7,6 +7,8 @@ page's Word and PDF exports are the plan as a document.
 
 A plan is named by its id, or (with ``--project``) by its exact name; a name that matches no plan or
 several is refused with the candidates (exit 2), never guessed.
+
+``plans run create`` is in ``plan_runs.py``.
 """
 from __future__ import annotations
 
@@ -19,7 +21,7 @@ import typer
 from testlookup_cli import client, output, release_resolver
 from testlookup_cli.errors import EXIT_VALIDATION, CLIError, exit_code_for
 
-plans_app = typer.Typer(name="plans", help="A project's test plans (Test Management), read-only.")
+plans_app = typer.Typer(name="plans", help="A project's test plans (Test Management).")
 
 PLANS = "/api/v1/test-management/plans"
 #: The list route's largest page (``size`` 1-100).

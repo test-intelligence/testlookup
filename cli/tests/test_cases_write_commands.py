@@ -1,0 +1,310 @@
+"""TM-8 W1: ``testlookup cases create|update|import`` write through the page's routes.
+
+Pinned: the exact request each command sends; an update names the version it was made on and sends only what
+differs; a file that ``cases get -o json`` wrote can be edited and sent back; an import checks the whole file
+first and saves nothing when a row cannot be saved, unless --partial; every refusal exits non-zero with the
+server's own words.
+"""
+from __future__ import annotations
+
+import json
+import re
+
+import httpx
+import pytest
+from typer.testing import CliRunner
+
+from testlookup_cli import client
+from testlookup_cli.app import app
+
+P1 = "11111111-1111-4111-8111-111111111111"
+C1 = "1a2b3c4d-0000-4000-8000-000000000001"
+CASES = "/api/v1/test-management/cases"
+IMPORT = "/api/v1/test-management/cases/import"
+STALE = "Test case changed; refresh before saving edits"
+CASE = {
+    "id": C1, "project_id": P1, "title": "Refund a card payment", "status": "approved", "version": 3, "priority": "high",
+    "test_type": "functional", "severity": "major", "suite_name": "checkout", "tags": ["smoke"], "description": None,
+    "steps": [{"step_number": 1, "action": "Open the order", "expected_result": None}], "owner": "Dana",
+    "parameters": [{"name": "card", "value": None, "mode": None, "masked": True}], "folder_id": None,
+}
+
+
+@pytest.fixture
+def server(monkeypatch):
+    """The API behind the real HTTP client. ``refuse`` maps a method to (status, detail)."""
+    state = {"calls": [], "refuse": {}, "imports": [], "case": dict(CASE)}
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        path, method = request.url.path, request.method
+        if path == "/api/v1/projects":
+            return httpx.Response(200, json=[{"id": P1, "name": "Payment Service"}])
+        if path == IMPORT:
+            state["calls"].append((method, path, dict(request.url.params), request.content))
+            if "POST" in state["refuse"]:
+                status, detail = state["refuse"]["POST"]
+                return httpx.Response(status, json={"detail": detail})
+            return httpx.Response(200, json=state["imports"].pop(0))
+        body = json.loads(request.content) if request.content else None
+        state["calls"].append((method, path, dict(request.url.params), body))
+        if method in state["refuse"]:
+            status, detail = state["refuse"][method]
+            return httpx.Response(status, json={"detail": detail})
+        if method == "GET" and path == CASES:
+            return httpx.Response(200, json={"items": [state["case"]], "total": 1, "pages": 1})
+        if method == "GET":
+            return httpx.Response(200, json=state["case"])
+        if method == "POST":
+            return httpx.Response(201, json={**body, "id": C1, "status": "draft", "version": 1})
+        return httpx.Response(200, json={**state["case"], **body, "version": state["case"]["version"] + 1})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(answer), **kw))
+    monkeypatch.setattr(client, "get_profile", lambda _name=None: {
+        "url": "http://localhost:8000", "auth_type": "api_key", "api_key": "k",
+    })
+    return state
+
+
+def _run(*args, **kw):
+    result = CliRunner().invoke(app, ["cases", *args], **kw)
+    # Typer forces Rich's terminal output when GITHUB_ACTIONS is set: compare plain text on one line.
+    return result, " ".join(re.sub(r"\x1b\[[0-9;]*m", "", result.output).split())
+
+
+def _writes(server):
+    return [(method, path, body) for method, path, _params, body in server["calls"] if method != "GET"]
+
+
+def _file(tmp_path, body):
+    path = tmp_path / "case.json"
+    path.write_text(json.dumps(body), encoding="utf-8")
+    return str(path)
+
+
+# ── create ────────────────────────────────────────────────────────────────────
+
+
+def test_create_sends_what_was_given_and_nothing_else(server):
+    result, said = _run(
+        "create", "-p", "Payment Service", "--title", "Refund", "--step", "Open the order => It opens", "--step", "Refund",
+        "--priority", "P1", "--tag", "smoke", "--tag", "card", "--suite", "checkout", "--duration", "5",
+    )
+    assert result.exit_code == 0, said
+    assert _writes(server) == [("POST", CASES, {
+        "project_id": P1, "title": "Refund", "priority": "P1", "tags": ["smoke", "card"], "suite_name": "checkout",
+        "estimated_duration_minutes": 5,
+        "steps": [{"step_number": 1, "action": "Open the order", "expected_result": "It opens"},
+                  {"step_number": 2, "action": "Refund"}],
+    })]
+    assert 'Created TC-1A2B3C "Refund" as a draft.' in said and C1 in said
+
+
+def test_create_reads_a_file_and_the_options_win(server, tmp_path):
+    path = _file(tmp_path, {"title": "From the file", "objective": "Money goes back", "description": None,
+                            "steps": [{"action": "Refund"}]})
+    result, said = _run("create", "-p", P1, "--file", path, "--title", "From the option", "-o", "json")
+    assert result.exit_code == 0, said
+    assert _writes(server) == [("POST", CASES, {
+        "project_id": P1, "title": "From the option", "objective": "Money goes back",
+        "steps": [{"step_number": 1, "action": "Refund"}],
+    })]
+    assert json.loads(result.stdout)["id"] == C1
+
+
+def test_create_reads_standard_input(server):
+    result, said = _run("create", "-p", P1, "--file", "-", input='{"title": "Piped in"}')
+    assert result.exit_code == 0, said
+    assert _writes(server)[0][2]["title"] == "Piped in"
+
+
+@pytest.mark.parametrize(("content", "said_about"), [
+    ("{not json", "is not JSON"), ("[]", "must hold one test case"), ('{"titel": "x"}', "titel"),
+    ('{"title": "abc", "version": "three"}', "is not a number"),
+])
+def test_a_file_that_is_not_a_case_sends_nothing(server, tmp_path, content, said_about):
+    path = tmp_path / "case.json"
+    path.write_text(content, encoding="utf-8")
+    result, said = _run("create", "-p", P1, "--file", str(path))
+    assert result.exit_code == 2 and said_about in said, said
+    assert _writes(server) == []
+
+
+def test_create_without_a_title_or_with_a_missing_file_sends_nothing(server, tmp_path):
+    for argv, said_about in ((("--priority", "high"), "needs a title"), (("--file", str(tmp_path / "none.json")), "Cannot read")):
+        result, said = _run("create", "-p", P1, *argv)
+        assert result.exit_code == 2 and said_about in said, said
+    assert _writes(server) == []
+
+
+def test_a_refused_field_is_named_and_what_was_sent_is_not_repeated(server):
+    server["refuse"]["POST"] = (422, [
+        {"type": "string_too_short", "loc": ["body", "title"], "msg": "String should have at least 3 characters", "input": "Xq"},
+        {"type": "value_error", "loc": ["body", "priority"], "msg": "Value error, Use critical, high, medium or low.", "input": "soon"},
+    ])
+    result, said = _run("create", "-p", P1, "--title", "Xq", "--priority", "soon")
+    assert result.exit_code == 2
+    assert "title: String should have at least 3 characters; priority: Use critical, high, medium or low." in said
+    assert "Xq" not in said and "soon" not in said and "Value error" not in said
+
+
+# ── update ────────────────────────────────────────────────────────────────────
+
+
+def test_update_reads_the_version_first_and_sends_only_what_differs(server):
+    result, said = _run("update", "TC-1A2B3C", "-p", "Payment Service", "--priority", "low", "--suite", "checkout",
+                        "--summary", "Rarely used")
+    assert result.exit_code == 0, said
+    assert _writes(server) == [("PATCH", f"{CASES}/{C1}", {
+        "priority": "low", "expected_version": 3, "change_summary": "Rarely used",
+    })]
+    assert 'Saved TC-1A2B3C "Refund a card payment" as version 4.' in said
+
+
+def test_a_case_that_was_read_can_be_edited_in_a_file_and_sent_back(server, tmp_path):
+    """The masked value, the empty folder and everything else that is unchanged stay out of the request."""
+    got = CliRunner().invoke(app, ["cases", "get", C1, "-o", "json"])
+    case = json.loads(got.stdout)
+    case["steps"].append({"action": "Refund", "expected_result": "The money goes back"})
+    result, said = _run("update", C1, "--file", _file(tmp_path, case))
+    assert result.exit_code == 0, said
+    assert _writes(server) == [("PATCH", f"{CASES}/{C1}", {
+        "expected_version": 3,
+        "steps": [{"step_number": 1, "action": "Open the order", "expected_result": None},
+                  {"step_number": 2, "action": "Refund", "expected_result": "The money goes back"}],
+    })]
+
+
+def test_a_file_can_empty_a_field(server, tmp_path):
+    result, said = _run("update", C1, "--file", _file(tmp_path, {"suite_name": None}))
+    assert result.exit_code == 0, said
+    assert _writes(server) == [("PATCH", f"{CASES}/{C1}", {"suite_name": None, "expected_version": 3})]
+
+
+@pytest.mark.parametrize("how", ["option", "file"])
+def test_an_edit_of_an_older_version_is_refused_with_the_servers_reason(server, tmp_path, how):
+    server["case"]["version"] = 4
+    server["refuse"]["PATCH"] = (409, STALE)
+    argv = (("--title", "New", "--expected-version", "3") if how == "option"
+            else ("--file", _file(tmp_path, {**CASE, "title": "New"})))
+    result, said = _run("update", C1, *argv)
+    assert result.exit_code == 1 and STALE in said, said
+    assert said.endswith("The case is at version 4; this edit was made on version 3.")
+    assert "Server error" not in said
+    assert _writes(server)[0][2]["expected_version"] == 3
+
+
+def test_an_older_file_is_refused_even_when_nothing_differs_any_more(server, tmp_path):
+    server["case"]["version"] = 4
+    server["refuse"]["PATCH"] = (409, STALE)
+    result, said = _run("update", C1, "--file", _file(tmp_path, CASE))
+    assert result.exit_code == 1 and STALE in said
+    assert _writes(server)[0][2]["expected_version"] == 3
+
+
+def test_an_update_that_changes_nothing_sends_nothing(server, tmp_path):
+    for argv in (("--priority", "high"), ("--file", _file(tmp_path, CASE))):
+        result, said = _run("update", C1, *argv)
+        assert result.exit_code == 0 and "Nothing to change" in said and "at version 3" in said, said
+    assert _writes(server) == []
+    result, said = _run("update", C1)
+    assert result.exit_code == 2 and "Name what to change" in said
+
+
+def test_a_newer_servers_field_is_left_alone_and_said(server, tmp_path):
+    path = _file(tmp_path, {**CASE, "title": "New", "from_the_future": 1})
+    result, said = _run("update", C1, "--file", path)
+    assert result.exit_code == 0 and "from_the_future" in said, said
+    assert _writes(server) == [("PATCH", f"{CASES}/{C1}", {"title": "New", "expected_version": 3})]
+
+
+# ── import ────────────────────────────────────────────────────────────────────
+
+
+def _report(dry_run, rows=(), **summary):
+    counts = {"rows": 3, "create": 0, "duplicate": 0, "invalid": 0, "created": 0, "update": 0, "unchanged": 0,
+              "conflict": 0, "updated": 0, **summary}
+    return {"project_id": P1, "dry_run": dry_run, "summary": counts, "rows": list(rows), "new_folders": []}
+
+
+BAD = {"row": 4, "outcome": "invalid", "title": "Refund", "reasons": ["Priority must be one of critical, high, medium, low."]}
+CONFLICT = {"row": 5, "outcome": "conflict", "title": "Pay", "reasons": ["The case is at version 4, not 3."]}
+
+
+@pytest.fixture
+def sheet(tmp_path):
+    path = tmp_path / "cases.csv"
+    path.write_text("Title\nRefund\n", encoding="utf-8")
+    return str(path)
+
+
+def _imports(server):
+    return [params for _m, path, params, _b in server["calls"] if path == IMPORT]
+
+
+def test_import_checks_the_file_and_then_saves_it(server, sheet):
+    server["imports"] = [_report(True, create=2, duplicate=1), _report(False, create=2, created=2, duplicate=1)]
+    result, said = _run("import", sheet, "-p", "Payment Service")
+    assert result.exit_code == 0, said
+    assert _imports(server) == [
+        {"project_id": P1, "dry_run": "true", "mode": "create"}, {"project_id": P1, "dry_run": "false", "mode": "create"},
+    ]
+    body = server["calls"][-1][3]
+    assert b'filename="cases.csv"' in body and b"Title\nRefund\n" in body
+    assert "cases.csv: 2 cases added, 1 already in the project." in said
+
+
+def test_import_with_update_uses_the_ids_in_the_file(server, sheet):
+    server["imports"] = [_report(True, create=1, update=2), _report(False, create=1, created=1, update=2, updated=2, unchanged=4)]
+    result, said = _run("import", sheet, "-p", P1, "--update")
+    assert result.exit_code == 0, said
+    assert {params["mode"] for params in _imports(server)} == {"upsert"}
+    assert "1 case added, 2 updated, 4 unchanged." in said
+
+
+def test_a_row_that_cannot_be_saved_stops_the_import(server, sheet):
+    server["imports"] = [_report(True, [BAD, CONFLICT], create=1, invalid=1, conflict=1)]
+    result, said = _run("import", sheet, "-p", P1, "--update")
+    assert result.exit_code == 2, said
+    assert [params["dry_run"] for params in _imports(server)] == ["true"]
+    assert "Row 4 (Refund): Priority must be one of critical, high, medium, low." in said
+    assert "Row 5 (Pay): The case is at version 4, not 3." in said
+    assert "Nothing was imported: 2 rows cannot be saved." in said
+
+
+def test_partial_imports_the_rest_and_still_names_the_rows(server, sheet):
+    server["imports"] = [_report(True, [BAD], create=2, invalid=1), _report(False, [BAD], create=2, created=2, invalid=1)]
+    result, said = _run("import", sheet, "-p", P1, "--partial")
+    assert result.exit_code == 0, said
+    assert [params["dry_run"] for params in _imports(server)] == ["true", "false"]
+    assert "Row 4 (Refund)" in said and "2 cases added" in said
+
+
+def test_a_row_that_changed_during_the_import_is_not_reported_as_saved(server, sheet):
+    server["imports"] = [_report(True, update=2), _report(False, [CONFLICT], update=2, updated=1, conflict=1)]
+    result, said = _run("import", sheet, "-p", P1, "--update")
+    assert result.exit_code == 2, said
+    assert "1 updated" in said and "1 row changed while the file was being imported and was not saved." in said
+
+
+def test_dry_run_saves_nothing_and_says_what_would_happen(server, sheet):
+    server["imports"] = [_report(True, create=3)]
+    result, said = _run("import", sheet, "-p", P1, "--dry-run")
+    assert result.exit_code == 0 and "3 cases to add." in said, said
+    server["imports"] = [_report(True, [BAD], create=2, invalid=1)]
+    result, said = _run("import", sheet, "-p", P1, "--dry-run", "-o", "json")
+    assert result.exit_code == 2 and "1 row cannot be imported." in said
+    assert json.loads(result.stdout)["summary"]["invalid"] == 1
+    assert {params["dry_run"] for params in _imports(server)} == {"true"}
+
+
+# ── refusals ──────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(("status", "code"), [(401, 3), (403, 4), (404, 5), (422, 2), (409, 1), (500, 1)])
+@pytest.mark.parametrize("command", ["create", "update", "import"])
+def test_a_refusal_exits_non_zero_with_the_servers_reason(server, sheet, command, status, code):
+    server["refuse"]["PATCH" if command == "update" else "POST"] = (status, "Because the server says so.")
+    argv = {"create": ("-p", P1, "--title", "Refund"), "update": (C1, "--title", "Refund"), "import": (sheet, "-p", P1)}[command]
+    result, said = _run(command, *argv)
+    assert result.exit_code == code and "Because the server says so." in said, said
