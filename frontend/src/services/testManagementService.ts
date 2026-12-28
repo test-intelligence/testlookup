@@ -202,8 +202,9 @@ export const testManagementService = {
   listCases: (projectId: string | null, params?: Record<string, unknown>): Promise<ManagedTestCaseListResponse> =>
     getData('/api/v1/test-management/cases', { params: { ...(projectId ? { project_id: projectId } : {}), ...params } }),
 
+  /** The form shows the server's sentence itself. */
   createCase: (data: Partial<ManagedTestCase>): Promise<ManagedTestCase> =>
-    postData('/api/v1/test-management/cases', data),
+    postData('/api/v1/test-management/cases', data, { suppressToast: true }),
 
   getCase: (id: string): Promise<ManagedTestCase> =>
     getData(`/api/v1/test-management/cases/${id}`),

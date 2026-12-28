@@ -33,8 +33,8 @@ PLANS = "/api/v1/test-management/plans"
 LIST_FILTERS = {"project_id", "status", "test_type", "priority", "suite_name", "search", "owner",
                 "automation", "requirement", "include_archived", "page", "size"}
 EXPORT_FILTERS = {"project_id", "status", "test_type", "priority", "search", "owner", "automation", "requirement"}
-#: TM-6 L1: read by the list and by every export; the command line does not offer them.
-FOLDER_FILTERS = {"folder", "subfolders"}
+#: TM-6 L1, L3: read by the list and by every export; the command line does not offer them.
+FOLDER_FILTERS = {"folder", "subfolders", "custom_field"}
 #: What the page's Suite filter and AI drafts view send to the list and to every export; the command line's export
 #: does not offer them.
 SUITE_AND_AI_FILTERS = {"suite_name", "ai_generated"}

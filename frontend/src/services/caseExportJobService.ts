@@ -45,6 +45,8 @@ export interface CaseExportFilters {
   /** TM-6 L1: a folder's id, or `none`. */
   folder?: string
   subfolders?: boolean
+  /** TM-6 L3: `<field key>:<value>` each. */
+  custom_field?: string[]
   suite_name?: string
   /** The AI drafts view sends true; false keeps the cases a person wrote. */
   ai_generated?: boolean

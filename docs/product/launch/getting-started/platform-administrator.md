@@ -146,6 +146,9 @@ Flags worth knowing on day one, with their state on a new install:
 | `outbound_webhooks`, `github_checks`, `gitlab` | On | Outbound webhooks, GitHub check runs and pull-request comments, GitLab notes and commit statuses. They send nothing while offline mode is on. |
 | `llm_cost_budget` | On | Per-project metering and caps for model spend. |
 | `test_case_folders` | On | Folders for authored test cases, on **Test Management**, **Cases**. |
+| `test_case_custom_fields` | On | A project's own test case fields and its templates, on **Settings**, **Test case fields**. |
+| `test_case_shared_steps` | On | Steps written once and used in many test cases, on **Test Management**, **More**, **Shared steps**. |
+| `test_case_files` | On | Files on authored test cases. |
 | `test_case_requirement_traceability` | On | Requirements: keys on authored test cases, and **Test Management**, **More**, **Requirements**. |
 | `knowledge_rag` | Off | Test-case generation grounded in your documents. Needs a model. |
 | `defect_commander` | Off | Automatic promotion of failure clusters to defects. |

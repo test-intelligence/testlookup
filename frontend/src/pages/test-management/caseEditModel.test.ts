@@ -1,24 +1,24 @@
 import { describe, expect, it } from 'vitest'
 
+import { ALL_FIELDS } from '@/test/caseFieldFixtures'
+import { LOGIN_STEPS, LOGIN_USE, from } from '@/test/sharedStepsFixtures'
+import type { TestCaseFile } from '@/types/test-library'
 import type { ManagedTestCase } from '@/types/test-management'
 import {
-  addStep,
   changedByNames,
   differingFields,
   fieldLabels,
   formFromCase,
-  moveStep,
   parseDuration,
   parseTags,
   payloadFrom,
   rebaseForm,
-  removeStep,
   severityOptions,
   touchedFields,
   updateParameter,
-  updateStep,
   type CaseForm,
 } from './caseEditModel'
+import { addStep, moveStep, removeStep, updateStep } from './stepsModel'
 
 function managedCase(overrides: Partial<ManagedTestCase> = {}): ManagedTestCase {
   return {
@@ -89,6 +89,8 @@ describe('formFromCase', () => {
         feature_area: 'Auth',
         suite_name: 'Login',
         folder_id: '',
+        custom_fields: {},
+        files: [],
         tags: 'smoke, sso',
         assignee_id: 'user-1',
         estimated_duration_minutes: '5',
@@ -228,6 +230,31 @@ describe('differingFields and rebaseForm (the 409)', () => {
   })
 })
 
+describe("the project's own fields (TM-6 L3)", () => {
+  const base = managedCase({ custom_fields: { browser: 'Chrome', price: 5, zone: 'A' } })
+
+  it('are prefilled, and only the changed ones are sent, an emptied one as null', () => {
+    const form = formFromCase(base)
+    expect(form.custom_fields).toEqual({ browser: 'Chrome', price: '5', zone: 'A' })
+    expect(payloadFrom(base, form, ALL_FIELDS)).toEqual({})
+    const mine = { ...form, custom_fields: { ...form.custom_fields, price: '', notes: 'x' } }
+    expect(payloadFrom(base, mine, ALL_FIELDS)).toEqual({ custom_fields: { price: null, notes: 'x' } })
+    expect(fieldLabels(touchedFields(base, mine, ALL_FIELDS))).toBe('Custom fields')
+    // A field that is not in use is on no form: it can never be sent.
+    expect(payloadFrom(base, { ...form, custom_fields: { ...form.custom_fields, zone: 'B' } }, ALL_FIELDS)).toEqual({})
+  })
+
+  it('Keep editing: each field by itself', () => {
+    const theirs = managedCase({ version: 9, custom_fields: { browser: 'Firefox', price: 7, notes: 'theirs' } })
+    expect(differingFields(base, theirs, ALL_FIELDS)).toEqual(['custom_fields'])
+    const mine = edit(base, (f) => ({ ...f, title: 'Mine', custom_fields: { ...f.custom_fields, price: '6' } }))
+    const rebased = rebaseForm(base, mine, theirs, ALL_FIELDS)
+    expect(rebased.title).toBe('Mine')
+    expect(rebased.custom_fields).toEqual({ browser: 'Firefox', price: '6', notes: 'theirs' })
+    expect(payloadFrom(theirs, rebased, ALL_FIELDS)).toEqual({ title: 'Mine', custom_fields: { price: 6 } })
+  })
+})
+
 describe('changedByNames', () => {
   it.each([
     [['Priya Shah'], 'Priya Shah'],
@@ -238,5 +265,34 @@ describe('changedByNames', () => {
     [[], 'someone else'],
   ])('%j → %s', (names, expected) => {
     expect(changedByNames(names)).toBe(expected)
+  })
+})
+
+describe('files and shared steps (TM-6)', () => {
+  const file = (n: number): TestCaseFile => ({
+    id: `file-${n}`, file_name: `${n}.png`, media_type: 'image/png', size_bytes: 1, scan_status: 'clean', uploaded_at: '2026-12-01T10:00:00Z',
+  })
+  const base = managedCase({ files: [file(1)] })
+
+  it('files are sent as ids, and only when they changed', () => {
+    expect(payloadFrom(base, formFromCase(base))).toEqual({})
+    expect(payloadFrom(base, edit(base, (form) => ({ ...form, files: [...form.files, file(2)] })))).toEqual({ file_ids: ['file-1', 'file-2'] })
+    expect(payloadFrom(base, edit(base, (form) => ({ ...form, files: [] })))).toEqual({ file_ids: [] })
+  })
+
+  it('Keep editing: mine stay when I changed them, theirs come when I did not', () => {
+    const theirs = managedCase({ version: 9, title: 'Theirs', files: [file(3)] })
+    expect(fieldLabels(differingFields(base, theirs))).toBe('Title, Files')
+    const mine = edit(base, (form) => ({ ...form, files: [file(1), file(2)] }))
+    expect(rebaseForm(base, mine, theirs).files.map((one) => one.id)).toEqual(['file-1', 'file-2'])
+    expect(rebaseForm(base, edit(base, (form) => ({ ...form, title: 'Mine' })), theirs).files.map((one) => one.id)).toEqual(['file-3'])
+  })
+
+  it('shared steps keep their name in the form, and are sent with their version', () => {
+    const saved = managedCase({ steps: from(LOGIN_STEPS), shared_steps: [LOGIN_USE] })
+    expect(formFromCase(saved).steps.map((one) => one.shared?.name)).toEqual(['Log in', 'Log in'])
+    expect(payloadFrom(saved, edit(saved, (form) => ({ ...form, steps: addStep(form.steps) })))).toEqual({})
+    const longer = edit(saved, (form) => ({ ...form, steps: updateStep(addStep(form.steps), 2, 'action', 'Pay') }))
+    expect(payloadFrom(saved, longer)).toEqual({ steps: [...from(LOGIN_STEPS), { step_number: 3, action: 'Pay', expected_result: '' }] })
   })
 })

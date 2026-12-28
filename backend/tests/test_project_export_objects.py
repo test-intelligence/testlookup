@@ -104,7 +104,7 @@ def test_every_key_an_import_writes_starts_with_the_new_project_root():
 
 def test_every_object_class_has_a_sentence_and_only_minio_prefix_travels():
     assert set(o.OBJECT_CLASSES) == {"minio_prefix", "ingest_input", "pipeline_scratch", "knowledge_content",
-                                     "compliance_pack", "test_evidence"}
+                                     "compliance_pack", "test_evidence", "test_case_files"}
     for name, (klass, sentence) in o.OBJECT_CLASSES.items():
         assert klass in ("exported", "excluded") and sentence.strip().endswith("."), name
     assert [n for n, (k, _) in o.OBJECT_CLASSES.items() if k == "exported"] == [o.ROOT_MINIO_PREFIX]

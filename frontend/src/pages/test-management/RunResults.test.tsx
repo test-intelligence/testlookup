@@ -153,8 +153,8 @@ describe('files', () => {
     expect(service.getPlanRunFile, 'opened twice, read once').toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: 'server.log' }))
     await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(log, 'server.log'))
-    expect(result(1).querySelector('[data-run-file="file-1"]')).not.toHaveTextContent('Not scanned')
-    expect(result(1).querySelector('[data-run-file="file-2"]')).toHaveTextContent('120 KB· Not scanned')
+    expect(result(1).querySelector('[data-file="file-1"]')).not.toHaveTextContent('Not scanned')
+    expect(result(1).querySelector('[data-file="file-2"]')).toHaveTextContent('120 KB· Not scanned')
   })
 
   it('a download that fails says why, in the sentence of the server', async () => {
@@ -172,7 +172,7 @@ describe('files', () => {
     expect(screen.queryByRole('button', { name: 'Remove theirs.png' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Remove mine.png' }))
     expect(service.removePlanRunFile).not.toHaveBeenCalled()
-    fireEvent.click(within(screen.getByTestId('run-file-remove')).getByRole('button', { name: 'Remove' }))
+    fireEvent.click(within(screen.getByTestId('file-remove')).getByRole('button', { name: 'Remove' }))
     await waitFor(() => expect(service.removePlanRunFile).toHaveBeenCalledWith(RUN_ID, 'file-1'))
   })
 })

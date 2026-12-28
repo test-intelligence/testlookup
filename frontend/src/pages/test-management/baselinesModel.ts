@@ -54,11 +54,14 @@ export interface BaselineSourceState {
   types: string[]
   priorities: string[]
   automation: string
+  /** The project's own fields: `<key>:<value>`, as in the case list (TM-6 L3). */
+  customFields: string[]
 }
 
 /** A release is usually tested with the cases that are ready to run, so those are chosen first. */
 export const INITIAL_SOURCE: BaselineSourceState = {
   kind: 'filter', planId: '', suite: '', folder: '', subfolders: true, statuses: [...RUNNABLE_STATES], types: [], priorities: [], automation: '',
+  customFields: [],
 }
 
 /** What the server is asked to freeze; null while the suite, the folder or the plan is not chosen. */
@@ -73,6 +76,7 @@ export function sourceOf(state: BaselineSourceState): TestBaselineSource | null 
     ...(state.types.length ? { test_type: state.types } : {}),
     ...(state.priorities.length ? { priority: state.priorities } : {}),
     ...(state.automation ? { automation: state.automation } : {}),
+    ...(state.customFields.length ? { custom_field: state.customFields } : {}),
   }
 }
 
@@ -149,6 +153,9 @@ export function toFieldChanges(changes: readonly TestCaseFieldDiff[]): FieldChan
           position: step.position, kind: step.kind, before: side(step.before), after: side(step.after),
           ...(step.part ? { part: step.part === 'expected_result' ? 'expected' as const : 'action' as const } : {}),
         })),
+        ...(change.shared_steps ? {
+          sharedSteps: change.shared_steps.map((one) => ({ name: one.name, before: one.before ?? null, after: one.after ?? null })),
+        } : {}),
       }
     }
     if (change.parameters) {
@@ -164,6 +171,13 @@ export function toFieldChanges(changes: readonly TestCaseFieldDiff[]): FieldChan
           requirement: link.requirement_key, kind: link.kind,
           before: link.before ?? undefined, after: link.after ?? undefined,
         })),
+      }
+    }
+    if (change.files) return { ...base, files: change.files.map((one) => ({ name: one.file_name, kind: one.kind })) }
+    if (change.custom_fields) {
+      return {
+        ...base,
+        customFields: change.custom_fields.map((one) => ({ key: one.key, name: one.name, before: side(one.before), after: side(one.after) })),
       }
     }
     const before = valueText(change.field, change.before)

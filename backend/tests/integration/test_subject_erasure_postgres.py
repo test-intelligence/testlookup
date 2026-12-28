@@ -120,6 +120,8 @@ _TABLE_DEFAULTS: dict[str, dict[str, Any]] = {
     "decision_report_eval_cycles": {"corpus_sha256": _HEX64},
     "project_workflow_defaults": {"base": "offline", "workflow_id": "wf.filler"},
     "run_cadences": {"mode": "cron", "cron": "0 3 * * *"},
+    # ck_test_case_fields_options: a choice has options, every other type has none.
+    "test_case_field_definitions": {"type": "text"},
     # the MCP server a connection was approved for: the operator's own address, never text about a person. It is
     # named in the audit row that ending the connection writes, and that row is kept.
     "oauth_grants": {"resource": "https://mcp.example.com/mcp"},

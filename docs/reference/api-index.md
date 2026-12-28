@@ -737,6 +737,18 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/test-management/case-exports/{job_id}` | Get Case Export | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/case-exports/{job_id}/download` | Download Case Export | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/case-exports/{job_id}/download-ticket` | Issue Case Export Download Ticket | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/case-fields` | List Case Fields | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/case-fields` | Create Case Field | [Test Management](api/test-management.md) |
+| PUT | `/api/v1/test-management/case-fields/order` | Order Case Fields | [Test Management](api/test-management.md) |
+| DELETE | `/api/v1/test-management/case-fields/{field_id}` | Delete Case Field | [Test Management](api/test-management.md) |
+| PATCH | `/api/v1/test-management/case-fields/{field_id}` | Update Case Field | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/case-files` | Upload Case File | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/case-files/rules` | Get Case File Rules | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/case-files/{file_id}` | Download Case File | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/case-templates` | List Case Templates | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/case-templates` | Create Case Template | [Test Management](api/test-management.md) |
+| DELETE | `/api/v1/test-management/case-templates/{template_id}` | Delete Case Template | [Test Management](api/test-management.md) |
+| PATCH | `/api/v1/test-management/case-templates/{template_id}` | Update Case Template | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases` | List Test Cases | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases` | Create Test Case | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/ai-coverage` | Ai Coverage Analysis | [Test Management](api/test-management.md) |
@@ -847,6 +859,12 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | DELETE | `/api/v1/test-management/requirements/{requirement_id}` | Delete Requirement | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/requirements/{requirement_id}` | Get Requirement | [Test Management](api/test-management.md) |
 | PATCH | `/api/v1/test-management/requirements/{requirement_id}` | Update Requirement | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/shared-steps` | List Shared Steps | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/shared-steps` | Create Shared Steps | [Test Management](api/test-management.md) |
+| DELETE | `/api/v1/test-management/shared-steps/{block_id}` | Delete Shared Steps | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/shared-steps/{block_id}` | Get Shared Steps | [Test Management](api/test-management.md) |
+| PATCH | `/api/v1/test-management/shared-steps/{block_id}` | Update Shared Steps | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/shared-steps/{block_id}/versions` | List Shared Steps Versions | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/strategies` | List Strategies | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/strategies/ai-generate` | Ai Generate Strategy | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/strategies/ai-generate/async` | Ai Generate Strategy Async | [Test Management](api/test-management.md) |
@@ -924,4 +942,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **915 HTTP operations**, **773 paths**, **98 domain pages**.
+Total: **933 HTTP operations**, **784 paths**, **98 domain pages**.

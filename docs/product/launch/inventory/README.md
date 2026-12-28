@@ -27,7 +27,7 @@ The use cases the launch content is organised around, with where each is describ
 | Find out why tests failed | Failures grouped by error and classified into six stored categories; analysis by rules, the ML classifier and an optional language model; corrections that are reused | 02 §12, 04 §1, §9 |
 | Deal with flaky tests | Flaky tests page, scores, quarantine with a QA lead's approval, CI that fails only on real failures | 03 Part A |
 | Track a release and decide Go or No-Go | Releases and phases, evidence, the release gate, the per-run recommendation, gate policies, decision history for runs | 03 Part B |
-| Manage test cases | Observed tests from runs and authored cases with a review lifecycle, folders, import, bulk edit, test plans with manual results, typed requirement keys | 05 §1 |
+| Manage test cases | Observed tests from runs and authored cases with a review lifecycle, folders, custom fields, templates, shared steps, files on test cases, import, bulk edit, test plans with manual results, typed requirement keys | 05 §1 |
 | Report and share | Summary report (PDF, Excel), run PDF, evidence ZIP, digests, chart export, Value metrics | 02 §15–17 |
 | Use AI on your terms | No model needed for rules and ML; a local model by default; eight provider values; offline mode on by default | 04 §2 |
 | Automate with agents and assistants | Agent workflows, Ask AI, AI agent identities, the MCP server with approved writes | 04 §3–5, 01 §13 |

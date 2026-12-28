@@ -35,6 +35,11 @@ describe('caseExportFilters', () => {
     expect(caseExportFilters({ subfolders: false })).toEqual({})
   })
 
+  it('keeps the filters by custom field, a single one as a list too', () => {
+    expect(caseExportFilters({ custom_field: 'browser:Chrome' })).toEqual({ custom_field: ['browser:Chrome'] })
+    expect(caseExportFilters({ custom_field: ['browser:Chrome', 'due:'] })).toEqual({ custom_field: ['browser:Chrome', 'due:'] })
+  })
+
   it('keeps the suite and who wrote the case (the AI drafts view)', () => {
     expect(caseExportFilters({ suite_name: 'Checkout', status: ['draft'], ai_generated: true, include_automation: true }))
       .toEqual({ suite_name: 'Checkout', status: ['draft'], ai_generated: true })

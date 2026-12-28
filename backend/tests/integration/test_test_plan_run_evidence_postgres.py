@@ -302,7 +302,7 @@ async def test_the_nightly_task_removes_only_files_without_a_result(world):
         if found["Key"] != young:
             os.utime(world.store._get_full_path(found["Key"]), (two_days_ago, two_days_ago))
     report = await test_evidence_runner.run_sweep(world.factory)
-    assert report == {"looked_at": 2, "without_a_result": 1, "removed": 1, "failed": 0}
+    assert report == {"looked_at": 2, "without_a_result": 1, "removed": 1, "failed": 0, "unused_case_files": 0}
     assert await stored(world) == sorted([build, young, f"{prefix}{kept['id']}"])
 
 

@@ -54,8 +54,12 @@ TEST_CASE_VIEW_PAGE = "test_management"
 NO_FOLDER = "none"
 CASE_VIEW_KEYS: frozenset[str] = frozenset({
     "kind", "statuses", "priorities", "types", "owner", "automation", "suite", "q", "ai_generated",
-    "requirement", "folder", "subfolders",
+    "requirement", "folder", "subfolders", "custom_field",
 })
+#: TM-6 L3: one ``custom_field`` filter is ``<field key>:<value>``; a key is at most 60 characters, a value 200.
+CUSTOM_FIELD_FILTER_MAX = 261
+#: The most field values one request may carry: every field a project can ever have had.
+MAX_CUSTOM_FIELDS = 300
 #: A saved case view's string bounds (characters).
 CASE_VIEW_TYPE_MAX = 50
 CASE_VIEW_SUITE_MAX = 500
@@ -89,7 +93,7 @@ TYPE_INVALID_SENTENCE = "test_type values are 1 to 50 characters."
 TOO_MANY_VALUES_SENTENCE = "Choose at most 20 values per filter."
 CASE_VIEW_KEYS_SENTENCE = (
     "A saved case view holds only statuses, priorities, types, owner, automation, suite, q, ai_generated, "
-    "requirement, folder and subfolders."
+    "requirement, folder, subfolders and custom_field."
 )
 CASE_VIEW_VALUE_SENTENCE = "The saved view's {key} is not valid."
 CASE_VIEW_PAGE_SENTENCE = "A saved case view belongs to the Test Management page."
@@ -172,6 +176,9 @@ IMPORT_ROW_CONFLICT = (
     "Export it again and reapply the edit."
 )
 IMPORT_WARN_STATUS_UPDATE = "Status '{value}' is not applied: an import never changes a case's status."
+IMPORT_WARN_SHARED_STEPS = (
+    "Its shared steps became the test case's own steps: this project has none that read the same."
+)
 IMPORT_WARN_STEPS_V1 = (
     "Steps is not applied to an existing case, because it holds no expected results: use Steps JSON."
 )

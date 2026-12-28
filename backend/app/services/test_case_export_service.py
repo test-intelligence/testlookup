@@ -18,8 +18,12 @@ Rules every format follows:
   the import removes again), the CSV by the same rule. JSON cells
   (``Steps JSON``, ``Parameters JSON``) start with ``[`` and are never escaped,
   so they parse as written. The JSON document carries the text as stored.
-* ``Folder path`` (JSON: ``folder_path``) is the last column, and is there only
+* ``Folder path`` (JSON: ``folder_path``) comes after them, and is there only
   while the project has folders on (TM-6 L1).
+* A ``Field: <name>`` column for each of the project's own fields is last, in
+  the project's order (TM-6 L3). The JSON document lists the fields as
+  ``custom_fields`` and each case has its values by the field's key. A person is
+  written as their username.
 
 Read-only: nothing here writes, flushes or commits.
 """
@@ -49,6 +53,9 @@ from app.core.test_library_vocab import (
 from app.models.postgres import ManagedTestCase
 from app.services.case_last_run_service import last_runs
 from app.services.csv_safe import CSV_BOM
+from app.services.test_case_field_service import usernames
+from app.services.shared_step_vocab import link_keys, link_of
+from app.services.test_case_field_vocab import HEADER_PREFIX, LIST_SEPARATOR, USER, Field, people_in
 from app.services.test_case_folder_service import paths_of
 from app.services.test_case_parameters import mask_parameters
 
@@ -95,6 +102,7 @@ def case_export_statement() -> Select:
         ManagedTestCase.tags,
         ManagedTestCase.suite_name,
         ManagedTestCase.folder_id,
+        ManagedTestCase.custom_fields,
         ManagedTestCase.version,
         ManagedTestCase.created_at,
     ).order_by(ManagedTestCase.created_at.desc())
@@ -108,7 +116,8 @@ def normalised_steps(steps: Any) -> list[dict]:
     """The stored steps as ``{step_number, action, expected_result}``, renumbered 1..n.
 
     A stored step that is not an object, or has no action, is left out: the
-    same rule the editor applies ("a step with no action is dropped").
+    same rule the editor applies ("a step with no action is dropped"). A step
+    from shared steps also says which and at which version (TM-6 L2).
     """
     result: list[dict] = []
     if not isinstance(steps, list):
@@ -124,26 +133,43 @@ def normalised_steps(steps: Any) -> list[dict]:
             "step_number": len(result) + 1,
             "action": action,
             "expected_result": str(expected) if expected not in (None, "") else None,
+            **link_keys(link_of(step)),
         })
     return result
 
 
-async def case_records(db: AsyncSession, rows: Sequence[Any], *, folders: bool = False) -> list[dict]:
+async def case_records(db: AsyncSession, rows: Sequence[Any], *, folders: bool = False,
+                       fields: Sequence[Field] = ()) -> list[dict]:
     """The rows of :func:`case_export_statement` as records, each with how its case's last run went.
 
-    ``folders`` (they are on for the project): each record also has its ``folder_path``."""
+    ``folders`` (they are on for the project): each record also has its ``folder_path``.
+    ``fields``: the project's own fields in use; each record has ``custom_fields``, every field with its
+    value (``None`` for none), a person by username."""
     ran = await last_runs(db, [row.id for row in rows])
     records = [case_record(row, ran[row.id].status if row.id in ran else None) for row in rows]
     if folders:
         paths = await paths_of(db, (row.folder_id for row in rows))
         for row, record in zip(rows, records):
             record["folder_path"] = paths.get(row.folder_id)
+    if fields:
+        names = await usernames(db, (one for row in rows for one in people_in(fields, row.custom_fields or {})))
+        for row, record in zip(rows, records):
+            values = row.custom_fields or {}
+            record["custom_fields"] = {
+                field: names.get(str(values.get(field.key))) if field.type == USER else values.get(field.key)
+                for field in fields
+            }
     return records
 
 
 def headers_of(records: Sequence[dict]) -> tuple[str, ...]:
-    """The columns of a sheet with these records: ``Folder path`` last, when they have one."""
-    return (*V2_HEADERS, FOLDER_HEADER) if records and "folder_path" in records[0] else V2_HEADERS
+    """The columns of a sheet with these records: ``Folder path`` when they have one, then the project's own fields."""
+    first = records[0] if records else {}
+    return (
+        *V2_HEADERS,
+        *([FOLDER_HEADER] if "folder_path" in first else []),
+        *(HEADER_PREFIX + field.name for field in first.get("custom_fields", ())),
+    )
 
 
 def case_record(row: Any, last_run_status: Optional[str]) -> dict:
@@ -186,6 +212,10 @@ def _json_cell(value: Sequence[dict]) -> str:
     return json.dumps(list(value), ensure_ascii=False, separators=(",", ":")) if value else ""
 
 
+def _field_cell(value: Any) -> Any:
+    return "" if value is None else f"{LIST_SEPARATOR} ".join(value) if isinstance(value, list) else value
+
+
 def sheet_row(record: dict) -> list[Any]:
     """One record as its cells, in :func:`headers_of` order. Text is as stored (not yet escaped)."""
     created = record["created_at"]
@@ -200,6 +230,7 @@ def sheet_row(record: dict) -> list[Any]:
         record["id"], record["suite"] or "", record["description"] or "",
         record["test_data"] or "", _json_cell(record["steps"]), _json_cell(record["parameters"]),
         *([record["folder_path"] or ""] if "folder_path" in record else []),
+        *(_field_cell(value) for value in record.get("custom_fields", {}).values()),
     ]
 
 
@@ -267,6 +298,13 @@ def to_csv(records: Sequence[dict]) -> bytes:
     return (CSV_BOM + buffer.getvalue()).encode("utf-8")
 
 
+def _json_case(record: dict) -> dict:
+    if "custom_fields" not in record:
+        return record
+    values = {field.key: value for field, value in record["custom_fields"].items() if value is not None}
+    return {**record, "custom_fields": values}
+
+
 def to_json(records: Sequence[dict], *, project_id: Any, exported_at: Optional[datetime] = None) -> bytes:
     """The schema-versioned document described by ``contracts/test-management/test-cases-export.v1.schema.json``."""
     moment = exported_at or datetime.now(timezone.utc)
@@ -276,7 +314,10 @@ def to_json(records: Sequence[dict], *, project_id: Any, exported_at: Optional[d
         "exported_at": moment.astimezone(timezone.utc).isoformat(),
         "project_id": str(project_id) if project_id else None,
         "count": len(records),
-        "cases": list(records),
+        **({"custom_fields": [{"key": field.key, "name": field.name, "type": field.type}
+                              for field in records[0]["custom_fields"]]}
+           if records and "custom_fields" in records[0] else {}),
+        "cases": [_json_case(record) for record in records],
     }
     return json.dumps(document, ensure_ascii=False, indent=2).encode("utf-8")
 

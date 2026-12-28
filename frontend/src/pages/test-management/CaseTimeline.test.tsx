@@ -28,7 +28,7 @@ vi.mock('@/hooks/useTestLibrary', () => ({
 const readFile = vi.hoisted(() => vi.fn())
 const toast = vi.hoisted(() => ({ error: vi.fn() }))
 vi.mock('react-hot-toast', () => ({ default: toast }))
-vi.mock('./runFileActions', () => ({ downloadRunFile: readFile, sentenceOf: (error: Error) => error.message }))
+vi.mock('./fileActions', () => ({ downloadRunFile: readFile, sentenceOf: (error: Error) => error.message }))
 
 import CaseTimeline from './CaseTimeline'
 import { NO_AUTOMATION_TEXT, TIMELINE_EMPTY_TEXT, TIMELINE_END_TEXT, TIMELINE_ERROR_TEXT } from './caseTimelineModel'

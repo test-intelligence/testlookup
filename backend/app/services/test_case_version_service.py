@@ -13,6 +13,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import ManagedTestCase, TestCaseVersion, User
+from app.services.shared_step_service import named_in
+from app.services.test_case_field_service import people_in_cases, project_fields
+from app.services.test_case_file_service import files_in
 from app.services.test_case_version_diff import diff_versions
 from app.services.test_management_audit_service import audit_event
 
@@ -84,9 +87,22 @@ async def version_diff(
     if missing:
         raise HTTPException(status_code=404, detail=f"{VERSION_NOT_FOUND}: v{missing[0]}")
     before, after = rows[from_version], rows[to_version]
+    names: dict[str, str] = {}
+    people: dict[str, str] = {}
+    if before.custom_fields or after.custom_fields:
+        names = {field.key: field.name for field in await project_fields(db, test_case.project_id)}
+        people = await people_in_cases(
+            db, ((test_case.project_id, side.custom_fields) for side in (before, after)),
+        )
+    blocks = await named_in(db, [before.steps, after.steps])
+    files = await files_in(db, [before.file_ids, after.file_ids])
     return {
         "test_case_id": test_case.id,
         "from_version": from_version, "from_label": before.label,
         "to_version": to_version, "to_label": after.label,
-        "changes": diff_versions(before, after),
+        "changes": diff_versions(
+            before, after, field_names=names, people=people,
+            block_names={link.block_id: block["name"] for link, block in blocks.items()},
+            file_names={file_id: file["file_name"] for file_id, file in files.items()},
+        ),
     }

@@ -27,6 +27,8 @@ TEST_CASES_DOWNLOADED = "test_cases_downloaded"
 TEST_BASELINE_DOWNLOADED = "test_baseline_downloaded"
 #: TM-5 X4: one file attached to a result of a test plan run.
 TEST_EVIDENCE_DOWNLOADED = "test_evidence_downloaded"
+#: TM-6 L4: one file attached to a test case.
+TEST_CASE_FILE_DOWNLOADED = "test_case_file_downloaded"
 
 #: How the caller proved who they are.
 VIA_SESSION = "session"

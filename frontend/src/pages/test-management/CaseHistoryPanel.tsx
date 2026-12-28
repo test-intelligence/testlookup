@@ -16,6 +16,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import InlineConfirm from '@/components/ui/inPage/InlineConfirm'
 import SignatureList from '@/components/testManagement/SignatureList'
+import { useTestCaseFields } from '@/hooks/useTestCaseFields'
 import { errorSentence, testCaseEditingService } from '@/services/testCaseEditingService'
 import type { ManagedTestCase, TestCaseVersion } from '@/types/test-management'
 import { statusLabel } from './caseStatusModel'
@@ -68,6 +69,10 @@ export default function CaseHistoryPanel({ caseItem, versions, isLoading, canRes
     [versions],
   )
 
+  // TM-6 L3: the project's own fields give their names to the values, a removed field too. Read only when there are any.
+  const hasFields = Boolean(caseItem.custom_fields) || ordered.some((v) => v.custom_fields)
+  const { data: fieldList } = useTestCaseFields(caseItem.project_id, hasFields)
+
   // Names this tab already knows (no new read): the case's owner and the people who saved a version.
   const diffOptions: DiffOptions = useMemo(() => {
     const names = new Map<string, string>()
@@ -75,8 +80,9 @@ export default function CaseHistoryPanel({ caseItem, versions, isLoading, canRes
       if (v.changed_by_id && v.changed_by_name) names.set(v.changed_by_id, v.changed_by_name)
     }
     if (caseItem.assignee_id && caseItem.owner) names.set(caseItem.assignee_id, caseItem.owner)
-    return { nameOf: (id: string) => names.get(id) }
-  }, [ordered, caseItem.assignee_id, caseItem.owner])
+    const people = Object.assign({}, ...ordered.map((v) => v.custom_field_people), caseItem.custom_field_people)
+    return { nameOf: (id: string) => names.get(id), fields: fieldList?.items, people }
+  }, [ordered, caseItem.assignee_id, caseItem.owner, caseItem.custom_field_people, fieldList])
 
   if (isLoading) return <div className="flex justify-center py-12"><LoadingSpinner /></div>
   if (ordered.length === 0) {

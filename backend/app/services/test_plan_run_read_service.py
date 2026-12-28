@@ -22,7 +22,10 @@ from app.models.postgres import (
     User,
 )
 from app.services import test_plan_run_vocab as vocab
+from app.services.shared_step_service import named_in, named_of
+from app.services.shared_step_vocab import link_keys, link_of
 from app.services.sql_utils import like_contains
+from app.services.test_case_file_service import files_in, files_of
 from app.services.test_evidence_service import file_rules, files_of_results
 from app.services.test_plan_run_assignee_service import name_column, record_refusal, records_for_others
 from app.services.test_plan_run_import_service import plan_needs_import
@@ -208,10 +211,11 @@ async def run_item_detail(
         **item_facts(row), "run_state": run.state, "next_not_run_id": await _next_not_run(db, item, reader.id),
         "record_refusal": await record_refusal(db, item, run.project_id, reader), "file_rules": file_rules(),
         **await _what_to_do(db, item),
+        "shared_steps": named_of(steps, await named_in(db, [steps])),
         "recorded": steps is not None,
         "steps": [
             {"step_number": number, "action": str(step.get("action") or ""),
-             "expected_result": step.get("expected_result") or None}
+             "expected_result": step.get("expected_result") or None, **link_keys(link_of(step))}
             for number, step in enumerate(steps or [], start=1)
         ],
         "results": [
@@ -228,8 +232,8 @@ async def run_item_detail(
 
 
 async def _what_to_do(db: AsyncSession, item: TestPlanRunItem) -> dict[str, Any]:
-    """The text around the steps, of the version the item is run at."""
-    fields = ("objective", "preconditions", "test_data", "expected_result")
+    """The text around the steps, and the files, of the version the item is run at."""
+    fields = ("objective", "preconditions", "test_data", "expected_result", "file_ids")
     saved = (
         await db.execute(
             select(*(getattr(TestCaseVersion, name) for name in fields))
@@ -244,7 +248,9 @@ async def _what_to_do(db: AsyncSession, item: TestPlanRunItem) -> dict[str, Any]
                        func.coalesce(ManagedTestCase.version, 1) == item.case_version)
             )
         ).first()
-    return {name: getattr(saved, name, None) if saved is not None else None for name in fields}
+    found = {name: getattr(saved, name, None) if saved is not None else None for name in fields}
+    file_ids = found.pop("file_ids")
+    return {**found, "files": files_of(file_ids, await files_in(db, [file_ids]))}
 
 
 async def _next_not_run(db: AsyncSession, item: TestPlanRunItem, user_id: uuid.UUID) -> Optional[uuid.UUID]:

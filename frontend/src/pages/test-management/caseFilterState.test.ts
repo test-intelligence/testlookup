@@ -40,6 +40,7 @@ const FULL: CaseFilterState = {
   requirement: 'REQ-PAY-07',
   folder: FOLDER,
   subfolders: false,
+  customFields: ['browser:Firefox', 'price:1..5', 'due:'],
 }
 const read = (search: string) => readCaseFilters(new URLSearchParams(search))
 
@@ -48,7 +49,7 @@ describe('URL ↔ state', () => {
     const params = writeCaseFilters(new URLSearchParams(), FULL)
     expect(params.toString()).toBe(
       'status=draft%2Creview_requested&priority=critical%2Chigh&type=e2e&owner=me&automation=not_automated'
-      + `&cases_suite=Checkout&q=login&ai=1&requirement=REQ-PAY-07&folder=${FOLDER}&subfolders=0`,
+      + `&cases_suite=Checkout&q=login&ai=1&requirement=REQ-PAY-07&folder=${FOLDER}&subfolders=0&field=browser%3AFirefox&field=price%3A1..5&field=due%3A`,
     )
     expect(readCaseFilters(params)).toEqual(FULL)
   })
@@ -99,6 +100,10 @@ describe('URL ↔ state', () => {
     expect(none.toString()).toBe('folder=none')
   })
 
+  it('reads a repeated custom field filter, each once, and drops what is none', () => {
+    expect(read('field=browser%3AFirefox&field=browser%3AFirefox&field=due%3A&field=browser').customFields).toEqual(['browser:Firefox', 'due:'])
+  })
+
   it('keeps the search text as typed (the box shows it), capped at 200', () => {
     expect(read('q=%20login%20').q).toBe(' login ')
     expect(read(`q=${'x'.repeat(250)}`).q).toHaveLength(200)
@@ -111,6 +116,7 @@ describe('toListParams', () => {
       page: 2, size: 25, status: ['draft', 'review_requested'], test_type: ['e2e'], priority: ['critical', 'high'],
       search: 'login', owner: 'me', automation: 'not_automated', suite_name: 'Checkout', requirement: 'REQ-PAY-07',
       include_automation: true, ai_generated: true, folder: FOLDER, subfolders: false,
+      custom_field: ['browser:Firefox', 'price:1..5', 'due:'],
     })
     // The server takes the folders below unless it is told not to.
     expect(toListParams({ ...EMPTY_CASE_FILTERS, folder: FOLDER }, { page: 1, size: 25, includeAutomation: false }))
@@ -136,7 +142,7 @@ describe('saved view ↔ state', () => {
     expect(viewFilters(FULL)).toEqual({
       kind: 'test_case_view', statuses: ['draft', 'review_requested'], priorities: ['critical', 'high'], types: ['e2e'],
       owner: 'me', automation: 'not_automated', suite: 'Checkout', q: 'login', ai_generated: true, requirement: 'REQ-PAY-07',
-      folder: FOLDER, subfolders: false,
+      folder: FOLDER, subfolders: false, custom_field: ['browser:Firefox', 'price:1..5', 'due:'],
     })
     expect(viewFilters(EMPTY_CASE_FILTERS)).toEqual({ kind: 'test_case_view' })
     expect(viewFilters({ ...EMPTY_CASE_FILTERS, q: '  login  ' }).q).toBe('login')
@@ -192,6 +198,8 @@ describe('equality and the scope key', () => {
     expect(sameFilters({ ...FULL, types: [] }, FULL)).toBe(false)
     expect(sameFilters({ ...FULL, folder: null }, FULL)).toBe(false)
     expect(sameFilters({ ...FULL, subfolders: true }, FULL)).toBe(false)
+    expect(sameFilters({ ...FULL, customFields: ['due:', 'price:1..5', 'browser:Firefox'] }, FULL)).toBe(true)
+    expect(sameFilters({ ...FULL, customFields: ['browser:Firefox'] }, FULL)).toBe(false)
     expect(hasCaseFilters(EMPTY_CASE_FILTERS)).toBe(false)
     expect(hasCaseFilters({ ...EMPTY_CASE_FILTERS, aiGenerated: true })).toBe(true)
   })
@@ -206,8 +214,9 @@ describe('equality and the scope key', () => {
       caseFiltersKey({ ...FULL, folder: 'none' }),
       caseFiltersKey({ ...FULL, subfolders: true }),
       caseFiltersKey({ ...FULL, statuses: ['draft'] }),
+      caseFiltersKey({ ...FULL, customFields: [] }),
       caseFiltersKey(EMPTY_CASE_FILTERS),
     ])
-    expect(keys.size).toBe(8)
+    expect(keys.size).toBe(9)
   })
 })

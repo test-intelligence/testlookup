@@ -150,9 +150,23 @@ _TEST_CASE_FOLDERS = EntitySpec(
     # TM-6 L1: an archive from before 0311 has none, and its cases arrive in no folder.
     "test_case_folders", user_refs=("created_by_id",), self_fks=("parent_id",), natural_key=("path_key",),
 )
+_TEST_CASE_FIELDS = EntitySpec(
+    # TM-6 L3: before the cases, so the import knows which of their values name a person. None before 0312.
+    "test_case_field_definitions", user_refs=("created_by_id",), natural_key=("key",),
+)
+_TEST_CASE_TEMPLATES = EntitySpec("test_case_templates", user_refs=("created_by_id",), natural_key=("name_key",))
+_SHARED_STEP_BLOCKS = EntitySpec(
+    # TM-6 L2: before everything whose steps name them. A removed block may have the name of one in use.
+    "shared_step_blocks", user_refs=("created_by_id", "updated_by_id"), natural_key=("name_key", "archived_at"),
+)
+_SHARED_STEP_VERSIONS = EntitySpec(
+    "shared_step_versions", scope="parent:shared_step_blocks.block_id", user_refs=("changed_by_id",),
+    fks={"block_id": "shared_step_blocks"}, natural_key=("block_id", "version"),
+)
 _MANAGED_TEST_CASES = EntitySpec(
     "managed_test_cases",
     drop=(
+        "file_ids",                                             # TM-6 L4: the files stay (test_case_files below)
         "generation_batch_id",                                   # generation history is excluded (ai_history)
         "last_executed_at", "last_execution_status",             # run history — W37 D-3: stay dropped, even with history
         "is_stale", "stale_reason",                              # knowledge sources are excluded
@@ -164,7 +178,7 @@ _MANAGED_TEST_CASES = EntitySpec(
     self_fks=("cloned_from_id",),
 )
 _TEST_CASE_VERSIONS = EntitySpec(
-    "test_case_versions", scope="parent:managed_test_cases.test_case_id",
+    "test_case_versions", scope="parent:managed_test_cases.test_case_id", drop=("file_ids",),
     user_refs=("changed_by_id",), cleared=("assignee_id",),
     # folder_id is no foreign key: a version can name a folder that is gone, and the copy's then names none.
     fks={"test_case_id": "managed_test_cases", "test_suite_id": "test_suites", "folder_id": "test_case_folders"},
@@ -452,10 +466,12 @@ _TEST_CASE_COMMENTS = EntitySpec(
 )
 
 #: Phase 1's 29 settings + catalog entities, in phase 1's order, with the requirements of TM-7 before the links
-#: that point to them and the folders of TM-6 before the cases in them (a schema-1 export writes exactly these).
+#: that point to them, and the folders, custom fields, shared steps and templates of TM-6 before the cases (a
+#: schema-1 export writes exactly these).
 CATALOG: tuple[EntitySpec, ...] = (
     _PROJECTS,
-    _TEST_SUITES, _TEST_CASE_FOLDERS, _MANAGED_TEST_CASES, _TEST_CASE_VERSIONS, _REQUIREMENTS, _TEST_CASE_REQUIREMENT_LINKS,
+    _TEST_SUITES, _TEST_CASE_FOLDERS, _TEST_CASE_FIELDS, _SHARED_STEP_BLOCKS, _SHARED_STEP_VERSIONS, _TEST_CASE_TEMPLATES,
+    _MANAGED_TEST_CASES, _TEST_CASE_VERSIONS, _REQUIREMENTS, _TEST_CASE_REQUIREMENT_LINKS,
     _DISMISSED_DUPLICATE_PAIRS, _CANONICAL_TEST_CASES, _TEST_PLANS, _TEST_PLAN_ITEMS, _TEST_STRATEGIES,
     _RELEASES, _RELEASE_PHASES, _RELEASE_GATE_POLICIES, _RELEASE_ATTRIBUTION_RULES,
     _QUARANTINE_LIFECYCLE_POLICIES, _NOTIFICATION_TRANSITION_POLICIES, _TEAM_NOTIFICATION_CHANNELS,
@@ -634,6 +650,7 @@ EXCLUDED: Mapping[str, str] = {
     "knowledge_chunks": "artefact_or_index",
     "knowledge_sync_events": "artefact_or_index",
     "compliance_packs": "artefact_or_index",
+    "test_case_files": "artefact_or_index",         # TM-6 L4: the cases travel, the files attached to them do not
     # a legal act on the SOURCE's data
     "retention_holds": "legal_hold",
     # W36 STRAT-03 (migration 0255): an epic filed in the SOURCE's Jira for a systemic cluster — classified like

@@ -14,7 +14,7 @@
  * take the fresh values; the reader's own changes stay, and the next Save
  * names the fresh version).
  */
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import toast from 'react-hot-toast'
 
@@ -23,35 +23,35 @@ import type { InlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { useProjectMembers } from '@/hooks/useUserManagement'
 import { conflictOf, errorSentence, testCaseEditingService } from '@/services/testCaseEditingService'
-import type { TestCaseFolder } from '@/types/test-library'
+import type { CaseField as CustomField, TestCaseFolder } from '@/types/test-library'
 import type { ManagedTestCase, ManagedTestCaseUpdateBody } from '@/types/test-management'
 import {
   addParameter,
-  addStep,
   AUTOMATION_STATUSES,
   changedByNames,
   differingFields,
   fieldLabels,
   formFromCase,
   keepsMaskedValue,
-  moveStep,
   NO_CHANGES,
   payloadFrom,
   PRIORITIES,
   rebaseForm,
   removeParameter,
-  removeStep,
   severityOptions,
   TEST_TYPES,
   TITLE_TOO_SHORT,
   touchedFields,
   updateParameter,
-  updateStep,
   type CaseField,
   type CaseForm,
 } from './caseEditModel'
+import CaseFilesField from './CaseFilesField'
+import CustomFieldInputs from './CustomFieldInputs'
+import { NO_CASE_FIELDS, fieldProblem } from './customFieldModel'
 import { NO_FOLDER_LABEL } from './folderModel'
 import FolderSelect from './FolderSelect'
+import StepsEditor from './StepsEditor'
 
 export type CaseEditFormProps = {
   caseItem: ManagedTestCase
@@ -59,6 +59,8 @@ export type CaseEditFormProps = {
   suiteOptions: string[]
   /** TM-6 L1: the project's folders; none = no Folder field. */
   folders?: readonly TestCaseFolder[]
+  /** TM-6 L3: the project's own fields in use; none = none in the form. */
+  customFields?: readonly CustomField[]
   /** The case pane's slot: typed input asks before the pane closes, steps or switches. */
   slot?: InlineSlot
   onCancel: () => void
@@ -90,12 +92,16 @@ function capitalised(value: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-export default function CaseEditForm({ caseItem, suiteOptions, folders = NO_FOLDERS, slot, onCancel, onSaved, onAccept }: CaseEditFormProps) {
+export default function CaseEditForm({
+  caseItem, suiteOptions, folders = NO_FOLDERS, customFields = NO_CASE_FIELDS, slot, onCancel, onSaved, onAccept,
+}: CaseEditFormProps) {
   const id = useId()
   const fid = (name: string) => `${id}-${name}`
   const [base, setBase] = useState<ManagedTestCase>(caseItem)
   const [form, setForm] = useState<CaseForm>(() => formFromCase(caseItem))
   const [saving, setSaving] = useState(false)
+  /** Files are on their way: saved now, the test case would not have them. */
+  const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [conflict, setConflict] = useState<Conflict | null>(null)
   const [conflictUnreadable, setConflictUnreadable] = useState(false)
@@ -144,7 +150,12 @@ export default function CaseEditForm({ caseItem, suiteOptions, folders = NO_FOLD
       setError(`Type the value of "${dropped.name.trim()}" again. A masked value is kept only while its name and its mask stay the same.`)
       return
     }
-    const changes = payloadFrom(base, form)
+    const problem = fieldProblem(customFields, form.custom_fields, base.custom_fields ?? null)
+    if (problem) {
+      setError(problem)
+      return
+    }
+    const changes = payloadFrom(base, form, customFields)
     if (Object.keys(changes).length === 0) {
       setError(NO_CHANGES)
       return
@@ -182,8 +193,8 @@ export default function CaseEditForm({ caseItem, suiteOptions, folders = NO_FOLD
         testCaseEditingService.getCaseHistoryFresh(base.id),
       ])
       const since = (history ?? []).filter((version) => version.version > base.version)
-      const changed = differingFields(base, fresh)
-      const mine = new Set<CaseField>(touchedFields(base, form))
+      const changed = differingFields(base, fresh, customFields)
+      const mine = new Set<CaseField>(touchedFields(base, form, customFields))
       setConflict({
         baseVersion: base.version,
         freshVersion: fresh.version,
@@ -207,7 +218,7 @@ export default function CaseEditForm({ caseItem, suiteOptions, folders = NO_FOLD
 
   function keepEditing() {
     if (!conflict) return
-    setForm(rebaseForm(base, form, conflict.fresh))
+    setForm(rebaseForm(base, form, conflict.fresh, customFields))
     setBase(conflict.fresh)
     setConflict({ ...conflict, resolved: true })
   }
@@ -238,7 +249,7 @@ export default function CaseEditForm({ caseItem, suiteOptions, folders = NO_FOLD
             Cancel
           </button>
           {!conflictUnreadable && (
-            <button type="button" className="btn-primary flex items-center gap-2" onClick={() => void save()} disabled={saving}>
+            <button type="button" className="btn-primary flex items-center gap-2" onClick={() => void save()} disabled={saving || sending}>
               {saving && <LoadingSpinner size="sm" />}
               {saving ? 'Saving…' : onAccept ? 'Save and accept' : 'Save changes'}
             </button>
@@ -293,77 +304,10 @@ export default function CaseEditForm({ caseItem, suiteOptions, folders = NO_FOLD
           <textarea id={fid('preconditions')} className="input w-full h-16 resize-y" value={form.preconditions} onChange={(e) => set('preconditions', e.target.value)} />
         ))}
 
-        <fieldset className="m-0 min-w-0 border-0 p-0">
-          <legend className={LABEL}>Steps</legend>
-          <div className="space-y-2">
-            {form.steps.length === 0 && (
-              <p className="m-0 text-xs text-[var(--color-text-muted)]">No steps yet.</p>
-            )}
-            {form.steps.map((step, index) => {
-              const n = index + 1
-              return (
-                <div key={step.key} data-edit-step={n} className="rounded-lg bg-[var(--color-bg-secondary)] p-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="mr-auto text-xs font-medium text-[var(--color-text-muted)]">#{n}</span>
-                    <button
-                      type="button"
-                      aria-label={`Move step ${n} up`}
-                      title="Move up"
-                      className={ICON_BUTTON}
-                      disabled={index === 0}
-                      onClick={() => { setForm((f) => ({ ...f, steps: moveStep(f.steps, index, -1) })); edited() }}
-                    >
-                      <ArrowUp aria-hidden="true" className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Move step ${n} down`}
-                      title="Move down"
-                      className={ICON_BUTTON}
-                      disabled={index === form.steps.length - 1}
-                      onClick={() => { setForm((f) => ({ ...f, steps: moveStep(f.steps, index, 1) })); edited() }}
-                    >
-                      <ArrowDown aria-hidden="true" className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Remove step ${n}`}
-                      title="Remove"
-                      className={ICON_BUTTON}
-                      onClick={() => { setForm((f) => ({ ...f, steps: removeStep(f.steps, index) })); edited() }}
-                    >
-                      <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  <label htmlFor={fid(`step-${step.key}-action`)} className="mt-1.5 block text-2xs text-[var(--color-text-muted)]">Action</label>
-                  <textarea
-                    id={fid(`step-${step.key}-action`)}
-                    aria-label={`Step ${n} action`}
-                    className="input mt-0.5 w-full h-14 resize-y text-sm"
-                    value={step.action}
-                    onChange={(e) => setForm((f) => ({ ...f, steps: updateStep(f.steps, index, 'action', e.target.value) }))}
-                  />
-                  <label htmlFor={fid(`step-${step.key}-expected`)} className="mt-1.5 block text-2xs text-[var(--color-text-muted)]">Expected result</label>
-                  <textarea
-                    id={fid(`step-${step.key}-expected`)}
-                    aria-label={`Step ${n} expected result`}
-                    className="input mt-0.5 w-full h-14 resize-y text-sm"
-                    value={step.expected_result}
-                    onChange={(e) => setForm((f) => ({ ...f, steps: updateStep(f.steps, index, 'expected_result', e.target.value) }))}
-                  />
-                </div>
-              )
-            })}
-          </div>
-          <button
-            type="button"
-            className="mt-2 inline-flex items-center gap-1 text-xs text-[var(--color-text)] hover:text-[var(--color-text-secondary)]"
-            onClick={() => { setForm((f) => ({ ...f, steps: addStep(f.steps) })); edited() }}
-          >
-            <Plus aria-hidden="true" className="h-3 w-3" /> Add step
-          </button>
-          <p className="m-0 mt-1 text-2xs text-[var(--color-text-muted)]">A step without an action is left out when you save.</p>
-        </fieldset>
+        <StepsEditor
+          projectId={caseItem.project_id} steps={form.steps} onButton={edited}
+          onChange={(change) => setForm((f) => ({ ...f, steps: change(f.steps) }))}
+        />
 
         {field('expected', 'Overall expected result', (
           <textarea id={fid('expected')} className="input w-full h-16 resize-y" value={form.expected_result} onChange={(e) => set('expected_result', e.target.value)} />
@@ -371,8 +315,12 @@ export default function CaseEditForm({ caseItem, suiteOptions, folders = NO_FOLD
         {field('test-data', 'Test data', (
           <textarea id={fid('test-data')} className="input w-full h-16 resize-y" value={form.test_data} onChange={(e) => set('test_data', e.target.value)} />
         ))}
+        <CaseFilesField
+          projectId={caseItem.project_id} files={form.files} labelClassName={LABEL} onSending={setSending}
+          onChange={(change) => { setForm((f) => ({ ...f, files: change(f.files) })); edited() }}
+        />
 
-        <fieldset className="m-0 min-w-0 border-0 p-0">
+        <fieldset className="min-w-0">
           <legend className={LABEL}>Parameters</legend>
           <div className="space-y-2">
             {form.parameters.map((parameter, index) => {
@@ -508,6 +456,11 @@ export default function CaseEditForm({ caseItem, suiteOptions, folders = NO_FOLD
             {automationStatuses.map((value) => <option key={value} value={value}>{capitalised(value)}</option>)}
           </select>
         ))}
+        <CustomFieldInputs
+          fields={customFields} drafts={form.custom_fields} people={owners}
+          stored={base.custom_fields} storedPeople={base.custom_field_people}
+          onChange={(key, value) => setForm((f) => ({ ...f, custom_fields: { ...f.custom_fields, [key]: value } }))}
+        />
         {field('summary', 'Change summary (optional)', (
           <input
             id={fid('summary')}

@@ -23,8 +23,12 @@ import { refreshPlanRunHeader, refreshPlanRuns, usePlanRunItem } from '@/hooks/u
 import { errorSentence } from '@/services/testCaseEditingService'
 import { testManagementService } from '@/services/testManagementService'
 import type { TestPlanRunItemDetail } from '@/types/test-management'
-import { AttachButton, useFileDrop } from './RunFiles'
+import CaseFiles from './CaseFiles'
+import { SharedStepsLabel } from './CaseSteps'
 import RunResults from './RunResults'
+import { AttachButton, useFileDrop } from './StoredFiles'
+import { attachFiles } from './fileActions'
+import { DROP_TEXT, PASTE_TEXT, chooseFiles, resultLimits, sizeText } from './fileModel'
 import {
   ALL_RECORDED,
   EMPTY_DRAFT,
@@ -42,9 +46,8 @@ import {
   type ResultDraft,
   type StepDraft,
 } from './planRunsModel'
-import { attachFiles } from './runFileActions'
-import { DROP_TEXT, PASTE_TEXT, chooseFiles, sizeText } from './runResultModel'
 import { ResultButtons, RunStatusChip } from './runUi'
+import { blocksOf } from './stepsModel'
 
 const LABEL = 'block text-xs text-[var(--color-text-muted)] mb-1'
 const NO_STEP: StepDraft = { status: null, note: '' }
@@ -93,9 +96,10 @@ function ResultForm({ item, canRecord, slot, onDirty, onSaved }: ResultFormProps
     ...draft, steps: { ...draft.steps, [number]: { ...(draft.steps[number] ?? NO_STEP), ...patch } },
   })
 
+  const limits = resultLimits(item.file_rules)
   const addFiles = (more: File[]) => {
     if (more.length === 0) return
-    const { accepted, problems } = chooseFiles(more, files.length, item.file_rules)
+    const { accepted, problems } = chooseFiles(more, files.length, limits)
     setFiles([...files, ...accepted])
     setFileProblems(problems)
   }
@@ -155,10 +159,11 @@ function ResultForm({ item, canRecord, slot, onDirty, onSaved }: ResultFormProps
           <p className="m-0 text-sm text-[var(--color-text-muted)]">{item.recorded ? NO_STEPS : STEPS_NOT_SAVED}</p>
         ) : (
           <ol className="m-0 list-none space-y-2 pl-0">
-            {item.steps.map((step) => {
+            {blocksOf(item.steps, item.shared_steps).flatMap((block) => block.steps.map((step, at) => {
               const mine = draft.steps[step.step_number] ?? NO_STEP
               return (
                 <li key={step.step_number} className="rounded-md border border-[var(--color-border)] px-3 py-2" data-run-step={step.step_number}>
+                  {block.shared && at === 0 && <div className="mb-1"><SharedStepsLabel use={block.shared} /></div>}
                   <p className="m-0 text-sm text-[var(--color-text)] [overflow-wrap:anywhere]">
                     <span className="mr-1 font-medium text-[var(--color-text-muted)]">{step.step_number}.</span>
                     <span className="whitespace-pre-line">{step.action}</span>
@@ -182,11 +187,12 @@ function ResultForm({ item, canRecord, slot, onDirty, onSaved }: ResultFormProps
                   )}
                 </li>
               )
-            })}
+            }))}
           </ol>
         )}
       </section>
       <Field label="Expected result" text={item.expected_result} />
+      <CaseFiles files={item.files} labelClassName={`m-0 ${LABEL}`} />
       {canRecord && (
         <section
           aria-label="Record a result" data-run-result-form="" onPaste={paste} {...handlers}
@@ -234,7 +240,7 @@ function ResultForm({ item, canRecord, slot, onDirty, onSaved }: ResultFormProps
               </ul>
             )}
             <div className="-ml-2 flex flex-wrap items-center gap-1">
-              <AttachButton rules={item.file_rules} disabled={saving !== null || files.length >= item.file_rules.per_result} busyText={sending} onFiles={addFiles} />
+              <AttachButton limits={limits} disabled={saving !== null || files.length >= limits.most} busyText={sending} onFiles={addFiles} />
               <span className="ml-2 text-xs text-[var(--color-text-muted)]">{over ? DROP_TEXT : PASTE_TEXT}</span>
             </div>
             {fileProblems.map((sentence) => <p key={sentence} role="alert" className="m-0 text-xs text-[var(--ui-danger-ink)] [overflow-wrap:anywhere]">{sentence}</p>)}

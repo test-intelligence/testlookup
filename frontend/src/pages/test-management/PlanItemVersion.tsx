@@ -21,6 +21,9 @@ import type { ReactElement } from 'react'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { useTestCaseHistory } from '@/hooks/useTestManagement'
 import type { TestCaseVersion, TestPlanItem } from '@/types/test-management'
+import CaseFiles from './CaseFiles'
+import { SharedStepsLabel } from './CaseSteps'
+import { blocksOf } from './stepsModel'
 
 function ranVersion(item: TestPlanItem): number | null {
   const v = item.executed_case_version
@@ -153,15 +156,16 @@ export function PlanItemVersionSteps({ item, kind = 'ran' }: PlanItemVersionStep
             <p className="m-0 text-xs text-[var(--color-text-muted)]">No steps in v{ran}.</p>
           ) : (
             <ol className="m-0 pl-0 list-none space-y-1.5">
-              {steps.map((step, index) => (
-                <li key={index} className="text-xs text-[var(--color-text-secondary)] [overflow-wrap:anywhere]" data-plan-item-step="">
-                  <span className="font-mono text-[var(--color-text-muted)]">#{index + 1}</span>{' '}
+              {blocksOf(steps, version.shared_steps).flatMap((block) => block.steps.map((step, at) => (
+                <li key={block.start + at} className="text-xs text-[var(--color-text-secondary)] [overflow-wrap:anywhere]" data-plan-item-step="">
+                  {block.shared && at === 0 && <SharedStepsLabel use={block.shared} />}
+                  <span className="font-mono text-[var(--color-text-muted)]">#{block.start + at + 1}</span>{' '}
                   <span className="text-[var(--color-text)]">{step.action}</span>
                   {step.expected_result && (
                     <span className="block pl-5 text-[var(--color-text-muted)]">Expected: {step.expected_result}</span>
                   )}
                 </li>
-              ))}
+              )))}
             </ol>
           )}
           {version.expected_result && (
@@ -169,6 +173,7 @@ export function PlanItemVersionSteps({ item, kind = 'ran' }: PlanItemVersionStep
               <span className="font-medium">Expected result:</span> {version.expected_result}
             </p>
           )}
+          <CaseFiles files={version.files} labelClassName="m-0 text-xs font-medium text-[var(--color-text-secondary)]" />
         </div>
       )
     }

@@ -18,6 +18,7 @@ from app.services import test_signature_service as signatures
 from app.services import test_signature_vocab as signature_vocab
 from app.services import test_strategy_history_vocab as strategy_vocab
 from app.services.partial_updates import refuse_empty_values
+from app.services.shared_step_vocab import without_links
 from app.services.test_management_audit_service import audit_event
 from app.services.test_management_service import get_test_case_or_404
 from app.services.test_strategy_history_service import (
@@ -269,7 +270,7 @@ async def review_test_case_with_ai(
         "title": test_case.title,
         "objective": test_case.objective,
         "preconditions": test_case.preconditions,
-        "steps": test_case.steps or [],
+        "steps": without_links(test_case.steps),
         "expected_result": test_case.expected_result,
         "test_data": test_case.test_data,
         "test_type": test_case.test_type,

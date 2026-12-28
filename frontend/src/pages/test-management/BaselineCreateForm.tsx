@@ -5,14 +5,16 @@
  * shown here in the server's sentence. In a project that requires electronic
  * signatures (TM-4 A5) the one who creates it signs the cases it counted.
  */
-import { useId, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import MultiSelect from '@/components/ui/MultiSelect'
 import SignatureFields from '@/components/testManagement/SignatureFields'
 import { useSigning } from '@/components/testManagement/useSigning'
 import { useFeatureEnabled } from '@/hooks/useFeatureFlags'
+import { useProjectPeople } from '@/hooks/useProjectPeople'
 import { useReleases } from '@/hooks/useReleases'
+import { useTestCaseFields } from '@/hooks/useTestCaseFields'
 import { useTestCaseFolders } from '@/hooks/useTestCaseFolders'
 import { useLibraryHealth } from '@/hooks/useTestLibrary'
 import { refreshBaselines, useBaselinePreview, useBaselines, useTestPlans } from '@/hooks/useTestManagement'
@@ -21,6 +23,8 @@ import { testManagementService } from '@/services/testManagementService'
 import type { TestBaselineDetail, TestBaselineSourceKind } from '@/types/test-management'
 import { LIFECYCLE_STATUS_OPTIONS } from '@/utils/testCaseLifecycleUi'
 import { CASE_FILTER_PRIORITIES, CASE_TYPE_OPTIONS } from './caseFilterState'
+import CustomFieldFilter, { FieldFilterChips } from './CustomFieldFilter'
+import { activeFields } from './customFieldModel'
 import FolderSelect from './FolderSelect'
 import { SUBFOLDERS_LABEL } from './folderModel'
 import { INITIAL_SOURCE, SOURCE_OPTIONS, SOURCE_WORDS, count, previewLine, sourceOf, type BaselineSourceState } from './baselinesModel'
@@ -54,6 +58,10 @@ export default function BaselineCreateForm({ projectId, replaces = null, onClose
   const foldersOn = useFeatureEnabled('test_case_folders')
   const { data: folders } = useTestCaseFolders(projectId, foldersOn)
   const folderItems = folders?.items ?? []
+  const fieldsOn = useFeatureEnabled('test_case_custom_fields')
+  const { data: fieldList } = useTestCaseFields(projectId, fieldsOn)
+  const fields = useMemo(() => activeFields(fieldList?.items), [fieldList])
+  const people = useProjectPeople(fields.some((field) => field.type === 'user') ? projectId : null)
   const wanted = sourceOf(source)
   const preview = useBaselinePreview(projectId, wanted)
   const signing = useSigning(projectId, 'create')
@@ -178,6 +186,14 @@ export default function BaselineCreateForm({ projectId, replaces = null, onClose
               <option value="automated">Automated</option>
               <option value="not_automated">Not automated</option>
             </select>
+            {fields.length > 0 && (
+              <CustomFieldFilter fields={fields} people={people} filters={source.customFields} onChange={(customFields) => change({ customFields })} />
+            )}
+            {source.customFields.length > 0 && (
+              <div className="flex w-full flex-wrap items-center gap-2">
+                <FieldFilterChips fields={fields} people={people} filters={source.customFields} onChange={(customFields) => change({ customFields })} />
+              </div>
+            )}
           </div>
         )}
         {(replaceable.length > 0 || replaces) && (

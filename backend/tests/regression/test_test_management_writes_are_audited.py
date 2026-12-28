@@ -97,6 +97,10 @@ NOT_IN_THE_HANDLER: dict[str, Any] = {
         "reads the project's tracker again in the background; the title and status it brings are the tracker's, not "
         "a change to a requirement. Choosing the tracker is audited"
     ),
+    f"POST {PREFIX}/case-files": Exempt(
+        "stores a file that no test case has yet; the test case that is saved with it is audited, and a file no "
+        "test case took is removed after a day"
+    ),
     "POST /api/v1/projects/{project_id}/duplicate-candidates/detect": Exempt(
         "fills the review queue with candidate pairs and changes no case; resolving a pair (merge, dismiss) is audited"
     ),

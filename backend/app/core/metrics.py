@@ -128,7 +128,7 @@ malware_scans_total = Counter(
 )
 test_evidence_orphans_removed_total = Counter(
     "testlookup_test_evidence_orphans_removed_total",
-    "Stored files of test plan results that no result has any more, removed by the nightly task",
+    "Stored files that no test plan result and no test case has any more, removed by the nightly task",
 )
 
 # ── Manual report upload (MRU-15) ───────────────────────────────────────────────

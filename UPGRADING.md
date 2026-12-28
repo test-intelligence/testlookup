@@ -298,6 +298,29 @@ Add `"dry_run": false` to the body to make them. Only cases that are in no folde
 - **A project archive carries the folders.** An archive written before the upgrade imports as before. A full project reset deletes the folders with the cases.
 - **Clone** on a test case and on a test plan is available to testers at once; it has no flag.
 
+### Test cases can have fields of your own
+
+Migration `0312` adds the tables `test_case_field_definitions` and `test_case_templates`, and an empty column `custom_fields` on `managed_test_cases` and on `test_case_versions`. No row is rewritten and no index is built on an existing table. Its downgrade drops the tables and the columns, and with them the fields, the templates and every value; the cases and their versions stay.
+
+- **Custom fields and templates are off on an upgraded install.** The flag `test_case_custom_fields` is on for a new install and off for an upgraded one. Turn it on for the instance or for some projects in **Settings › Feature flags**, or with `PATCH /api/v1/feature-flags/test_case_custom_fields` (`{"enabled_global": true}`).
+- **No field exists after the upgrade.** A QA lead adds the fields of a project in **Settings › Test case fields**; a QA engineer adds the templates there.
+- **A required field also counts for API clients and imports.** From the moment a field is required, `POST /api/v1/test-management/cases` without a value for it answers 422 with the field's name, and an imported row without one is reported as invalid. The cases there are already are not refused. Leave a field optional while a script that creates cases does not send it.
+- **Files change only where a project has fields.** The exports **Excel, all fields**, **CSV, all fields** and **JSON** then end with one column for each field, `Field: <name>`, which the import reads back. The plain **Excel** workbook keeps its columns.
+- **A project archive carries the fields, the values and the templates**, except a person who is named in a field, as the owner of a case is not carried either. An archive written before the upgrade imports as before. A full project reset deletes the cases and keeps the fields and the templates.
+- **Electronic signatures stay valid.** A version without custom fields is checked as it was signed.
+
+### Test cases can use shared steps and hold files
+
+Migration `0313` adds the tables `shared_step_blocks`, `shared_step_versions` and `test_case_files`, and an empty column `file_ids` on `managed_test_cases` and on `test_case_versions`. No row is rewritten and no index is built on an existing table. Its downgrade drops the tables and the columns: the test cases keep all of their steps, and the attached files stay in the object store under `test-case-files/`, where you can delete them by hand.
+
+- **Both are off on an upgraded install.** The flags `test_case_shared_steps` and `test_case_files` are on for a new install and off for an upgraded one. Turn them on for the instance or for some projects in **Settings › Feature flags**, or with `PATCH /api/v1/feature-flags/{key}` (`{"enabled_global": true}`).
+- **Attached files are in the object store**, in the bucket the test results use, under `test-case-files/<project id>/`. Include that folder in your backups. A project archive and the test case exports do not carry them.
+- **The rules for files are those of test plan results:** `EVIDENCE_MAX_FILE_BYTES` (25 MiB by default) is the size limit, and files are checked for malware only while `MALWARE_SCAN_ADDRESS` names a scanner. If your proxy limits request bodies per path, let `POST /api/v1/test-management/case-files` take `EVIDENCE_MAX_FILE_BYTES`.
+- **The nightly task** `app.worker.tasks.sweep_test_evidence` now also removes files that no test case and no saved version has, a day after they were sent. Restart the workers with the API.
+- **Steps have two more keys where they are shared.** `shared_block_id` and `shared_block_version` stand beside the text of a step that comes from shared steps, in `GET /cases`, in **Steps JSON** and in the JSON export. A client that saves steps without them makes the steps the test case's own. Every step still has its text.
+- **A project archive carries the shared steps.** An archive written before the upgrade imports as before. A full project reset deletes the test cases with their files and keeps the shared steps.
+- **Electronic signatures stay valid.** A version without files is checked as it was signed.
+
 ### Outgoing webhooks can report test management events
 
 Six event types are new: `test_case.approved`, `test_case.status_changed`, `test_case.imported`, `test_plan.completed`, `test_plan_run.closed` and `baseline.created`. No existing subscription receives them until you select them under **Integrations › Outbound webhooks**. The payloads are in [Integrations](docs/operations/integrations.md).

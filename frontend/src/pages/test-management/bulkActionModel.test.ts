@@ -3,6 +3,7 @@
  * above (the contract's AMENDMENT): pinned per role below.
  */
 import { describe, expect, it } from 'vitest'
+import { ALL_FIELDS } from '@/test/caseFieldFixtures'
 import type { ManagedTestCase, TestCaseBulkResponse } from '@/types/test-management'
 import {
   BULK_TRANSITIONS,
@@ -18,6 +19,7 @@ import {
   pruneSelection,
   skippedLines,
   summarize,
+  type BulkChoice,
 } from './bulkActionModel'
 
 function tc(id: string, over: Partial<ManagedTestCase> = {}): ManagedTestCase {
@@ -100,6 +102,11 @@ describe('bulkActionOptions', () => {
   it('Move to folder only where there are folders', () => {
     expect(bulkActionOptions(false, true).slice(-1)).toEqual([{ value: 'move_to_folder', label: 'Move to folder' }])
   })
+
+  it('Set a field only where the project has fields of its own', () => {
+    expect(bulkActionOptions(false, true, true).slice(-2).map((o) => o.label)).toEqual(['Move to folder', 'Set a field'])
+    expect(bulkActionOptions(false, false, false).map((o) => o.value)).not.toContain('set_field')
+  })
 })
 
 describe('isSelectable', () => {
@@ -149,6 +156,18 @@ describe('applyBlocker (Apply disabled until the field is set; at 0 selected, al
     [{ action: 'move_to_folder', folder: 'f-1' } as const, 1, null],
   ])('%# %j with %i selected → %s', (choice, count, expected) => {
     expect(applyBlocker(choice, count)).toBe(expected)
+  })
+
+  it('set a field needs the field and a value it can have', () => {
+    const blocker = (choice: Omit<BulkChoice, 'action'>, count = 1) => applyBlocker({ action: 'set_field', ...choice }, count, ALL_FIELDS)
+    expect(blocker({})).toBe('Choose a field.')
+    expect(blocker({ field: 'zone', fieldValue: 'A' })).toBe('Choose a field.')
+    expect(blocker({ field: 'price' })).toBe('Give a value for Price.')
+    expect(blocker({ field: 'price', fieldValue: 'cheap' })).toBe('Price must be a number.')
+    expect(blocker({ field: 'price', fieldValue: '0' })).toBeNull()
+    expect(blocker({ field: 'price', emptyField: true })).toBeNull()
+    expect(blocker({ field: 'browser', emptyField: true })).toBe('Give a value for Browser.')
+    expect(blocker({ field: 'price', fieldValue: '0' }, 0)).not.toBeNull()
   })
 
   it('a reason is needed only for the four reason-required moves', () => {
@@ -209,6 +228,16 @@ describe('bulkRequestFor (exact bodies, expected_versions keyed by id)', () => {
     const out = bulkRequestFor('p-1', [C], { action: 'move_to_folder', folder: 'none' })
     expect(out).toEqual({ ...base, folder_id: null })
     expect('folder_id' in out).toBe(true)
+  })
+
+  it('set a field: the typed value, or an explicit null when it is emptied', () => {
+    const base = { project_id: 'p-1', case_ids: [C.id], expected_versions: { [C.id]: 7 }, action: 'set_field' }
+    const request = (choice: Omit<BulkChoice, 'action'>) => bulkRequestFor('p-1', [C], { action: 'set_field', ...choice }, ALL_FIELDS)
+    expect(request({ field: 'price', fieldValue: ' 12.50 ' })).toEqual({ ...base, field: 'price', value: 12.5 })
+    expect(request({ field: 'platforms', fieldValue: ['iOS'] })).toEqual({ ...base, field: 'platforms', value: ['iOS'] })
+    expect(request({ field: 'price', fieldValue: '3', emptyField: true })).toEqual({ ...base, field: 'price', value: null })
+    // A required field is never emptied, whatever an earlier choice left behind.
+    expect(request({ field: 'browser', fieldValue: 'Safari', emptyField: true })).toEqual({ ...base, field: 'browser', value: 'Safari' })
   })
 
   it('a row listed twice is sent once, in list order', () => {

@@ -28,6 +28,7 @@ vi.mock('@/components/charts/BurndownChart', () => ({ default: () => <div>The bu
 import { SwrMutateBridge } from '@/components/SwrMutateBridge'
 import { testManagementService } from '@/services/testManagementService'
 import { useProjectStore } from '@/store/projectStore'
+import { LOGIN_STEPS, LOGIN_USE, from, numbered, step } from '@/test/sharedStepsFixtures'
 import {
   PLAN_ID, RUN_ID, counts, environment, listOf, planRun, refused, reportPerson, runItem, runItemDetail, runReport, runResult,
 } from '@/test/planRunMocks'
@@ -415,6 +416,18 @@ describe('recording a result', () => {
     // The next case starts empty and nothing is asked about the saved one.
     await waitFor(() => expect(stepButton(2, 'Failed')).toHaveAttribute('aria-pressed', 'false'))
     expect(screen.queryByTestId('run-result-discard')).toBeNull()
+  })
+
+  it('names the shared steps where they start, and shows the files of the test case (TM-6)', async () => {
+    service.getPlanRunItem.mockResolvedValue({
+      ...DETAILS[ROWS[1].id], steps: numbered([step(1, 'Pay'), ...from(LOGIN_STEPS)]), shared_steps: [LOGIN_USE],
+      files: [{ id: 'file-1', file_name: 'cards.csv', media_type: 'text/csv', size_bytes: 2048, scan_status: 'clean', uploaded_at: '2026-12-01T10:00:00Z' }],
+    })
+    await show()
+    await openCase('Pay by voucher')
+    expect(Array.from(document.querySelectorAll('[data-shared-label]')).map((one) => one.textContent)).toEqual(['Log in · shared steps, version 1'])
+    expect(stepButton(3, 'Failed')).toBeInTheDocument()
+    expect(within(pane()).getByRole('list', { name: 'Files' })).toHaveTextContent('cards.csv')
   })
 
   it('a failed step with another result needs a note', async () => {

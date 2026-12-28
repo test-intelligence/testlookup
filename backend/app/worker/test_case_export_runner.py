@@ -125,6 +125,7 @@ async def _read(
     from app.core.deps import resolve_project_scope
     from app.models.postgres import User
     from app.services.test_case_export_service import case_records
+    from app.services.test_case_field_service import active_fields
     from app.services.test_case_folder_service import folders_enabled
 
     async with factory() as snapshot:
@@ -154,6 +155,7 @@ async def _read(
                 return list(found)
             return await case_records(
                 snapshot, found, folders=await folders_enabled(snapshot, project_id=project_id, user=requester),
+                fields=await active_fields(snapshot, project_id, requester),
             )
         finally:
             # End the snapshot here: rendering and storing must not hold its connection.
