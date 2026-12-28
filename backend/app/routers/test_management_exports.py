@@ -42,6 +42,8 @@ from app.services.analytics_scope import (
 from app.services.case_last_run_service import last_runs
 from app.services.metrics_service import PASS_RATE_BASIS_UNIQUE_TESTS
 from app.services import suite_membership_cutover as suite_cutover
+from app.services import test_signature_service as signatures
+from app.services import test_signature_vocab as signature_vocab
 from app.services.test_strategy_history_service import approval_sentence, strategies_read, version_sentence
 
 logger = structlog.get_logger(__name__)
@@ -627,6 +629,12 @@ async def export_test_plan_pdf(
     )
 
 
+async def _signature_lines(db: AsyncSession, strategy: TestStrategy) -> list[str]:
+    """The electronic signatures on the strategy's approvals, newest first (TM-4 A5)."""
+    rows = await signatures.signature_rows(db, signature_vocab.STRATEGY, [strategy.id])
+    return [signatures.sentence(row) for row in rows]
+
+
 # ── Word export: test strategy ────────────────────────────────────────────────
 
 @router.get("/strategies/{strategy_id}/export/word")
@@ -660,6 +668,8 @@ async def export_test_strategy_word(
     approval = (await strategies_read(db, [strategy]))[strategy.id]
     doc.add_paragraph(_safe(version_sentence(strategy)))
     doc.add_paragraph(_safe(approval_sentence(strategy, approval)))
+    for line in await _signature_lines(db, strategy):
+        doc.add_paragraph(_safe(line))
 
     sections = [
         ("Objective", strategy.objective),
@@ -783,6 +793,7 @@ async def export_test_strategy_pdf(
         Paragraph(_pdf_text(strategy.name), heading1),
         Paragraph(_pdf_text(version_sentence(strategy)), body),
         Paragraph(_pdf_text(approval_sentence(strategy, approval)), body),
+        *(Paragraph(_pdf_text(line), body) for line in await _signature_lines(db, strategy)),
         Spacer(1, 6*mm),
     ]
 

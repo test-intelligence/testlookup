@@ -36908,6 +36908,11 @@
             "title": "Require Case Review",
             "type": "boolean"
           },
+          "require_electronic_signatures": {
+            "default": false,
+            "title": "Require Electronic Signatures",
+            "type": "boolean"
+          },
           "retention_status": {
             "anyOf": [
               {
@@ -37244,6 +37249,17 @@
               }
             ],
             "title": "Require Case Review"
+          },
+          "require_electronic_signatures": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Require Electronic Signatures"
           },
           "splunk_index": {
             "anyOf": [
@@ -39180,6 +39196,16 @@
               }
             ],
             "title": "Reason"
+          },
+          "signature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignatureInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "title": "RejectCaseRequest",
@@ -42352,6 +42378,18 @@
             "title": "Action",
             "type": "string"
           },
+          "expected_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
           "notes": {
             "anyOf": [
               {
@@ -42363,6 +42401,16 @@
               }
             ],
             "title": "Notes"
+          },
+          "signature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignatureInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -49012,6 +49060,43 @@
         "title": "ShareLinkResponse",
         "type": "object"
       },
+      "SignatureInput": {
+        "description": "An electronic signature on a decision (TM-4 A5). A project's setting makes it required.",
+        "properties": {
+          "meaning": {
+            "enum": [
+              "reviewed",
+              "approved",
+              "verified"
+            ],
+            "title": "Meaning",
+            "type": "string"
+          },
+          "method": {
+            "default": "password",
+            "enum": [
+              "password",
+              "totp"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "proof": {
+            "format": "password",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Proof",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "meaning",
+          "proof"
+        ],
+        "title": "SignatureInput",
+        "type": "object"
+      },
       "SimilarCase": {
         "properties": {
           "draft": {
@@ -52578,6 +52663,18 @@
             ],
             "title": "Description"
           },
+          "expected_digest": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Digest"
+          },
           "name": {
             "maxLength": 200,
             "title": "Name",
@@ -52599,6 +52696,16 @@
               }
             ],
             "title": "Release Id"
+          },
+          "signature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignatureInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "source": {
             "$ref": "#/components/schemas/TestBaselineSource"
@@ -53019,6 +53126,17 @@
             },
             "title": "By Status",
             "type": "object"
+          },
+          "content_digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Digest"
           },
           "count": {
             "title": "Count",
@@ -55654,6 +55772,16 @@
               }
             ],
             "title": "Reason"
+          },
+          "signature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignatureInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -57716,6 +57844,35 @@
         "title": "TestPlanRunCasesAdded",
         "type": "object"
       },
+      "TestPlanRunClose": {
+        "description": "Optional: without a body the run is closed as it stands.",
+        "properties": {
+          "expected_digest": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Digest"
+          },
+          "signature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignatureInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "TestPlanRunClose",
+        "type": "object"
+      },
       "TestPlanRunCounts": {
         "properties": {
           "blocked": {
@@ -59167,6 +59324,13 @@
           "run": {
             "$ref": "#/components/schemas/TestPlanRunDetailResponse"
           },
+          "signatures": {
+            "items": {
+              "$ref": "#/components/schemas/TestSignatureResponse"
+            },
+            "title": "Signatures",
+            "type": "array"
+          },
           "suites": {
             "items": {
               "$ref": "#/components/schemas/TestPlanRunReportSuite"
@@ -59193,7 +59357,8 @@
           "environments",
           "burndown",
           "problems",
-          "problems_total"
+          "problems_total",
+          "signatures"
         ],
         "title": "TestPlanRunReportResponse",
         "type": "object"
@@ -59591,6 +59756,50 @@
           "source"
         ],
         "title": "TestPlanRunResultResponse",
+        "type": "object"
+      },
+      "TestPlanRunSignOffResponse": {
+        "description": "What closing the run now would sign: how many cases are in each status, and the digest of its results.",
+        "properties": {
+          "blocked": {
+            "title": "Blocked",
+            "type": "integer"
+          },
+          "content_digest": {
+            "title": "Content Digest",
+            "type": "string"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "not_run": {
+            "title": "Not Run",
+            "type": "integer"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "not_run",
+          "passed",
+          "failed",
+          "blocked",
+          "skipped",
+          "content_digest"
+        ],
+        "title": "TestPlanRunSignOffResponse",
         "type": "object"
       },
       "TestPlanRunStartedResponse": {
@@ -60778,6 +60987,102 @@
         "title": "TestPlanVersionResponse",
         "type": "object"
       },
+      "TestSignatureResponse": {
+        "description": "One electronic signature (TM-4 A5).",
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "content_digest": {
+            "title": "Content Digest",
+            "type": "string"
+          },
+          "content_matches": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Matches"
+          },
+          "entity_id": {
+            "format": "uuid",
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "entity_label": {
+            "title": "Entity Label",
+            "type": "string"
+          },
+          "entity_type": {
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "entity_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Version"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "meaning": {
+            "title": "Meaning",
+            "type": "string"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "signed_at": {
+            "format": "date-time",
+            "title": "Signed At",
+            "type": "string"
+          },
+          "signer_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signer Id"
+          },
+          "signer_name": {
+            "title": "Signer Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "entity_type",
+          "entity_id",
+          "entity_label",
+          "action",
+          "meaning",
+          "method",
+          "content_digest",
+          "signer_name",
+          "signed_at"
+        ],
+        "title": "TestSignatureResponse",
+        "type": "object"
+      },
       "TestStatus": {
         "enum": [
           "PASSED",
@@ -61414,6 +61719,16 @@
               }
             ],
             "title": "Scope"
+          },
+          "signature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignatureInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "anyOf": [
@@ -118785,7 +119100,7 @@
         ]
       },
       "post": {
-        "description": "Freeze the cases the source selects, each at one version: a pinned plan item at its pinned\nversion, any other case at its current one.\n\n422 when nothing matches or more than 20,000 cases do; 409 when the name is\ntaken or ``supersedes_id`` names a baseline that was already replaced.",
+        "description": "Freeze the cases the source selects, each at one version: a pinned plan item at its pinned\nversion, any other case at its current one.\n\n422 when nothing matches or more than 20,000 cases do; 409 when the name is\ntaken, ``supersedes_id`` names a baseline that was already replaced, or the\ncases are no longer those of ``expected_digest``; 403 ``signature_required``\nwhen the project requires a ``signature`` and none was sent.",
         "operationId": "create_test_baseline_api_v1_test_management_baselines_post",
         "parameters": [
           {
@@ -119352,6 +119667,87 @@
         ]
       }
     },
+    "/api/v1/test-management/baselines/{baseline_id}/signatures": {
+      "get": {
+        "description": "The electronic signature the baseline was created with, if there is one.",
+        "operationId": "list_test_baseline_signatures_api_v1_test_management_baselines__baseline_id__signatures_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "baseline_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Baseline Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TestSignatureResponse"
+                  },
+                  "title": "Response List Test Baseline Signatures Api V1 Test Management Baselines  Baseline Id  Signatures Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List Test Baseline Signatures",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
     "/api/v1/test-management/batches/{batch_id}": {
       "get": {
         "description": "One generation batch: its mode, status, model, coverage score and the\ncounts of generated, accepted and rejected cases. For members of its\nproject.",
@@ -119575,7 +119971,7 @@
     },
     "/api/v1/test-management/batches/{batch_id}/cases/{case_id}/reject": {
       "post": {
-        "description": "Reject this generated case: it moves to ``rejected``. 409 if the case\nalready has a disposition.",
+        "description": "Reject this generated case: it moves to ``rejected``. 409 if the case\nalready has a disposition, 403 ``signature_required`` when the project\nrequires a ``signature`` and none was sent.",
         "operationId": "reject_case_api_v1_test_management_batches__batch_id__cases__case_id__reject_post",
         "parameters": [
           {
@@ -124109,6 +124505,87 @@
         ]
       }
     },
+    "/api/v1/test-management/cases/{case_id}/signatures": {
+      "get": {
+        "description": "The electronic signatures on the case's approvals and rejections, newest first.",
+        "operationId": "list_test_case_signatures_api_v1_test_management_cases__case_id__signatures_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TestSignatureResponse"
+                  },
+                  "title": "Response List Test Case Signatures Api V1 Test Management Cases  Case Id  Signatures Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List Test Case Signatures",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
     "/api/v1/test-management/cases/{case_id}/timeline": {
       "get": {
         "description": "The case's timeline (TCL-05): newest first, keyset-paged by ``cursor``.",
@@ -124224,6 +124701,7 @@
     },
     "/api/v1/test-management/cases/{case_id}/transition": {
       "post": {
+        "description": "Move the case along its lifecycle. In a project that requires electronic signatures an approval or a\nrejection without a ``signature`` answers 403 with the code ``signature_required``.",
         "operationId": "transition_test_case_api_v1_test_management_cases__case_id__transition_post",
         "parameters": [
           {
@@ -125135,7 +125613,7 @@
     },
     "/api/v1/test-management/plan-runs/{plan_run_id}/close": {
       "post": {
-        "description": "Close the run: it takes no more results and no edits.",
+        "description": "Close the run: it takes no more results and no edits.\n\n409 when results were recorded after ``expected_digest`` was read; 403\n``signature_required`` when the project requires a ``signature`` and none\nwas sent.",
         "operationId": "close_test_plan_run_api_v1_test_management_plan_runs__plan_run_id__close_post",
         "parameters": [
           {
@@ -125165,6 +125643,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TestPlanRunClose"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -126268,6 +126763,152 @@
           }
         ],
         "summary": "List Linkable Test Plan Run Defects",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/plan-runs/{plan_run_id}/sign-off": {
+      "get": {
+        "description": "What closing the run now would sign. Send ``content_digest`` back as ``expected_digest`` to close it:\nresults recorded in between answer 409.",
+        "operationId": "get_test_plan_run_sign_off_api_v1_test_management_plan_runs__plan_run_id__sign_off_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPlanRunSignOffResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Get Test Plan Run Sign Off",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/plan-runs/{plan_run_id}/signatures": {
+      "get": {
+        "description": "The electronic signatures the run was closed with, newest first: one for each time it was closed.",
+        "operationId": "list_test_plan_run_signatures_api_v1_test_management_plan_runs__plan_run_id__signatures_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TestSignatureResponse"
+                  },
+                  "title": "Response List Test Plan Run Signatures Api V1 Test Management Plan Runs  Plan Run Id  Signatures Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List Test Plan Run Signatures",
         "tags": [
           "Test Management"
         ]
@@ -128168,6 +128809,7 @@
         ]
       },
       "put": {
+        "description": "Edit the strategy. In a project that requires electronic signatures, setting the status to ``approved``\nwithout a ``signature`` answers 403 with the code ``signature_required``.",
         "operationId": "update_strategy_api_v1_test_management_strategies__strategy_id__put",
         "parameters": [
           {
@@ -128517,6 +129159,87 @@
           }
         ],
         "summary": "Restore Strategy",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/strategies/{strategy_id}/signatures": {
+      "get": {
+        "description": "The electronic signatures on the strategy's approvals, newest first.",
+        "operationId": "list_test_strategy_signatures_api_v1_test_management_strategies__strategy_id__signatures_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Strategy Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TestSignatureResponse"
+                  },
+                  "title": "Response List Test Strategy Signatures Api V1 Test Management Strategies  Strategy Id  Signatures Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List Test Strategy Signatures",
         "tags": [
           "Test Management"
         ]

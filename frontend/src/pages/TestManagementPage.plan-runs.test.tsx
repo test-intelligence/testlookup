@@ -11,6 +11,8 @@ import { SWRConfig } from 'swr'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const flags = vi.hoisted(() => ({ on: true as boolean | undefined }))
+// Its own read, tested in signing.test.tsx.
+vi.mock('@/components/testManagement/SignatureList', () => ({ default: () => null }))
 vi.mock('@/hooks/useFeatureFlags', () => ({
   useFeatureEnabled: (key: string) => key === 'test_plan_runs' && flags.on === true,
   useFeatureFlagStatus: (key: string) => (key === 'test_plan_runs' ? flags.on : false),

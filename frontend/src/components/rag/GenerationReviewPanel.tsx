@@ -7,10 +7,15 @@ import toast from 'react-hot-toast'
 import type { RagGenerateResponse } from '@/types/rag-generation'
 import GeneratedCaseContent from './GeneratedCaseContent'
 import CitationDrawer from './CitationDrawer'
+import SignatureFields from '@/components/testManagement/SignatureFields'
+import { useSigning } from '@/components/testManagement/useSigning'
+import { serverReason } from '@/services/apiErrors'
 import { ragService } from '@/services/ragGenerationService'
 
 interface Props {
   result: RagGenerateResponse
+  /** Its setting says whether a rejection is signed. */
+  projectId: string
   /** Only saved IDs returned by a separate missing-case check have this provenance. */
   reviewReasons?: ReadonlyMap<string, string>
   onCaseAccepted?: () => void
@@ -21,12 +26,15 @@ interface Props {
  * PAGE (W27b PAN-05), right after that case's card (another case's Citations
  * moves them there); they come with the generate answer, so nothing is read.
  */
-export default function GenerationReviewPanel({ result, reviewReasons, onCaseAccepted }: Props) {
+export default function GenerationReviewPanel({ result, projectId, reviewReasons, onCaseAccepted }: Props) {
   const [citationDrawerIdx, setCitationDrawerIdx] = useState<number | null>(null)
   const { isQaEngineer } = usePermissions()
   const [acceptedIndices, setAcceptedIndices] = useState<Set<number>>(new Set())
   const [rejectedIndices, setRejectedIndices] = useState<Set<number>>(new Set())
   const [processing, setProcessing] = useState<number | null>(null)
+  // TM-4 A5: in a project that requires it, a rejection is signed under its draft.
+  const [signingIdx, setSigningIdx] = useState<number | null>(null)
+  const signing = useSigning(projectId, 'reject')
 
   const handleAccept = async (idx: number) => {
     if (!result.created_ids[idx]) return
@@ -47,12 +55,14 @@ export default function GenerationReviewPanel({ result, reviewReasons, onCaseAcc
     if (!result.created_ids[idx]) return
     setProcessing(idx)
     try {
-      await ragService.rejectCase(result.batch_id, result.created_ids[idx])
+      await ragService.rejectCase(result.batch_id, result.created_ids[idx], ...(signing.signature ? [signing.signature] : []))
       setRejectedIndices(prev => new Set(prev).add(idx))
+      setSigningIdx(null)
       toast.success('Case rejected')
-    } catch {
-      toast.error('Failed to reject case')
+    } catch (error) {
+      toast.error(serverReason(error) ?? 'Failed to reject case')
     } finally {
+      signing.settled()
       setProcessing(null)
     }
   }
@@ -155,7 +165,7 @@ export default function GenerationReviewPanel({ result, reviewReasons, onCaseAcc
                     </button>
                     <button
                       className="flex items-center gap-1 text-xs px-2.5 py-1 rounded bg-[var(--status-failed-bg)]/20 text-[var(--status-failed)] hover:bg-[var(--status-failed-bg)]/30 transition-colors"
-                      onClick={() => handleReject(idx)}
+                      onClick={() => (signing.required ? setSigningIdx(idx) : void handleReject(idx))}
                       disabled={processing !== null}
                     >
                       <X className="h-3 w-3" />
@@ -193,6 +203,17 @@ export default function GenerationReviewPanel({ result, reviewReasons, onCaseAcc
                   </span>
                 )}
               </div>
+              {signingIdx === idx && signing.required && !isAccepted && !isRejected && (
+                <div className="space-y-3" data-reject-signature="">
+                  <SignatureFields signing={signing} disabled={isProcessing} onEnter={() => { if (signing.ready) void handleReject(idx) }} />
+                  <div className="flex justify-end gap-2">
+                    <button type="button" className="btn-secondary text-xs" disabled={isProcessing} onClick={() => setSigningIdx(null)}>Cancel</button>
+                    <button type="button" className="btn-primary text-xs" disabled={isProcessing || !signing.ready} onClick={() => void handleReject(idx)}>
+                      Sign and reject
+                    </button>
+                  </div>
+                </div>
+              )}
               {!hasCitations && result.generation_mode === 'grounded' && (
                 <p className="text-xs text-[var(--color-text-muted)]">
                   Check the requirement and add supporting evidence before requesting review.

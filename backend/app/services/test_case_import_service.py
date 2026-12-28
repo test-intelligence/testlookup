@@ -690,6 +690,7 @@ async def _apply(db: Any, *, project_id: Any, actor: Any, file_name: str,
     """Create (and, for an upsert, update) each row in its own SAVEPOINT (a failure leaves the
     others), then ONE activity row."""
     from app.core.test_library_vocab import IMPORT_SAVE_FAILED
+    from app.services import test_management_webhooks as webhooks
     from app.services.activity.service import ActorRef, record as record_activity
     from app.services.test_management_audit_service import audit_event
     from app.services.test_management_service import create_managed_test_case
@@ -732,6 +733,9 @@ async def _apply(db: Any, *, project_id: Any, actor: Any, file_name: str,
                      {"count": created + updated, "created": created, "updated": updated,
                       "duplicate": duplicate, "invalid": invalid}),
         )
+        await webhooks.cases_imported(db, project_id, {
+            "created": created, "updated": updated, "duplicate": duplicate, "invalid": invalid,
+        })
 
 
 def _response(project_id: Any, dry_run: bool, file_name: str, parsed: ParsedImport, results: list[dict],

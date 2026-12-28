@@ -60,6 +60,7 @@ from app.models.postgres import (
     IdentityEvent,
     SettingsAuditLog,
     TestCaseAuditLog,
+    TestSignature,
 )
 from app.services import compliance_signing
 
@@ -108,6 +109,10 @@ SEALED_TABLES: tuple[SealedTable, ...] = (
     )),
     SealedTable(IdentityEvent, (
         "id", "event_type", "actor_name", "detail", "ip_address", "success", "error_message", "created_at",
+    )),
+    SealedTable(TestSignature, (
+        "id", "entity_type", "entity_id", "entity_label", "entity_version", "action", "meaning", "method",
+        "content_digest", "signer_name", "created_at",
     )),
 )
 _BY_MODEL = {table.model: table for table in SEALED_TABLES}

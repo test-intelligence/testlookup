@@ -722,6 +722,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/test-management/baselines/{baseline_id}` | Get Test Baseline | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/baselines/{baseline_id}/export` | Export Test Baseline | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/baselines/{baseline_id}/items` | List Test Baseline Items | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/baselines/{baseline_id}/signatures` | List Test Baseline Signatures | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/batches/{batch_id}` | Read one generation batch | [RAG Generation](api/rag-generation.md) |
 | POST | `/api/v1/test-management/batches/{batch_id}/accept` | Accept several generated cases of one batch; they stay Drafts | [RAG Generation](api/rag-generation.md) |
 | POST | `/api/v1/test-management/batches/{batch_id}/cases/{case_id}/accept` | Accept one generated case; it stays a Draft | [RAG Generation](api/rag-generation.md) |
@@ -780,6 +781,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/test-management/cases/{case_id}/restore` | Restore Test Case Version | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/{case_id}/review-action` | Review Action | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/{case_id}/reviews` | Get Reviews | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/cases/{case_id}/signatures` | List Test Case Signatures | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/{case_id}/timeline` | Get Test Case Timeline | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/{case_id}/transition` | Transition Test Case | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/environments` | List Test Environments | [Test Management](api/test-management.md) |
@@ -808,6 +810,8 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | DELETE | `/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/defects/{defect_id}` | Unlink Test Plan Run Defect | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/files` | Attach Test Plan Run File | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/linkable-defects` | List Linkable Test Plan Run Defects | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/plan-runs/{plan_run_id}/sign-off` | Get Test Plan Run Sign Off | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/plan-runs/{plan_run_id}/signatures` | List Test Plan Run Signatures | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plans` | List Plans | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plans` | Create Plan | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plans/ai-create` | Ai Create Plan | [Test Management](api/test-management.md) |
@@ -839,6 +843,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/test-management/strategies/{strategy_id}/export/word` | Export Test Strategy Word | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/strategies/{strategy_id}/history` | Get Strategy History | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/strategies/{strategy_id}/restore` | Restore Strategy | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/strategies/{strategy_id}/signatures` | List Test Strategy Signatures | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/suite-owners` | List Suite Owners | [Test Management](api/test-management.md) |
 | PUT | `/api/v1/test-management/suite-owners/{suite_name}` | Set Suite Owner | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/suite-reviews` | List Suite Reviews | [Test Management](api/test-management.md) |
@@ -902,4 +907,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **893 HTTP operations**, **758 paths**, **98 domain pages**.
+Total: **898 HTTP operations**, **763 paths**, **98 domain pages**.

@@ -29,6 +29,8 @@ export interface Project {
   default_qa_lead_user_id?: string | null
   /** W28 TCM-02 (migration 0222): a test case needs an approved review before it can be made Active. Default off. */
   require_case_review?: boolean
+  /** TM-4 A5 (migration 0309): approvals, rejections, baselines and closed runs need an electronic signature. Default off. */
+  require_electronic_signatures?: boolean
   /** W13 TCL-03 (migration 0228): the library health's automation target, 0-100. Default 60. */
   automation_target_pct?: number
   /**
@@ -64,6 +66,8 @@ export interface ProjectUpdate {
   default_qa_lead_user_id?: string
   /** W28 TCM-02: sent only when it differs from the project's current value. */
   require_case_review?: boolean
+  /** TM-4 A5: sent only when it differs from the project's current value. */
+  require_electronic_signatures?: boolean
   /** W13 TCL-03: 0-100 (QA_LEAD+, the existing PUT). */
   automation_target_pct?: number
   /** W36 STRAT-03: sent only when it differs from the project's current value (QA_LEAD+, the existing PUT). */

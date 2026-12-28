@@ -106,7 +106,7 @@ describe('Saved PR review', () => {
     fireEvent.change(screen.getByLabelText(/Rejection reason/), { target: { value: 'too vague' } })
     fireEvent.click(confirm)
     expect(await screen.findByText('Rejected')).toBeVisible()
-    expect(actions.rejectDraft).toHaveBeenCalledWith(batch, draft, 'too vague', 'Missing details')
+    expect(actions.rejectDraft).toHaveBeenCalledWith(batch, draft, 'too vague', 'Missing details', undefined)
     expect(screen.getByText('· too vague')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull()
   })

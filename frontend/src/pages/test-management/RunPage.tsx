@@ -23,6 +23,7 @@ import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import Pagination from '@/components/ui/Pagination'
 import { Table, Th } from '@/components/ui/Table'
 import InlineConfirm from '@/components/ui/inPage/InlineConfirm'
+import SignatureList from '@/components/testManagement/SignatureList'
 import { MasterDetail } from '@/components/ui/inPage/MasterDetail'
 import { useDetailParam } from '@/components/ui/inPage/useDetailParam'
 import { useInlineSlot } from '@/components/ui/inPage/useInlineSlot'
@@ -36,6 +37,7 @@ import { formatNumber } from '@/utils/formatters'
 import { lazyWithRetry } from '@/utils/lazyWithRetry'
 import PlanRunForm from './PlanRunForm'
 import RunAssignBar from './RunAssignBar'
+import RunCloseForm from './RunCloseForm'
 import RunExecution from './RunExecution'
 import { fmtDateTime } from './format'
 import {
@@ -46,7 +48,6 @@ import {
   RUNS_OFF_TEXT,
   RUNS_OFF_TITLE,
   count,
-  leftText,
   originText,
   progressText,
   saysRunsAreOff,
@@ -209,12 +210,13 @@ export default function RunPage({ runId, onBack, onOpenRun }: RunPageProps) {
       setBusy(null)
     }
   }
-  const close = () => act('close', () => testManagementService.closePlanRun(run.id), () => {
+  const closed = () => {
+    setAsking(null)
     toast.success(`${run.name} closed`)
     show(null)
     stopAssigning()
     void refreshPlanRuns()
-  }, 'The run could not be closed. Try again.')
+  }
   const addCases = () => act('add', () => testManagementService.addNewCasesToPlanRun(run.id), (answer) => {
     toast.success(`${count((answer as { added: number }).added, 'test case')} added to ${run.name}`)
     void refreshPlanRuns()
@@ -275,10 +277,7 @@ export default function RunPage({ runId, onBack, onOpenRun }: RunPageProps) {
           <PlanRunForm projectId={run.project_id} planId={run.plan_id} run={run} onClose={() => setAsking(null)} onSaved={() => setAsking(null)} />
         )}
         {asking === 'close' && open && (
-          <InlineConfirm
-            message={<>Close <strong className="[overflow-wrap:anywhere]">{run.name}</strong>? {leftText(run.counts)} Its results cannot change after that, unless it is reopened.</>}
-            confirmLabel="Close run" busy={busy === 'close'} onConfirm={() => void close()} onCancel={() => setAsking(null)} testId="plan-run-close"
-          />
+          <RunCloseForm run={run} onCancel={() => setAsking(null)} onClosed={closed} onRefused={refused} />
         )}
         {asking === 'delete' && (
           <InlineConfirm
@@ -302,6 +301,7 @@ export default function RunPage({ runId, onBack, onOpenRun }: RunPageProps) {
           </Fact>
           <Fact label="Closed">{open ? 'Not yet' : stamp(run.closed_at, run.closed_by_name)}</Fact>
         </dl>
+        <SignatureList kind="plan-runs" id={run.id} revision={`${run.state}:${run.closed_at ?? ''}`} />
         {open && run.new_cases > 0 && (
           <div className="flex flex-wrap items-center gap-3 border-t border-[var(--color-border)] pt-3" data-plan-run-new-cases={run.new_cases}>
             <p className="m-0 min-w-0 flex-1 text-sm text-[var(--color-text-secondary)]">

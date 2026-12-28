@@ -1392,8 +1392,8 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
       setPendingDeprecation((current) => (current?.id === target.id ? null : current))
       handleRefresh()
       toast.success(lifecycleV2 ? 'Test case deprecated' : 'Test case deleted')
-    } catch {
-      toast.error(lifecycleV2 ? 'Failed to deprecate test case' : 'Failed to delete test case')
+    } catch (error) {
+      toast.error(lifecycleV2 ? serverReason(error) ?? 'Failed to deprecate test case' : 'Failed to delete test case')
     } finally {
       setDeprecating((current) => (current === target.id ? null : current))
     }

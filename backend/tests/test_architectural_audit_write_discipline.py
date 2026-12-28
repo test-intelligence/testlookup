@@ -351,8 +351,8 @@ def test_allowlist_entry_points_at_a_real_file(qg):
 
 def test_retention_purge_deletes_only_the_project_scoped_audit_tables(qg):
     """The project audit clock deletes only the project-scoped audit tables:
-    ``access_audit_logs``, ``test_case_audit_logs`` and (since epic ACT)
-    ``project_activity_events``.
+    ``access_audit_logs``, ``test_case_audit_logs``, (since epic ACT)
+    ``project_activity_events`` and (since TM-4 A5) ``test_signatures``.
 
     The separately approved instance identity clock has its own entry point.
     Settings audit rows remain permanent in both paths.
@@ -383,6 +383,7 @@ def test_retention_purge_deletes_only_the_project_scoped_audit_tables(qg):
     assert deleted_models(project_scope) == {
         "AccessAuditLog",
         "TestCaseAuditLog",
+        "TestSignature",
         "ProjectActivityEvent",
     }
     assert deleted_models(identity_purge) == {"IdentityEvent"}

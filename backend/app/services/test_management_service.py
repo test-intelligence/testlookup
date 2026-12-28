@@ -62,6 +62,7 @@ from app.services.test_case_lifecycle_service import (
     version_source,
 )
 from app.services.test_case_parameters import mask_parameters, merge_masked_parameters
+from app.services import test_management_webhooks as webhooks
 from app.services import test_plan_history_vocab as plan_history_vocab
 from app.services.test_plan_history_service import (
     ensure_plan_baseline,
@@ -69,6 +70,7 @@ from app.services.test_plan_history_service import (
     refuse_stale as refuse_stale_plan,
 )
 from app.services.test_case_review_policy import project_requires_case_review
+from app.services.test_signature_service import Signing
 
 logger = structlog.get_logger(__name__)
 
@@ -1120,6 +1122,8 @@ async def apply_review_action(
     case_id: uuid.UUID,
     payload: ReviewActionRequest,
     current_user: User,
+    *,
+    signing: Optional[Signing] = None,
 ) -> ManagedTestCase:
     result = await auto_claim_and_decide(
         db,
@@ -1127,6 +1131,8 @@ async def apply_review_action(
         payload.action,
         current_user,
         notes=payload.notes,
+        expected_version=payload.expected_version,
+        signing=signing,
     )
     return result.case
 
@@ -1299,12 +1305,15 @@ async def update_test_plan(
     fields = {k: v for k, v in updates.items() if k != "status"}
     refuse_empty_values(TestPlan, fields)
     apply_model_updates(plan, fields)
+    was_completed = plan.status == plan_history_vocab.STATUS_COMPLETED
     if updates.get("status") is not None:
         plan.status = updates["status"]
     await audit_event(
         db, "test_plan", plan.id, plan.project_id, "updated", current_user, new_values=_audit_values(updates),
     )
     await record_plan_version(db, plan, current_user, plan_history_vocab.UPDATED, summary=change_summary)
+    if plan.status == plan_history_vocab.STATUS_COMPLETED and not was_completed:
+        await webhooks.plan_completed(db, plan)
     return plan
 
 

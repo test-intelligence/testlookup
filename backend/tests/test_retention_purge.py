@@ -580,7 +580,7 @@ async def test_execute_event_archive_strip_after_run_delete_and_audit_last():
     )
     audit_deletes = [
         i for i, (k, d) in enumerate(events)
-        if k == "pg_delete" and d in ("access_audit_logs", "test_case_audit_logs")
+        if k == "pg_delete" and d in ("access_audit_logs", "test_case_audit_logs", "test_signatures")
     ]
     assert run_delete < strip
     assert audit_deletes and strip < min(audit_deletes)
@@ -669,7 +669,7 @@ async def test_audit_clock_separate_from_run_clock():
     )
     audit_cutoff = NOW - timedelta(days=2555)
     runs_cutoff = NOW - timedelta(days=365)
-    for table in ("access_audit_logs", "test_case_audit_logs"):
+    for table in ("access_audit_logs", "test_case_audit_logs", "test_signatures"):
         stmt = next(s for s in db.delete_stmts if s.table.name == table)
         params = stmt.compile().params.values()
         assert audit_cutoff in params, f"{table} must use the audit clock"

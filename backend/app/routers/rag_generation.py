@@ -1,7 +1,7 @@
 """RAG grounded test case generation endpoints (RAG-7 through RAG-14)."""
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ai_request_limit import refuse_past_the_generation_limit
@@ -14,6 +14,8 @@ from app.core.deps import (
 from app.core.deps import human_case_decision, AI_GENERATE, uses_ai
 from app.db.postgres import get_db
 from app.models.postgres import User, UserRole
+from app.routers.test_management_signatures import signed_by
+from app.services import test_signature_vocab as signature_vocab
 from app.services.pr_draft_review import PullRequestPreview
 from app.services.rag_retrieval_service import RagRetrievalUnavailable, RagSourceSelectionUnavailable
 from app.models.schemas import (
@@ -343,12 +345,15 @@ async def reject_case(
     payload: RejectCaseRequest,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
+    request: Request = None,  # type: ignore[assignment]  # FastAPI supplies it; a direct call has none
 ):
     """Reject this generated case: it moves to ``rejected``. 409 if the case
-    already has a disposition."""
+    already has a disposition, 403 ``signature_required`` when the project
+    requires a ``signature`` and none was sent."""
     from app.services.rag_review_service import reject_case as _reject
+    signing = await signed_by(db, request, current_user, payload.signature, signature_vocab.REJECT)
     await _reject(db, batch_id, case_id, payload.reason, current_user,
-                  comment=payload.comment, expected_version=payload.expected_version)
+                  comment=payload.comment, expected_version=payload.expected_version, signing=signing)
 
 
 # ── RAG-11: Citations / Traceability ─────────────────────────────────────────

@@ -16,7 +16,7 @@ from __future__ import annotations
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import (
@@ -34,6 +34,7 @@ from app.models.schemas import (
     TestPlanRunAssigned,
     TestPlanRunAssignOptions,
     TestPlanRunCasesAdded,
+    TestPlanRunClose,
     TestPlanRunCreate,
     TestPlanRunDetailResponse,
     TestPlanRunItemDetailResponse,
@@ -46,11 +47,13 @@ from app.models.schemas import (
     TestPlanRunUpdate,
 )
 from app.routers.test_management_shared import require_plan_access, require_plan_run_access
+from app.routers.test_management_signatures import signed_by
 from app.services import test_plan_run_assignment_service as assignments
 from app.services import test_plan_run_read_service as reads
 from app.services import test_plan_run_report_service as reports
 from app.services import test_plan_run_service as runs
 from app.services import test_plan_run_vocab as vocab
+from app.services import test_signature_vocab as signature_vocab
 
 router = APIRouter()
 
@@ -139,12 +142,24 @@ async def delete_test_plan_run(
 @router.post("/plan-runs/{plan_run_id}/close", response_model=TestPlanRunDetailResponse)
 async def close_test_plan_run(
     plan_run_id: uuid.UUID,
+    payload: Optional[TestPlanRunClose] = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission(Permission.TESTPLAN_WRITE)),
     run: TestPlanRun = Depends(require_plan_run_access),
+    request: Request = None,  # type: ignore[assignment]  # FastAPI supplies it; a direct call has none
 ):
-    """Close the run: it takes no more results and no edits."""
-    await runs.close_run(db, run, current_user)
+    """Close the run: it takes no more results and no edits.
+
+    409 when results were recorded after ``expected_digest`` was read; 403
+    ``signature_required`` when the project requires a ``signature`` and none
+    was sent.
+    """
+    signing = await signed_by(
+        db, request, current_user, payload.signature if payload else None, signature_vocab.CLOSE,
+    )
+    await runs.close_run(
+        db, run, current_user, expected_digest=payload.expected_digest if payload else None, signing=signing,
+    )
     await db.commit()
     return await reads.run_detail(db, run.id)
 

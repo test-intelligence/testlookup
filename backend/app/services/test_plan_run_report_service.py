@@ -9,6 +9,7 @@
   drawn against the cases the run holds now, so one added later counts from
   the start.
 * **Failed and blocked**: those cases with their newest result.
+* **Signatures**: the electronic signatures the run was closed with.
 """
 from __future__ import annotations
 
@@ -21,9 +22,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import TestPlanRun, TestPlanRunItem, TestPlanRunResult, User
 from app.services import test_plan_run_vocab as vocab
+from app.services import test_signature_vocab as signature_vocab
 from app.services.test_plan_run_assignee_service import name_column
 from app.services.test_plan_run_read_service import item_facts, items_with_result, run_detail
 from app.services.test_plan_run_store import run_counts
+from app.services.test_signature_service import signatures_of
 
 _RUN, _ITEM, _RESULT = TestPlanRun, TestPlanRunItem, TestPlanRunResult
 _HOUR, _DAY = timedelta(hours=1), timedelta(days=1)
@@ -45,6 +48,7 @@ async def run_report(db: AsyncSession, run: TestPlanRun, *, now: Optional[dateti
             ended_at=run.closed_at or moment,
         ),
         "problems": problems, "problems_total": total,
+        "signatures": await signatures_of(db, signature_vocab.PLAN_RUN, run.id),
     }
 
 

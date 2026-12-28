@@ -15,8 +15,10 @@ import type {
   AllowedTestCaseTransition,
   ManagedTestCase,
   TestCaseTransitionAction,
+  TestSignatureInput,
 } from '@/types/test-management'
 import TransitionReasonDialog from './TransitionReasonDialog'
+import { signOf } from './signatureModel'
 
 interface LifecyclePanelProps {
   caseItem: ManagedTestCase
@@ -35,7 +37,7 @@ export default function LifecyclePanel({ caseItem, onChanged }: LifecyclePanelPr
   // from state or stale list data when it is loading, unavailable, or failed.
   const decisions: AllowedTestCaseTransition[] = error || actionsStale ? [] : (data ?? [])
 
-  async function transition(action: TestCaseTransitionAction, input?: string) {
+  async function transition(action: TestCaseTransitionAction, input?: string, signature?: TestSignatureInput) {
     setPendingAction(action)
     setInlineError(null)
     setRefreshWarning(null)
@@ -47,6 +49,7 @@ export default function LifecyclePanel({ caseItem, onChanged }: LifecyclePanelPr
         expected_version: caseItem.version,
         ...(input && REVIEW_NOTES_ACTIONS.has(action) ? { notes: input } : {}),
         ...(input && REASON_ACTIONS.has(action) ? { reason: input } : {}),
+        ...(signature ? { signature } : {}),
       })
     } catch (transitionError) {
       setInlineError(transitionErrorMessage(transitionError))
@@ -167,7 +170,8 @@ export default function LifecyclePanel({ caseItem, onChanged }: LifecyclePanelPr
             : 'Explain why this lifecycle change is needed'}
           busy={pendingAction === inputAction}
           onCancel={() => setInputAction(null)}
-          onConfirm={(input) => transition(inputAction, input)}
+          sign={signOf(caseItem.project_id, inputAction)}
+          onConfirm={(input, signature) => transition(inputAction, input, signature)}
         />
       )}
     </section>

@@ -25,7 +25,7 @@ const RESULT: RagGenerateResponse = {
 
 function open(result: Partial<RagGenerateResponse> = {}) {
   const onCaseAccepted = vi.fn()
-  render(<MemoryRouter><GenerationReviewPanel result={{ ...RESULT, ...result }} onCaseAccepted={onCaseAccepted} /></MemoryRouter>)
+  render(<MemoryRouter><GenerationReviewPanel projectId="p1" result={{ ...RESULT, ...result }} onCaseAccepted={onCaseAccepted} /></MemoryRouter>)
   return onCaseAccepted
 }
 const card = (title: string) => screen.getByRole('heading', { name: title }).closest('.space-y-2') as HTMLElement

@@ -8,6 +8,7 @@ import sys
 
 import pytest
 
+from app.models.schemas import ReviewActionRequest
 from app.services import (
     analytics_service,
     chat_service,
@@ -217,7 +218,8 @@ async def test_apply_review_action_delegates_to_legacy_auto_claim_shim():
     case_id = uuid.uuid4()
     test_case = SimpleNamespace(id=case_id, project_id=uuid.uuid4(), status="review_requested")
     user = SimpleNamespace(id=uuid.uuid4(), full_name="Lead", username="lead", role="QA_LEAD")
-    payload = SimpleNamespace(action="approve", notes="Looks good")
+    payload = ReviewActionRequest(action="approve", notes="Looks good", expected_version=2)
+    signing = object()
     db = FakeAsyncDB([])
 
     with patch.object(
@@ -225,7 +227,7 @@ async def test_apply_review_action_delegates_to_legacy_auto_claim_shim():
         "auto_claim_and_decide",
         AsyncMock(return_value=SimpleNamespace(case=test_case)),
     ) as auto_claim:
-        result = await test_management_service.apply_review_action(db, case_id, payload, user)
+        result = await test_management_service.apply_review_action(db, case_id, payload, user, signing=signing)
 
     assert result is test_case
     auto_claim.assert_awaited_once_with(
@@ -234,6 +236,8 @@ async def test_apply_review_action_delegates_to_legacy_auto_claim_shim():
         "approve",
         user,
         notes="Looks good",
+        expected_version=2,
+        signing=signing,
     )
     # Item #2: the service only mutates; router handler owns commit+refresh.
     db.commit.assert_not_awaited()

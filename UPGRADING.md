@@ -255,6 +255,18 @@ Migration `0308` adds the tables `test_plan_run_evidence` and `test_plan_run_res
 - **A tester can raise a defect,** which always waits for a QA lead in **Inbox › Approvals**. Until now only a QA engineer or a role above could create one.
 - **A new nightly task,** `app.worker.tasks.sweep_test_evidence` at 04:50 UTC, removes stored files that no result has any more. Restart the workers and Celery beat with the API so that it runs.
 
+### Electronic signatures are off until a project requires them
+
+Migration `0309` adds the table `test_signatures` and the column `projects.require_electronic_signatures`, `false` for every project. Nothing asks for a signature until a QA lead turns the setting on for a project. The downgrade drops both, and with them every signature.
+
+- **Before you turn it on,** check who approves tests in that project. A person needs a password in TestLookup or an authenticator app on their TestLookup account. Someone who only signs in through an identity provider has neither until they set one up.
+- **Scripts that approve or reject test cases, approve strategies, create baselines or close test plan runs** with an API key get `403` in a project that requires signatures. An API key cannot sign.
+- **`AUDIT_SEAL_ENABLED`** also seals `test_signatures` from now on, and a retention policy that deletes old audit records deletes signatures of the same age.
+
+### Outgoing webhooks can report test management events
+
+Six event types are new: `test_case.approved`, `test_case.status_changed`, `test_case.imported`, `test_plan.completed`, `test_plan_run.closed` and `baseline.created`. No existing subscription receives them until you select them under **Integrations › Outbound webhooks**. The payloads are in [Integrations](docs/operations/integrations.md).
+
 ## 0.1.1
 
 0.1.1 has a patch number but is larger than a patch. Besides bug and security

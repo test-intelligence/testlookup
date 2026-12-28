@@ -1,6 +1,8 @@
 /** API service for RAG knowledge-grounded test generation. */
 import { api } from './api'
 import { getData, postData, deleteData } from './http'
+import { learnsSignatureRule } from './signatureRule'
+import type { TestSignatureInput } from '@/types/test-management'
 import type {
   KnowledgeSource,
   KnowledgeSourceListResponse,
@@ -80,8 +82,13 @@ export const ragService = {
   acceptCase: (batchId: string, caseId: string, edits?: Record<string, unknown>) =>
     postData(`/api/v1/test-management/batches/${batchId}/cases/${caseId}/accept`, { edits }),
 
-  rejectCase: (batchId: string, caseId: string, reason?: string) =>
-    postData(`/api/v1/test-management/batches/${batchId}/cases/${caseId}/reject`, { reason }),
+  /** Signed, it is on the draft as it was generated: version 1. An edit since then is refused, not signed unseen. */
+  rejectCase: (batchId: string, caseId: string, signature?: TestSignatureInput) =>
+    learnsSignatureRule(postData(
+      `/api/v1/test-management/batches/${batchId}/cases/${caseId}/reject`,
+      signature ? { expected_version: 1, signature } : {},
+      { suppressToast: true },
+    )),
 
   bulkAccept: (batchId: string, caseIds: string[]) =>
     postData(`/api/v1/test-management/batches/${batchId}/accept`, { case_ids: caseIds }),

@@ -23,6 +23,7 @@ from app.models.postgres import (
     SecretRef,
     SettingsAuditLog,
     TestCaseAuditLog,
+    TestSignature,
     User,
 )
 from app.services import audit_seal, compliance_signing
@@ -30,7 +31,7 @@ from app.services import audit_seal, compliance_signing
 _TABLES = [
     User.__table__, ComplianceSigningKey.__table__, SecretRef.__table__, SettingsAuditLog.__table__,
     AccessAuditLog.__table__, TestCaseAuditLog.__table__, IdentityEvent.__table__,
-    AuditCheckpoint.__table__, AuditPruning.__table__,
+    AuditCheckpoint.__table__, AuditPruning.__table__, TestSignature.__table__,
 ]
 NOW = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
 
@@ -78,6 +79,14 @@ def _access(minutes_ago: int, action: str = "role_changed", name: str = "Ada") -
     )
 
 
+def _signature(minutes_ago: int) -> TestSignature:
+    return TestSignature(
+        id=uuid.uuid4(), entity_type="test_case", entity_id=uuid.uuid4(), entity_label="Pay by card", entity_version=4,
+        action="approve", meaning="reviewed", method="password", content_digest="0" * 64, signer_name="Ada",
+        created_at=NOW - timedelta(minutes=minutes_ago),
+    )
+
+
 async def _problems(db, table: str = "access_audit_logs") -> list[str]:
     report = await audit_seal.verify(db)
     return [item["problem"] for item in report["tables"][table]["problems"]]
@@ -121,6 +130,23 @@ async def test_a_changed_row_is_reported(db):
     db.expire_all()
 
     assert await _problems(db) == ["rows_altered"]
+
+
+@pytest.mark.parametrize("values", [
+    {"signer_name": "Mallory"}, {"meaning": "approved"}, {"content_digest": "1" * 64}, {"entity_version": 5},
+    {"created_at": NOW - timedelta(minutes=61)}, {"entity_id": uuid.uuid4()}, {"action": "reject"},
+], ids=lambda values: next(iter(values)))
+async def test_a_changed_electronic_signature_is_reported(db, values):
+    row = _signature(60)
+    db.add_all([row, _signature(62)])
+    await db.flush()
+    await audit_seal.seal(db, now=NOW)
+    assert await _problems(db, "test_signatures") == []
+
+    await db.execute(update(TestSignature).where(TestSignature.id == row.id).values(**values))
+    db.expire_all()
+
+    assert await _problems(db, "test_signatures") == ["rows_altered"]
 
 
 async def test_a_removed_row_and_an_added_row_are_reported(db):
@@ -249,11 +275,12 @@ async def test_every_sealed_table_is_covered_and_ids_the_database_rewrites_are_n
                          actor_name="Ada", created_at=when),
         IdentityEvent(id=uuid.uuid4(), event_type="login_success", actor_name="Ada", ip_address="192.0.2.1",
                       success=True, created_at=when),
+        _signature(60),
     ])
     await db.flush()
     sealed = await audit_seal.seal(db, now=NOW)
     assert sealed == {name: 1 for name in (
-        "settings_audit_log", "access_audit_logs", "test_case_audit_logs", "identity_events",
+        "settings_audit_log", "access_audit_logs", "test_case_audit_logs", "identity_events", "test_signatures",
     )}
 
     for table in audit_seal.SEALED_TABLES:

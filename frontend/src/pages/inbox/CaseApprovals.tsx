@@ -18,12 +18,14 @@ import toast from 'react-hot-toast'
 import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import TransitionReasonDialog from '@/components/testManagement/TransitionReasonDialog'
+import { signOf } from '@/components/testManagement/signatureModel'
 import { InlineRowSection } from '@/components/ui/inPage/InlineRowSection'
 import { useInlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import { useFeatureEnabled } from '@/hooks/useFeatureFlags'
 import { refreshTestCases } from '@/hooks/useTestManagement'
+import { serverReason } from '@/services/apiErrors'
 import { ACTION_DONE_LABELS, testManagementService } from '@/services/testManagementService'
-import type { ManagedTestCase, TestCaseTransitionAction } from '@/types/test-management'
+import type { ManagedTestCase, TestCaseTransitionAction, TestSignatureInput } from '@/types/test-management'
 import { formatDay } from '@/utils/formatters'
 import { useCaseQueues, type CaseQueueEntry } from './approvalQueues'
 
@@ -64,7 +66,7 @@ export default function CaseApprovals() {
 
   const refreshQueues = () => Promise.all([requested.mutate(), claimed.mutate(), refreshTestCases()])
 
-  async function act(tc: ManagedTestCase, action: TestCaseTransitionAction, notes?: string) {
+  async function act(tc: ManagedTestCase, action: TestCaseTransitionAction, notes?: string, signature?: TestSignatureInput) {
     setTransitioning({ caseId: tc.id, action })
     let updated: ManagedTestCase
     try {
@@ -73,10 +75,13 @@ export default function CaseApprovals() {
             action,
             expected_version: tc.version,
             ...(notes ? { notes } : {}),
+            ...(signature ? { signature } : {}),
           })
-        : await testManagementService.reviewAction(tc.id, action, notes)
-    } catch {
-      toast.error('Action failed')
+        : await testManagementService.reviewAction(
+            tc.id, action, notes, ...(signature ? [{ expected_version: tc.version, signature }] : []),
+          )
+    } catch (refusal) {
+      toast.error(serverReason(refusal) ?? 'Action failed')
       setTransitioning(null)
       return
     }
@@ -192,7 +197,8 @@ export default function CaseApprovals() {
                         busy={transitioning?.caseId === pending.caseItem.id}
                         slot={notesSlot}
                         onCancel={() => setPending(null)}
-                        onConfirm={(notes) => act(pending.caseItem, pending.action, notes)}
+                        sign={signOf(tc.project_id, pending.action)}
+                        onConfirm={(notes, signature) => act(pending.caseItem, pending.action, notes, signature)}
                       />
                     </InlineRowSection>
                   )}
