@@ -2,7 +2,7 @@
 
 TestLookup is an open-source software test intelligence product. It classifies test failures with three engines: a rules engine, a machine-learning (ML) classifier, and a language model. Only the language model needs extra setup, and you choose where it runs. As an administrator you make that choice. The sections below cover the three setups, every setting on the **AI configuration** page, what offline mode blocks, and what is sent to a model.
 
-![Three columns compare running with no language model, with a local model, and with a hosted provider. Each column shows what you do, which engines classify failures, which model features are available, and where prompts go. With offline mode on, only the hosted column sends prompts across the edge of your network.](../diagrams/ai-and-llm-setup.svg)
+![Three ways to run AI analysis: no language model, a local model, or a hosted provider. Each column shows what you do, which engines classify failures, whether Ask AI and writing are available, and where prompts go. Only the hosted column sends prompts across the edge of your network, after a filter for secrets.](../diagrams/ai-and-llm-setup.webp)
 
 *The three setups side by side. With offline mode on, only a hosted provider sends prompts outside your network.*
 

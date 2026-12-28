@@ -14,6 +14,11 @@ knowledge-source routes answer 503 and retrieval returns nothing.
 
 ## 1. Two flows: index, then generate
 
+![From your documents to grounded test cases. Sources from Jira, Confluence, a file or an approved URL are split and indexed in ChromaDB by project and kept in sync. To write test cases, TestLookup finds matching passages from the project, hides sensitive text, drafts the cases with a language model and adds citations only for passages that were found. A faithfulness check scores drafts against their sources, and test cases are marked when a source changes.](../docs/architecture/diagrams/grounded-test-cases.webp)
+
+<details>
+<summary>The same flow with module and function names</summary>
+
 ```mermaid
 flowchart TB
     subgraph Index["Indexing (knowledge base build)"]
@@ -40,6 +45,8 @@ flowchart TB
     FAITH -.scores.-> GEN
     SYNC -.source changed.-> STALE
 ```
+
+</details>
 
 ## 2. Indexing — sources → chunks → vectors
 

@@ -6,7 +6,7 @@ A release is tested by many pipeline runs over days or weeks. The same test fail
 
 TestLookup is an open-source software test intelligence product. Its release gate answers the second question with three possible verdicts: `GO`, `NO_GO` or `NOT_EVALUATED`. No model is involved. The rule lives mostly in `backend/app/services/release_rollup_service.py` and `release_gate_service.py`.
 
-![Diagram of one release gate evaluation in three stages. Stage one, build_rollup, reads the runs whose primary release is this one and keeps the latest result of each test. Stage two, decide, applies four checks in order: evidence floor, blocking tests, truncated read, incomplete runs, and returns GO if none match. Stage three, evaluate_release, combines the test verdict with the defect verdict, appends a row to release_gate_decisions, and GET /releases/{id}/gate reads that row back with a stale flag.](../diagrams/blog-how-the-release-gate-decides.svg)
+![How the release gate decides. It takes the latest result of each test in the runs linked to the release and asks four questions in order: fewer than 5 tests with a result, a failed test that is not quarantined, too much data to read in full, or a run that rejected some results. The first yes gives NOT_EVALUATED or NO_GO, and no match gives GO. Open defects are then added and the worse verdict wins. The result is saved as a snapshot with no override. Two gate policy settings can make the verdict stricter.](../diagrams/blog-how-the-release-gate-decides.webp)
 
 *One evaluation, in the order the code runs it.*
 

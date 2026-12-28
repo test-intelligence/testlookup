@@ -4,7 +4,7 @@
 
 A test that passes and fails on the same code turns a build red for no reason and teaches the team to rerun instead of read. TestLookup is an open-source software test intelligence product, and its answer has three parts: a score that says how unstable a test is and on what evidence, a recommendation that refuses to call a broken test flaky, and a quarantine that a person approves and that a nightly job rechecks.
 
-![Stored results of the last 30 days feed two calculations: refresh_flaky_coach builds the Detected list and its recommendation, and recompute_flaky_scores computes four weighted signals that compute_score stores in the flaky_score table](../diagrams/blog-how-flaky-tests-are-scored.svg)
+![Two calculations over the last 30 days of stored results. The Detected list takes tests that both pass and fail and turns the failure rate of the newest 30 results into Quarantine, Investigate, Monitor or Healthy. The flakiness score combines pass and fail changes (0.45), retries (0.25), environment differences (0.20) and duration changes (0.10) into a score from 0 to 1. A quarantine starts only when a QA lead approves a request.](../diagrams/blog-how-flaky-tests-are-scored.webp)
 
 ## A flip, and why intermittent means two
 

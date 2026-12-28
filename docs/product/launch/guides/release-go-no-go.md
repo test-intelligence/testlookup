@@ -2,7 +2,7 @@
 
 TestLookup is an open-source software test intelligence product. Its release workflow has five parts: a test run reaches a release, phases and their gates track the plan, the Releases page counts progress, the release gate records Go or No-Go, and a pipeline or an AI assistant reads the same verdict. If you have not created a release yet, start with [Getting started for QA leads and release managers](../getting-started/qa-lead-release-manager.md).
 
-![Diagram in two parts. Part one shows the five checks that decide which release a new run is linked to, in order: the release the run names, a GitHub milestone, an attribution rule, a cut-off window, the active release. Part two shows a release moving from Planning to In Progress to Released, with phases and phase gates, the Evaluate gate action that records Go, No-Go or Not evaluated, and the evidence you can take away.](../diagrams/release-tracking.svg)
+![In two parts. When a run arrives, the first match decides its release: the release the run names, a GitHub milestone, an attribution rule, a cut-off window, or the active release. A release then moves from Planning to In Progress to Released, with phase gates, the Evaluate gate action that records Go, No-Go or Not evaluated, and a signed compliance pack. Marking a release Released checks its phases, not the gate verdict.](../diagrams/release-tracking.webp)
 
 *How a run is attributed to a release, and what happens to the release between Planning and Released.*
 

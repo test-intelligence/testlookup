@@ -2,7 +2,7 @@
 
 Sooner or later someone asks "how is testing going?" and wants the answer as a file, a link or an email. TestLookup is an open-source software test intelligence product, and this guide lists every report and export it has: what each one contains, its format, who can produce it, where the button is and what it needs. QA leads and release managers do most of this work, and any project member can produce the files. The guide also covers email, digests, Slack, Teams and webhooks, and says plainly what the product does not send.
 
-![Four audiences and the output for each: the team gets saved views and chart exports, a manager gets the Summary Report, the Trends PDF and email, an auditor gets the compliance pack and the evidence bundle, and someone with no account gets a share link to one run report](../diagrams/reports-and-sharing.svg)
+![Four readers, what to send each and what it needs. Your team gets saved views and chart exports; a manager gets the Summary Report, the Trends PDF or an email; an auditor gets the compliance pack and the evidence bundle; someone with no account gets a share link to one run report that a QA lead creates for 1 to 30 days and can revoke.](../diagrams/reports-and-sharing.webp)
 
 *Pick the output by who will read it. The right column is what has to be in place first.*
 

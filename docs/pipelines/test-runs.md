@@ -19,26 +19,7 @@ Only apply this at finalization. A newly started run with zero results remains `
 
 ## Live pipeline
 
-```mermaid
-sequenceDiagram
-  participant SDK
-  participant API
-  participant Redis
-  participant Consumer
-  participant DB
-  participant UI
-  SDK->>API: Create session or ingest authenticated events
-  API->>Redis: Buffer/source event stream
-  Consumer->>Redis: Consume source events
-  Consumer->>Redis: Publish ordered fan-out
-  Redis-->>API: Per-process fan-out subscription
-  API-->>UI: Project-authorized WebSocket/SSE updates
-  Consumer->>DB: Persist buffered execution details
-  SDK->>API: Run completion
-  API->>Redis: Schedule completion work
-  Consumer->>DB: Finalize/materialize run
-  Consumer->>DB: Stage downstream outbox intents
-```
+![How a live run reaches your screen. While tests run, the reporter SDK sends each result to the backend API, which checks access and queues it in a Valkey stream; the live consumer counts results, passes them on to the browser and saves test details in PostgreSQL. When the run ends, the results are saved, the status is set and follow-up work starts. If a reporter never says it is finished, a recovery job closes the run.](../architecture/diagrams/live-run.webp)
 
 Source processing and client fan-out are separated so multiple API processes can deliver the same ordered event to their own connected clients. Clients must authenticate and remain within project access. Live identifiers can be non-UUID slugs; responses expose the canonical `test_run_id` for navigation to UUID-based run APIs. Do not construct run links from the raw live slug.
 

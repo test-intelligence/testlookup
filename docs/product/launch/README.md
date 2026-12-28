@@ -10,7 +10,7 @@ Source for the TestLookup launch content: getting started guides by role, use-ca
 |---|---|---|
 | [inventory/](inventory/README.md) | The feature inventory every piece is checked against, the core use cases, and the claims checklist | Done for `main` at `ff9f251` |
 | [getting-started/](getting-started/README.md) | Four getting started guides: developer or SDET, QA engineer, QA lead or release manager, platform administrator | Drafted and reviewed |
-| [diagrams/](diagrams/README.md) | SVG diagrams and their sources | One per guide and per blog post, plus the index diagram |
+| [diagrams/](diagrams/README.md) | The diagrams, made with Gemini, and the prompts they were made from | One per guide and per blog post, plus the index diagram |
 | [guides/](guides/README.md) | Eight use-case guides: failure analysis, flaky tests, release tracking and Go or No-Go, test case management, quality metrics and execution coverage, reports and sharing, AI and LLM setup, agents and assistants | Drafted and reviewed |
 | [blog/](blog/README.md) | Five technical blog posts: how the release gate decides, how flaky tests are scored, a failed test from upload to root cause, a local model and offline mode, connecting an AI assistant through the MCP server | Drafted and reviewed |
 | [marketing/](marketing/README.md) | Messaging guide, launch FAQ, launch announcement, emails, social posts, one-pagers by role, comparison notes, social cards and a product overview graphic | Drafted and reviewed |
@@ -22,7 +22,7 @@ Source for the TestLookup launch content: getting started guides by role, use-ca
 3. **Check the claims list.** The [claims checklist](inventory/README.md#claims-checklist) lists what the product does not do. Launch copy must not say any of it.
 4. **Say the defaults.** Name the role a step needs, the feature flag and its default, and whether a model or an outside service is needed. Offline mode is on by default and blocks hosted models and outbound integrations.
 5. **Plain English.** Short sentences, second person, the words a reader would find on any software product site. No hype, and no words such as "seamless", "robust" or "leverage".
-6. **Real pictures.** Screenshots come from a running instance of the described commit, with data on every day of a chart, and are recaptured as a set. Diagrams are built from [diagrams/src/](diagrams/README.md) and every label names something that exists.
+6. **Real pictures.** Screenshots come from a running instance of the described commit, with data on every day of a chart, and are recaptured as a set. Diagrams are made with Gemini from the [recorded prompts](diagrams/prompts.md), and every label is checked against the code and names something that exists.
 7. **An independent review.** Each piece is checked against the code by a reviewer who did not write it, and the findings are fixed before merge.
 
 ## Order of work

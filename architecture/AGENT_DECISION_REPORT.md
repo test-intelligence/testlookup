@@ -19,24 +19,7 @@ Neither stage asks an LLM to recompute facts in prose.
 
 ## Deep Workflow
 
-```mermaid
-flowchart LR
-    I["Ingestion"] --> A["Anomaly"]
-    I --> C["Failure clustering"]
-    C --> X["Bounded cluster Investigator child"]
-    X --> J["Explicit join / degradation"]
-    I --> R["Root-cause analysis"]
-    A --> S["Preliminary summary"]
-    J --> S
-    R --> S
-    S --> T["Triage / gap and refinement"]
-    T --> F["Flaky sentinel"]
-    F --> H["Test health"]
-    H --> P["Release risk"]
-    P --> D["Decision report draft"]
-    D --> V["Consistency and integrity critic"]
-    V --> E["Verified report persistence and API"]
-```
+![The deep analysis pipeline in six steps: read the run and its evidence; find signals with anomaly detection and root cause analysis; sum up with a summary, triage if needed and failure groups; investigate with one check per group and the contract, logs, regression, ownership and defects specialists; assess analysis gaps, conflicts resolved, flaky tests, test health and release risk; decide with a decision report and a check that compares the report with the evidence. Steps a run does not need are skipped, and the plan records which ones ran.](../docs/architecture/diagrams/deep-analysis-pipeline.webp)
 
 ## Contract
 

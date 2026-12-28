@@ -2,7 +2,7 @@
 
 This guide is for the person who looks at failed test runs every day and decides what each failure means. TestLookup is an open-source software test intelligence product: it stores every test run, groups and classifies the failures, and tracks flaky tests and release readiness. In about an hour you will have read the Home dashboard, opened a failed run, seen its failures grouped by error, read the stored analysis of one test, corrected its category, checked the flaky list, and filed a defect. Everything in steps 1 to 7 works with no language model.
 
-![One failed test from upload to a stored analysis: the report is parsed, the ingestion stage collects failed tests, the root_cause_analysis stage checks for a saved correction, then a classification hint, then the ML classifier, a language model and the rules engine. A confidence gate marks low results for review, the analysis is stored, and a correction is applied the next time the same test fails](../diagrams/qa-engineer-failure-analysis.svg)
+![What happens to one failed test. A report is uploaded, its failed and broken tests are collected and each one is classified. Five sources are checked in order and the first match wins: your earlier correction, a project hint, the ML classifier if one is trained, a language model if there is no classifier and a model is reachable, and the rules engine. A confidence gate passes at 80 or more, the analysis is stored, and a correction by a QA engineer is used the next time the test fails.](../diagrams/qa-engineer-failure-analysis.webp)
 
 *Each failed test gets one stored analysis. A correction you record is applied directly the next time the same test fails.*
 

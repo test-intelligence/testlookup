@@ -2,7 +2,7 @@
 
 TestLookup is an open-source software test intelligence product. It stores every test run you send it and turns the results into pass rates, trends, suite health and a picture of which tests ran. Every figure on the Home, Runs, Suites, Trends, Coverage, Explorer and Value pages is explained below: what it counts, what it leaves out, and why two pages can show different numbers for the same project. None of it needs a language model.
 
-![Three runs become 120 executions of 40 unique tests; the pass rate is passed divided by passed, failed and broken; the Suites list counts each test's latest result; without a gate policy, Trends marks 95% and 90% and the Home banner uses a built-in rule](../diagrams/quality-metrics.svg)
+![One window of results counted three ways: 3 runs, 120 executions and 40 unique tests. Of the 120 executions 105 passed, 6 failed, 3 are broken and 6 were skipped, so the pass rate is 105 divided by 114, or 92.1%, with skipped results left out. With no gate policy published, the Trends chart marks under 90% as No-Go, 90% to 95% as below the Go line and 95% or more as Go.](../diagrams/quality-metrics.webp)
 
 *One window of results, counted as runs, executions and unique tests, and how a pass rate is judged.*
 

@@ -4,7 +4,7 @@
 // Text widths are estimated for DejaVu Sans, the widest font in the stack, so
 // every line still fits where Inter is not installed.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { textWidth, wrap } from '../../../diagrams/src/lib.mjs';
+import { textWidth, wrap } from './text.mjs';
 
 const W = 1200;
 const H = 630;

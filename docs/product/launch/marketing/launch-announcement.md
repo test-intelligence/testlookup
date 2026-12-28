@@ -3,7 +3,7 @@
 *TestLookup collects test results from every pipeline, explains why tests failed, finds flaky tests and gives a Go or No-Go for each release. It is open source and runs on your own servers.*
 
 A test team's results are usually scattered. Someone triages the same failures again each morning. Flaky tests turn builds red, and the team learns to rerun and stop reading. Then the release decision is made from a spreadsheet.
-![TestLookup: what it does. On the left, what you send: CI pipelines, report files in 11 formats, reporter SDKs and the CLI. In the middle, the five things TestLookup does. On the right, what you get: a verdict for CI, Go or No-Go for each release, reports, notifications and an AI assistant through the MCP server.](graphics/product-overview.svg)
+![What TestLookup does. You send results from CI pipelines, report files in 11 formats, reporter SDKs or the CLI. TestLookup collects the results, finds out why tests failed, deals with flaky tests, decides Go or No-Go and uses AI on your terms. You get a verdict for CI, Go or No-Go for each release, reports, notifications and an AI assistant through the MCP server.](graphics/product-overview.webp)
 
 ## What TestLookup does
 

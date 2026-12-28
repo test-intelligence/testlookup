@@ -187,20 +187,12 @@ the pinned prompt set in §5. See the architecture README for the full picture.
 
 ## 8. How this composes
 
-```mermaid
-flowchart LR
-    F["Failure (fingerprint + signature)"] --> CACHE{"semantic cache hit?"}
-    CACHE -- yes --> SERVE["serve cached verdict"]
-    CACHE -- no --> CORR{"human correction<br/>for this fingerprint?"}
-    CORR -- yes --> HC["human_corrected verdict<br/>(short-circuit)"]
-    CORR -- no --> ROUTE["analysis_router.classify_test<br/>rules → ML → LLM fallback chain"]
-    ROUTE --> EV["evidence-weighted confidence<br/>(graded, not fixed)"]
-    EV --> STORE["store → semantic cache"]
-    HC --> STORE
-```
+![What happens to one failed test. A report is uploaded, its failed and broken tests are collected and each one is classified. Five sources are checked in order and the first match wins: your earlier correction, a project hint, the ML classifier if one is trained, a language model if there is no classifier and a model is reachable, and the rules engine. A confidence gate passes at 80 or more, the analysis is stored, and a correction by a QA engineer is used the next time the test fails.](../docs/product/launch/diagrams/qa-engineer-failure-analysis.webp)
 
 A correction beats the cache (the invalidation guarantees it), the cache beats
 recomputation, and every computed confidence is traceable to graded evidence.
+The semantic cache is part of step 4: a stored answer for the same failure is
+returned before the model is called.
 
 **Before an automation acts on that verdict**, two further gates apply: the
 confidence must clear the recorded threshold (§6), and — if an agent is doing

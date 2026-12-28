@@ -18,7 +18,7 @@ Test reports hold stack traces, host names and test data, and your security team
 - **Offline mode and model choice.** `AI_OFFLINE_MODE` is `true` by default and refuses hosted model providers, Jira, GitHub, GitLab and outbound webhooks. Analysis runs with no model, with a local one (`ollama`, `lmstudio`, `localai`, `vllm`) or with a hosted provider.
 - **Backup and retention you control.** From a clone, `make backup` writes one archive with a PostgreSQL dump, a MongoDB dump and the object-store data. No run, result or analysis is purged until you turn on a retention policy under **Retention & purge**.
 
-![What a default TestLookup install runs: a browser reaches the frontend on port 3000 and the backend on port 8000, an MCP client reaches the mcp service on port 8002, workers and a scheduler run background tasks, data lives in PostgreSQL, MongoDB, Valkey and an S3-compatible store, Ollama and ChromaDB are optional, and hosted models, integrations and outside notifications are refused while AI_OFFLINE_MODE is true](../diagrams/deployment-overview.svg)
+![What a default TestLookup install runs. A browser reaches the frontend on port 3000 and an MCP client reaches the mcp service on port 8002; both call the backend API on port 8000, which hands background jobs and schedules to the workers. Data lives in PostgreSQL, MongoDB, Valkey and an S3-compatible store. Ollama and ChromaDB are optional. Hosted models, Jira, GitHub, GitLab, outbound webhooks, and chat and mail outside your network are refused in offline mode, the default.](../diagrams/deployment-overview.webp)
 
 ## How it fits your work
 

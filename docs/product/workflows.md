@@ -11,30 +11,7 @@
 5. Open Run Intelligence/Agents to follow analysis, inspect failures and evidence, and identify skipped/degraded stages. Review a report when it enters the review queue.
 6. Compare with an appropriate earlier run; check release association, policy, missing evidence and current review state before exporting or interpreting a release verdict.
 
-```mermaid
-sequenceDiagram
-  actor Engineer
-  participant API
-  participant Store as Object storage
-  participant Queue as Redis and Celery
-  participant DB as Durable stores
-  participant Review as Human review
-  Engineer->>API: Submit project-scoped report
-  API->>API: Authorize, validate and apply admission limits
-  API->>Store: Store queued payload
-  API->>Queue: Dispatch ingestion
-  API-->>Engineer: 202 with run_id and task_id
-  Queue->>Store: Read payload
-  Queue->>DB: Normalize and persist run/results
-  Queue->>DB: Finalize and stage downstream work
-  Queue->>DB: Analyze and save report/provenance
-  Engineer->>API: Poll run, pipeline and report
-  API-->>Engineer: Outcomes plus review/degradation state
-  Engineer->>Review: Accept, reject or request revision
-  Review->>DB: Record review decision
-  Engineer->>API: Export or evaluate release
-  API->>API: Apply distribution and release policy
-```
+![Your first useful run. You upload a report, TestLookup checks access, format and limits, and you get a run ID and a task ID. In the background it reads the report, saves the results, works out the totals and analyses the failures. You then check progress, read the findings, review the report, and share it or evaluate a release.](../architecture/diagrams/first-useful-run.webp)
 
 ## CI integration
 

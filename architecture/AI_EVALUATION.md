@@ -13,6 +13,11 @@ routing) goes through *this*.
 
 ## 1. The evaluation loop
 
+![How an AI change is checked before release. The agent runs on curated examples and on corrections saved from people, the answers are measured with accuracy and F1 score, and the result is compared with a baseline that sets minimum scores and the largest allowed drop. A pass means the change can ship; a fail or too few samples holds it back. Drift is watched by comparing the last seven days with the seven days before.](../docs/architecture/diagrams/ai-evaluation-gate.webp)
+
+<details>
+<summary>The same flow with module and function names</summary>
+
 ```mermaid
 flowchart TB
     subgraph Datasets["Labeled datasets"]
@@ -43,6 +48,8 @@ flowchart TB
     GATEEVAL -->|PASS| REG
     GATEEVAL -->|FAIL| BLOCK["do not ship the change"]
 ```
+
+</details>
 
 ## 2. Golden datasets & feedback datasets
 

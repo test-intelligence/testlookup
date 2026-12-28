@@ -13,6 +13,11 @@ quarantine, UI) works from that verdict rather than re-deriving its own.
 
 ## 1. Component map
 
+![How a test is judged flaky. The evidence is pass and fail flips, retries, error messages, the failure rate with a 95% confidence range and a trained classifier if there is one. It is combined into one verdict: flaky or not, the likely cause, the confidence and the evidence list. The flaky sentinel, quarantine and the release gate all use that verdict.](../docs/architecture/diagrams/flaky-verdict.webp)
+
+<details>
+<summary>The same flow with module and function names</summary>
+
 ```mermaid
 flowchart TB
     subgraph Ingest["Ingestion (per run)"]
@@ -56,6 +61,8 @@ flowchart TB
     QUAR --> GATE
     QUAR --> UI
 ```
+
+</details>
 
 ## 2. The evidence layers
 
@@ -132,21 +139,11 @@ previous *result* of the test.
 
 Quarantine itself is a small, audited state machine in `services/flaky_quarantine_service.py` (feature-gated, every transition audit-logged):
 
-```mermaid
-stateDiagram-v2
-    [*] --> PROPOSED : propose_quarantine (sentinel or human)
-    PROPOSED --> APPROVED : approve (human decision)
-    PROPOSED --> REJECTED : reject
-    PROPOSED --> EXPIRED : expire_stale_proposals (beat task)
-    APPROVED --> RELEASED : release (test fixed / manually freed)
-    REJECTED --> [*]
-    EXPIRED --> [*]
-    RELEASED --> [*]
-```
+![The life of a quarantine request. A QA lead or the pipeline proposes it, and it stays PROPOSED until a QA lead approves or rejects it, or it expires after 7 days. An approved test is QUARANTINED for 14 days by default and rechecked one day before the window ends: under 10% failed it is RELEASED, otherwise it is RE_QUARANTINED. While in quarantine the test still runs, but the release gate and testlookup ci-verdict leave it out.](../docs/product/launch/diagrams/flaky-tests.webp)
 
 `active_quarantines_for_project` is what the release-gate side reads: quarantined tests stop counting against the verdict while they're being fixed.
 
-The diagram leaves out the automatic recheck. Approval sets the row to `QUARANTINED` with a window (`quarantine_duration_days`, 14 by default) and a `recheck_at` one day before it ends. The nightly maintenance task moves due rows to `RECHECK_SCHEDULED`, then `run_recheck_cycle` releases a test with at least 10 results since quarantine start and under 10% failed or broken (`_RECHECK_RELEASE_THRESHOLD`), extends the window 7 days when there are fewer than 10 results, and otherwise sets `RE_QUARANTINED` with a new window.
+Approval sets the row to `QUARANTINED` with a window (`quarantine_duration_days`, 14 by default) and a `recheck_at` one day before it ends. The nightly maintenance task moves due rows to `RECHECK_SCHEDULED`, then `run_recheck_cycle` releases a test with at least 10 results since quarantine start and under 10% failed or broken (`_RECHECK_RELEASE_THRESHOLD`), extends the window 7 days when there are fewer than 10 results, and otherwise sets `RE_QUARANTINED` with a new window.
 
 `run_advisory_service` is a second, read-only reader of quarantine records. For two compared runs it reports `quarantine_approved` from `FlakyQuarantineRequest.approved_at` and `quarantine_released` from the `release` rows of the settings audit log (`flaky_quarantine:{project_id}:{request_id}`), for events after the baseline finished and up to the target's finish. An automatic release (`auto_promote_release`) is not reported. It lists recorded actions only: it does not read `active_quarantines_for_project` or the flaky verdict, and its `retry_to_pass` signal is the reporter's own `is_flaky_run` flag and `retry_count`, not `build_flaky_verdict`. See [advisory run evidence](../docs/architecture/advisory-run-evidence.md).
 

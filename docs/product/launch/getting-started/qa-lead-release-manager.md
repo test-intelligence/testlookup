@@ -2,7 +2,7 @@
 
 This guide is for the person who tracks testing for a release and makes the Go / No-Go call. TestLookup is an open-source software test intelligence product: it collects test results from your pipelines and turns them into a release decision you can explain. In about an hour you will have a release in TestLookup with its test runs linked, a recorded Go or No-Go verdict with the evidence behind it, a way to share that verdict, and one command that blocks a pipeline when the verdict is No-Go.
 
-![Two levels of Go / No-Go: a recommendation for each run (GO, CONDITIONAL_GO, NO_GO) and a recorded gate for each release (GO, NO_GO, NOT_EVALUATED), with where each verdict can be read](../diagrams/release-go-no-go.svg)
+![Two levels of Go or No-Go: a recommendation for each run (GO, CONDITIONAL_GO or NO_GO) that a QA lead can override with a reason, and a gate for each release (GO, NO_GO or NOT_EVALUATED) that has no override and that two gate policy settings can make stricter. Both can be read on the Release gate page, on the Releases page, with testlookup release gate and through the MCP tools.](../diagrams/release-go-no-go.webp)
 
 TestLookup records two different verdicts. Keep them apart from the start:
 

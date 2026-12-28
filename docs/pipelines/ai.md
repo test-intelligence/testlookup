@@ -18,26 +18,7 @@ The offline graph has ingestion, anomaly detection, root-cause analysis, summary
 
 The deep graph adds the following structure; optional/conditional nodes can be skipped and the persisted plan records the selected path:
 
-```mermaid
-flowchart TD
-  Ingest[Ingestion context] --> Anomaly[Anomaly detection]
-  Ingest --> RCA[Root cause analysis]
-  Anomaly --> Summary[Summary]
-  RCA --> Summary
-  Summary --> Triage[Conditional triage]
-  Summary --> Cluster[Failure clustering]
-  Triage --> Cluster
-  Cluster --> Dispatch[Cluster investigation dispatch]
-  Dispatch --> Join[Bounded child investigation join]
-  Join --> Specialists[Contract logs regression ownership and defect specialists]
-  Specialists --> Gap[Gap detection]
-  Gap --> Refine[Report refinement]
-  Refine --> Flaky[Flaky sentinel]
-  Flaky --> Health[Test health]
-  Health --> Risk[Release risk]
-  Risk --> Decision[Decision report]
-  Decision --> Critic[Decision report critic]
-```
+![The deep analysis pipeline in six steps: read the run and its evidence; find signals with anomaly detection and root cause analysis; sum up with a summary, triage if needed and failure groups; investigate with one check per group and the contract, logs, regression, ownership and defects specialists; assess analysis gaps, conflicts resolved, flaky tests, test health and release risk; decide with a decision report and a check that compares the report with the evidence. Steps a run does not need are skipped, and the plan records which ones ran.](../architecture/diagrams/deep-analysis-pipeline.webp)
 
 This diagram compresses specialist fan-out and conditional branches. The actual executable topology and versioned workflow compiler are authoritative; do not treat the planner's inventory order as a sequence diagram.
 
