@@ -86,6 +86,7 @@ AUDIT_ACTORS: Mapping[str, tuple[str, Optional[str]]] = {
     "identity_events": ("actor_id", "actor_name"),
     "settings_audit_log": ("actor_id", "actor_name"),
     "test_case_audit_logs": ("actor_id", "actor_name"),
+    "test_signatures": ("signer_id", "signer_name"),
     "project_activity_events": ("actor_id", "actor_name"),
 }
 _EMAIL = re.compile(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")

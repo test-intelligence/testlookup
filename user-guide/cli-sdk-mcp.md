@@ -115,7 +115,7 @@ The CLI honours the options and environment variables only.
 
 ## The MCP server
 
-The `mcp/` directory runs a Model Context Protocol server exposing **80 tools**, **11 resources** and **7 prompts** over your TestLookup data, so an AI assistant can query runs, failures, flakiness, release readiness, compliance packs and more, with the same role and project checks as the API.
+The `mcp/` directory runs a Model Context Protocol server that offers tools, resources and prompts over your TestLookup data, so an AI assistant can query runs, failures, flakiness, release readiness, compliance packs and more, with the same role and project checks as the API.
 
 ```bash
 pip install -r mcp/requirements.txt

@@ -45,7 +45,7 @@ Short version of the "things not to claim" sections. A piece of launch content t
 
 **Analytics and reports**
 - There is no code coverage. "Coverage" means which tests ran.
-- There is no requirements traceability matrix: only typed requirement keys on test cases, behind a flag.
+- The requirements matrix counts results of closed test plan runs only, not of automated runs. It is behind a flag that is off on upgraded installs.
 - Failure groups on the Failures page come from the normalised first error line, not from a model.
 - Stored failure categories are six: `PRODUCT_BUG`, `INFRASTRUCTURE`, `TEST_DATA`, `AUTOMATION_DEFECT`, `FLAKY`, `UNKNOWN`.
 - Share links exist only on the Release gate page. Email needs SMTP, which is off by default.

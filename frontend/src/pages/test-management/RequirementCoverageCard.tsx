@@ -2,8 +2,8 @@
  * W13 TCL-06 — Insights' sixth card, **Requirement coverage** (only with the
  * traceability flag ON: the host mounts it when the health answer carries
  * `requirements`). Every number is the server's (`RequirementCoverageSummary`):
- * `Requirements verified` = "12 of 15" (BOTH numbers, never a lone
- * percentage), the partly-verified count, the first five gaps with why and
+ * `Requirements covered` = "12 of 15" (BOTH numbers, never a lone
+ * percentage), the partly covered count, the first five gaps with why and
  * where each key is known from.
  *
  * Opening Insights sends nothing: **Show all gaps** is the only read here
@@ -13,13 +13,16 @@
  * Keys, titles and case titles are React TEXT.
  */
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import MetricCard from '@/components/ui/MetricCard'
 import { Panel } from '@/components/ui/PanelHeader'
 import { useTraceabilityGaps } from '@/hooks/useTestLibrary'
 import type { RequirementCoverageSummary, RequirementGap } from '@/types/test-library'
 import {
+  ALL_REQUIREMENTS,
   COVERAGE_TITLE,
+  COVERED_LABEL,
   GAPS_ERROR,
   GAPS_LOADING,
   GAPS_PAGE_SIZE,
@@ -27,7 +30,6 @@ import {
   SHOW_ALL_GAPS,
   TRUNCATED_TEXT,
   UNMEASURED_TEXT,
-  VERIFIED_LABEL,
   casesWithoutLine,
   gapReason,
   gapsPageLine,
@@ -142,7 +144,7 @@ export default function RequirementCoverageCard({ projectId, summary, onFilterRe
           <>
             <MetricCard
               size="sm"
-              title={VERIFIED_LABEL}
+              title={COVERED_LABEL}
               metric={{ value: verifiedValue(summary) }}
               caption={partlyLine(summary)}
               data-requirements-verified=""
@@ -156,9 +158,12 @@ export default function RequirementCoverageCard({ projectId, summary, onFilterRe
               </ul>
             )}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <button type="button" className={LINK_BUTTON} aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
-                {showAll ? HIDE_ALL_GAPS : SHOW_ALL_GAPS}
-              </button>
+              <span className="flex flex-wrap items-center gap-3">
+                <Link className={LINK_BUTTON} to="/test-management?tab=requirements">{ALL_REQUIREMENTS}</Link>
+                <button type="button" className={LINK_BUTTON} aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+                  {showAll ? HIDE_ALL_GAPS : SHOW_ALL_GAPS}
+                </button>
+              </span>
               {/* TM-2 E5: every link with each requirement's state, as a file. */}
               <DataExportMenu
                 name="traceability"

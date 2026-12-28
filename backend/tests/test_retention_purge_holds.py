@@ -91,6 +91,7 @@ _HELD_PREVIEW = [
     ("select", "test_runs", "event_archive_at"),      # P-8 (the preview count)
     ("select", "access_audit_logs", ""),              # P-9
     ("select", "test_case_audit_logs", ""),           # P-10
+    ("select", "test_signatures", ""),                # P-10b, the same audit clock (TM-4 A5)
     ("select", "project_activity_events", ""),        # P-11
     ("select", "deletion_jobs", ""),                  # P-13
     ("select", "report_share_links", ""),             # P-14
@@ -125,6 +126,7 @@ _HELD_DML = [
     ("update", "test_runs"),             # P-8 the event_archive strip
     ("delete", "access_audit_logs"),
     ("delete", "test_case_audit_logs"),
+    ("delete", "test_signatures"),
     ("delete", "project_activity_events"),
     ("delete", "deletion_jobs"),
     ("delete", "report_share_links"),

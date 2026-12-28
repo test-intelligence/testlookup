@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from typing import Any, List, Optional
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -37,6 +37,7 @@ from app.models.schemas import (
     TestCaseVersionLabelResponse,
     TestCaseVersionResponse,
 )
+from app.routers.test_management_signatures import signed_by
 from app.routers.test_management_shared import (
     require_case_access,
     require_case_access_for_review_target,
@@ -577,8 +578,12 @@ async def transition_test_case(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.TESTER)),
     _case: ManagedTestCase = Depends(require_case_access),
+    request: Request = None,  # type: ignore[assignment]  # FastAPI supplies it; a direct call has none
 ):
+    """Move the case along its lifecycle. In a project that requires electronic signatures an approval or a
+    rejection without a ``signature`` answers 403 with the code ``signature_required``."""
     await require_lifecycle_v2_enabled(db, _case, current_user)
+    signing = await signed_by(db, request, current_user, payload.signature, payload.action)
     review_required = await project_requires_case_review(db, _case.project_id)
     result = await transition(
         db,
@@ -589,6 +594,7 @@ async def transition_test_case(
         notes=payload.notes,
         expected_version=payload.expected_version,
         review_required=review_required,
+        signing=signing,
     )
     await db.commit()
     await emit_staged_test_management_metrics(db)
@@ -625,8 +631,10 @@ async def review_action(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.TESTER)),
     _case=Depends(require_case_access),
+    request: Request = None,  # type: ignore[assignment]  # FastAPI supplies it; a direct call has none
 ):
-    test_case = await apply_review_action(db, case_id, payload, current_user)
+    signing = await signed_by(db, request, current_user, payload.signature, payload.action)
+    test_case = await apply_review_action(db, case_id, payload, current_user, signing=signing)
     await db.commit()
     await emit_staged_test_management_metrics(db)
     await db.refresh(test_case)

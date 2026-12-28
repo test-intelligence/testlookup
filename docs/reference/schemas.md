@@ -39656,6 +39656,11 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Require Case Review",
       "type": "boolean"
     },
+    "require_electronic_signatures": {
+      "default": false,
+      "title": "Require Electronic Signatures",
+      "type": "boolean"
+    },
     "retention_status": {
       "anyOf": [
         {
@@ -40007,6 +40012,17 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Require Case Review"
+    },
+    "require_electronic_signatures": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Require Electronic Signatures"
     },
     "splunk_index": {
       "anyOf": [
@@ -42098,6 +42114,16 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Reason"
+    },
+    "signature": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/SignatureInput"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "title": "RejectCaseRequest",
@@ -43967,6 +43993,153 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## RequirementCell
+
+```json
+{
+  "properties": {
+    "link_type": {
+      "title": "Link Type",
+      "type": "string"
+    },
+    "result": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Result"
+    },
+    "run": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/RequirementCellRun"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "status": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Status"
+    },
+    "test_case_id": {
+      "format": "uuid",
+      "title": "Test Case Id",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "version": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Version"
+    }
+  },
+  "required": [
+    "test_case_id",
+    "title",
+    "link_type"
+  ],
+  "title": "RequirementCell",
+  "type": "object"
+}
+```
+
+## RequirementCellRun
+
+```json
+{
+  "description": "The test plan run a case's result was recorded in.",
+  "properties": {
+    "environment": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Environment"
+    },
+    "environments": {
+      "default": 1,
+      "title": "Environments",
+      "type": "integer"
+    },
+    "executed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Executed At"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "number": {
+      "title": "Number",
+      "type": "integer"
+    },
+    "plan_id": {
+      "format": "uuid",
+      "title": "Plan Id",
+      "type": "string"
+    },
+    "release_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Release Name"
+    }
+  },
+  "required": [
+    "id",
+    "plan_id",
+    "name",
+    "number"
+  ],
+  "title": "RequirementCellRun",
+  "type": "object"
+}
+```
+
 ## RequirementCoverageSchema
 
 ```json
@@ -44096,6 +44269,68 @@ These are the full generated JSON Schema definitions, including required fields,
     "gaps"
   ],
   "title": "RequirementCoverageSummary",
+  "type": "object"
+}
+```
+
+## RequirementCreate
+
+```json
+{
+  "properties": {
+    "description": {
+      "anyOf": [
+        {
+          "maxLength": 20000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Description"
+    },
+    "external_url": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "External Url"
+    },
+    "key": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Key",
+      "type": "string"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "title": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Title"
+    }
+  },
+  "required": [
+    "project_id",
+    "key"
+  ],
+  "title": "RequirementCreate",
   "type": "object"
 }
 ```
@@ -44231,6 +44466,17 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Created By Name"
     },
+    "external_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "External Url"
+    },
     "id": {
       "format": "uuid",
       "title": "Id",
@@ -44244,9 +44490,32 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Normalized Key",
       "type": "string"
     },
+    "requirement_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Requirement Id"
+    },
     "requirement_key": {
       "title": "Requirement Key",
       "type": "string"
+    },
+    "requirement_status": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Requirement Status"
     },
     "requirement_title": {
       "anyOf": [
@@ -44274,6 +44543,869 @@ These are the full generated JSON Schema definitions, including required fields,
     "created_at"
   ],
   "title": "RequirementLinkRead",
+  "type": "object"
+}
+```
+
+## RequirementListItem
+
+```json
+{
+  "properties": {
+    "external_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "External Url"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "key": {
+      "title": "Key",
+      "type": "string"
+    },
+    "linked_cases": {
+      "default": 0,
+      "title": "Linked Cases",
+      "type": "integer"
+    },
+    "normalized_key": {
+      "title": "Normalized Key",
+      "type": "string"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Title"
+    },
+    "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "key",
+    "normalized_key",
+    "status",
+    "updated_at"
+  ],
+  "title": "RequirementListItem",
+  "type": "object"
+}
+```
+
+## RequirementListResponse
+
+```json
+{
+  "properties": {
+    "items": {
+      "items": {
+        "$ref": "#/components/schemas/RequirementListItem"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "page": {
+      "title": "Page",
+      "type": "integer"
+    },
+    "pages": {
+      "title": "Pages",
+      "type": "integer"
+    },
+    "size": {
+      "title": "Size",
+      "type": "integer"
+    },
+    "total": {
+      "title": "Total",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "items",
+    "total",
+    "page",
+    "size",
+    "pages"
+  ],
+  "title": "RequirementListResponse",
+  "type": "object"
+}
+```
+
+## RequirementLookupChoice
+
+```json
+{
+  "properties": {
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "tracker": {
+      "anyOf": [
+        {
+          "maxLength": 20,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Tracker"
+    }
+  },
+  "required": [
+    "project_id",
+    "tracker"
+  ],
+  "title": "RequirementLookupChoice",
+  "type": "object"
+}
+```
+
+## RequirementLookupQueued
+
+```json
+{
+  "properties": {
+    "queued": {
+      "title": "Queued",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "queued"
+  ],
+  "title": "RequirementLookupQueued",
+  "type": "object"
+}
+```
+
+## RequirementLookupRequest
+
+```json
+{
+  "properties": {
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id"
+  ],
+  "title": "RequirementLookupRequest",
+  "type": "object"
+}
+```
+
+## RequirementLookupSettings
+
+```json
+{
+  "description": "Where the project's requirement keys are looked up, and how the last look-up went.",
+  "properties": {
+    "checked_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Checked At"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Error"
+    },
+    "looked_up": {
+      "title": "Looked Up",
+      "type": "integer"
+    },
+    "not_found": {
+      "title": "Not Found",
+      "type": "integer"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "tracker": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Tracker"
+    },
+    "trackers": {
+      "items": {
+        "$ref": "#/components/schemas/RequirementTrackerOption"
+      },
+      "title": "Trackers",
+      "type": "array"
+    }
+  },
+  "required": [
+    "project_id",
+    "looked_up",
+    "not_found",
+    "trackers"
+  ],
+  "title": "RequirementLookupSettings",
+  "type": "object"
+}
+```
+
+## RequirementMatrixItem
+
+```json
+{
+  "properties": {
+    "cases": {
+      "items": {
+        "$ref": "#/components/schemas/RequirementCell"
+      },
+      "title": "Cases",
+      "type": "array"
+    },
+    "coverage": {
+      "title": "Coverage",
+      "type": "string"
+    },
+    "covering_cases": {
+      "title": "Covering Cases",
+      "type": "integer"
+    },
+    "external_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "External Url"
+    },
+    "key": {
+      "title": "Key",
+      "type": "string"
+    },
+    "linked_cases": {
+      "title": "Linked Cases",
+      "type": "integer"
+    },
+    "normalized_key": {
+      "title": "Normalized Key",
+      "type": "string"
+    },
+    "requirement_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Requirement Id"
+    },
+    "result": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Result"
+    },
+    "result_counts": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Result Counts"
+    },
+    "source": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source"
+    },
+    "sources": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Sources",
+      "type": "array"
+    },
+    "title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Title"
+    },
+    "tracker": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/RequirementTrackerRead"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "key",
+    "normalized_key",
+    "sources",
+    "coverage",
+    "linked_cases",
+    "covering_cases",
+    "cases"
+  ],
+  "title": "RequirementMatrixItem",
+  "type": "object"
+}
+```
+
+## RequirementMatrixResponse
+
+```json
+{
+  "properties": {
+    "baseline": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/RequirementMatrixScope"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cases_without_recorded_links": {
+      "default": 0,
+      "title": "Cases Without Recorded Links",
+      "type": "integer"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/components/schemas/RequirementMatrixItem"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "page": {
+      "title": "Page",
+      "type": "integer"
+    },
+    "pages": {
+      "title": "Pages",
+      "type": "integer"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    },
+    "release": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/RequirementMatrixScope"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "results": {
+      "$ref": "#/components/schemas/RequirementMatrixResults"
+    },
+    "size": {
+      "title": "Size",
+      "type": "integer"
+    },
+    "summary": {
+      "$ref": "#/components/schemas/RequirementMatrixSummary"
+    },
+    "total": {
+      "title": "Total",
+      "type": "integer"
+    },
+    "truncated": {
+      "default": false,
+      "title": "Truncated",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "project_id",
+    "results",
+    "summary",
+    "items",
+    "total",
+    "page",
+    "size",
+    "pages"
+  ],
+  "title": "RequirementMatrixResponse",
+  "type": "object"
+}
+```
+
+## RequirementMatrixResults
+
+```json
+{
+  "properties": {
+    "closed_runs": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Closed Runs"
+    },
+    "measured": {
+      "title": "Measured",
+      "type": "boolean"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    }
+  },
+  "required": [
+    "measured"
+  ],
+  "title": "RequirementMatrixResults",
+  "type": "object"
+}
+```
+
+## RequirementMatrixScope
+
+```json
+{
+  "properties": {
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "name"
+  ],
+  "title": "RequirementMatrixScope",
+  "type": "object"
+}
+```
+
+## RequirementMatrixSummary
+
+```json
+{
+  "properties": {
+    "coverage": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Coverage",
+      "type": "object"
+    },
+    "requirements": {
+      "title": "Requirements",
+      "type": "integer"
+    },
+    "result": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Result"
+    }
+  },
+  "required": [
+    "requirements",
+    "coverage"
+  ],
+  "title": "RequirementMatrixSummary",
+  "type": "object"
+}
+```
+
+## RequirementRead
+
+```json
+{
+  "properties": {
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "created_by_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Created By Name"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Description"
+    },
+    "external_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "External Url"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "key": {
+      "title": "Key",
+      "type": "string"
+    },
+    "normalized_key": {
+      "title": "Normalized Key",
+      "type": "string"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "source": {
+      "title": "Source",
+      "type": "string"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Title"
+    },
+    "tracker": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/RequirementTrackerRead"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "project_id",
+    "key",
+    "normalized_key",
+    "status",
+    "source",
+    "created_at",
+    "updated_at"
+  ],
+  "title": "RequirementRead",
+  "type": "object"
+}
+```
+
+## RequirementTrackerOption
+
+```json
+{
+  "properties": {
+    "available": {
+      "title": "Available",
+      "type": "boolean"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    },
+    "tracker": {
+      "title": "Tracker",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tracker",
+    "name",
+    "available"
+  ],
+  "title": "RequirementTrackerOption",
+  "type": "object"
+}
+```
+
+## RequirementTrackerRead
+
+```json
+{
+  "description": "What the last look-up in the project's tracker answered.",
+  "properties": {
+    "checked_at": {
+      "format": "date-time",
+      "title": "Checked At",
+      "type": "string"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Error"
+    },
+    "status": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Status"
+    },
+    "title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Title"
+    },
+    "tracker": {
+      "title": "Tracker",
+      "type": "string"
+    },
+    "url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Url"
+    }
+  },
+  "required": [
+    "tracker",
+    "checked_at"
+  ],
+  "title": "RequirementTrackerRead",
+  "type": "object"
+}
+```
+
+## RequirementUpdate
+
+```json
+{
+  "additionalProperties": false,
+  "description": "What to change; a field that is not sent stays, and null empties it. The key cannot change.",
+  "properties": {
+    "description": {
+      "anyOf": [
+        {
+          "maxLength": 20000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Description"
+    },
+    "external_url": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "External Url"
+    },
+    "status": {
+      "anyOf": [
+        {
+          "maxLength": 20,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Status"
+    },
+    "title": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Title"
+    }
+  },
+  "title": "RequirementUpdate",
   "type": "object"
 }
 ```
@@ -45515,6 +46647,18 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Action",
       "type": "string"
     },
+    "expected_version": {
+      "anyOf": [
+        {
+          "minimum": 1.0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Version"
+    },
     "notes": {
       "anyOf": [
         {
@@ -45526,6 +46670,16 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Notes"
+    },
+    "signature": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/SignatureInput"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [
@@ -52662,6 +53816,48 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## SignatureInput
+
+```json
+{
+  "description": "An electronic signature on a decision (TM-4 A5). A project's setting makes it required.",
+  "properties": {
+    "meaning": {
+      "enum": [
+        "reviewed",
+        "approved",
+        "verified"
+      ],
+      "title": "Meaning",
+      "type": "string"
+    },
+    "method": {
+      "default": "password",
+      "enum": [
+        "password",
+        "totp"
+      ],
+      "title": "Method",
+      "type": "string"
+    },
+    "proof": {
+      "format": "password",
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Proof",
+      "type": "string",
+      "writeOnly": true
+    }
+  },
+  "required": [
+    "meaning",
+    "proof"
+  ],
+  "title": "SignatureInput",
+  "type": "object"
+}
+```
+
 ## SimilarCase
 
 ```json
@@ -56521,6 +57717,18 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Description"
     },
+    "expected_digest": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Digest"
+    },
     "name": {
       "maxLength": 200,
       "title": "Name",
@@ -56542,6 +57750,16 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Release Id"
+    },
+    "signature": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/SignatureInput"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "source": {
       "$ref": "#/components/schemas/TestBaselineSource"
@@ -56997,6 +58215,17 @@ These are the full generated JSON Schema definitions, including required fields,
       },
       "title": "By Status",
       "type": "object"
+    },
+    "content_digest": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Content Digest"
     },
     "count": {
       "title": "Count",
@@ -59792,6 +61021,16 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Reason"
+    },
+    "signature": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/SignatureInput"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [
@@ -62031,6 +63270,40 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestPlanRunClose
+
+```json
+{
+  "description": "Optional: without a body the run is closed as it stands.",
+  "properties": {
+    "expected_digest": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Digest"
+    },
+    "signature": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/SignatureInput"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "title": "TestPlanRunClose",
+  "type": "object"
+}
+```
+
 ## TestPlanRunCounts
 
 ```json
@@ -63580,6 +64853,13 @@ These are the full generated JSON Schema definitions, including required fields,
     "run": {
       "$ref": "#/components/schemas/TestPlanRunDetailResponse"
     },
+    "signatures": {
+      "items": {
+        "$ref": "#/components/schemas/TestSignatureResponse"
+      },
+      "title": "Signatures",
+      "type": "array"
+    },
     "suites": {
       "items": {
         "$ref": "#/components/schemas/TestPlanRunReportSuite"
@@ -63606,7 +64886,8 @@ These are the full generated JSON Schema definitions, including required fields,
     "environments",
     "burndown",
     "problems",
-    "problems_total"
+    "problems_total",
+    "signatures"
   ],
   "title": "TestPlanRunReportResponse",
   "type": "object"
@@ -64024,6 +65305,55 @@ These are the full generated JSON Schema definitions, including required fields,
     "source"
   ],
   "title": "TestPlanRunResultResponse",
+  "type": "object"
+}
+```
+
+## TestPlanRunSignOffResponse
+
+```json
+{
+  "description": "What closing the run now would sign: how many cases are in each status, and the digest of its results.",
+  "properties": {
+    "blocked": {
+      "title": "Blocked",
+      "type": "integer"
+    },
+    "content_digest": {
+      "title": "Content Digest",
+      "type": "string"
+    },
+    "failed": {
+      "title": "Failed",
+      "type": "integer"
+    },
+    "not_run": {
+      "title": "Not Run",
+      "type": "integer"
+    },
+    "passed": {
+      "title": "Passed",
+      "type": "integer"
+    },
+    "skipped": {
+      "title": "Skipped",
+      "type": "integer"
+    },
+    "total": {
+      "title": "Total",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "total",
+    "not_run",
+    "passed",
+    "failed",
+    "blocked",
+    "skipped",
+    "content_digest"
+  ],
+  "title": "TestPlanRunSignOffResponse",
   "type": "object"
 }
 ```
@@ -65278,6 +66608,107 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestSignatureResponse
+
+```json
+{
+  "description": "One electronic signature (TM-4 A5).",
+  "properties": {
+    "action": {
+      "title": "Action",
+      "type": "string"
+    },
+    "content_digest": {
+      "title": "Content Digest",
+      "type": "string"
+    },
+    "content_matches": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Content Matches"
+    },
+    "entity_id": {
+      "format": "uuid",
+      "title": "Entity Id",
+      "type": "string"
+    },
+    "entity_label": {
+      "title": "Entity Label",
+      "type": "string"
+    },
+    "entity_type": {
+      "title": "Entity Type",
+      "type": "string"
+    },
+    "entity_version": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Entity Version"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "meaning": {
+      "title": "Meaning",
+      "type": "string"
+    },
+    "method": {
+      "title": "Method",
+      "type": "string"
+    },
+    "signed_at": {
+      "format": "date-time",
+      "title": "Signed At",
+      "type": "string"
+    },
+    "signer_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Signer Id"
+    },
+    "signer_name": {
+      "title": "Signer Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "entity_type",
+    "entity_id",
+    "entity_label",
+    "action",
+    "meaning",
+    "method",
+    "content_digest",
+    "signer_name",
+    "signed_at"
+  ],
+  "title": "TestSignatureResponse",
+  "type": "object"
+}
+```
+
 ## TestStatus
 
 ```json
@@ -65942,6 +67373,16 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Scope"
+    },
+    "signature": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/SignatureInput"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "status": {
       "anyOf": [

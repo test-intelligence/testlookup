@@ -117,7 +117,7 @@ describe('testManagementService request contracts', () => {
     expect(postData).toHaveBeenNthCalledWith(4, '/api/v1/test-management/cases/case-1/review-action', {
       action: 'approve',
       notes: 'verified',
-    })
+    }, { suppressToast: true })
   })
 
   it('keeps optional delete reasons out of the request when absent', () => {
@@ -188,7 +188,7 @@ describe('testManagementService request contracts', () => {
     expect(postData).toHaveBeenNthCalledWith(1, '/api/v1/test-management/plans/ai-create', plan)
     expect(postData).toHaveBeenNthCalledWith(2, '/api/v1/test-management/plans/ai-create/async', plan)
     expect(getData).toHaveBeenCalledWith('/api/v1/test-management/strategies/strategy-1')
-    expect(putData).toHaveBeenCalledWith('/api/v1/test-management/strategies/strategy-1', { status: 'approved' })
+    expect(putData).toHaveBeenCalledWith('/api/v1/test-management/strategies/strategy-1', { status: 'approved' }, { suppressToast: true })
     expect(postData).toHaveBeenNthCalledWith(3, '/api/v1/test-management/strategies/ai-generate', strategy)
     expect(postData).toHaveBeenNthCalledWith(4, '/api/v1/test-management/strategies/ai-generate/async', strategy)
   })

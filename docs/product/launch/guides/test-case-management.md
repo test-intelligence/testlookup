@@ -15,7 +15,8 @@ This guide is for the people who keep a team's test cases: testers who write and
 | Create a plan, link a suite to it, record a manual result | `TESTER` | None | None |
 | Claim and decide a review, promote an observed test, mark duplicates | `QA_ENGINEER` | None | None |
 | Deprecate, archive, reinstate, set a suite owner, turn review on for a project | `QA_LEAD` | **Require review before a test case becomes Active**, off for every project | None |
-| Requirement keys | `TESTER` to add or remove | `test_case_requirement_traceability`: on for a new install, off for an upgraded install | None |
+| Requirement keys on a case | `TESTER` to add or remove | `test_case_requirement_traceability`: on for a new install, off for an upgraded install | None |
+| Add, edit, retire and restore requirements, choose the tracker to look them up in | `QA_LEAD` or `PRODUCT_MANAGER` | The same flag. Results also need `test_plan_runs` | Jira, GitHub or GitLab, only for the look-up |
 | **AI Generate**, **Run AI Review** | `TESTER` | None | A language model your instance can reach |
 | Generate from documents, **AI Create Plan**, **Generate Strategy** | `QA_ENGINEER` | Documents need `knowledge_rag`, off by default | A language model |
 
@@ -206,6 +207,8 @@ There is no import of test plans and no import from another test management tool
 
 A test plan is a named set of authored cases with one current result for each. It is the only place where a manual result is recorded.
 
+The steps below describe a plan with **test plan runs** off, which is how an upgraded install starts. On a new install they are on. An open plan then has **Runs** beside **Test cases**: **Start a run** copies the plan's cases into a new run, you give each step a result and a note, and earlier runs keep their results. An administrator turns this on or off with the `test_plan_runs` flag in **Settings › Feature flags**.
+
 1. Open the **Plans** tab and press **New Plan** (`TESTER`). Fill in **Plan Name** (required), **Description**, **Objective**, **Planned Start** and **Planned End**, then press **Create Plan**.
 2. Click the plan to open it and press **Link Suite**. Pick a suite. This adds the suite's Approved and Active authored cases. Tick **Also add cases that are not Approved or Active** to add its Draft and in-review cases too. Deprecated and archived cases are never added. The message says how many were linked and how many were left out. One link reads at most 500 cases of a suite and warns when the suite has more.
 3. On each row press **passed**, **failed** or **blocked**. The row's **Status** changes, and **Ran against** shows the version of the case the result was recorded against, for example `v2`. When the case has changed since, it reads `v3 · case now v5`.
@@ -221,10 +224,10 @@ A test plan is a named set of authored cases with one current result for each. I
 What a manual result does and does not do:
 
 - It updates the plan's counts and the row. It appears in the case's **Timeline** and under the version in **History**, and in the **Audit log** tab.
-- It does not create a run. It does not appear on **Runs**, **Trends** or **Failures**, and it does not change a pass rate, a flaky score or a release gate. It is the case's **Last run** when it is the newest result.
-- A plan item holds one current result. Recording again replaces it. Earlier results stay in the timeline and the audit log.
+- It does not create a run. It does not appear on **Runs**, **Trends** or **Failures**, and it does not change a pass rate or a flaky score. It counts in a release's gate only when test plan runs are on, the run names that release and the project's gate policy says test plan runs block. It is the case's **Last run** when it is the newest result.
+- With test plan runs off, a plan item holds one current result. Recording again replaces it. Earlier results stay in the timeline and the audit log.
 
-## 6. Link requirement keys
+## 6. Link requirements
 
 With the `test_case_requirement_traceability` flag on, the **Details** tab of a case ends with **Requirements**.
 
@@ -233,9 +236,18 @@ With the `test_case_requirement_traceability` flag on, the **Details** tab of a 
 
 Keys are free text, 1 to 200 characters. They are compared after one pair of surrounding brackets is dropped, spaces are collapsed and letters are upper-cased, so `[req-12]` and `REQ-12` are the same key. A case links each key once. Adding a link does not create a new version of the case.
 
-On **Insights** the **Requirement coverage** card reads, for example, **Requirements verified 7 of 9**, and lists the gaps with the reason: "No case links it.", "Only "related" links: no case verifies it." or "Only partly verified.". A requirement counts as verified when at least one case that is not deprecated or archived has a **Verifies** link to it. The status of that case does not matter: a Draft counts.
+**More**, **Requirements** lists the requirements of the project with two answers for each:
 
-This is all there is. A project's known requirements are the keys typed on its cases, the requirement ids of its AI generation batches, and the ids found in its knowledge sources. There is no requirement record, no traceability matrix, no export of requirements and no look-up in Jira.
+- **Coverage** is what the links say. A requirement is covered when at least one case that is not deprecated or archived has a **Verifies** link to it. The status of that case does not matter: a Draft counts.
+- **Result** is what closed test plan runs say about the cases that cover it. It is **Verified** when a case with a **Verifies** link passed and none of its cases failed or is blocked. Results of automated runs do not count. With test plan runs off, only the coverage is shown.
+
+Choose a release to count only the runs of that release, or a baseline to read the links and results of the frozen cases. **Grid** shows requirements against test cases. **Export** downloads one row per link as CSV, Excel or JSON.
+
+A QA lead, a product manager or an administrator can add a requirement, give a typed key a title, a description and a web address, and retire or restore one. A project's requirements are the ones someone added, the keys typed on its cases, the requirement ids of its AI generation batches, and the ids found in its knowledge sources.
+
+**Titles from a tracker.** The same people can choose Jira, GitHub or GitLab as the place to look up titles and status, over a connection the project already has. It is off until someone chooses one, it only reads, and nothing is looked up in offline mode, which is the default.
+
+On **Insights** the **Requirement coverage** card reads, for example, **Requirements covered 7 of 9**, and lists the gaps with the reason: "No case links it.", "Only "related" links: no case verifies it." or "Only partly covered.".
 
 **The flag.** It is on for a new install and off for an install that was upgraded from a version without it. An administrator turns it on under **Settings**, **Feature flags**. While it is off the page shows none of this and the API routes answer 404.
 
@@ -265,7 +277,7 @@ The **Library health** banner on **Cases** and the cards on **Insights** are com
 | **Automated** | Share of non-retired cases whose **Automated** field is Yes. A person, an import or a promotion sets the field. It is not measured from runs |
 | **Stale drafts** | Drafts not changed for 30 days or more |
 | **Library health** | A score from 0 to 100, from the four parts below |
-| **Requirements verified** | Known requirement keys with a **verifies** link from a non-retired case, out of all known keys |
+| **Requirements covered** | Requirements with a **verifies** link from a non-retired case, out of all requirements that are not retired |
 
 | Part of the score | Weight | Value |
 |---|---|---|
@@ -291,7 +303,8 @@ Every route below is under `/api/v1/test-management` and takes an `X-API-Key` he
 | Versions, restore, timeline | `GET /cases/{id}/history`, `POST /cases/{id}/restore`, `GET /cases/{id}/timeline` |
 | Bulk edit | `POST /cases/bulk`, up to 200 ids |
 | Import, export | `POST /cases/import?project_id=&dry_run=`, `GET /cases/export/excel` |
-| Requirement keys | `GET`, `POST /cases/{id}/requirements`, `GET /traceability/gaps?project_id=` |
+| Requirement keys on a case | `GET`, `POST /cases/{id}/requirements` |
+| Requirements | `GET`, `POST /requirements`, `PATCH /requirements/{id}`, `GET /traceability/matrix?project_id=`, `GET /traceability/gaps?project_id=` |
 | Plans | `POST /plans`, `POST /plans/{id}/items`, `PATCH /plans/{id}/items/{item_id}/execute` |
 | Health | `GET /health?project_id=` |
 | Promote an observed test | `POST /api/v1/canonical-test-cases/{id}/promote` |
@@ -321,15 +334,15 @@ testlookup cases export --project "Checkout Service" --priority P0 -o p0-cases.x
 
 ## Good to know
 
-- **Manual results stay in plans.** There is no test run or test cycle for manual execution, no result for each step, no evidence attachment on a result, and no scheduling.
+- **Manual results stay in plans.** With test plan runs on, a plan can be run many times and each step has a result. There is no scheduling.
 - **A plan is filled a suite at a time.** The page has no button to add one case to a plan. The API has.
-- **The page records passed, failed or blocked only**, with no notes.
+- **With test plan runs off, the page records passed, failed or blocked only**, with no notes.
 - **Linking is by fingerprint.** An automated test and an authored case with different names are linked only through **Promote**, which creates a new Draft.
 - **Renaming an automated test breaks its link.** The renamed test is a new observed test with a new fingerprint.
 - **Review is off by default.** Until a QA lead turns the project setting on, any tester can make a Draft active.
 - **An AI review is advice.** It does not approve anything, and an AI draft never becomes Active by itself.
 - **Nothing is deleted.** Retired cases are deprecated or archived (the API's `DELETE /cases/{id}` deprecates too), and observed tests that stop running keep their history.
-- **Requirement keys are typed text.** There is no traceability matrix.
+- **Requirements are verified by test plan runs only.** The result of an automated run does not make a requirement verified.
 - **Coverage means tests that ran.** There is no code coverage.
 
 ## Related

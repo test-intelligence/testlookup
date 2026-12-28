@@ -45,7 +45,7 @@ While new data loads after a filter change, the previous chart stays on screen, 
 - **Zoom.** Time charts have a range brush underneath. Drag across it, or click a first and a last day. The page filters do not change: the footer says "Zoomed to …", and the summary, the table and any export cover the zoomed days only. **Reset zoom** returns to the page window; **Apply as time filter** makes the zoom the page's window.
 - **Table.** **View as table** shows the numbers behind the chart; **Hide table** closes it. When lines were folded into Other, **View the top N as a table** lists them.
 - **Full screen.** The **Full screen** button enlarges the whole chart, with its title, legend and footer, in larger type. **Escape** or **Exit full screen** returns.
-- **Presentation mode.** Turn it on from the sidebar footer. It uses larger type and stronger contrast across the whole app, for screen sharing and wall displays. It is remembered in this browser only.
+- **Presentation mode.** Turn it on from the account menu in the top bar. It uses larger type and stronger contrast across the whole app, for screen sharing and wall displays. It is remembered in this browser only.
 
 ## Filtering the page from a chart
 

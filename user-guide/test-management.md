@@ -136,7 +136,7 @@ Three more reads write what the page shows as data. Each takes `format=` and wri
 
 - **Version history.** `GET /api/v1/test-management/cases/{id}/history/export?format=csv|xlsx|json` (any member of the case's project) writes every saved version of one case, oldest first: version, when it was saved, the change type, the fields that changed, who changed it, where the change came from (`person`, `api`, `ai`, `import`), its summary, its status, its label and the requirements the case was linked to (empty when the version was saved before links were recorded). The page's **History** tab lists the newest 100 versions; the file has them all. `GET /api/v1/test-management/cases/history/export?project_id=&format=` (`QA_LEAD` or higher; a project is required) writes the same rows for every case the list's filters select (`status`, `test_type`, `priority`, `search`, `owner`, `automation`, `requirement`). A selection of more than 50,000 versions is refused (`422 export_too_large`, with the count): export it in the background (below) or narrow the filters.
 - **Plan results.** `GET /api/v1/test-management/plans/{id}/export/xlsx` and `…/export/csv` (any member of the plan's project) write one row per plan item in plan order: the case's id and title, its current version, the version the item is pinned to (empty for an item that follows the case) and the version the result was recorded against, the result, the tester, the date, the notes, the duration in minutes and the priority. With test plan runs on and at least one run, the file has one row per result of every run, and one for each test case of a run that has no result; the run's name, number and state, its release, build and environment, who the test case is assigned to, the number of the result, and what was recorded for its steps follow the other columns. `?run_id=` limits the file to one run. The Word and PDF exports are the plan as a document; these are the plan as data.
-- **Requirement links.** With the traceability flag on, `GET /api/v1/test-management/traceability/export?project_id=&format=csv|xlsx|json` (any member of the project) writes one row per link: the requirement's key and title, its state (`verified`, `partly_verified`, `related_only`, `no_link`), where the key is known from, the linked case with its status, the link type, and who linked it and when. A known requirement that no case links has one row with no case. The JSON document also carries the count of requirements in each state. While the flag is off the route answers `404`.
+- **Requirement links.** With the traceability flag on, `GET /api/v1/test-management/traceability/export?project_id=&format=csv|xlsx|json` (any member of the project) writes one row per link: the requirement's key and title (its own title, else the tracker's, else the one typed on the link), its state (`verified`, `partly_verified`, `related_only`, `no_link`), where the key is known from, the linked case with its status, the link type, who linked it and when, and the case's last result with its run, release, environment and date. A known requirement that no case links has one row with no case. `release_id=` and `baseline_id=` limit the results and the links as in [the matrix](#the-matrix). The JSON document also carries the count of requirements in each state. While the flag is off the route answers `404`.
 
 Every one of these downloads is recorded in the settings audit log (who, which project, the format and the row count) before the first byte is sent. None of them writes to the test-management audit trail, so exporting never changes what an export of that trail holds.
 
@@ -187,6 +187,8 @@ Every write to the catalogue stages a row in the test-management audit trail (`t
 | A result recorded, on a plan or in a run | `test_plan_item`; `test_plan_run_item` when the test case was taken out of the plan since | `executed` (with the result, the run and who recorded it) |
 | A file attached to a result or removed from it | `test_plan_item` or `test_plan_run_item`, as above | `file_attached`, `file_removed` (with the name, the size and the SHA-256) |
 | A defect created from a failed result, linked to it, or taken off it | `test_plan_item` or `test_plan_run_item`, as above | `defect_created`, `defect_linked`, `defect_unlinked` |
+| A decision signed (see [Electronic signatures](#electronic-signatures)) | `test_case`, `test_strategy`, `test_baseline`, `test_plan_run` | `signed` (with the action, the meaning, the method and the digest of what was signed) |
+| Electronic signatures switched on or off for the project | `project` | `signatures_required`, `signatures_not_required` |
 | A strategy approved; its status or text changed; an older version restored | `test_strategy` | `approve` (with the version approved), `updated`, `restored` |
 
 A request that changes nothing records nothing: an identical suite edit, a suite that is already the default, an owner that is already set, a case that carries no stale mark. Two writes are deliberately not in the trail: a comment (discussion about a case, append-only, recorded in the activity feed) and a duplicate detection run (it fills the review queue and changes no case). A regression test reads the application's route table and fails when a new catalogue write route reaches no audit row and states no reason (`backend/tests/regression/test_test_management_writes_are_audited.py`); the same file fails when the product writes an entity type or action the **Audit log** tab's filters do not offer.
@@ -425,6 +427,38 @@ A name is unique in its project, whatever its letter case (`409`). A selection w
 
 `GET /api/v1/test-management/cases/{id}/diff?from=&to=` gives the difference of one changed case; the page shows it under **Show changes**. The activity feed shows `baseline.created`, `baseline.superseded` and `baseline.deleted`.
 
+## Electronic signatures
+
+A project can require a person to sign its test management decisions. A signature is the person's password or authenticator code, entered again at that moment, with what the signature means: **Reviewed**, **Approved** or **Verified**. Turn it on in the project's **Edit** on **Projects** with **Require an electronic signature on test management decisions** (`QA_LEAD` or higher; `require_electronic_signatures` in `PUT /api/v1/projects/{id}`). It is **off** by default for every project. An API key or a connected assistant cannot change it.
+
+| Decision | Signed on |
+| --- | --- |
+| A test case approved or rejected, from **Approvals**, the **Lifecycle** tab, the **Details** toolbar or **Inbox › Approvals** | The version shown, as the decision saved it |
+| A generated draft or a pull request draft rejected | The draft as it was generated |
+| A strategy approved | The version shown, as the approval saved it |
+| A baseline created | Its test cases and their versions, as they were counted in the form |
+| A test plan run closed | Every result recorded in the run, with its steps and notes |
+
+Other changes are not signed: editing, requesting changes, making a case Active, reopening a run. **Turn on "Require review before a test case becomes Active" as well** when a test case must not become Active without a signed approval. With review off, a Draft can be made Active without any approval.
+
+- **Who can sign.** The person who makes the decision, with the role the decision needs anyway. Someone who signs in through an identity provider needs a password in TestLookup, or an authenticator app set up on their TestLookup account; otherwise the request is refused with `409` and says so. An API key and a connected assistant cannot sign, so they cannot make these decisions in a project that requires signatures (`403`).
+- **A wrong password or code** is refused with `400` and changes nothing. It counts toward the same lockout as a failed sign-in: a locked account gets `429` until the lock ends.
+- **The content changed since the form was opened.** The request is refused with `409`, the page reads it again, and the person signs what is there now. This holds for a new version of a case or a strategy, for test cases that joined or left a baseline's selection, and for results recorded in a run.
+- **The setting is off.** Nothing asks for a signature. A request that carries one is still checked and recorded.
+
+**Where signatures are shown.** In the case's **History** tab, on the strategy, on the baseline and on the run: who signed, the meaning, the version, when, and with what. Exports have them too: the Word and PDF files of a strategy, the version history of a case (column **Signatures**), and the Excel (sheet **Signatures**) and JSON files of a baseline and of a plan's results.
+
+**Content digest.** A signature stores a SHA-256 of what was signed, read back from the database. Every read of the signatures computes it again (`content_matches`). When the two differ, the page shows a warning under the signature. For a run, only the newest signature of a closed run is compared: a run that was reopened is expected to change.
+
+Signatures are never edited or deleted by the application, except when the project's data retention policy deletes audit records of that age. They stay when the item they are on is deleted. With `AUDIT_SEAL_ENABLED` the table `test_signatures` is sealed like the audit tables, and `python scripts/verify_audit_seal.py` reports a signature that was changed or removed in the database ([configuration](../docs/operations/configuration.md)). A project archive does not carry signatures.
+
+| Request | Who | What it does |
+| --- | --- | --- |
+| `GET /api/v1/test-management/{cases, strategies, baselines, plan-runs}/{id}/signatures` | any member | The item's signatures, newest first (`limit`, at most 200). |
+| `GET /api/v1/test-management/plan-runs/{id}/sign-off` | any member | What closing the run now would sign: its counts and `content_digest`. |
+
+To sign with the API, a person's own session sends `signature: {"meaning", "method": "password" or "totp", "proof"}` with the decision, and what they read: `expected_version` for a case or a strategy, `expected_digest` for a baseline (from the preview) or a run (from `sign-off`). Without a signature a project that requires one answers `403` with `{"code": "signature_required", "message": …}`.
+
 ## When a test case last ran
 
 A test case's last run is its newest result, whether someone recorded it in a test plan or an automated run reported it. The same answer is shown everywhere: **Last run** in the **Cases** list and in a suite's test cases, **Last Executed** in the open test case, **Last Execution Status** in the exports, and **Authored cases never executed** under the list.
@@ -442,12 +476,40 @@ Recording a result does not change the test case: its version and its "updated" 
 
 `GET /api/v1/test-management/cases/{id}/timeline?kinds=&cursor=&limit=` (any member of the case's project; `limit` 1-100, default 50) merges eight kinds: `version`, `review_requested`, `review_decided`, `comment`, `plan_execution` (every execution from the audit trail, not just the latest), `automated_execution` and `defect` (through the case's automation identity, in its project only; never `test_case_history`, which has no project column), and `requirement` (the link / unlink activity entries). It is keyset-paged newest first: `next_cursor` continues it and is valid for that case only (`422` otherwise); one bounded statement per kind.
 
-## Requirement traceability (lite)
+## Requirements
 
-Owner decision D10: manual requirement keys on authored cases, the uncovered-requirement gaps and the "Requirements verified N of M" stat; no matrix, no Jira, no automatic backfill. The links can be exported as a file (see [History, plan results and requirement links as files](#history-plan-results-and-requirement-links-as-files)). Behind the **`test_case_requirement_traceability`** flag (migration `0229`): **on for a new installation, off for an upgraded one** — turn it on with `PATCH /api/v1/feature-flags/test_case_requirement_traceability` (or **Settings → Feature flags**); while it is off every route below answers `404 Requirement traceability is off for this project.` and the page shows nothing of it.
+A requirement has a key, and if somebody gave it one a title, a description and a link. Test cases link to it, and the results of closed test plan runs say whether it is verified. All of it is behind the **`test_case_requirement_traceability`** flag (migrations `0229` and `0310`): **on for a new installation, off for an upgraded one**. Turn it on with `PATCH /api/v1/feature-flags/test_case_requirement_traceability` or in **Settings → Feature flags**; while it is off every route below answers `404 Requirement traceability is off for this project.` and the page shows nothing of it. The page is described in the in-app guide under **Test management › Requirements**.
 
-- `GET` / `POST /api/v1/test-management/cases/{id}/requirements` and `DELETE …/requirements/{requirement_link_id}` (writes `TESTER`; a deprecated or archived case is `409 Reinstate it to edit it`). A key is 1-200 characters without control characters, stored as typed beside its normalised form (one pair of surrounding brackets dropped, whitespace collapsed, upper-cased; unique per case). Each link and unlink records `test_case.requirement_linked` / `_unlinked` in the activity feed and a `requirement_linked` / `requirement_unlinked` row in the audit trail. Links do not bump the case version.
-- The known keys of a project are its links' keys, its generation batches' `requirement_coverage` ids and its active knowledge chunks' extracted `requirement_id`s (each source capped at 5,000 distinct keys; beyond that the counts are lower bounds and say so). A key is verified by a `verifies` link from a case that is not deprecated or archived. `GET /api/v1/test-management/traceability/gaps?project_id=` pages the gaps (`no_link`, `related_only`, `partly_verified`) and lists the approved / active cases that link nothing; the health answer carries the same summary.
+### Links
+
+- `GET` / `POST /api/v1/test-management/cases/{id}/requirements` and `DELETE …/requirements/{requirement_link_id}` (writes `TESTER`; a deprecated or archived case is `409 Reinstate it to edit it`, a retired requirement `409` with its key). A key is 1-200 characters without control characters, stored as typed beside its normalised form (one pair of surrounding brackets dropped, whitespace collapsed, upper-cased; unique per case). Each link and unlink records `test_case.requirement_linked` / `_unlinked` in the activity feed and a `requirement_linked` / `requirement_unlinked` row in the audit trail. Links do not bump the case version; each saved version records the links of that moment.
+- The first link of a key makes its record. The last one removed takes the record away again, unless somebody edited it or added it by hand.
+
+### Records
+
+- `GET /api/v1/test-management/requirements?project_id=&status=active|retired&q=&page=&size=` lists the records by key, `GET …/requirements/{id}` reads one (every member of the project).
+- `POST …/requirements` (`project_id`, `key`, and optionally `title`, `description`, `external_url`), `PATCH …/requirements/{id}` (`title`, `description`, `external_url`, `status`) and `DELETE …/requirements/{id}` need the permission `requirement.write`: `QA_LEAD`, `PRODUCT_MANAGER` or `ADMIN`. A key the project has already is `409`, except one that only a test case's link brought in: adding it gives that record your title, description and link; so is deleting a requirement that a test case links. `external_url` must be an `http` or `https` address. Each write leaves an audit row with the old and the new values.
+- `status: retired` keeps the links and leaves the requirement out of every count, and no test case can link it until it is restored.
+
+### The matrix
+
+`GET /api/v1/test-management/traceability/matrix?project_id=` (every member) pages the requirements with their test cases (at most 100 requirements a page, 50 test cases each; the counts are of all of them). Filters: `release_id`, `baseline_id`, `coverage`, `result`, `q`, and `key` for one requirement. `summary` counts every requirement, whatever the filters.
+
+- `coverage` is what the links say: `verified` (a `verifies` link from a case that is not deprecated or archived), `partly_verified`, `related_only`, `no_link`.
+- `result` is what closed test plan runs say about the cases that cover the requirement: `failed`, `blocked`, `verified` (a case that verifies it passed, and none failed or is blocked), `partly_verified`, `not_run`, `not_covered`. Each case counts with its newest passed, failed or blocked result. A skipped case, an open run and an automated result say nothing here.
+- `release_id` counts only the runs of that release. With a release or a baseline a case counts once per environment, and the worst environment decides.
+- `baseline_id` takes the links that were frozen with the baseline and only results recorded on the frozen versions. For a baseline from before migration `0310` the links are those of the frozen case versions; `cases_without_recorded_links` counts the versions that recorded none.
+- With test plan runs off for the project, `results.measured` is `false`, `result` is `null`, and the coverage is as before.
+
+### Looking keys up in a tracker
+
+`GET` / `PUT /api/v1/test-management/traceability/look-up` reads and sets where a project's keys are looked up (`jira`, `github`, `gitlab` or `null`), and `POST` looks them up again now (`202`). Changing it needs `requirement.write`. It uses the connection the project already has: Jira with the project's Jira project key, GitHub or GitLab with the project's own integration. A tracker that is not connected is `409` with the reason.
+
+A key that names an issue there gets the issue's title, status and address: `PAY-12` in the bound Jira project; `#12`, `GH-12` or `owner/repo#12` in the repository; `#12`, `GL-12` or `group/project#12` in the GitLab project. Any other key is left alone. The keys are looked up when the setting changes and then hourly, each at most once in 24 hours, 200 a run with a pause between two requests. When the tracker asks for fewer requests or refuses the sign-in, the run stops and the page says why. A title somebody typed is shown instead of the tracker's. Nothing is sent to the tracker but the request for the issue, and nothing at all in offline mode.
+
+### Known keys and gaps
+
+The known keys of a project are its records, its links' keys, its generation batches' `requirement_coverage` ids and its active knowledge chunks' extracted `requirement_id`s, without the retired ones (each source capped at 5,000 distinct keys; beyond that the counts are lower bounds and say so). `GET /api/v1/test-management/traceability/gaps?project_id=` pages the gaps (`no_link`, `related_only`, `partly_verified`) and lists the approved / active cases that link nothing; the health answer carries the same summary, which the **Requirement coverage** card shows as **Requirements covered**. Links and results can be exported as a file (see [History, plan results and requirement links as files](#history-plan-results-and-requirement-links-as-files)).
 
 ## Editing a suite
 

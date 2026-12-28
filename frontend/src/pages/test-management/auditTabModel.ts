@@ -15,20 +15,21 @@ import { formatNumber } from '@/utils/formatters'
 export const AUDIT_ENTITY_TYPES = [
   'test_case', 'test_plan', 'test_plan_item', 'test_strategy', 'automation_case',
   'test_suite', 'suite_membership', 'suite_owner', 'suite_review', 'duplicate_candidate',
-  'test_baseline', 'test_plan_run', 'test_plan_run_item', 'test_environment',
+  'test_baseline', 'test_plan_run', 'test_plan_run_item', 'test_environment', 'requirement', 'project',
 ] as const
 
 export const AUDIT_ACTIONS = [
   'created', 'updated', 'imported', 'commented',
   'request_review', 'claim_review', 'withdraw_review', 'unclaim', 'approve', 'reject', 'request_changes',
-  'activate', 'flag_stale', 'revise', 'deprecate', 'reinstate', 'archive',
+  'activate', 'flag_stale', 'revise', 'deprecate', 'reinstate', 'archive', 'retired',
   'ai_generated', 'ai_reviewed', 'generation_accepted', 'generation_rejected', 'dismiss_stale',
   'generated_test_requested', 'pytest_delivery_authorized',
   'added', 'removed', 'executed', 'repinned', 'restored', 'version_labelled',
-  'requirement_linked', 'requirement_unlinked', 'superseded',
+  'requirement_linked', 'requirement_unlinked', 'requirement_look_up_changed', 'superseded',
   'promote', 'confirm_retirement', 'unlink_managed_case', 'sync_deleted',
   'cases_added', 'closed', 'reopened', 'file_attached', 'file_removed',
   'defect_created', 'defect_linked', 'defect_unlinked',
+  'signed', 'signatures_required', 'signatures_not_required',
   'deleted', 'set_default', 'moved', 'assigned', 'cleared', 'reviewed', 'merged', 'dismissed',
 ] as const
 

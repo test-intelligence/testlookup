@@ -6,7 +6,7 @@ A release is tested by many pipeline runs over days or weeks. The same test fail
 
 TestLookup is an open-source software test intelligence product. Its release gate answers the second question with three possible verdicts: `GO`, `NO_GO` or `NOT_EVALUATED`. No model is involved. The rule lives mostly in `backend/app/services/release_rollup_service.py` and `release_gate_service.py`.
 
-![How the release gate decides. It takes the latest result of each test in the runs linked to the release and asks four questions in order: fewer than 5 tests with a result, a failed test that is not quarantined, too much data to read in full, or a run that rejected some results. The first yes gives NOT_EVALUATED or NO_GO, and no match gives GO. Open defects are then added and the worse verdict wins. The result is saved as a snapshot with no override.](../diagrams/blog-how-the-release-gate-decides.webp)
+![How the release gate decides. It takes the latest result of each test in the runs linked to the release and asks four questions in order: fewer than 5 tests with a result, a failed test that is not quarantined, too much data to read in full, or a run that rejected some results. The first yes gives NOT_EVALUATED or NO_GO, and no match gives GO. Open defects are then added and the worse verdict wins. The result is saved as a snapshot with no override. Two gate policy settings can make the verdict stricter.](../diagrams/blog-how-the-release-gate-decides.webp)
 
 *One evaluation, in the order the code runs it.*
 
@@ -67,9 +67,9 @@ There is no pass-rate threshold in this path. A release at 60% where every failu
 
 ## Where the gate policy fits
 
-It does not. TestLookup has gate policies, with a risk-score Go threshold (default 20), a No-Go threshold (55), a pass-rate minimum (`RELEASE_PASS_RATE_THRESHOLD`, default 90) and a hard floor factor (0.7). Those drive the recommendation for one run, which can be `GO`, `CONDITIONAL_GO` or `NO_GO`, and which a QA lead can override.
+Mostly it does not. TestLookup has gate policies, with a risk-score Go threshold (default 20), a No-Go threshold (55), a pass-rate minimum (`RELEASE_PASS_RATE_THRESHOLD`, default 90) and a hard floor factor (0.7). Those drive the recommendation for one run, which can be `GO`, `CONDITIONAL_GO` or `NO_GO`, and which a QA lead can override.
 
-`evaluate_release` passes no policy to `record_decision`, and `decide` takes none. The verdict column accepts `CONDITIONAL_GO`, but a comment in `release_gate_decision_service.py` states that nothing emits it for a release. So a release is `GO`, `NO_GO` or `NOT_EVALUATED`, and its numbers (5, 2,000, 500,000, Critical and High) are constants in code.
+`decide` takes no policy. Two settings of the project's policy are applied after it, and they can only make the verdict stricter: **PR test review (release only)**, which asks for reviewed pull request test evidence, and **Test plan runs block the release**, which counts the manual runs that name the release. When one of them decided what counts, the stored verdict names that policy. The verdict column accepts `CONDITIONAL_GO`, but a comment in `release_gate_decision_service.py` states that nothing emits it for a release. So a release is `GO`, `NO_GO` or `NOT_EVALUATED`, and its numbers (5, 2,000, 500,000, Critical and High) are constants in code.
 
 ## A worked example
 
@@ -166,7 +166,7 @@ The first command stops the job on exit 1, 3 or 2. The `jq` check fails when `st
 
 ## What it does not do
 
-- It does not apply a pass-rate threshold or the gate policy to a release, and it has no in-between verdict.
+- It does not apply a pass-rate threshold or the policy's risk bands to a release, and it has no in-between verdict.
 - It cannot be overridden. A verdict changes only when the inputs change and someone evaluates again.
 - It does not re-evaluate when a run arrives. `stale` is in the API and CLI output only; no page shows it.
 - It does not notice a result that changes inside a run it already counted.

@@ -15,6 +15,7 @@ import toast from 'react-hot-toast'
 import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import InlineConfirm from '@/components/ui/inPage/InlineConfirm'
+import SignatureList from '@/components/testManagement/SignatureList'
 import { errorSentence, testCaseEditingService } from '@/services/testCaseEditingService'
 import type { ManagedTestCase, TestCaseVersion } from '@/types/test-management'
 import { statusLabel } from './caseStatusModel'
@@ -130,6 +131,7 @@ export default function CaseHistoryPanel({ caseItem, versions, isLoading, canRes
           failedText={HISTORY_EXPORT_FAILED}
         />
       </div>
+      <SignatureList kind="cases" id={caseItem.id} revision={caseItem.version} />
       {/* TM-3 V6: with two versions the newer card already shows the comparison. */}
       {ordered.length > 2 && <CaseVersionCompare versions={ordered} options={diffOptions} />}
       {ordered.map((v, index) => {

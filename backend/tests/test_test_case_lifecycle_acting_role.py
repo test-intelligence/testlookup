@@ -28,6 +28,7 @@ def _actor(role):
 
 def _case(status, *, project_id=P, author_id=None, reviewer_id=None):
     return SimpleNamespace(
+        title="Pay by card",
         id=uuid.uuid4(), project_id=project_id, status=status, version=3,
         author_id=author_id or uuid.uuid4(), reviewer_id=reviewer_id,
         lifecycle_state_changed_at=None, approved_at=None, approved_by_id=None,
@@ -187,6 +188,9 @@ async def test_an_instance_lead_who_is_a_tester_in_the_project_cannot_approve_th
     monkeypatch.setattr(lifecycle, "_open_review", AsyncMock(return_value=review))
     monkeypatch.setattr(lifecycle, "stage_test_case_snapshot", Mock())
     monkeypatch.setattr(lifecycle, "audit_event", AsyncMock())
+    # Whether the project requires electronic signatures (TM-4 A5) is read from the database:
+    # integration/test_test_signatures_postgres.py.
+    monkeypatch.setattr(lifecycle.signatures, "signatures_required", AsyncMock(return_value=False))
     db = SimpleNamespace(info={}, add=Mock(), flush=AsyncMock())
 
     monkeypatch.setattr(lifecycle, "_lock_case", AsyncMock(return_value=here))

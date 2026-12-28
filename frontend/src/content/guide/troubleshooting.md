@@ -21,16 +21,16 @@ An administrator has turned the `manual_upload` feature flag off. Send results t
 Sending results needs the `QA_ENGINEER` role in that project, and an API key acts with its owner's role.
 
 **Upload returns 202 but no run appears.**
-Still queued, or the report parsed to zero results. Wait and refresh; confirm the report actually contains test cases; confirm the format is supported. `GET /api/v1/ingest/uploads/<task_id>`, with the `task_id` from the 202, says which: read `state` and, for a failed report, `error`.
+Still queued, or the report held no test cases and was refused. Wait and refresh; confirm the report actually contains test cases; confirm the format is supported. `GET /api/v1/ingest/uploads/<task_id>`, with the `task_id` from the 202, says which: read `state` and, for a failed report, `error`.
 
 **Upload rejected as empty (400).**
 A zero-byte file — usually a wrong path in `-F file=@…`. Check it locally with `ls -l`.
 
-**Run appears with no tests.**
-The format was detected but no cases were found. Open the report; a summary-only file has nothing to ingest.
+**The upload failed with `empty_report`.**
+The file was read but held no test cases, so no run was created. Open the report: a summary-only file has nothing to ingest. If it does hold test cases, the format was detected wrongly; send it with an explicit format.
 
 **Wrong format detected.**
-Detection reads content markers. A file missing its distinctive marker falls through to the JUnit default. Send with an explicit format or convert to JUnit XML.
+Detection reads content markers. A file missing its distinctive marker is read as Allure if its name ends in `.json`, and as JUnit otherwise. Send with an explicit format or convert to JUnit XML.
 
 **Suite names look wrong.**
 Suite comes from the report where present and is inferred otherwise; some frameworks declare it only at session level. See [Getting results in](/docs/ingestion).
@@ -40,8 +40,8 @@ Suite comes from the report where present and is inferred otherwise; some framew
 **No analysis on a run.**
 Analysis runs after finalisation on its own queue. Check the run finalised; check whether analysis is queued rather than failed.
 
-**Run is marked `partial`.**
-The pipeline ran but its **verification did not pass**, so the decision report was withheld. This is deliberate and visible. Check the stage records for which stage fell back and why.
+**A pipeline is marked DEGRADED.**
+It finished, but at least one step failed and the run went on without it. Hover the tag to see which steps and why, or open **Agent stages** on the run's **Evidence** tab.
 
 **Explanations are generic.**
 Likely no AI provider configured, so analysis fell back to rules. Check the routing record — it names the resolved mode and the reason.
@@ -52,10 +52,10 @@ Its declared fallback applies and is recorded. The run continues; the stage is m
 ## Flaky classification
 
 **A test is flagged that is not flaky.**
-Check the confidence band first — below 5 observations there is no score at all, and a `low` band is weak evidence. Look at the raw history: flipping, or consistently failing? Check whether environment disagreement is driving it.
+Check the confidence band first. The list starts at 3 results in 30 days, but below 5 there is no flakiness score, and a `low` band is weak evidence. Look at the raw history: flipping, or consistently failing? Check whether environment disagreement is driving it.
 
 **A known flaky test is not flagged.**
-It may not have reached 5 observations, or your framework may retry internally and report only the final result — hiding the flips.
+It may have fewer than 3 results in the last 30 days, or your framework may retry internally and report only the final result — hiding the flips.
 
 ## Dashboards
 
@@ -127,7 +127,7 @@ Missing or expired credential. The header is `X-API-Key`.
 ## Reports
 
 **No decision report.**
-If the run is `partial`, the report was withheld because verification failed. That is the intended behaviour.
+If the run's **Analysis** tab says **No verified decision report is available**, the report failed its own checks and was withheld. That is the intended behaviour; the message names the checks that failed. If an earlier report passed, the page shows that one and says so.
 
 **A report looks stale.**
 Reports record a moment. Re-running analysis creates a new one rather than updating the old.

@@ -36908,6 +36908,11 @@
             "title": "Require Case Review",
             "type": "boolean"
           },
+          "require_electronic_signatures": {
+            "default": false,
+            "title": "Require Electronic Signatures",
+            "type": "boolean"
+          },
           "retention_status": {
             "anyOf": [
               {
@@ -37244,6 +37249,17 @@
               }
             ],
             "title": "Require Case Review"
+          },
+          "require_electronic_signatures": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Require Electronic Signatures"
           },
           "splunk_index": {
             "anyOf": [
@@ -39180,6 +39196,16 @@
               }
             ],
             "title": "Reason"
+          },
+          "signature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignatureInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "title": "RejectCaseRequest",
@@ -40937,6 +40963,143 @@
         "title": "RequiredModel",
         "type": "object"
       },
+      "RequirementCell": {
+        "properties": {
+          "link_type": {
+            "title": "Link Type",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequirementCellRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "test_case_id": {
+            "format": "uuid",
+            "title": "Test Case Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "test_case_id",
+          "title",
+          "link_type"
+        ],
+        "title": "RequirementCell",
+        "type": "object"
+      },
+      "RequirementCellRun": {
+        "description": "The test plan run a case's result was recorded in.",
+        "properties": {
+          "environment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment"
+          },
+          "environments": {
+            "default": 1,
+            "title": "Environments",
+            "type": "integer"
+          },
+          "executed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executed At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "plan_id": {
+            "format": "uuid",
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "release_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Name"
+          }
+        },
+        "required": [
+          "id",
+          "plan_id",
+          "name",
+          "number"
+        ],
+        "title": "RequirementCellRun",
+        "type": "object"
+      },
       "RequirementCoverageSchema": {
         "properties": {
           "batch_id": {
@@ -41060,6 +41223,63 @@
         "title": "RequirementCoverageSummary",
         "type": "object"
       },
+      "RequirementCreate": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "external_url": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Url"
+          },
+          "key": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "project_id",
+          "key"
+        ],
+        "title": "RequirementCreate",
+        "type": "object"
+      },
       "RequirementGapRead": {
         "properties": {
           "batch_claimed_cases": {
@@ -41173,6 +41393,17 @@
             ],
             "title": "Created By Name"
           },
+          "external_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Url"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -41186,9 +41417,32 @@
             "title": "Normalized Key",
             "type": "string"
           },
+          "requirement_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Id"
+          },
           "requirement_key": {
             "title": "Requirement Key",
             "type": "string"
+          },
+          "requirement_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Status"
           },
           "requirement_title": {
             "anyOf": [
@@ -41216,6 +41470,794 @@
           "created_at"
         ],
         "title": "RequirementLinkRead",
+        "type": "object"
+      },
+      "RequirementListItem": {
+        "properties": {
+          "external_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Url"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "linked_cases": {
+            "default": 0,
+            "title": "Linked Cases",
+            "type": "integer"
+          },
+          "normalized_key": {
+            "title": "Normalized Key",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "normalized_key",
+          "status",
+          "updated_at"
+        ],
+        "title": "RequirementListItem",
+        "type": "object"
+      },
+      "RequirementListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RequirementListItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "pages": {
+            "title": "Pages",
+            "type": "integer"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "size",
+          "pages"
+        ],
+        "title": "RequirementListResponse",
+        "type": "object"
+      },
+      "RequirementLookupChoice": {
+        "properties": {
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "tracker": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracker"
+          }
+        },
+        "required": [
+          "project_id",
+          "tracker"
+        ],
+        "title": "RequirementLookupChoice",
+        "type": "object"
+      },
+      "RequirementLookupQueued": {
+        "properties": {
+          "queued": {
+            "title": "Queued",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "queued"
+        ],
+        "title": "RequirementLookupQueued",
+        "type": "object"
+      },
+      "RequirementLookupRequest": {
+        "properties": {
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "title": "RequirementLookupRequest",
+        "type": "object"
+      },
+      "RequirementLookupSettings": {
+        "description": "Where the project's requirement keys are looked up, and how the last look-up went.",
+        "properties": {
+          "checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "looked_up": {
+            "title": "Looked Up",
+            "type": "integer"
+          },
+          "not_found": {
+            "title": "Not Found",
+            "type": "integer"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "tracker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracker"
+          },
+          "trackers": {
+            "items": {
+              "$ref": "#/components/schemas/RequirementTrackerOption"
+            },
+            "title": "Trackers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "project_id",
+          "looked_up",
+          "not_found",
+          "trackers"
+        ],
+        "title": "RequirementLookupSettings",
+        "type": "object"
+      },
+      "RequirementMatrixItem": {
+        "properties": {
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/RequirementCell"
+            },
+            "title": "Cases",
+            "type": "array"
+          },
+          "coverage": {
+            "title": "Coverage",
+            "type": "string"
+          },
+          "covering_cases": {
+            "title": "Covering Cases",
+            "type": "integer"
+          },
+          "external_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Url"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "linked_cases": {
+            "title": "Linked Cases",
+            "type": "integer"
+          },
+          "normalized_key": {
+            "title": "Normalized Key",
+            "type": "string"
+          },
+          "requirement_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Id"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "result_counts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Counts"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "tracker": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequirementTrackerRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "normalized_key",
+          "sources",
+          "coverage",
+          "linked_cases",
+          "covering_cases",
+          "cases"
+        ],
+        "title": "RequirementMatrixItem",
+        "type": "object"
+      },
+      "RequirementMatrixResponse": {
+        "properties": {
+          "baseline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequirementMatrixScope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cases_without_recorded_links": {
+            "default": 0,
+            "title": "Cases Without Recorded Links",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RequirementMatrixItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "pages": {
+            "title": "Pages",
+            "type": "integer"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "release": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequirementMatrixScope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "results": {
+            "$ref": "#/components/schemas/RequirementMatrixResults"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/RequirementMatrixSummary"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "project_id",
+          "results",
+          "summary",
+          "items",
+          "total",
+          "page",
+          "size",
+          "pages"
+        ],
+        "title": "RequirementMatrixResponse",
+        "type": "object"
+      },
+      "RequirementMatrixResults": {
+        "properties": {
+          "closed_runs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed Runs"
+          },
+          "measured": {
+            "title": "Measured",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "measured"
+        ],
+        "title": "RequirementMatrixResults",
+        "type": "object"
+      },
+      "RequirementMatrixScope": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "RequirementMatrixScope",
+        "type": "object"
+      },
+      "RequirementMatrixSummary": {
+        "properties": {
+          "coverage": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Coverage",
+            "type": "object"
+          },
+          "requirements": {
+            "title": "Requirements",
+            "type": "integer"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          }
+        },
+        "required": [
+          "requirements",
+          "coverage"
+        ],
+        "title": "RequirementMatrixSummary",
+        "type": "object"
+      },
+      "RequirementRead": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "external_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Url"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "normalized_key": {
+            "title": "Normalized Key",
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "tracker": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequirementTrackerRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "key",
+          "normalized_key",
+          "status",
+          "source",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "RequirementRead",
+        "type": "object"
+      },
+      "RequirementTrackerOption": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "tracker": {
+            "title": "Tracker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tracker",
+          "name",
+          "available"
+        ],
+        "title": "RequirementTrackerOption",
+        "type": "object"
+      },
+      "RequirementTrackerRead": {
+        "description": "What the last look-up in the project's tracker answered.",
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "tracker": {
+            "title": "Tracker",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "tracker",
+          "checked_at"
+        ],
+        "title": "RequirementTrackerRead",
+        "type": "object"
+      },
+      "RequirementUpdate": {
+        "additionalProperties": false,
+        "description": "What to change; a field that is not sent stays, and null empties it. The key cannot change.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "external_url": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Url"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "RequirementUpdate",
         "type": "object"
       },
       "ResetLinkRequest": {
@@ -42352,6 +43394,18 @@
             "title": "Action",
             "type": "string"
           },
+          "expected_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
           "notes": {
             "anyOf": [
               {
@@ -42363,6 +43417,16 @@
               }
             ],
             "title": "Notes"
+          },
+          "signature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignatureInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -49012,6 +50076,43 @@
         "title": "ShareLinkResponse",
         "type": "object"
       },
+      "SignatureInput": {
+        "description": "An electronic signature on a decision (TM-4 A5). A project's setting makes it required.",
+        "properties": {
+          "meaning": {
+            "enum": [
+              "reviewed",
+              "approved",
+              "verified"
+            ],
+            "title": "Meaning",
+            "type": "string"
+          },
+          "method": {
+            "default": "password",
+            "enum": [
+              "password",
+              "totp"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "proof": {
+            "format": "password",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Proof",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "meaning",
+          "proof"
+        ],
+        "title": "SignatureInput",
+        "type": "object"
+      },
       "SimilarCase": {
         "properties": {
           "draft": {
@@ -52578,6 +53679,18 @@
             ],
             "title": "Description"
           },
+          "expected_digest": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Digest"
+          },
           "name": {
             "maxLength": 200,
             "title": "Name",
@@ -52599,6 +53712,16 @@
               }
             ],
             "title": "Release Id"
+          },
+          "signature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignatureInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "source": {
             "$ref": "#/components/schemas/TestBaselineSource"
@@ -53019,6 +54142,17 @@
             },
             "title": "By Status",
             "type": "object"
+          },
+          "content_digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Digest"
           },
           "count": {
             "title": "Count",
@@ -55654,6 +56788,16 @@
               }
             ],
             "title": "Reason"
+          },
+          "signature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignatureInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -57716,6 +58860,35 @@
         "title": "TestPlanRunCasesAdded",
         "type": "object"
       },
+      "TestPlanRunClose": {
+        "description": "Optional: without a body the run is closed as it stands.",
+        "properties": {
+          "expected_digest": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Digest"
+          },
+          "signature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignatureInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "TestPlanRunClose",
+        "type": "object"
+      },
       "TestPlanRunCounts": {
         "properties": {
           "blocked": {
@@ -59167,6 +60340,13 @@
           "run": {
             "$ref": "#/components/schemas/TestPlanRunDetailResponse"
           },
+          "signatures": {
+            "items": {
+              "$ref": "#/components/schemas/TestSignatureResponse"
+            },
+            "title": "Signatures",
+            "type": "array"
+          },
           "suites": {
             "items": {
               "$ref": "#/components/schemas/TestPlanRunReportSuite"
@@ -59193,7 +60373,8 @@
           "environments",
           "burndown",
           "problems",
-          "problems_total"
+          "problems_total",
+          "signatures"
         ],
         "title": "TestPlanRunReportResponse",
         "type": "object"
@@ -59591,6 +60772,50 @@
           "source"
         ],
         "title": "TestPlanRunResultResponse",
+        "type": "object"
+      },
+      "TestPlanRunSignOffResponse": {
+        "description": "What closing the run now would sign: how many cases are in each status, and the digest of its results.",
+        "properties": {
+          "blocked": {
+            "title": "Blocked",
+            "type": "integer"
+          },
+          "content_digest": {
+            "title": "Content Digest",
+            "type": "string"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "not_run": {
+            "title": "Not Run",
+            "type": "integer"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "not_run",
+          "passed",
+          "failed",
+          "blocked",
+          "skipped",
+          "content_digest"
+        ],
+        "title": "TestPlanRunSignOffResponse",
         "type": "object"
       },
       "TestPlanRunStartedResponse": {
@@ -60778,6 +62003,102 @@
         "title": "TestPlanVersionResponse",
         "type": "object"
       },
+      "TestSignatureResponse": {
+        "description": "One electronic signature (TM-4 A5).",
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "content_digest": {
+            "title": "Content Digest",
+            "type": "string"
+          },
+          "content_matches": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Matches"
+          },
+          "entity_id": {
+            "format": "uuid",
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "entity_label": {
+            "title": "Entity Label",
+            "type": "string"
+          },
+          "entity_type": {
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "entity_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Version"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "meaning": {
+            "title": "Meaning",
+            "type": "string"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "signed_at": {
+            "format": "date-time",
+            "title": "Signed At",
+            "type": "string"
+          },
+          "signer_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signer Id"
+          },
+          "signer_name": {
+            "title": "Signer Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "entity_type",
+          "entity_id",
+          "entity_label",
+          "action",
+          "meaning",
+          "method",
+          "content_digest",
+          "signer_name",
+          "signed_at"
+        ],
+        "title": "TestSignatureResponse",
+        "type": "object"
+      },
       "TestStatus": {
         "enum": [
           "PASSED",
@@ -61414,6 +62735,16 @@
               }
             ],
             "title": "Scope"
+          },
+          "signature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignatureInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "anyOf": [
@@ -65652,6 +66983,69 @@
           }
         ],
         "summary": "Trigger Placeholder Backfill",
+        "tags": [
+          "Admin Maintenance"
+        ]
+      }
+    },
+    "/api/v1/admin/maintenance/backfill-requirements": {
+      "post": {
+        "description": "Give every requirement key that test cases already link a record (TM-7, TM-9 B4).\n\nOne record per key and project, with the title of its oldest link; the\nlinks then point to it. No requirement count changes. With ``dry_run`` (the\ndefault) nothing is queued and nothing is written: the answer says how many\nlinks have no record yet.\n\nIdempotent and safe to stop: a link with a record is never selected again.\nNothing waits for this. A key it has not reached works as before, and gets\nits record when somebody adds it or links it again.",
+        "operationId": "trigger_requirement_backfill_api_v1_admin_maintenance_backfill_requirements_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Dry Run",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Trigger Requirement Backfill",
         "tags": [
           "Admin Maintenance"
         ]
@@ -118785,7 +120179,7 @@
         ]
       },
       "post": {
-        "description": "Freeze the cases the source selects, each at one version: a pinned plan item at its pinned\nversion, any other case at its current one.\n\n422 when nothing matches or more than 20,000 cases do; 409 when the name is\ntaken or ``supersedes_id`` names a baseline that was already replaced.",
+        "description": "Freeze the cases the source selects, each at one version: a pinned plan item at its pinned\nversion, any other case at its current one.\n\n422 when nothing matches or more than 20,000 cases do; 409 when the name is\ntaken, ``supersedes_id`` names a baseline that was already replaced, or the\ncases are no longer those of ``expected_digest``; 403 ``signature_required``\nwhen the project requires a ``signature`` and none was sent.",
         "operationId": "create_test_baseline_api_v1_test_management_baselines_post",
         "parameters": [
           {
@@ -119352,6 +120746,87 @@
         ]
       }
     },
+    "/api/v1/test-management/baselines/{baseline_id}/signatures": {
+      "get": {
+        "description": "The electronic signature the baseline was created with, if there is one.",
+        "operationId": "list_test_baseline_signatures_api_v1_test_management_baselines__baseline_id__signatures_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "baseline_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Baseline Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TestSignatureResponse"
+                  },
+                  "title": "Response List Test Baseline Signatures Api V1 Test Management Baselines  Baseline Id  Signatures Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List Test Baseline Signatures",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
     "/api/v1/test-management/batches/{batch_id}": {
       "get": {
         "description": "One generation batch: its mode, status, model, coverage score and the\ncounts of generated, accepted and rejected cases. For members of its\nproject.",
@@ -119575,7 +121050,7 @@
     },
     "/api/v1/test-management/batches/{batch_id}/cases/{case_id}/reject": {
       "post": {
-        "description": "Reject this generated case: it moves to ``rejected``. 409 if the case\nalready has a disposition.",
+        "description": "Reject this generated case: it moves to ``rejected``. 409 if the case\nalready has a disposition, 403 ``signature_required`` when the project\nrequires a ``signature`` and none was sent.",
         "operationId": "reject_case_api_v1_test_management_batches__batch_id__cases__case_id__reject_post",
         "parameters": [
           {
@@ -124109,6 +125584,87 @@
         ]
       }
     },
+    "/api/v1/test-management/cases/{case_id}/signatures": {
+      "get": {
+        "description": "The electronic signatures on the case's approvals and rejections, newest first.",
+        "operationId": "list_test_case_signatures_api_v1_test_management_cases__case_id__signatures_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TestSignatureResponse"
+                  },
+                  "title": "Response List Test Case Signatures Api V1 Test Management Cases  Case Id  Signatures Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List Test Case Signatures",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
     "/api/v1/test-management/cases/{case_id}/timeline": {
       "get": {
         "description": "The case's timeline (TCL-05): newest first, keyset-paged by ``cursor``.",
@@ -124224,6 +125780,7 @@
     },
     "/api/v1/test-management/cases/{case_id}/transition": {
       "post": {
+        "description": "Move the case along its lifecycle. In a project that requires electronic signatures an approval or a\nrejection without a ``signature`` answers 403 with the code ``signature_required``.",
         "operationId": "transition_test_case_api_v1_test_management_cases__case_id__transition_post",
         "parameters": [
           {
@@ -125135,7 +126692,7 @@
     },
     "/api/v1/test-management/plan-runs/{plan_run_id}/close": {
       "post": {
-        "description": "Close the run: it takes no more results and no edits.",
+        "description": "Close the run: it takes no more results and no edits.\n\n409 when results were recorded after ``expected_digest`` was read; 403\n``signature_required`` when the project requires a ``signature`` and none\nwas sent.",
         "operationId": "close_test_plan_run_api_v1_test_management_plan_runs__plan_run_id__close_post",
         "parameters": [
           {
@@ -125165,6 +126722,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TestPlanRunClose"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -126268,6 +127842,152 @@
           }
         ],
         "summary": "List Linkable Test Plan Run Defects",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/plan-runs/{plan_run_id}/sign-off": {
+      "get": {
+        "description": "What closing the run now would sign. Send ``content_digest`` back as ``expected_digest`` to close it:\nresults recorded in between answer 409.",
+        "operationId": "get_test_plan_run_sign_off_api_v1_test_management_plan_runs__plan_run_id__sign_off_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPlanRunSignOffResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Get Test Plan Run Sign Off",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/plan-runs/{plan_run_id}/signatures": {
+      "get": {
+        "description": "The electronic signatures the run was closed with, newest first: one for each time it was closed.",
+        "operationId": "list_test_plan_run_signatures_api_v1_test_management_plan_runs__plan_run_id__signatures_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TestSignatureResponse"
+                  },
+                  "title": "Response List Test Plan Run Signatures Api V1 Test Management Plan Runs  Plan Run Id  Signatures Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List Test Plan Run Signatures",
         "tags": [
           "Test Management"
         ]
@@ -127901,6 +129621,392 @@
         ]
       }
     },
+    "/api/v1/test-management/requirements": {
+      "get": {
+        "description": "The project's requirement records by key, retired ones too unless ``status`` says otherwise.\n\nA key that only an AI generation or a knowledge source names has no record,\nso it is in the matrix and not here. ``linked_cases`` counts every link, a\nretired test case's too: a requirement with one cannot be deleted.",
+        "operationId": "list_requirements_api_v1_test_management_requirements_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List Requirements",
+        "tags": [
+          "Test Management"
+        ]
+      },
+      "post": {
+        "description": "Add a requirement. 409 when the project has one with this key, whatever its capitals.",
+        "operationId": "create_requirement_api_v1_test_management_requirements_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequirementCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Create Requirement",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/requirements/{requirement_id}": {
+      "delete": {
+        "description": "Delete a requirement that no test case links; 409 otherwise.",
+        "operationId": "delete_requirement_api_v1_test_management_requirements__requirement_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requirement_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Requirement Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Delete Requirement",
+        "tags": [
+          "Test Management"
+        ]
+      },
+      "get": {
+        "description": "One requirement, with its description.",
+        "operationId": "get_requirement_api_v1_test_management_requirements__requirement_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requirement_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Requirement Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Get Requirement",
+        "tags": [
+          "Test Management"
+        ]
+      },
+      "patch": {
+        "description": "Change the title, description or link, or retire (``status`` ``retired``) and restore it.\n\nA retired requirement keeps its links and counts nowhere.",
+        "operationId": "update_requirement_api_v1_test_management_requirements__requirement_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requirement_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Requirement Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequirementUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Update Requirement",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
     "/api/v1/test-management/strategies": {
       "get": {
         "operationId": "list_strategies_api_v1_test_management_strategies_get",
@@ -128168,6 +130274,7 @@
         ]
       },
       "put": {
+        "description": "Edit the strategy. In a project that requires electronic signatures, setting the status to ``approved``\nwithout a ``signature`` answers 403 with the code ``signature_required``.",
         "operationId": "update_strategy_api_v1_test_management_strategies__strategy_id__put",
         "parameters": [
           {
@@ -128517,6 +130624,87 @@
           }
         ],
         "summary": "Restore Strategy",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/strategies/{strategy_id}/signatures": {
+      "get": {
+        "description": "The electronic signatures on the strategy's approvals, newest first.",
+        "operationId": "list_test_strategy_signatures_api_v1_test_management_strategies__strategy_id__signatures_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Strategy Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TestSignatureResponse"
+                  },
+                  "title": "Response List Test Strategy Signatures Api V1 Test Management Strategies  Strategy Id  Signatures Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List Test Strategy Signatures",
         "tags": [
           "Test Management"
         ]
@@ -129624,7 +131812,7 @@
     },
     "/api/v1/test-management/traceability/export": {
       "get": {
-        "description": "The project's requirements and the cases linked to each: key, title, state, case, link type.\n\nNeeds requirement traceability on for the project (404 otherwise, like the\nTraceability tab's reads). ``format`` is ``csv``, ``xlsx`` or ``json``.",
+        "description": "The project's requirements and the cases linked to each: key, title, state, case, link type, last result.\n\nNeeds requirement traceability on for the project (404 otherwise, like the\nTraceability tab's reads). ``format`` is ``csv``, ``xlsx`` or ``json``.\nWith ``release_id`` only results of that release's closed runs count; with\n``baseline_id`` the links are those of the baseline's frozen cases, and only\nresults of the frozen versions count. Without test plan runs the result\ncolumns are empty.",
         "operationId": "export_traceability_api_v1_test_management_traceability_export_get",
         "parameters": [
           {
@@ -129652,6 +131840,40 @@
               "default": "csv",
               "title": "Format",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "release_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Release Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "baseline_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Baseline Id"
             }
           },
           {
@@ -129792,6 +132014,401 @@
           }
         ],
         "summary": "Get Traceability Gaps",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/traceability/look-up": {
+      "get": {
+        "description": "Where the project's requirement keys are looked up, how the last look-up went, and what can be chosen.",
+        "operationId": "get_requirement_lookup_api_v1_test_management_traceability_look_up_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementLookupSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Get Requirement Lookup",
+        "tags": [
+          "Test Management"
+        ]
+      },
+      "post": {
+        "description": "Look the project's keys up again now, also those that were looked up today.",
+        "operationId": "look_up_requirements_now_api_v1_test_management_traceability_look_up_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequirementLookupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementLookupQueued"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Look Up Requirements Now",
+        "tags": [
+          "Test Management"
+        ]
+      },
+      "put": {
+        "description": "Choose Jira, GitHub or GitLab, or null for nowhere. A tracker that is not connected answers 409 with why.\n\nThe first look-up is queued at once. After that the keys are looked up\nevery hour, each one at most once a day.",
+        "operationId": "set_requirement_lookup_api_v1_test_management_traceability_look_up_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequirementLookupChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementLookupSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Set Requirement Lookup",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/traceability/matrix": {
+      "get": {
+        "description": "The project's requirements with the test cases that link each one and what came of them.\n\n``coverage`` says what the links alone say (``verified``,\n``partly_verified``, ``related_only``, ``no_link``); ``result`` what closed\ntest plan runs say (``verified``, ``partly_verified``, ``failed``,\n``blocked``, ``not_run``, ``not_covered``). ``release_id`` counts only the\nruns of that release. ``baseline_id`` takes the links as they were frozen\nand only results recorded against the frozen versions. ``key`` gives the one\nrequirement with that key, whatever its capitals. The totals in\n``summary`` are those of every requirement, whatever the filters.",
+        "operationId": "get_requirement_matrix_api_v1_test_management_traceability_matrix_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "release_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Release Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "baseline_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Baseline Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Key"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "coverage",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Coverage"
+            }
+          },
+          {
+            "in": "query",
+            "name": "result",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Result"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementMatrixResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Get Requirement Matrix",
         "tags": [
           "Test Management"
         ]

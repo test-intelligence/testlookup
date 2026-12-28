@@ -182,6 +182,7 @@ export default function DescriptionGeneration({ projectId, onClose, onBackground
         </>}
       </section>}
     <GenerationReviewPanel
+      projectId={projectId}
       reviewReasons={check && new Map(check.created_ids.map((id, i) => [id, check.test_cases[i].review_reason]))}
       result={check ? {
         ...result,

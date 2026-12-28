@@ -26,7 +26,7 @@ describe('lifecycle API contracts', () => {
       action: 'request_changes',
       notes: 'Missing boundary coverage',
       expected_version: 3,
-    })
+    }, { suppressToast: true })
   })
 
   it('queries measured evidence by project and kind', () => {

@@ -255,6 +255,36 @@ Migration `0308` adds the tables `test_plan_run_evidence` and `test_plan_run_res
 - **A tester can raise a defect,** which always waits for a QA lead in **Inbox › Approvals**. Until now only a QA engineer or a role above could create one.
 - **A new nightly task,** `app.worker.tasks.sweep_test_evidence` at 04:50 UTC, removes stored files that no result has any more. Restart the workers and Celery beat with the API so that it runs.
 
+### Electronic signatures are off until a project requires them
+
+Migration `0309` adds the table `test_signatures` and the column `projects.require_electronic_signatures`, `false` for every project. Nothing asks for a signature until a QA lead turns the setting on for a project. The downgrade drops both, and with them every signature.
+
+- **Before you turn it on,** check who approves tests in that project. A person needs a password in TestLookup or an authenticator app on their TestLookup account. Someone who only signs in through an identity provider has neither until they set one up.
+- **Scripts that approve or reject test cases, approve strategies, create baselines or close test plan runs** with an API key get `403` in a project that requires signatures. An API key cannot sign.
+- **`AUDIT_SEAL_ENABLED`** also seals `test_signatures` from now on, and a retention policy that deletes old audit records deletes signatures of the same age.
+
+### Requirements have records of their own
+
+Migration `0310` adds the table `requirements`, the column `test_case_requirement_links.requirement_id` with an index that is built without blocking writes, the column `test_baseline_items.requirement_links`, and three columns on `projects` for the look-up in a tracker. All of the new columns are empty for the rows that exist, so no row is rewritten. Its downgrade drops them, and with them every title, description and link of a requirement; the keys on test cases stay. It has no flag of its own: `test_case_requirement_traceability` covers it, which is off on an upgraded install until you turn it on. The results in the matrix need `test_plan_runs` as well.
+
+- **No count changes.** The keys on test cases stay the source of the coverage numbers. The card in **Insights** now says **Requirements covered**, because it counts links; **Verified** is used for what closed test plan runs say.
+- **Keys from before the upgrade have no record yet.** They are listed and counted as before. A key gets its record when somebody links it again or adds it. To give all of them one now, an instance administrator can run the backfill. It is optional.
+
+```bash
+curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" "$TESTLOOKUP_URL/api/v1/admin/maintenance/backfill-requirements"
+```
+
+That is a dry run (the default): it answers how many links there are (`links`) and how many have no record (`without_record`), and changes nothing. Add `?dry_run=false` to queue the task `app.worker.tasks.backfill_requirements` on the `default` queue. It makes one record per key and project, with the title of the oldest link (which is then the title that the page and the export show for that key), 500 links per transaction, and can be stopped and run again. The counter is `testlookup_requirement_links_backfilled_total`.
+
+- **Nothing is looked up in a tracker until somebody chooses one** for a project, under **Test Management › More › Requirements**. From then on the workers read issues from Jira, GitHub or GitLab over the project's existing connection, hourly at minute 25, by the task `app.worker.tasks.look_up_requirements`. Restart the workers and Celery beat with the API so that it runs. In offline mode it contacts nothing.
+- **Baselines store their requirement links from now on.** For a baseline from before the upgrade the links are read from the frozen case versions; the page says when a version recorded none.
+- **A project archive carries the requirements.** An archive written before the upgrade imports as before, with its links and without records. Where a project's keys are looked up is not carried.
+- **Resetting a project deletes its requirements.** The full reset names `requirements` in its list.
+
+### Outgoing webhooks can report test management events
+
+Six event types are new: `test_case.approved`, `test_case.status_changed`, `test_case.imported`, `test_plan.completed`, `test_plan_run.closed` and `baseline.created`. No existing subscription receives them until you select them under **Integrations › Outbound webhooks**. The payloads are in [Integrations](docs/operations/integrations.md).
+
 ## 0.1.1
 
 0.1.1 has a patch number but is larger than a patch. Besides bug and security

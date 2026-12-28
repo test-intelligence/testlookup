@@ -2,7 +2,7 @@
 
 TestLookup is an open-source software test intelligence product. This guide shows what it analyses on its own after each upload, which workflows you can start yourself, how a person reviews the output, and how to drive all of it from an AI assistant, a CI job or a script. Most of it works with no language model. Each section says where a model is needed and what you get without one.
 
-![Three ways to automate TestLookup, compared by how they sign in, read, write and get approval: the MCP server for AI assistants, where 12 tools wait for a person; the testlookup CLI for CI jobs; and the REST API for your own integration. All three end at the TestLookup API, which checks role, project and key scope on every call and records changes in the activity log.](../diagrams/agents-and-assistants.webp)
+![Three ways to automate TestLookup, compared by how they sign in, read, write and get approval: the MCP server for AI assistants, where 13 tools wait for a person; the testlookup CLI for CI jobs; and the REST API for your own integration. All three end at the TestLookup API, which checks role, project and key scope on every call and records changes in the activity log.](../diagrams/agents-and-assistants.webp)
 
 *The three automation surfaces, how each one signs in, and what each one may change.*
 
@@ -24,7 +24,7 @@ TestLookup has four kinds of automation. They are separate, and it helps to keep
 - **Ask AI** is a chat page that answers questions about a project by reading its data.
 - **Outside callers** are your assistants, CI jobs and scripts. They reach TestLookup through the MCP server, the CLI or the REST API, as the diagram shows.
 
-Every outside caller ends at the same API. The API checks the caller's role, project membership and key scope on each request. The MCP server adds one more step for twelve tools that change data: a person must approve the exact action in the browser.
+Every outside caller ends at the same API. The API checks the caller's role, project membership and key scope on each request. The MCP server adds one more step for thirteen tools that change data: a person must approve the exact action in the browser.
 
 ## 1. See what runs after every upload
 
@@ -130,7 +130,7 @@ With no model the page opens with its example prompts and a list of recent runs.
 
 ## 6. Connect an AI assistant with the MCP server
 
-The MCP server lets an assistant or coding agent call TestLookup. It offers 80 tools, 11 resources and 7 prompts. Every tool call becomes a REST call as a TestLookup user, so the assistant sees and changes only what that user may.
+The MCP server lets an assistant or coding agent call TestLookup. It offers 83 tools, 11 resources and 7 prompts. Every tool call becomes a REST call as a TestLookup user, so the assistant sees and changes only what that user may.
 
 **Start it.** From a clone:
 
@@ -196,6 +196,7 @@ The file that holds the block depends on the client, and some clients name the t
 | Quarantine and defects | `list_quarantine_requests`, `get_quarantine_stats`, `get_defects`, `list_defects` |
 | Activity and settings | `list_project_activity`, `get_activity_event`, `list_saved_views`, `list_digest_subscriptions`, `list_ownership_rules`, `list_feature_flags`, `check_feature_flag`, `get_assignment_options`, `get_transition_policy` |
 | Test management | `list_managed_test_cases`, `get_managed_test_case` |
+| Pull request drafts | `list_pull_requests`, `get_pr_draft_status` |
 | Compliance packs | `list_compliance_packs`, `verify_compliance_pack` |
 | Usage | `get_billing_overview`, `get_project_llm_usage`, `get_project_llm_quota` |
 
@@ -203,7 +204,7 @@ The file that holds the block depends on the client, and some clients name the t
 
 **Tools that write directly (6).** `create_project`, `trigger_ai_analysis`, `trigger_deep_analysis`, `refresh_intelligence`, `start_investigation` and `propose_quarantine`. They start analysis or create a proposal. `create_project` and `propose_quarantine` need an account with the QA Lead role. `trigger_ai_analysis`, `trigger_deep_analysis` and `start_investigation` need QA Engineer. `refresh_intelligence` needs only read access to the run, so any project member can call it. A quarantine proposal still waits for a QA Lead's approval.
 
-**Tools that wait for approval (12).** `invoke_agent`, `assign_failure`, `generate_compliance_pack`, `correct_classification`, `record_fix_outcome`, `set_transition_policy`, `approve_quarantine`, `reject_quarantine`, `release_quarantine`, `promote_ready_quarantines` (when `dry_run` is false), `get_release_gate` (only with `evaluate=true`) and `create_share_link`.
+**Tools that wait for approval (13).** `invoke_agent`, `assign_failure`, `generate_compliance_pack`, `correct_classification`, `record_fix_outcome`, `set_transition_policy`, `approve_quarantine`, `reject_quarantine`, `release_quarantine`, `promote_ready_quarantines` (when `dry_run` is false), `get_release_gate` (only with `evaluate=true`), `create_share_link` and `request_pr_drafts`.
 
 The approval works like this:
 
@@ -241,7 +242,7 @@ An Admin opens **Admin**, then **AI agents**, then the **Agent identities** tab,
 
 An agent key with `project:read` and `project:write` can read the project's runs, quarantine list and run intelligence, request a run comparison report and open an Ask AI session. Starting a pipeline, a deep investigation or an Investigator run, uploading a result file and proposing a quarantine are refused with a role message, even with the matching permissions granted. The tab's introduction says an agent's writes wait for a person to approve them. In this version there is no such step for agent keys: the writes listed above are refused outright.
 
-Plan on an agent identity for reading today. For a script that must upload or propose, use an API key of a person with the right role. Streaming ingest with a `stream:write` key and the `run.ingest` permission is the one write path open to an agent.
+Plan on an agent identity for reading today. For a script that must upload or propose, use an API key of a person with the right role. Two write paths are open to an agent: streaming ingest, with a `stream:write` key and the `run.ingest` permission, and asking for pull request test drafts, with a `project:write` key and the `testcase.request_drafts` permission, in a project that allows it.
 
 ## Reading the numbers
 

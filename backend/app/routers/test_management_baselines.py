@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import (
@@ -33,8 +33,10 @@ from app.models.schemas import (
     TestBaselineSource,
 )
 from app.routers.test_management_shared import require_baseline_access
+from app.routers.test_management_signatures import signed_by
 from app.services import test_baseline_service as baselines
 from app.services import test_baseline_vocab as vocab
+from app.services import test_signature_vocab as signature_vocab
 from app.services.test_management_service import parse_case_list_filters
 
 router = APIRouter()
@@ -90,22 +92,27 @@ async def create_test_baseline(
     payload: TestBaselineCreate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.QA_ENGINEER)),
+    request: Request = None,  # type: ignore[assignment]  # FastAPI supplies it; a direct call has none
 ):
     """Freeze the cases the source selects, each at one version: a pinned plan item at its pinned
     version, any other case at its current one.
 
     422 when nothing matches or more than 20,000 cases do; 409 when the name is
-    taken or ``supersedes_id`` names a baseline that was already replaced.
+    taken, ``supersedes_id`` names a baseline that was already replaced, or the
+    cases are no longer those of ``expected_digest``; 403 ``signature_required``
+    when the project requires a ``signature`` and none was sent.
     """
     await resolve_project_scope(db, current_user, str(payload.project_id))
     await baselines.require_baselines(db, payload.project_id, current_user)
     if payload.release_id is not None:
         await resolve_release_query_scope(db, str(payload.release_id), current_user)
+    signing = await signed_by(db, request, current_user, payload.signature, signature_vocab.CREATE)
     source = await _source(db, payload.project_id, payload.source, current_user, lock=True)
     baseline = await baselines.create_baseline(
         db, payload.project_id, source, current_user,
         name=payload.name, description=payload.description,
         release_id=payload.release_id, supersedes_id=payload.supersedes_id,
+        expected_digest=payload.expected_digest, signing=signing,
     )
     await db.commit()
     await db.refresh(baseline)

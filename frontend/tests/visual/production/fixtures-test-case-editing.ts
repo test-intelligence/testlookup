@@ -578,6 +578,8 @@ export function testCaseEditingWorld(options: TestCaseEditingOptions = {}) {
       { id: 'cm000000-0000-4000-8000-000000000001', test_case_id: tmCaseId(EDIT_CASE), author_id: RELEASE_PEOPLE.priya.id, content: 'Step 2 needs a slower network to fail.', comment_type: 'general', step_number: 2, is_resolved: false, created_at: isoAgo(2) },
     ]],
     [/^\/api\/v1\/test-management\/cases\/[^/]+\/reviews$/, () => []],
+    // TM-4 A5: nobody signed anything here (`signaturesWorld()` answers with signatures).
+    [/^\/api\/v1\/test-management\/(cases|strategies|baselines|plan-runs)\/[^/]+\/signatures$/, () => []],
     [ONE, (request) => {
       const c = find(caseIdOf(request))
       return c ? answer(c) : respond(404, { detail: 'Test case not found' })

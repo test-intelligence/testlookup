@@ -46,9 +46,9 @@ export const IMPORTED_PROJECT_NAME = 'Payment Service (imported)'
 export const REQUESTER_NAME = 'Quinn Lead'
 const MB = 1024 * 1024
 
-/** The 29 exported entities in plan order (`project_export_entities.EXPORTED`; W25d HYG-02 dropped `quality_gates`). */
+/** The 30 exported entities in plan order (`project_export_entities.EXPORTED`; W25d HYG-02 dropped `quality_gates`, TM-7 added `requirements`). */
 export const EXPORTED_ENTITY_NAMES = [
-  'projects', 'test_suites', 'managed_test_cases', 'test_case_versions', 'test_case_requirement_links',
+  'projects', 'test_suites', 'managed_test_cases', 'test_case_versions', 'requirements', 'test_case_requirement_links',
   'dismissed_duplicate_pairs', 'canonical_test_cases', 'test_plans', 'test_plan_items', 'test_strategies',
   'releases', 'release_phases', 'release_gate_policies', 'release_attribution_rules',
   'quarantine_lifecycle_policies', 'notification_transition_policies', 'team_notification_channels',
@@ -68,7 +68,7 @@ function minutesFromNow(minutes: number): string {
   return new Date(Date.now() + minutes * 60_000).toISOString()
 }
 
-/** 4,210 rows across the 29 exported entities (one row each, the rest in managed_test_cases). */
+/** 4,210 rows across the 30 exported entities (one row each, the rest in managed_test_cases). */
 export function exportCounts(): Record<string, number> {
   const counts: Record<string, number> = {}
   for (const name of EXPORTED_ENTITY_NAMES) counts[name] = 1

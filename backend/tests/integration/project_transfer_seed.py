@@ -230,7 +230,7 @@ async def _seed_project_and_people(db: AsyncSession, seed: SeededProject, s: Sen
         component_owner_map={"checkout": "team-checkout", "api_token": s.jwt},
         source_roots=["src/main/java", "services/payments"], tags=["payments", "tier-1"],
         automation_target_pct=80, require_case_review=True,
-        manager_user_id=seed.assignee_id,
+        manager_user_id=seed.assignee_id, requirement_tracker="jira",
     )
     db.add(project)
     await db.flush()
@@ -274,9 +274,15 @@ async def _seed_catalog(db: AsyncSession, seed: SeededProject, s: Sentinels, now
     })
     seed.ids.update(case_author_assignee=case_a.id, case_review_requested=case_b.id, case_other=case_c.id)
 
+    requirement = m.Requirement(
+        id=uuid.uuid4(), project_id=pid, key="PAY-101", key_norm="PAY-101", title="Saved cards", source="manual",
+        external_url="https://jira.example.invalid/browse/PAY-101", created_by_id=seed.author_id,
+    )
+    db.add(requirement)
+    await db.flush()
     db.add(m.TestCaseRequirementLink(
         project_id=pid, test_case_id=case_a.id, requirement_key="PAY-101", requirement_key_norm="PAY-101",
-        requirement_title="Saved cards", created_by_id=seed.author_id,
+        requirement_title="Saved cards", created_by_id=seed.author_id, requirement_id=requirement.id,
     ))
     low, high = sorted((case_a.id, case_c.id))
     db.add(m.DismissedDuplicatePair(project_id=pid, case_a_id=low, case_b_id=high, dismissed_by_user_id=seed.author_id))

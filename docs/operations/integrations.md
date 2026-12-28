@@ -240,6 +240,14 @@ Outbound webhooks send TestLookup events to your own HTTPS endpoint. They need t
 | `flaky.quarantined` | A QA lead approved a quarantine request (needs `flaky_auto_quarantine`). | yes |
 | `quota.exceeded` | A project hit its LLM cost hard cap (needs `llm_cost_budget`). | yes |
 | `defect.promoted` | A defect promoted from a failure cluster took effect: at promotion when no approval was needed, or when a QA lead approved it in Inbox › Approvals. `data` carries `defect_id`, `project_id`, `cluster_id`, `run_id`, `title`, `severity`, `jira_key` and `jira_url` (`null` until a ticket exists), `approval_status`, `deep_link` and `promoted_at`; no description, evidence or owner. Exactly one delivery per subscription per defect, however often an approval is retried. | yes |
+| `test_case.approved` | A test case was approved: on its page, in a review queue or in bulk. `data` is that of `test_case.status_changed` plus `approved_at`. | yes |
+| `test_case.status_changed` | A test case changed status, an approval included; also when a background job retires a pull request draft or flags a case. `data` carries `case_id`, `project_id`, `title`, `version`, `status`, `previous_status`, `action`, `deep_link` and `changed_at`. A bulk action sends one delivery per case. | yes |
+| `test_case.imported` | A file import created or updated at least one test case. `data` carries `import_id`, `project_id`, the numbers of rows `created`, `updated`, `duplicate` and `invalid`, `deep_link` and `imported_at`. The import sends no `test_case.status_changed`: a new case is not a status change. | yes |
+| `test_plan.completed` | A test plan's status became Completed. `data` carries `plan_id`, `project_id`, `name`, `version`, `status`, `deep_link` and `completed_at`. | yes |
+| `test_plan_run.closed` | A test plan run was closed, so its results are final; again when it is reopened and closed. `data` carries `plan_run_id`, `project_id`, `plan_id`, `plan_name`, `name`, `number`, `release_id`, `environment`, `counts` (total, not run and one per result), `deep_link` and `closed_at`. | yes |
+| `baseline.created` | A test case baseline was created. `data` carries `baseline_id`, `project_id`, `name`, `source`, `item_count`, `content_digest`, `release_id`, `supersedes_id`, `deep_link` and `created_at`. | yes |
+
+The test-management events carry no reasons, notes, steps, file names or people. Their deliveries are saved in the same database transaction as the change, so a change that was undone sends nothing and a delivery is not lost when a process stops; the relay below sends within a minute what could not be queued at once.
 
 **Request format.** Each delivery is an HTTP `POST` with a JSON body:
 
@@ -260,7 +268,7 @@ def verify(secret: str, raw_body: bytes, header_value: str) -> bool:
     return hmac.compare_digest(expected, header_value or "")
 ```
 
-**Delivery and retries.** Deliveries are queued after the event commits and sent by a Celery worker with a 10-second timeout.
+**Delivery and retries.** Deliveries are queued after the event commits and sent by a Celery worker with a 10-second timeout. The beat task `relay_pending_webhook_deliveries` runs every minute and queues any saved delivery that never reached the queue.
 
 - A 2xx response is success.
 - `408`, `425`, `429`, `500`, `502`, `503`, `504` and network errors are retried with exponential backoff: 30 s, 60 s, 120 s, 240 s, then every 480 s. A subscription allows at most `max(1, max_retries)` attempts in total. When they are exhausted the delivery is marked `DLQ`.

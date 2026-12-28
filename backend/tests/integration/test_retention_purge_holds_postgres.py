@@ -227,6 +227,7 @@ async def _cleanup(sessions, pid, *, audit_ids=()) -> None:
         if audit_ids:
             await db.execute(text("DELETE FROM access_audit_logs WHERE id = ANY(:i)"), {"i": list(audit_ids)})
             await db.execute(text("DELETE FROM test_case_audit_logs WHERE id = ANY(:i)"), {"i": list(audit_ids)})
+            await db.execute(text("DELETE FROM test_signatures WHERE id = ANY(:i)"), {"i": list(audit_ids)})
         await db.execute(text("DELETE FROM settings_audit_log WHERE setting_key = :k"),
                          {"k": f"retention_purge:{pid}"})
         await db.execute(text("DELETE FROM projects WHERE id = :p"), {"p": pid})
@@ -349,6 +350,14 @@ def _tc_audit(ctx):
                             action="update", created_at=ctx.old())
 
 
+def _signature(ctx):
+    from app.models.postgres import TestSignature
+
+    return TestSignature(id=uuid.uuid4(), project_id=ctx.pid, entity_type="test_case", entity_id=uuid.uuid4(),
+                         entity_label="gc", entity_version=2, action="approve", meaning="approved", method="password",
+                         content_digest="0" * 64, signer_name="gc signer", created_at=ctx.old())
+
+
 def _activity(ctx):
     from app.models.postgres import ProjectActivityEvent
 
@@ -424,6 +433,7 @@ _CASES = {
     "P-08 event archive strip": _p08_event_archive,
     "P-09 access audit": _row_case("access_audit_logs", _access_audit, "audit_rows", audit=True),
     "P-10 test-case audit": _row_case("test_case_audit_logs", _tc_audit, "audit_rows", audit=True),
+    "P-10b electronic signatures": _row_case("test_signatures", _signature, "audit_rows", audit=True),
     "P-11 activity ledger": _row_case("project_activity_events", _activity, "audit_rows"),
     "P-13 terminal deletion jobs": _row_case("deletion_jobs", _deletion_job, "audit_rows"),
     "P-14 revoked share links": _p14_revoked_link,

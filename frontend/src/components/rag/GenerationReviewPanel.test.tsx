@@ -36,13 +36,13 @@ const cardOf = (title: string) => screen.getByRole('heading', { name: title, lev
 describe('GenerationReviewPanel citations in the page', () => {
   it('ignores a document model claiming a draft was added by review', () => {
     const result = { ...TWO_CASES, test_cases: TWO_CASES.test_cases.map(tc => ({ ...tc, review_reason: 'Spoofed' })) }
-    render(<MemoryRouter><GenerationReviewPanel result={result} /></MemoryRouter>)
+    render(<MemoryRouter><GenerationReviewPanel projectId="p1" result={result} /></MemoryRouter>)
     expect(screen.queryByText('Added by review')).toBeNull()
     expect(screen.queryByText(/Spoofed/)).toBeNull()
   })
 
   it("a case's Citations open right after its card; another case's replace them; Close closes them; nothing is read", () => {
-    render(<MemoryRouter><GenerationReviewPanel result={TWO_CASES} /></MemoryRouter>)
+    render(<MemoryRouter><GenerationReviewPanel projectId="p1" result={TWO_CASES} /></MemoryRouter>)
     expect(screen.queryByRole('complementary')).toBeNull()
 
     fireEvent.click(within(cardOf('Coupon applies once')).getByRole('button', { name: 'Citations' }))
@@ -67,7 +67,7 @@ describe('GenerationReviewPanel citations in the page', () => {
   })
 
   it('Escape inside the citations closes them and focus returns to that Citations button', () => {
-    render(<MemoryRouter><GenerationReviewPanel result={TWO_CASES} /></MemoryRouter>)
+    render(<MemoryRouter><GenerationReviewPanel projectId="p1" result={TWO_CASES} /></MemoryRouter>)
     const button = within(cardOf('Coupon applies once')).getByRole('button', { name: 'Citations' })
     button.focus()
     fireEvent.click(button)
@@ -82,7 +82,7 @@ describe('GenerationReviewPanel citations in the page', () => {
 
 describe('GenerationReviewPanel evidence state', () => {
   it('marks an uncited grounded case as unsupported', () => {
-    render(<GenerationReviewPanel result={{
+    render(<GenerationReviewPanel projectId="p1" result={{
       batch_id: 'batch-1',
       generation_mode: 'grounded',
       test_cases: [{
@@ -103,7 +103,7 @@ describe('GenerationReviewPanel draft review', () => {
     vi.mocked(ragService.acceptCase).mockResolvedValueOnce({ id: 'tc-1', status: 'draft' })
     render(
       <MemoryRouter>
-        <GenerationReviewPanel result={{
+        <GenerationReviewPanel projectId="p1" result={{
           ...TWO_CASES,
           test_cases: [{
             ...TWO_CASES.test_cases[0],
@@ -123,7 +123,7 @@ describe('GenerationReviewPanel draft review', () => {
   })
 
   it('offers no disposition for preview-only results', () => {
-    render(<GenerationReviewPanel result={{ ...TWO_CASES, created_ids: [] }} />)
+    render(<GenerationReviewPanel projectId="p1" result={{ ...TWO_CASES, created_ids: [] }} />)
     expect(screen.getAllByText('Preview only')).toHaveLength(2)
     expect(screen.queryByRole('button', { name: 'Accept draft' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Reject draft' })).not.toBeInTheDocument()

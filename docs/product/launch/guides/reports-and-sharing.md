@@ -237,7 +237,7 @@ These carry notifications about events. They do not carry report files.
 
 - **Project policy defaults.** State changes are on: test newly failing, recovered, newly flaky, quarantined, released from quarantine, quarantine past its SLA, ready to release. **Notify on every run** (run failed, run passed, high failure rate) is off.
 - **Run report email.** A run notification by email carries the counts, up to 15 suites, up to 25 failing tests with their error text, whether each failure is new, the analysis summary and the release impact. A project can remove sections for a role, and you can remove sections from your own mail under **My email report sections**.
-- **Outbound webhooks** post six events: `run.completed`, `defect.promoted`, `defect.create_requested`, `release.decided`, `flaky.quarantined` and `quota.exceeded`. A subscription with a signing secret adds an `X-TestLookup-Signature` header with an HMAC-SHA256 of the body. A subscription is paused after repeated failed deliveries.
+- **Outbound webhooks** post run, defect, release, quarantine and AI budget events, and test management events: a test case approved, changed or imported, a test plan completed, a test plan run closed, a baseline created. A subscription with a signing secret adds an `X-TestLookup-Signature` header with an HMAC-SHA256 of the body. A subscription is paused after repeated failed deliveries.
 
 **What offline mode allows.** With `AI_OFFLINE_MODE=true`, the default:
 

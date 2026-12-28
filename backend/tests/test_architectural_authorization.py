@@ -67,6 +67,8 @@ UNGUARDED_SCOPED_PARAMS: frozenset[str] = frozenset({
     "result_id",
     # TM-5 X6: a project's test environment, reached by id alone.
     "environment_id",
+    # TM-7 R1: a project's requirement, the same.
+    "requirement_id",
     "session_id",
     "link_id",
     "release_id",
@@ -354,6 +356,9 @@ def _route_is_protected(route: APIRoute) -> bool:
     # TM-5 X6: test environment -> project, the same kind of guard.
     if "{environment_id}" in path:
         return any("require_environment_access" in n for n in dep_names)
+    # TM-7 R1: requirement -> project, a guard beside its routes in test_management_requirements.
+    if "{requirement_id}" in path:
+        return any("require_requirement_access" in n for n in dep_names)
     # Canonical automation case -> project. Existing suite routes perform the
     # check inline through ``_enforce_project_access``; newer lifecycle routes
     # may use a dependency named ``require_canonical_case_access``. Inspect the
@@ -487,7 +492,7 @@ SCOPED_IDS: frozenset[str] = frozenset({
     "project_id", "run_id", "test_run_id", "release_id", "defect_id",
     "analysis_id", "cluster_id", "plan_id", "strategy_id", "case_id",
     "canonical_id", "baseline_id", "plan_run_id", "run_item_id", "result_id",
-    "environment_id", "environment_ids",
+    "environment_id", "environment_ids", "requirement_id",
     "session_id", "link_id", "key_id", "source_id", "batch_id", "rule_id",
     "report_id", "suite_name", "project_key",
     # Plurals and prefixed forms. Their absence is not hypothetical: it hid

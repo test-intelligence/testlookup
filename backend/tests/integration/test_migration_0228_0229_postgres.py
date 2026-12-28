@@ -46,6 +46,8 @@ LINK_COLUMNS = {
     "id", "project_id", "test_case_id", "requirement_key", "requirement_key_norm", "requirement_title",
     "link_type", "created_by_id", "created_at",
 }
+# Columns that later migrations added: head has them, the scratch schemas do not.
+LATER_LINK_COLUMNS = {"requirement_id"}  # 0310
 
 
 def _dsn() -> str:
@@ -294,7 +296,7 @@ async def test_the_shared_tables_carry_heads_column_check_table_index_and_flag(c
     await conn.commit()
     assert "automation_target_pct" in await _columns(conn, base, "projects")
     assert await _constraint(conn, base, "ck_projects_automation_target_pct") is not None
-    assert await _columns(conn, base, "test_case_requirement_links") == LINK_COLUMNS
+    assert await _columns(conn, base, "test_case_requirement_links") == LINK_COLUMNS | LATER_LINK_COLUMNS
     for name in ("uq_tcrl_case_key", "ck_tcrl_link_type", "ck_tcrl_key_norm_nonempty"):
         assert await _constraint(conn, base, name) is not None, name
     indexes = dict(await _rows(

@@ -6,7 +6,7 @@ import {
   LINK_TYPE_OPTIONS,
   REQUIREMENT_KEY_INVALID,
   UNMEASURED_TEXT,
-  VERIFIED_LABEL,
+  COVERED_LABEL,
   COVERAGE_TITLE,
   addedByLine,
   casesWithoutLine,
@@ -24,7 +24,7 @@ describe('requirementsModel', () => {
     expect(GAP_REASON_TEXT).toEqual({
       no_link: 'No case links it.',
       related_only: 'Only "related" links: no case verifies it.',
-      partly_verified: 'Only partly verified.',
+      partly_verified: 'Only partly covered.',
     })
     expect(REQUIREMENT_KEY_INVALID).toBe('A requirement key is 1 to 200 characters with no control characters.')
     expect(UNMEASURED_TEXT).toBe('No requirement keys are known to this project yet: add one to a test case.')
@@ -33,7 +33,7 @@ describe('requirementsModel', () => {
   })
 
   it('never names the old invented stat (TestManagementPage.fabricated-numbers.test.ts)', () => {
-    for (const text of [VERIFIED_LABEL, COVERAGE_TITLE]) {
+    for (const text of [COVERED_LABEL, COVERAGE_TITLE]) {
       expect(text).not.toMatch(/Req coverage/i)
       expect(text).not.toMatch(/requirements tracked/i)
     }
@@ -54,7 +54,7 @@ describe('requirementsModel', () => {
     expect(['verifies', 'partially_verifies', 'related', 'other_kind'].map(linkTypeLabel)).toEqual(['verifies', 'partly verifies', 'related', 'other kind'])
     expect(verifiedValue({ verified: 12, known: 15 })).toBe('12 of 15')
     expect(verifiedValue({ verified: 0, known: 1200 })).toBe('0 of 1,200')
-    expect(partlyLine({ partly_verified: 2 })).toBe('2 partly verified')
+    expect(partlyLine({ partly_verified: 2 })).toBe('2 partly covered')
     expect(gapReason({ reason: 'related_only' })).toBe('Only "related" links: no case verifies it.')
     expect(casesWithoutLine(4)).toBe('4 approved or active cases link no requirement')
     expect(casesWithoutLine(1)).toBe('1 approved or active case links no requirement')
@@ -65,6 +65,7 @@ describe('requirementsModel', () => {
 
   it('says where a key is known from', () => {
     expect(sourcesLine({ sources: ['link'] })).toBe('known from a link')
+    expect(sourcesLine({ sources: ['record', 'link'] })).toBe('known from its record, a link')
     expect(sourcesLine({ sources: ['generation_batch'], batch_claimed_cases: 3 })).toBe('known from a generation batch (claims 3 cases)')
     expect(sourcesLine({ sources: ['generation_batch'], batch_claimed_cases: 1 })).toBe('known from a generation batch (claims 1 case)')
     expect(sourcesLine({ sources: ['generation_batch', 'knowledge_source'], batch_claimed_cases: 0 })).toBe('known from a generation batch, a knowledge source')

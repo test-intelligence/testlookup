@@ -943,7 +943,7 @@ def _emitted_event_literals() -> set[str]:
             func = node.func
             name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
             first = node.args[0]
-            if name == "emit_event" and isinstance(first, ast.Constant) and isinstance(first.value, str):
+            if name in ("emit_event", "stage_event") and isinstance(first, ast.Constant) and isinstance(first.value, str):
                 emitted.add(first.value)
     return emitted
 

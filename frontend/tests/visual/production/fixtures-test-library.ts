@@ -669,7 +669,7 @@ const gap = (key: string, reason: string, sources: string[], batch = 0) => ({
   key, normalized_key: normalizeRequirementKey(key), reason, sources, linked_cases: reason === 'no_link' ? 0 : 1, batch_claimed_cases: batch,
 })
 
-/** `Requirements verified 12 of 15`, `2 partly verified`, three gaps (one per reason). */
+/** `Requirements covered 12 of 15`, `2 partly covered`, three gaps (one per reason). */
 export const REQUIREMENT_SUMMARY = {
   measured: true, known: 15, verified: 12, partly_verified: 2, gaps: 3, truncated: false, reason: null,
   top_gaps: [

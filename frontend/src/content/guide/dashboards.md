@@ -24,7 +24,7 @@ If a page looks wrong, check these three before anything else. Together they exp
 | **Trends** | Is this getting better or worse? | Needs history — sparse data makes trends meaningless. The pass-rate chart's dashed line is the project policy's GO line (`GO ≥ 95%` under the default bands) and the shaded band below it the No-Go zone (`No-Go < 90%`); the sentence above the chart says how far the window's pass rate is from the GO line and whose bands those are. See [Which line is the target](/docs/releases#which-line-is-the-target) |
 | **Coverage** | What is being exercised? | Coverage of *executed tests*, not code coverage |
 | **Failures** | What is failing and why? | Grouped by category and cluster. See [Investigating failures](/docs/failure-analysis) |
-| **Flaky tests** | Which tests are unreliable? | Nothing below 5 observations — see [Flaky tests](/docs/flaky) |
+| **Flaky tests** | Which tests are unreliable? | Lists a test from 3 results in 30 days; the flakiness score needs 5. See [Flaky tests](/docs/flaky) |
 | **Release gate** | Is this release ready? | See [Releases and gates](/docs/releases) |
 | **Inbox** | What is assigned to me, and what is waiting for my approval? | See [Your inbox and approvals](/docs/inbox) |
 
@@ -117,7 +117,7 @@ A QA lead's team names link to that team's rules on **Ownership** (`/ownership?t
 | Everything empty | No project selected, or All Projects with no accessible data |
 | Empty but runs exist | Time window excludes them |
 | Trends flat/absent | Not enough history |
-| Flaky list empty | No test has reached 5 observations, or none scores highly |
+| Flaky list empty | No test has 3 results in the last 30 days, or none of them changes between pass and fail |
 | A run's Analysis tab empty | Analysis has not run on that run, or produced no qualifying output |
 
 ## Related

@@ -67,6 +67,7 @@ from app.models.postgres import (
     Project,
     Release,
     ReleaseGatePolicy,
+    Requirement,
     SettingsAuditLog,
     SuiteMembership,
     SuiteMembershipEvent,
@@ -127,6 +128,7 @@ _FULL_RESET_TABLES = [
     # TM-3 V3: a baseline's items go with it (CASCADE); they hold no foreign key to the cases.
     ("test_baselines", TestBaseline),
     ("managed_test_cases", ManagedTestCase),  # includes accepted PR evidence by cascade
+    ("requirements", Requirement),  # TM-7; the links that point to them went with the cases
     ("generation_batches", GenerationBatch),  # PR batches only, see the scope below
     ("test_plans", TestPlan),
     ("test_strategies", TestStrategy),

@@ -128,9 +128,8 @@ With one run in, the useful next stops are:
 
 | Symptom | Most likely cause | What to do |
 |---|---|---|
-| `202` but no run appears | Still queued, or the file parsed to zero results | Wait a few seconds, refresh Runs; check the format is supported |
+| `202` but no run appears | Still queued, or the report held no test cases (`empty_report`) | Wait a few seconds, refresh Runs; confirm the report has test entries and the format is supported |
 | Upload rejected as empty | Zero-byte file (a wrong path in `-F file=@…`) | Check the file has content locally |
-| Run appears, no test rows | Report parsed but contained no cases | Open the report and confirm it has test entries |
 | Page is blank, no error | Project selector on **All Projects**, or a time window with no data | Pick a project; widen the window |
 | `401` from the API | Missing/expired key or session | Re-issue the key; confirm the header is `X-API-Key` |
 | Suite names look wrong | Suite absent from the report and inferred | See [Getting results in](/docs/ingestion#suite-name-resolution) |

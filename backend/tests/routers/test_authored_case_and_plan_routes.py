@@ -13,6 +13,7 @@ from app.models.postgres import (
     FeatureFlag,
     FlakyScore,
     ManagedTestCase,
+    Requirement,
     ProjectActivityEvent,
     TestCase,
     TestCaseAuditLog,
@@ -45,7 +46,7 @@ DAY = datetime(2026, 11, 3, 9, 0, tzinfo=timezone.utc)
 @pytest.fixture
 async def sessions():
     async with database(
-        CanonicalTestCase, FeatureFlag, FlakyScore, ManagedTestCase, TestCase, TestCaseAuditLog, TestCaseComment,
+        CanonicalTestCase, FeatureFlag, FlakyScore, ManagedTestCase, Requirement, TestCase, TestCaseAuditLog, TestCaseComment,
         TestCaseRequirementLink, TestCaseReview, TestCaseVersion, TestPlan, TestPlanItem, TestPlanRun,
         TestPlanRunItem, TestPlanRunResult, TestPlanVersion, TestRun, TestStrategy, TestStrategyVersion, TestSuite,
     ) as maker:

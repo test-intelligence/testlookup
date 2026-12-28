@@ -64,6 +64,7 @@ CATEGORIES = (
 #: reads the gate read-only and asserts equality). Never UPDATEd or DELETEd by W31.
 AUDIT_TABLES = (
     "access_audit_logs", "identity_events", "settings_audit_log", "test_case_audit_logs", "project_activity_events",
+    "test_signatures",
 )
 #: Legal / signed records kept under Art. 17(3) outside the gate's five tables (contract D-W31-4).
 ART17_KEEP_TABLES = ("release_decisions", "retention_holds", "compliance_packs", "deletion_jobs")
@@ -248,6 +249,8 @@ _C: tuple[Location, ...] = (
     _audit("settings_audit_log", "actor_name", "Their name on configuration changes", match="value"),
     _audit("test_case_audit_logs", "actor_id", "Test-content changes they made", category="audit_test_management"),
     _audit("test_case_audit_logs", "actor_name", "Their name on test-content changes", match="value"),
+    _audit("test_signatures", "signer_id", "Electronic signatures they gave", category="audit_test_management"),
+    _audit("test_signatures", "signer_name", "Their name on electronic signatures", match="value"),
     _audit("project_activity_events", "actor_id", "Activity records", category="activity",
            where="the product feed shows \"Erased user\" at READ time (E-9); context JSON (e.g. approved_by) kept"),
     _audit("project_activity_events", "actor_name", "Their name on activity records", match="value"),
@@ -407,6 +410,7 @@ _D_RECORDS: tuple[Location, ...] = (
     _ref("review_requests", "requested_by", "Review requests they raised"),
     _ref("review_requests", "reviewed_by", "Review requests they decided"),
     _ref("service_ownership_rules", "created_by", "Service ownership rules they created"),
+    _ref("requirements", "created_by_id", "Requirements they added"),
     _ref("test_case_requirement_links", "created_by_id", "Requirement links they created"),
     _ref("dismissed_duplicate_pairs", "dismissed_by_user_id", "Duplicate pairs they dismissed"),
     _ref("canonical_test_cases", "retirement_confirmed_by_id", "Test retirements they confirmed"),
@@ -754,6 +758,7 @@ WRITERS: dict[tuple[str, str], str] = {
     ("app/services/settings_audit_service.py", "SettingsAuditLog.actor_name"): _SET,
     ("app/services/share_link_service.py", "ReportShareLink.created_by_name"): "report_share_links.created_by_name",
     ("app/services/test_management_audit_service.py", "TestCaseAuditLog.actor_name"): "test_case_audit_logs.actor_name",
+    ("app/services/test_signature_service.py", "TestSignature.signer_name"): "test_signatures.signer_name",
     ("app/services/webhook_service.py", "kw:actor_name"): _SET,
 }
 #: A WRITERS value that is not a location key starts with this: the value is never persisted.

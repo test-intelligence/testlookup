@@ -16,7 +16,7 @@ Two credentials:
 - **API key** — for automation. Header `X-API-Key`. Create your own under **My API keys** (`QA_ENGINEER` or higher), or `POST /api/v1/keys`; an administrator can issue a project-bound streaming key under **Admin → Project → Streaming API keys**. **Shown once** — store it immediately. See [Getting results in](/docs/ingestion#api-keys).
 - **Session / bearer token** — for interactive use, from signing in. An API key is never sent as a bearer token; use the `X-API-Key` header.
 
-Ingestion endpoints accept either, so you can try a call from a signed-in browser before wiring CI.
+File and JSON batch uploads accept either, so you can try a call from a signed-in browser before wiring CI. `POST /api/v1/stream/ingest` accepts only an API key bound to a project.
 
 > **Warning.** Never commit a key, paste it into a ticket, or echo it in a build log. Rotate anything that leaks. Keys carry the permissions of the user that created them.
 

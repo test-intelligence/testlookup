@@ -148,6 +148,7 @@ import RequirementCoverageCard from '@/pages/test-management/RequirementCoverage
 // TM-3 V3: read only when the section is opened.
 import PlanCurrentRun, { planTakesResults } from '@/pages/test-management/PlanCurrentRun'
 const BaselinesTab = lazyWithRetry(() => import('@/pages/test-management/BaselinesTab'))
+const RequirementsTab = lazyWithRetry(() => import('@/pages/test-management/RequirementsTab'))
 const PlanRunsPanel = lazyWithRetry(() => import('@/pages/test-management/PlanRunsPanel'))
 const RunPage = lazyWithRetry(() => import('@/pages/test-management/RunPage'))
 const EnvironmentsSection = lazyWithRetry(() => import('@/pages/test-management/EnvironmentsSection'))
@@ -1392,8 +1393,8 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
       setPendingDeprecation((current) => (current?.id === target.id ? null : current))
       handleRefresh()
       toast.success(lifecycleV2 ? 'Test case deprecated' : 'Test case deleted')
-    } catch {
-      toast.error(lifecycleV2 ? 'Failed to deprecate test case' : 'Failed to delete test case')
+    } catch (error) {
+      toast.error(lifecycleV2 ? serverReason(error) ?? 'Failed to deprecate test case' : 'Failed to delete test case')
     } finally {
       setDeprecating((current) => (current === target.id ? null : current))
     }
@@ -4101,8 +4102,6 @@ function AddTestSuiteModal({
   )
 }
 
-const NOTHING_HIDDEN: readonly TmTab[] = []
-const BASELINES_HIDDEN: readonly TmTab[] = ['baselines']
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
@@ -4119,14 +4118,18 @@ export default function TestManagementPage() {
   const lifecycleV2 = useFeatureEnabled('test_case_lifecycle_v2')
   // W13 TCL-06: read ONCE here, beside the lifecycle flag, and passed down.
   const requirementTraceability = useFeatureEnabled('test_case_requirement_traceability')
-  // TM-3 V3: the More menu offers Baselines only while the project has them on.
   const baselines = useFeatureEnabled('test_baselines')
+  // The More menu offers a section only while the project has its feature on.
+  const hiddenTabs = useMemo<TmTab[]>(() => [
+    ...(requirementTraceability ? [] : ['requirements' as const]),
+    ...(baselines ? [] : ['baselines' as const]),
+  ], [requirementTraceability, baselines])
   const followInPage = useAiTasks(projectId)
-  // A case, a baseline or a test plan run that the URL still names leaves with its project. In ONE write: a second one
+  // A requirement, a case, a baseline or a test plan run that the URL still names leaves with its project. In ONE write: a second one
   // in the same tick would start from the address before the first. On the Cases tab an open case closes itself.
   const routeState: unknown = useLocation().state
   useProjectSwitch(useCallback(() => {
-    const named = ['case', 'baseline', 'planRun', 'view'].filter((key) => searchParams.has(key))
+    const named = ['case', 'req', 'baseline', 'planRun', 'view'].filter((key) => searchParams.has(key))
     if (named.length === 0 || (activeTab === 'cases' && named.includes('case'))) return
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev)
@@ -4157,7 +4160,7 @@ export default function TestManagementPage() {
         title="Test Case Management"
         subtitle={`Manage test cases, suites, plans and approvals${project ? ` for ${project.name}` : ' — All Projects'}`}
         helpTopic={HELP_TOPIC}
-        tabs={<TestCasesTabBar value={activeTab} onChange={setTab} hidden={baselines ? NOTHING_HIDDEN : BASELINES_HIDDEN} />}
+        tabs={<TestCasesTabBar value={activeTab} onChange={setTab} hidden={hiddenTabs} />}
       />
 
       <div data-tab-panel={activeTab}>
@@ -4168,6 +4171,11 @@ export default function TestManagementPage() {
         {activeTab === 'plans'      && <TestPlansTab projectId={tabProjectId} />}
         {activeTab === 'approvals'  && <ApprovalsTab key={projectKey} projectId={tabProjectId} lifecycleV2={lifecycleV2} />}
         {activeTab === 'strategy'   && <StrategyTab key={projectKey} projectId={tabProjectId} followAiTask={followInPage} />}
+        {activeTab === 'requirements' && (
+          <Suspense fallback={<div className="flex justify-center py-12"><LoadingSpinner /></div>}>
+            <RequirementsTab key={projectKey} projectId={tabProjectId} />
+          </Suspense>
+        )}
         {activeTab === 'baselines'  && (
           <Suspense fallback={<div className="flex justify-center py-12"><LoadingSpinner /></div>}>
             <BaselinesTab key={projectKey} projectId={tabProjectId} />

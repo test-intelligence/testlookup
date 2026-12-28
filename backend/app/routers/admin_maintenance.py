@@ -303,6 +303,59 @@ async def trigger_test_strategy_baseline_backfill(
 
 
 @router.post(
+    "/backfill-requirements",
+    dependencies=[Depends(require_instance_admin())],
+)
+async def trigger_requirement_backfill(
+    dry_run: bool = True,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Give every requirement key that test cases already link a record (TM-7, TM-9 B4).
+
+    One record per key and project, with the title of its oldest link; the
+    links then point to it. No requirement count changes. With ``dry_run`` (the
+    default) nothing is queued and nothing is written: the answer says how many
+    links have no record yet.
+
+    Idempotent and safe to stop: a link with a record is never selected again.
+    Nothing waits for this. A key it has not reached works as before, and gets
+    its record when somebody adds it or links it again.
+    """
+    from app.services.requirement_service import links_without_record  # noqa: PLC0415
+
+    counts = await links_without_record(db)
+    if dry_run:
+        return {"queued": False, "dry_run": True, **counts}
+    try:
+        from app.worker.tasks import backfill_requirements
+        result = backfill_requirements.apply_async()
+        logger.info(
+            "admin_triggered_requirement_backfill",
+            actor_user_id=str(current_user.id), task_id=result.id, **counts,
+        )
+        await _record_trigger(db, current_user, "backfill_requirements", result.id, **counts)
+        return {
+            "queued": True,
+            "dry_run": False,
+            "task_id": result.id,
+            "task_name": "backfill_requirements",
+            "actor_user_id": str(current_user.id),
+            **counts,
+        }
+    except Exception as exc:
+        logger.error(
+            "admin_requirement_backfill_dispatch_failed",
+            actor_user_id=str(current_user.id),
+            error=str(exc),
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="The task queue is unavailable, so the task was not queued. Check that the worker and Redis are running.",
+        ) from exc
+
+
+@router.post(
     "/backfill-test-plan-runs",
     dependencies=[Depends(require_instance_admin())],
 )

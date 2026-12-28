@@ -43,6 +43,8 @@ SCHEMA_V1_REQUIRED_COLUMNS = frozenset({
     "test_suites.name", "managed_test_cases.title",
     "test_case_versions.version", "test_case_versions.title", "test_case_versions.status",
     "test_case_requirement_links.requirement_key", "test_case_requirement_links.requirement_key_norm",
+    # TM-7 (deliberate): a whole new entity. An older archive has no row of it, so none can lack a column.
+    "requirements.key", "requirements.key_norm", "requirements.source",
     "canonical_test_cases.test_fingerprint", "canonical_test_cases.test_name",
     "test_plans.name", "test_strategies.name", "releases.name", "release_phases.name",
     "release_gate_policies.version", "release_gate_policies.name", "release_gate_policies.rules",
@@ -83,10 +85,11 @@ SCHEMA_V2_HISTORY_REQUIRED_COLUMNS = frozenset({
 # Guard (7') the same pin for the OPTIONAL entities (W37 F-7): a schema-3 archive with reviews always carries these.
 SCHEMA_V3_OPTIONAL_REQUIRED_COLUMNS = frozenset({"test_case_comments.content"})
 
-# Guard (6') phase 1's 29 catalog entities, in phase 1's order: a schema-1 export writes exactly these.
+# Guard (6') phase 1's 29 catalog entities, in phase 1's order, and the requirements of TM-7 (migration 0310) before
+# the links that point to them: a schema-1 export writes exactly these. An older archive has no requirements entity.
 PHASE_1_PLAN = (
-    "projects", "test_suites", "managed_test_cases", "test_case_versions", "test_case_requirement_links",
-    "dismissed_duplicate_pairs", "canonical_test_cases", "test_plans", "test_plan_items", "test_strategies",
+    "projects", "test_suites", "managed_test_cases", "test_case_versions", "requirements",
+    "test_case_requirement_links", "dismissed_duplicate_pairs", "canonical_test_cases", "test_plans", "test_plan_items", "test_strategies",
     "releases", "release_phases", "release_gate_policies", "release_attribution_rules",
     "quarantine_lifecycle_policies", "notification_transition_policies", "team_notification_channels",
     "webhook_subscriptions", "github_integrations", "gitlab_integrations", "service_ownership_rules",
@@ -569,12 +572,14 @@ def test_8_pinned_counts():
     # history and disconnect work belong to the instance.
     # TM-5 X4, X7 (deliberate): + test_plan_run_evidence, test_plan_run_result_defects under EXCLUDED, with the
     # results they belong to (109 → 111)
-    assert counts == (58, 111, 36), (
+    # TM-4 A5 (deliberate): + test_signatures under EXCLUDED, audit_or_activity (111 → 112)
+    # TM-7 R1 (deliberate): + requirements under EXPORTED, with the links that point to them (58 → 59)
+    assert counts == (59, 112, 36), (
         f"EXPORTED / EXCLUDED / NOT_PROJECT_SCOPED = {counts}: a table was added or moved — "
         "classify it in project_export_entities.py and update this pin deliberately"
     )
     assert sum(counts) == len(TABLES)
-    assert (len(e.CATALOG), len(e.OPTIONAL), len(e.HISTORY)) == (29, 2, 27)
+    assert (len(e.CATALOG), len(e.OPTIONAL), len(e.HISTORY)) == (30, 2, 27)
     assert e.OPTIONAL_REASON == "exported only when the exporter ticks Include reviews"
     # without Include reviews they are left out exactly as W24 did — under their W24 reason (a schema-1 manifest)
     assert dict(e.OPTIONAL_UNTICKED_REASONS) == {t: "per_user_state" for t in e.OPTIONAL_TABLES}

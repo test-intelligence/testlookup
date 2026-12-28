@@ -291,6 +291,9 @@ def locked(monkeypatch):
     monkeypatch.setattr(lifecycle, "_project_role", AsyncMock(return_value=None))
     # The links a saved version keeps (TM-3 V5).
     monkeypatch.setattr(lifecycle, "requirement_links_of", AsyncMock(return_value=[]))
+    # Whether the project requires electronic signatures (TM-4 A5) is read from the database:
+    # integration/test_test_signatures_postgres.py.
+    monkeypatch.setattr(lifecycle.signatures, "signatures_required", AsyncMock(return_value=False))
 
     def lock(case, review=None):
         monkeypatch.setattr(lifecycle, "_lock_case", AsyncMock(return_value=case))

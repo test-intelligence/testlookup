@@ -421,13 +421,14 @@ that does not match).
 |---|---|
 | `--public-key <pem>` | The deployment's Ed25519 public key. Without it the files are checked and the signature is not (`signature not checked`, exit 0) |
 | `--manifest-sha256 <hex>` | The manifest digest recorded at generation; a different manifest is tampered |
-| `--require-signature` | Offline the CLI cannot know a pack WAS signed: with this flag an unsigned pack exits 1. Needs `--public-key` |
+| `--require-signature` | An unsigned pack exits 1. Needs `--public-key`, which already refuses an unsigned pack; with this flag `--allow-unsigned` cannot accept it |
+| `--allow-unsigned` | With `--public-key`, accept a pack that carries no signature (one generated before packs were signed). Without it such a pack exits 1, because a signed pack with its signature removed looks the same |
 | `--json` | Print the verification as JSON |
 
 | Exit code | Meaning |
 |---|---|
-| `0` | Verified: every file matches and the signature is valid; or the pack is unsigned (tamper-evident only, a pack generated before signing existed); or no `--public-key` was given |
-| `1` | Tampered: a file does not match or is not listed, the manifest does not match `--manifest-sha256`, the signature is invalid, or the pack is signed by another key than `--public-key` (both key ids are printed); with `--require-signature`, also an unsigned pack |
+| `0` | Verified: every file matches and the signature is valid; or no `--public-key` was given, so the signature was not checked; or the pack is unsigned and `--allow-unsigned` was given (tamper-evident only) |
+| `1` | Tampered: a file does not match or is not listed, the manifest does not match `--manifest-sha256`, the signature is invalid, or the pack is signed by another key than `--public-key` (both key ids are printed); with `--public-key`, also an unsigned pack, unless `--allow-unsigned` is given |
 | `2` | The input could not be read (not a ZIP, a missing file, a key that is not an Ed25519 PEM), or a usage error |
 
 What a valid signature proves: the deployment's key signed this exact

@@ -13,6 +13,7 @@ from pydantic import (
     ConfigDict,
     EmailStr,
     Field,
+    SecretStr,
     StringConstraints,
     computed_field,
     field_validator,
@@ -26,6 +27,7 @@ from app.core.password_limits import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
 from app.core.password_policy import check_new_password
 # W30 (ADM-05 phase 2): the project-export caps and sentences (a pure constants module, no app import).
 from app.services import project_export_vocab as _pdv
+from app.services import test_signature_vocab as _signature_vocab
 # W11 (REL-05 / REL-07): the bulk-phase bound lives with the release-planning
 # vocabulary, which the services and the tests import too.
 from app.core.release_planning import MAX_BULK_PHASES
@@ -845,6 +847,10 @@ class ProjectUpdate(BaseModel):
     # Migration 0277: keep this project's failures out of the shared model's
     # training data; exclude_none in the PUT applies a False.
     exclude_from_model_training: Optional[bool] = None
+    # Migration 0309: approvals, rejections, baselines and closed runs need an
+    # electronic signature; exclude_none in the PUT applies a False. A changed
+    # value needs a signed-in person, not an API key (routers/projects.py).
+    require_electronic_signatures: Optional[bool] = None
     # W13 TCL-03 (migration 0228): the library health's automation target, a
     # whole percentage; exclude_none in the PUT applies it (0 included).
     automation_target_pct: Optional[int] = Field(None, ge=0, le=100)
@@ -883,6 +889,7 @@ class ProjectResponse(TimestampMixin):
     discard_raw_uploads: bool = False  # migration 0272
     pseudonymise_commit_authors: bool = False  # migration 0273
     exclude_from_model_training: bool = False  # migration 0277
+    require_electronic_signatures: bool = False  # migration 0309 (TM-4 A5)
     automation_target_pct: int = AUTOMATION_TARGET_DEFAULT  # migration 0228 (W13 TCL-03)
     # W17 ADM-04 (migration 0232): when / by whom it was archived (NULL when active,
     # or archived before 0232), and the archiver's name for the Archived list.
@@ -900,7 +907,8 @@ class ProjectResponse(TimestampMixin):
     model_config = ConfigDict(from_attributes=True)
 
     @field_validator("require_case_review", "cluster_epic_suggestions", "discard_raw_uploads",
-                     "pseudonymise_commit_authors", "exclude_from_model_training", mode="before")
+                     "pseudonymise_commit_authors", "exclude_from_model_training",
+                     "require_electronic_signatures", mode="before")
     @classmethod
     def _unflushed_review_setting_is_off(cls, value: Any) -> Any:
         # The column is NOT NULL DEFAULT false, but its ORM default applies only
@@ -4874,9 +4882,30 @@ class TestCaseReviewResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class SignatureInput(BaseModel):
+    """An electronic signature on a decision (TM-4 A5). A project's setting makes it required."""
+    meaning: Literal["reviewed", "approved", "verified"]
+    method: Literal["password", "totp"] = "password"
+    #: The person's password, or the current code of their authenticator app. Checked, never stored.
+    proof: SecretStr = Field(..., min_length=1, max_length=MAX_PASSWORD_LENGTH)
+
+
+def _signed_with(signature: Optional[SignatureInput], read: Union[int, str, None], message: str) -> None:
+    """A signature names what was read: without it, a change made meanwhile would be signed unseen."""
+    if signature is not None and read is None:
+        raise ValueError(message)
+
+
 class ReviewActionRequest(BaseModel):
     action: Literal["approve", "reject", "request_changes"]
     notes: Optional[str] = Field(None, max_length=MAX_LONG_TEXT)
+    expected_version: Optional[int] = Field(None, ge=1)  # required with a signature
+    signature: Optional[SignatureInput] = None
+
+    @model_validator(mode="after")
+    def _names_its_version(self) -> "ReviewActionRequest":
+        _signed_with(self.signature, self.expected_version, _signature_vocab.NEEDS_VERSION)
+        return self
 
 
 class TestCaseTransitionRequest(BaseModel):
@@ -4898,6 +4927,7 @@ class TestCaseTransitionRequest(BaseModel):
     reason: Optional[str] = Field(None, max_length=500)
     notes: Optional[str] = Field(None, max_length=MAX_LONG_TEXT)
     expected_version: int = Field(..., ge=1)
+    signature: Optional[SignatureInput] = None  # goes with approve and reject only
 
 
 class TestCaseDeprecateRequest(BaseModel):
@@ -5088,6 +5118,46 @@ class TestPlanRunUpdate(BaseModel):
         if "name" in self.model_fields_set and not self.name:
             raise ValueError("Give the run a name.")
         return self
+
+
+class TestPlanRunClose(BaseModel):
+    """Optional: without a body the run is closed as it stands."""
+    expected_digest: Optional[str] = Field(None, max_length=64)  # from /sign-off; required with a signature
+    signature: Optional[SignatureInput] = None
+
+    @model_validator(mode="after")
+    def _names_its_content(self) -> "TestPlanRunClose":
+        _signed_with(self.signature, self.expected_digest, _signature_vocab.NEEDS_DIGEST)
+        return self
+
+
+class TestPlanRunSignOffResponse(BaseModel):
+    """What closing the run now would sign: how many cases are in each status, and the digest of its results."""
+    total: int
+    not_run: int
+    passed: int
+    failed: int
+    blocked: int
+    skipped: int
+    content_digest: str
+
+
+class TestSignatureResponse(BaseModel):
+    """One electronic signature (TM-4 A5)."""
+    id: uuid.UUID
+    entity_type: str
+    entity_id: uuid.UUID
+    entity_label: str
+    entity_version: Optional[int] = None                # a case or strategy: the version the decision made
+    action: str                                         # approve | reject | create | close
+    meaning: str                                        # reviewed | approved | verified
+    method: str                                         # password | totp
+    content_digest: str
+    signer_id: Optional[uuid.UUID] = None
+    signer_name: str
+    signed_at: datetime
+    #: Whether what is stored is still what was signed. None: a run opened again since, so it cannot be said.
+    content_matches: Optional[bool] = None
 
 
 class TestPlanRunReopen(BaseModel):
@@ -5473,6 +5543,7 @@ class TestPlanRunReportResponse(BaseModel):
     burndown: List[TestPlanRunBurndownPoint]
     problems: List[TestPlanRunItemResponse]             # failed, then blocked; at most 200
     problems_total: int
+    signatures: List[TestSignatureResponse]             # the run was closed with, newest first
 
 
 class DataBackfillResponse(BaseModel):
@@ -5654,6 +5725,7 @@ class TestBaselinePreviewResponse(BaseModel):
     count: int
     by_status: Dict[str, int]
     source_label: str
+    content_digest: Optional[str] = None                # of exactly these cases and versions; None without any
 
 
 class TestBaselineCreate(TestBaselinePreviewRequest):
@@ -5661,6 +5733,13 @@ class TestBaselineCreate(TestBaselinePreviewRequest):
     description: Optional[str] = Field(None, max_length=2000)
     release_id: Optional[uuid.UUID] = None
     supersedes_id: Optional[uuid.UUID] = None           # the older baseline this one replaces
+    expected_digest: Optional[str] = Field(None, max_length=64)   # the preview's; required with a signature
+    signature: Optional[SignatureInput] = None
+
+    @model_validator(mode="after")
+    def _names_its_content(self) -> "TestBaselineCreate":
+        _signed_with(self.signature, self.expected_digest, _signature_vocab.NEEDS_DIGEST)
+        return self
 
     @field_validator("name")
     @classmethod
@@ -5851,6 +5930,12 @@ class TestStrategyUpdate(BaseModel):
     # has moved on since answers 409. Left out: the edit is applied as before.
     expected_version: Optional[int] = Field(None, ge=1)
     change_summary: Optional[str] = Field(None, max_length=500)
+    signature: Optional[SignatureInput] = None  # goes with an approval only
+
+    @model_validator(mode="after")
+    def _names_its_version(self) -> "TestStrategyUpdate":
+        _signed_with(self.signature, self.expected_version, _signature_vocab.NEEDS_VERSION)
+        return self
 
 
 class TestStrategyResponse(BaseModel):
@@ -6325,10 +6410,13 @@ class RequirementLinkRead(BaseModel):
     test_case_id: uuid.UUID
     requirement_key: str
     normalized_key: str
-    requirement_title: Optional[str] = None
+    requirement_title: Optional[str] = None    # the requirement's title, else the one typed with the link
     link_type: str
     created_by_name: Optional[str] = None
     created_at: datetime
+    requirement_id: Optional[uuid.UUID] = None         # None: a link from before requirement records
+    requirement_status: Optional[str] = None
+    external_url: Optional[str] = None
 
 
 class RequirementLinkListResponse(BaseModel):
@@ -6345,6 +6433,175 @@ class TraceabilityGapsResponse(BaseModel):
     size: int
     cases_without_requirements_total: int      # approved / active cases with no link at all
     cases_without_requirements: List[LibraryCaseRow]   # <= 25, oldest first
+
+
+# ── TM-7: requirement records and the coverage matrix (/requirements, /traceability/matrix) ──
+
+
+class RequirementCreate(BaseModel):
+    project_id: uuid.UUID
+    key: str = Field(..., min_length=1, max_length=200)
+    title: Optional[str] = Field(None, max_length=500)
+    description: Optional[str] = Field(None, max_length=20_000)
+    external_url: Optional[str] = Field(None, max_length=1000)
+
+
+class RequirementUpdate(BaseModel):
+    """What to change; a field that is not sent stays, and null empties it. The key cannot change."""
+    model_config = ConfigDict(extra="forbid")
+
+    title: Optional[str] = Field(None, max_length=500)
+    description: Optional[str] = Field(None, max_length=20_000)
+    external_url: Optional[str] = Field(None, max_length=1000)
+    status: Optional[str] = Field(None, max_length=20)          # requirement_vocab.STATUSES
+
+
+class RequirementTrackerRead(BaseModel):
+    """What the last look-up in the project's tracker answered."""
+    tracker: str                               # jira | github | gitlab
+    title: Optional[str] = None
+    status: Optional[str] = None
+    url: Optional[str] = None
+    checked_at: datetime
+    error: Optional[str] = None                # why the last look-up found nothing
+
+
+class RequirementRead(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    key: str
+    normalized_key: str
+    title: Optional[str] = None
+    description: Optional[str] = None
+    status: str                                # active | retired
+    source: str                                # requirement_vocab.SOURCES
+    external_url: Optional[str] = None
+    tracker: Optional[RequirementTrackerRead] = None
+    created_by_name: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class RequirementListItem(BaseModel):
+    id: uuid.UUID
+    key: str
+    normalized_key: str
+    title: Optional[str] = None                # the record's title, else the tracker's
+    status: str                                # active | retired
+    external_url: Optional[str] = None
+    linked_cases: int = 0                      # test cases with a link to it, retired ones too
+    updated_at: datetime
+
+
+class RequirementListResponse(BaseModel):
+    items: List[RequirementListItem]
+    total: int
+    page: int
+    size: int
+    pages: int
+
+
+class RequirementCellRun(BaseModel):
+    """The test plan run a case's result was recorded in."""
+    id: uuid.UUID
+    plan_id: uuid.UUID
+    name: str
+    number: int
+    environment: Optional[str] = None
+    release_name: Optional[str] = None
+    executed_at: Optional[datetime] = None
+    environments: int = 1                      # how many environments have a result for the case
+
+
+class RequirementCell(BaseModel):
+    test_case_id: uuid.UUID
+    title: str
+    status: Optional[str] = None
+    version: Optional[int] = None              # with a baseline, the frozen one
+    link_type: str
+    result: Optional[str] = None               # passed | failed | blocked; None = no result in a closed run
+    run: Optional[RequirementCellRun] = None
+
+
+class RequirementMatrixItem(BaseModel):
+    requirement_id: Optional[uuid.UUID] = None     # None: a key the project knows and has no record of
+    key: str
+    normalized_key: str
+    title: Optional[str] = None
+    source: Optional[str] = None
+    sources: List[str]                         # REQUIREMENT_KEY_SOURCES
+    external_url: Optional[str] = None
+    tracker: Optional[RequirementTrackerRead] = None
+    coverage: str                              # requirement_vocab.LINK_STATES
+    linked_cases: int
+    covering_cases: int                        # linked as verifies or partially_verifies
+    result: Optional[str] = None               # requirement_vocab.RESULT_STATES; None = results are not counted
+    result_counts: Optional[Dict[str, int]] = None     # covering cases by passed / failed / blocked / not_run
+    cases: List[RequirementCell]               # at most 50; linked_cases counts all
+
+
+class RequirementMatrixScope(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class RequirementMatrixResults(BaseModel):
+    measured: bool                             # False with test plan runs off
+    reason: Optional[str] = None
+    closed_runs: Optional[int] = None          # closed runs of the release, or of the project
+
+
+class RequirementMatrixSummary(BaseModel):
+    requirements: int
+    coverage: Dict[str, int]
+    result: Optional[Dict[str, int]] = None
+
+
+class RequirementMatrixResponse(BaseModel):
+    project_id: uuid.UUID
+    release: Optional[RequirementMatrixScope] = None
+    baseline: Optional[RequirementMatrixScope] = None
+    results: RequirementMatrixResults
+    cases_without_recorded_links: int = 0      # of the baseline: frozen before links were kept in versions
+    summary: RequirementMatrixSummary          # all requirements, whatever the filters
+    truncated: bool = False
+    reason: Optional[str] = None               # why there is nothing to show
+    items: List[RequirementMatrixItem]
+    total: int
+    page: int
+    size: int
+    pages: int
+
+
+class RequirementTrackerOption(BaseModel):
+    tracker: str                               # requirement_vocab.TRACKERS
+    name: str
+    available: bool
+    reason: Optional[str] = None               # why it cannot be chosen
+
+
+class RequirementLookupSettings(BaseModel):
+    """Where the project's requirement keys are looked up, and how the last look-up went."""
+    project_id: uuid.UUID
+    tracker: Optional[str] = None              # None: nowhere
+    checked_at: Optional[datetime] = None
+    error: Optional[str] = None                # what stopped the last look-up
+    looked_up: int                             # active requirements whose key was looked up
+    not_found: int                             # of those, the ones the tracker has no issue for
+    trackers: List[RequirementTrackerOption]
+
+
+class RequirementLookupChoice(BaseModel):
+    project_id: uuid.UUID
+    tracker: Optional[str] = Field(..., max_length=20)     # null: look nothing up
+
+
+class RequirementLookupRequest(BaseModel):
+    project_id: uuid.UUID
+
+
+class RequirementLookupQueued(BaseModel):
+    queued: bool
 
 
 class CanonicalTestCaseLinkRequest(BaseModel):
@@ -10805,7 +11062,13 @@ class BatchAcceptRequest(BaseModel):
 class RejectCaseRequest(BaseModel):
     reason: Optional[str] = Field(None, max_length=500)
     comment: Optional[str] = Field(None, max_length=500)
-    expected_version: Optional[int] = Field(None, ge=1)
+    expected_version: Optional[int] = Field(None, ge=1)  # required with a signature
+    signature: Optional[SignatureInput] = None
+
+    @model_validator(mode="after")
+    def _names_its_version(self) -> "RejectCaseRequest":
+        _signed_with(self.signature, self.expected_version, _signature_vocab.NEEDS_VERSION)
+        return self
 
 
 class DraftCaseEdit(ManagedTestCaseUpdate):

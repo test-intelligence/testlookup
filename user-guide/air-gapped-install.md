@@ -686,7 +686,7 @@ including how to verify the result from TestLookup, is the
 
 ```bash
 # connected host — the exact tags TestLookup's defaults name (both Apache-2.0)
-docker run -d --name ollama-pack -v ollama_models:/root/.ollama ollama/ollama:0.40.25
+docker run -d --name ollama-pack -v ollama_models:/root/.ollama ollama/ollama:0.40.26
 docker exec ollama-pack ollama pull qwen2.5:7b-instruct
 docker exec ollama-pack ollama pull nomic-embed-text:v1.5
 docker rm -f ollama-pack

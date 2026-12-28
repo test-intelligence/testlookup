@@ -56,6 +56,9 @@ class _ExportResult:
     def all(self):
         return self._rows
 
+    def scalars(self):
+        return self
+
 
 class _PlanExportDB:
     def __init__(self, plan):

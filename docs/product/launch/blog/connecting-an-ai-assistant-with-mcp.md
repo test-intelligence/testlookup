@@ -1,6 +1,6 @@
 # Connecting an AI assistant to TestLookup through MCP, with writes under a person's control
 
-*How the TestLookup MCP server signs in, what its 80 tools may do, and how twelve of them wait for a person to approve the exact action in a browser.*
+*How the TestLookup MCP server signs in, what its 83 tools may do, and how thirteen of them wait for a person to approve the exact action in a browser.*
 
 An assistant that can approve a quarantine or record a release verdict reads error messages and log lines that anyone with upload rights can write, and a single sentence in a stack trace can try to steer it. Before you connect one, you want to know whose permissions it runs with and what stands between a model's decision and a write.
 
@@ -49,19 +49,19 @@ The stdio configuration from the repository's own documentation looks like this:
 
 The server reads one env file, next to `server.py` or named by `TESTLOOKUP_ENV_FILE`, and never one from the working directory, where a planted `.env` could point the login at another host. For SSE, the `Host` header must match `TESTLOOKUP_MCP_ALLOWED_HOSTS`, which allows loopback only by default.
 
-## 80 tools in three groups
+## 83 tools in three groups
 
-At HEAD the server registers 80 tools, 11 resources and 7 prompts. The MCP SDK is pinned at `mcp==2.4.1`.
+At HEAD the server registers 83 tools, 11 resources and 7 prompts. The MCP SDK is pinned at `mcp==2.4.1`.
 
 | Group | Count | What happens on a call |
 |---|---|---|
-| Read-only | 62 | A read, the stdio `login` tool, or the one `POST` that only verifies a compliance pack. The answer comes straight back. |
+| Read-only | 64 | A read, the stdio `login` tool, or the one `POST` that only verifies a compliance pack. The answer comes straight back. |
 | Direct write | 6 | The request is sent at once, under the account's role. |
-| Gated | 12 | Nothing is sent to the target route until a person approves the exact action. |
+| Gated | 13 | Nothing is sent to the target route until a person approves the exact action. |
 
 The six direct writes are `create_project`, `trigger_ai_analysis`, `trigger_deep_analysis`, `refresh_intelligence`, `start_investigation` and `propose_quarantine`. `create_project` creates a project at once, `propose_quarantine` creates a proposal that a QA Lead still has to approve, and the other four start analysis. `create_project` and `propose_quarantine` need the QA Lead role, `trigger_ai_analysis`, `trigger_deep_analysis` and `start_investigation` need QA Engineer, and `refresh_intelligence` needs only read access to the run, so a Viewer account can call it.
 
-The twelve gated tools map to twelve action codes in `ACTION_SPECS` (`backend/app/services/mcp_write_approval_service.py`), each with the role it needs:
+The thirteen gated tools map to thirteen action codes in `ACTION_SPECS` (`backend/app/services/mcp_write_approval_service.py`), each with the role it needs:
 
 | Tool | Action code | Role |
 |---|---|---|
@@ -75,6 +75,7 @@ The twelve gated tools map to twelve action codes in `ACTION_SPECS` (`backend/ap
 | `invoke_agent` | `agent.invoke` | QA Engineer |
 | `correct_classification` | `classification.correct` | QA Engineer |
 | `record_fix_outcome` | `classification.outcome` | QA Engineer |
+| `request_pr_drafts` | `pr_drafts.request` | QA Engineer |
 
 There is no tool to accept or reject an AI report, and none to decide an agent action; the server instructions say both are "deliberately not available through MCP". And `create_defect` only previews. It reads `GET /api/v1/projects/{project_id}/defects/jira/preview` and returns the preview. Called with `dry_run=False`, it adds `status: "pending_human_review"` and `write_performed: false`. No MCP tool creates a Jira issue. A signed-in person files it in the app.
 
@@ -150,9 +151,9 @@ Rate limits are the API's, and few apply here. Of its per-user hourly limits, on
 
 ## What it does not do
 
-- **It gates calls made through the MCP server, not the account.** The API enforces the approval only when a write carries the `X-MCP-Write-Approval` header. Without it, eleven of the twelve routes treat the request as an ordinary API call, governed by role alone. Only `POST /api/v1/quarantine/promote-ready` makes the header mandatory. So anyone or anything that holds the assistant account's credential can call those routes directly with no approval: the password on stdio, where the model can also call the `login` tool with any credentials it learns, or the bearer token on SSE.
+- **It gates calls made through the MCP server, not the account.** The API enforces the approval only when a write carries the `X-MCP-Write-Approval` header. Without it, twelve of the thirteen routes treat the request as an ordinary API call, governed by role alone. Only `POST /api/v1/quarantine/promote-ready` makes the header mandatory. So anyone or anything that holds the assistant account's credential can call those routes directly with no approval: the password on stdio, where the model can also call the `login` tool with any credentials it learns, or the bearer token on SSE.
 - **The account's role is the real limit.** Give the assistant account the lowest role that does the job. A Viewer account cannot make any of the gated writes, through MCP or around it. Grant QA Engineer or QA Lead only when you accept that the credential alone carries that power.
-- **An agent identity is mostly for reading.** It has only a project-bound key and never a session token, so it connects with that key: `TESTLOOKUP_API_KEY` on stdio, or the bearer credential where the operator allows keys. Its keys can hold `project:read`, `project:write` and `stream:write`, never `project:admin`. Streaming ingest with a `stream:write` key and the `run.ingest` permission is the one write path open to an agent. Role-gated writes are refused whatever permissions were granted.
+- **An agent identity is mostly for reading.** It has only a project-bound key and never a session token, so it connects with that key: `TESTLOOKUP_API_KEY` on stdio, or the bearer credential where the operator allows keys. Its keys can hold `project:read`, `project:write` and `stream:write`, never `project:admin`. Two write paths are open to an agent: streaming ingest, with a `stream:write` key and the `run.ingest` permission, and asking for pull request test drafts, with a `project:write` key and the `testcase.request_drafts` permission, in a project that allows it. Role-gated writes are refused whatever permissions were granted.
 - **The CLI has no `quarantine propose` command.** It has `list`, `approve`, `reject` and `release`. A proposal comes from `propose_quarantine`, the REST route or the app.
 - **MFA cuts both ways.** stdio cannot sign in an account that has MFA, so such an account connects over SSE with its own bearer token. A reviewer without MFA cannot approve.
 - **The six direct writes need no approval.** Three of them start work that can call a language model when one is configured. `TESTLOOKUP_MCP_DISABLED_TOOLS` removes any you do not want.

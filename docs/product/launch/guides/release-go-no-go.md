@@ -82,7 +82,7 @@ The built-in rule, in order: pass rate under 63% (0.7 × 90) is No-Go. Risk 55 o
 
 A **gate policy** replaces these numbers for a project. Only an administrator can write one. A policy is a draft until it is published. A project uses its own published policy, or else the instance-wide default policy if one is published. A policy can change the thresholds and the dimension weights, set budgets for kinds of failure, and add rules for repeated flaky failures, open defect counts, performance regressions and a ceiling on one risk dimension. It can also require approvals for overrides. The policy editor has a simulator that runs a draft against one run that you choose and that has a stored decision. With no policy at all, the Release gate page says "Evaluated with system defaults".
 
-**The release gate** is computed for all primary runs of a release, and only when someone evaluates it. It takes the latest result of each test. It does not use the gate policy. The rule, in order:
+**The release gate** is computed for all primary runs of a release, and only when someone evaluates it. It takes the latest result of each test. It does not use the thresholds, weights or bands of the gate policy. Two settings of the project's gate policy can make it stricter: **PR test review (release only)** and **Test plan runs block the release**. The rule, in order, before those two:
 
 1. Fewer than 5 tests with a result: **Not evaluated**.
 2. Any test whose latest result is failed or broken and is not marked quarantined: **No-Go**, with one blocking reason for each test.
@@ -286,7 +286,7 @@ All five options are required, and `--suite` repeats. `--commit` must be the ful
 ## Good to know
 
 - A release reads Go, No-Go or Not evaluated. There is no in-between verdict for a release, and no override.
-- The release gate does not use the gate policy. A policy changes run recommendations only.
+- The release gate does not use the thresholds, weights or bands of the gate policy; those change run recommendations only. Two settings of the project's gate policy can make it stricter: **PR test review (release only)** and **Test plan runs block the release**.
 - The gate does not block the Released status. Only phases that are not Completed or Skipped do.
 - TestLookup does not hold a list of required suites for a release. `testlookup release evidence` is the way to ask whether named suites were seen.
 - The evidence floor is 5 tests with a result, for a release and for each phase. The numbers are fixed in code.

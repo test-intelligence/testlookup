@@ -41,7 +41,7 @@ Forty red tests are rarely forty problems, but a CI log gives you no way to see 
 
 - It publishes no accuracy figure for any engine. Confidence is the engine's own estimate, and the threshold of 80 is a setting.
 - It does not let a QA Engineer start a quarantine. A QA Lead or the analysis pipeline proposes, and a QA Lead approves.
-- It does not import or report code coverage, and it has no test cycles or results for each manual step. "Coverage" means which tests ran.
+- It does not import or report code coverage. "Coverage" means which tests ran.
 
 ## Start here
 

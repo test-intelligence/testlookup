@@ -4,6 +4,8 @@ import { pullRequests, type PullRequestPreview, type ReviewedDraft } from '@/ser
 import { testCaseEditingService } from '@/services/testCaseEditingService'
 import { serverReason } from '@/services/apiErrors'
 import type { ManagedTestCaseUpdateBody } from '@/types/test-management'
+import SignatureFields from '@/components/testManagement/SignatureFields'
+import { useSigning } from '@/components/testManagement/useSigning'
 import CaseEditForm from './CaseEditForm'
 
 interface Props {
@@ -36,6 +38,7 @@ export default function PullRequestDecisions({ data, draft, refresh, busy, setBu
   const [reason, setReason] = useState('')
   const [comment, setComment] = useState('')
   const [checked, check] = useState<string[]>([])
+  const signing = useSigning(data.project_id, 'reject')
   const pending = draft.disposition === 'pending'
   const eligible = data.cases.filter(c => c.disposition === 'pending' && c.bulk_eligible && !c.observation && hasEvidence(c))
   const selected = eligible.filter(c => checked.includes(c.id))
@@ -55,6 +58,7 @@ export default function PullRequestDecisions({ data, draft, refresh, busy, setBu
         await write()
       } catch (error) {
         notify(serverReason(error) ?? 'Could not save this decision. Check your changes and try again.')
+        signing.settled()
         if ((error as { response?: { status?: number } })?.response?.status !== 409) return
       }
       close()
@@ -71,9 +75,12 @@ export default function PullRequestDecisions({ data, draft, refresh, busy, setBu
       accept={edit => decide(() => pullRequests.acceptDraft(data.batch_id, draft, edit))} />
   }
   if (mode === 'reject' && pending) {
+    const reject = () => {
+      if (reason && signing.ready) void decide(() => pullRequests.rejectDraft(data.batch_id, draft, reason, comment, signing.signature))
+    }
     return <form className="space-y-3" onSubmit={e => {
       e.preventDefault()
-      if (reason) void decide(() => pullRequests.rejectDraft(data.batch_id, draft, reason, comment))
+      reject()
     }}>
       <label className="block text-xs font-medium">Rejection reason
         <select className="input mt-1 w-full" required value={reason} disabled={busy} onChange={e => setReason(e.target.value)}>
@@ -84,8 +91,9 @@ export default function PullRequestDecisions({ data, draft, refresh, busy, setBu
       <label className="block text-xs font-medium">Comment (optional)
         <textarea className="input mt-1 w-full" value={comment} disabled={busy} maxLength={500} onChange={e => setComment(e.target.value)} />
       </label>
+      <SignatureFields signing={signing} disabled={busy} onEnter={reject} />
       <div className="flex flex-wrap gap-2">
-        <button className="btn-primary" type="submit" disabled={busy || !reason}>Confirm rejection</button>
+        <button className="btn-primary" type="submit" disabled={busy || !reason || !signing.ready}>Confirm rejection</button>
         {cancel}
       </div>
     </form>

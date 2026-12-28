@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ai_request_limit import refuse_past_the_generation_limit
@@ -26,6 +26,8 @@ from app.models.schemas import (
     TestStrategyVersionResponse,
 )
 from app.routers.test_management_shared import row
+from app.routers.test_management_signatures import signed_by
+from app.services import test_signature_vocab as signature_vocab
 from app.services import test_strategy_history_vocab as strategy_history_vocab
 from app.services.test_management_ai_service import (
     enqueue_ai_strategy_generation,
@@ -177,7 +179,10 @@ async def update_strategy(
     payload: TestStrategyUpdate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.TESTER)),
+    request: Request = None,  # type: ignore[assignment]  # FastAPI supplies it; a direct call has none
 ):
+    """Edit the strategy. In a project that requires electronic signatures, setting the status to ``approved``
+    without a ``signature`` answers 403 with the code ``signature_required``."""
     existing = await get_strategy_or_404(db, strategy_id)
     await resolve_project_scope(db, current_user, str(existing.project_id))
     # A status the caller merely sends back unchanged is not a status change, so
@@ -191,8 +196,13 @@ async def update_strategy(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=STRATEGY_STATUS_CHANGE_REFUSED,
         )
+    approves = changes_status and payload.status == strategy_history_vocab.STATUS_APPROVED
+    status_checked = existing.status
+    signing = await signed_by(
+        db, request, current_user, payload.signature, signature_vocab.APPROVE if approves else "edit",
+    )
     strategy = await update_strategy_model(
-        db, strategy_id, payload, current_user, status_checked=existing.status,
+        db, strategy_id, payload, current_user, status_checked=status_checked, signing=signing,
     )
     await db.commit()
     await db.refresh(strategy)
