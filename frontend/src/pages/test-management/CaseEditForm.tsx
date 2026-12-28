@@ -23,6 +23,7 @@ import type { InlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { useProjectMembers } from '@/hooks/useUserManagement'
 import { conflictOf, errorSentence, testCaseEditingService } from '@/services/testCaseEditingService'
+import type { TestCaseFolder } from '@/types/test-library'
 import type { ManagedTestCase, ManagedTestCaseUpdateBody } from '@/types/test-management'
 import {
   addParameter,
@@ -49,11 +50,15 @@ import {
   type CaseField,
   type CaseForm,
 } from './caseEditModel'
+import { NO_FOLDER_LABEL } from './folderModel'
+import FolderSelect from './FolderSelect'
 
 export type CaseEditFormProps = {
   caseItem: ManagedTestCase
   /** The page's suite names (the Suite field's suggestions). */
   suiteOptions: string[]
+  /** TM-6 L1: the project's folders; none = no Folder field. */
+  folders?: readonly TestCaseFolder[]
   /** The case pane's slot: typed input asks before the pane closes, steps or switches. */
   slot?: InlineSlot
   onCancel: () => void
@@ -73,6 +78,7 @@ interface Conflict {
   resolved: boolean
 }
 
+const NO_FOLDERS: readonly TestCaseFolder[] = []
 const LABEL = 'block text-xs font-medium text-[var(--color-text-secondary)] mb-1'
 const ICON_BUTTON =
   'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--color-border)] ' +
@@ -84,7 +90,7 @@ function capitalised(value: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-export default function CaseEditForm({ caseItem, suiteOptions, slot, onCancel, onSaved, onAccept }: CaseEditFormProps) {
+export default function CaseEditForm({ caseItem, suiteOptions, folders = NO_FOLDERS, slot, onCancel, onSaved, onAccept }: CaseEditFormProps) {
   const id = useId()
   const fid = (name: string) => `${id}-${name}`
   const [base, setBase] = useState<ManagedTestCase>(caseItem)
@@ -452,6 +458,12 @@ export default function CaseEditForm({ caseItem, suiteOptions, slot, onCancel, o
               {suiteOptions.map((suite) => <option key={suite} value={suite} />)}
             </datalist>
           </>
+        ))}
+        {folders.length > 0 && field('folder', 'Folder', (
+          <FolderSelect
+            id={fid('folder')} folders={folders} value={form.folder_id} onChange={(value) => set('folder_id', value)}
+            before={[{ value: '', label: NO_FOLDER_LABEL }]}
+          />
         ))}
         {field('tags', 'Tags', (
           <input

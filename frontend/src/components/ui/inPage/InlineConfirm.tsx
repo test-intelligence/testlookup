@@ -28,6 +28,8 @@ export interface InlineConfirmProps {
   busy?: boolean
   onConfirm: () => void
   onCancel: () => void
+  /** In a narrow column: the message takes the whole width and the buttons go under it. */
+  stacked?: boolean
   testId?: string
 }
 
@@ -44,6 +46,7 @@ export function InlineConfirm({
   busy = false,
   onConfirm,
   onCancel,
+  stacked = false,
   testId,
 }: InlineConfirmProps) {
   const messageId = useId()
@@ -55,9 +58,9 @@ export function InlineConfirm({
       aria-labelledby={messageId}
       data-inline-confirm=""
       data-testid={testId}
-      className="flex flex-wrap items-center gap-2 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-3 py-2 text-sm"
+      className={`flex flex-wrap items-center gap-2 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-3 py-2 ${stacked ? 'justify-end text-xs' : 'text-sm'}`}
     >
-      <p id={messageId} className="m-0 min-w-0 flex-1">
+      <p id={messageId} className={`m-0 min-w-0 ${stacked ? 'basis-full' : 'flex-1'}`}>
         {message}
       </p>
       <button type="button" className="btn-secondary text-xs" onClick={onCancel} disabled={busy}>

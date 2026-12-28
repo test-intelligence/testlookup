@@ -1,7 +1,7 @@
 /**
  * /test-management Plans: the plan list's writes and failures: New Plan, a
- * status change, the Word / PDF export, the pager, and an AI plan whose
- * progress cannot be read.
+ * status change, the Word / PDF export, the pager, a clone (TM-6), and an AI plan
+ * whose progress cannot be read.
  *
  * The real hooks run on a fresh SWR cache over a stubbed service, so "the list
  * is re-read" is a second `listPlans` request.
@@ -12,6 +12,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { SWRConfig } from 'swr'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { testCaseFoldersService } from '@/services/testCaseFoldersService'
 import { testManagementService } from '@/services/testManagementService'
 import { useAuthStore } from '@/store/authStore'
 import { useProjectStore } from '@/store/projectStore'
@@ -24,19 +25,21 @@ vi.mock('@/hooks/useUserManagement', () => ({ useProjectMembers: () => ({ data: 
 vi.mock('react-hot-toast', () => ({
   default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), loading: vi.fn() }),
 }))
+vi.mock('@/services/testCaseFoldersService', () => ({ testCaseFoldersService: { clonePlan: vi.fn() } }))
 vi.mock('@/services/testManagementService', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/services/testManagementService')>()
   return {
     ...real,
     testManagementService: {
       ...real.testManagementService,
-      listPlans: vi.fn(), createPlan: vi.fn(), updatePlan: vi.fn(), getPlanItems: vi.fn(),
+      listPlans: vi.fn(), getPlan: vi.fn(), createPlan: vi.fn(), updatePlan: vi.fn(), getPlanItems: vi.fn(),
       downloadPlanWord: vi.fn(), downloadPlanPdf: vi.fn(), aiCreatePlanAsync: vi.fn(), aiTaskStatus: vi.fn(),
     },
   }
 })
 
 const service = vi.mocked(testManagementService)
+const clonePlan = vi.mocked(testCaseFoldersService.clonePlan)
 
 function plan(overrides: Partial<TestPlan> = {}): TestPlan {
   return {
@@ -82,6 +85,49 @@ beforeEach(() => {
 afterEach(() => {
   act(() => useAuthStore.setState({ user: null }))
   selectProject('all')
+})
+
+describe('Plans: Clone (TM-6)', () => {
+  const COPY = plan({ id: 'plan-2', name: 'Copy of Sprint 42 regression', executed_cases: 0, passed_cases: 0, failed_cases: 0, cloned_from_id: 'plan-1' })
+  const open = async (name?: string) => fireEvent.click(within(await card(name)).getByRole('heading'))
+
+  it('sends one request, reads the list again and opens the new plan, which names its original', async () => {
+    service.getPlan.mockResolvedValue(plan())
+    clonePlan.mockImplementation(async () => {
+      service.listPlans.mockResolvedValue(pageOf([COPY, plan()]))
+      return COPY
+    })
+    renderPlans()
+    await open()
+    expect(document.querySelector('[data-cloned-from]')).toBeNull()
+    fireEvent.click(within(await card()).getByRole('button', { name: 'Clone' }))
+    const copy = await card(COPY.name)
+    expect(clonePlan.mock.calls).toEqual([['plan-1']])
+    expect(toast.success).toHaveBeenCalledWith('Copy of Sprint 42 regression created as a draft')
+    await waitFor(() => expect(copy.querySelector('[data-cloned-from]')).toHaveTextContent('Cloned from Sprint 42 regression'))
+    expect(service.getPlan).toHaveBeenCalledWith('plan-1')
+    expect(service.getPlanItems).toHaveBeenLastCalledWith('plan-2')
+    // The plan that was open has closed: one plan is open at a time.
+    expect(within(await card()).queryByRole('button', { name: 'Clone' })).toBeNull()
+  })
+
+  it('says why it was refused, and the list stays as it is', async () => {
+    clonePlan.mockRejectedValue({ response: { status: 403, data: { detail: 'Requires at least TESTER role' } } })
+    renderPlans()
+    await open()
+    fireEvent.click(within(await card()).getByRole('button', { name: 'Clone' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Requires at least TESTER role'))
+    expect(service.listPlans).toHaveBeenCalledTimes(1)
+    expect(within(await card()).getByRole('button', { name: 'Clone' })).toBeEnabled()
+  })
+
+  it('is not offered to a viewer', async () => {
+    act(() => useAuthStore.setState({ user: { id: 'u-v', role: 'VIEWER' } as never }))
+    renderPlans()
+    await open()
+    expect(await screen.findByRole('button', { name: 'Word' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Clone' })).toBeNull()
+  })
 })
 
 describe('Plans: the list', () => {

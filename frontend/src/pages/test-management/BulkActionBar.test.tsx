@@ -6,6 +6,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createRef } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { FOLDERS, PAYMENTS } from '@/test/folderFixtures'
 import type { ManagedTestCase, TestCaseBulkResponse } from '@/types/test-management'
 
 const bulkUpdate = vi.fn()
@@ -101,6 +102,22 @@ describe('BulkActionBar', () => {
     view.unmount()
     renderBar({ lifecycleV2: false })
     expect(optionLabels(action())).toEqual(['Choose an action…', 'Owner', 'Priority', 'Add tags', 'Remove tags', 'Move to suite'])
+  })
+
+  it('moves the selected cases to a folder, or out of theirs', async () => {
+    bulkUpdate.mockResolvedValue(answer([{ id: A.id, outcome: 'changed' }]))
+    const { props } = renderBar({ selected: [A], folders: FOLDERS.items })
+    expect(optionLabels(action()).slice(-2)).toEqual(['Move to suite', 'Move to folder'])
+    fireEvent.change(action(), { target: { value: 'move_to_folder' } })
+    const folder = screen.getByRole('combobox', { name: 'Folder' })
+    expect(optionLabels(folder)).toEqual(['Choose a folder…', 'No folder', 'Shop', 'Shop / Payments', 'Shop / Payments / Refunds', 'Sign in'])
+    expect(apply()).toBeDisabled()
+    fireEvent.change(folder, { target: { value: PAYMENTS } })
+    fireEvent.click(apply())
+    await waitFor(() => expect(props.onApplied).toHaveBeenCalledTimes(1))
+    expect(bulkUpdate).toHaveBeenCalledWith({
+      project_id: 'p-1', case_ids: [A.id], expected_versions: { [A.id]: 1 }, action: 'move_to_folder', folder_id: PAYMENTS,
+    })
   })
 
   it('Change status offers Deprecate / Archive / Reinstate only when canRetire (QA leads and admins)', () => {

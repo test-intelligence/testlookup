@@ -96,6 +96,10 @@ describe('bulkActionOptions', () => {
     expect(bulkActionOptions(true).map((o) => o.label)).toEqual(['Change status', 'Owner', 'Priority', 'Add tags', 'Remove tags', 'Move to suite'])
     expect(bulkActionOptions(false).map((o) => o.value)).toEqual(['set_owner', 'set_priority', 'add_tags', 'remove_tags', 'move_to_suite'])
   })
+
+  it('Move to folder only where there are folders', () => {
+    expect(bulkActionOptions(false, true).slice(-1)).toEqual([{ value: 'move_to_folder', label: 'Move to folder' }])
+  })
 })
 
 describe('isSelectable', () => {
@@ -140,6 +144,9 @@ describe('applyBlocker (Apply disabled until the field is set; at 0 selected, al
     [{ action: 'add_tags', tags: 'regression' } as const, 1, null],
     [{ action: 'move_to_suite', suiteName: '  ' } as const, 1, 'Name the suite to move to'],
     [{ action: 'move_to_suite', suiteName: 'Checkout' } as const, 1, null],
+    [{ action: 'move_to_folder', folder: '' } as const, 1, 'Choose a folder.'],
+    [{ action: 'move_to_folder', folder: 'none' } as const, 1, null],
+    [{ action: 'move_to_folder', folder: 'f-1' } as const, 1, null],
   ])('%# %j with %i selected → %s', (choice, count, expected) => {
     expect(applyBlocker(choice, count)).toBe(expected)
   })
@@ -194,6 +201,14 @@ describe('bulkRequestFor (exact bodies, expected_versions keyed by id)', () => {
     expect(bulkRequestFor('p-1', [C], { action: 'move_to_suite', suiteName: '  Checkout ' })).toEqual({
       project_id: 'p-1', case_ids: [C.id], expected_versions: { [C.id]: 7 }, action: 'move_to_suite', suite_name: 'Checkout',
     })
+  })
+
+  it('move to a folder, or out of every folder as an explicit null', () => {
+    const base = { project_id: 'p-1', case_ids: [C.id], expected_versions: { [C.id]: 7 }, action: 'move_to_folder' }
+    expect(bulkRequestFor('p-1', [C], { action: 'move_to_folder', folder: 'f-1' })).toEqual({ ...base, folder_id: 'f-1' })
+    const out = bulkRequestFor('p-1', [C], { action: 'move_to_folder', folder: 'none' })
+    expect(out).toEqual({ ...base, folder_id: null })
+    expect('folder_id' in out).toBe(true)
   })
 
   it('a row listed twice is sent once, in list order', () => {

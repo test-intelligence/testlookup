@@ -9,7 +9,7 @@ import {
   User, CheckCircle2, AlertCircle,
   RotateCcw, MessageSquare, History, Shield, FileText,
   ChevronUp, Trash2, BookOpen,
-  Download, Layers, Pencil, Server, Upload, ListOrdered,
+  Download, Folder, Layers, Pencil, Server, Upload, ListOrdered,
 } from 'lucide-react'
 import { clsx } from 'clsx'
 import toast from 'react-hot-toast'
@@ -144,6 +144,13 @@ import CaseRequirementsSection from '@/pages/test-management/CaseRequirementsSec
 import GeneratedTestFiles from './test-management/GeneratedTestFiles'
 import SavedGenerationCitations from '@/components/rag/SavedGenerationCitations'
 import RequirementCoverageCard from '@/pages/test-management/RequirementCoverageCard'
+// TM-6: folders (the tree and its first set-up load when they are shown) and clones.
+import { CaseClonedFrom, CloneButton, PlanClonedFrom } from '@/pages/test-management/ClonedFrom'
+import FolderSelect from '@/pages/test-management/FolderSelect'
+import { ALL_CASES_LABEL, FOLDERS_TITLE, NO_FOLDER_LABEL, emptyFolderText, folderById, folderFilterText, shownPath } from '@/pages/test-management/folderModel'
+import { useCaseFolders } from '@/pages/test-management/useCaseFolders'
+import { testCaseFoldersService } from '@/services/testCaseFoldersService'
+import type { TestCaseFolder } from '@/types/test-library'
 
 // TM-3 V3: read only when the section is opened.
 import PlanCurrentRun, { planTakesResults } from '@/pages/test-management/PlanCurrentRun'
@@ -151,6 +158,8 @@ const BaselinesTab = lazyWithRetry(() => import('@/pages/test-management/Baselin
 const RequirementsTab = lazyWithRetry(() => import('@/pages/test-management/RequirementsTab'))
 const PlanRunsPanel = lazyWithRetry(() => import('@/pages/test-management/PlanRunsPanel'))
 const RunPage = lazyWithRetry(() => import('@/pages/test-management/RunPage'))
+const FolderTree = lazyWithRetry(() => import('@/pages/test-management/FolderTree'))
+const FolderSetUp = lazyWithRetry(() => import('@/pages/test-management/FolderSetUp'))
 const EnvironmentsSection = lazyWithRetry(() => import('@/pages/test-management/EnvironmentsSection'))
 
 // ─── Constants / helpers ─────────────────────────────────────────────────────
@@ -178,15 +187,24 @@ const PLAN_STATUS_COLORS: Record<string, string> = {
 
 // ── Create Test Case form ─────────────────────────────────────────────────────
 
-interface CreateCaseModalProps { projectId: string; onClose: () => void; onCreated: () => void; slot?: InlineSlot }
+interface CreateCaseModalProps {
+  projectId: string
+  onClose: () => void
+  onCreated: () => void
+  slot?: InlineSlot
+  /** TM-6 L1: the project's folders (none = no Folder field) and the one the list shows. */
+  folders: readonly TestCaseFolder[]
+  folder: string | null
+}
 
-function CreateCaseModal({ projectId, onClose, onCreated, slot }: CreateCaseModalProps) {
+function CreateCaseModal({ projectId, onClose, onCreated, slot, folders, folder }: CreateCaseModalProps) {
   const [title, setTitle] = useState('')
   const [testType, setTestType] = useState('functional')
   const [priority, setPriority] = useState('medium')
   const [assigneeId, setAssigneeId] = useState<string>('')
   const [featureArea, setFeatureArea] = useState('')
   const [suiteName, setSuiteName] = useState('')
+  const [folderId, setFolderId] = useState(() => folderById(folders, folder)?.id ?? '')
   const [objective, setObjective] = useState('')
   const [preconditions, setPreconditions] = useState('')
   const [steps, setSteps] = useState<TestStep[]>([{ step_number: 1, action: '', expected_result: '' }])
@@ -223,6 +241,7 @@ function CreateCaseModal({ projectId, onClose, onCreated, slot }: CreateCaseModa
         assignee_id: assignees.find(a => a.id === assigneeId)?.id,
         feature_area: featureArea || undefined,
         suite_name: suiteName || undefined,
+        folder_id: folderById(folders, folderId)?.id,
         objective: objective || undefined,
         preconditions: preconditions || undefined,
         steps: steps.filter(s => s.action.trim()).map((s, i) => ({ ...s, step_number: i + 1 })),
@@ -289,6 +308,12 @@ function CreateCaseModal({ projectId, onClose, onCreated, slot }: CreateCaseModa
             <input id="tm-field-5" className="input w-full" value={suiteName} onChange={e => setSuiteName(e.target.value)} placeholder="e.g. LoginSuite, CheckoutTests" />
           </div>
         </div>
+        {folders.length > 0 && (
+          <div>
+            <label htmlFor="tm-field-folder" className="block text-xs text-[var(--color-text-muted)] mb-1">Folder</label>
+            <FolderSelect id="tm-field-folder" folders={folders} value={folderId} onChange={setFolderId} before={[{ value: '', label: NO_FOLDER_LABEL }]} />
+          </div>
+        )}
         <div>
           <label htmlFor="tm-field-6" className="block text-xs text-[var(--color-text-muted)] mb-1">Objective</label>
           <textarea id="tm-field-6" className="input w-full h-16 resize-none" value={objective} onChange={e => setObjective(e.target.value)} placeholder="What is the goal of this test?" />
@@ -451,6 +476,11 @@ interface CaseDetailPanelProps {
   requirementTraceability?: boolean
   /** W13 TCL-06: filter the case list by a requirement key (a key in the Requirements section). */
   onFilterRequirement?: (normalizedKey: string) => void
+  /** TM-6 L1: the project's folders; null = it does not use them. */
+  folders: readonly TestCaseFolder[] | null
+  /** TM-6 L5: a clone was made (it opens), and the original of one is opened. */
+  onCloned: (made: ManagedTestCase) => void
+  onOpenCase: (caseId: string) => void
 }
 
 /**
@@ -464,7 +494,7 @@ interface CaseDetailPanelProps {
 function CaseDetailPanel({
   caseItem, onClose, onRefresh, onCaseChanged, lifecycleV2, projectId, slot, suiteOptions,
   position, onPrev, onNext, expanded, onToggleExpand,
-  requirementTraceability = false, onFilterRequirement = () => undefined,
+  requirementTraceability = false, onFilterRequirement = () => undefined, folders, onCloned, onOpenCase,
 }: CaseDetailPanelProps) {
   const [activeTab, setActiveTab] = useState<DetailTab>('details')
   const [runningAiReview, setRunningAiReview] = useState(false)
@@ -549,6 +579,19 @@ function CaseDetailPanel({
     }
   }
 
+  const caseActions = canEdit ? (
+    <div className="flex flex-shrink-0 items-center gap-2">
+      <CloneButton
+        clone={() => testCaseFoldersService.cloneCase(caseItem.id)}
+        onCloned={onCloned}
+        done={(made) => `${made.title} created as a draft`}
+        failed="The test case could not be cloned. Try again."
+        guard={slot.guard}
+      />
+      <EditCaseButton retired={retired} onEdit={() => slot.open('edit')} />
+    </div>
+  ) : undefined
+
   // The pane is the shared in-page DetailPane (W27 PAN-01) with this panel's
   // exact markup: it never moves focus (manageFocus false) and leaves Escape
   // to the page's own document-level handler (escape "none").
@@ -623,6 +666,7 @@ function CaseDetailPanel({
             <CaseEditForm
               caseItem={caseItem}
               suiteOptions={suiteOptions}
+              folders={folders ?? undefined}
               slot={slot}
               onCancel={() => slot.close()}
               onSaved={(updated) => {
@@ -647,11 +691,11 @@ function CaseDetailPanel({
                     onRefresh()
                     void mutateReviews()
                   }}
-                  edit={canEdit ? <EditCaseButton retired={retired} onEdit={() => slot.open('edit')} /> : undefined}
+                  edit={caseActions}
                 />
               ) : canEdit ? (
                 <div role="group" aria-label="Case actions" data-case-toolbar="" className="flex flex-wrap items-start justify-end gap-2">
-                  <EditCaseButton retired={retired} onEdit={() => slot.open('edit')} />
+                  {caseActions}
                 </div>
               ) : null}
               <LatestResultBlock caseItem={caseItem} />
@@ -723,6 +767,7 @@ function CaseDetailPanel({
                   <span className="font-medium">Author</span> {caseItem.draft_author}
                 </p>
               )}
+              {caseItem.cloned_from_id && <CaseClonedFrom caseItem={caseItem} onOpenCase={onOpenCase} />}
               <div className="grid grid-cols-2 gap-3 text-sm">
                 {(isAutomation ? [
                   // What an automation result actually carries; severity,
@@ -744,6 +789,14 @@ function CaseDetailPanel({
                     <p className={clsx('text-[var(--color-text-secondary)] break-words', !isAutomation && 'capitalize')}>{value}</p>
                   </div>
                 ))}
+                {!isAutomation && folders && (
+                  <div className="col-span-2 bg-[var(--color-bg-secondary)] rounded-lg p-3" data-case-folder="">
+                    <p className="text-xs text-[var(--color-text-muted)] mb-0.5">Folder</p>
+                    <p className="text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">
+                      {caseItem.folder_path ? shownPath(caseItem.folder_path) : NO_FOLDER_LABEL}
+                    </p>
+                  </div>
+                )}
               </div>
               {caseItem.tags && caseItem.tags.length > 0 && (
                 <div>
@@ -1092,13 +1145,15 @@ interface TestCasesTabProps {
    * page. Default off, so a test rendering the tab directly sees none of it.
    */
   requirementTraceability?: boolean
+  /** TM-6 L1: the `test_case_folders` flag, read once by the page as well. */
+  foldersEnabled?: boolean
 }
 
 /** The search box's words; with traceability on it also matches requirement keys. */
 const SEARCH_PLACEHOLDER = 'Search by title, tags or ID…'
 const SEARCH_PLACEHOLDER_REQUIREMENTS = 'Search by title, tags, ID or requirement…'
 
-export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGeneration, requirementTraceability = false }: TestCasesTabProps) {
+export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGeneration, requirementTraceability = false, foldersEnabled = false }: TestCasesTabProps) {
   // ── Filter state (W13 TCL-01) ───────────────────────────────────────
   // Every filter lives in the URL (`caseFilterState.ts`: `status`, `priority`,
   // `type`, `owner`, `automation`, `cases_suite`, `q`, `ai`, `requirement`),
@@ -1139,7 +1194,7 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
   // page, between the alerts and the cases row (the tab's form slot: a form
   // with typed input asks before the other replaces it). W13 TCL-04: Import
   // opens in the same slot (`'import'`).
-  const topSlot = useInlineSlot<'create' | 'ai' | 'import'>()
+  const topSlot = useInlineSlot<'create' | 'ai' | 'import' | 'folders'>()
   const closeTop = useSlotCloser(topSlot)
   const [showInsights, setShowInsights] = useState(false)
   const [selectedCase, setSelectedCase] = useState<ManagedTestCase | null>(null)
@@ -1155,6 +1210,8 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
   const { hasRole } = usePermissions()
   const canWrite = Boolean(projectId) && hasRole('TESTER')
   const canRetire = hasRole('QA_LEAD')
+  // Deleting a folder and making the first ones move many test cases at once.
+  const canReorganise = canWrite && hasRole('QA_ENGINEER')
   // The version history export is the project's QA leads'.
   const { holds: leadsHere } = useRoleInProject('QA_LEAD', projectId, canRetire)
   // The case pane's one open form (the edit form, or a Status move's reason): closing the pane,
@@ -1214,6 +1271,16 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // TM-6 L1: the folder tree beside the list. A case open beside it takes its room.
+  const folders = useCaseFolders({
+    enabled: foldersEnabled, projectId, canWrite, caseOpen: Boolean(caseParam), filters, applyFilters,
+    onMoved: (result) => {
+      handleRefresh()
+      if (selectedCases.length > 0) setSelection(pruneSelection(bulkState.ids, result))
+    },
+  })
+  const folderFilter = folders.filter
+
   // One value of a list filter is sent as today's plain string, several as
   // repeated keys; the owner as `owner` (never the `assignee_id` the route ignored).
   const params = useMemo(() => {
@@ -1233,15 +1300,17 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
       aiGenerated: filters.aiGenerated,
       automation: filters.automation,
       requirement: filters.requirement,
+      folder: folderFilter,
+      subfolders: filters.subfolders,
     })
-  }, [page, filters, projectId, includeAutomation])
+  }, [page, filters, folderFilter, projectId, includeAutomation])
 
   const {
     data,
     isLoading,
     error: casesError,
     mutate: mutateCases,
-  } = useTestCases(params)
+  } = useTestCases(params, folders.ready)
   // Was a hardcoded "knowledge graph rebuilt just now" -- a fabricated
   // freshness claim (#893) about an event this page cannot observe. Report
   // when the payload actually arrived instead.
@@ -1268,9 +1337,10 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
   // library health are DIFFERENT SWR keys, so refreshing only the table left
   // the health asserting "1 cases" beside a list showing 2 until the 60 s
   // background poll caught up.
+  const refreshFolders = folders.refresh
   const handleRefresh = useCallback(
-    () => { void mutateCases(); void mutateHealth() },
-    [mutateCases, mutateHealth],
+    () => { void mutateCases(); void mutateHealth(); refreshFolders() },
+    [mutateCases, mutateHealth, refreshFolders],
   )
 
   const retryCaseData = useCallback(async () => {
@@ -1606,7 +1676,7 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
           authored-only answer (a filter the merged automation path cannot
           apply) and the requirement filter's removable chip (set from a link
           or a gap, TCL-06). Absent in every default world. */}
-      {(data?.automation_rows_excluded || filters.requirement) && (
+      {(data?.automation_rows_excluded || filters.requirement || (folderFilter && !folders.column)) && (
         <div className="flex items-center gap-3 flex-wrap text-xs text-[var(--color-text-muted)]" data-cases-filter-note>
           {filters.requirement && (
             <span className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] px-2 py-0.5 text-[var(--color-text)]">
@@ -1616,6 +1686,22 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
                 className="text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
                 aria-label={`Remove the requirement filter ${filters.requirement}`}
                 onClick={() => applyFilters({ ...filters, requirement: null })}
+              >
+                ×
+              </button>
+            </span>
+          )}
+          {/* The tree shows what is chosen in it; while it is folded away this does. */}
+          {folderFilter && !folders.column && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] px-2 py-0.5 text-[var(--color-text)]" data-folder-filter="">
+              <span className="max-w-[48ch] truncate" title={folderFilterText(folders.items, folderFilter, filters.subfolders)}>
+                {folderFilterText(folders.items, folderFilter, filters.subfolders)}
+              </span>
+              <button
+                type="button"
+                className="text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                aria-label="Remove the folder filter"
+                onClick={() => applyFilters({ ...filters, folder: null, subfolders: true })}
               >
                 ×
               </button>
@@ -1668,6 +1754,7 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
           lifecycleV2={lifecycleV2}
           canRetire={canRetire}
           suiteOptions={suiteOptions}
+          folders={folders.items}
           onSelectPage={() => setSelection(selectableOnPage.map((tc) => tc.id))}
           onClear={() => setSelection([], false)}
           onApplied={handleBulkApplied}
@@ -1683,6 +1770,8 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
           slot={topSlot}
           onClose={() => closeTop('create')}
           onCreated={handleRefresh}
+          folders={folders.items}
+          folder={folderFilter}
         />
       )}
       {topSlot.openKey === 'ai' && projectId && (
@@ -1705,6 +1794,11 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
           onImported={() => handleRefresh()}
           onOpenCase={pickCaseById}
         />
+      )}
+      {topSlot.openKey === 'folders' && projectId && (
+        <Suspense fallback={<div className="flex justify-center py-6"><LoadingSpinner /></div>}>
+          <FolderSetUp key={`folders-${projectId}`} projectId={projectId} onClose={() => closeTop('folders')} onDone={handleRefresh} />
+        </Suspense>
       )}
 
       {/* The cases table, the page's primary content, at full width (the
@@ -1737,6 +1831,12 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
             onToggleExpand={() => setCaseExpanded((v) => !v)}
             requirementTraceability={requirementTraceability}
             onFilterRequirement={filterByRequirement}
+            folders={folders.on ? folders.items : null}
+            onCloned={(made) => {
+              handleRefresh()
+              leaveCase(() => openCase(made))()
+            }}
+            onOpenCase={pickCaseById}
           />
         ) : null}
         list={<>
@@ -1746,6 +1846,17 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
             <div className="px-4 py-3 space-y-2" style={{ borderBottom: '1px solid var(--color-border)' }}>
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-4 flex-wrap min-w-0">
+                {folders.canShow && (
+                  <button
+                    type="button"
+                    onClick={folders.toggleShown}
+                    aria-pressed={folders.column}
+                    title={folders.column ? 'Hide the folders' : 'Show the folders'}
+                    className="btn-ghost btn-sm -ml-2 -mr-2 inline-flex items-center gap-1.5 aria-pressed:text-[var(--color-text)]"
+                  >
+                    <Folder className="h-3.5 w-3.5" /> {FOLDERS_TITLE}
+                  </button>
+                )}
                 <h3 className="text-sm font-semibold m-0 text-[var(--color-text)]">
                   Cases <span className="font-normal text-[var(--color-text-muted)] text-xs ml-2">{totalShown} of {casesTotal} · sorted by {sortLabel}</span>
                 </h3>
@@ -1796,11 +1907,30 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
             />
             </div>
 
+            <WithFolders tree={folders.column && projectId ? (
+              <FolderTree
+                key={projectId}
+                projectId={projectId}
+                data={folders.data}
+                failed={folders.failed}
+                onRetry={folders.retry}
+                selected={folderFilter}
+                subfolders={filters.subfolders}
+                onSelect={folders.choose}
+                canWrite={canWrite}
+                canReorganise={canReorganise}
+                drag={folders.drag}
+                onDrag={folders.setDrag}
+                onDropCases={(to) => void folders.dropCases(to)}
+                onSetUp={() => topSlot.open('folders')}
+                onCasesMoved={handleRefresh}
+              />
+            ) : null}>
             {casesError && !data ? (
               <div role="status" className="px-4 py-12 text-center text-sm text-[var(--color-text-muted)]">
                 No test-case data is available until the request succeeds.
               </div>
-            ) : isLoading ? (
+            ) : isLoading || !folders.ready ? (
               <div className="flex items-center justify-center py-12"><LoadingSpinner size="lg" /></div>
             ) : cases.length === 0 ? (
               <EmptyStateBlock
@@ -1808,6 +1938,7 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
                 onCreate={() => topSlot.open('create')}
                 onAiGenerate={() => topSlot.open('ai')}
                 onReset={() => applyFilters(EMPTY_CASE_FILTERS)}
+                folder={emptyFolderText(folders.items, { ...filters, folder: folderFilter }, canWrite)}
               />
             ) : (
               <CasesTableBody
@@ -1827,6 +1958,11 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
                   pageState: pageSelectionState,
                   onTogglePage: togglePageSelection,
                 } : undefined}
+                // Dragging a ticked row takes every ticked row along.
+                drag={folders.column && canWrite && folders.items.length > 0 ? {
+                  onStart: (event, tc) => folders.startDrag(event, bulkState.ids.includes(tc.id) ? selectedCases : [tc]),
+                  onEnd: () => folders.setDrag(null),
+                } : undefined}
               />
             )}
 
@@ -1840,10 +1976,24 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
                 bulkHint={canWrite ? (isMacPlatform() ? '⌘E bulk edit' : 'Ctrl+E bulk edit') : null}
               />
             )}
+            </WithFolders>
         </>}
       />
 
       <EvidenceGapLists key={`gaps-${projectId ?? ALL_PROJECTS_ID}`} projectId={projectId} />
+    </div>
+  )
+}
+
+/** The folder tree beside the table, inside the Cases card; without one, the table alone as it always was. */
+function WithFolders({ tree, children }: { tree: ReactNode; children: ReactNode }) {
+  if (!tree) return <>{children}</>
+  return (
+    <div className="flex items-stretch" data-with-folders="">
+      <div className="w-60 flex-shrink-0 border-r border-[var(--color-border)]">
+        <Suspense fallback={<div className="p-3"><LoadingSpinner size="sm" /></div>}>{tree}</Suspense>
+      </div>
+      <div className="min-w-0 flex-1">{children}</div>
     </div>
   )
 }
@@ -2032,7 +2182,7 @@ function PageSelectBox({ state, onToggle }: { state: 'none' | 'some' | 'all'; on
 // Exported for isolated column-structure tests (same precedent as OwnerCell).
 export function CasesTableBody({
   cases, onRowClick, onDeprecate, onPromoted, lifecycleV2, selectedId = null, compact = false, belowRow,
-  canDeprecate = true, selection,
+  canDeprecate = true, selection, drag,
 }: {
   cases: ManagedTestCase[]
   onRowClick: (c: ManagedTestCase) => void
@@ -2049,6 +2199,8 @@ export function CasesTableBody({
   canDeprecate?: boolean
   /** W28 TCM-03: the bulk selection; absent, no checkboxes. */
   selection?: CasesTableSelection
+  /** TM-6 L1: a selectable row can be dragged to a folder; absent, no row can. */
+  drag?: { onStart: (event: React.DragEvent, tc: ManagedTestCase) => void; onEnd: () => void }
 }) {
   return (
     <div className="overflow-x-auto">
@@ -2090,6 +2242,7 @@ export function CasesTableBody({
               selection={selection && selection.canSelect(tc)
                 ? { checked: selection.isSelected(tc.id), onToggle: () => selection.onToggle(tc) }
                 : undefined}
+              drag={selection?.canSelect(tc) ? drag : undefined}
             />
           ))}
         </tbody>
@@ -2136,6 +2289,7 @@ function CaseRow({
   belowRow,
   canDeprecate = true,
   selection,
+  drag,
 }: {
   tc: ManagedTestCase
   onRowClick: (c: ManagedTestCase) => void
@@ -2148,6 +2302,7 @@ function CaseRow({
   canDeprecate?: boolean
   /** W28: this row's checkbox (inside the Test case cell, before the title). */
   selection?: { checked: boolean; onToggle: () => void }
+  drag?: { onStart: (event: React.DragEvent, tc: ManagedTestCase) => void; onEnd: () => void }
 }) {
   const deprecateAllowed = lifecycleV2 ? tc.allowed_actions?.includes('deprecate') === true : true
   const editedAfterApproval = tc.review_required === true && tc.edited_after_approval === true
@@ -2171,6 +2326,9 @@ function CaseRow({
       }}
       className={clsx('transition-colors', !selected && 'hover:bg-[var(--color-bg-hover)]')}
       onClick={() => onRowClick(tc)}
+      draggable={drag ? true : undefined}
+      onDragStart={drag ? (event) => drag.onStart(event, tc) : undefined}
+      onDragEnd={drag?.onEnd}
     >
       <td style={{ padding: '9px 12px', width: '100%', maxWidth: 0 }}>
         <div className="flex items-center gap-2 min-w-0">
@@ -2420,26 +2578,29 @@ function CasesTableFooter({ shown, total, pages, page, onPage, bulkHint = null }
 }
 
 function EmptyStateBlock({
-  canCreate, onCreate, onAiGenerate, onReset,
+  canCreate, onCreate, onAiGenerate, onReset, folder,
 }: {
   /** W28: TESTER+ in one project (it was: a project is selected). */
   canCreate: boolean
   onCreate: () => void
   onAiGenerate: () => void
   onReset: () => void
+  /** What to say when nothing but a folder filters the list (TM-6). */
+  folder: ReturnType<typeof emptyFolderText>
 }) {
+  const hint = folder ? folder.hint : 'Reset filters, or generate cases from your knowledge graph.'
   return (
     <div className="flex flex-col items-center text-center px-4 py-12">
       <ClipboardList className="h-10 w-10 text-[var(--color-text-faint)] mb-3" />
-      <p className="text-sm m-0 font-medium text-[var(--color-text)]">No test cases match your filters.</p>
-      <p className="text-xs m-0 mt-1 text-[var(--color-text-muted)]">Reset filters, or generate cases from your knowledge graph.</p>
+      <p className="text-sm m-0 font-medium text-[var(--color-text)]">{folder?.title ?? 'No test cases match your filters.'}</p>
+      {hint && <p className="text-xs m-0 mt-1 text-[var(--color-text-muted)]">{hint}</p>}
       <div className="flex gap-2 mt-3 flex-wrap justify-center">
         <button
           onClick={onReset}
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text)] border rounded-md"
           style={{ borderColor: 'var(--color-border)' }}
         >
-          Reset filters
+          {folder ? ALL_CASES_LABEL : 'Reset filters'}
         </button>
         {canCreate && (
           <>
@@ -3091,6 +3252,20 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
                 {expandedPlan === plan.id && (
                   <div className="border-t border-[var(--color-border)] p-4 space-y-3">
                     <div className="flex items-center gap-2 justify-end">
+                      {plan.cloned_from_id && <PlanClonedFrom planId={plan.cloned_from_id} />}
+                      {canWritePlans && projectId && (
+                        <CloneButton
+                          clone={() => testCaseFoldersService.clonePlan(plan.id)}
+                          onCloned={(made) => {
+                            setPage(1)
+                            setExpandedPlan(made.id)
+                            setPlanView('items')
+                            void mutate()
+                          }}
+                          done={(made) => `${made.name} created as a draft`}
+                          failed="The plan could not be cloned. Try again."
+                        />
+                      )}
                       <button
                         onClick={() => handlePlanDownload(plan.id, 'word')}
                         disabled={downloadingPlan !== null}
@@ -4118,6 +4293,7 @@ export default function TestManagementPage() {
   const lifecycleV2 = useFeatureEnabled('test_case_lifecycle_v2')
   // W13 TCL-06: read ONCE here, beside the lifecycle flag, and passed down.
   const requirementTraceability = useFeatureEnabled('test_case_requirement_traceability')
+  const foldersEnabled = useFeatureEnabled('test_case_folders')
   const baselines = useFeatureEnabled('test_baselines')
   // The More menu offers a section only while the project has its feature on.
   const hiddenTabs = useMemo<TmTab[]>(() => [
@@ -4165,7 +4341,10 @@ export default function TestManagementPage() {
 
       <div data-tab-panel={activeTab}>
         {activeTab === 'cases'      && (
-          <TestCasesTab projectId={tabProjectId} lifecycleV2={lifecycleV2} followAiTask={followInPage} requirementTraceability={requirementTraceability} />
+          <TestCasesTab
+            projectId={tabProjectId} lifecycleV2={lifecycleV2} followAiTask={followInPage}
+            requirementTraceability={requirementTraceability} foldersEnabled={foldersEnabled}
+          />
         )}
         {activeTab === 'suites'     && <TestSuitesTab key={projectKey} projectId={tabProjectId} />}
         {activeTab === 'plans'      && <TestPlansTab projectId={tabProjectId} />}

@@ -408,6 +408,18 @@ async def test_the_round_trip_copies_every_entity_into_a_new_project_and_nothing
     assert chained >= 1                                                   # the baseline chain survived the remap
     # TM-7: a link keeps the record it points to, and the copy looks nothing up in the source's tracker.
     assert None not in await _column_values(env, "test_case_requirement_links", "requirement_id", new_id)
+    # TM-6: the tree is whole, the cases are in it, and a clone still says what it came from.
+    placed = (
+        "SELECT c.title || ' in ' || f.path || ' of ' || p.path FROM managed_test_cases c "
+        "JOIN test_case_folders f ON f.id = c.folder_id JOIN test_case_folders p ON p.id = f.parent_id "
+        "WHERE c.project_id = :p"
+    )
+    assert await _scalar(env, placed, p=new_id) == "Checkout charges the saved card in Shop/Payments of Shop"
+    origin = (
+        "SELECT o.title FROM managed_test_cases c JOIN managed_test_cases o ON o.id = c.cloned_from_id "
+        "WHERE c.project_id = :p"
+    )
+    assert await _scalar(env, origin, p=new_id) == "Refund reverses the ledger entry"
     trackers = "SELECT requirement_tracker FROM projects WHERE id = :p"
     assert (await _scalar(env, trackers, p=seeded.project_id), await _scalar(env, trackers, p=new_id)) == ("jira", None)
 
@@ -789,8 +801,9 @@ async def test_a_pre_w25d_archive_imports_with_quality_gates_skipped_and_nothing
     from app.services.project_export_entities import CATALOG_TABLES                      # W30: a schema-1 archive
     from tests.integration.project_transfer_seed import exported_counts
 
-    # TM-7: the archive is from before requirement records (0310) and lists no such entity.
-    EXPORTED_TABLES = [table for table in CATALOG_TABLES if table != "requirements"]
+    # TM-7, TM-6: the archive is from before requirement records (0310) and folders (0311), and lists neither.
+    newer = ("requirements", "test_case_folders")
+    EXPORTED_TABLES = [table for table in CATALOG_TABLES if table not in newer]
     archive = FIXTURE.read_bytes()
     members = _members(archive)
     manifest = json.loads(members["manifest.json"])
@@ -806,7 +819,7 @@ async def test_a_pre_w25d_archive_imports_with_quality_gates_skipped_and_nothing
     assert report["skipped"] == [{"entity": "quality_gates", "column": None, "reason": "retired_table", "count": 1}]
     expected = {table: listed[table] for table in EXPORTED_TABLES}
     assert all(rows > 0 for rows in expected.values()), expected               # declaration is not emission
-    expected["requirements"] = 0
+    expected.update(dict.fromkeys(newer, 0))
     assert report["inserted"] == expected == job.counts                         # nothing else was lost
     async with env.sessions() as db:
         assert await exported_counts(db, job.project_id) == expected

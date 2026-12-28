@@ -1,6 +1,6 @@
 /**
  * The bulk bar on the Cases tab (W28 TCM-03): change the status, owner,
- * priority, tags or suite of the selected cases in ONE request.
+ * priority, tags, suite or folder of the selected cases in ONE request.
  *
  * In the page, between the alerts and the cases layout (the host places it),
  * never an overlay. Every row of it wraps (`flex-wrap`, no fixed widths): CI's
@@ -17,6 +17,7 @@
 import { useId, useMemo, useState, type Ref } from 'react'
 import { useProjectMembers } from '@/hooks/useUserManagement'
 import { errorSentence, testCaseEditingService } from '@/services/testCaseEditingService'
+import type { TestCaseFolder } from '@/types/test-library'
 import type { ManagedTestCase, TestCaseBulkAction, TestCaseBulkResponse } from '@/types/test-management'
 import {
   BULK_PRIORITIES,
@@ -31,6 +32,8 @@ import {
   type BulkChoice,
   type BulkTransition,
 } from './bulkActionModel'
+import { NO_FOLDER, NO_FOLDER_LABEL } from './folderModel'
+import FolderSelect from './FolderSelect'
 
 interface BulkActionBarProps {
   projectId: string
@@ -43,6 +46,8 @@ interface BulkActionBarProps {
   /** Deprecate / Archive / Reinstate offered: QA_LEAD+ (the AMENDMENT; the host passes hasRole('QA_LEAD')). */
   canRetire: boolean
   suiteOptions: string[]
+  /** TM-6 L1: the project's folders; none = no "Move to folder". */
+  folders?: readonly TestCaseFolder[]
   onSelectPage: () => void
   onClear: () => void
   /** The host refreshes both rolls and prunes the selection (pruneSelection). */
@@ -51,6 +56,7 @@ interface BulkActionBarProps {
   actionRef?: Ref<HTMLSelectElement>
 }
 
+const NO_FOLDERS: readonly TestCaseFolder[] = []
 const CONTROL = 'input w-auto max-w-full text-xs py-1.5'
 const TEXT_BUTTON = 'btn-ghost text-xs px-2 py-1 hover:text-[var(--color-text)] disabled:opacity-50'
 
@@ -65,6 +71,7 @@ export default function BulkActionBar({
   lifecycleV2,
   canRetire,
   suiteOptions,
+  folders = NO_FOLDERS,
   onSelectPage,
   onClear,
   onApplied,
@@ -76,7 +83,7 @@ export default function BulkActionBar({
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<{ response: TestCaseBulkResponse; selected: ManagedTestCase[] } | null>(null)
 
-  const actionOptions = useMemo(() => bulkActionOptions(lifecycleV2), [lifecycleV2])
+  const actionOptions = useMemo(() => bulkActionOptions(lifecycleV2, folders.length > 0), [lifecycleV2, folders.length])
   const transitionOptions = useMemo(() => bulkTransitionOptions(canRetire), [canRetire])
 
   // What the controls hold, narrowed to what this viewer may choose now (a lost permission or a v2 switch drops it).
@@ -242,6 +249,18 @@ export default function BulkActionBar({
               {suiteOptions.map((name) => <option key={name} value={name} />)}
             </datalist>
           </>
+        )}
+
+        {effective.action === 'move_to_folder' && (
+          <FolderSelect
+            aria-label="Folder"
+            className={CONTROL}
+            folders={folders}
+            value={effective.folder ?? ''}
+            disabled={applying}
+            before={[{ value: '', label: 'Choose a folder…' }, { value: NO_FOLDER, label: NO_FOLDER_LABEL }]}
+            onChange={(folder) => update({ folder })}
+          />
         )}
 
         {reasonShown && (

@@ -50,7 +50,8 @@ async def _source(
         return baselines.Source(vocab.PLAN, plan=await baselines.load_plan(db, project_id, sent.plan_id, lock=lock))
     filters, _single = await parse_case_list_filters(
         db, user, project_id=project_id, status=sent.status, test_type=sent.test_type, priority=sent.priority,
-        automation=sent.automation or None, requirement=sent.requirement,
+        automation=sent.automation or None, requirement=sent.requirement, folder=sent.folder,
+        subfolders=sent.subfolders,
     )
     return baselines.Source(sent.kind, filters=filters, search=sent.search, suite_name=sent.suite_name)
 

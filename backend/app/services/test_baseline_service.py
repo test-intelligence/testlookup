@@ -96,6 +96,7 @@ class Source:
             "priority": list(self.filters.priorities),
             "automation": self.filters.automation,
             "requirement": self.filters.requirement_key,
+            "folder": self.filters.folder.label if self.filters.folder is not None else None,
             "search": self.search,
         }
         return {key: value for key, value in sent.items() if value}
@@ -106,10 +107,12 @@ class Source:
             return self.plan.name[:500]
         words = {
             "status": "Status", "test_type": "Type", "priority": "Priority", "automation": "Automation",
-            "requirement": "Requirement", "search": "Search",
+            "requirement": "Requirement", "folder": "Folder", "search": "Search",
         }
         parts = [
-            f"{words[key]}: {', '.join(value) if isinstance(value, list) else value}".replace("_", " ")
+            # A folder's own name is said as it is; the others are the filters' words.
+            f"{words[key]}: {value}" if key == "folder"
+            else f"{words[key]}: {', '.join(value) if isinstance(value, list) else value}".replace("_", " ")
             for key, value in (self.facts() or {}).items() if key in words
         ]
         if self.kind == vocab.SUITE:

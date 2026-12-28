@@ -761,6 +761,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/test-management/cases/{case_id}/ai-review` | Ai Review Case | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/{case_id}/allowed-transitions` | Get Allowed Transitions | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/{case_id}/citations` | List the saved citations of a generated case | [RAG Generation](api/rag-generation.md) |
+| POST | `/api/v1/test-management/cases/{case_id}/clone` | Clone Test Case | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/{case_id}/comments` | List Comments | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/{case_id}/comments` | Add Comment | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/{case_id}/diff` | Get Test Case Version Diff | [Test Management](api/test-management.md) |
@@ -789,6 +790,11 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/test-management/environments` | Create Test Environment | [Test Management](api/test-management.md) |
 | DELETE | `/api/v1/test-management/environments/{environment_id}` | Delete Test Environment | [Test Management](api/test-management.md) |
 | PATCH | `/api/v1/test-management/environments/{environment_id}` | Update Test Environment | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/folders` | List Folders | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/folders` | Create Folder | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/folders/set-up` | Set Up Folders | [Test Management](api/test-management.md) |
+| DELETE | `/api/v1/test-management/folders/{folder_id}` | Delete Folder | [Test Management](api/test-management.md) |
+| PATCH | `/api/v1/test-management/folders/{folder_id}` | Update Folder | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/health` | Get Library Health | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/my-executions` | List My Executions | [Test Management](api/test-management.md) |
 | DELETE | `/api/v1/test-management/plan-runs/{plan_run_id}` | Delete Test Plan Run | [Test Management](api/test-management.md) |
@@ -819,6 +825,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/test-management/plans/ai-create/async` | Ai Create Plan Async | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plans/{plan_id}` | Get Plan | [Test Management](api/test-management.md) |
 | PATCH | `/api/v1/test-management/plans/{plan_id}` | Update Plan | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/plans/{plan_id}/clone` | Clone Plan | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plans/{plan_id}/export/csv` | Export Test Plan Results Csv | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plans/{plan_id}/export/pdf` | Export Test Plan Pdf | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plans/{plan_id}/export/word` | Export Test Plan Word | [Test Management](api/test-management.md) |
@@ -917,4 +924,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **908 HTTP operations**, **768 paths**, **98 domain pages**.
+Total: **915 HTTP operations**, **773 paths**, **98 domain pages**.

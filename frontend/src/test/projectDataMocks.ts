@@ -46,9 +46,9 @@ export const IMPORTED_PROJECT_NAME = 'Payment Service (imported)'
 export const REQUESTER_NAME = 'Quinn Lead'
 const MB = 1024 * 1024
 
-/** The 30 exported entities in plan order (`project_export_entities.EXPORTED`; W25d HYG-02 dropped `quality_gates`, TM-7 added `requirements`). */
+/** The 31 exported entities in plan order (`project_export_entities.EXPORTED`; W25d HYG-02 dropped `quality_gates`, TM-7 added `requirements`, TM-6 `test_case_folders`). */
 export const EXPORTED_ENTITY_NAMES = [
-  'projects', 'test_suites', 'managed_test_cases', 'test_case_versions', 'requirements', 'test_case_requirement_links',
+  'projects', 'test_suites', 'test_case_folders', 'managed_test_cases', 'test_case_versions', 'requirements', 'test_case_requirement_links',
   'dismissed_duplicate_pairs', 'canonical_test_cases', 'test_plans', 'test_plan_items', 'test_strategies',
   'releases', 'release_phases', 'release_gate_policies', 'release_attribution_rules',
   'quarantine_lifecycle_policies', 'notification_transition_policies', 'team_notification_channels',

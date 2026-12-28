@@ -78,6 +78,7 @@ from app.core.test_library_vocab import (
     PRIORITY_ALIASES,
     PRIORITY_INVALID_SENTENCE,
     LIFECYCLE_STATES,
+    NO_FOLDER,
     OWNER_ME,
     TEST_CASE_VIEW_KIND,
     TEST_CASE_VIEW_PAGE,
@@ -4582,6 +4583,8 @@ class ManagedTestCaseCreate(BaseModel):
     # The New Test Case form's Assignee: an active member of the project, or
     # an admin. Without the field the choice was dropped silently.
     assignee_id: Optional[uuid.UUID] = None
+    # TM-6 L1: a folder of the same project; 404 while folders are off for it.
+    folder_id: Optional[uuid.UUID] = None
 
     # The same rules the CSV / Excel import applies (``test_case_import_service``):
     # validators, not Literals, so the published OpenAPI schema stays the same.
@@ -4635,6 +4638,9 @@ class ManagedTestCaseUpdate(BaseModel):
     # case's project, or an admin). Omitted = keep; an explicit null = unassign
     # (exclude_unset tells them apart).
     assignee_id: Optional[uuid.UUID] = None
+    # TM-6 L1: omitted = keep; an explicit null = out of every folder. A move is
+    # audited and saves no version of its own.
+    folder_id: Optional[uuid.UUID] = None
 
 
 class ManagedTestCaseResponse(BaseModel):
@@ -4673,6 +4679,14 @@ class ManagedTestCaseResponse(BaseModel):
     # haven't been backfilled; new rows created with a ``suite_name`` get
     # this populated by the service create path.
     test_suite_id: Optional[uuid.UUID] = None
+    # TM-6 L1 (migration 0311): the folder the case is in and its full path.
+    folder_id: Optional[uuid.UUID] = None
+    folder_path: Optional[str] = None
+    # TM-6 L5: what the case was cloned from. The title is filled where ONE case
+    # is answered, and null when the original is gone.
+    cloned_from_id: Optional[uuid.UUID] = None
+    cloned_from_version: Optional[int] = None
+    cloned_from_title: Optional[str] = None
     tags: Optional[List[Any]] = None
     status: str
     version: int
@@ -4799,6 +4813,9 @@ class TestCaseVersionResponse(BaseModel):
     # TM-3 V5 / V6 (migration 0285)
     requirement_links: Optional[List[TestCaseVersionRequirementLink]] = None  # None = not recorded (before 0285)
     label: Optional[str] = None             # a short name, set once
+    # TM-6 L1 (migration 0311): the folder the case was in when this version was saved
+    folder_id: Optional[uuid.UUID] = None
+    folder_path: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -5041,6 +5058,8 @@ class TestPlanResponse(BaseModel):
     updated_at: datetime
     # TM-3 V1 (migration 0284): the plan's current version; 1 for a plan from before plan history
     version: int = 1
+    # TM-6 L5 (migration 0311): the plan this one was cloned from
+    cloned_from_id: Optional[uuid.UUID] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -5565,6 +5584,84 @@ class DataBackfillResponse(BaseModel):
 # Enum-like fields are plain ``str``; each vocabulary is a module constant in
 # services/test_case_editing_service.py and judged there with one fixed 422.
 
+class TestCaseCloneRequest(BaseModel):
+    """The clone's title; without one it is ``Copy of`` the original's (TM-6 L5)."""
+    title: Optional[str] = Field(None, min_length=3, max_length=500)
+
+
+class TestPlanCloneRequest(BaseModel):
+    """The clone's name; without one it is ``Copy of`` the original's (TM-6 L5)."""
+    name: Optional[str] = Field(None, min_length=2, max_length=500)
+
+
+class TestCaseFolderCreate(BaseModel):
+    """A folder at the top, or in another one (TM-6 L1). The name's rules are ``test_case_folder_vocab.clean_name``."""
+    project_id: uuid.UUID
+    name: str = Field(..., max_length=500)
+    parent_id: Optional[uuid.UUID] = None
+
+
+class TestCaseFolderUpdate(BaseModel):
+    """Rename a folder, move it, or both. ``parent_id``: omitted = stay, null = to the top."""
+    name: Optional[str] = Field(None, max_length=500)
+    parent_id: Optional[uuid.UUID] = None
+
+
+class TestCaseFolderResponse(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    parent_id: Optional[uuid.UUID] = None
+    name: str
+    path: str                               # the names from the top, joined with "/"
+    depth: int                              # 1 = at the top
+    cases: int = 0                          # in this folder itself, without deprecated and archived ones
+    cases_below: int = 0                    # in the folders below it
+
+
+class TestCaseFolderListResponse(BaseModel):
+    """Every folder of a project, a parent before what is in it."""
+    project_id: uuid.UUID
+    items: List[TestCaseFolderResponse]
+    without_folder: int                     # cases in no folder
+    max_depth: int
+
+
+class TestCaseFolderDeleteResponse(BaseModel):
+    deleted: int                            # the folder and those below it
+    cases_moved: int
+    moved_to: Optional[str] = None          # the folder above; null = no folder
+
+
+class TestCaseFolderSetUpRequest(BaseModel):
+    """Make folders from the suites or the feature areas the project's cases have (TM-6)."""
+    project_id: uuid.UUID
+    source: str = Field("suite", max_length=20)     # test_case_folder_vocab.SETUP_SOURCES
+    dry_run: bool = True
+
+
+class TestCaseFolderSetUpFolder(BaseModel):
+    path: str
+    cases: int
+    new: bool                               # False: the folder is already there
+
+
+class TestCaseFolderSetUpLeftOut(BaseModel):
+    value: str
+    cases: int
+    reason: str
+
+
+class TestCaseFolderSetUpResponse(BaseModel):
+    project_id: uuid.UUID
+    source: str
+    dry_run: bool
+    folders: List[TestCaseFolderSetUpFolder]
+    folders_new: int                        # those above them included
+    cases: int                              # what is moved, or would be
+    without_value: int                      # cases with no suite / feature area: they stay in no folder
+    left_out: List[TestCaseFolderSetUpLeftOut]
+
+
 class TestCaseBulkRequest(BaseModel):
     project_id: uuid.UUID
     case_ids: List[uuid.UUID] = Field(..., min_length=1, max_length=200)   # BULK_MAX_IDS; duplicates collapse, order kept
@@ -5576,6 +5673,7 @@ class TestCaseBulkRequest(BaseModel):
     priority: Optional[str] = Field(None, max_length=20)     # set_priority: PRIORITIES
     tags: Optional[List[str]] = Field(None, max_length=20)   # add_tags / remove_tags: each trimmed, 1..100 chars, deduped
     suite_name: Optional[str] = Field(None, max_length=500)  # move_to_suite: trimmed, non-empty
+    folder_id: Optional[uuid.UUID] = None              # move_to_folder; None = out of every folder
 
 
 class TestPlanItemsBulkCreate(BaseModel):
@@ -5695,12 +5793,16 @@ class TestBaselineSource(BaseModel):
     automation: Optional[str] = None
     requirement: Optional[str] = Field(None, max_length=200)
     search: Optional[str] = Field(None, max_length=200)
+    folder: Optional[str] = Field(None, max_length=40)        # a folder's id, or none (TM-6 L1)
+    subfolders: bool = True
 
     @model_validator(mode="after")
     def _one_source(self):
         self.suite_name = (self.suite_name or "").strip() or None
         self.search = (self.search or "").strip() or None
-        filters = (self.status, self.test_type, self.priority, self.automation, self.requirement, self.search)
+        filters = (
+            self.status, self.test_type, self.priority, self.automation, self.requirement, self.search, self.folder,
+        )
         if self.kind == "plan":
             if self.plan_id is None:
                 raise ValueError("Choose the test plan to freeze.")
@@ -6351,6 +6453,8 @@ class TestCaseImportResponse(BaseModel):
     headers: ImportHeaderReport
     summary: ImportSummary
     rows: List[ImportRowResult]                # one per data row, file order (<= IMPORT_MAX_ROWS)
+    # TM-6 L1: the folders of the file's Folder path column that the project did not have (added on an apply)
+    new_folders: List[str] = Field(default_factory=list)
 
 
 # ── W13 TCL-05: the case timeline (GET /cases/{case_id}/timeline) ────────────
@@ -9677,7 +9781,8 @@ def _validate_case_view_filters(filters: dict) -> dict:
     ``CASE_FILTER_MAX_VALUES``; ``owner`` None, ``"me"`` or a user id;
     ``automation`` None or ``CASE_AUTOMATION_FILTERS``; ``suite`` 1-500 and
     ``requirement`` 1-200 characters; ``q`` 1-200 characters, stripped;
-    ``ai_generated`` None or a bool. One sentence per rule
+    ``ai_generated`` None or a bool; ``folder`` a folder's id or ``none`` and
+    ``subfolders`` a bool (TM-6 L1). One sentence per rule
     (``core/test_library_vocab``). Returns the normalised dict: strings
     stripped, lists de-duplicated with their order kept, empty lists dropped,
     a user id in its canonical form. ``owner: "me"`` means the READER.
@@ -9715,6 +9820,18 @@ def _validate_case_view_filters(filters: dict) -> dict:
         if ai_generated is not None and not isinstance(ai_generated, bool):
             raise _case_view_refusal("ai_generated")
         out["ai_generated"] = ai_generated
+    if filters.get("folder") is not None:
+        folder = filters["folder"]
+        if folder != NO_FOLDER:
+            try:
+                folder = str(uuid.UUID(folder))
+            except (AttributeError, TypeError, ValueError):
+                raise _case_view_refusal("folder") from None
+        out["folder"] = folder
+    if "subfolders" in filters:
+        if not isinstance(filters["subfolders"], bool):
+            raise _case_view_refusal("subfolders")
+        out["subfolders"] = filters["subfolders"]
     return out
 
 

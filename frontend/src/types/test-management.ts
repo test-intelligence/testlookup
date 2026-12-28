@@ -218,6 +218,13 @@ export interface ManagedTestCase {
   edited_since_approval_version?: number | null
   /** W28: review required, approved / active, and the marker set. */
   edited_after_approval?: boolean
+  /** TM-6 L1: the folder the case is in and its full path (`Checkout/Payments`); null = none. */
+  folder_id?: string | null
+  folder_path?: string | null
+  /** TM-6 L5: the case this one was cloned from. The title comes with one case, and is null when the original is gone. */
+  cloned_from_id?: string | null
+  cloned_from_version?: number | null
+  cloned_from_title?: string | null
 }
 
 /** W28 TCM-05: a plan execution recorded against one case version. */
@@ -335,6 +342,8 @@ export interface TestPlan {
   updated_at: string
   /** TM-3 V1: the plan's current version; 1 for a plan from before plan history. */
   version?: number
+  /** TM-6 L5: the plan this one was cloned from; null when it is gone. */
+  cloned_from_id?: string | null
 }
 
 export interface TestPlanItem {
@@ -477,6 +486,8 @@ export interface ManagedTestCaseUpdateBody {
   severity?: string
   feature_area?: string | null
   suite_name?: string | null
+  /** TM-6 L1: null = out of every folder. */
+  folder_id?: string | null
   tags?: string[]
   estimated_duration_minutes?: number | null
   is_automated?: boolean
@@ -484,7 +495,7 @@ export interface ManagedTestCaseUpdateBody {
   assignee_id?: string | null
 }
 
-export type TestCaseBulkAction = 'transition' | 'set_owner' | 'set_priority' | 'add_tags' | 'remove_tags' | 'move_to_suite'
+export type TestCaseBulkAction = 'transition' | 'set_owner' | 'set_priority' | 'add_tags' | 'remove_tags' | 'move_to_suite' | 'move_to_folder'
 
 export interface TestCaseBulkRequest {
   project_id: string
@@ -497,6 +508,8 @@ export interface TestCaseBulkRequest {
   priority?: string
   tags?: string[]
   suite_name?: string
+  /** move_to_folder; null = out of every folder. */
+  folder_id?: string | null
 }
 
 export interface TestCaseBulkItemResult {
@@ -729,13 +742,16 @@ export interface DuplicateDetectionRunResult {
 // ── Baselines (TM-3 V3) ────────────────────────────────────────────────────
 // Mirrors backend ``app.models.schemas`` TestBaseline* models.
 
-export type TestBaselineSourceKind = 'filter' | 'suite' | 'plan'
+export type TestBaselineSourceKind = 'filter' | 'suite' | 'plan' | 'folder'
 
 /** What a baseline is taken from. `plan` takes `plan_id` alone; the others take the case list's filters. */
 export interface TestBaselineSource {
   kind: TestBaselineSourceKind
   plan_id?: string
   suite_name?: string
+  /** `folder`: its id, and whether the folders below it are taken too (the server's default: yes). */
+  folder?: string
+  subfolders?: boolean
   status?: string[]
   test_type?: string[]
   priority?: string[]

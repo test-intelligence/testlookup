@@ -54,6 +54,7 @@ from app.services.requirement_traceability_service import (
     traceability_enabled,
     traceability_gaps,
 )
+from app.services.test_case_folder_service import folders_enabled
 from app.services.test_case_import_service import import_cases, read_bounded
 from app.services.test_case_timeline_service import case_timeline
 from app.services.test_library_health_service import library_health
@@ -119,6 +120,10 @@ async def import_test_cases(
     ``ID`` names, when the row's ``Version`` is the case's current version; a
     row without an ``ID`` is created as before. The default ``mode=create``
     ignores ``ID`` and ``Version``.
+
+    With folders on, the ``Folder path`` column (``Checkout/Payments``) puts each
+    case in its folder. The dry run lists the folders the project does not have
+    as ``new_folders``; the import adds them.
     """
     from app.core.test_library_vocab import IMPORT_MODE_INVALID, IMPORT_MODES  # noqa: PLC0415
 
@@ -129,7 +134,7 @@ async def import_test_cases(
     content = await read_bounded(file)
     result = await import_cases(db, project_id=project_id, actor=current_user,
                                 file_name=file.filename or "upload", content=content, dry_run=dry_run,
-                                mode=mode)
+                                mode=mode, folders=await folders_enabled(db, project_id=project_id, user=current_user))
     if not dry_run and result["summary"]["created"] + result["summary"].get("updated", 0) > 0:
         await db.commit()
         await emit_staged_test_management_metrics(db)

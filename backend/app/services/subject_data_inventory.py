@@ -411,6 +411,7 @@ _D_RECORDS: tuple[Location, ...] = (
     _ref("review_requests", "reviewed_by", "Review requests they decided"),
     _ref("service_ownership_rules", "created_by", "Service ownership rules they created"),
     _ref("requirements", "created_by_id", "Requirements they added"),
+    _ref("test_case_folders", "created_by_id", "Test case folders they added"),
     _ref("test_case_requirement_links", "created_by_id", "Requirement links they created"),
     _ref("dismissed_duplicate_pairs", "dismissed_by_user_id", "Duplicate pairs they dismissed"),
     _ref("canonical_test_cases", "retirement_confirmed_by_id", "Test retirements they confirmed"),

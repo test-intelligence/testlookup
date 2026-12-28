@@ -125,6 +125,9 @@ def test_any_other_key_is_refused(extra):
         ("requirement", 12),
         ("ai_generated", "true"),
         ("ai_generated", 1),
+        ("folder", "Shop"),
+        ("folder", 3),
+        ("subfolders", "true"),
     ],
 )
 def test_each_value_rule_refuses_with_its_sentence(key, value):
@@ -135,6 +138,15 @@ def test_each_value_rule_refuses_with_its_sentence(key, value):
     with pytest.raises(ValidationError) as exc:
         SavedViewUpdate(filters=_view(**{key: value}))
     assert _message(exc) == CASE_VIEW_VALUE_SENTENCE.format(key=key)
+
+
+def test_a_view_of_one_folder():
+    """A folder is kept by its id, or ``none`` for the cases that are in no folder."""
+    shop = uuid.uuid4()
+    kept = _create(filters=_view(folder=str(shop).upper(), subfolders=False)).filters
+    assert (kept["folder"], kept["subfolders"]) == (str(shop), False)
+    assert _create(filters=_view(folder="none")).filters["folder"] == "none"
+    assert "folder" not in _create(filters=_view(folder=None)).filters
 
 
 def test_the_bounds_are_inclusive():

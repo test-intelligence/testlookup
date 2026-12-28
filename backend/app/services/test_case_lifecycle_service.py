@@ -540,6 +540,8 @@ def stage_test_case_snapshot(
     forget it: ``await requirement_links_of(db, test_case.id)`` for a case that
     exists, ``[]`` for one created in this transaction. Linking a requirement
     does not save a version; the next save keeps the links as they are then.
+    Neither does moving the case to another folder (TM-6 L1): ``folder_id`` is
+    the folder it is in when the version is saved.
     """
     version = TestCaseVersion(
         test_case_id=test_case.id,
@@ -558,6 +560,7 @@ def stage_test_case_snapshot(
         feature_area=getattr(test_case, "feature_area", None),
         suite_name=getattr(test_case, "suite_name", None),
         test_suite_id=getattr(test_case, "test_suite_id", None),
+        folder_id=getattr(test_case, "folder_id", None),
         tags=getattr(test_case, "tags", None),
         estimated_duration_minutes=getattr(test_case, "estimated_duration_minutes", None),
         is_automated=getattr(test_case, "is_automated", None),

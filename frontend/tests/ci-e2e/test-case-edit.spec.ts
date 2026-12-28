@@ -214,7 +214,7 @@ test('TCM-01 a tester (legacy lifecycle): New test case, AI Generate and Edit; n
   await expect(trash(page, EDIT_CASE), 'no trash below QA lead (the AMENDMENT)').toHaveCount(0)
   await openCase(page, EDIT_CASE)
   await expect(editButton(page)).toBeEnabled()
-  await expect(toolbar(page).getByRole('button'), 'legacy: the toolbar holds only Edit').toHaveCount(1)
+  await expect(toolbar(page).getByRole('button'), 'legacy: no status move in the toolbar').toHaveText(['Clone', 'Edit'])
   await editButton(page).click()
   await expect(editForm(page)).toBeVisible()
   await editForm(page).getByRole('button', { name: 'Cancel' }).click()

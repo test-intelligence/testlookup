@@ -12,7 +12,7 @@ Stream the export the ticket opens, as the credentialed download does, plus ``Re
 no-referrer``. Every refusal is the 404 ``LINK_GONE`` text; a storage fault before the first byte is a 502
 text. Writes one audit row (the account the ticket was issued to) before the first byte.
 
-Source: [backend/app/routers/test_case_export_jobs.py:405](../../../backend/app/routers/test_case_export_jobs.py#L405).
+Source: [backend/app/routers/test_case_export_jobs.py:407](../../../backend/app/routers/test_case_export_jobs.py#L407).
 
 Dependency chain: `get_db`, `require_case_export_ticket.<locals>._check`.
 
@@ -523,7 +523,7 @@ List Test Baselines
 
 The project's baselines, newest first; ``release_id`` keeps those of one release.
 
-Source: [backend/app/routers/test_management_baselines.py:58](../../../backend/app/routers/test_management_baselines.py#L58).
+Source: [backend/app/routers/test_management_baselines.py:59](../../../backend/app/routers/test_management_baselines.py#L59).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -663,7 +663,7 @@ taken, ``supersedes_id`` names a baseline that was already replaced, or the
 cases are no longer those of ``expected_digest``; 403 ``signature_required``
 when the project requires a ``signature`` and none was sent.
 
-Source: [backend/app/routers/test_management_baselines.py:90](../../../backend/app/routers/test_management_baselines.py#L90).
+Source: [backend/app/routers/test_management_baselines.py:91](../../../backend/app/routers/test_management_baselines.py#L91).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -748,7 +748,7 @@ What differs from one baseline to another: cases added, removed and at another v
 ``unchanged``); without it the page lists every difference. For a changed
 case, ``GET /cases/{id}/diff?from=&to=`` says what changed in it.
 
-Source: [backend/app/routers/test_management_baselines.py:122](../../../backend/app/routers/test_management_baselines.py#L122).
+Source: [backend/app/routers/test_management_baselines.py:123](../../../backend/app/routers/test_management_baselines.py#L123).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -878,7 +878,7 @@ Preview Test Baseline
 
 How many cases a baseline taken now would hold, by status. Saves nothing.
 
-Source: [backend/app/routers/test_management_baselines.py:77](../../../backend/app/routers/test_management_baselines.py#L77).
+Source: [backend/app/routers/test_management_baselines.py:78](../../../backend/app/routers/test_management_baselines.py#L78).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -959,7 +959,7 @@ Delete Test Baseline
 
 Delete a baseline, with a reason. The audit trail keeps its name, size, digest and the reason.
 
-Source: [backend/app/routers/test_management_baselines.py:171](../../../backend/app/routers/test_management_baselines.py#L171).
+Source: [backend/app/routers/test_management_baselines.py:172](../../../backend/app/routers/test_management_baselines.py#L172).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_baseline_access`, `require_role.<locals>._check`.
 
@@ -1043,7 +1043,7 @@ Get Test Baseline
 
 One baseline, how many of its cases changed since, and whether its content still matches its digest.
 
-Source: [backend/app/routers/test_management_baselines.py:143](../../../backend/app/routers/test_management_baselines.py#L143).
+Source: [backend/app/routers/test_management_baselines.py:144](../../../backend/app/routers/test_management_baselines.py#L144).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_baseline_access`.
 
@@ -1127,7 +1127,7 @@ A baseline's cases: one row each with the frozen version, how it read and what b
 ``format`` is ``csv``, ``xlsx`` or ``json``; the JSON document also carries
 the baseline's name, release, source and content digest.
 
-Source: [backend/app/routers/test_management_data_exports.py:243](../../../backend/app/routers/test_management_data_exports.py#L243).
+Source: [backend/app/routers/test_management_data_exports.py:246](../../../backend/app/routers/test_management_data_exports.py#L246).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_baseline_access`.
 
@@ -1224,7 +1224,7 @@ List Test Baseline Items
 
 The frozen cases by title, each with its frozen version and the live case's version and status.
 
-Source: [backend/app/routers/test_management_baselines.py:154](../../../backend/app/routers/test_management_baselines.py#L154).
+Source: [backend/app/routers/test_management_baselines.py:155](../../../backend/app/routers/test_management_baselines.py#L155).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_baseline_access`.
 
@@ -1458,7 +1458,7 @@ List Case Exports
 
 This account's ten newest background exports of the project, newest first.
 
-Source: [backend/app/routers/test_case_export_jobs.py:217](../../../backend/app/routers/test_case_export_jobs.py#L217).
+Source: [backend/app/routers/test_case_export_jobs.py:219](../../../backend/app/routers/test_case_export_jobs.py#L219).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1550,7 +1550,7 @@ Open to every member of the project, like the direct export (the role is stated,
 is: ``VIEWER``, the lowest). 409 ``export_running`` while this account
 has another export of the project in progress; 422 ``job_too_large`` above 100,000 cases.
 
-Source: [backend/app/routers/test_case_export_jobs.py:172](../../../backend/app/routers/test_case_export_jobs.py#L172).
+Source: [backend/app/routers/test_case_export_jobs.py:174](../../../backend/app/routers/test_case_export_jobs.py#L174).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1649,7 +1649,7 @@ Start Case History Export
 Export every saved version of the cases the list's filters select, in the background (``QA_LEAD`` or
 higher; ``csv``, ``xlsx`` or ``json``). The refusals of ``POST /case-exports/cases``, counted in versions.
 
-Source: [backend/app/routers/test_case_export_jobs.py:189](../../../backend/app/routers/test_case_export_jobs.py#L189).
+Source: [backend/app/routers/test_case_export_jobs.py:191](../../../backend/app/routers/test_case_export_jobs.py#L191).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1747,7 +1747,7 @@ Get Case Export
 
 One background export: its status, and its size and file name once it has succeeded.
 
-Source: [backend/app/routers/test_case_export_jobs.py:231](../../../backend/app/routers/test_case_export_jobs.py#L231).
+Source: [backend/app/routers/test_case_export_jobs.py:233](../../../backend/app/routers/test_case_export_jobs.py#L233).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_export_job.<locals>._check`.
 
@@ -1829,7 +1829,7 @@ Download Case Export
 The export's file, for a client that sends its credential. 409 while it is not ready or after it failed,
 410 once it has expired, 502 when the stored file cannot be read.
 
-Source: [backend/app/routers/test_case_export_jobs.py:281](../../../backend/app/routers/test_case_export_jobs.py#L281).
+Source: [backend/app/routers/test_case_export_jobs.py:283](../../../backend/app/routers/test_case_export_jobs.py#L283).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_export_job.<locals>._check`.
 
@@ -1917,7 +1917,7 @@ Issue Case Export Download Ticket
 A single-use ticket for ``GET /api/v1/test-management-downloads/{job_id}``. Refuses exactly as the
 download does; 503 ``ticket_unavailable`` when the ticket store cannot be reached.
 
-Source: [backend/app/routers/test_case_export_jobs.py:303](../../../backend/app/routers/test_case_export_jobs.py#L303).
+Source: [backend/app/routers/test_case_export_jobs.py:305](../../../backend/app/routers/test_case_export_jobs.py#L305).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_export_job.<locals>._check`, `require_role.<locals>._check`.
 
@@ -1998,14 +1998,14 @@ List Test Cases
 
 
 
-Source: [backend/app/routers/test_management_cases.py:253](../../../backend/app/routers/test_management_cases.py#L253).
+Source: [backend/app/routers/test_management_cases.py:270](../../../backend/app/routers/test_management_cases.py#L270).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: Optional[uuid.UUID]=None, status: Optional[List[TestCaseLifecycleState]]=Query(None), test_type: Optional[List[str]]=Query(None), priority: Optional[List[str]]=Query(None), feature_area: str | None=None, ai_generated: bool | None=None, search: str | None=None, suite_name: str | None=None, owner: Optional[str]=None, automation: Optional[str]=None, requirement: Optional[str]=Query(None, max_length=200), include_automation: bool=Query(False, description='When true, merge synthesised rows derived from per-run test_cases into the response so the Test Management page can surface automation-ingested tests alongside authored ones. Deduped by test_fingerprint — any fingerprint already linked to a managed_test_cases row is skipped.'), include_archived: bool=Query(False, description='Include archived authored cases when no exact status filter is set.'), page: int=Query(1, ge=1), size: int=Query(25, ge=1, le=200), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+project_id: Optional[uuid.UUID]=None, status: Optional[List[TestCaseLifecycleState]]=Query(None), test_type: Optional[List[str]]=Query(None), priority: Optional[List[str]]=Query(None), feature_area: str | None=None, ai_generated: bool | None=None, search: str | None=None, suite_name: str | None=None, owner: Optional[str]=None, automation: Optional[str]=None, requirement: Optional[str]=Query(None, max_length=200), folder: Optional[str]=Query(None, max_length=40, description="A folder's id, or none for the cases that are in no folder. Needs project_id."), subfolders: bool=Query(True, description='With folder: also the cases in the folders below it.'), include_automation: bool=Query(False, description='When true, merge synthesised rows derived from per-run test_cases into the response so the Test Management page can surface automation-ingested tests alongside authored ones. Deduped by test_fingerprint — any fingerprint already linked to a managed_test_cases row is skipped.'), include_archived: bool=Query(False, description='Include archived authored cases when no exact status filter is set.'), page: int=Query(1, ge=1), size: int=Query(25, ge=1, le=200), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
 ```
 
 ### Declared wire contract
@@ -2204,6 +2204,37 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       }
     },
     {
+      "description": "A folder's id, or none for the cases that are in no folder. Needs project_id.",
+      "in": "query",
+      "name": "folder",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "maxLength": 40,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "A folder's id, or none for the cases that are in no folder. Needs project_id.",
+        "title": "Folder"
+      }
+    },
+    {
+      "description": "With folder: also the cases in the folders below it.",
+      "in": "query",
+      "name": "subfolders",
+      "required": false,
+      "schema": {
+        "default": true,
+        "description": "With folder: also the cases in the folders below it.",
+        "title": "Subfolders",
+        "type": "boolean"
+      }
+    },
+    {
       "description": "When true, merge synthesised rows derived from per-run test_cases into the response so the Test Management page can surface automation-ingested tests alongside authored ones. Deduped by test_fingerprint — any fingerprint already linked to a managed_test_cases row is skipped.",
       "in": "query",
       "name": "include_automation",
@@ -2303,7 +2334,7 @@ Create Test Case
 
 
 
-Source: [backend/app/routers/test_management_cases.py:424](../../../backend/app/routers/test_management_cases.py#L424).
+Source: [backend/app/routers/test_management_cases.py:449](../../../backend/app/routers/test_management_cases.py#L449).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -2955,7 +2986,7 @@ Get Test Case Evidence Gaps
 
 
 
-Source: [backend/app/routers/test_management_cases.py:437](../../../backend/app/routers/test_management_cases.py#L437).
+Source: [backend/app/routers/test_management_cases.py:486](../../../backend/app/routers/test_management_cases.py#L486).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -3092,7 +3123,7 @@ Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_curren
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: Optional[uuid.UUID]=None, status: Optional[List[str]]=Query(None), test_type: Optional[List[str]]=Query(None), priority: Optional[List[str]]=Query(None), search: Optional[str]=None, owner: Optional[str]=None, automation: Optional[str]=None, requirement: Optional[str]=None, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+project_id: Optional[uuid.UUID]=None, status: Optional[List[str]]=Query(None), test_type: Optional[List[str]]=Query(None), priority: Optional[List[str]]=Query(None), search: Optional[str]=None, owner: Optional[str]=None, automation: Optional[str]=None, requirement: Optional[str]=None, folder: Optional[str]=None, subfolders: bool=True, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
 ```
 
 ### Declared wire contract
@@ -3242,6 +3273,32 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       }
     },
     {
+      "in": "query",
+      "name": "folder",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Folder"
+      }
+    },
+    {
+      "in": "query",
+      "name": "subfolders",
+      "required": false,
+      "schema": {
+        "default": true,
+        "title": "Subfolders",
+        "type": "boolean"
+      }
+    },
+    {
       "in": "header",
       "name": "X-API-Key",
       "required": false,
@@ -3309,14 +3366,14 @@ The import reads all three back.
 Holds at most 10,000 cases: more is ``422`` ``export_too_large`` (TM-2 E4;
 ``POST /case-exports/cases`` exports them in the background).
 
-Source: [backend/app/routers/test_management_exports.py:268](../../../backend/app/routers/test_management_exports.py#L268).
+Source: [backend/app/routers/test_management_exports.py:271](../../../backend/app/routers/test_management_exports.py#L271).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-format: str=Query('xlsx-v2'), project_id: Optional[uuid.UUID]=None, status: Optional[List[str]]=Query(None), test_type: Optional[List[str]]=Query(None), priority: Optional[List[str]]=Query(None), search: Optional[str]=None, owner: Optional[str]=None, automation: Optional[str]=None, requirement: Optional[str]=None, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+format: str=Query('xlsx-v2'), project_id: Optional[uuid.UUID]=None, status: Optional[List[str]]=Query(None), test_type: Optional[List[str]]=Query(None), priority: Optional[List[str]]=Query(None), search: Optional[str]=None, owner: Optional[str]=None, automation: Optional[str]=None, requirement: Optional[str]=None, folder: Optional[str]=None, subfolders: bool=True, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -3482,6 +3539,32 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       }
     },
     {
+      "in": "query",
+      "name": "folder",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Folder"
+      }
+    },
+    {
+      "in": "query",
+      "name": "subfolders",
+      "required": false,
+      "schema": {
+        "default": true,
+        "title": "Subfolders",
+        "type": "boolean"
+      }
+    },
+    {
       "in": "header",
       "name": "X-API-Key",
       "required": false,
@@ -3553,7 +3636,7 @@ Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_curren
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: Optional[uuid.UUID]=None, format: str=Query('csv'), status: Optional[List[str]]=Query(None), test_type: Optional[List[str]]=Query(None), priority: Optional[List[str]]=Query(None), search: Optional[str]=None, owner: Optional[str]=None, automation: Optional[str]=None, requirement: Optional[str]=None, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_LEAD))
+project_id: Optional[uuid.UUID]=None, format: str=Query('csv'), status: Optional[List[str]]=Query(None), test_type: Optional[List[str]]=Query(None), priority: Optional[List[str]]=Query(None), search: Optional[str]=None, owner: Optional[str]=None, automation: Optional[str]=None, requirement: Optional[str]=None, folder: Optional[str]=None, subfolders: bool=True, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_LEAD))
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -3719,6 +3802,32 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       }
     },
     {
+      "in": "query",
+      "name": "folder",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Folder"
+      }
+    },
+    {
+      "in": "query",
+      "name": "subfolders",
+      "required": false,
+      "schema": {
+        "default": true,
+        "title": "Subfolders",
+        "type": "boolean"
+      }
+    },
+    {
       "in": "header",
       "name": "X-API-Key",
       "required": false,
@@ -3782,7 +3891,11 @@ A dry run by default (nothing written); ``dry_run=false`` creates every valid ro
 row without an ``ID`` is created as before. The default ``mode=create``
 ignores ``ID`` and ``Version``.
 
-Source: [backend/app/routers/test_management_library.py:107](../../../backend/app/routers/test_management_library.py#L107).
+With folders on, the ``Folder path`` column (``Checkout/Payments``) puts each
+case in its folder. The dry run lists the folders the project does not have
+as ``new_folders``; the import adds them.
+
+Source: [backend/app/routers/test_management_library.py:108](../../../backend/app/routers/test_management_library.py#L108).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -3899,7 +4012,7 @@ Deprecate Test Case
 
 
 
-Source: [backend/app/routers/test_management_cases.py:496](../../../backend/app/routers/test_management_cases.py#L496).
+Source: [backend/app/routers/test_management_cases.py:545](../../../backend/app/routers/test_management_cases.py#L545).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -3990,7 +4103,7 @@ Get Test Case
 
 
 
-Source: [backend/app/routers/test_management_cases.py:469](../../../backend/app/routers/test_management_cases.py#L469).
+Source: [backend/app/routers/test_management_cases.py:518](../../../backend/app/routers/test_management_cases.py#L518).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -4071,7 +4184,7 @@ Update Test Case
 
 
 
-Source: [backend/app/routers/test_management_cases.py:480](../../../backend/app/routers/test_management_cases.py#L480).
+Source: [backend/app/routers/test_management_cases.py:529](../../../backend/app/routers/test_management_cases.py#L529).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -4243,7 +4356,7 @@ Get Allowed Transitions
 
 
 
-Source: [backend/app/routers/test_management_cases.py:607](../../../backend/app/routers/test_management_cases.py#L607).
+Source: [backend/app/routers/test_management_cases.py:656](../../../backend/app/routers/test_management_cases.py#L656).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -4322,13 +4435,115 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## POST `/api/v1/test-management/cases/{case_id}/clone`
+
+Clone Test Case
+
+A new Draft with this case's content, in the same suite and folder.
+
+Its status, owner, requirement links, automation and results are not
+copied. ``cloned_from_id`` and ``cloned_from_version`` say what it was made
+from.
+
+Source: [backend/app/routers/test_management_cases.py:463](../../../backend/app/routers/test_management_cases.py#L463).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+case_id: uuid.UUID, payload: Optional[TestCaseCloneRequest]=None, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER)), _case: ManagedTestCase=Depends(require_case_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "clone_test_case_api_v1_test_management_cases__case_id__clone_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "case_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Case Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/TestCaseCloneRequest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Payload"
+        }
+      }
+    }
+  },
+  "responses": {
+    "201": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/ManagedTestCaseResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## GET `/api/v1/test-management/cases/{case_id}/comments`
 
 List Comments
 
 
 
-Source: [backend/app/routers/test_management_cases.py:655](../../../backend/app/routers/test_management_cases.py#L655).
+Source: [backend/app/routers/test_management_cases.py:704](../../../backend/app/routers/test_management_cases.py#L704).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -4413,7 +4628,7 @@ Add Comment
 
 
 
-Source: [backend/app/routers/test_management_cases.py:666](../../../backend/app/routers/test_management_cases.py#L666).
+Source: [backend/app/routers/test_management_cases.py:715](../../../backend/app/routers/test_management_cases.py#L715).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -4512,7 +4727,7 @@ What changed from one saved version to another: fields, steps, parameters and re
 
 ``from`` may be the newer one. A masked parameter's value is never sent.
 
-Source: [backend/app/routers/test_management_cases.py:528](../../../backend/app/routers/test_management_cases.py#L528).
+Source: [backend/app/routers/test_management_cases.py:577](../../../backend/app/routers/test_management_cases.py#L577).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -5267,7 +5482,7 @@ Get Test Case History
 
 
 
-Source: [backend/app/routers/test_management_cases.py:511](../../../backend/app/routers/test_management_cases.py#L511).
+Source: [backend/app/routers/test_management_cases.py:560](../../../backend/app/routers/test_management_cases.py#L560).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -5355,7 +5570,7 @@ Every saved version of one case, oldest first: what changed, who saved it, the w
 Open to every member of the case's project, like the History panel, and
 not limited to its 100 newest versions. ``format`` is ``csv``, ``xlsx`` or ``json``.
 
-Source: [backend/app/routers/test_management_data_exports.py:121](../../../backend/app/routers/test_management_data_exports.py#L121).
+Source: [backend/app/routers/test_management_data_exports.py:124](../../../backend/app/routers/test_management_data_exports.py#L124).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -5452,7 +5667,7 @@ Label Test Case Version
 
 Name a saved version, for example ``release 2.4`` (TM-3 V6). Set once: a different label is a 409.
 
-Source: [backend/app/routers/test_management_cases.py:544](../../../backend/app/routers/test_management_cases.py#L544).
+Source: [backend/app/routers/test_management_cases.py:593](../../../backend/app/routers/test_management_cases.py#L593).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -5552,7 +5767,7 @@ Request Review
 
 
 
-Source: [backend/app/routers/test_management_cases.py:559](../../../backend/app/routers/test_management_cases.py#L559).
+Source: [backend/app/routers/test_management_cases.py:608](../../../backend/app/routers/test_management_cases.py#L608).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access_for_review_target`, `require_role.<locals>._check`.
 
@@ -5633,7 +5848,7 @@ List Case Requirements
 
 The case's manual requirement links, oldest first.
 
-Source: [backend/app/routers/test_management_library.py:147](../../../backend/app/routers/test_management_library.py#L147).
+Source: [backend/app/routers/test_management_library.py:152](../../../backend/app/routers/test_management_library.py#L152).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -5714,7 +5929,7 @@ Add Case Requirement
 
 Link a requirement key to the case (TESTER+); records ``test_case.requirement_linked``.
 
-Source: [backend/app/routers/test_management_library.py:160](../../../backend/app/routers/test_management_library.py#L160).
+Source: [backend/app/routers/test_management_library.py:165](../../../backend/app/routers/test_management_library.py#L165).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -5805,7 +6020,7 @@ Remove Case Requirement
 
 Unlink one of THIS case's requirement links (TESTER+); records ``test_case.requirement_unlinked``.
 
-Source: [backend/app/routers/test_management_library.py:180](../../../backend/app/routers/test_management_library.py#L180).
+Source: [backend/app/routers/test_management_library.py:185](../../../backend/app/routers/test_management_library.py#L185).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -5983,7 +6198,7 @@ Review Action
 
 
 
-Source: [backend/app/routers/test_management_cases.py:626](../../../backend/app/routers/test_management_cases.py#L626).
+Source: [backend/app/routers/test_management_cases.py:675](../../../backend/app/routers/test_management_cases.py#L675).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -6074,7 +6289,7 @@ Get Reviews
 
 
 
-Source: [backend/app/routers/test_management_cases.py:644](../../../backend/app/routers/test_management_cases.py#L644).
+Source: [backend/app/routers/test_management_cases.py:693](../../../backend/app/routers/test_management_cases.py#L693).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -6256,7 +6471,7 @@ Get Test Case Timeline
 
 The case's timeline (TCL-05): newest first, keyset-paged by ``cursor``.
 
-Source: [backend/app/routers/test_management_library.py:84](../../../backend/app/routers/test_management_library.py#L84).
+Source: [backend/app/routers/test_management_library.py:85](../../../backend/app/routers/test_management_library.py#L85).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -6392,7 +6607,7 @@ Transition Test Case
 Move the case along its lifecycle. In a project that requires electronic signatures an approval or a
 rejection without a ``signature`` answers 403 with the code ``signature_required``.
 
-Source: [backend/app/routers/test_management_cases.py:573](../../../backend/app/routers/test_management_cases.py#L573).
+Source: [backend/app/routers/test_management_cases.py:622](../../../backend/app/routers/test_management_cases.py#L622).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -6804,13 +7019,453 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## GET `/api/v1/test-management/folders`
+
+List Folders
+
+Every folder of the project, a parent before what is in it, with its number of test cases.
+
+The numbers are those of the case list: without deprecated and archived cases.
+
+Source: [backend/app/routers/test_management_folders.py:43](../../../backend/app/routers/test_management_folders.py#L43).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: Optional[uuid.UUID]=Query(None), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=422, detail=vocab.NEEDS_PROJECT)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "list_folders_api_v1_test_management_folders_get",
+  "parameters": [
+    {
+      "in": "query",
+      "name": "project_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Project Id"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestCaseFolderListResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/folders`
+
+Create Folder
+
+Add a folder at the top, or in another one: at most six levels deep. 409 when the name is taken there.
+
+Source: [backend/app/routers/test_management_folders.py:60](../../../backend/app/routers/test_management_folders.py#L60).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+payload: TestCaseFolderCreate, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER))
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "create_folder_api_v1_test_management_folders_post",
+  "parameters": [
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/TestCaseFolderCreate"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "201": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestCaseFolderResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/folders/set-up`
+
+Set Up Folders
+
+Make folders from the suites (``source: suite``) or feature areas (``feature_area``) the cases have.
+
+Only cases that are in no folder are moved, and their suite and feature
+area stay as they are. ``dry_run`` (the default) writes nothing and says
+what would be done.
+
+Source: [backend/app/routers/test_management_folders.py:74](../../../backend/app/routers/test_management_folders.py#L74).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+payload: TestCaseFolderSetUpRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER))
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=422, detail=vocab.SETUP_SOURCE_INVALID)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "set_up_folders_api_v1_test_management_folders_set_up_post",
+  "parameters": [
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/TestCaseFolderSetUpRequest"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestCaseFolderSetUpResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## DELETE `/api/v1/test-management/folders/{folder_id}`
+
+Delete Folder
+
+Delete a folder and those below it. Their test cases go to the folder above, or to no folder.
+
+Source: [backend/app/routers/test_management_folders.py:112](../../../backend/app/routers/test_management_folders.py#L112).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_folder_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+folder: TestCaseFolder=Depends(require_folder_access), db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER))
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "delete_folder_api_v1_test_management_folders__folder_id__delete",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "folder_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Folder Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestCaseFolderDeleteResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## PATCH `/api/v1/test-management/folders/{folder_id}`
+
+Update Folder
+
+Rename a folder, or move it with everything in it (``parent_id`` null: to the top).
+
+Source: [backend/app/routers/test_management_folders.py:98](../../../backend/app/routers/test_management_folders.py#L98).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_folder_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+payload: TestCaseFolderUpdate, folder: TestCaseFolder=Depends(require_folder_access), db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER))
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "update_folder_api_v1_test_management_folders__folder_id__patch",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "folder_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Folder Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/TestCaseFolderUpdate"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestCaseFolderResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## GET `/api/v1/test-management/health`
 
 Get Library Health
 
 Library health for ONE project (All Projects has none: 422 with the sentence).
 
-Source: [backend/app/routers/test_management_library.py:65](../../../backend/app/routers/test_management_library.py#L65).
+Source: [backend/app/routers/test_management_library.py:66](../../../backend/app/routers/test_management_library.py#L66).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -9109,7 +9764,7 @@ List Plans
 
 
 
-Source: [backend/app/routers/test_management_plans.py:112](../../../backend/app/routers/test_management_plans.py#L112).
+Source: [backend/app/routers/test_management_plans.py:114](../../../backend/app/routers/test_management_plans.py#L114).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -9242,7 +9897,7 @@ Create Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:144](../../../backend/app/routers/test_management_plans.py#L144).
+Source: [backend/app/routers/test_management_plans.py:146](../../../backend/app/routers/test_management_plans.py#L146).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -9323,7 +9978,7 @@ Ai Create Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:329](../../../backend/app/routers/test_management_plans.py#L329).
+Source: [backend/app/routers/test_management_plans.py:350](../../../backend/app/routers/test_management_plans.py#L350).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -9412,7 +10067,7 @@ Ai Create Plan Async
 
 
 
-Source: [backend/app/routers/test_management_plans.py:395](../../../backend/app/routers/test_management_plans.py#L395).
+Source: [backend/app/routers/test_management_plans.py:416](../../../backend/app/routers/test_management_plans.py#L416).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -9501,7 +10156,7 @@ Get Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:156](../../../backend/app/routers/test_management_plans.py#L156).
+Source: [backend/app/routers/test_management_plans.py:177](../../../backend/app/routers/test_management_plans.py#L177).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
 
@@ -9582,7 +10237,7 @@ Update Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:166](../../../backend/app/routers/test_management_plans.py#L166).
+Source: [backend/app/routers/test_management_plans.py:187](../../../backend/app/routers/test_management_plans.py#L187).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
@@ -9667,13 +10322,113 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## POST `/api/v1/test-management/plans/{plan_id}/clone`
+
+Clone Plan
+
+A new draft plan with this plan's cases, their order and priorities, and the versions they are pinned to.
+
+Its dates, the person it is assigned to and its results are not copied.
+
+Source: [backend/app/routers/test_management_plans.py:159](../../../backend/app/routers/test_management_plans.py#L159).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_id: uuid.UUID, payload: Optional[TestPlanCloneRequest]=None, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER)), _plan=Depends(require_plan_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "clone_plan_api_v1_test_management_plans__plan_id__clone_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/TestPlanCloneRequest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Payload"
+        }
+      }
+    }
+  },
+  "responses": {
+    "201": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestPlanResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## GET `/api/v1/test-management/plans/{plan_id}/export/csv`
 
 Export Test Plan Results Csv
 
 A plan's results as CSV: the same rows and columns as ``/export/xlsx``.
 
-Source: [backend/app/routers/test_management_data_exports.py:182](../../../backend/app/routers/test_management_data_exports.py#L182).
+Source: [backend/app/routers/test_management_data_exports.py:185](../../../backend/app/routers/test_management_data_exports.py#L185).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
 
@@ -9777,7 +10532,7 @@ Export Test Plan Pdf
 
 Export a test plan to a PDF document.
 
-Source: [backend/app/routers/test_management_exports.py:515](../../../backend/app/routers/test_management_exports.py#L515).
+Source: [backend/app/routers/test_management_exports.py:524](../../../backend/app/routers/test_management_exports.py#L524).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -9870,7 +10625,7 @@ Export Test Plan Word
 
 Export a test plan to a Word (.docx) document.
 
-Source: [backend/app/routers/test_management_exports.py:420](../../../backend/app/routers/test_management_exports.py#L420).
+Source: [backend/app/routers/test_management_exports.py:429](../../../backend/app/routers/test_management_exports.py#L429).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -9964,7 +10719,7 @@ Export Test Plan Results Xlsx
 A plan's results as a workbook: one row per item with the case, the version its result ran
 against, the result, the tester, the date, the notes and the duration. With ``run_id``, one run's.
 
-Source: [backend/app/routers/test_management_data_exports.py:169](../../../backend/app/routers/test_management_data_exports.py#L169).
+Source: [backend/app/routers/test_management_data_exports.py:172](../../../backend/app/routers/test_management_data_exports.py#L172).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
 
@@ -10068,7 +10823,7 @@ Get Plan History
 
 The plan's newest versions, newest first (``limit``, at most 100), each with what it changed.
 
-Source: [backend/app/routers/test_management_plans.py:252](../../../backend/app/routers/test_management_plans.py#L252).
+Source: [backend/app/routers/test_management_plans.py:273](../../../backend/app/routers/test_management_plans.py#L273).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
 
@@ -10165,7 +10920,7 @@ Get Plan Version
 
 One plan version with its whole item list.
 
-Source: [backend/app/routers/test_management_plans.py:264](../../../backend/app/routers/test_management_plans.py#L264).
+Source: [backend/app/routers/test_management_plans.py:285](../../../backend/app/routers/test_management_plans.py#L285).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
 
@@ -10255,7 +11010,7 @@ List Plan Items
 
 
 
-Source: [backend/app/routers/test_management_plans.py:180](../../../backend/app/routers/test_management_plans.py#L180).
+Source: [backend/app/routers/test_management_plans.py:201](../../../backend/app/routers/test_management_plans.py#L201).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
 
@@ -10340,7 +11095,7 @@ Add Plan Item
 
 
 
-Source: [backend/app/routers/test_management_plans.py:210](../../../backend/app/routers/test_management_plans.py#L210).
+Source: [backend/app/routers/test_management_plans.py:231](../../../backend/app/routers/test_management_plans.py#L231).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
@@ -10431,7 +11186,7 @@ Add Plan Items
 
 Add up to 500 cases to a plan as one plan version (linking a suite sends one request).
 
-Source: [backend/app/routers/test_management_plans.py:224](../../../backend/app/routers/test_management_plans.py#L224).
+Source: [backend/app/routers/test_management_plans.py:245](../../../backend/app/routers/test_management_plans.py#L245).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
@@ -10522,7 +11277,7 @@ Pin Plan Items
 
 Pin the named items (or every item) to their case's current version (TM-3 V4).
 
-Source: [backend/app/routers/test_management_plans.py:238](../../../backend/app/routers/test_management_plans.py#L238).
+Source: [backend/app/routers/test_management_plans.py:259](../../../backend/app/routers/test_management_plans.py#L259).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
@@ -10613,7 +11368,7 @@ Remove Plan Item
 
 
 
-Source: [backend/app/routers/test_management_plans.py:294](../../../backend/app/routers/test_management_plans.py#L294).
+Source: [backend/app/routers/test_management_plans.py:315](../../../backend/app/routers/test_management_plans.py#L315).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
@@ -10697,7 +11452,7 @@ Record Execution
 
 
 
-Source: [backend/app/routers/test_management_plans.py:306](../../../backend/app/routers/test_management_plans.py#L306).
+Source: [backend/app/routers/test_management_plans.py:327](../../../backend/app/routers/test_management_plans.py#L327).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
@@ -10798,7 +11553,7 @@ Restore Plan
 
 Bring the plan back to an older version, saved as a new version (TM-3 V1).
 
-Source: [backend/app/routers/test_management_plans.py:276](../../../backend/app/routers/test_management_plans.py#L276).
+Source: [backend/app/routers/test_management_plans.py:297](../../../backend/app/routers/test_management_plans.py#L297).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
@@ -12008,7 +12763,7 @@ Export Test Strategy Pdf
 
 Export a test strategy to a PDF document.
 
-Source: [backend/app/routers/test_management_exports.py:757](../../../backend/app/routers/test_management_exports.py#L757).
+Source: [backend/app/routers/test_management_exports.py:766](../../../backend/app/routers/test_management_exports.py#L766).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -12101,7 +12856,7 @@ Export Test Strategy Word
 
 Export a test strategy to a Word (.docx) document.
 
-Source: [backend/app/routers/test_management_exports.py:640](../../../backend/app/routers/test_management_exports.py#L640).
+Source: [backend/app/routers/test_management_exports.py:649](../../../backend/app/routers/test_management_exports.py#L649).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -13063,7 +13818,7 @@ summary of the analytics envelope (ids and counts, no names, <= 2 KB;
 ``analytics_meta.header_summary``) travels in the ``X-Analytics-Meta``
 header (VIZ-204).
 
-Source: [backend/app/routers/test_management_exports.py:886](../../../backend/app/routers/test_management_exports.py#L886).
+Source: [backend/app/routers/test_management_exports.py:895](../../../backend/app/routers/test_management_exports.py#L895).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -13206,7 +13961,7 @@ Suite-match semantics: per-row ``tc.suite_name`` OR run-level
 the Java class as the per-row name but ``testlookup.suite`` at the
 run level still surfaces the case under the run-level suite.
 
-Source: [backend/app/routers/test_management_exports.py:1391](../../../backend/app/routers/test_management_exports.py#L1391).
+Source: [backend/app/routers/test_management_exports.py:1400](../../../backend/app/routers/test_management_exports.py#L1400).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -13351,7 +14106,7 @@ Get Suite Changes
 
 Return suite membership change events, optionally filtered by run.
 
-Source: [backend/app/routers/test_management_exports.py:1651](../../../backend/app/routers/test_management_exports.py#L1651).
+Source: [backend/app/routers/test_management_exports.py:1660](../../../backend/app/routers/test_management_exports.py#L1660).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -13485,7 +14240,7 @@ Get Suite Deleted
 
 Return deleted/needs_review members from the <suite>-deleted bucket.
 
-Source: [backend/app/routers/test_management_exports.py:1702](../../../backend/app/routers/test_management_exports.py#L1702).
+Source: [backend/app/routers/test_management_exports.py:1711](../../../backend/app/routers/test_management_exports.py#L1711).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -13590,7 +14345,7 @@ Get Suite Membership
 
 Return current suite membership records from the traceability model.
 
-Source: [backend/app/routers/test_management_exports.py:1597](../../../backend/app/routers/test_management_exports.py#L1597).
+Source: [backend/app/routers/test_management_exports.py:1606](../../../backend/app/routers/test_management_exports.py#L1606).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -13716,7 +14471,7 @@ Per-day trend points for one suite over the time window.
 suite is the path segment; a ``suite_name`` query parameter cannot widen
 or narrow it and is reported in ``meta.ignored_filters``.
 
-Source: [backend/app/routers/test_management_exports.py:1298](../../../backend/app/routers/test_management_exports.py#L1298).
+Source: [backend/app/routers/test_management_exports.py:1307](../../../backend/app/routers/test_management_exports.py#L1307).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -13860,7 +14615,7 @@ With ``release_id`` only results of that release's closed runs count; with
 results of the frozen versions count. Without test plan runs the result
 columns are empty.
 
-Source: [backend/app/routers/test_management_data_exports.py:197](../../../backend/app/routers/test_management_data_exports.py#L197).
+Source: [backend/app/routers/test_management_data_exports.py:200](../../../backend/app/routers/test_management_data_exports.py#L200).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -14005,7 +14760,7 @@ Get Traceability Gaps
 
 The project's uncovered requirements, paged, and the cases linking none.
 
-Source: [backend/app/routers/test_management_library.py:197](../../../backend/app/routers/test_management_library.py#L197).
+Source: [backend/app/routers/test_management_library.py:202](../../../backend/app/routers/test_management_library.py#L202).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

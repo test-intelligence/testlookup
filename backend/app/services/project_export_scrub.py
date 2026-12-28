@@ -100,6 +100,7 @@ KEPT_CHANNEL_TARGET_TYPES: frozenset[str] = frozenset({"email"})
 TEXT_PASS_EXEMPT: Mapping[str, frozenset[str]] = {
     "projects": frozenset({"name", "slug", "jira_project_key", "splunk_index", "ocp_namespace", "jenkins_job_pattern"}),
     "test_suites": frozenset({"name"}),
+    "test_case_folders": frozenset({"name", "path", "path_key"}),
     "managed_test_cases": frozenset({
         "title", "test_type", "priority", "severity", "feature_area", "suite_name", "status",
         "needs_update_reason", "automation_status", "test_fingerprint", "dup_fingerprint",

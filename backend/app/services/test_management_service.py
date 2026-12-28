@@ -162,6 +162,24 @@ def managed_case_search_clause(search: str, *, requirements: bool = False):
 
 
 @dataclass(frozen=True, slots=True)
+class FolderFilter:
+    """TM-6 L1: the cases of one folder, checked against the project by ``parse_folder_filter``."""
+
+    project_id: uuid.UUID
+    folder_id: uuid.UUID | None                # None: the cases that are in no folder
+    path: str = ""
+    path_key: str = ""
+    subfolders: bool = True
+
+    @property
+    def label(self) -> str:
+        """The filter in words, for what is kept after the folder is renamed or gone (a baseline's source)."""
+        if self.folder_id is None:
+            return "none"
+        return self.path if self.subfolders else f"{self.path} (without the folders below it)"
+
+
+@dataclass(frozen=True, slots=True)
 class CaseListFilters:
     """W13 TCL-01: the case list's filters beyond today's single values.
 
@@ -176,14 +194,16 @@ class CaseListFilters:
     owner_id: uuid.UUID | None = None          # resolved: "me" -> current_user.id
     automation: str | None = None              # CASE_AUTOMATION_FILTERS
     requirement_key: str | None = None         # normalize_requirement_key(...) of the QUERY value
+    folder: FolderFilter | None = None
 
     @property
     def authored_only(self) -> bool:
         """Only authored cases can answer: an owner, an automation state, a
-        requirement, or several values of one list (the automation union
-        filters by none of them)."""
+        requirement, a folder, or several values of one list (the automation
+        union filters by none of them)."""
         return bool(
             self.owner_id is not None
+            or self.folder is not None
             or self.automation is not None
             or self.requirement_key
             or len(self.statuses) > 1
@@ -228,7 +248,61 @@ def apply_case_list_filters(query, filters: CaseListFilters):
                 TestCaseRequirementLink.requirement_key_norm == filters.requirement_key,
             )
         )
+    if filters.folder is not None:
+        query = query.where(_folder_clause(filters.folder))
     return query
+
+
+def _folder_clause(folder: FolderFilter):
+    """The cases in the folder; with ``subfolders`` also those in any folder below it."""
+    from app.models.postgres import TestCaseFolder
+    from app.services.sql_utils import escape_like
+
+    if folder.folder_id is None:
+        return ManagedTestCase.folder_id.is_(None)
+    if not folder.subfolders:
+        return ManagedTestCase.folder_id == folder.folder_id
+    return ManagedTestCase.folder_id.in_(
+        select(TestCaseFolder.id).where(
+            TestCaseFolder.project_id == folder.project_id,
+            or_(
+                TestCaseFolder.id == folder.folder_id,
+                TestCaseFolder.path_key.like(f"{escape_like(folder.path_key)}/%", escape="\\"),
+            ),
+        )
+    )
+
+
+async def parse_folder_filter(
+    db: AsyncSession, project_id: Optional[uuid.UUID], folder: object, subfolders: object,
+) -> Optional[FolderFilter]:
+    """The QUERY ``folder`` (a folder's id, or ``none``) with ``subfolders`` (on unless it says otherwise).
+
+    422 without a project, for anything that is no id, and for a folder that is
+    not in the project (another project's reads like one that never was).
+    """
+    from app.models.postgres import TestCaseFolder
+    from app.core.test_library_vocab import NO_FOLDER
+    from app.services import test_case_folder_vocab as folder_vocab
+
+    text = folder.strip() if isinstance(folder, str) else ""
+    if not text:
+        return None
+    if project_id is None:
+        raise HTTPException(status_code=422, detail=folder_vocab.FILTER_NEEDS_PROJECT)
+    if text.lower() == NO_FOLDER:
+        return FolderFilter(project_id=project_id, folder_id=None)
+    try:
+        folder_id = uuid.UUID(text)
+    except ValueError:
+        raise HTTPException(status_code=422, detail=folder_vocab.FILTER_INVALID) from None
+    row = await db.get(TestCaseFolder, folder_id)
+    if row is None or row.project_id != project_id:
+        raise HTTPException(status_code=422, detail=folder_vocab.NOT_IN_PROJECT)
+    below = subfolders is not False and str(subfolders).lower() not in ("false", "0")
+    return FolderFilter(
+        project_id=project_id, folder_id=folder_id, path=row.path, path_key=row.path_key, subfolders=below,
+    )
 
 
 async def resolve_owner_filter(
@@ -345,6 +419,8 @@ async def parse_case_list_filters(
     owner: object = None,
     automation: object = None,
     requirement: object = None,
+    folder: object = None,
+    subfolders: object = True,
 ) -> tuple[CaseListFilters, dict]:
     """W13 TCL-01: the case list's QUERY filters, judged ONE way for the list and the export.
 
@@ -356,6 +432,7 @@ async def parse_case_list_filters(
     (a direct Python call's ``Query`` default) is no filter. A priority is
     aliased (``P0``-``P3``, any case) and must be one of ``CASE_PRIORITIES``,
     a status one of ``LIFECYCLE_STATES``, a type at most 50 characters (422 otherwise).
+    ``folder`` / ``subfolders``: ``parse_folder_filter``.
     """
     from app.core.test_library_vocab import (
         AUTOMATION_INVALID_SENTENCE,
@@ -384,6 +461,7 @@ async def parse_case_list_filters(
         owner_id=owner_id,
         automation=automation_value,
         requirement_key=requirement_key,
+        folder=await parse_folder_filter(db, project_id, folder, subfolders),
     )
     single = {
         "status": statuses[0] if len(statuses) == 1 else None,
@@ -881,18 +959,36 @@ async def create_managed_test_case(
     await resolve_project_scope(db, current_user, str(payload.project_id))
     if payload.assignee_id is not None:
         await _require_assignable(db, payload.project_id, payload.assignee_id)
+    if payload.folder_id is not None:
+        from app.services.test_case_folder_service import folder_for_cases
+        await folder_for_cases(db, payload.project_id, payload.folder_id, current_user)
 
+    test_case = await _stage_new_case(
+        db, current_user, payload.project_id, payload.model_dump(exclude_unset=True, exclude={"change_summary"}),
+        change_summary="Initial creation",
+    )
+    await audit_event(
+        db, "test_case", test_case.id, test_case.project_id, "created", current_user,
+        details=f"Test case '{test_case.title}' created",
+    )
+    return test_case
+
+
+async def _stage_new_case(
+    db: AsyncSession, actor: User, project_id: uuid.UUID, values: dict, *, change_summary: str,
+) -> ManagedTestCase:
+    """A new Draft with these column values, its suite resolved, and its first version. The caller audits it."""
     # Migration 0087 — resolve or create the structured suite anchor when the
     # caller supplied a ``suite_name``. This lets authored cases participate
     # in the same catalog graph as executed ones (rename-propagation,
     # cross-project move refusal, suite-scoped queries). Legacy callers that
     # don't set ``suite_name`` keep working — ``test_suite_id`` stays NULL.
     test_suite_id: Optional[uuid.UUID] = None
-    suite_name = (payload.suite_name or "").strip() or None
+    suite_name = (values.get("suite_name") or "").strip() or None
     if suite_name is not None:
         from app.services.test_suite_service import get_or_create_suite_by_name
         suite = await get_or_create_suite_by_name(
-            db, payload.project_id, suite_name
+            db, project_id, suite_name
         )
         test_suite_id = suite.id
 
@@ -901,12 +997,12 @@ async def create_managed_test_case(
     # only a fallback identity; an explicit canonical link remains authoritative.
     from app.services.ingestion import make_test_fingerprint
     test_case = ManagedTestCase(
-        **payload.model_dump(exclude_unset=True, exclude={"change_summary"}),
-        author_id=current_user.id,
+        **values,
+        author_id=actor.id,
         status="draft",
         version=1,
         test_suite_id=test_suite_id,
-        test_fingerprint=make_test_fingerprint(payload.title, None),
+        test_fingerprint=make_test_fingerprint(values["title"], None),
     )
     db.add(test_case)
     await db.flush()
@@ -914,9 +1010,9 @@ async def create_managed_test_case(
     stage_test_case_snapshot(
         db,
         test_case,
-        actor_id=current_user.id,
-        source=version_source(current_user),
-        change_summary="Initial creation",
+        actor_id=actor.id,
+        source=version_source(actor),
+        change_summary=change_summary,
         change_type="created",
         changed_fields=[
             "title", "description", "objective", "preconditions", "steps",
@@ -927,9 +1023,53 @@ async def create_managed_test_case(
         ],
         requirement_links=[],
     )
+    return test_case
+
+
+#: What a clone takes from its original (TM-6 L5). Not its status, people,
+#: automation, requirement links or results: it is a new Draft that nobody has
+#: reviewed, linked or run.
+CLONED_FIELDS: tuple[str, ...] = (
+    "description", "objective", "preconditions", "steps", "parameters", "expected_result", "test_data",
+    "test_type", "priority", "severity", "feature_area", "suite_name", "tags", "estimated_duration_minutes",
+    "folder_id",
+)
+
+
+def copy_name(name: str, wanted: Optional[str], limit: int = 500) -> str:
+    """The clone's name: the one asked for, else ``Copy of`` the original's."""
+    return ((wanted or "").strip() or f"Copy of {name}")[:limit]
+
+
+async def clone_managed_test_case(
+    db: AsyncSession, original: ManagedTestCase, current_user: User, *, title: Optional[str] = None,
+) -> ManagedTestCase:
+    """A new Draft with the original's content, in the same suite and folder, that says what it came from."""
+    if is_draft_author(current_user):
+        raise HTTPException(403, "The draft author can only create cases through the draft job.")
+    # A folder the original is in stays there until the clone is saved.
+    if original.folder_id is not None:
+        from app.services.test_case_folder_service import locked_folder
+        await locked_folder(db, original.folder_id)
+    values = {field: getattr(original, field) for field in CLONED_FIELDS}
+    source = f"'{original.title}' v{original.version}"
+    test_case = await _stage_new_case(
+        db, current_user, original.project_id,
+        {
+            **values,
+            "project_id": original.project_id,
+            "title": copy_name(original.title, title),
+            "is_automated": False,
+            "automation_status": "not_automated",
+            "cloned_from_id": original.id,
+            "cloned_from_version": original.version,
+        },
+        change_summary=f"Cloned from {source}"[:500],
+    )
     await audit_event(
         db, "test_case", test_case.id, test_case.project_id, "created", current_user,
-        details=f"Test case '{test_case.title}' created",
+        new_values={"cloned_from": str(original.id), "cloned_from_version": original.version},
+        details=f"Test case '{test_case.title}' cloned from {source}",
     )
     return test_case
 
@@ -955,6 +1095,11 @@ async def update_managed_test_case(
     """
     if is_draft_author(current_user):
         raise HTTPException(403, "The draft author cannot edit existing cases.")
+    # TM-6 L1: the folder is locked before the case, the order a folder's deletion takes them in.
+    to_folder = None
+    if payload.folder_id is not None:
+        from app.services.test_case_folder_service import locked_folder
+        to_folder = await locked_folder(db, payload.folder_id)
     test_case = await get_test_case_or_404(db, case_id, for_update=True)
     if getattr(test_case, "pr_draft_decision", None) is not None:
         from app.services.change_request_settings import human_sponsor
@@ -984,6 +1129,10 @@ async def update_managed_test_case(
         if test_case.test_fingerprint or test_case.pr_draft_decision != "accepted":
             raise HTTPException(409, "This case cannot receive an automation link.")
         update_data["test_fingerprint"] = reviewed_fingerprint
+    if "folder_id" in update_data:
+        # Another folder is not an edit of the case: it is audited, and saves no version.
+        del update_data["folder_id"]
+        await _move_to_folder(db, test_case, to_folder, current_user)
     if not update_data:
         return test_case
 
@@ -1056,6 +1205,17 @@ async def update_managed_test_case(
         old_values=old, new_values=_audit_values(update_data),
     )
     return test_case
+
+
+async def _move_to_folder(db: AsyncSession, test_case: ManagedTestCase, folder: Any, current_user: User) -> None:
+    from app.services import test_case_folder_service as folders
+    from app.services import test_case_folder_vocab as folder_vocab
+
+    if folder is not None:
+        await folders.require_folders(db, test_case.project_id, current_user)
+        if folder.project_id != test_case.project_id:
+            raise HTTPException(status_code=422, detail=folder_vocab.NOT_IN_PROJECT)
+    await folders.move_case(db, test_case, folder, current_user)
 
 
 async def deprecate_managed_test_case(
@@ -1280,6 +1440,46 @@ async def create_test_plan(db: AsyncSession, payload: TestPlanCreate, current_us
     await db.flush()  # materialize plan.id so the audit row can reference it
     await audit_event(db, "test_plan", plan.id, plan.project_id, "created", current_user, details=f"Test plan '{plan.name}' created")
     await record_plan_version(db, plan, current_user, plan_history_vocab.CREATED)
+    return plan
+
+
+async def clone_test_plan(
+    db: AsyncSession, original: TestPlan, current_user: User, *, name: Optional[str] = None,
+) -> TestPlan:
+    """A new Draft plan with the original's description, tags, cases and pinned versions (TM-6 L5).
+
+    Not its dates, its person or its results: those belong to the time the
+    original was run.
+    """
+    items = (
+        await db.execute(
+            select(TestPlanItem).where(TestPlanItem.plan_id == original.id)
+            .order_by(TestPlanItem.order_index, TestPlanItem.created_at, TestPlanItem.id)
+        )
+    ).scalars().all()
+    plan = TestPlan(
+        project_id=original.project_id, name=copy_name(original.name, name), description=original.description,
+        objective=original.objective, tags=original.tags, status="draft", total_cases=len(items),
+        created_by_id=current_user.id, cloned_from_id=original.id,
+    )
+    db.add(plan)
+    await db.flush()
+    db.add_all([
+        TestPlanItem(
+            plan_id=plan.id, test_case_id=item.test_case_id, order_index=item.order_index,
+            priority_override=item.priority_override, pinned_case_version=item.pinned_case_version,
+        )
+        for item in items
+    ])
+    await db.flush()
+    source = f"'{original.name}' v{original.version}"
+    await audit_event(
+        db, "test_plan", plan.id, plan.project_id, "created", current_user,
+        new_values={"cloned_from": str(original.id)}, details=f"Test plan '{plan.name}' cloned from {source}",
+    )
+    await record_plan_version(
+        db, plan, current_user, plan_history_vocab.CREATED, summary=f"Cloned from {source}"[:500],
+    )
     return plan
 
 

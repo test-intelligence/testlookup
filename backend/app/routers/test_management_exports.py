@@ -109,6 +109,8 @@ async def export_test_cases_excel(
     owner: Optional[str] = None,
     automation: Optional[str] = None,
     requirement: Optional[str] = None,
+    folder: Optional[str] = None,
+    subfolders: bool = True,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
@@ -145,6 +147,7 @@ async def export_test_cases_excel(
     filters, _single = await parse_case_list_filters(
         db, current_user, project_id=project_id, status=status, test_type=test_type,
         priority=priority, owner=owner, automation=automation, requirement=requirement,
+        folder=folder, subfolders=subfolders,
     )
     _check_excel_deps()
     import openpyxl
@@ -276,6 +279,8 @@ async def export_test_cases_v2(
     owner: Optional[str] = None,
     automation: Optional[str] = None,
     requirement: Optional[str] = None,
+    folder: Optional[str] = None,
+    subfolders: bool = True,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
@@ -291,6 +296,7 @@ async def export_test_cases_v2(
     """
     from app.core.test_library_vocab import EXPORT_V2_FORMAT_INVALID, EXPORT_V2_FORMATS  # noqa: PLC0415
     from app.services import test_case_export_service as export_service  # noqa: PLC0415
+    from app.services.test_case_folder_service import folders_enabled  # noqa: PLC0415
     from app.services.test_management_service import (  # noqa: PLC0415
         apply_case_list_filters,
         managed_case_search_clause,
@@ -312,6 +318,7 @@ async def export_test_cases_v2(
     filters, _single = await parse_case_list_filters(
         db, current_user, project_id=project_id, status=status, test_type=test_type,
         priority=priority, owner=owner, automation=automation, requirement=requirement,
+        folder=folder, subfolders=subfolders,
     )
     if fmt == "xlsx-v2":
         _check_excel_deps()
@@ -323,7 +330,9 @@ async def export_test_cases_v2(
         stmt = stmt.where(managed_case_search_clause(search, requirements=True))
     found = (await db.execute(stmt.limit(_DIRECT_CASES_MAX + 1))).all()
     _refuse_too_many_cases(len(found))
-    records = await export_service.case_records(db, found)
+    records = await export_service.case_records(
+        db, found, folders=await folders_enabled(db, project_id=project_id, user=current_user),
+    )
     logger.info("exporting_test_cases_v2", count=len(records), format=fmt,
                 project_id=str(project_id) if project_id else None)
     return Response(

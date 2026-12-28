@@ -51,10 +51,11 @@ def test_every_compared_field_is_a_column_of_a_version():
     columns = {column.key for column in TestCaseVersion.__table__.columns}
     assert {field for field, _label in DIFF_FIELDS} <= columns
     # What a version holds and the diff leaves out, each for a reason: identity and bookkeeping, the
-    # fingerprint the server derives from the title, the suite id (its name is compared), and the label.
+    # fingerprint the server derives from the title, the suite id (its name is compared), the label, and the
+    # folder (TM-6: a move to another folder is no change of the case).
     assert columns - {field for field, _label in DIFF_FIELDS} == {
         "id", "test_case_id", "version", "change_summary", "changed_by_id", "changed_fields", "change_type",
-        "created_at", "source", "test_fingerprint", "label", "test_suite_id",
+        "created_at", "source", "test_fingerprint", "label", "test_suite_id", "folder_id",
     }
 
 

@@ -175,6 +175,8 @@ export interface TestCaseImportResponse {
   headers: ImportHeaderReport
   summary: ImportSummary
   rows: ImportRowResult[]
+  /** TM-6 L1: the folders of the file's Folder path column that the project did not have. */
+  new_folders?: string[]
 }
 
 // ── TCL-05: the case timeline (GET /cases/{case_id}/timeline) ───────────────
@@ -271,4 +273,55 @@ export interface CaseViewFilters {
   q?: string | null
   ai_generated?: boolean | null
   requirement?: string | null
+  /** TM-6 L1: a folder's id, or `none` (the cases in no folder). */
+  folder?: string | null
+  /** False: the folder alone, without the folders below it. */
+  subfolders?: boolean
+}
+
+// ── TM-6 L1: folders (GET /api/v1/test-management/folders) ──────────────────
+
+export interface TestCaseFolder {
+  id: string
+  project_id: string
+  parent_id?: string | null
+  name: string
+  /** The names from the top: `Checkout/Payments`. */
+  path: string
+  /** 1 = at the top. */
+  depth: number
+  /** In this folder itself, without deprecated and archived cases. */
+  cases: number
+  /** In the folders below it. */
+  cases_below: number
+}
+
+export interface TestCaseFolderList {
+  project_id: string
+  /** A parent before what is in it. */
+  items: TestCaseFolder[]
+  without_folder: number
+  max_depth: number
+}
+
+export interface TestCaseFolderDeleted {
+  deleted: number
+  cases_moved: number
+  /** The folder above; null = no folder. */
+  moved_to?: string | null
+}
+
+/** What the first folders are made from. */
+export type FolderSetUpSource = 'suite' | 'feature_area'
+
+export interface FolderSetUpReport {
+  project_id: string
+  source: string
+  dry_run: boolean
+  folders: Array<{ path: string; cases: number; new: boolean }>
+  /** The folders above them included. */
+  folders_new: number
+  cases: number
+  without_value: number
+  left_out: Array<{ value: string; cases: number; reason: string }>
 }

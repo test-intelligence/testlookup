@@ -3,15 +3,19 @@
  * form counts, sends and shows when it is refused, who is offered a change,
  * and the warning when the stored rows no longer match their digest.
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { SWRConfig } from 'swr'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { FOLDERS, NO_FOLDERS_LIST, PAYMENTS } from '@/test/folderFixtures'
 import type { TestBaseline, TestBaselineDetail } from '@/types/test-management'
 
 const flag = vi.fn<() => boolean | undefined>()
 const role = { engineer: true, lead: true }
-vi.mock('@/hooks/useFeatureFlags', () => ({ useFeatureFlagStatus: () => flag() }))
+let foldersOn = false
+vi.mock('@/hooks/useFeatureFlags', () => ({ useFeatureFlagStatus: () => flag(), useFeatureEnabled: () => foldersOn }))
+const folders = vi.hoisted(() => ({ data: undefined as unknown }))
+vi.mock('@/hooks/useTestCaseFolders', () => ({ useTestCaseFolders: (_project: string, enabled: boolean) => ({ data: enabled ? folders.data : undefined }) }))
 vi.mock('@/hooks/usePermissions', () => ({
   usePermissions: () => ({ hasRole: () => role.engineer, isQaLead: role.lead }),
 }))
@@ -106,6 +110,7 @@ describe('BaselinesTab', () => {
 })
 
 describe('the form', () => {
+  beforeEach(() => { foldersOn = false })
   async function openForm() {
     show()
     fireEvent.click(await screen.findByRole('button', { name: 'New baseline' }))
@@ -137,6 +142,28 @@ describe('the form', () => {
     expect(screen.queryByLabelText('Automation')).toBeNull()
     fireEvent.change(screen.getByLabelText('Test plan'), { target: { value: 'pl-1' } })
     await waitFor(() => expect(service.previewBaseline).toHaveBeenLastCalledWith('pr-1', { kind: 'plan', plan_id: 'pl-1' }))
+  })
+
+  it('freezes one folder, with or without its subfolders, when the project has some', async () => {
+    await openForm()
+    const kinds = () => within(screen.getByLabelText('What to freeze')).getAllByRole('option').map((option) => option.textContent)
+    expect(kinds(), 'the flag is off').toEqual(['Test cases by filter', 'One suite', 'A test plan'])
+    cleanup()
+    foldersOn = true
+    folders.data = NO_FOLDERS_LIST
+    await openForm()
+    expect(kinds(), 'no folder to choose').toEqual(['Test cases by filter', 'One suite', 'A test plan'])
+    cleanup()
+    folders.data = FOLDERS
+    await openForm()
+    expect(kinds()).toEqual(['Test cases by filter', 'One suite', 'One folder', 'A test plan'])
+    fireEvent.change(screen.getByLabelText('What to freeze'), { target: { value: 'folder' } })
+    expect(screen.getByRole('status')).toHaveTextContent('Choose the folder to see how many test cases will be frozen.')
+    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: PAYMENTS } })
+    const asked = { kind: 'folder', folder: PAYMENTS, status: ['approved', 'active'] }
+    await waitFor(() => expect(service.previewBaseline).toHaveBeenLastCalledWith('pr-1', { ...asked, subfolders: true }))
+    fireEvent.click(screen.getByLabelText('Include subfolders'))
+    await waitFor(() => expect(service.previewBaseline).toHaveBeenLastCalledWith('pr-1', { ...asked, subfolders: false }))
   })
 
   it('cannot freeze nothing', async () => {

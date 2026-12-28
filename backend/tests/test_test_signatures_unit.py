@@ -71,9 +71,10 @@ def test_the_digest_does_not_depend_on_the_time_zone_or_the_order_of_the_keys():
 
 @pytest.mark.parametrize("model, covered, left_out", [
     (CaseVersionRow, (*signatures.CASE_FIELDS, "parameters"),
-     # who saved it and when, how it came about, what is set on it later, and ids beside a name that is signed
+     # who saved it and when, how it came about, what is set on it later, ids beside a name that is signed, and the
+     # folder it was in (TM-6: a move to another folder is no change of the case)
      {"id", "changed_by_id", "created_at", "change_type", "changed_fields", "change_summary", "source", "label",
-      "assignee_id", "test_suite_id"}),
+      "assignee_id", "test_suite_id", "folder_id"}),
     (StrategyVersionRow, signatures.STRATEGY_FIELDS,
      {"id", "changed_by_id", "created_at", "change_type", "changed_fields", "change_summary", "source"}),
     (BaselineRow, signatures.BASELINE_FIELDS,

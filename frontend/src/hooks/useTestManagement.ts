@@ -33,12 +33,14 @@ export function refreshTestCases() {
 }
 
 
-export function useTestCases(params?: Record<string, unknown>) {
+/** `enabled` false asks nothing yet (the caller does not know its filters). */
+export function useTestCases(params?: Record<string, unknown>, enabled = true) {
   return useProjectScopedSWR(
     'tm-cases',
     (projectId) => testManagementService.listCases(projectId, params),
     { refreshInterval: REFRESH_INTERVALS.BACKGROUND },
     [params],
+    enabled,
   )
 }
 

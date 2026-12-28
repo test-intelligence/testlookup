@@ -88,6 +88,7 @@ describe('formFromCase', () => {
         severity: 'major',
         feature_area: 'Auth',
         suite_name: 'Login',
+        folder_id: '',
         tags: 'smoke, sso',
         assignee_id: 'user-1',
         estimated_duration_minutes: '5',

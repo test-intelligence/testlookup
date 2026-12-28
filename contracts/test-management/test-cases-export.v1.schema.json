@@ -65,6 +65,10 @@
         "parameters": { "type": "array", "items": { "$ref": "#/$defs/parameter" } },
         "tags": { "type": "array", "items": { "type": "string" } },
         "suite": { "$ref": "#/$defs/nullableText" },
+        "folder_path": {
+          "description": "The folder the case is in, as Checkout/Payments; null for none. Only written while folders are on for the project.",
+          "$ref": "#/$defs/nullableText"
+        },
         "is_automated": { "type": "boolean" },
         "automation_status": { "$ref": "#/$defs/nullableText" },
         "ai_generated": { "type": "boolean" },

@@ -142,6 +142,8 @@ const FIELD_LABELS: Record<string, string> = {
   description: 'Description',
   test_data: 'Test data',
   parameters: 'Parameters',
+  folder_id: 'Folder',
+  folder_path: 'Folder',
 }
 
 /** An update row's fields: "Changes: Title, Steps" (null when the row names none). */

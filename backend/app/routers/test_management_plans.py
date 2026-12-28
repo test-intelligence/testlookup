@@ -16,6 +16,7 @@ from app.models.schemas import (
     AIOptimizePlanRequest,
     AITaskEnqueueResponse,
     ExecuteTestPlanItemRequest,
+    TestPlanCloneRequest,
     TestPlanCreate,
     TestPlanItemCreate,
     TestPlanItemResponse,
@@ -44,6 +45,7 @@ from app.services.test_plan_run_assignee_service import plan_item_assignees
 from app.services.test_plan_run_service import runs_enabled
 from app.services.test_management_service import (
     add_test_plan_item,
+    clone_test_plan,
     create_test_plan,
     get_plan_or_404,
     list_test_plans,
@@ -148,6 +150,25 @@ async def create_plan(
     current_user: User = Depends(require_role(UserRole.TESTER)),
 ):
     plan = await create_test_plan(db, payload, current_user)
+    await db.commit()
+    await db.refresh(plan)
+    return row(plan, TestPlanResponse)
+
+
+# activity: none - nothing to add here: audit_event puts the new plan in the feed.
+@router.post("/plans/{plan_id}/clone", response_model=TestPlanResponse, status_code=status.HTTP_201_CREATED)
+async def clone_plan(
+    plan_id: uuid.UUID,
+    payload: Optional[TestPlanCloneRequest] = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.TESTER)),
+    _plan=Depends(require_plan_access),
+):
+    """A new draft plan with this plan's cases, their order and priorities, and the versions they are pinned to.
+
+    Its dates, the person it is assigned to and its results are not copied.
+    """
+    plan = await clone_test_plan(db, _plan, current_user, name=payload.name if payload is not None else None)
     await db.commit()
     await db.refresh(plan)
     return row(plan, TestPlanResponse)

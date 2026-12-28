@@ -146,6 +146,10 @@ _PROJECTS = EntitySpec(
     cleared=("manager_user_id", "default_qa_lead_user_id"),
 )
 _TEST_SUITES = EntitySpec("test_suites", natural_key=("name",))
+_TEST_CASE_FOLDERS = EntitySpec(
+    # TM-6 L1: an archive from before 0311 has none, and its cases arrive in no folder.
+    "test_case_folders", user_refs=("created_by_id",), self_fks=("parent_id",), natural_key=("path_key",),
+)
 _MANAGED_TEST_CASES = EntitySpec(
     "managed_test_cases",
     drop=(
@@ -156,12 +160,14 @@ _MANAGED_TEST_CASES = EntitySpec(
     ),
     user_refs=("author_id", "approved_by_id", "deprecated_by_id", "archived_by_id"),
     cleared=("assignee_id", "reviewer_id"),
-    fks={"test_suite_id": "test_suites"},
+    fks={"test_suite_id": "test_suites", "folder_id": "test_case_folders"},
+    self_fks=("cloned_from_id",),
 )
 _TEST_CASE_VERSIONS = EntitySpec(
     "test_case_versions", scope="parent:managed_test_cases.test_case_id",
     user_refs=("changed_by_id",), cleared=("assignee_id",),
-    fks={"test_case_id": "managed_test_cases", "test_suite_id": "test_suites"},
+    # folder_id is no foreign key: a version can name a folder that is gone, and the copy's then names none.
+    fks={"test_case_id": "managed_test_cases", "test_suite_id": "test_suites", "folder_id": "test_case_folders"},
     natural_key=("test_case_id", "version"),
 )
 _REQUIREMENTS = EntitySpec(
@@ -198,7 +204,7 @@ _TEST_PLANS = EntitySpec(
     # copy starts again at 1 (the column default).
     drop=("actual_start_date", "actual_end_date", "executed_cases", "passed_cases", "failed_cases", "blocked_cases",
           "version"),
-    user_refs=("created_by_id",), cleared=("assigned_to_id",),
+    user_refs=("created_by_id",), cleared=("assigned_to_id",), self_fks=("cloned_from_id",),
 )
 _PLAN_EXECUTION_RESULT = {"test_case_result_id": "test_cases"}   # → a per-run case (HISTORY; unbounded in the remap)
 _TEST_PLAN_ITEMS = EntitySpec(
@@ -446,10 +452,10 @@ _TEST_CASE_COMMENTS = EntitySpec(
 )
 
 #: Phase 1's 29 settings + catalog entities, in phase 1's order, with the requirements of TM-7 before the links
-#: that point to them (a schema-1 export writes exactly these).
+#: that point to them and the folders of TM-6 before the cases in them (a schema-1 export writes exactly these).
 CATALOG: tuple[EntitySpec, ...] = (
     _PROJECTS,
-    _TEST_SUITES, _MANAGED_TEST_CASES, _TEST_CASE_VERSIONS, _REQUIREMENTS, _TEST_CASE_REQUIREMENT_LINKS,
+    _TEST_SUITES, _TEST_CASE_FOLDERS, _MANAGED_TEST_CASES, _TEST_CASE_VERSIONS, _REQUIREMENTS, _TEST_CASE_REQUIREMENT_LINKS,
     _DISMISSED_DUPLICATE_PAIRS, _CANONICAL_TEST_CASES, _TEST_PLANS, _TEST_PLAN_ITEMS, _TEST_STRATEGIES,
     _RELEASES, _RELEASE_PHASES, _RELEASE_GATE_POLICIES, _RELEASE_ATTRIBUTION_RULES,
     _QUARANTINE_LIFECYCLE_POLICIES, _NOTIFICATION_TRANSITION_POLICIES, _TEAM_NOTIFICATION_CHANNELS,

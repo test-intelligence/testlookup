@@ -8,7 +8,7 @@ from __future__ import annotations
 import contextvars
 import functools
 import uuid
-from typing import Any, Awaitable, Callable, Optional, TypeVar
+from typing import Any, Awaitable, Callable, Iterable, Optional, TypeVar
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -59,6 +59,29 @@ async def audit_event(
     return row_id
 
 
+async def audit_events(
+    db: AsyncSession,
+    entity_type: str,
+    project_id: uuid.UUID,
+    action: str,
+    actor: User,
+    rows: Iterable[tuple[uuid.UUID, Optional[dict], Optional[dict]]],
+) -> None:
+    """Stage one audit row per ``(entity id, old values, new values)``, in one insert.
+
+    For a change to many rows at once. Nothing is mirrored into the activity
+    feed: the caller records its one summary there.
+    """
+    name = actor.full_name or actor.username
+    db.add_all([
+        TestCaseAuditLog(
+            id=uuid.uuid4(), entity_type=entity_type, entity_id=entity_id, project_id=project_id, action=action,
+            actor_id=actor.id, actor_name=name, old_values=old, new_values=new,
+        )
+        for entity_id, old, new in rows
+    ])
+
+
 _SUMMARISED: contextvars.ContextVar[bool] = contextvars.ContextVar("tm_activity_summarised", default=False)
 _F = TypeVar("_F", bound=Callable[..., Awaitable[Any]])
 
@@ -103,7 +126,7 @@ def _activity_event(
     if entity_type == "test_case":
         if action in _CASE_CREATED:
             return "test_case.created"
-        if action == "updated":
+        if action in ("updated", "moved"):       # moved: to another folder (TM-6 L1)
             return "test_case.updated"
         if action in _CASE_NAMED:
             return _CASE_NAMED[action]

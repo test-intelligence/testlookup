@@ -17,6 +17,7 @@ import type {
   TestCaseTransitionAction,
 } from '@/types/test-management'
 import { STATUS_MOVE_LABELS, moveTitle } from './caseStatusModel'
+import { NO_FOLDER } from './folderModel'
 import { roleAtLeast } from '@/lib/roles'
 
 /** The status changes the bulk endpoint accepts (mirrors the backend's BULK_TRANSITIONS), in the select's order. */
@@ -61,9 +62,10 @@ export const BULK_ACTION_LABELS: Record<TestCaseBulkAction, string> = {
   add_tags: 'Add tags',
   remove_tags: 'Remove tags',
   move_to_suite: 'Move to suite',
+  move_to_folder: 'Move to folder',
 }
 
-const ACTION_ORDER: TestCaseBulkAction[] = ['transition', 'set_owner', 'set_priority', 'add_tags', 'remove_tags', 'move_to_suite']
+const ACTION_ORDER: TestCaseBulkAction[] = ['transition', 'set_owner', 'set_priority', 'add_tags', 'remove_tags', 'move_to_suite', 'move_to_folder']
 
 /** What the reader chose in the bar. Every field is the control's raw value ('' = not chosen). */
 export interface BulkChoice {
@@ -79,6 +81,8 @@ export interface BulkChoice {
   tags?: string
   /** Move to suite. */
   suiteName?: string
+  /** Move to folder: a folder's id, or NO_FOLDER. */
+  folder?: string
 }
 
 /** Whether this role may Deprecate / Archive / Reinstate: QA leads and administrators only (the AMENDMENT).
@@ -87,10 +91,10 @@ export function canRetireRole(role: string | null | undefined): boolean {
   return roleAtLeast(role, 'QA_LEAD')
 }
 
-/** The Action select's options. */
-export function bulkActionOptions(lifecycleV2: boolean): Array<{ value: TestCaseBulkAction; label: string }> {
+/** The Action select's options; `folders`: the project has folders on and at least one. */
+export function bulkActionOptions(lifecycleV2: boolean, folders = false): Array<{ value: TestCaseBulkAction; label: string }> {
   return ACTION_ORDER
-    .filter((action) => action !== 'transition' || lifecycleV2)
+    .filter((action) => (action !== 'transition' || lifecycleV2) && (action !== 'move_to_folder' || folders))
     .map((action) => ({ value: action, label: BULK_ACTION_LABELS[action] }))
 }
 
@@ -151,6 +155,8 @@ export function applyBlocker(choice: BulkChoice, selectedCount: number): string 
     }
     case 'move_to_suite':
       return (choice.suiteName ?? '').trim() ? null : 'Name the suite to move to'
+    case 'move_to_folder':
+      return choice.folder ? null : 'Choose a folder.'
     default:
       return 'Choose an action.'
   }
@@ -186,6 +192,8 @@ export function bulkRequestFor(projectId: string, selected: ManagedTestCase[], c
       return { ...base, action: choice.action, tags: parseTags(choice.tags) }
     case 'move_to_suite':
       return { ...base, action: 'move_to_suite', suite_name: (choice.suiteName ?? '').trim() }
+    case 'move_to_folder':
+      return { ...base, action: 'move_to_folder', folder_id: !choice.folder || choice.folder === NO_FOLDER ? null : choice.folder }
     default:
       throw new Error('bulkRequestFor: no action chosen')
   }

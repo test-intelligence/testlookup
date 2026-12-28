@@ -1,6 +1,6 @@
 """Editing services for authored test cases (W28: TCM-03 bulk, TCM-04 restore and history).
 
-* :func:`apply_bulk_action` changes the status, owner, priority, tags or suite of
+* :func:`apply_bulk_action` changes the status, owner, priority, tags, suite or folder of
   up to :data:`BULK_MAX_IDS` cases of ONE project in one request. Every case is
   isolated in a SAVEPOINT, so one refused case rolls back only itself and the
   answer says, per case, ``changed`` / ``unchanged`` / ``skipped`` (with one
@@ -51,7 +51,9 @@ from app.models.schemas import (
     TestCaseVersionExecution,
     TestCaseVersionResponse,
 )
+from app.services import test_case_folder_service as folders
 from app.services.activity.service import ActorRef, record as record_activity
+from app.services.test_case_folder_vocab import DELETED_FOLDER_LABEL
 from app.services.test_case_lifecycle_service import (
     RETIRE_ACTIONS,
     RETIRE_REFUSAL,
@@ -71,7 +73,8 @@ logger = structlog.get_logger(__name__)
 # ── Vocabularies (tests import them; the request fields are plain ``str``) ───
 
 BULK_MAX_IDS = 200
-BULK_ACTIONS = ("transition", "set_owner", "set_priority", "add_tags", "remove_tags", "move_to_suite")
+BULK_ACTIONS = ("transition", "set_owner", "set_priority", "add_tags", "remove_tags", "move_to_suite",
+                "move_to_folder")
 BULK_TRANSITIONS = (
     "activate", "revise", "flag_stale", "request_review", "deprecate", "archive", "reinstate",
 )
@@ -178,6 +181,10 @@ async def _validated_value(
         if not suite:
             raise HTTPException(status_code=422, detail="Name the suite to move to")
         return suite, f"suite → {suite}"
+    if action == "move_to_folder":
+        # Locked here, before any case is: the order a folder's deletion takes them in.
+        folder = await folders.folder_for_cases(db, payload.project_id, payload.folder_id, actor)
+        return folder, folders.moved_label(folder)
     # set_owner: None unassigns; anyone else must be assignable in THIS project.
     if payload.assignee_id is None:
         return None, "owner → unassigned"
@@ -234,6 +241,7 @@ _CHANGED_FIELDS = {
     "add_tags": ["tags"],
     "remove_tags": ["tags"],
     "move_to_suite": ["suite_name"],
+    "move_to_folder": ["folder_id"],
 }
 
 
@@ -277,7 +285,19 @@ async def apply_bulk_action(
 
     results: list[TestCaseBulkItemResult] = []
     new_statuses: list[str] = []
-    for case_id in ids:
+    if payload.action == "move_to_folder":
+        # TM-6 L1: not an edit, so it saves no version, takes a retired case too
+        # and does not mind that somebody edited the case since it was selected.
+        facts = {case.id: (case.version, case.status) for case in loaded}
+        gone_there = set(await folders.move_cases(db, payload.project_id, list(facts), value, actor))
+        for case_id in ids:
+            version, status = facts.get(case_id, (None, None))
+            outcome = "not_found" if case_id not in facts else "changed" if case_id in gone_there else "unchanged"
+            results.append(TestCaseBulkItemResult(id=case_id, outcome=outcome, version=version, status=status))
+        ids_to_edit: list[Any] = []
+    else:
+        ids_to_edit = list(ids)
+    for case_id in ids_to_edit:
         case = by_id.get(case_id)
         if case is None:
             results.append(TestCaseBulkItemResult(id=case_id, outcome="not_found"))
@@ -510,7 +530,8 @@ async def _run_executions(
 async def case_history(
     db: AsyncSession, test_case: ManagedTestCase, *, runs: bool = False,
 ) -> list[TestCaseVersionResponse]:
-    """Newest first, at most :data:`HISTORY_LIMIT` versions; two statements at most.
+    """Newest first, at most :data:`HISTORY_LIMIT` versions; two statements at most, and one more for the
+    names of the folders the versions were saved in.
 
     ``runs`` (the flag ``test_plan_runs``): the executions come from the plans' runs, one per run, and
     only those of a plan without a run from its items (a third statement).
@@ -562,6 +583,7 @@ async def case_history(
             executed_at=executed_at,
         ))
 
+    paths = await folders.paths_of(db, (getattr(version, "folder_id", None) for version, *_ in rows))
     ai_generated = getattr(test_case, "ai_generated", None) is True
     history: list[TestCaseVersionResponse] = []
     for version, full_name, username in rows:
@@ -573,6 +595,8 @@ async def case_history(
             "ai" if number == 1 and ai_generated else None
         )
         data["executions"] = by_version.get(number, []) if isinstance(number, int) else []
+        folder_id = getattr(version, "folder_id", None)
+        data["folder_path"] = paths.get(folder_id, DELETED_FOLDER_LABEL) if folder_id is not None else None
         history.append(TestCaseVersionResponse.model_validate(data))
     return history
 

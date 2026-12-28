@@ -212,7 +212,8 @@ def by_id(response: BulkResponse) -> dict[uuid.UUID, Any]:
 
 def test_the_vocabularies_are_the_contract_s():
     assert BULK_MAX_IDS == 200
-    assert BULK_ACTIONS == ("transition", "set_owner", "set_priority", "add_tags", "remove_tags", "move_to_suite")
+    assert BULK_ACTIONS == ("transition", "set_owner", "set_priority", "add_tags", "remove_tags", "move_to_suite",
+                            "move_to_folder")
     assert BULK_TRANSITIONS == ("activate", "revise", "flag_stale", "request_review", "deprecate", "archive", "reinstate")
     assert BULK_OUTCOMES == ("changed", "unchanged", "skipped", "not_found")
     assert PRIORITIES == ("critical", "high", "medium", "low")
