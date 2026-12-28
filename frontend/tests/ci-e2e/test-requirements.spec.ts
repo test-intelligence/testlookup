@@ -143,6 +143,7 @@ test('TM-7 add, edit, retire and restore: one write each, a taken key is said in
   await expect(form.getByLabel('Key *')).toHaveAttribute('readonly', '')
   await form.getByLabel('Description').fill('Any part, down to one cent.')
   await form.getByRole('button', { name: 'Save' }).click()
+  await expect(form, 'the form closes once it is saved').toHaveCount(0)
   await expect(page.getByText('Any part, down to one cent.')).toBeVisible()
 
   world.writes.length = 0

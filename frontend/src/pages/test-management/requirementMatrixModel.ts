@@ -11,6 +11,7 @@
 import { RESULT_STATUS_TOKEN, type StatusToken } from '@/components/ui/statusVocabulary'
 import type {
   RequirementCell,
+  RequirementCellRun,
   RequirementCoverage,
   RequirementLookup,
   RequirementMatrix,
@@ -121,6 +122,11 @@ export function runLine(cell: Pick<RequirementCell, 'run'>): string {
   if (!cell.run) return ''
   const { run } = cell
   return `${run.name}${run.environment ? `, ${run.environment}` : ''}`
+}
+
+/** Under the run's name: its release, since two releases often have a run of the same name, and when the result was recorded. */
+export function runFacts(run: RequirementCellRun): string {
+  return [run.release_name, run.executed_at ? fmtDateTime(run.executed_at) : 'Date not recorded'].filter(Boolean).join(' · ')
 }
 
 // ── a record ────────────────────────────────────────────────────────────────

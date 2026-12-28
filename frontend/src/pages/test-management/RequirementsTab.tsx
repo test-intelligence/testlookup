@@ -37,7 +37,6 @@ import {
   TRACEABILITY_EXPORT_FAILED,
   traceabilityExportOptions,
 } from './dataExportModel'
-import { fmtDateTime } from './format'
 import {
   COVERAGES,
   COVERAGE_LABELS,
@@ -56,6 +55,7 @@ import {
   casesLine,
   countsLine,
   resultsLine,
+  runFacts,
   runLine,
   trackerLine,
   unrecordedLine,
@@ -96,7 +96,7 @@ function Row({ item, measured, onOpen }: { item: RequirementMatrixItem; measured
             {latest?.run ? (
               <>
                 {runLine(latest)}
-                {latest.run.executed_at && <span className="block text-xs text-[var(--color-text-muted)]">{fmtDateTime(latest.run.executed_at)}</span>}
+                <span className="block text-xs text-[var(--color-text-muted)]">{runFacts(latest.run)}</span>
               </>
             ) : '—'}
           </td>

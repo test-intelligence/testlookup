@@ -489,7 +489,8 @@ async def test_the_export_holds_what_the_matrix_shows(world):
     await requirement(world, "REQ-1", title="Pay by card", external_url="https://tracker.example/1")
     await requirement(world, "REQ-9", title="Nobody tests this")
     await link(world, pay, "REQ-1")
-    await link(world, cases["Refund"][0], "REQ-1", "partially_verifies")
+    # The title is the requirement's own, as on the page, whatever the link was given.
+    await link(world, cases["Refund"][0], "REQ-1", "partially_verifies", requirement_title="Old words")
     run = await run_with(world, plan_id, {"Pay": "failed"}, release_id=str(world.release.id))
     frozen = await baseline(world, "Sprint 42")
 
@@ -532,6 +533,8 @@ async def test_the_export_holds_what_the_matrix_shows(world):
     assert [(row["requirement_key"], row["requirement_status"], row["state"], row["requirement_result"], row["result"])
             for row in document["rows"]] == [
         ("REQ-1", "retired", None, None, None), ("REQ-1", "retired", None, None, None), ("REQ-9", "active", "verified", None, None)]
+    assert {(row["requirement_title"], row["requirement_url"]) for row in document["rows"][:2]} == {
+        ("Pay by card", "https://tracker.example/1")}
     assert "requirement_results" not in document
 
 

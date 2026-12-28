@@ -1,8 +1,9 @@
 /** TM-7: the words of the Requirements section, what a grid square stands for, and which addresses it links to. */
 import { describe, expect, it } from 'vitest'
 import { cell, item, lookup, matrix, run } from '@/test/requirementMocks'
+import { fmtDateTime } from './format'
 import {
-  casesLine, countsLine, gridColumns, gridMark, knownFrom, lookupLine, resultsLine, runLine, trackerLine, unrecordedLine, webAddress,
+  casesLine, countsLine, gridColumns, gridMark, knownFrom, lookupLine, resultsLine, runFacts, runLine, trackerLine, unrecordedLine, webAddress,
 } from './requirementMatrixModel'
 
 describe('requirementMatrixModel', () => {
@@ -25,6 +26,9 @@ describe('requirementMatrixModel', () => {
     expect(unrecordedLine(12)).toMatch(/^12 test cases of this baseline were saved .* so their links are not known\.$/)
     expect(runLine(cell(1, 'A', { run: run() }))).toBe('Release regression 2, Staging')
     expect(runLine(cell(1, 'A', { run: run({ environment: null }) }))).toBe('Release regression 2')
+    // Two releases often have a run of the same name, so the release stands under it.
+    expect(runFacts(run())).toBe(`Release 2.4 · ${fmtDateTime(run().executed_at as string)}`)
+    expect(runFacts(run({ release_name: null, executed_at: null }))).toBe('Date not recorded')
     expect(knownFrom(['generation_batch', 'knowledge_source'])).toBe('an AI generation and a knowledge source')
   })
 

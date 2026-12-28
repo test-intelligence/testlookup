@@ -19,7 +19,7 @@ import type { RequirementMatrixItem, RequirementMatrixParams, RequirementTracker
 import { formatNumber } from '@/utils/formatters'
 import RequirementForm from './RequirementForm'
 import { STATUS_COLORS, fmtDateTime } from './format'
-import { NO_CASES_TEXT, NO_RECORD_TEXT, TRACKER_NAMES, count, countsLine, knownFrom, resultsLine, runLine, sourceText } from './requirementMatrixModel'
+import { NO_CASES_TEXT, NO_RECORD_TEXT, TRACKER_NAMES, count, countsLine, knownFrom, resultsLine, runFacts, runLine, sourceText } from './requirementMatrixModel'
 import { CoverageChip, Fact, OutsideLink, ResultChip } from './requirementUi'
 import { linkTypeLabel } from './requirementsModel'
 import { RunStatusChip } from './runUi'
@@ -79,7 +79,7 @@ function Cases({ item, measured }: { item: RequirementMatrixItem; measured: bool
                       <>
                         <Link className="text-[var(--color-text)] hover:underline" to={`/test-management?tab=plans&planRun=${encodeURIComponent(cell.run.id)}`}>{runLine(cell)}</Link>
                         <span className="block text-xs text-[var(--color-text-muted)]">
-                          {cell.run.executed_at ? fmtDateTime(cell.run.executed_at) : 'Date not recorded'}
+                          {runFacts(cell.run)}
                           {cell.run.environments > 1 ? ` · the worst of ${formatNumber(cell.run.environments)} environments` : ''}
                         </span>
                       </>
@@ -165,7 +165,7 @@ export default function RequirementDetail({ projectId, requirementKey, scope, ca
       <section className="card space-y-4 p-4" aria-label={item.key}>
         <div className="flex flex-wrap items-start gap-3">
           <div className="min-w-0 flex-1">
-            <p className="m-0 font-mono text-xs text-[var(--color-text-muted)] [overflow-wrap:anywhere]">{item.key}</p>
+            {item.title && <p className="m-0 font-mono text-xs text-[var(--color-text-muted)] [overflow-wrap:anywhere]">{item.key}</p>}
             <h2 className="m-0 mt-0.5 text-base font-semibold text-[var(--color-text)] [overflow-wrap:anywhere]">{item.title || item.key}</h2>
             {record?.description && (
               <p className="m-0 mt-1 whitespace-pre-line text-sm text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">{record.description}</p>

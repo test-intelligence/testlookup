@@ -49,7 +49,7 @@ export default function RequirementGrid({ items, measured, onOpen }: {
                 <Th key={column.id} className="align-bottom font-normal normal-case tracking-normal">
                   <button
                     type="button" title={column.title} onClick={() => navigate(`/test-management?tab=cases&case=${encodeURIComponent(column.id)}`)}
-                    className="mx-auto block max-h-40 rotate-180 overflow-hidden text-ellipsis whitespace-nowrap text-left text-xs text-[var(--color-text-secondary)] [writing-mode:vertical-rl] hover:text-[var(--color-text)] hover:underline"
+                    className="[margin:0_auto] block max-h-56 rotate-180 overflow-hidden text-ellipsis whitespace-nowrap text-left text-xs text-[var(--color-text-secondary)] [writing-mode:vertical-rl] hover:text-[var(--color-text)] hover:underline"
                   >
                     {column.title}
                   </button>

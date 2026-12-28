@@ -458,7 +458,7 @@ async def traceability_table(
     """
     from app.core.test_library_vocab import REQUIREMENT_KEY_SOURCES  # noqa: PLC0415
     from app.services import requirement_matrix_service as matrices  # noqa: PLC0415
-    from app.services.requirement_service import retired_keys  # noqa: PLC0415
+    from app.services.requirement_service import retired_facts  # noqa: PLC0415
 
     release = await matrices.release_of(db, project_id, release_id) if release_id else None
     baseline = await matrices.baseline_of(db, project_id, baseline_id) if baseline_id else None
@@ -482,11 +482,11 @@ async def traceability_table(
         ]
     refuse_too_many(len(found))
     spoken = {(norm, str(cell["test_case_id"])): cell for norm, cell in cells}
-    retired = await retired_keys(db, project_id)
+    retired = await retired_facts(db, project_id)
 
     def facts(norm: str) -> dict:
         """The columns every row of one requirement shares. An unknown key has no measured state: say so, don't guess."""
-        item = known.get(norm, {})
+        item = known.get(norm) or retired.get(norm, {})
         tracker = item.get("tracker") or {}
         return {
             "state": item.get("coverage"), "sources": item.get("sources") or ["link"],
@@ -502,7 +502,8 @@ async def traceability_table(
         norm = row.pop("norm")
         linked.add(norm)
         rows.append({
-            **row, "requirement_title": row["requirement_title"] or known.get(norm, {}).get("title"), **facts(norm),
+            **row, "requirement_title": (known.get(norm) or retired.get(norm, {})).get("title") or row["requirement_title"],
+            **facts(norm),
             **_result_columns(spoken.get((norm, row["case_id"]))),
         })
     for norm, item in known.items():

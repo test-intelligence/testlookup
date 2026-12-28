@@ -120,9 +120,16 @@ async def listed(
     }
 
 
-async def retired_keys(db: AsyncSession, project_id: uuid.UUID) -> set[str]:
-    statement = select(_R.key_norm).where(_R.project_id == project_id, _R.status == vocab.RETIRED)
-    return set((await db.execute(statement)).scalars().all())
+async def retired_facts(db: AsyncSession, project_id: uuid.UUID) -> dict[str, dict]:
+    """The retired requirements by key, with the title and address they are shown with: the matrix leaves them out."""
+    statement = select(
+        _R.key_norm, _R.title, _R.external_url, _R.tracker, _R.tracker_title, _R.tracker_status, _R.tracker_url,
+        _R.tracker_checked_at, _R.tracker_error,
+    ).where(_R.project_id == project_id, _R.status == vocab.RETIRED)
+    return {
+        row.key_norm: {"title": shown_title(row), "external_url": row.external_url, "tracker": tracker_facts(row)}
+        for row in (await db.execute(statement)).all()
+    }
 
 
 # ── words ────────────────────────────────────────────────────────────────────
