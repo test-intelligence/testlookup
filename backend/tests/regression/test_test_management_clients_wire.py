@@ -32,6 +32,8 @@ PLANS = "/api/v1/test-management/plans"
 LIST_FILTERS = {"project_id", "status", "test_type", "priority", "suite_name", "search", "owner",
                 "automation", "requirement", "include_archived", "page", "size"}
 EXPORT_FILTERS = {"project_id", "status", "test_type", "priority", "search", "owner", "automation", "requirement"}
+#: TM-6 L1: read by the list and by every export; the command line does not offer them.
+FOLDER_FILTERS = {"folder", "subfolders"}
 
 
 def _query_names(path: str) -> set[str]:
@@ -83,9 +85,9 @@ def _called_names(func: ast.AST) -> set[str]:
 
 
 def test_the_routes_declare_what_these_tests_assume():
-    assert LIST_FILTERS <= _query_names(CASES)
+    assert LIST_FILTERS | FOLDER_FILTERS <= _query_names(CASES)
     excel = _query_names(EXCEL)
-    assert EXPORT_FILTERS <= excel
+    assert EXPORT_FILTERS | FOLDER_FILTERS <= excel
     # Why this file exists: the export reads no suite and no include-archived.
     assert not {"suite_name", "include_archived", "page", "size"} & excel
     assert _query_names(CASE) == set() and _query_names(HISTORY) == set()
@@ -168,7 +170,7 @@ def test_cli_background_export_calls_the_job_routes_with_a_body_they_read():
     source = CLI_CASES.read_text(encoding="utf-8")
     assert 'f"{JOBS}/{job_id}"' in source and 'f"{JOBS}/{job_id}/download"' in source
     # The body is the format plus the export's filters without the project, which rides the query.
-    assert set(CaseExportRequest.model_fields) == (EXPORT_FILTERS - {"project_id"}) | {"format"}
+    assert set(CaseExportRequest.model_fields) == (EXPORT_FILTERS - {"project_id"}) | FOLDER_FILTERS | {"format"}
     assert "job_body" in _called_names(_function(CLI_CASES, "background_export"))
     assert tuple(_module_constant(CLI_CASES, "BACKGROUND_CASE_FORMATS")) == vocab.JOB_FORMATS["cases"]
     assert set(_module_constant(CLI_CASES, "HISTORY_FORMATS")) == set(vocab.JOB_FORMATS["history"])

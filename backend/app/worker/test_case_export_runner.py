@@ -125,6 +125,7 @@ async def _read(
     from app.core.deps import resolve_project_scope
     from app.models.postgres import User
     from app.services.test_case_export_service import case_records
+    from app.services.test_case_folder_service import folders_enabled
 
     async with factory() as snapshot:
         try:
@@ -149,7 +150,11 @@ async def _read(
                     "job_too_large", count=f"{total:,}", noun=vocab.ROW_NOUNS[kind], limit=f"{vocab.JOB_MAX_ROWS:,}",
                 )
             found = (await snapshot.execute(statement)).all()
-            return await case_records(snapshot, found) if kind == vocab.KIND_CASES else list(found)
+            if kind != vocab.KIND_CASES:
+                return list(found)
+            return await case_records(
+                snapshot, found, folders=await folders_enabled(snapshot, project_id=project_id, user=requester),
+            )
         finally:
             # End the snapshot here: rendering and storing must not hold its connection.
             await snapshot.rollback()

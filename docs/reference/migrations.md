@@ -318,3 +318,4 @@ Alembic revisions extracted without executing migrations. An inventory is not ev
 | [backend/migrations/versions/0308_run_evidence_defects.py](../../backend/migrations/versions/0308_run_evidence_defects.py) | `'0308'` | `'0307'` | Test plan runs: files on a result, and the defects raised from it (TM-5 X4, X7). |
 | [backend/migrations/versions/0309_electronic_signatures.py](../../backend/migrations/versions/0309_electronic_signatures.py) | `'0309'` | `'0308'` | Electronic signatures on test management decisions (TM-4 A5). |
 | [backend/migrations/versions/0310_requirements.py](../../backend/migrations/versions/0310_requirements.py) | `'0310'` | `'0309'` | Requirement records (TM-7 R1, R2, R3). |
+| [backend/migrations/versions/0311_test_case_folders.py](../../backend/migrations/versions/0311_test_case_folders.py) | `'0311'` | `'0310'` | Test case folders, and where a cloned case or plan came from. |

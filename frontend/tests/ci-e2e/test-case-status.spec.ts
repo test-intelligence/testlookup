@@ -57,7 +57,7 @@ const caseRow = (p: Page, i: number) => p.locator(`[data-primary] tbody tr[data-
 const pane = (p: Page) => p.locator('[data-case-panel]')
 const toolbar = (p: Page) => pane(p).getByRole('group', { name: 'Case actions' })
 /** The toolbar's moves (every button but Edit), by their labels. */
-const moves = (p: Page) => toolbar(p).getByRole('button').filter({ hasNotText: /^Edit$/ })
+const moves = (p: Page) => toolbar(p).getByRole('button').filter({ hasNotText: /^(Clone|Edit)$/ })
 const move = (p: Page, label: string) => toolbar(p).getByRole('button', { name: label, exact: true })
 const RETIRE_LABELS = ['Deprecate…', 'Archive…', 'Reinstate…']
 

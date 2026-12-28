@@ -15,6 +15,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -218,6 +219,8 @@ def scoped(monkeypatch):
     monkeypatch.setattr(exports, "resolve_project_scope", _scope)
     # Its own queries: tests/integration/test_case_last_run_postgres.py.
     monkeypatch.setattr(export_service, "last_runs", _never_ran)
+    # TM-6: folders off, as this file's fake session has no flag to read (on: test_test_case_folders_unit.py).
+    monkeypatch.setattr("app.services.test_case_folder_service.folders_enabled", AsyncMock(return_value=False))
     return project_id, calls
 
 

@@ -59,7 +59,7 @@ const onImported = vi.fn()
 const onOpenCase = vi.fn()
 
 function Harness() {
-  const slot = useInlineSlot<'create' | 'ai' | 'import'>()
+  const slot = useInlineSlot<'create' | 'ai' | 'import' | 'folders'>()
   return <ImportCasesSection projectId="p-1" slot={slot} onClose={onClose} onImported={onImported} onOpenCase={onOpenCase} />
 }
 
@@ -111,6 +111,16 @@ describe('ImportCasesSection', () => {
     expect(screen.getByText('Title is required (3 to 500 characters).')).toBeInTheDocument()
     expect(screen.getByText("Status 'approved' is ignored: imported cases start as Draft.")).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Import 17 cases' })).toBeEnabled()
+  })
+
+  it('names the folders the file brings, before and after', async () => {
+    importCases.mockResolvedValueOnce({ ...dryRun(), new_folders: ['Shop', 'Shop/Payments'] })
+    render(<Harness />)
+    chooseFile()
+    expect(await screen.findByText('2 new folders: Shop, Shop / Payments')).toBeInTheDocument()
+    importCases.mockResolvedValueOnce({ ...applied(), new_folders: ['Shop', 'Shop/Payments'] })
+    fireEvent.click(screen.getByRole('button', { name: 'Import 17 cases' }))
+    expect(await screen.findByText('2 new folders created: Shop, Shop / Payments')).toBeInTheDocument()
   })
 
   it('filters the preview by outcome with counted chips', async () => {

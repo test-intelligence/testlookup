@@ -29,6 +29,7 @@ from fastapi import HTTPException, UploadFile
 
 from app.core.test_library_vocab import (
     FORMULA_PREFIXES,
+    IMPORT_FOLDER_HEADERS,
     IMPORT_HEADERS,
     IMPORT_IGNORED_HEADERS,
     IMPORT_MAX_BYTES,
@@ -43,6 +44,8 @@ from app.core.test_library_vocab import (
     IMPORT_V2_HEADERS,
     IMPORT_XLSX_TOO_BIG,
 )
+from app.services import test_case_folder_service as folder_service
+from app.services.test_case_folder_vocab import FolderNameError, key_of, key_of_names, split_path
 from app.services.test_management_audit_service import activity_summarised_elsewhere
 
 logger = structlog.get_logger(__name__)
@@ -171,10 +174,11 @@ def _format_of(file_name: str) -> str:
     raise HTTPException(status_code=400, detail=IMPORT_NOT_A_FILE)
 
 
-def _columns(header: list[str], parsed: ParsedImport, *, upsert: bool = False) -> dict[int, str]:
+def _columns(header: list[str], parsed: ParsedImport, *, upsert: bool = False, folders: bool = False) -> dict[int, str]:
     """Column index -> field (or ``status``); fills the header report. The first of a repeated header wins.
 
-    ``upsert`` also reads ``ID`` and ``Version`` (ignored otherwise)."""
+    ``upsert`` also reads ``ID`` and ``Version`` (ignored otherwise), ``folders``
+    ``Folder path`` (an unknown column while the project has folders off)."""
     columns: dict[int, str] = {}
     taken: set[str] = set()
     for index, raw in enumerate(header):
@@ -185,6 +189,8 @@ def _columns(header: list[str], parsed: ParsedImport, *, upsert: bool = False) -
         target = IMPORT_HEADERS.get(key) or IMPORT_V2_HEADERS.get(key) or ("status" if key == "status" else None)
         if target is None and upsert:
             target = IMPORT_UPSERT_HEADERS.get(key)
+        if target is None and folders:
+            target = IMPORT_FOLDER_HEADERS.get(key)
         if target is not None and target not in taken:
             columns[index] = target
             taken.add(target)
@@ -199,7 +205,7 @@ def _columns(header: list[str], parsed: ParsedImport, *, upsert: bool = False) -
     return columns
 
 
-def parse_upload(file_name: str, content: bytes, *, upsert: bool = False) -> ParsedImport:
+def parse_upload(file_name: str, content: bytes, *, upsert: bool = False, folders: bool = False) -> ParsedImport:
     """Pure: the format, the header report and every non-empty data row (at most ``IMPORT_MAX_ROWS``).
 
     400 not a .csv / .xlsx (or an .xlsx that is no zip); 422 unreadable, a
@@ -214,7 +220,7 @@ def parse_upload(file_name: str, content: bytes, *, upsert: bool = False) -> Par
             if not any((c or "").strip() for c in cells):
                 continue                                   # a fully empty row is skipped, not counted
             if columns is None:
-                columns = _columns(cells, parsed, upsert=upsert)
+                columns = _columns(cells, parsed, upsert=upsert, folders=folders)
                 continue
             if len(parsed.rows) >= IMPORT_MAX_ROWS:
                 raise HTTPException(status_code=422, detail=IMPORT_TOO_MANY_ROWS)
@@ -237,7 +243,7 @@ _COLUMN_LABELS = {
     "automation_status": "Automation Status", "tags": "Tags", "suite_name": "Suite",
     "description": "Description", "test_data": "Test Data", "status": "Status",
     "steps_json": "Steps JSON", "parameters_json": "Parameters JSON",
-    "case_id": "ID", "version": "Version",
+    "case_id": "ID", "version": "Version", "folder_path": "Folder path",
 }
 _TYPE_RE = re.compile(r"^[a-z0-9 _-]{1,50}$")
 _YES = {"yes", "true", "1", "y"}
@@ -254,6 +260,8 @@ class RowCheck:
     reasons: list[str]
     warnings: list[str]
     status: Optional[str] = None                           # a non-draft Status the file named (not applied)
+    folder: list[str] = field(default_factory=list)        # the names of its Folder path; [] = in no folder
+    moves: bool = False                                    # the row puts its case in ``folder`` (or in none)
 
 
 def parse_steps(text: str) -> list[dict]:
@@ -390,6 +398,11 @@ def check_row(row: int, raw: dict[str, str]) -> RowCheck:
                 "test_data"):
         text = cells.get(key, "")
         check.fields[key] = text if text.strip() else None
+    try:
+        check.folder = split_path(cells.get("folder_path", ""))
+    except FolderNameError as exc:
+        check.reasons.append(v.IMPORT_ROW_FOLDER.format(detail=exc))
+    check.moves = bool(check.folder)
     status = cells.get("status", "").strip()
     if status and status.lower() != "draft":
         check.status = status
@@ -447,20 +460,25 @@ def _row_result(check: RowCheck, outcome: str, **extra: Any) -> dict:
 
 
 async def import_cases(db: Any, *, project_id: Any, actor: Any, file_name: str, content: bytes,
-                       dry_run: bool, mode: str = "create") -> dict:
+                       dry_run: bool, mode: str = "create", folders: bool = False) -> dict:
     """A ``TestCaseImportResponse`` body. A dry run writes nothing (no add, no flush); an apply
     creates each valid row in its own SAVEPOINT and stages ONE ``test_case.imported`` row.
 
     ``mode="upsert"``: a row whose ``ID`` cell is filled updates that case
-    (``plan_updates``); every other row is created as in ``mode="create"``."""
+    (``plan_updates``); every other row is created as in ``mode="create"``.
+
+    ``folders`` (they are on for the project): the ``Folder path`` column puts
+    each case in its folder. A folder the project does not have is named by the
+    dry run and added by the apply."""
     from app.core.test_library_vocab import IMPORT_DUPLICATE_EXISTING, IMPORT_DUPLICATE_ROW, IMPORT_SAVE_FAILED
     from app.models.schemas import ManagedTestCaseCreate
 
     name = safe_file_name(file_name)
     upsert = mode == "upsert"
-    parsed = parse_upload(name, content, upsert=upsert)
+    parsed = parse_upload(name, content, upsert=upsert, folders=folders)
     known = await _existing_fingerprints(db, project_id)
     stored = await _stored_cases(db, project_id, parsed) if upsert else {}
+    folder_keys = await _folder_keys(db, stored) if "folder_path" in parsed.fields else {}
     seen_ids: dict[Any, int] = {}
     to_update: list[tuple[RowCheck, Any, Any]] = []
     seen_rows: dict[str, int] = {}
@@ -469,7 +487,7 @@ async def import_cases(db: Any, *, project_id: Any, actor: Any, file_name: str, 
     for row, raw in parsed.rows:
         check = check_row(row, raw)
         if upsert and raw.get("case_id", "").strip():
-            planned = plan_update(check, raw, parsed.fields, stored, seen_ids, name)
+            planned = plan_update(check, raw, parsed.fields, stored, seen_ids, name, folder_keys)
             results.append(planned.result)
             if planned.payload is not None:
                 to_update.append((check, planned.case_id, planned.payload))
@@ -495,11 +513,14 @@ async def import_cases(db: Any, *, project_id: Any, actor: Any, file_name: str, 
             seen_rows[fp] = row
             results.append(_row_result(check, "create"))
             to_create.append((check, payload, fp))
+    new_folders = await folder_service.missing_paths(
+        db, project_id, [entry[0].folder for entry in (*to_update, *to_create) if entry[0].moves],
+    )
     if not dry_run:
         await _apply(db, project_id=project_id, actor=actor, file_name=name, rows=to_create, results=results,
                      updates=to_update)
     return _response(project_id, dry_run, name, parsed, results, attempted=len(to_create),
-                     mode=mode, update_attempted=len(to_update))
+                     mode=mode, update_attempted=len(to_update), new_folders=new_folders)
 
 
 # ── TM-1 I1: update the case a row's ID names (mode=upsert) ──────────────────
@@ -509,7 +530,8 @@ _UPDATE_TEXT = ("feature_area", "objective", "preconditions", "expected_result",
                 "test_data")
 #: Vocabulary columns: an empty cell keeps the stored value (the create defaults are not an edit).
 _UPDATE_VOCAB = ("test_type", "priority", "severity", "is_automated", "automation_status")
-_STORED_COLUMNS = ("id", "version", "status", "title", "tags", "steps", "parameters", *_UPDATE_TEXT, *_UPDATE_VOCAB)
+_STORED_COLUMNS = ("id", "version", "status", "title", "tags", "steps", "parameters", "folder_id",
+                   *_UPDATE_TEXT, *_UPDATE_VOCAB)
 
 
 @dataclass
@@ -543,6 +565,19 @@ async def _stored_cases(db: Any, project_id: Any, parsed: ParsedImport) -> dict[
         M.project_id == project_id, M.id.in_(ids),
     )
     return {r.id: r for r in (await db.execute(stmt)).all()}
+
+
+async def _folder_keys(db: Any, stored: dict[Any, Any]) -> dict[Any, str]:
+    """Case id -> the path key of the folder it is in ("" = none)."""
+    paths = await folder_service.paths_of(db, (row.folder_id for row in stored.values()))
+    return {case_id: key_of(paths.get(row.folder_id, "")) for case_id, row in stored.items()}
+
+
+async def _in_folders(db: Any, project_id: Any, actor: Any, checks: list[RowCheck]) -> dict[int, Any]:
+    """Row -> the id of the folder it names (``None`` = none), for the rows that say one; adds the missing folders."""
+    moving = [check for check in checks if check.moves]
+    found = await folder_service.ensure_paths(db, project_id, actor, [check.folder for check in moving])
+    return {check.row: found[key_of_names(check.folder)].id if check.folder else None for check in moving}
 
 
 def _steps_key(steps: Any) -> list[tuple[str, str]]:
@@ -582,7 +617,7 @@ def _changes(check: RowCheck, raw: dict[str, str], columns: set[str], stored: An
 
 
 def plan_update(check: RowCheck, raw: dict[str, str], columns: set[str], stored_cases: dict[Any, Any],
-                seen_ids: dict[Any, int], file_name: str) -> PlannedUpdate:
+                seen_ids: dict[Any, int], file_name: str, folder_keys: Optional[dict[Any, str]] = None) -> PlannedUpdate:
     """Judge one row that names an ``ID``: invalid, conflict, unchanged, or an update with its fields.
 
     An ID that is no case of this project (another project's, or none) reads
@@ -631,7 +666,10 @@ def plan_update(check: RowCheck, raw: dict[str, str], columns: set[str], stored_
     if raw.get("steps", "").strip() and "steps_json" not in columns:
         check.warnings.append(v.IMPORT_WARN_STEPS_V1)
     changes = _changes(check, raw, columns, stored)
-    if not changes:
+    # An empty cell takes the case out of its folder, as it clears any other text.
+    check.moves = "folder_path" in columns and key_of_names(check.folder) != (folder_keys or {}).get(case_id, "")
+    changed = sorted([*changes, *(["folder_path"] if check.moves else [])])
+    if not changed:
         return PlannedUpdate(_row_result(check, "unchanged", case_id=case_id))
     try:
         payload = ManagedTestCaseUpdate(
@@ -642,7 +680,7 @@ def plan_update(check: RowCheck, raw: dict[str, str], columns: set[str], stored_
     except Exception as exc:  # noqa: BLE001 -- a schema limit is this row's reason
         check.reasons.append(v.IMPORT_SAVE_FAILED.format(detail=_validation_detail(exc)))
         return PlannedUpdate(_row_result(check, "invalid", case_id=case_id))
-    return PlannedUpdate(_row_result(check, "update", case_id=case_id, changed_fields=sorted(changes)),
+    return PlannedUpdate(_row_result(check, "update", case_id=case_id, changed_fields=changed),
                          case_id=case_id, payload=payload)
 
 
@@ -683,6 +721,11 @@ async def _apply_updates(db: Any, *, project_id: Any, actor: Any, updates: Seque
     return updated
 
 
+def _placed(payload: Any, places: dict[int, Any], check: RowCheck) -> Any:
+    """The payload with the row's folder, when the row says one."""
+    return payload.model_copy(update={"folder_id": places[check.row]}) if check.row in places else payload
+
+
 @activity_summarised_elsewhere
 async def _apply(db: Any, *, project_id: Any, actor: Any, file_name: str,
                  rows: list[tuple[RowCheck, Any, str]], results: list[dict],
@@ -697,6 +740,9 @@ async def _apply(db: Any, *, project_id: Any, actor: Any, file_name: str,
 
     by_row = {r["row"]: r for r in results}
     created = 0
+    places = await _in_folders(db, project_id, actor, [entry[0] for entry in (*updates, *rows)])
+    updates = [(check, case_id, _placed(payload, places, check)) for check, case_id, payload in updates]
+    rows = [(check, _placed(payload, places, check), fp) for check, payload, fp in rows]
     updated = await _apply_updates(db, project_id=project_id, actor=actor, updates=updates, by_row=by_row)
     for check, payload, fp in rows:
         result = by_row[check.row]
@@ -739,7 +785,8 @@ async def _apply(db: Any, *, project_id: Any, actor: Any, file_name: str,
 
 
 def _response(project_id: Any, dry_run: bool, file_name: str, parsed: ParsedImport, results: list[dict],
-              *, attempted: int, mode: str = "create", update_attempted: int = 0) -> dict:
+              *, attempted: int, mode: str = "create", update_attempted: int = 0,
+              new_folders: Sequence[str] = ()) -> dict:
     counts = {outcome: sum(1 for r in results if r["outcome"] == outcome)
               for outcome in ("create", "duplicate", "invalid", "created", "update", "unchanged", "conflict",
                               "updated")}
@@ -757,4 +804,5 @@ def _response(project_id: Any, dry_run: bool, file_name: str, parsed: ParsedImpo
         "headers": {"recognised": parsed.recognised, "ignored": parsed.ignored, "unknown": parsed.unknown},
         "summary": summary,
         "rows": results,
+        "new_folders": list(new_folders),
     }

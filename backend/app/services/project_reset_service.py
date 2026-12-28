@@ -72,6 +72,7 @@ from app.models.postgres import (
     SuiteMembership,
     SuiteMembershipEvent,
     TestBaseline,
+    TestCaseFolder,
     TestPlan,
     TestRun,
     TestStrategy,
@@ -128,6 +129,7 @@ _FULL_RESET_TABLES = [
     # TM-3 V3: a baseline's items go with it (CASCADE); they hold no foreign key to the cases.
     ("test_baselines", TestBaseline),
     ("managed_test_cases", ManagedTestCase),  # includes accepted PR evidence by cascade
+    ("test_case_folders", TestCaseFolder),  # TM-6; the cases that were in them are gone
     ("requirements", Requirement),  # TM-7; the links that point to them went with the cases
     ("generation_batches", GenerationBatch),  # PR batches only, see the scope below
     ("test_plans", TestPlan),

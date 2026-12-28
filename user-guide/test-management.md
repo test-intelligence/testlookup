@@ -100,6 +100,24 @@ A RAG accept/reject records the generation disposition. Accept leaves the case i
 
 The same list, cases, history and exports are readable from a terminal and from an AI assistant, read-only: `testlookup cases list|get|history|export` and `testlookup plans list|export` ([CLI](../cli/README.md#test-cases)) and the MCP tools `list_managed_test_cases` / `get_managed_test_case` ([MCP server](../mcp/README.md#test-management-read-only)).
 
+## Folders
+
+Folders organise a project's test cases in a tree beside their suites (migration `0311`, flag `test_case_folders`, per project). What a tester does with them is in the in-app guide; this section is for administrators and API users.
+
+- A case is in one folder (`folder_id`) or in none. The tree has at most six levels and 2,000 folders per project; a folder's name has at most 100 characters and no slash, and names are compared without regard to capitals.
+- `GET /api/v1/test-management/folders?project_id=` (any member) answers the whole tree, a parent before what is in it, with each folder's `path`, its own `cases` and the `cases_below`, and `without_folder`. The counts leave out deprecated and archived cases, as the list does.
+- `POST /folders` and `PATCH /folders/{id}` (`TESTER`) add, rename and move a folder. `DELETE /folders/{id}` (`QA_ENGINEER`) deletes it with the folders below it and moves their cases to the folder above; no case is deleted.
+- A case moves with `POST /cases/bulk` (`action: move_to_folder`, at most 200 cases) or `PATCH /cases/{id}` with `folder_id`. A move is not an edit: it saves no version, keeps the status and `updated_at`, and does not mark the case "Edited after approval". Deprecated and archived cases can be moved too. Each version records the folder the case was in when it was saved.
+- `GET /cases`, every case export and a baseline's filter take `folder` (a folder's id, or `none`) and `subfolders` (`true` by default).
+- `POST /folders/set-up` (`QA_ENGINEER`) makes folders from the suites (`source: suite`) or the feature areas (`source: feature_area`) of the cases that are in no folder. `dry_run` is `true` by default and writes nothing; the answer lists every folder with its number of cases, and the values it leaves out with the reason. At most 20,000 cases per request.
+- Agents and draft jobs cannot change folders.
+
+With the flag off every folder route answers `404`, files have no **Folder path** column and nothing can be put in a folder; folders that exist stay stored.
+
+## Cloning a test case or a test plan
+
+`POST /api/v1/test-management/cases/{id}/clone` (`TESTER`; optional `title`) makes a new Draft with the case's content, tags, parameters, suite and folder. Its owner, status, requirement links, automation and results are not copied. `POST /plans/{id}/clone` (`TESTER`; optional `name`) makes a new draft plan with the same cases, order, priorities and pinned versions, without the dates, the person or the results. Both record where the copy came from (`cloned_from_id`, and `cloned_from_version` for a case) and write an audit entry. They need no flag.
+
 ## Importing test cases
 
 `POST /api/v1/test-management/cases/import?project_id=&dry_run=` (`TESTER`; multipart `file`) reads CSV (UTF-8, `,` `;` or tab) or `.xlsx` (the first sheet; formulas are read as their cached values, external links are not followed). `dry_run` defaults to `true` and writes nothing. The caps are checked before parsing goes further: 5 MB while reading (`413`), a workbook expanding past 50 MB (`422`, checked before the workbook is opened), 2,000 rows (`422`). Every case is created as a Draft through the normal create path (membership, suite resolution, version 1, audit entry), one savepoint per row, and the request commits once; the `Status` column is never applied (an audit entry records the override). Duplicates (the same title, objective, steps and expected result as an eligible case of the project, or an earlier row) are not created. One `test_case.imported` activity entry records the file name and the counts.
@@ -116,7 +134,9 @@ Imported text is untrusted and stored as typed: a cell starting `=`, `+`, `-`, `
 
 The `json` format is one document (`kind: testlookup.test_cases`, `schema_version: 1`, `cases`) described by [`contracts/test-management/test-cases-export.v1.schema.json`](../contracts/test-management/test-cases-export.v1.schema.json); it carries text as stored. The spreadsheet formats write a text cell that starts like a formula with a leading `'`, as the Excel export does, and leave the two JSON cells as they are. `xlsx-v2` answers `422` when one case's steps or parameters are longer than an Excel cell holds (32,767 characters): use `csv` or `json` for that list.
 
-The import reads all three columns back. **Steps JSON** wins over **Steps** when a row has both; each step needs a text `action`. A **Steps JSON** or **Parameters JSON** cell that is not a readable list makes that row invalid with the reason, and no step is dropped silently. An imported masked parameter has no value until someone types one. By default the import only creates cases (an `ID` is ignored) and starts every case as a Draft. On the page, **Export** opens the formats: **Excel** is the workbook as before, and **Excel, all fields**, **CSV, all fields** and **JSON** are these three.
+While the project has folders on, all three formats end with the case's folder: the column **Folder path** (`Checkout/Payments`), or `folder_path` in `json`.
+
+The import reads these columns back. **Steps JSON** wins over **Steps** when a row has both; each step needs a text `action`. A **Steps JSON** or **Parameters JSON** cell that is not a readable list makes that row invalid with the reason, and no step is dropped silently. An imported masked parameter has no value until someone types one. By default the import only creates cases (an `ID` is ignored) and starts every case as a Draft. On the page, **Export** opens the formats: **Excel** is the workbook as before, and **Excel, all fields**, **CSV, all fields** and **JSON** are these three.
 
 ### Updating cases from a file
 
@@ -125,6 +145,7 @@ The import reads all three columns back. **Steps JSON** wins over **Steps** when
 - A row whose **ID** is filled updates that case. The ID must name a case of this project; another project's ID and an unknown ID are refused with the same reason. A row with no ID is created as a new Draft, as in the default mode.
 - **Version** is required and must be the case's current version. A case that changed after the export is reported as `conflict` and is not overwritten: export again and reapply the edit.
 - Only columns the file has are applied. An empty text cell (objective, preconditions, expected result, feature area, suite, description, test data, tags) clears the field; an empty **Type**, **Priority**, **Severity**, **Automated** or **Automation Status** cell keeps the stored value.
+- **Folder path** (while the project has folders on) moves the case. A folder that does not exist is added, and the check lists it in `new_folders`; an empty cell takes the case out of its folder. A row that changes only the folder saves no version.
 - Steps change only from **Steps JSON**. The **Steps** column is not applied to an existing case, because it holds no expected results. A masked parameter written without its value keeps the stored value.
 - **Status** is never applied, and a retired (deprecated or archived) case is not edited.
 
@@ -175,6 +196,8 @@ Every write to the catalogue stages a row in the test-management audit trail (`t
 | A requirement linked to or removed from a case | `test_case` | `requirement_linked`, `requirement_unlinked` |
 | A generated case's stale mark cleared | `test_case` | `dismiss_stale` |
 | A saved version given its label | `test_case` | `version_labelled` (with the version and the label) |
+| A folder added, renamed, moved or deleted | `test_case_folder` | `created`, `renamed`, `moved`, `deleted` (with the path before and after; a deletion also says where its cases went) |
+| A case put in another folder, or in none | `test_case` | `moved` (with the folder before and after) |
 | A suite created, edited, deleted or made the default | `test_suite` | `created`, `updated`, `deleted`, `set_default` |
 | Automated tests moved to another suite | `suite_membership` | `moved` |
 | A suite's owner assigned or cleared | `suite_owner` | `assigned`, `cleared` |

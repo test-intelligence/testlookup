@@ -26,6 +26,7 @@ from app.models.schemas import (
     ManagedTestCaseUpdate,
     ReviewActionRequest,
     TestCaseCommentCreate,
+    TestCaseCloneRequest,
     TestCaseCommentResponse,
     TestCaseReviewResponse,
     TestCaseDeprecateRequest,
@@ -47,6 +48,7 @@ from app.services.case_last_run_service import last_runs
 from app.services.test_management_service import (
     add_test_case_comment,
     apply_review_action,
+    clone_managed_test_case,
     create_managed_test_case,
     deprecate_managed_test_case,
     get_test_case_or_404,
@@ -57,6 +59,7 @@ from app.services.test_management_service import (
     request_test_case_review,
     update_managed_test_case,
 )
+from app.services.test_case_folder_service import paths_of as folder_paths
 from app.services.test_case_lifecycle_service import (
     RUNNABLE_STATES,
     lifecycle_actions_for,
@@ -171,6 +174,15 @@ async def _attach_latest_executions(
         resp.latest_test_case_id, resp.latest_run_id, resp.canonical_test_case_id = hit
 
 
+async def _attach_folders(
+    db: AsyncSession, pairs: list[tuple[ManagedTestCase, ManagedTestCaseResponse]],
+) -> None:
+    """The path of the folder each case is in (TM-6 L1): one query for the page, none when no case has one."""
+    paths = await folder_paths(db, (case.folder_id for case, _ in pairs))
+    for case, resp in pairs:
+        resp.folder_path = paths.get(case.folder_id) if case.folder_id is not None else None
+
+
 def _validate_case(test_case: ManagedTestCase) -> ManagedTestCaseResponse:
     """The ORM row as the response model, its masked parameter values removed.
 
@@ -240,13 +252,18 @@ async def case_response(
 async def one_case_response(
     db: AsyncSession, test_case: ManagedTestCase, current_user: User, **known: Any
 ) -> ManagedTestCaseResponse:
-    """``case_response`` with the case's last run and links: what a route that answers ONE case sends.
+    """``case_response`` with the case's last run, links, folder and origin: what a route that answers ONE case sends.
 
     The page puts the answer of a write in place of the open case, so one
     without the last run would read as a case that never ran.
     """
     response = await case_response(db, test_case, current_user, **known)
     await _attach_latest_executions(db, [(test_case, response)])
+    await _attach_folders(db, [(test_case, response)])
+    if test_case.cloned_from_id is not None:
+        response.cloned_from_title = (
+            await db.execute(select(ManagedTestCase.title).where(ManagedTestCase.id == test_case.cloned_from_id))
+        ).scalar_one_or_none()
     return response
 
 
@@ -265,6 +282,11 @@ async def list_test_cases(
     owner: Optional[str] = None,
     automation: Optional[str] = None,
     requirement: Optional[str] = Query(None, max_length=200),
+    folder: Optional[str] = Query(
+        None, max_length=40,
+        description="A folder's id, or none for the cases that are in no folder. Needs project_id.",
+    ),
+    subfolders: bool = Query(True, description="With folder: also the cases in the folders below it."),
     include_automation: bool = Query(
         False,
         description=(
@@ -307,6 +329,7 @@ async def list_test_cases(
     filters, single = await parse_case_list_filters(
         db, current_user, project_id=project_id, status=status, test_type=test_type,
         priority=priority, owner=owner, automation=automation, requirement=requirement,
+        folder=folder, subfolders=subfolders,
     )
     # Fetch the FULL managed-cases set when merging with automation so we
     # can dedupe by fingerprint correctly and paginate the merged result
@@ -351,6 +374,7 @@ async def list_test_cases(
             for item in items
         ]
         await _attach_latest_executions(db, list(zip(items, responses)))
+        await _attach_folders(db, list(zip(items, responses)))
         return {
             "items": responses,
             "total": total,
@@ -406,6 +430,7 @@ async def list_test_cases(
         for item in managed_rows
     ]
     await _attach_latest_executions(db, managed_responses)
+    await _attach_folders(db, managed_responses)
     by_identity = {
         **{("managed", item.id): response for item, response in managed_responses},
         **{("automation", item["id"]): item for item in automation_rows},
@@ -428,6 +453,30 @@ async def create_test_case(
     current_user: User = Depends(require_role(UserRole.TESTER)),
 ):
     test_case = await create_managed_test_case(db, payload, current_user)
+    await db.commit()
+    await emit_staged_test_management_metrics(db)
+    await db.refresh(test_case)
+    return await one_case_response(db, test_case, current_user)
+
+
+# activity: none - nothing to add here: audit_event puts the new case in the feed.
+@router.post("/cases/{case_id}/clone", response_model=ManagedTestCaseResponse, status_code=status.HTTP_201_CREATED)
+async def clone_test_case(
+    case_id: uuid.UUID,
+    payload: Optional[TestCaseCloneRequest] = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.TESTER)),
+    _case: ManagedTestCase = Depends(require_case_access),
+):
+    """A new Draft with this case's content, in the same suite and folder.
+
+    Its status, owner, requirement links, automation and results are not
+    copied. ``cloned_from_id`` and ``cloned_from_version`` say what it was made
+    from.
+    """
+    test_case = await clone_managed_test_case(
+        db, _case, current_user, title=payload.title if payload is not None else None,
+    )
     await db.commit()
     await emit_staged_test_management_metrics(db)
     await db.refresh(test_case)

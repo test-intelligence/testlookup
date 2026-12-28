@@ -31,6 +31,10 @@ interface TestCaseListFilterValues {
   automation?: string | null
   /** W13 TCL-06: a requirement key (the list matches it after the server's normalisation). */
   requirement?: string | null
+  /** TM-6 L1: a folder's id, or `none`. */
+  folder?: string | null
+  /** False: the folder alone, without the folders below it. */
+  subfolders?: boolean
 }
 
 /** The non-empty values, de-duplicated in order. */
@@ -60,6 +64,8 @@ export function buildTestCaseListParams(filters: TestCaseListFilterValues): Reco
   if (filters.ownerFilter) params.owner = filters.ownerFilter
   if (filters.automation) params.automation = filters.automation
   if (filters.requirement) params.requirement = filters.requirement
+  if (filters.folder) params.folder = filters.folder
+  if (filters.folder && filters.subfolders === false) params.subfolders = false
   if (filters.suiteFilter) params.suite_name = filters.suiteFilter
   if (filters.includeAutomation) params.include_automation = true
   if (filters.aiGenerated) params.ai_generated = true

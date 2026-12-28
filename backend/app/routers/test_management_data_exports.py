@@ -79,6 +79,8 @@ async def export_test_case_history_bulk(
     owner: Optional[str] = None,
     automation: Optional[str] = None,
     requirement: Optional[str] = None,
+    folder: Optional[str] = None,
+    subfolders: bool = True,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.QA_LEAD)),
 ):
@@ -107,6 +109,7 @@ async def export_test_case_history_bulk(
     filters, _single = await parse_case_list_filters(
         db, current_user, project_id=project_id, status=status, test_type=test_type,
         priority=priority, owner=owner, automation=automation, requirement=requirement,
+        folder=folder, subfolders=subfolders,
     )
     _excel_ready(fmt)
     statement = data_export.history_statement().where(ManagedTestCase.project_id == project_id)

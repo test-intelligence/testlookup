@@ -18,6 +18,8 @@ Rules every format follows:
   the import removes again), the CSV by the same rule. JSON cells
   (``Steps JSON``, ``Parameters JSON``) start with ``[`` and are never escaped,
   so they parse as written. The JSON document carries the text as stored.
+* ``Folder path`` (JSON: ``folder_path``) is the last column, and is there only
+  while the project has folders on (TM-6 L1).
 
 Read-only: nothing here writes, flushes or commits.
 """
@@ -29,7 +31,7 @@ import io
 import json
 import re
 from datetime import datetime, timezone
-from typing import Any, Iterable, Optional, Sequence
+from typing import Any, Optional, Sequence
 
 from fastapi import HTTPException
 from sqlalchemy import Select, select
@@ -41,11 +43,13 @@ from app.core.test_library_vocab import (
     EXPORT_JSON_SCHEMA_VERSION,
     EXPORT_V2_APPENDED_HEADERS,
     EXPORT_V2_CELL_TOO_LONG,
+    FOLDER_HEADER,
     FORMULA_PREFIXES,
 )
 from app.models.postgres import ManagedTestCase
 from app.services.case_last_run_service import last_runs
 from app.services.csv_safe import CSV_BOM
+from app.services.test_case_folder_service import paths_of
 from app.services.test_case_parameters import mask_parameters
 
 #: Columns 1-18 of the v1 workbook, in its order (pinned by the export tests).
@@ -90,6 +94,7 @@ def case_export_statement() -> Select:
         ManagedTestCase.ai_quality_score,
         ManagedTestCase.tags,
         ManagedTestCase.suite_name,
+        ManagedTestCase.folder_id,
         ManagedTestCase.version,
         ManagedTestCase.created_at,
     ).order_by(ManagedTestCase.created_at.desc())
@@ -123,10 +128,22 @@ def normalised_steps(steps: Any) -> list[dict]:
     return result
 
 
-async def case_records(db: AsyncSession, rows: Sequence[Any]) -> list[dict]:
-    """The rows of :func:`case_export_statement` as records, each with how its case's last run went."""
+async def case_records(db: AsyncSession, rows: Sequence[Any], *, folders: bool = False) -> list[dict]:
+    """The rows of :func:`case_export_statement` as records, each with how its case's last run went.
+
+    ``folders`` (they are on for the project): each record also has its ``folder_path``."""
     ran = await last_runs(db, [row.id for row in rows])
-    return [case_record(row, ran[row.id].status if row.id in ran else None) for row in rows]
+    records = [case_record(row, ran[row.id].status if row.id in ran else None) for row in rows]
+    if folders:
+        paths = await paths_of(db, (row.folder_id for row in rows))
+        for row, record in zip(rows, records):
+            record["folder_path"] = paths.get(row.folder_id)
+    return records
+
+
+def headers_of(records: Sequence[dict]) -> tuple[str, ...]:
+    """The columns of a sheet with these records: ``Folder path`` last, when they have one."""
+    return (*V2_HEADERS, FOLDER_HEADER) if records and "folder_path" in records[0] else V2_HEADERS
 
 
 def case_record(row: Any, last_run_status: Optional[str]) -> dict:
@@ -170,7 +187,7 @@ def _json_cell(value: Sequence[dict]) -> str:
 
 
 def sheet_row(record: dict) -> list[Any]:
-    """One record as the 24 v2 cells, in ``V2_HEADERS`` order. Text is as stored (not yet escaped)."""
+    """One record as its cells, in :func:`headers_of` order. Text is as stored (not yet escaped)."""
     created = record["created_at"]
     return [
         record["title"], record["status"], record["test_type"], record["priority"], record["severity"],
@@ -182,6 +199,7 @@ def sheet_row(record: dict) -> list[Any]:
         created[:10] if created else "",
         record["id"], record["suite"] or "", record["description"] or "",
         record["test_data"] or "", _json_cell(record["steps"]), _json_cell(record["parameters"]),
+        *([record["folder_path"] or ""] if "folder_path" in record else []),
     ]
 
 
@@ -199,7 +217,7 @@ def _excel_cell(value: Any) -> Any:
     return value
 
 
-def to_xlsx(records: Iterable[dict]) -> bytes:
+def to_xlsx(records: Sequence[dict]) -> bytes:
     """The v2 workbook. 422 when one JSON cell is longer than Excel's cell limit."""
     import openpyxl
     from openpyxl.styles import Alignment, Font, PatternFill
@@ -209,7 +227,7 @@ def to_xlsx(records: Iterable[dict]) -> bytes:
     sheet.title = "Test Cases"
     fill = PatternFill(start_color="1E3A5F", end_color="1E3A5F", fill_type="solid")
     font = Font(bold=True, color="FFFFFF", size=11)
-    for column, header in enumerate(V2_HEADERS, start=1):
+    for column, header in enumerate(headers_of(records), start=1):
         cell = sheet.cell(row=1, column=column, value=header)
         cell.font, cell.fill = font, fill
         cell.alignment = Alignment(horizontal="center", vertical="center")
@@ -227,7 +245,7 @@ def to_xlsx(records: Iterable[dict]) -> bytes:
     return buffer.getvalue()
 
 
-def to_csv(records: Iterable[dict]) -> bytes:
+def to_csv(records: Sequence[dict]) -> bytes:
     """UTF-8 with a BOM and CRLF rows; every field is quoted.
 
     Text cells follow the WORKBOOK's rule (one leading ``'`` before a formula
@@ -237,7 +255,7 @@ def to_csv(records: Iterable[dict]) -> bytes:
     """
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
-    writer.writerow(V2_HEADERS)
+    writer.writerow(headers_of(records))
     for record in records:
         cells = sheet_row(record)
         writer.writerow([

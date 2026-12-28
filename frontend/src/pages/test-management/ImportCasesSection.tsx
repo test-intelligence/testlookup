@@ -61,10 +61,11 @@ import {
   templateCsv,
   type ImportOutcomeFilter,
 } from './importCasesModel'
+import { newFoldersLine } from './folderModel'
 
 export interface ImportCasesSectionProps {
   projectId: string
-  slot: InlineSlot<'create' | 'ai' | 'import'>
+  slot: InlineSlot<'create' | 'ai' | 'import' | 'folders'>
   onClose: () => void
   /** After an apply that created or updated at least one case (the host refreshes the cases roll AND health); the argument is how many. */
   onImported: (changed: number) => void
@@ -175,6 +176,7 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
   const rows = result?.rows ?? []
   const shown = filterRows(rows, filter)
   const headerLines = headerReportLines(result?.headers)
+  const newFolders = newFoldersLine(result?.new_folders, applied)
   const createCount = result?.dry_run ? result.summary.create : 0
   const updateCount = result?.dry_run && mode === 'upsert' ? result.summary.update ?? 0 : 0
   const busy = phase === 'checking' || phase === 'applying'
@@ -276,6 +278,9 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
                 {headerLines.ignored && <p className="m-0 [overflow-wrap:anywhere]">{headerLines.ignored}</p>}
                 {headerLines.unknown && <p className="m-0 [overflow-wrap:anywhere]">{headerLines.unknown}</p>}
               </div>
+            )}
+            {newFolders && (
+              <p className="m-0 text-xs text-[var(--color-text-secondary)] [overflow-wrap:anywhere]" data-import-folders="">{newFolders}</p>
             )}
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show rows">
               {outcomeChips(rows, applied, mode).map((chip) => (

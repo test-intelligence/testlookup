@@ -50,9 +50,11 @@ CASE_AUTOMATION_FILTERS: tuple[str, ...] = ("automated", "not_automated")
 CASE_FILTER_MAX_VALUES = 20
 TEST_CASE_VIEW_KIND = "test_case_view"
 TEST_CASE_VIEW_PAGE = "test_management"
+#: The ``folder`` filter's word for the cases that are in no folder (TM-6 L1).
+NO_FOLDER = "none"
 CASE_VIEW_KEYS: frozenset[str] = frozenset({
     "kind", "statuses", "priorities", "types", "owner", "automation", "suite", "q", "ai_generated",
-    "requirement",
+    "requirement", "folder", "subfolders",
 })
 #: A saved case view's string bounds (characters).
 CASE_VIEW_TYPE_MAX = 50
@@ -86,8 +88,8 @@ STATUS_INVALID_SENTENCE = (
 TYPE_INVALID_SENTENCE = "test_type values are 1 to 50 characters."
 TOO_MANY_VALUES_SENTENCE = "Choose at most 20 values per filter."
 CASE_VIEW_KEYS_SENTENCE = (
-    "A saved case view holds only statuses, priorities, types, owner, automation, suite, q, ai_generated "
-    "and requirement."
+    "A saved case view holds only statuses, priorities, types, owner, automation, suite, q, ai_generated, "
+    "requirement, folder and subfolders."
 )
 CASE_VIEW_VALUE_SENTENCE = "The saved view's {key} is not valid."
 CASE_VIEW_PAGE_SENTENCE = "A saved case view belongs to the Test Management page."
@@ -188,6 +190,10 @@ IMPORT_IGNORED_HEADERS: tuple[str, ...] = (
 IMPORT_V2_HEADERS: dict[str, str] = {"steps json": "steps_json", "parameters json": "parameters_json"}
 #: Appended after column 21 by the v2 formats (``GET /cases/export/v2``); never part of the v1 workbook.
 EXPORT_V2_APPENDED_HEADERS: tuple[str, ...] = ("Test Data", "Steps JSON", "Parameters JSON")
+#: TM-6 L1: the last column of the v2 formats, and one the import reads back, while a project has folders on.
+FOLDER_HEADER = "Folder path"
+IMPORT_FOLDER_HEADERS: dict[str, str] = {"folder path": "folder_path"}
+IMPORT_ROW_FOLDER = "Folder path: {detail}"
 EXPORT_V2_FORMATS: tuple[str, ...] = ("xlsx-v2", "csv", "json")
 EXPORT_V2_FORMAT_INVALID = "format must be one of xlsx-v2, csv or json."
 #: Excel's own limit for one cell.

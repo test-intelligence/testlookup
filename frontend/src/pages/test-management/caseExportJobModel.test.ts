@@ -29,6 +29,12 @@ describe('caseExportFilters', () => {
     })).toEqual({ status: ['draft', 'active'], test_type: ['functional'], search: '  login ', owner: 'me', requirement: 'REQ-1' })
   })
 
+  it('keeps the folder, and "without subfolders" with it', () => {
+    expect(caseExportFilters({ folder: 'f-1', subfolders: false })).toEqual({ folder: 'f-1', subfolders: false })
+    expect(caseExportFilters({ folder: 'none', subfolders: true })).toEqual({ folder: 'none' })
+    expect(caseExportFilters({ subfolders: false })).toEqual({})
+  })
+
   it('is empty without filters', () => {
     expect(caseExportFilters()).toEqual({})
     expect(caseExportFilters({ status: null, search: '   ', owner: undefined })).toEqual({})

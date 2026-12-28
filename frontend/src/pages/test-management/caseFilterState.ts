@@ -6,14 +6,17 @@
  * URL keys (the Cases tab only; the page writes them with `replace`):
  * `status`, `priority`, `type` (CSV lists), `owner`, `automation`,
  * `cases_suite` (the Suites tab's `suite` deep link keeps its own meaning),
- * `q`, `ai` (`1`), `requirement`. Every other key (`tab`, `case` …) is kept as
- * it is. Unknown values are dropped on read, so they are never sent.
+ * `q`, `ai` (`1`), `requirement`, and (TM-6) `folder` (a folder's id, or
+ * `none`) with `subfolders` (`0`: the folder alone). Every other key (`tab`,
+ * `case` …) is kept as it is. Unknown values are dropped on read, so they are
+ * never sent.
  *
  * `owner: 'me'` is the READER: a shared "My drafts" view shows each reader
  * their own drafts.
  */
 import type { CaseViewFilters } from '@/types/test-library'
 import { TEST_CASE_LIFECYCLE_STATES } from '@/types/test-management'
+import { NO_FOLDER } from './folderModel'
 
 export interface CaseFilterState {
   statuses: string[]
@@ -28,6 +31,10 @@ export interface CaseFilterState {
   aiGenerated: boolean
   /** A requirement key (normalised by the server); set from a link or a gap, never from the bar. */
   requirement: string | null
+  /** TM-6 L1: a folder's id, or `none` (the cases in no folder); chosen in the folder tree. */
+  folder: string | null
+  /** With the folders below it; false = the folder alone. Means nothing without a folder. */
+  subfolders: boolean
 }
 
 export const EMPTY_CASE_FILTERS: CaseFilterState = {
@@ -40,6 +47,8 @@ export const EMPTY_CASE_FILTERS: CaseFilterState = {
   q: '',
   aiGenerated: false,
   requirement: null,
+  folder: null,
+  subfolders: true,
 }
 
 /** The URL key of each filter. */
@@ -53,6 +62,8 @@ export const CASE_FILTER_URL_KEYS = {
   q: 'q',
   aiGenerated: 'ai',
   requirement: 'requirement',
+  folder: 'folder',
+  subfolders: 'subfolders',
 } as const satisfies Record<keyof CaseFilterState, string>
 
 /** = the server's `CASE_FILTER_MAX_VALUES`. */
@@ -81,7 +92,7 @@ export const CASE_FILTER_TYPES: readonly string[] = CASE_TYPE_OPTIONS.map((optio
 const SUITE_MAX = 500
 const REQUIREMENT_MAX = 200
 const Q_MAX = 200
-const USER_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export type CasePresetId = 'my_drafts' | 'my_p0_p1' | 'unautomated' | 'ai_drafts'
 export type CasePresetFilters = Omit<CaseViewFilters, 'kind'>
@@ -123,7 +134,19 @@ function ownerValue(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
   const value = raw.trim()
   if (value === OWNER_ME) return OWNER_ME
-  return USER_ID_RE.test(value) ? value.toLowerCase() : null
+  return UUID_RE.test(value) ? value.toLowerCase() : null
+}
+
+function folderValue(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const value = raw.trim()
+  if (value === NO_FOLDER) return NO_FOLDER
+  return UUID_RE.test(value) ? value.toLowerCase() : null
+}
+
+/** "The folder alone" is kept for a folder only, so equal lists are equal states. */
+function folderState(folder: string | null, subfolders: boolean): Pick<CaseFilterState, 'folder' | 'subfolders'> {
+  return { folder, subfolders: subfolders || folder === null || folder === NO_FOLDER }
 }
 
 function automationValue(raw: unknown): string | null {
@@ -156,6 +179,7 @@ export function readCaseFilters(params: URLSearchParams): CaseFilterState {
     q: (params.get(k.q) ?? '').slice(0, Q_MAX),
     aiGenerated: ai === '1' || ai === 'true',
     requirement: boundedText(params.get(k.requirement), REQUIREMENT_MAX),
+    ...folderState(folderValue(params.get(k.folder)), params.get(k.subfolders) !== '0'),
   }
 }
 
@@ -177,6 +201,8 @@ export function writeCaseFilters(params: URLSearchParams, state: CaseFilterState
   if (state.q) next.set(k.q, state.q)
   if (state.aiGenerated) next.set(k.aiGenerated, '1')
   if (state.requirement) next.set(k.requirement, state.requirement)
+  if (state.folder) next.set(k.folder, state.folder)
+  if (state.folder && state.folder !== NO_FOLDER && !state.subfolders) next.set(k.subfolders, '0')
   return next
 }
 
@@ -200,6 +226,8 @@ export function toListParams(
   if (state.automation) params.automation = state.automation
   if (state.suite) params.suite_name = state.suite
   if (state.requirement) params.requirement = state.requirement
+  if (state.folder) params.folder = state.folder
+  if (state.folder && !state.subfolders) params.subfolders = false
   if (includeAutomation) params.include_automation = true
   if (state.aiGenerated) params.ai_generated = true
   if (state.statuses.includes('archived')) params.include_archived = true
@@ -221,6 +249,8 @@ export function viewFilters(state: CaseFilterState): CaseViewFilters {
   if (q) filters.q = q
   if (state.aiGenerated) filters.ai_generated = true
   if (state.requirement) filters.requirement = state.requirement
+  if (state.folder) filters.folder = state.folder
+  if (state.folder && !state.subfolders) filters.subfolders = false
   return filters
 }
 
@@ -245,6 +275,7 @@ export function filtersFromView(filters: Partial<CaseViewFilters> | Record<strin
     q: typeof f.q === 'string' ? f.q.trim().slice(0, Q_MAX) : '',
     aiGenerated: f.ai_generated === true,
     requirement: boundedText(f.requirement, REQUIREMENT_MAX),
+    ...folderState(folderValue(f.folder), f.subfolders !== false),
   }
 }
 
@@ -270,6 +301,8 @@ export function sameFilters(a: CaseFilterState, b: CaseFilterState): boolean {
     && a.q.trim() === b.q.trim()
     && a.aiGenerated === b.aiGenerated
     && a.requirement === b.requirement
+    && a.folder === b.folder
+    && a.subfolders === b.subfolders
 }
 
 /** The preset chip that is active: the one whose filters EQUAL the state, else null. */
@@ -290,6 +323,6 @@ export function hasCaseFilters(state: CaseFilterState): boolean {
 export function caseFiltersKey(state: CaseFilterState): string {
   return JSON.stringify([
     [...state.statuses].sort(), [...state.priorities].sort(), [...state.types].sort(), state.owner,
-    state.automation, state.suite, state.q.trim(), state.aiGenerated, state.requirement,
+    state.automation, state.suite, state.q.trim(), state.aiGenerated, state.requirement, state.folder, state.subfolders,
   ])
 }

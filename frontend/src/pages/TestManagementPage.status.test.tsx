@@ -143,7 +143,7 @@ describe('/test-management: the Status moves in the Details tab (W28)', () => {
     renderTab()
     fireEvent.click(row(DRAFT.id))
     const toolbar = within(pane(DRAFT.title)).getByRole('group', { name: 'Case actions' })
-    expect(within(toolbar).getAllByRole('button').map((b) => b.textContent)).toEqual(['Make active', 'Request review', 'Edit'])
+    expect(within(toolbar).getAllByRole('button').map((b) => b.textContent)).toEqual(['Make active', 'Request review', 'Clone', 'Edit'])
     expect(within(pane(DRAFT.title)).getByText('Review is optional in this project.')).toBeInTheDocument()
     // First thing above the details.
     const details = toolbar.closest('[data-case-status-control]')?.parentElement as HTMLElement

@@ -51,6 +51,7 @@ FRESH_INSTALL_ON: dict[str, tuple[str, ...]] = {
     "0234": ("github_checks", "gitlab"),
     "0286": ("test_baselines",),
     "0287": ("test_plan_runs",),
+    "0311": ("test_case_folders",),
 }
 
 

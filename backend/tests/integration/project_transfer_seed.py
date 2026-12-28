@@ -252,6 +252,17 @@ async def _seed_catalog(db: AsyncSession, seed: SeededProject, s: Sentinels, now
     author = await db.get(m.User, seed.author_id)
     assert author is not None
     pid = seed.project_id
+    # TM-6: a folder in a folder. Its cases are put there below, not by the create: the project has the flag off.
+    top, inner = (
+        m.TestCaseFolder(id=uuid.uuid4(), project_id=pid, name=name, path=path, path_key=path.lower(), depth=depth,
+                         created_by_id=seed.author_id)
+        for name, path, depth in (("Shop", "Shop", 1), ("Payments", "Shop/Payments", 2))
+    )
+    inner.parent_id = top.id
+    db.add(top)
+    await db.flush()
+    db.add(inner)
+    await db.flush()
     case_a = await create_managed_test_case(db, ManagedTestCaseCreate(
         project_id=pid, title="Checkout charges the saved card", suite_name="Checkout",
         description="Use the sandbox token " + s.github_pat + " for the gateway.",
@@ -267,6 +278,8 @@ async def _seed_catalog(db: AsyncSession, seed: SeededProject, s: Sentinels, now
         project_id=pid, title="Refund reverses the ledger entries", suite_name="Ledger",
     ), author)
     await db.flush()
+    case_a.folder_id, case_b.folder_id = inner.id, top.id
+    case_c.cloned_from_id, case_c.cloned_from_version = case_b.id, 1
     await transition(db, case_b.id, "request_review", author)       # arrives as "draft" on import
     seed.placements.update({
         "github_pat": ("managed_test_cases", "description"), "gitlab_pat": ("managed_test_cases", "parameters"),

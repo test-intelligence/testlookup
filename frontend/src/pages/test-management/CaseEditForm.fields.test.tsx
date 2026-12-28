@@ -4,11 +4,12 @@
  * control; parameters, cleared fields, values outside the vocabulary, and the
  * question a half-made edit asks before the pane leaves.
  */
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useInlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import { testCaseEditingService } from '@/services/testCaseEditingService'
+import { FOLDERS, PAYMENTS, SIGN_IN } from '@/test/folderFixtures'
 import type { ManagedTestCase, ManagedTestCaseUpdateBody } from '@/types/test-management'
 import CaseEditForm from './CaseEditForm'
 
@@ -42,10 +43,10 @@ function managedCase(overrides: Partial<ManagedTestCase> = {}): ManagedTestCase 
   }
 }
 
-function setup(caseItem = managedCase()) {
+function setup(caseItem = managedCase(), folders?: typeof FOLDERS.items) {
   const onCancel = vi.fn()
   const onSaved = vi.fn()
-  render(<CaseEditForm caseItem={caseItem} suiteOptions={['Login']} onCancel={onCancel} onSaved={onSaved} />)
+  render(<CaseEditForm caseItem={caseItem} suiteOptions={['Login']} folders={folders} onCancel={onCancel} onSaved={onSaved} />)
   return { onCancel, onSaved }
 }
 
@@ -96,6 +97,23 @@ describe('CaseEditForm: each control saves its own field and nothing else', () =
     setup()
     fireEvent.click(screen.getByRole('checkbox', { name: 'Automated' }))
     expect(await savedChanges()).toEqual({ is_automated: true })
+  })
+
+  it('Folder: another one, or none; not offered in a project without folders', async () => {
+    const inPayments = managedCase({ folder_id: PAYMENTS, folder_path: 'Shop/Payments' })
+    setup(inPayments)
+    expect(screen.queryByLabelText('Folder')).toBeNull()
+    cleanup()
+    setup(inPayments, FOLDERS.items)
+    expect(control('Folder')).toHaveValue(PAYMENTS)
+    expect(optionsOf('Folder')).toEqual(['No folder', 'Shop', 'Shop / Payments', 'Shop / Payments / Refunds', 'Sign in'])
+    type('Folder', SIGN_IN)
+    expect(await savedChanges()).toEqual({ folder_id: SIGN_IN })
+    cleanup()
+    service.updateCase.mockClear()
+    setup(inPayments, FOLDERS.items)
+    type('Folder', '')
+    expect(await savedChanges()).toEqual({ folder_id: null })
   })
 
   it('a cleared field is cleared on the server, not left out', async () => {

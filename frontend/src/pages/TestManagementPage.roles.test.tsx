@@ -128,7 +128,7 @@ describe('/test-management: each role sees exactly what it can do (W28)', () => 
       expect(Boolean(within(row(DRAFT.id)).queryByRole('button', { name: `Deprecate ${DRAFT.title}` }))).toBe(leads)
     })
 
-    it('the open case: Edit for TESTER+; the Status moves, the retire move only for QA_LEAD+', () => {
+    it('the open case: Clone and Edit for TESTER+; the Status moves, the retire move only for QA_LEAD+', () => {
       signIn(role)
       renderTab()
       openCase()
@@ -137,7 +137,7 @@ describe('/test-management: each role sees exactly what it can do (W28)', () => 
       expect(Boolean(toolbar)).toBe(writes)
       if (toolbar) {
         expect(within(toolbar).getAllByRole('button').map((b) => b.textContent)).toEqual(
-          leads ? ['Make active', 'Request review', 'Deprecate…', 'Edit'] : ['Make active', 'Request review', 'Edit'],
+          leads ? ['Make active', 'Request review', 'Deprecate…', 'Clone', 'Edit'] : ['Make active', 'Request review', 'Clone', 'Edit'],
         )
       }
     })
@@ -159,7 +159,7 @@ describe('/test-management: each role sees exactly what it can do (W28)', () => 
     const writes = WRITERS.includes(role)
     const leads = LEADS.includes(role)
 
-    it('the trash (Delete) for QA_LEAD+, the legacy Request Review and Edit for TESTER+, no Status moves', () => {
+    it('the trash (Delete) for QA_LEAD+, the legacy Request Review, Clone and Edit for TESTER+, no Status moves', () => {
       signIn(role)
       renderTab({ lifecycleV2: false })
       expect(Boolean(within(row(DRAFT.id)).queryByRole('button', { name: `Delete ${DRAFT.title}` }))).toBe(leads)
@@ -169,7 +169,7 @@ describe('/test-management: each role sees exactly what it can do (W28)', () => 
       expect(within(pane()).queryByRole('button', { name: 'Make active' })).toBeNull()
       expect(within(pane()).queryByText(/^Review is (required|optional)/)).toBeNull()
       const toolbar = within(pane()).queryByRole('group', { name: 'Case actions' })
-      if (toolbar) expect(within(toolbar).getAllByRole('button').map((b) => b.textContent)).toEqual(['Edit'])
+      if (toolbar) expect(within(toolbar).getAllByRole('button').map((b) => b.textContent)).toEqual(['Clone', 'Edit'])
     })
   })
 

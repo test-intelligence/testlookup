@@ -3445,6 +3445,9 @@ class ManagedTestCase(Base):
         # "Test cases assigned to me" across projects (/activity/mine part C,
         # beside ix_mtc_author); most cases are unassigned (migration 0238).
         Index("ix_mtc_assignee", "assignee_id", postgresql_where=text("assignee_id IS NOT NULL")),
+        # migration 0311
+        Index("ix_mtc_folder", "folder_id", postgresql_where=text("folder_id IS NOT NULL")),
+        Index("ix_mtc_cloned_from", "cloned_from_id", postgresql_where=text("cloned_from_id IS NOT NULL")),
         Index("ix_mtc_fingerprint", "test_fingerprint"),
         Index("ix_mtc_dup_fingerprint", "dup_fingerprint"),
         CheckConstraint("""
@@ -3483,6 +3486,17 @@ class ManagedTestCase(Base):
     test_suite_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         ForeignKey("test_suites.id", ondelete="SET NULL"), nullable=True
     )
+    # TM-6 L1 (migration 0311): the one folder the case is in, beside its suite;
+    # NULL = no folder. A move is audited and saves no version
+    # (services/test_case_folder_service.py).
+    folder_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("test_case_folders.id", ondelete="SET NULL"), nullable=True
+    )
+    # TM-6 L5 (migration 0311): the case and version this one was cloned from.
+    cloned_from_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("managed_test_cases.id", ondelete="SET NULL"), nullable=True
+    )
+    cloned_from_version: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     tags: Mapped[Optional[list]] = mapped_column(JSON)              # list[str]
     # Optional authored parameter definitions. Values are masked at the rich
     # detail boundary when the author marks them sensitive.
@@ -3611,6 +3625,9 @@ class TestCaseVersion(Base):
     feature_area: Mapped[Optional[str]] = mapped_column(String(500))
     suite_name: Mapped[Optional[str]] = mapped_column(String(500))
     test_suite_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
+    # The folder the case was in when this version was saved (migration 0311); no
+    # foreign key, because a version is never changed and a folder can go.
+    folder_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
     tags: Mapped[Optional[list]] = mapped_column(JSON)
     estimated_duration_minutes: Mapped[Optional[int]] = mapped_column(Integer)
     is_automated: Mapped[Optional[bool]] = mapped_column(Boolean)
@@ -3697,6 +3714,46 @@ class TestCaseComment(Base):
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), onupdate=func.now(), server_default=func.now())
+
+
+class TestCaseFolder(Base):
+    """A folder of a project's test cases (TM-6 L1, migration 0311).
+
+    An adjacency list with the full path beside it: ``path`` is what people
+    read (``Checkout/Payments``), ``path_key`` the same for comparisons
+    (``test_case_folder_vocab.key_of``), unique per project, so two folders in
+    one place cannot share a name. Only ``test_case_folder_service`` writes
+    here: a rename or a move rewrites the paths of everything below.
+    """
+    __tablename__ = "test_case_folders"
+    __table_args__ = (
+        CheckConstraint("name <> '' AND position('/' in name) = 0", name="ck_test_case_folders_name"),
+        CheckConstraint("depth BETWEEN 1 AND 6", name="ck_test_case_folders_depth"),
+        UniqueConstraint("project_id", "path_key", name="uq_test_case_folders_project_path"),
+        Index("ix_test_case_folders_parent", "parent_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    parent_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("test_case_folders.id", ondelete="CASCADE"), nullable=True
+    )
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    path: Mapped[str] = mapped_column(String(605), nullable=False)
+    path_key: Mapped[str] = mapped_column(String(700), nullable=False)
+    depth: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+
+    created_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
 
 
 class Requirement(Base):
@@ -3885,6 +3942,7 @@ class TestPlan(Base):
     __table_args__ = (
         Index("ix_tp_project", "project_id"),
         Index("ix_tp_status", "status"),
+        Index("ix_tp_cloned_from", "cloned_from_id", postgresql_where=text("cloned_from_id IS NOT NULL")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -3922,6 +3980,10 @@ class TestPlan(Base):
     # version) writes a ``test_plan_versions`` row and moves this on; recording
     # an execution does not.
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default=text("1"))
+    # TM-6 L5 (migration 0311): the plan this one was cloned from.
+    cloned_from_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("test_plans.id", ondelete="SET NULL"), nullable=True
+    )
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), onupdate=func.now(), server_default=func.now())

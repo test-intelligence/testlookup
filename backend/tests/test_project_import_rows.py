@@ -59,7 +59,7 @@ def test_every_exported_entity_builds_with_its_drops():
 
     # W30: the 27 history entities too (their lease columns, event_archive, idempotency_key dropped)
     specs = plan(include_history=True, include_reviews=True)
-    assert len(specs) == 59
+    assert len(specs) == 60
     for spec in specs:
         model = row_model_for(spec)
         assert not (set(spec.drop) & column_names(model)), spec.table

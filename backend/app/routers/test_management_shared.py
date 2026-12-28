@@ -10,7 +10,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_active_user, resolve_project_scope
 from app.db.postgres import get_db
-from app.models.postgres import ManagedTestCase, TestBaseline, TestCase, TestPlan, TestPlanRun, TestRun, User
+from app.models.postgres import (
+    ManagedTestCase,
+    TestBaseline,
+    TestCase,
+    TestCaseFolder,
+    TestPlan,
+    TestPlanRun,
+    TestRun,
+    User,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -98,6 +107,21 @@ async def require_baseline_access(
     await resolve_project_scope(db, current_user, str(baseline.project_id))
     await require_baselines(db, baseline.project_id, current_user)
     return cast(TestBaseline, baseline)
+
+
+async def require_folder_access(
+    folder_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> TestCaseFolder:
+    """Dependency: load a TestCaseFolder, enforce project access, then the project's ``test_case_folders`` flag."""
+    from app.services.test_case_folder_service import require_folders  # noqa: PLC0415
+    from app.services.test_case_folder_vocab import NOT_FOUND  # noqa: PLC0415
+
+    folder = await get_or_404(db, TestCaseFolder, folder_id, NOT_FOUND)
+    await resolve_project_scope(db, current_user, str(folder.project_id))
+    await require_folders(db, folder.project_id, current_user)
+    return cast(TestCaseFolder, folder)
 
 
 async def require_plan_run_access(

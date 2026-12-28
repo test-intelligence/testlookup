@@ -36,13 +36,20 @@ export const count = (n: number, one: string, many = `${one}s`): string => `${fo
 export const SOURCE_OPTIONS: ReadonlyArray<{ value: TestBaselineSourceKind; label: string }> = [
   { value: 'filter', label: 'Test cases by filter' },
   { value: 'suite', label: 'One suite' },
+  { value: 'folder', label: 'One folder' },
   { value: 'plan', label: 'A test plan' },
 ]
+
+/** "Choose the suite to see how many…" (the filters need no choice). */
+export const SOURCE_WORDS: Record<TestBaselineSourceKind, string> = { filter: 'test cases', suite: 'suite', folder: 'folder', plan: 'plan' }
 
 export interface BaselineSourceState {
   kind: TestBaselineSourceKind
   planId: string
   suite: string
+  /** A folder's id (TM-6 L1). */
+  folder: string
+  subfolders: boolean
   statuses: string[]
   types: string[]
   priorities: string[]
@@ -51,16 +58,17 @@ export interface BaselineSourceState {
 
 /** A release is usually tested with the cases that are ready to run, so those are chosen first. */
 export const INITIAL_SOURCE: BaselineSourceState = {
-  kind: 'filter', planId: '', suite: '', statuses: [...RUNNABLE_STATES], types: [], priorities: [], automation: '',
+  kind: 'filter', planId: '', suite: '', folder: '', subfolders: true, statuses: [...RUNNABLE_STATES], types: [], priorities: [], automation: '',
 }
 
-/** What the server is asked to freeze; null while the suite or the plan is not chosen. */
+/** What the server is asked to freeze; null while the suite, the folder or the plan is not chosen. */
 export function sourceOf(state: BaselineSourceState): TestBaselineSource | null {
   if (state.kind === 'plan') return state.planId ? { kind: 'plan', plan_id: state.planId } : null
-  if (state.kind === 'suite' && !state.suite) return null
+  if ((state.kind === 'suite' && !state.suite) || (state.kind === 'folder' && !state.folder)) return null
   return {
     kind: state.kind,
     ...(state.kind === 'suite' ? { suite_name: state.suite } : {}),
+    ...(state.kind === 'folder' ? { folder: state.folder, subfolders: state.subfolders } : {}),
     ...(state.statuses.length ? { status: state.statuses } : {}),
     ...(state.types.length ? { test_type: state.types } : {}),
     ...(state.priorities.length ? { priority: state.priorities } : {}),

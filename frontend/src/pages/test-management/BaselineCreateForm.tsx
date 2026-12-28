@@ -1,6 +1,6 @@
 /**
  * New baseline (TM-3 V3): a name, a release if there is one, and what to
- * freeze: the test cases some filters select, one suite, or a test plan. The
+ * freeze: the test cases some filters select, one suite, one folder, or a test plan. The
  * form says how many cases that is before anything is saved, and a refusal is
  * shown here in the server's sentence. In a project that requires electronic
  * signatures (TM-4 A5) the one who creates it signs the cases it counted.
@@ -11,7 +11,9 @@ import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import MultiSelect from '@/components/ui/MultiSelect'
 import SignatureFields from '@/components/testManagement/SignatureFields'
 import { useSigning } from '@/components/testManagement/useSigning'
+import { useFeatureEnabled } from '@/hooks/useFeatureFlags'
 import { useReleases } from '@/hooks/useReleases'
+import { useTestCaseFolders } from '@/hooks/useTestCaseFolders'
 import { useLibraryHealth } from '@/hooks/useTestLibrary'
 import { refreshBaselines, useBaselinePreview, useBaselines, useTestPlans } from '@/hooks/useTestManagement'
 import { errorSentence } from '@/services/testCaseEditingService'
@@ -19,7 +21,9 @@ import { testManagementService } from '@/services/testManagementService'
 import type { TestBaselineDetail, TestBaselineSourceKind } from '@/types/test-management'
 import { LIFECYCLE_STATUS_OPTIONS } from '@/utils/testCaseLifecycleUi'
 import { CASE_FILTER_PRIORITIES, CASE_TYPE_OPTIONS } from './caseFilterState'
-import { INITIAL_SOURCE, SOURCE_OPTIONS, count, previewLine, sourceOf, type BaselineSourceState } from './baselinesModel'
+import FolderSelect from './FolderSelect'
+import { SUBFOLDERS_LABEL } from './folderModel'
+import { INITIAL_SOURCE, SOURCE_OPTIONS, SOURCE_WORDS, count, previewLine, sourceOf, type BaselineSourceState } from './baselinesModel'
 import { ModalWrap } from './tmUi'
 
 const PRIORITY_OPTIONS = CASE_FILTER_PRIORITIES.map((value) => ({ value, label: value.charAt(0).toUpperCase() + value.slice(1) }))
@@ -47,6 +51,9 @@ export default function BaselineCreateForm({ projectId, replaces = null, onClose
   const { data: health } = useLibraryHealth(projectId)
   const { data: plans } = useTestPlans({ size: 100 })
   const { data: existing } = useBaselines(projectId, 1, 200)
+  const foldersOn = useFeatureEnabled('test_case_folders')
+  const { data: folders } = useTestCaseFolders(projectId, foldersOn)
+  const folderItems = folders?.items ?? []
   const wanted = sourceOf(source)
   const preview = useBaselinePreview(projectId, wanted)
   const signing = useSigning(projectId, 'create')
@@ -119,7 +126,7 @@ export default function BaselineCreateForm({ projectId, replaces = null, onClose
               id={`${id}-source`} className="input w-full" value={source.kind}
               onChange={(e) => change({ kind: e.target.value as TestBaselineSourceKind })}
             >
-              {SOURCE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              {SOURCE_OPTIONS.filter((option) => option.value !== 'folder' || folderItems.length > 0).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </div>
           {source.kind === 'suite' && (
@@ -129,6 +136,19 @@ export default function BaselineCreateForm({ projectId, replaces = null, onClose
                 <option value="">Choose a suite</option>
                 {(health?.suite_names ?? []).map((suite) => <option key={suite} value={suite}>{suite}</option>)}
               </select>
+            </div>
+          )}
+          {source.kind === 'folder' && (
+            <div>
+              <label htmlFor={`${id}-folder`} className={LABEL}>Folder</label>
+              <FolderSelect
+                id={`${id}-folder`} folders={folderItems} value={source.folder} onChange={(folder) => change({ folder })}
+                before={[{ value: '', label: 'Choose a folder' }]}
+              />
+              <label className="mt-1.5 flex items-center gap-1.5 text-xs text-[var(--color-text-secondary)]">
+                <input type="checkbox" checked={source.subfolders} onChange={(e) => change({ subfolders: e.target.checked })} />
+                {SUBFOLDERS_LABEL}
+              </label>
             </div>
           )}
           {source.kind === 'plan' && (
@@ -176,7 +196,7 @@ export default function BaselineCreateForm({ projectId, replaces = null, onClose
         )}
         <p role="status" className="m-0 min-h-5 text-sm text-[var(--color-text)]" data-baseline-preview="">
           {!wanted
-            ? <span className="text-[var(--color-text-muted)]">Choose the {source.kind === 'plan' ? 'plan' : 'suite'} to see how many test cases will be frozen.</span>
+            ? <span className="text-[var(--color-text-muted)]">Choose the {SOURCE_WORDS[source.kind]} to see how many test cases will be frozen.</span>
             : preview.error
               ? <span className="text-[var(--ui-danger-ink)]">{errorSentence(preview.error, 'The number of test cases could not be read.')}</span>
               : preview.data

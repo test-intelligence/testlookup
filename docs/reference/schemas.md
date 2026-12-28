@@ -10739,6 +10739,18 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Automation"
     },
+    "folder": {
+      "anyOf": [
+        {
+          "maxLength": 40,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Folder"
+    },
     "format": {
       "maxLength": 20,
       "title": "Format",
@@ -10809,6 +10821,11 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Status"
+    },
+    "subfolders": {
+      "default": true,
+      "title": "Subfolders",
+      "type": "boolean"
     },
     "test_type": {
       "anyOf": [
@@ -17645,6 +17662,18 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Feature Area"
+    },
+    "folder_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Folder Id"
     },
     "is_automated": {
       "anyOf": [
@@ -31675,6 +31704,18 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Feature Area"
     },
+    "folder_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Folder Id"
+    },
     "is_automated": {
       "default": false,
       "title": "Is Automated",
@@ -31979,6 +32020,40 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Canonical Test Case Id"
     },
+    "cloned_from_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Cloned From Id"
+    },
+    "cloned_from_title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Cloned From Title"
+    },
+    "cloned_from_version": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Cloned From Version"
+    },
     "created_at": {
       "format": "date-time",
       "title": "Created At",
@@ -32089,6 +32164,29 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Feature Area"
+    },
+    "folder_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Folder Id"
+    },
+    "folder_path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Folder Path"
     },
     "id": {
       "format": "uuid",
@@ -32473,6 +32571,18 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Feature Area"
+    },
+    "folder_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Folder Id"
     },
     "is_automated": {
       "anyOf": [
@@ -58464,6 +58574,18 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Automation"
     },
+    "folder": {
+      "anyOf": [
+        {
+          "maxLength": 40,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Folder"
+    },
     "kind": {
       "enum": [
         "filter",
@@ -58536,6 +58658,11 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Status"
+    },
+    "subfolders": {
+      "default": true,
+      "title": "Subfolders",
+      "type": "boolean"
     },
     "suite_name": {
       "anyOf": [
@@ -58704,6 +58831,18 @@ These are the full generated JSON Schema definitions, including required fields,
       },
       "title": "Expected Versions",
       "type": "object"
+    },
+    "folder_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Folder Id"
     },
     "priority": {
       "anyOf": [
@@ -59044,6 +59183,31 @@ These are the full generated JSON Schema definitions, including required fields,
     }
   },
   "title": "TestCaseClassificationSection",
+  "type": "object"
+}
+```
+
+## TestCaseCloneRequest
+
+```json
+{
+  "description": "The clone's title; without one it is ``Copy of`` the original's (TM-6 L5).",
+  "properties": {
+    "title": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "minLength": 3,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Title"
+    }
+  },
+  "title": "TestCaseCloneRequest",
   "type": "object"
 }
 ```
@@ -59602,6 +59766,361 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestCaseFolderCreate
+
+```json
+{
+  "description": "A folder at the top, or in another one (TM-6 L1). The name's rules are ``test_case_folder_vocab.clean_name``.",
+  "properties": {
+    "name": {
+      "maxLength": 500,
+      "title": "Name",
+      "type": "string"
+    },
+    "parent_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Parent Id"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "name"
+  ],
+  "title": "TestCaseFolderCreate",
+  "type": "object"
+}
+```
+
+## TestCaseFolderDeleteResponse
+
+```json
+{
+  "properties": {
+    "cases_moved": {
+      "title": "Cases Moved",
+      "type": "integer"
+    },
+    "deleted": {
+      "title": "Deleted",
+      "type": "integer"
+    },
+    "moved_to": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Moved To"
+    }
+  },
+  "required": [
+    "deleted",
+    "cases_moved"
+  ],
+  "title": "TestCaseFolderDeleteResponse",
+  "type": "object"
+}
+```
+
+## TestCaseFolderListResponse
+
+```json
+{
+  "description": "Every folder of a project, a parent before what is in it.",
+  "properties": {
+    "items": {
+      "items": {
+        "$ref": "#/components/schemas/TestCaseFolderResponse"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "max_depth": {
+      "title": "Max Depth",
+      "type": "integer"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "without_folder": {
+      "title": "Without Folder",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "project_id",
+    "items",
+    "without_folder",
+    "max_depth"
+  ],
+  "title": "TestCaseFolderListResponse",
+  "type": "object"
+}
+```
+
+## TestCaseFolderResponse
+
+```json
+{
+  "properties": {
+    "cases": {
+      "default": 0,
+      "title": "Cases",
+      "type": "integer"
+    },
+    "cases_below": {
+      "default": 0,
+      "title": "Cases Below",
+      "type": "integer"
+    },
+    "depth": {
+      "title": "Depth",
+      "type": "integer"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "parent_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Parent Id"
+    },
+    "path": {
+      "title": "Path",
+      "type": "string"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "project_id",
+    "name",
+    "path",
+    "depth"
+  ],
+  "title": "TestCaseFolderResponse",
+  "type": "object"
+}
+```
+
+## TestCaseFolderSetUpFolder
+
+```json
+{
+  "properties": {
+    "cases": {
+      "title": "Cases",
+      "type": "integer"
+    },
+    "new": {
+      "title": "New",
+      "type": "boolean"
+    },
+    "path": {
+      "title": "Path",
+      "type": "string"
+    }
+  },
+  "required": [
+    "path",
+    "cases",
+    "new"
+  ],
+  "title": "TestCaseFolderSetUpFolder",
+  "type": "object"
+}
+```
+
+## TestCaseFolderSetUpLeftOut
+
+```json
+{
+  "properties": {
+    "cases": {
+      "title": "Cases",
+      "type": "integer"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    },
+    "value": {
+      "title": "Value",
+      "type": "string"
+    }
+  },
+  "required": [
+    "value",
+    "cases",
+    "reason"
+  ],
+  "title": "TestCaseFolderSetUpLeftOut",
+  "type": "object"
+}
+```
+
+## TestCaseFolderSetUpRequest
+
+```json
+{
+  "description": "Make folders from the suites or the feature areas the project's cases have (TM-6).",
+  "properties": {
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "source": {
+      "default": "suite",
+      "maxLength": 20,
+      "title": "Source",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id"
+  ],
+  "title": "TestCaseFolderSetUpRequest",
+  "type": "object"
+}
+```
+
+## TestCaseFolderSetUpResponse
+
+```json
+{
+  "properties": {
+    "cases": {
+      "title": "Cases",
+      "type": "integer"
+    },
+    "dry_run": {
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "folders": {
+      "items": {
+        "$ref": "#/components/schemas/TestCaseFolderSetUpFolder"
+      },
+      "title": "Folders",
+      "type": "array"
+    },
+    "folders_new": {
+      "title": "Folders New",
+      "type": "integer"
+    },
+    "left_out": {
+      "items": {
+        "$ref": "#/components/schemas/TestCaseFolderSetUpLeftOut"
+      },
+      "title": "Left Out",
+      "type": "array"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "source": {
+      "title": "Source",
+      "type": "string"
+    },
+    "without_value": {
+      "title": "Without Value",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "project_id",
+    "source",
+    "dry_run",
+    "folders",
+    "folders_new",
+    "cases",
+    "without_value",
+    "left_out"
+  ],
+  "title": "TestCaseFolderSetUpResponse",
+  "type": "object"
+}
+```
+
+## TestCaseFolderUpdate
+
+```json
+{
+  "description": "Rename a folder, move it, or both. ``parent_id``: omitted = stay, null = to the top.",
+  "properties": {
+    "name": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Name"
+    },
+    "parent_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Parent Id"
+    }
+  },
+  "title": "TestCaseFolderUpdate",
+  "type": "object"
+}
+```
+
 ## TestCaseHistoryPointResponse
 
 ```json
@@ -60004,6 +60523,13 @@ These are the full generated JSON Schema definitions, including required fields,
       "default": "create",
       "title": "Mode",
       "type": "string"
+    },
+    "new_folders": {
+      "items": {
+        "type": "string"
+      },
+      "title": "New Folders",
+      "type": "array"
     },
     "project_id": {
       "format": "uuid",
@@ -61398,6 +61924,29 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Feature Area"
     },
+    "folder_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Folder Id"
+    },
+    "folder_path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Folder Path"
+    },
     "id": {
       "format": "uuid",
       "title": "Id",
@@ -62353,6 +62902,31 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestPlanCloneRequest
+
+```json
+{
+  "description": "The clone's name; without one it is ``Copy of`` the original's (TM-6 L5).",
+  "properties": {
+    "name": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "minLength": 2,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Name"
+    }
+  },
+  "title": "TestPlanCloneRequest",
+  "type": "object"
+}
+```
+
 ## TestPlanCreate
 
 ```json
@@ -62874,6 +63448,18 @@ These are the full generated JSON Schema definitions, including required fields,
     "blocked_cases": {
       "title": "Blocked Cases",
       "type": "integer"
+    },
+    "cloned_from_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Cloned From Id"
     },
     "created_at": {
       "format": "date-time",

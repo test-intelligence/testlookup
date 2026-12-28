@@ -281,6 +281,23 @@ That is a dry run (the default): it answers how many links there are (`links`) a
 - **A project archive carries the requirements.** An archive written before the upgrade imports as before, with its links and without records. Where a project's keys are looked up is not carried.
 - **Resetting a project deletes its requirements.** The full reset names `requirements` in its list.
 
+### Test cases can be kept in folders
+
+Migration `0311` adds the table `test_case_folders` and five empty columns: `managed_test_cases.folder_id`, `cloned_from_id` and `cloned_from_version`, `test_case_versions.folder_id` and `test_plans.cloned_from_id`. No row is rewritten, and the three indexes on existing tables are built without blocking writes. Its downgrade drops the table and the columns, and with them the folders, which case was in which, and what a clone was made from; cases and plans stay.
+
+- **Folders are off on an upgraded install.** The flag `test_case_folders` is on for a new install and off for an upgraded one. Turn it on for the instance or for some projects in **Settings › Feature flags**, or with `PATCH /api/v1/feature-flags/test_case_folders` (`{"enabled_global": true}`).
+- **No folder exists after the upgrade**, and suites do not change. Folders can be made from the suites or the feature areas a project's cases have, one project at a time: **Test Cases › Folders › Create from suites** (`QA_ENGINEER`), which shows what it will do first. The same over the API, as a dry run:
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"project_id": "<project id>", "source": "suite"}' "$TESTLOOKUP_URL/api/v1/test-management/folders/set-up"
+```
+
+Add `"dry_run": false` to the body to make them. Only cases that are in no folder are moved.
+
+- **Files change only where folders are on.** The exports **Excel, all fields**, **CSV, all fields** and **JSON** then end with the folder's path. The plain **Excel** workbook keeps its columns.
+- **A project archive carries the folders.** An archive written before the upgrade imports as before. A full project reset deletes the folders with the cases.
+- **Clone** on a test case and on a test plan is available to testers at once; it has no flag.
+
 ### Outgoing webhooks can report test management events
 
 Six event types are new: `test_case.approved`, `test_case.status_changed`, `test_case.imported`, `test_plan.completed`, `test_plan_run.closed` and `baseline.created`. No existing subscription receives them until you select them under **Integrations › Outbound webhooks**. The payloads are in [Integrations](docs/operations/integrations.md).

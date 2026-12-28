@@ -15,7 +15,7 @@ vi.mock('@/hooks/useMfaStatus', () => ({ useMfaStatus: () => ({ data: { enabled:
 vi.mock('@/hooks/usePermissions', () => ({ usePermissions: () => ({ hasRole: () => true, isQaLead: true, isQaEngineer: true }) }))
 vi.mock('@/hooks/useReleases', () => ({ useReleases: () => ({ data: { items: [] } }) }))
 vi.mock('@/hooks/useTestLibrary', () => ({ useLibraryHealth: () => ({ data: { suite_names: [] } }) }))
-vi.mock('@/hooks/useFeatureFlags', () => ({ useFeatureEnabled: () => true, useFeatureFlagStatus: () => true }))
+vi.mock('@/hooks/useFeatureFlags', () => ({ useFeatureEnabled: (key: string) => key !== 'test_case_folders', useFeatureFlagStatus: () => true }))
 vi.mock('@/components/testManagement/SignatureList', () => ({ default: () => null }))
 vi.mock('@/services/ragGenerationService', () => ({ ragService: { rejectCase: vi.fn(), acceptCase: vi.fn() } }))
 vi.mock('@/services/pullRequests', () => ({ pullRequests: { rejectDraft: vi.fn(), acceptDraft: vi.fn(), acceptDrafts: vi.fn() } }))

@@ -57,9 +57,13 @@ NOT_A_PLAN_CHANGE: dict[str, Any] = {
 #: Functions that build a new plan (no existing plan to lock, so no baseline to write first).
 CREATES_THE_PLAN = frozenset({
     "app.services.test_management_service:create_test_plan",
+    "app.services.test_management_service:clone_test_plan",
     "app.routers.test_management_plans:ai_create_plan",
     "app.worker.tasks:create_ai_test_plan_task",
 })
+
+#: The routes of those functions: the plan a clone is made from is read, never changed.
+MAKES_A_NEW_PLAN = frozenset({f"POST {PREFIX}", f"POST {PREFIX}/ai-create", f"POST {PREFIX}/{{plan_id}}/clone"})
 
 PLAN_MODELS = frozenset({"TestPlan", "TestPlanItem"})
 ITEM_DEFINITION = frozenset({"pinned_case_version", "order_index", "priority_override"})
@@ -195,13 +199,13 @@ def test_a_change_to_an_existing_plan_locks_it_and_writes_its_baseline_first(rou
         "plan history would get its first version AFTER the change, so the history would begin with it."
     )
     for key, endpoint in routes.items():
-        if key in NOT_A_PLAN_CHANGE or key in (f"POST {PREFIX}", f"POST {PREFIX}/ai-create"):
+        if key in NOT_A_PLAN_CHANGE or key in MAKES_A_NEW_PLAN:
             continue
         assert reaches(endpoint, LOCK), key
 
 
 def test_the_exceptions_are_real_and_current(routes, builders):
-    stale = sorted(key for key in NOT_A_PLAN_CHANGE if key not in routes)
+    stale = sorted(key for key in (*NOT_A_PLAN_CHANGE, *MAKES_A_NEW_PLAN) if key not in routes)
     assert stale == [], f"listed routes that no longer exist: {stale}"
     for key, entry in NOT_A_PLAN_CHANGE.items():
         assert not reaches(routes[key], WRITER), (

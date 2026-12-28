@@ -10066,6 +10066,18 @@
             ],
             "title": "Automation"
           },
+          "folder": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
           "format": {
             "maxLength": 20,
             "title": "Format",
@@ -10136,6 +10148,11 @@
               }
             ],
             "title": "Status"
+          },
+          "subfolders": {
+            "default": true,
+            "title": "Subfolders",
+            "type": "boolean"
           },
           "test_type": {
             "anyOf": [
@@ -16452,6 +16469,18 @@
               }
             ],
             "title": "Feature Area"
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id"
           },
           "is_automated": {
             "anyOf": [
@@ -29467,6 +29496,18 @@
             ],
             "title": "Feature Area"
           },
+          "folder_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id"
+          },
           "is_automated": {
             "default": false,
             "title": "Is Automated",
@@ -29761,6 +29802,40 @@
             ],
             "title": "Canonical Test Case Id"
           },
+          "cloned_from_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cloned From Id"
+          },
+          "cloned_from_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cloned From Title"
+          },
+          "cloned_from_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cloned From Version"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -29871,6 +29946,29 @@
               }
             ],
             "title": "Feature Area"
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id"
+          },
+          "folder_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Path"
           },
           "id": {
             "format": "uuid",
@@ -30250,6 +30348,18 @@
               }
             ],
             "title": "Feature Area"
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id"
           },
           "is_automated": {
             "anyOf": [
@@ -54381,6 +54491,18 @@
             ],
             "title": "Automation"
           },
+          "folder": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
           "kind": {
             "enum": [
               "filter",
@@ -54453,6 +54575,11 @@
               }
             ],
             "title": "Status"
+          },
+          "subfolders": {
+            "default": true,
+            "title": "Subfolders",
+            "type": "boolean"
           },
           "suite_name": {
             "anyOf": [
@@ -54606,6 +54733,18 @@
             },
             "title": "Expected Versions",
             "type": "object"
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id"
           },
           "priority": {
             "anyOf": [
@@ -54936,6 +55075,26 @@
           }
         },
         "title": "TestCaseClassificationSection",
+        "type": "object"
+      },
+      "TestCaseCloneRequest": {
+        "description": "The clone's title; without one it is ``Copy of`` the original's (TM-6 L5).",
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "TestCaseCloneRequest",
         "type": "object"
       },
       "TestCaseCommentCreate": {
@@ -55457,6 +55616,316 @@
         "title": "TestCaseFlakinessResponse",
         "type": "object"
       },
+      "TestCaseFolderCreate": {
+        "description": "A folder at the top, or in another one (TM-6 L1). The name's rules are ``test_case_folder_vocab.clean_name``.",
+        "properties": {
+          "name": {
+            "maxLength": 500,
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "name"
+        ],
+        "title": "TestCaseFolderCreate",
+        "type": "object"
+      },
+      "TestCaseFolderDeleteResponse": {
+        "properties": {
+          "cases_moved": {
+            "title": "Cases Moved",
+            "type": "integer"
+          },
+          "deleted": {
+            "title": "Deleted",
+            "type": "integer"
+          },
+          "moved_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moved To"
+          }
+        },
+        "required": [
+          "deleted",
+          "cases_moved"
+        ],
+        "title": "TestCaseFolderDeleteResponse",
+        "type": "object"
+      },
+      "TestCaseFolderListResponse": {
+        "description": "Every folder of a project, a parent before what is in it.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TestCaseFolderResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "max_depth": {
+            "title": "Max Depth",
+            "type": "integer"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "without_folder": {
+            "title": "Without Folder",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "items",
+          "without_folder",
+          "max_depth"
+        ],
+        "title": "TestCaseFolderListResponse",
+        "type": "object"
+      },
+      "TestCaseFolderResponse": {
+        "properties": {
+          "cases": {
+            "default": 0,
+            "title": "Cases",
+            "type": "integer"
+          },
+          "cases_below": {
+            "default": 0,
+            "title": "Cases Below",
+            "type": "integer"
+          },
+          "depth": {
+            "title": "Depth",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "name",
+          "path",
+          "depth"
+        ],
+        "title": "TestCaseFolderResponse",
+        "type": "object"
+      },
+      "TestCaseFolderSetUpFolder": {
+        "properties": {
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "new": {
+            "title": "New",
+            "type": "boolean"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "cases",
+          "new"
+        ],
+        "title": "TestCaseFolderSetUpFolder",
+        "type": "object"
+      },
+      "TestCaseFolderSetUpLeftOut": {
+        "properties": {
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "cases",
+          "reason"
+        ],
+        "title": "TestCaseFolderSetUpLeftOut",
+        "type": "object"
+      },
+      "TestCaseFolderSetUpRequest": {
+        "description": "Make folders from the suites or the feature areas the project's cases have (TM-6).",
+        "properties": {
+          "dry_run": {
+            "default": true,
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "source": {
+            "default": "suite",
+            "maxLength": 20,
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "title": "TestCaseFolderSetUpRequest",
+        "type": "object"
+      },
+      "TestCaseFolderSetUpResponse": {
+        "properties": {
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "folders": {
+            "items": {
+              "$ref": "#/components/schemas/TestCaseFolderSetUpFolder"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "folders_new": {
+            "title": "Folders New",
+            "type": "integer"
+          },
+          "left_out": {
+            "items": {
+              "$ref": "#/components/schemas/TestCaseFolderSetUpLeftOut"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "without_value": {
+            "title": "Without Value",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "source",
+          "dry_run",
+          "folders",
+          "folders_new",
+          "cases",
+          "without_value",
+          "left_out"
+        ],
+        "title": "TestCaseFolderSetUpResponse",
+        "type": "object"
+      },
+      "TestCaseFolderUpdate": {
+        "description": "Rename a folder, move it, or both. ``parent_id``: omitted = stay, null = to the top.",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          }
+        },
+        "title": "TestCaseFolderUpdate",
+        "type": "object"
+      },
       "TestCaseHistoryPointResponse": {
         "description": "One cross-run point in a logical test's timeline (most-recent-first).",
         "properties": {
@@ -55841,6 +56310,13 @@
             "default": "create",
             "title": "Mode",
             "type": "string"
+          },
+          "new_folders": {
+            "items": {
+              "type": "string"
+            },
+            "title": "New Folders",
+            "type": "array"
           },
           "project_id": {
             "format": "uuid",
@@ -57135,6 +57611,29 @@
             ],
             "title": "Feature Area"
           },
+          "folder_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id"
+          },
+          "folder_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Path"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -58023,6 +58522,26 @@
         "title": "TestNotificationRequest",
         "type": "object"
       },
+      "TestPlanCloneRequest": {
+        "description": "The clone's name; without one it is ``Copy of`` the original's (TM-6 L5).",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "TestPlanCloneRequest",
+        "type": "object"
+      },
       "TestPlanCreate": {
         "properties": {
           "assigned_to_id": {
@@ -58501,6 +59020,18 @@
           "blocked_cases": {
             "title": "Blocked Cases",
             "type": "integer"
+          },
+          "cloned_from_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cloned From Id"
           },
           "created_at": {
             "format": "date-time",
@@ -121965,6 +122496,37 @@
             }
           },
           {
+            "description": "A folder's id, or none for the cases that are in no folder. Needs project_id.",
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A folder's id, or none for the cases that are in no folder. Needs project_id.",
+              "title": "Folder"
+            }
+          },
+          {
+            "description": "With folder: also the cases in the folders below it.",
+            "in": "query",
+            "name": "subfolders",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "With folder: also the cases in the folders below it.",
+              "title": "Subfolders",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "When true, merge synthesised rows derived from per-run test_cases into the response so the Test Management page can surface automation-ingested tests alongside authored ones. Deduped by test_fingerprint — any fingerprint already linked to a managed_test_cases row is skipped.",
             "in": "query",
             "name": "include_automation",
@@ -122819,6 +123381,32 @@
             }
           },
           {
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Folder"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subfolders",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Subfolders",
+              "type": "boolean"
+            }
+          },
+          {
             "in": "header",
             "name": "X-API-Key",
             "required": false,
@@ -123017,6 +123605,32 @@
                 }
               ],
               "title": "Requirement"
+            }
+          },
+          {
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Folder"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subfolders",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Subfolders",
+              "type": "boolean"
             }
           },
           {
@@ -123221,6 +123835,32 @@
             }
           },
           {
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Folder"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subfolders",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Subfolders",
+              "type": "boolean"
+            }
+          },
+          {
             "in": "header",
             "name": "X-API-Key",
             "required": false,
@@ -123270,7 +123910,7 @@
     },
     "/api/v1/test-management/cases/import": {
       "post": {
-        "description": "A dry run by default (nothing written); ``dry_run=false`` creates every valid row as a Draft.\n\n``mode=upsert`` (TM-1 I1) also updates the case of THIS project that a row's\n``ID`` names, when the row's ``Version`` is the case's current version; a\nrow without an ``ID`` is created as before. The default ``mode=create``\nignores ``ID`` and ``Version``.",
+        "description": "A dry run by default (nothing written); ``dry_run=false`` creates every valid row as a Draft.\n\n``mode=upsert`` (TM-1 I1) also updates the case of THIS project that a row's\n``ID`` names, when the row's ``Version`` is the case's current version; a\nrow without an ``ID`` is created as before. The default ``mode=create``\nignores ``ID`` and ``Version``.\n\nWith folders on, the ``Folder path`` column (``Checkout/Payments``) puts each\ncase in its folder. The dry run lists the folders the project does not have\nas ``new_folders``; the import adds them.",
         "operationId": "import_test_cases_api_v1_test_management_cases_import_post",
         "parameters": [
           {
@@ -124055,6 +124695,88 @@
         "summary": "List the saved citations of a generated case",
         "tags": [
           "RAG Generation"
+        ]
+      }
+    },
+    "/api/v1/test-management/cases/{case_id}/clone": {
+      "post": {
+        "description": "A new Draft with this case's content, in the same suite and folder.\n\nIts status, owner, requirement links, automation and results are not\ncopied. ``cloned_from_id`` and ``cloned_from_version`` say what it was made\nfrom.",
+        "operationId": "clone_test_case_api_v1_test_management_cases__case_id__clone_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TestCaseCloneRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedTestCaseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Clone Test Case",
+        "tags": [
+          "Test Management"
         ]
       }
     },
@@ -126107,6 +126829,344 @@
           }
         ],
         "summary": "Update Test Environment",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/folders": {
+      "get": {
+        "description": "Every folder of the project, a parent before what is in it, with its number of test cases.\n\nThe numbers are those of the case list: without deprecated and archived cases.",
+        "operationId": "list_folders_api_v1_test_management_folders_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCaseFolderListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List Folders",
+        "tags": [
+          "Test Management"
+        ]
+      },
+      "post": {
+        "description": "Add a folder at the top, or in another one: at most six levels deep. 409 when the name is taken there.",
+        "operationId": "create_folder_api_v1_test_management_folders_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestCaseFolderCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCaseFolderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Create Folder",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/folders/set-up": {
+      "post": {
+        "description": "Make folders from the suites (``source: suite``) or feature areas (``feature_area``) the cases have.\n\nOnly cases that are in no folder are moved, and their suite and feature\narea stay as they are. ``dry_run`` (the default) writes nothing and says\nwhat would be done.",
+        "operationId": "set_up_folders_api_v1_test_management_folders_set_up_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestCaseFolderSetUpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCaseFolderSetUpResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Set Up Folders",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/folders/{folder_id}": {
+      "delete": {
+        "description": "Delete a folder and those below it. Their test cases go to the folder above, or to no folder.",
+        "operationId": "delete_folder_api_v1_test_management_folders__folder_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Folder Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCaseFolderDeleteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Delete Folder",
+        "tags": [
+          "Test Management"
+        ]
+      },
+      "patch": {
+        "description": "Rename a folder, or move it with everything in it (``parent_id`` null: to the top).",
+        "operationId": "update_folder_api_v1_test_management_folders__folder_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Folder Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestCaseFolderUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCaseFolderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Update Folder",
         "tags": [
           "Test Management"
         ]
@@ -128424,6 +129484,88 @@
           }
         ],
         "summary": "Update Plan",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/plans/{plan_id}/clone": {
+      "post": {
+        "description": "A new draft plan with this plan's cases, their order and priorities, and the versions they are pinned to.\n\nIts dates, the person it is assigned to and its results are not copied.",
+        "operationId": "clone_plan_api_v1_test_management_plans__plan_id__clone_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TestPlanCloneRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestPlanResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Clone Plan",
         "tags": [
           "Test Management"
         ]

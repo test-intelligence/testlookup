@@ -57,7 +57,7 @@ The curated domain map groups the documented core tables into nine functional do
 | AI Analysis Pipeline | 15 | Agent pipeline runs + per-stage results, classifications, clusters, deep findings, provenance, agent memory |
 | AI Evaluation & Models | 7 | Model versions, eval datasets/runs/baselines, candidate replay item outputs, pre-release and tier gates, shadow pairs |
 | Defects, Releases & Gates | 11 | Defects + candidates, release decisions and outcomes, releases/phases, gate policies, compliance packs, coverage |
-| Test Management (Authored Cases) | 12 | Managed cases, versions, reviews, comments, requirements and their links, duplicate review, plans, strategies, case audit |
+| Test Management (Authored Cases) | 13 | Managed cases, their folders, versions, reviews, comments, requirements and their links, duplicate review, plans, strategies, case audit |
 | Knowledge, RAG & Generation | 6 | Knowledge sources, sync events, chunks, generation batches + sources, requirement coverage |
 | Analytics, Comparison & Health | 12 | Run baselines/diffs/compare reports, perf baselines, tenant metrics, onboarding, usage, flaky coach/quarantine, health recs |
 | Platform, Ops & Integrations | 25 | Settings + secrets, feature flags, notifications, integration health, webhooks, GitHub, saved views, digests, share links, report exports, ownership, LLM quota/usage, chat |
@@ -2336,6 +2336,9 @@ _Constraints:_ UniqueConstraint(`project_id`, `snapshot_date`)
 | `feature_area` | `String(500)` |  |  |  |
 | `suite_name` | `String(500)` |  |  |  |
 | `test_suite_id` | `UUID` | FK |  | → `test_suites.id` |
+| `folder_id` | `UUID` | FK |  | → `test_case_folders.id` |
+| `cloned_from_id` | `UUID` | FK |  | → `managed_test_cases.id` |
+| `cloned_from_version` | `Integer` |  |  |  |
 | `tags` | `JSON` |  |  |  |
 | `status` | `String(30)` |  | NN IX def |  |
 | `version` | `Integer` |  | NN def |  |
@@ -2364,7 +2367,28 @@ _Constraints:_ UniqueConstraint(`project_id`, `snapshot_date`)
 | `created_at` | `DateTime` |  | NN def |  |
 | `updated_at` | `DateTime` |  | NN def |  |
 
-_Constraints:_ Index(`ix_mtc_project_status`, `project_id`, `status`); Index(`ix_mtc_author`, `author_id`); Index(`ix_mtc_fingerprint`, `test_fingerprint`); Index(`ix_mtc_dup_fingerprint`, `dup_fingerprint`)
+_Constraints:_ Index(`ix_mtc_project_status`, `project_id`, `status`); Index(`ix_mtc_author`, `author_id`); Index(`ix_mtc_fingerprint`, `test_fingerprint`); Index(`ix_mtc_dup_fingerprint`, `dup_fingerprint`); Index(`ix_mtc_folder`, `folder_id`, WHERE it is set); Index(`ix_mtc_cloned_from`, `cloned_from_id`, WHERE it is set); `folder_id` / `cloned_from_id` ON DELETE SET NULL
+
+`folder_id` is the one folder the case is in (NULL: none); its suite is a separate thing. `cloned_from_id` and `cloned_from_version` say what a clone was made from (migration 0311, TM-6).
+
+#### `test_case_folders`  <sub>(model `TestCaseFolder`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `project_id` | `UUID` | FK | NN | → `projects.id` |
+| `parent_id` | `UUID` | FK | IX | → `test_case_folders.id` |
+| `name` | `String(100)` |  | NN |  |
+| `path` | `String(605)` |  | NN |  |
+| `path_key` | `String(700)` |  | NN |  |
+| `depth` | `SmallInteger` |  | NN |  |
+| `created_by_id` | `UUID` | FK |  | → `users.id` |
+| `created_at` | `DateTime` |  | NN def |  |
+| `updated_at` | `DateTime` |  | NN def |  |
+
+_Constraints:_ CHECK `ck_test_case_folders_name` (not empty, no `/`); CHECK `ck_test_case_folders_depth` (`depth BETWEEN 1 AND 6`); UNIQUE `uq_test_case_folders_project_path` (`project_id`, `path_key`); `project_id` / `parent_id` ON DELETE CASCADE, `created_by_id` ON DELETE SET NULL
+
+A project's folder tree (TM-6 L1, migration 0311). `path` is the full path (`Checkout/Payments`) and `path_key` the same in lower case, so two folders in one place cannot share a name. `depth` is 1 for a top folder. Only `test_case_folder_service` writes these rows: renaming or moving a folder rewrites the paths below it, and deleting one first moves its cases to the folder above. Read only with the `test_case_folders` flag on.
 
 #### `test_case_versions`  <sub>(model `TestCaseVersion`)</sub>
 
@@ -2385,11 +2409,12 @@ _Constraints:_ Index(`ix_mtc_project_status`, `project_id`, `status`); Index(`ix
 | `assignee_id` | `UUID` | FK |  | → `users.id` |
 | `requirement_links` | `JSONB` |  |  |  |
 | `label` | `String(60)` |  |  |  |
+| `folder_id` | `UUID` |  |  |  |
 | `created_at` | `DateTime` |  | NN def |  |
 
 _Constraints:_ Index(`ix_tcv_test_case`, `test_case_id`)
 
-`requirement_links` holds the case's requirement links when the version was saved, as `[{requirement_key, requirement_key_norm, requirement_title, link_type}]` (migration 0285, TM-3 V5): NULL = not recorded (a version from before 0285), `[]` = the case linked none. `label` is an optional short name, set once (TM-3 V6).
+`requirement_links` holds the case's requirement links when the version was saved, as `[{requirement_key, requirement_key_norm, requirement_title, link_type}]` (migration 0285, TM-3 V5): NULL = not recorded (a version from before 0285), `[]` = the case linked none. `label` is an optional short name, set once (TM-3 V6). `folder_id` is the folder the case was in when the version was saved (migration 0311); it is not a foreign key, because a version never changes and a folder can be deleted.
 
 #### `test_case_reviews`  <sub>(model `TestCaseReview`)</sub>
 
@@ -2528,10 +2553,11 @@ _Constraints:_ UniqueConstraint(`project_id`, `case_a_id`, `case_b_id`); CheckCo
 | `blocked_cases` | `Integer` |  | NN def |  |
 | `tags` | `JSON` |  |  |  |
 | `version` | `Integer` |  | NN def |  |
+| `cloned_from_id` | `UUID` | FK |  | → `test_plans.id` |
 | `created_at` | `DateTime` |  | NN def |  |
 | `updated_at` | `DateTime` |  | NN def |  |
 
-_Constraints:_ Index(`ix_tp_project`, `project_id`); Index(`ix_tp_status`, `status`)
+_Constraints:_ Index(`ix_tp_project`, `project_id`); Index(`ix_tp_status`, `status`); Index(`ix_tp_cloned_from`, `cloned_from_id`, WHERE it is set); `cloned_from_id` ON DELETE SET NULL (what a cloned plan was made from, migration 0311)
 
 #### `test_plan_items`  <sub>(model `TestPlanItem`)</sub>
 

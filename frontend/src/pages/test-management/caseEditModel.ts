@@ -55,6 +55,8 @@ export interface CaseForm {
   severity: string
   feature_area: string
   suite_name: string
+  /** '' = no folder (TM-6 L1). A move is saved with the rest and makes no version of its own. */
+  folder_id: string
   /** Comma-separated as typed. */
   tags: string
   /** '' = Unassigned. */
@@ -73,7 +75,7 @@ export type CaseField = keyof CaseChanges
 /** Every field the form edits, in the form's order (the PATCH body's key names). */
 export const CASE_FIELDS: readonly CaseField[] = [
   'title', 'objective', 'description', 'preconditions', 'steps', 'expected_result', 'test_data', 'parameters',
-  'test_type', 'priority', 'severity', 'feature_area', 'suite_name', 'tags', 'assignee_id',
+  'test_type', 'priority', 'severity', 'feature_area', 'suite_name', 'folder_id', 'tags', 'assignee_id',
   'estimated_duration_minutes', 'is_automated', 'automation_status',
 ]
 
@@ -91,6 +93,7 @@ export const FIELD_LABELS: Record<CaseField | 'status', string> = {
   severity: 'Severity',
   feature_area: 'Feature area',
   suite_name: 'Suite',
+  folder_id: 'Folder',
   tags: 'Tags',
   assignee_id: 'Owner',
   estimated_duration_minutes: 'Estimated duration',
@@ -165,6 +168,7 @@ export function formFromCase(caseItem: ManagedTestCase): CaseForm {
     severity: text(caseItem.severity),
     feature_area: text(caseItem.feature_area),
     suite_name: text(caseItem.suite_name),
+    folder_id: text(caseItem.folder_id),
     tags: (caseItem.tags ?? []).join(', '),
     assignee_id: text(caseItem.assignee_id),
     estimated_duration_minutes:
@@ -275,6 +279,9 @@ export function payloadFrom(base: ManagedTestCase, form: CaseForm): CaseChanges 
 
   const tags = parseTags(form.tags)
   if (!same(tags, tagList(base.tags ?? []))) changes.tags = tags
+
+  const folder = form.folder_id || null
+  if (folder !== (base.folder_id || null)) changes.folder_id = folder
 
   const assignee = form.assignee_id || null
   if (assignee !== (base.assignee_id || null)) changes.assignee_id = assignee
