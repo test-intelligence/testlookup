@@ -879,6 +879,7 @@ export interface TestCaseFieldDiff {
     before?: string | null
     after?: string | null
   }> | null
+  custom_fields?: Array<{ key: string; name: string; before?: string | null; after?: string | null }> | null
 }
 
 export interface TestCaseVersionDiff {

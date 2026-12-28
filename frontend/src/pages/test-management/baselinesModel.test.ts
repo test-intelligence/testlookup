@@ -87,4 +87,13 @@ describe("the server's difference as the History tab's rows", () => {
     expect(parameters.parameters).toEqual([{ name: 'card', kind: 'removed', before: 'visa', after: '—' }])
     expect(links.requirements).toEqual([{ requirement: 'SHOP-41', kind: 'added', before: undefined, after: 'verifies' }])
   })
+  it("shows the project's own fields by name, with their values", () => {
+    const [fields] = toFieldChanges([{ field: 'custom_fields', label: 'Custom fields', custom_fields: [
+      { key: 'browser', name: 'Web browser', before: 'Chrome', after: 'Safari' },
+      { key: 'risk', name: 'Risk', before: null, after: '3' },
+    ] }])
+    expect(fields.customFields).toEqual([
+      { key: 'browser', name: 'Web browser', before: 'Chrome', after: 'Safari' }, { key: 'risk', name: 'Risk', before: '—', after: '3' },
+    ])
+  })
 })

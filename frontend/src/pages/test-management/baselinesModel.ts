@@ -170,6 +170,12 @@ export function toFieldChanges(changes: readonly TestCaseFieldDiff[]): FieldChan
         })),
       }
     }
+    if (change.custom_fields) {
+      return {
+        ...base,
+        customFields: change.custom_fields.map((one) => ({ key: one.key, name: one.name, before: side(one.before), after: side(one.after) })),
+      }
+    }
     const before = valueText(change.field, change.before)
     const after = valueText(change.field, change.after)
     return { ...base, before, after, ...(before.length > LONG_TEXT || after.length > LONG_TEXT ? { long: true } : {}) }
