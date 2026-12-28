@@ -145,7 +145,7 @@ Every group has `--help`, for example `testlookup upload file --help`.
 | `defects` | `jira preview`, `jira create` | Preview or file a failure signature (`--fingerprint` or `--cluster`) as a Jira issue (`--target webhook` emits the outbound event instead) |
 | `investigations` | `start <run-id>`, `list`, `show <id>` | Deep investigations: start one for a run, a project's list, one investigation's cause and confidence |
 | `activity` | `list`, `show <event-id>`, `types`, `export -o <file>` | A project's activity ledger, newest first, as on its Activity tab (`--since 7d`, `--category`, `--event`, `--release`, `--all` follows the cursor; a page with more says so); one event's before/after diff; the event vocabulary; CSV / NDJSON export (QA lead) |
-| `cases` | `list`, `get <id>`, `history <id>`, `export -o <file>` | A project's authored test cases from Test Management, read-only: the list (`--status`, `--type`, `--priority`, `--suite`, `--search`, `--owner`, `--automation`, `--requirement`, `--include-archived`; `--all` reads every page, and a page with more says so); one case with its steps (a `TC-` short id resolves with `--project`); its saved versions; the export as a workbook, CSV or JSON (`--format`), or every saved version (`--history`) (see [Test cases](#test-cases)) |
+| `cases` | `list`, `get <id>`, `history <id>`, `export -o <file>` | A project's authored test cases from Test Management, read-only: the list (`--status`, `--type`, `--priority`, `--suite`, `--search`, `--owner`, `--automation`, `--requirement`, `--ai-generated`, `--include-archived`; `--all` reads every page, and a page with more says so); one case with its steps (a `TC-` short id resolves with `--project`); its saved versions; the export as a workbook, CSV or JSON (`--format`), or every saved version (`--history`) (see [Test cases](#test-cases)) |
 | `plans` | `list`, `export <plan> -o <file>` | A project's test plans with their result counts, and one plan's results as a workbook or CSV: one row per item with the case, the version run, the result, the tester, the date, the notes and the duration (see [Test plans](#test-plans)) |
 
 ## Common tasks
@@ -510,6 +510,8 @@ testlookup cases get TC-1A2B3C --project "Checkout Service"
 testlookup cases history TC-1A2B3C --project "Checkout Service"
 # The Excel workbook the page's Export button downloads
 testlookup cases export --project "Checkout Service" --priority P0 -o checkout-cases.xlsx
+# The AI-generated drafts of one suite
+testlookup cases export --project "Checkout Service" --suite checkout --status draft --ai-generated -o ai-drafts.xlsx
 # The lossless export, which the import reads back: xlsx-v2, csv or json
 testlookup cases export --project "Checkout Service" --format json -o checkout-cases.json
 # Every saved version of the approved cases: what changed, who, when (QA lead)
@@ -520,15 +522,19 @@ testlookup cases export --project "Checkout Service" --format csv --background -
 
 - `list` takes the list's filters: `--status`, `--type` and `--priority` (repeat them for several; `P0`-`P3`
   are accepted), `--suite`, `--search` (title, description, tags, a `TC-` id prefix or a requirement key),
-  `--owner me|<user-id>`, `--automation automated|not_automated`, `--requirement` and `--include-archived`.
+  `--owner me|<user-id>`, `--automation automated|not_automated`, `--requirement`, `--ai-generated` and
+  `--include-archived`. `--suite` takes the suite's exact name, in any capitals. `--ai-generated` lists only the
+  cases marked as AI-generated and `--no-ai-generated` only the others; with neither, both are listed.
   Without `--status`, deprecated and archived cases are left out. `--page` and `--size` (1-200, default 25)
   read one page; a page with more prints `N shown of M, more cases — pass --all, or --page K`.
 - `get` and `history` take the case id, or the `TC-` short id with `--project`. A short id is looked up in the
   project's cases (archived ones included) and must match exactly one case id; none or several exits `2` and
   lists the candidates. A deprecated case needs its full id.
-- `export` takes only the export's own filters (`--status`, `--type`, `--priority`, `--search`, `--owner`,
-  `--automation`, `--requirement`). It has no `--suite`, and without `--status` the file holds every status,
-  deprecated and archived included.
+- `export` takes the same filters as `list` (`--status`, `--type`, `--priority`, `--suite`, `--search`,
+  `--owner`, `--automation`, `--requirement`, `--ai-generated`), also with `--history` and `--background`. It has
+  no `--include-archived`, because its default differs from `list`: without `--status` the file holds every
+  status, deprecated and archived included. An older server's exports ignore `--suite` and `--ai-generated`
+  without an error and write every suite, so update the server before you rely on them.
 - `export --format` picks the file: `xlsx` is the workbook the page has always exported, with one expected
   result per case. `xlsx-v2`, `csv` and `json` are the lossless export: every step's action and expected result,
   the test data and the parameters (a masked value is never written), which `Import` reads back. With no
