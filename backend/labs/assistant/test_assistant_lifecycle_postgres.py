@@ -22,7 +22,7 @@ from app.services import project_reset_service as resets
 from app.services import subject_erasure_service as erasure
 from app.services import subject_export_service as exports
 from app.services.subject_rights_job_service import create_erasure_job
-from sqlalchemy import text
+from sqlalchemy import column, table, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
@@ -43,12 +43,17 @@ async def migrate(url, revision):
     )
 
 
+def add(name, /, **values):
+    """Insert these columns only. A model's defaults can name a column that an older revision does not have."""
+    values = {"id": uuid4(), **values}
+    return table(name, *(column(key, TABLES[name].c[key].type) for key in values)).insert().values(values)
+
+
 async def seed(c, uid, other, a, b):
     for i, user in enumerate((uid, other)):
         await c.execute(
-            TABLES["users"]
-            .insert()
-            .values(
+            add(
+                "users",
                 id=user,
                 username=f"lab{i}",
                 email=f"lab{i}@example.invalid",
@@ -57,23 +62,27 @@ async def seed(c, uid, other, a, b):
             )
         )
     for index, project in enumerate((a, b)):
-        await c.execute(
-            TABLES["projects"].insert().values(id=project, name=f"project{index}", slug=f"project{index}")
-        )
-        await c.execute(
-            TABLES["project_members"].insert().values(project_id=project, user_id=uid, role="VIEWER")
-        )
-    await c.execute(
-        TABLES["api_keys"].insert().values(user_id=uid, name="fixture", key_hash="k" * 64, key_hint="hint")
-    )
-    await c.execute(TABLES["access_audit_logs"].insert().values(action="fixture"))
+        await c.execute(add("projects", id=project, name=f"project{index}", slug=f"project{index}"))
+        await c.execute(add("project_members", project_id=project, user_id=uid, role="VIEWER"))
+    await c.execute(add("api_keys", user_id=uid, name="fixture", key_hash="k" * 64, key_hint="hint"))
+    await c.execute(add("access_audit_logs", action="fixture"))
 
 
 async def legacy(c):
-    return [
-        await c.scalar(text(f"SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM {table} t"))
-        for table in ("users", "projects", "project_members", "access_audit_logs", "api_keys")
-    ]
+    rows = {}
+    for name in ("users", "projects", "project_members", "access_audit_logs", "api_keys"):
+        found = await c.scalars(text(f"SELECT to_jsonb(t)::text FROM {name} t ORDER BY id"))
+        rows[name] = [json.loads(row) for row in found]
+    return rows
+
+
+def assert_kept(old, new):
+    """Every row and value from before the upgrade is still there. A later revision may add columns, not change any."""
+    assert all(old.values())
+    for name, rows in old.items():
+        assert len(new[name]) == len(rows), name
+        for before, after in zip(rows, new[name], strict=True):
+            assert {key: after.get(key, "column removed") for key in before} == before, name
 
 
 async def authorize(c, b):
@@ -230,7 +239,7 @@ async def test_full_migration_chain(upgrade, monkeypatch):
             assert await c.scalar(text("SELECT version_num FROM alembic_version")) == head
             await grants.require_storage(c)
             if upgrade:
-                assert await legacy(c) == old
+                assert_kept(old, await legacy(c))
             else:
                 await seed(c, *ids)
         await lifecycle(engine, *ids, monkeypatch)
