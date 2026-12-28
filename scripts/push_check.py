@@ -202,10 +202,6 @@ KNOWN_LOCAL_FAILURES: dict[str, str] = {
         "the symlink archive case raises tarfile.StreamError on Windows; "
         "passes on Linux CI"
     ),
-    "tests/regression/test_fixer_repository_acquisition.py::"
-    "test_patch_staging_and_git_configuration_are_isolated": (
-        "asserts POSIX mode 0o600; Windows reports 0o666"
-    ),
     "tests/regression/test_db_pool_metrics.py::"
     "test_real_multiprocess_totals_keep_worst_process_pressure_and_reap_dead_children": (
         "the dead child's gauge is not reaped on Windows (checked_out stays 2)"
