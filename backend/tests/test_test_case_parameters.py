@@ -121,7 +121,7 @@ def _case_row(parameters):
         parameters=parameters, expected_result=None, test_data=None,
         test_type="functional", priority="medium", severity="major",
         feature_area=None, suite_name=None, test_suite_id=None, folder_id=None, cloned_from_id=None,
-        cloned_from_version=None, tags=None, status="draft", version=2, author_id=None, assignee_id=None, reviewer_id=None,
+        cloned_from_version=None, custom_fields=None, tags=None, status="draft", version=2, author_id=None, assignee_id=None, reviewer_id=None,
         is_automated=False, automation_status="not_automated", test_fingerprint=None,
         ai_generated=False, ai_quality_score=None, ai_review_notes=None,
         estimated_duration_minutes=None, last_executed_at=None, last_execution_status=None,

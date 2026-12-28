@@ -41,7 +41,7 @@ from app.services.test_case_export_job_vocab import (
 _slog = structlog.get_logger(__name__)
 
 #: The list filters a job keeps, as the list route names them: these repeat, the rest are single values.
-LIST_FILTERS: tuple[str, ...] = ("status", "test_type", "priority")
+LIST_FILTERS: tuple[str, ...] = ("status", "test_type", "priority", "custom_field")
 TEXT_FILTERS: tuple[str, ...] = ("search", "owner", "automation", "requirement", "folder")
 
 
@@ -98,7 +98,7 @@ async def filtered_statement(
         db, user, project_id=project_id, status=filters.get("status"), test_type=filters.get("test_type"),
         priority=filters.get("priority"), owner=filters.get("owner"), automation=filters.get("automation"),
         requirement=filters.get("requirement"), folder=filters.get("folder"),
-        subfolders=filters.get("subfolders", True),
+        subfolders=filters.get("subfolders", True), custom_field=filters.get("custom_field"),
     )
     statement = cases_export.case_export_statement() if kind == KIND_CASES else data_export.history_statement()
     # A queued worker has its own session, independent of the authenticated request.

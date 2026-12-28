@@ -16,12 +16,14 @@
  *    position (1..n) on every change, and a step with a blank action is
  *    dropped on Save.
  */
+import type { CaseField as CustomField } from '@/types/test-library'
 import type {
   ManagedTestCase,
   ManagedTestCaseUpdateBody,
   TestCaseParameter,
   TestStep,
 } from '@/types/test-management'
+import { FIELDS_LABEL, NO_CASE_FIELDS, changedValues, draftsOf, type FieldDrafts } from './customFieldModel'
 
 export interface StepForm {
   /** React key only; never sent. */
@@ -65,6 +67,8 @@ export interface CaseForm {
   estimated_duration_minutes: string
   is_automated: boolean
   automation_status: string
+  /** TM-6 L3: the project's own fields, by key. */
+  custom_fields: FieldDrafts
   change_summary: string
 }
 
@@ -76,7 +80,7 @@ export type CaseField = keyof CaseChanges
 export const CASE_FIELDS: readonly CaseField[] = [
   'title', 'objective', 'description', 'preconditions', 'steps', 'expected_result', 'test_data', 'parameters',
   'test_type', 'priority', 'severity', 'feature_area', 'suite_name', 'folder_id', 'tags', 'assignee_id',
-  'estimated_duration_minutes', 'is_automated', 'automation_status',
+  'estimated_duration_minutes', 'is_automated', 'automation_status', 'custom_fields',
 ]
 
 export const FIELD_LABELS: Record<CaseField | 'status', string> = {
@@ -99,6 +103,7 @@ export const FIELD_LABELS: Record<CaseField | 'status', string> = {
   estimated_duration_minutes: 'Estimated duration',
   is_automated: 'Automated',
   automation_status: 'Automation status',
+  custom_fields: FIELDS_LABEL,
   status: 'Status',
 }
 
@@ -175,6 +180,7 @@ export function formFromCase(caseItem: ManagedTestCase): CaseForm {
       typeof caseItem.estimated_duration_minutes === 'number' ? String(caseItem.estimated_duration_minutes) : '',
     is_automated: caseItem.is_automated === true,
     automation_status: text(caseItem.automation_status),
+    custom_fields: draftsOf(caseItem.custom_fields),
     change_summary: '',
   }
 }
@@ -254,9 +260,10 @@ function same(a: unknown, b: unknown): boolean {
 /**
  * Only the fields whose value differs from `base` (the case as opened). An
  * unchanged severity outside the vocabulary is not sent (§0.23): it is
- * compared as written.
+ * compared as written. `fields`: the project's own fields in use; of these too
+ * only the changed ones are sent.
  */
-export function payloadFrom(base: ManagedTestCase, form: CaseForm): CaseChanges {
+export function payloadFrom(base: ManagedTestCase, form: CaseForm, fields: readonly CustomField[] = NO_CASE_FIELDS): CaseChanges {
   const changes: CaseChanges = {}
 
   const title = form.title.trim()
@@ -292,36 +299,48 @@ export function payloadFrom(base: ManagedTestCase, form: CaseForm): CaseChanges 
 
   if (form.is_automated !== (base.is_automated === true)) changes.is_automated = form.is_automated
 
+  const values = changedValues(fields, form.custom_fields, base.custom_fields)
+  if (Object.keys(values).length > 0) changes.custom_fields = values
+
   return changes
 }
 
 /** The fields the reader changed in `form` against `base`, in the form's order. */
-export function touchedFields(base: ManagedTestCase, form: CaseForm): CaseField[] {
-  const changes = payloadFrom(base, form)
+export function touchedFields(base: ManagedTestCase, form: CaseForm, fields: readonly CustomField[] = NO_CASE_FIELDS): CaseField[] {
+  const changes = payloadFrom(base, form, fields)
   return CASE_FIELDS.filter((field) => field in changes)
 }
 
 /** What changed between the case as opened and the fresh one (form fields, then `status`). */
-export function differingFields(base: ManagedTestCase, fresh: ManagedTestCase): Array<CaseField | 'status'> {
-  const fields: Array<CaseField | 'status'> = touchedFields(base, formFromCase(fresh))
-  if (base.status !== fresh.status) fields.push('status')
-  return fields
+export function differingFields(
+  base: ManagedTestCase, fresh: ManagedTestCase, fields: readonly CustomField[] = NO_CASE_FIELDS,
+): Array<CaseField | 'status'> {
+  const differing: Array<CaseField | 'status'> = touchedFields(base, formFromCase(fresh), fields)
+  if (base.status !== fresh.status) differing.push('status')
+  return differing
 }
 
 /**
  * "Keep editing": a field the reader did not touch (against `base`) takes the
- * fresh value; a field the reader changed keeps the reader's value. The change
- * summary is the reader's.
+ * fresh value; a field the reader changed keeps the reader's value, each of the
+ * project's own fields by itself. The change summary is the reader's.
  */
-export function rebaseForm(base: ManagedTestCase, mine: CaseForm, theirs: ManagedTestCase): CaseForm {
-  const touched = new Set<CaseField>(touchedFields(base, mine))
+export function rebaseForm(
+  base: ManagedTestCase, mine: CaseForm, theirs: ManagedTestCase, fields: readonly CustomField[] = NO_CASE_FIELDS,
+): CaseForm {
+  const touched = new Set<CaseField>(touchedFields(base, mine, fields))
   const fresh = formFromCase(theirs)
   const next: CaseForm = { ...fresh, change_summary: mine.change_summary }
   const assign = <K extends keyof CaseForm>(field: K) => {
     next[field] = mine[field]
   }
   for (const field of CASE_FIELDS) {
-    if (touched.has(field)) assign(field as keyof CaseForm)
+    if (touched.has(field) && field !== 'custom_fields') assign(field as keyof CaseForm)
+  }
+  const changed = Object.keys(changedValues(fields, mine.custom_fields, base.custom_fields))
+  next.custom_fields = {
+    ...fresh.custom_fields,
+    ...Object.fromEntries(changed.map((key) => [key, mine.custom_fields[key] ?? ''])),
   }
   return next
 }

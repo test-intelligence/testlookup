@@ -17,7 +17,7 @@ cases both sides are tested on, so the two cannot drift apart.
 """
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 
 from app.services.test_case_parameters import is_masked_parameter
 
@@ -30,7 +30,7 @@ DIFF_FIELDS: tuple[tuple[str, str], ...] = (
     ("test_type", "Test type"), ("priority", "Priority"), ("severity", "Severity"),
     ("feature_area", "Feature area"), ("suite_name", "Suite"), ("tags", "Tags"),
     ("estimated_duration_minutes", "Estimated duration"), ("is_automated", "Automated"),
-    ("automation_status", "Automation status"),
+    ("automation_status", "Automation status"), ("custom_fields", "Custom fields"),
 )
 
 
@@ -108,6 +108,31 @@ def diff_requirement_links(before: Any, after: Any) -> list[dict[str, Any]]:
     return changes
 
 
+def diff_custom_fields(
+    before: Any, after: Any, *, names: Mapping[str, str], people: Mapping[str, str],
+) -> list[dict[str, Any]]:
+    """``[{key, name, before, after}]`` by field, as text; ``names``: key -> the field's name.
+
+    ``people``: a user id -> that person's name. The fields come in the order
+    of ``names``, the project's own.
+    """
+    old, new = before if isinstance(before, dict) else {}, after if isinstance(after, dict) else {}
+
+    def shown(value: Any) -> Optional[str]:
+        if value is None:
+            return None
+        if isinstance(value, list):
+            return ", ".join(str(item) for item in value)
+        return people.get(str(value), str(value))
+
+    ordered = [key for key in names if key in old or key in new]
+    ordered += sorted({*old, *new} - set(ordered))
+    return [
+        {"key": key, "name": names.get(key, key), "before": shown(old.get(key)), "after": shown(new.get(key))}
+        for key in ordered if old.get(key) != new.get(key)
+    ]
+
+
 def _plain(field: str, value: Any) -> Any:
     if field == "tags":
         return list(value) if isinstance(value, list) else []
@@ -118,11 +143,15 @@ def _plain(field: str, value: Any) -> Any:
     return value or None
 
 
-def diff_versions(before: Any, after: Any) -> list[dict[str, Any]]:
+def diff_versions(
+    before: Any, after: Any, *, field_names: Optional[Mapping[str, str]] = None,
+    people: Optional[Mapping[str, str]] = None,
+) -> list[dict[str, Any]]:
     """Every field that differs from ``before`` to ``after``, in ``DIFF_FIELDS`` order.
 
-    Each entry is ``{field, label, before, after}``; ``steps``, ``parameters``
-    and ``requirement_links`` carry their own list instead of before / after.
+    Each entry is ``{field, label, before, after}``; ``steps``, ``parameters``,
+    ``requirement_links`` and ``custom_fields`` carry their own list instead of
+    before / after. ``field_names`` and ``people``: :func:`diff_custom_fields`.
     """
     changes: list[dict[str, Any]] = []
     for field, label in DIFF_FIELDS:
@@ -136,6 +165,8 @@ def diff_versions(before: Any, after: Any) -> list[dict[str, Any]]:
             if not isinstance(old, list) or not isinstance(new, list):
                 continue
             entry["requirement_links"] = diff_requirement_links(old, new)
+        elif field == "custom_fields":
+            entry["custom_fields"] = diff_custom_fields(old, new, names=field_names or {}, people=people or {})
         elif field == "assignee_id" and not (getattr(before, "source", None) and getattr(after, "source", None)):
             continue
         else:

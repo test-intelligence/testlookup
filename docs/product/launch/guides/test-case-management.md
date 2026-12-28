@@ -18,6 +18,7 @@ This guide is for the people who keep a team's test cases: testers who write and
 | Requirement keys on a case | `TESTER` to add or remove | `test_case_requirement_traceability`: on for a new install, off for an upgraded install | None |
 | Add, edit, retire and restore requirements, choose the tracker to look them up in | `QA_LEAD` or `PRODUCT_MANAGER` | The same flag. Results also need `test_plan_runs` | Jira, GitHub or GitLab, only for the look-up |
 | Folders: add, rename, move and fill them | `TESTER`. Deleting a folder and making folders from the suites: `QA_ENGINEER` | `test_case_folders`: on for a new install, off for an upgraded install | None |
+| The project's own fields, and templates for new test cases | Fields: `QA_LEAD`. Templates: `QA_ENGINEER`. Filling in a field: `TESTER` | `test_case_custom_fields`: on for a new install, off for an upgraded install | None |
 | **AI Generate**, **Run AI Review** | `TESTER` | None | A language model your instance can reach |
 | Generate from documents, **AI Create Plan**, **Generate Strategy** | `QA_ENGINEER` | Documents need `knowledge_rag`, off by default | A language model |
 
@@ -101,13 +102,15 @@ Open **Test cases** in the sidebar. The page title is **Test Case Management**. 
 
 **Views.** **My drafts**, **My P0/P1**, **Unautomated** and **AI drafts** apply a set of filters in one click. **Save view** stores the current filters under a name, for you or for every member of the project.
 
+**Your own fields.** A QA lead adds fields in **Settings**, **Test case fields**: text, number, date, single choice, multiple choice or person, optional or required, up to 30 per project. They appear in the forms, on the test case and in its history. **Fields** above the list filters by them, and the exports with all fields and the import have a column for each one. On the same page a QA engineer adds templates. **New test case** then has a **Template** list, and choosing one fills in the type, priority, steps, tags and fields.
+
 **Folders.** The **Folders** button opens the project's folder tree beside the list. Choose a folder to list the cases in it and below it, and drag cases onto a folder to move them. A case is in one folder at most, folders go six levels deep, and suites stay as they are. **Create from suites** makes the first folders from the suites or feature areas you already have, and shows the result before it saves. Moving a case is audited and saves no new version.
 
 **Insights.** The **Insights** link at the right end of the health banner opens a section under it with the health score and its parts, the review queue, strategy gaps, recent activity, automation coverage and requirement coverage.
 
 **Under the list.** Three counters: **Authored cases never executed**, **Authored cases whose automation vanished**, and **Unconfirmed automation retirements**. The first counts cases that have no result yet, from a test plan or from automation, and no promoted observed test.
 
-**Bulk edit.** Tick cases (the header box ticks the page) and a bar opens above the list. Choose **Change status**, **Owner**, **Priority**, **Add tags**, **Remove tags**, **Move to suite** or **Move to folder**, then **Apply**. **Ctrl+E** (**⌘E** on a Mac) opens the bar. Each case is changed on its own, with its own version and audit entry, and the bar reports the result, for example `7 changed` or `2 changed · 1 skipped` with the reason for each skipped case. One request takes up to 200 cases. **Deprecate**, **Archive** and **Reinstate** are offered only to QA leads and administrators. Changing the page, a filter or the view clears the selection.
+**Bulk edit.** Tick cases (the header box ticks the page) and a bar opens above the list. Choose **Change status**, **Owner**, **Priority**, **Add tags**, **Remove tags**, **Move to suite**, **Move to folder** or **Set a field**, then **Apply**. **Ctrl+E** (**⌘E** on a Mac) opens the bar. Each case is changed on its own, with its own version and audit entry, and the bar reports the result, for example `7 changed` or `2 changed · 1 skipped` with the reason for each skipped case. One request takes up to 200 cases. **Deprecate**, **Archive** and **Reinstate** are offered only to QA leads and administrators. Changing the page, a filter or the view clears the selection.
 
 ## 2. Write and edit a case
 

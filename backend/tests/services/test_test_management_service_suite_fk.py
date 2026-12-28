@@ -43,6 +43,8 @@ def _allow_project_access(monkeypatch):
         "app.core.deps.resolve_project_scope",
         AsyncMock(return_value=(None, None)),
     )
+    # TM-6: the project's own fields are off, as the fake session has no flag to read.
+    monkeypatch.setattr("app.services.test_case_field_service.fields_enabled", AsyncMock(return_value=False))
 
 
 def _fake_project(project_id: uuid.UUID) -> SimpleNamespace:

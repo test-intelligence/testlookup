@@ -6,6 +6,7 @@
  * module, `core/test_library_vocab.py`); every text field is rendered as React
  * TEXT, never as HTML, an `href` or a `style`.
  */
+import type { TestStep } from './test-management'
 
 // ── TCL-03: library health (GET /api/v1/test-management/health) ────────────
 
@@ -277,6 +278,93 @@ export interface CaseViewFilters {
   folder?: string | null
   /** False: the folder alone, without the folders below it. */
   subfolders?: boolean
+  /** TM-6 L3: `<field key>:<value>` each; several values of one field are alternatives. */
+  custom_field?: string[]
+}
+
+// ── TM-6 L3: a project's own fields (GET /api/v1/test-management/case-fields) ──
+
+export type CaseFieldType = 'text' | 'number' | 'date' | 'single_choice' | 'multi_choice' | 'user'
+
+/** One value: text, a number, `YYYY-MM-DD`, an option, a list of options, or a user's id. */
+export type CustomFieldValue = string | number | string[]
+/** A case's values by field key; a field without a value has no key. */
+export type CustomFieldValues = Record<string, CustomFieldValue>
+
+export interface CaseField {
+  id: string
+  project_id: string
+  /** What the values are stored under; it stays when the field is renamed. */
+  key: string
+  name: string
+  type: CaseFieldType
+  /** Empty for a field that is no choice. */
+  options: string[]
+  required: boolean
+  help_text?: string | null
+  position: number
+  /** Out of the forms, filters and exports; the history still names it. */
+  removed: boolean
+  /** Test cases with a value of it; only when the list was asked for it. */
+  cases?: number | null
+}
+
+export interface CaseFieldList {
+  project_id: string
+  /** In the forms' order, removed ones included. */
+  items: CaseField[]
+  /** In use at a time. */
+  max_fields: number
+}
+
+export interface CaseFieldCreate {
+  name: string
+  type: CaseFieldType
+  options?: string[]
+  required: boolean
+  help_text?: string | null
+}
+
+export interface CaseFieldUpdate {
+  name?: string
+  options?: string[]
+  required?: boolean
+  help_text?: string | null
+  /** Brings a removed field back. */
+  removed?: false
+}
+
+export interface CaseFieldDeleted {
+  /** False: kept as removed, because saved versions have values of it. */
+  deleted: boolean
+  cases: number
+}
+
+// ── TM-6 L5: what a new test case can start from ────────────────────────────
+
+export interface CaseTemplateContent {
+  name: string
+  description?: string | null
+  test_type?: string | null
+  priority?: string | null
+  preconditions?: string | null
+  steps?: TestStep[] | null
+  expected_result?: string | null
+  tags?: string[] | null
+  custom_fields?: CustomFieldValues | null
+}
+
+export interface CaseTemplate extends CaseTemplateContent {
+  id: string
+  project_id: string
+  created_at: string
+  updated_at: string
+}
+
+export interface CaseTemplateList {
+  project_id: string
+  items: CaseTemplate[]
+  max_templates: number
 }
 
 // ── TM-6 L1: folders (GET /api/v1/test-management/folders) ──────────────────

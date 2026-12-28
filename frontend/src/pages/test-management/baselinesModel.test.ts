@@ -8,6 +8,8 @@ describe('what the form asks the server to freeze', () => {
     expect(sourceOf(INITIAL_SOURCE)).toEqual({ kind: 'filter', status: ['approved', 'active'] })
     expect(sourceOf({ ...INITIAL_SOURCE, statuses: [], priorities: ['high'], types: ['api'], automation: 'automated' }))
       .toEqual({ kind: 'filter', priority: ['high'], test_type: ['api'], automation: 'automated' })
+    expect(sourceOf({ ...INITIAL_SOURCE, statuses: [], customFields: ['browser:Chrome', 'browser:Safari'] }))
+      .toEqual({ kind: 'filter', custom_field: ['browser:Chrome', 'browser:Safari'] })
   })
   it('waits for the suite, and keeps the filters with it', () => {
     expect(sourceOf({ ...INITIAL_SOURCE, kind: 'suite' })).toBeNull()
@@ -16,7 +18,7 @@ describe('what the form asks the server to freeze', () => {
   })
   it('sends a plan alone: the plan already says which cases, so no filter goes with it', () => {
     expect(sourceOf({ ...INITIAL_SOURCE, kind: 'plan' })).toBeNull()
-    expect(sourceOf({ ...INITIAL_SOURCE, kind: 'plan', planId: 'pl-1', suite: 'Checkout' })).toEqual({ kind: 'plan', plan_id: 'pl-1' })
+    expect(sourceOf({ ...INITIAL_SOURCE, kind: 'plan', planId: 'pl-1', suite: 'Checkout', customFields: ['browser:Chrome'] })).toEqual({ kind: 'plan', plan_id: 'pl-1' })
   })
 })
 

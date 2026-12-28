@@ -1,5 +1,25 @@
 {
- "about": "What changed between two saved versions of a test case. Read by caseHistoryModel.test.ts and backend/tests/test_test_case_version_diff.py, so the History tab and GET /cases/{id}/diff answer the same. `before` and `after` override `base`. A step is [kind, position, part, before, after]; a parameter and a requirement link are [kind, name, before, after].",
+ "about": "What changed between two saved versions of a test case. Read by caseHistoryModel.test.ts and backend/tests/test_test_case_version_diff.py, so the History tab and GET /cases/{id}/diff answer the same. `before` and `after` override `base`. A step is [kind, position, part, before, after]; a parameter and a requirement link are [kind, name, before, after]; a custom field is [key, name, before, after], its name from `fields` (the project's, in its order) and a person's from `people`.",
+ "fields": [
+  {
+   "key": "browser",
+   "name": "Browser",
+   "type": "multi_choice"
+  },
+  {
+   "key": "price",
+   "name": "Price",
+   "type": "number"
+  },
+  {
+   "key": "signed_off_by",
+   "name": "Signed off by",
+   "type": "user"
+  }
+ ],
+ "people": {
+  "11111111-1111-4111-8111-111111111111": "Priya Shah"
+ },
  "base": {
   "title": "Refund a payment",
   "status": "draft",
@@ -29,7 +49,8 @@
   ],
   "estimated_duration_minutes": null,
   "is_automated": false,
-  "automation_status": "not_automated"
+  "automation_status": "not_automated",
+  "custom_fields": null
  },
  "cases": [
   {
@@ -435,6 +456,101 @@
      "field": "tags"
     }
    ]
+  },
+  {
+   "name": "custom fields, in the project's order, then one it no longer knows",
+   "before": {
+    "custom_fields": {
+     "zone": "A",
+     "price": 10,
+     "browser": [
+      "Chrome",
+      "Firefox"
+     ]
+    }
+   },
+   "after": {
+    "custom_fields": {
+     "price": 12.5,
+     "browser": [
+      "Chrome"
+     ],
+     "signed_off_by": "11111111-1111-4111-8111-111111111111"
+    }
+   },
+   "changes": [
+    {
+     "field": "custom_fields",
+     "custom_fields": [
+      [
+       "browser",
+       "Browser",
+       "Chrome, Firefox",
+       "Chrome"
+      ],
+      [
+       "price",
+       "Price",
+       "10",
+       "12.5"
+      ],
+      [
+       "signed_off_by",
+       "Signed off by",
+       null,
+       "Priya Shah"
+      ],
+      [
+       "zone",
+       "zone",
+       "A",
+       null
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "the first and the last custom field value",
+   "before": {},
+   "after": {
+    "custom_fields": {
+     "price": 0
+    }
+   },
+   "changes": [
+    {
+     "field": "custom_fields",
+     "custom_fields": [
+      [
+       "price",
+       "Price",
+       null,
+       "0"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "the same custom field values in another key order",
+   "before": {
+    "custom_fields": {
+     "price": 1,
+     "browser": [
+      "Chrome"
+     ]
+    }
+   },
+   "after": {
+    "custom_fields": {
+     "browser": [
+      "Chrome"
+     ],
+     "price": 1
+    }
+   },
+   "changes": []
   }
  ]
 }

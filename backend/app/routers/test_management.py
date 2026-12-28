@@ -13,6 +13,7 @@ from app.routers import (
     test_management_editing,
     test_management_environments,
     test_management_exports,
+    test_management_fields,
     test_management_library,
     test_management_plan_runs,
     test_management_plans,
@@ -37,6 +38,7 @@ router.include_router(test_management_plan_runs.router)
 router.include_router(test_management_run_results.router)
 router.include_router(test_management_environments.router)
 router.include_router(test_management_folders.router)
+router.include_router(test_management_fields.router)
 router.include_router(test_management_requirements.router)
 router.include_router(test_management_strategies.router)
 router.include_router(test_management_baselines.router)

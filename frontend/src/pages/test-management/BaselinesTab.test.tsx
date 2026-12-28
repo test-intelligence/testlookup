@@ -7,15 +7,20 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom'
 import { SWRConfig } from 'swr'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { FIELD_LIST, NO_FIELD_LIST } from '@/test/caseFieldFixtures'
 import { FOLDERS, NO_FOLDERS_LIST, PAYMENTS } from '@/test/folderFixtures'
 import type { TestBaseline, TestBaselineDetail } from '@/types/test-management'
 
 const flag = vi.fn<() => boolean | undefined>()
 const role = { engineer: true, lead: true }
 let foldersOn = false
-vi.mock('@/hooks/useFeatureFlags', () => ({ useFeatureFlagStatus: () => flag(), useFeatureEnabled: () => foldersOn }))
+let fieldsOn = false
+vi.mock('@/hooks/useFeatureFlags', () => ({ useFeatureFlagStatus: () => flag(), useFeatureEnabled: (key: string) => (key === 'test_case_folders' ? foldersOn : fieldsOn) }))
 const folders = vi.hoisted(() => ({ data: undefined as unknown }))
 vi.mock('@/hooks/useTestCaseFolders', () => ({ useTestCaseFolders: (_project: string, enabled: boolean) => ({ data: enabled ? folders.data : undefined }) }))
+const fields = vi.hoisted(() => ({ data: undefined as unknown }))
+vi.mock('@/hooks/useTestCaseFields', () => ({ useTestCaseFields: (_project: string, enabled: boolean) => ({ data: enabled ? fields.data : undefined }) }))
+vi.mock('@/hooks/useProjectPeople', () => ({ useProjectPeople: () => [] }))
 vi.mock('@/hooks/usePermissions', () => ({
   usePermissions: () => ({ hasRole: () => role.engineer, isQaLead: role.lead }),
 }))
@@ -110,7 +115,7 @@ describe('BaselinesTab', () => {
 })
 
 describe('the form', () => {
-  beforeEach(() => { foldersOn = false })
+  beforeEach(() => { foldersOn = false; fieldsOn = false })
   async function openForm() {
     show()
     fireEvent.click(await screen.findByRole('button', { name: 'New baseline' }))
@@ -164,6 +169,27 @@ describe('the form', () => {
     await waitFor(() => expect(service.previewBaseline).toHaveBeenLastCalledWith('pr-1', { ...asked, subfolders: true }))
     fireEvent.click(screen.getByLabelText('Include subfolders'))
     await waitFor(() => expect(service.previewBaseline).toHaveBeenLastCalledWith('pr-1', { ...asked, subfolders: false }))
+  })
+
+  it("freezes the cases the project's own fields select, when it has some", async () => {
+    fields.data = FIELD_LIST
+    await openForm()
+    expect(screen.queryByLabelText('Field'), 'the flag is off').toBeNull()
+    cleanup()
+    fieldsOn = true
+    fields.data = NO_FIELD_LIST
+    await openForm()
+    expect(screen.queryByLabelText('Field'), 'no field in use').toBeNull()
+    cleanup()
+    fields.data = FIELD_LIST
+    await openForm()
+    fireEvent.change(screen.getByLabelText('Field'), { target: { value: 'browser' } })
+    fireEvent.change(screen.getByLabelText('Browser is'), { target: { value: 'Chrome' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add filter' }))
+    const asked = { kind: 'filter', status: ['approved', 'active'] }
+    await waitFor(() => expect(service.previewBaseline).toHaveBeenLastCalledWith('pr-1', { ...asked, custom_field: ['browser:Chrome'] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the filter Browser: Chrome' }))
+    await waitFor(() => expect(service.previewBaseline).toHaveBeenLastCalledWith('pr-1', asked))
   })
 
   it('cannot freeze nothing', async () => {

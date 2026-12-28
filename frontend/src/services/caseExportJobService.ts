@@ -45,6 +45,8 @@ export interface CaseExportFilters {
   /** TM-6 L1: a folder's id, or `none`. */
   folder?: string
   subfolders?: boolean
+  /** TM-6 L3: `<field key>:<value>` each. */
+  custom_field?: string[]
 }
 
 export const CASE_EXPORT_TICKET_UNAVAILABLE = 'A download link cannot be issued right now. Try again in a moment.'

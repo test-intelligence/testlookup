@@ -14,6 +14,7 @@ import {
   diffVersions,
   hasMaskedParameter,
   isMaskedParameter,
+  type DiffOptions,
 } from './caseHistoryModel'
 
 function version(n: number, over: Partial<TestCaseVersion> = {}): TestCaseVersion {
@@ -70,7 +71,7 @@ function current(over: Partial<ManagedTestCase> = {}): ManagedTestCase {
 describe('HISTORY_FIELDS', () => {
   it('lists the restorable fields plus status and owner, labelled', () => {
     expect(HISTORY_FIELDS.map((f) => f.key).sort()).toEqual([
-      'assignee_id', 'automation_status', 'description', 'estimated_duration_minutes', 'expected_result', 'feature_area',
+      'assignee_id', 'automation_status', 'custom_fields', 'description', 'estimated_duration_minutes', 'expected_result', 'feature_area',
       'is_automated', 'objective', 'parameters', 'preconditions', 'priority', 'requirement_links', 'severity', 'status', 'steps', 'suite_name',
       'tags', 'test_data', 'test_type', 'title',
     ])
@@ -231,10 +232,12 @@ describe('the comparison GET /cases/{id}/diff makes too (shared cases)', () => {
     ...(change.requirements ? {
       requirement_links: change.requirements.map((r) => [r.kind, r.requirement, none(r.before), none(r.after)]),
     } : {}),
+    ...(change.customFields ? { custom_fields: change.customFields.map((f) => [f.key, f.name, none(f.before), none(f.after)]) } : {}),
   })
   it.each(shared.cases.map((c) => [c.name, c] as const))('%s', (_name, one) => {
     const side = (n: number, over: object) => ({ id: `v-${n}`, test_case_id: 'tc-1', version: n, change_type: 'updated', ...shared.base, ...over }) as unknown as TestCaseVersion
-    expect(diffVersions(side(1, one.before), side(2, one.after)).map(asSent)).toEqual(one.changes)
+    const options = { fields: shared.fields as DiffOptions['fields'], people: shared.people }
+    expect(diffVersions(side(1, one.before), side(2, one.after), options).map(asSent)).toEqual(one.changes)
   })
 })
 

@@ -15,7 +15,8 @@ import { formatNumber } from '@/utils/formatters'
 export const AUDIT_ENTITY_TYPES = [
   'test_case', 'test_plan', 'test_plan_item', 'test_strategy', 'automation_case',
   'test_suite', 'suite_membership', 'suite_owner', 'suite_review', 'duplicate_candidate',
-  'test_baseline', 'test_plan_run', 'test_plan_run_item', 'test_environment', 'requirement', 'test_case_folder', 'project',
+  'test_baseline', 'test_plan_run', 'test_plan_run_item', 'test_environment', 'requirement', 'test_case_folder',
+  'test_case_field', 'test_case_template', 'project',
 ] as const
 
 export const AUDIT_ACTIONS = [
@@ -30,7 +31,7 @@ export const AUDIT_ACTIONS = [
   'cases_added', 'closed', 'reopened', 'file_attached', 'file_removed',
   'defect_created', 'defect_linked', 'defect_unlinked',
   'signed', 'signatures_required', 'signatures_not_required',
-  'deleted', 'set_default', 'moved', 'renamed', 'assigned', 'cleared', 'reviewed', 'merged', 'dismissed',
+  'deleted', 'set_default', 'moved', 'renamed', 'reordered', 'assigned', 'cleared', 'reviewed', 'merged', 'dismissed',
 ] as const
 
 /** The server refuses more than 20 actions in one filter. */

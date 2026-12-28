@@ -7,15 +7,17 @@
  * `status`, `priority`, `type` (CSV lists), `owner`, `automation`,
  * `cases_suite` (the Suites tab's `suite` deep link keeps its own meaning),
  * `q`, `ai` (`1`), `requirement`, and (TM-6) `folder` (a folder's id, or
- * `none`) with `subfolders` (`0`: the folder alone). Every other key (`tab`,
- * `case` …) is kept as it is. Unknown values are dropped on read, so they are
- * never sent.
+ * `none`) with `subfolders` (`0`: the folder alone) and `field` (one of the
+ * project's own fields as `<field key>:<value>`, once for each). Every other
+ * key (`tab`, `case` …) is kept as it is. Unknown values are dropped on read,
+ * so they are never sent.
  *
  * `owner: 'me'` is the READER: a shared "My drafts" view shows each reader
  * their own drafts.
  */
 import type { CaseViewFilters } from '@/types/test-library'
 import { TEST_CASE_LIFECYCLE_STATES } from '@/types/test-management'
+import { readFieldFilters } from './customFieldModel'
 import { NO_FOLDER } from './folderModel'
 
 export interface CaseFilterState {
@@ -35,6 +37,8 @@ export interface CaseFilterState {
   folder: string | null
   /** With the folders below it; false = the folder alone. Means nothing without a folder. */
   subfolders: boolean
+  /** TM-6 L3: `<field key>:<value>` each; whether the project has the field is the page's to know. */
+  customFields: string[]
 }
 
 export const EMPTY_CASE_FILTERS: CaseFilterState = {
@@ -49,6 +53,7 @@ export const EMPTY_CASE_FILTERS: CaseFilterState = {
   requirement: null,
   folder: null,
   subfolders: true,
+  customFields: [],
 }
 
 /** The URL key of each filter. */
@@ -64,6 +69,7 @@ export const CASE_FILTER_URL_KEYS = {
   requirement: 'requirement',
   folder: 'folder',
   subfolders: 'subfolders',
+  customFields: 'field',
 } as const satisfies Record<keyof CaseFilterState, string>
 
 /** = the server's `CASE_FILTER_MAX_VALUES`. */
@@ -180,6 +186,7 @@ export function readCaseFilters(params: URLSearchParams): CaseFilterState {
     aiGenerated: ai === '1' || ai === 'true',
     requirement: boundedText(params.get(k.requirement), REQUIREMENT_MAX),
     ...folderState(folderValue(params.get(k.folder)), params.get(k.subfolders) !== '0'),
+    customFields: readFieldFilters(params.getAll(k.customFields)),
   }
 }
 
@@ -203,6 +210,7 @@ export function writeCaseFilters(params: URLSearchParams, state: CaseFilterState
   if (state.requirement) next.set(k.requirement, state.requirement)
   if (state.folder) next.set(k.folder, state.folder)
   if (state.folder && state.folder !== NO_FOLDER && !state.subfolders) next.set(k.subfolders, '0')
+  for (const one of state.customFields) next.append(k.customFields, one)
   return next
 }
 
@@ -228,6 +236,7 @@ export function toListParams(
   if (state.requirement) params.requirement = state.requirement
   if (state.folder) params.folder = state.folder
   if (state.folder && !state.subfolders) params.subfolders = false
+  if (state.customFields.length) params.custom_field = [...state.customFields]
   if (includeAutomation) params.include_automation = true
   if (state.aiGenerated) params.ai_generated = true
   if (state.statuses.includes('archived')) params.include_archived = true
@@ -251,6 +260,7 @@ export function viewFilters(state: CaseFilterState): CaseViewFilters {
   if (state.requirement) filters.requirement = state.requirement
   if (state.folder) filters.folder = state.folder
   if (state.folder && !state.subfolders) filters.subfolders = false
+  if (state.customFields.length) filters.custom_field = [...state.customFields]
   return filters
 }
 
@@ -276,6 +286,7 @@ export function filtersFromView(filters: Partial<CaseViewFilters> | Record<strin
     aiGenerated: f.ai_generated === true,
     requirement: boundedText(f.requirement, REQUIREMENT_MAX),
     ...folderState(folderValue(f.folder), f.subfolders !== false),
+    customFields: readFieldFilters(listOf(f.custom_field)),
   }
 }
 
@@ -303,6 +314,7 @@ export function sameFilters(a: CaseFilterState, b: CaseFilterState): boolean {
     && a.requirement === b.requirement
     && a.folder === b.folder
     && a.subfolders === b.subfolders
+    && sameList(a.customFields, b.customFields)
 }
 
 /** The preset chip that is active: the one whose filters EQUAL the state, else null. */
@@ -324,5 +336,6 @@ export function caseFiltersKey(state: CaseFilterState): string {
   return JSON.stringify([
     [...state.statuses].sort(), [...state.priorities].sort(), [...state.types].sort(), state.owner,
     state.automation, state.suite, state.q.trim(), state.aiGenerated, state.requirement, state.folder, state.subfolders,
+    [...state.customFields].sort(),
   ])
 }

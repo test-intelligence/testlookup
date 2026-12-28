@@ -12,6 +12,20 @@
     "exported_at": { "type": "string", "format": "date-time" },
     "project_id": { "type": ["string", "null"] },
     "count": { "type": "integer", "minimum": 0 },
+    "custom_fields": {
+      "description": "The project's own fields, in its order. Only written while custom fields are on for the project and it has some.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "name", "type"],
+        "properties": {
+          "key": { "type": "string" },
+          "name": { "type": "string" },
+          "type": { "enum": ["text", "number", "date", "single_choice", "multi_choice", "user"] }
+        }
+      }
+    },
     "cases": { "type": "array", "items": { "$ref": "#/$defs/case" } }
   },
   "$defs": {
@@ -68,6 +82,16 @@
         "folder_path": {
           "description": "The folder the case is in, as Checkout/Payments; null for none. Only written while folders are on for the project.",
           "$ref": "#/$defs/nullableText"
+        },
+        "custom_fields": {
+          "description": "The case's values by the field's key; a field without a value is left out. A date is YYYY-MM-DD, a user a username, a multi_choice a list.",
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              { "type": ["string", "number"] },
+              { "type": "array", "items": { "type": "string" } }
+            ]
+          }
         },
         "is_automated": { "type": "boolean" },
         "automation_status": { "$ref": "#/$defs/nullableText" },

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { ALL_FIELDS } from '@/test/caseFieldFixtures'
 import type { ManagedTestCase } from '@/types/test-management'
 import {
   addStep,
@@ -89,6 +90,7 @@ describe('formFromCase', () => {
         feature_area: 'Auth',
         suite_name: 'Login',
         folder_id: '',
+        custom_fields: {},
         tags: 'smoke, sso',
         assignee_id: 'user-1',
         estimated_duration_minutes: '5',
@@ -225,6 +227,31 @@ describe('differingFields and rebaseForm (the 409)', () => {
     expect(rebased.change_summary).toBe('why')
     // Against the fresh case, a Save now sends exactly the reader's two fields.
     expect(payloadFrom(theirs, rebased)).toEqual({ title: 'My title', description: 'My description' })
+  })
+})
+
+describe("the project's own fields (TM-6 L3)", () => {
+  const base = managedCase({ custom_fields: { browser: 'Chrome', price: 5, zone: 'A' } })
+
+  it('are prefilled, and only the changed ones are sent, an emptied one as null', () => {
+    const form = formFromCase(base)
+    expect(form.custom_fields).toEqual({ browser: 'Chrome', price: '5', zone: 'A' })
+    expect(payloadFrom(base, form, ALL_FIELDS)).toEqual({})
+    const mine = { ...form, custom_fields: { ...form.custom_fields, price: '', notes: 'x' } }
+    expect(payloadFrom(base, mine, ALL_FIELDS)).toEqual({ custom_fields: { price: null, notes: 'x' } })
+    expect(fieldLabels(touchedFields(base, mine, ALL_FIELDS))).toBe('Custom fields')
+    // A field that is not in use is on no form: it can never be sent.
+    expect(payloadFrom(base, { ...form, custom_fields: { ...form.custom_fields, zone: 'B' } }, ALL_FIELDS)).toEqual({})
+  })
+
+  it('Keep editing: each field by itself', () => {
+    const theirs = managedCase({ version: 9, custom_fields: { browser: 'Firefox', price: 7, notes: 'theirs' } })
+    expect(differingFields(base, theirs, ALL_FIELDS)).toEqual(['custom_fields'])
+    const mine = edit(base, (f) => ({ ...f, title: 'Mine', custom_fields: { ...f.custom_fields, price: '6' } }))
+    const rebased = rebaseForm(base, mine, theirs, ALL_FIELDS)
+    expect(rebased.title).toBe('Mine')
+    expect(rebased.custom_fields).toEqual({ browser: 'Firefox', price: '6', notes: 'theirs' })
+    expect(payloadFrom(theirs, rebased, ALL_FIELDS)).toEqual({ title: 'Mine', custom_fields: { price: 6 } })
   })
 })
 

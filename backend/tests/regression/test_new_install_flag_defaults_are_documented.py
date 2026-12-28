@@ -52,6 +52,7 @@ FRESH_INSTALL_ON: dict[str, tuple[str, ...]] = {
     "0286": ("test_baselines",),
     "0287": ("test_plan_runs",),
     "0311": ("test_case_folders",),
+    "0312": ("test_case_custom_fields",),
 }
 
 

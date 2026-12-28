@@ -150,6 +150,11 @@ _TEST_CASE_FOLDERS = EntitySpec(
     # TM-6 L1: an archive from before 0311 has none, and its cases arrive in no folder.
     "test_case_folders", user_refs=("created_by_id",), self_fks=("parent_id",), natural_key=("path_key",),
 )
+_TEST_CASE_FIELDS = EntitySpec(
+    # TM-6 L3: before the cases, so the import knows which of their values name a person. None before 0312.
+    "test_case_field_definitions", user_refs=("created_by_id",), natural_key=("key",),
+)
+_TEST_CASE_TEMPLATES = EntitySpec("test_case_templates", user_refs=("created_by_id",), natural_key=("name_key",))
 _MANAGED_TEST_CASES = EntitySpec(
     "managed_test_cases",
     drop=(
@@ -452,10 +457,11 @@ _TEST_CASE_COMMENTS = EntitySpec(
 )
 
 #: Phase 1's 29 settings + catalog entities, in phase 1's order, with the requirements of TM-7 before the links
-#: that point to them and the folders of TM-6 before the cases in them (a schema-1 export writes exactly these).
+#: that point to them, and the folders, custom fields and templates of TM-6 before the cases (a schema-1 export
+#: writes exactly these).
 CATALOG: tuple[EntitySpec, ...] = (
     _PROJECTS,
-    _TEST_SUITES, _TEST_CASE_FOLDERS, _MANAGED_TEST_CASES, _TEST_CASE_VERSIONS, _REQUIREMENTS, _TEST_CASE_REQUIREMENT_LINKS,
+    _TEST_SUITES, _TEST_CASE_FOLDERS, _TEST_CASE_FIELDS, _TEST_CASE_TEMPLATES, _MANAGED_TEST_CASES, _TEST_CASE_VERSIONS, _REQUIREMENTS, _TEST_CASE_REQUIREMENT_LINKS,
     _DISMISSED_DUPLICATE_PAIRS, _CANONICAL_TEST_CASES, _TEST_PLANS, _TEST_PLAN_ITEMS, _TEST_STRATEGIES,
     _RELEASES, _RELEASE_PHASES, _RELEASE_GATE_POLICIES, _RELEASE_ATTRIBUTION_RULES,
     _QUARANTINE_LIFECYCLE_POLICIES, _NOTIFICATION_TRANSITION_POLICIES, _TEAM_NOTIFICATION_CHANNELS,

@@ -99,6 +99,8 @@ const REVIEWED: Record<string, ErrorState> = {
   'settings/RetentionPage': 'own-error-ui',
   // W23a TRND-03: "Could not load the expected runs." + Retry for the cadence list.
   'settings/ExpectedRunsPage': 'own-error-ui',
+  // TM-6: "The fields could not be loaded." / "The templates could not be loaded." + Retry, in each of its two panels.
+  'settings/TestCaseFieldsPage': 'own-error-ui',
   'settings/MfaPolicyPage': 'own-error-ui',
   'settings/AIAgentsPage': 'own-error-ui',
   'settings/AgentActivityPage': 'own-error-ui',

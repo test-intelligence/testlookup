@@ -71,6 +71,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/settings/github': 'GitHub Integration', '/settings/gitlab': 'GitLab Integration',
   '/settings/webhooks': 'Outbound Webhooks', '/settings/api-keys': 'API Keys',
   '/settings/project-data': 'Project Data', '/settings/retention': 'Retention',
+  '/settings/test-case-fields': 'Test case fields',
   '/settings/mfa-policy': 'MFA Policy', '/settings/ai-agents': 'AI Agents',
   '/settings/agent-activity': 'Agent Activity', '/policies': 'Policies', '/ownership': 'Ownership',
 }

@@ -111,6 +111,7 @@ async def export_test_cases_excel(
     requirement: Optional[str] = None,
     folder: Optional[str] = None,
     subfolders: bool = True,
+    custom_field: Optional[List[str]] = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
@@ -147,7 +148,7 @@ async def export_test_cases_excel(
     filters, _single = await parse_case_list_filters(
         db, current_user, project_id=project_id, status=status, test_type=test_type,
         priority=priority, owner=owner, automation=automation, requirement=requirement,
-        folder=folder, subfolders=subfolders,
+        folder=folder, subfolders=subfolders, custom_field=custom_field,
     )
     _check_excel_deps()
     import openpyxl
@@ -281,6 +282,7 @@ async def export_test_cases_v2(
     requirement: Optional[str] = None,
     folder: Optional[str] = None,
     subfolders: bool = True,
+    custom_field: Optional[List[str]] = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
@@ -289,13 +291,15 @@ async def export_test_cases_v2(
     The same rows and filters as ``/cases/export/excel``. Columns 1-21 are that
     workbook's; ``Test Data``, ``Steps JSON`` (every step's action AND expected
     result) and ``Parameters JSON`` (a masked value is never written) follow.
-    The import reads all three back.
+    The import reads all three back. The folder and the project's own fields
+    come last, while the project has them on.
 
     Holds at most 10,000 cases: more is ``422`` ``export_too_large`` (TM-2 E4;
     ``POST /case-exports/cases`` exports them in the background).
     """
     from app.core.test_library_vocab import EXPORT_V2_FORMAT_INVALID, EXPORT_V2_FORMATS  # noqa: PLC0415
     from app.services import test_case_export_service as export_service  # noqa: PLC0415
+    from app.services.test_case_field_service import active_fields  # noqa: PLC0415
     from app.services.test_case_folder_service import folders_enabled  # noqa: PLC0415
     from app.services.test_management_service import (  # noqa: PLC0415
         apply_case_list_filters,
@@ -318,7 +322,7 @@ async def export_test_cases_v2(
     filters, _single = await parse_case_list_filters(
         db, current_user, project_id=project_id, status=status, test_type=test_type,
         priority=priority, owner=owner, automation=automation, requirement=requirement,
-        folder=folder, subfolders=subfolders,
+        folder=folder, subfolders=subfolders, custom_field=custom_field,
     )
     if fmt == "xlsx-v2":
         _check_excel_deps()
@@ -332,6 +336,7 @@ async def export_test_cases_v2(
     _refuse_too_many_cases(len(found))
     records = await export_service.case_records(
         db, found, folders=await folders_enabled(db, project_id=project_id, user=current_user),
+        fields=await active_fields(db, project_id, current_user),
     )
     logger.info("exporting_test_cases_v2", count=len(records), format=fmt,
                 project_id=str(project_id) if project_id else None)

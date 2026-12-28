@@ -59,6 +59,7 @@ from app.services.test_management_service import (
     request_test_case_review,
     update_managed_test_case,
 )
+from app.services.test_case_field_service import people_in_cases, people_of
 from app.services.test_case_folder_service import paths_of as folder_paths
 from app.services.test_case_lifecycle_service import (
     RUNNABLE_STATES,
@@ -183,6 +184,15 @@ async def _attach_folders(
         resp.folder_path = paths.get(case.folder_id) if case.folder_id is not None else None
 
 
+async def _attach_people(
+    db: AsyncSession, pairs: list[tuple[ManagedTestCase, ManagedTestCaseResponse]],
+) -> None:
+    """The names of the people the cases' custom fields name (TM-6 L3); reads nothing when no case has a value."""
+    names = await people_in_cases(db, ((case.project_id, case.custom_fields) for case, _ in pairs))
+    for case, resp in pairs:
+        resp.custom_field_people = people_of(case.custom_fields, names)
+
+
 def _validate_case(test_case: ManagedTestCase) -> ManagedTestCaseResponse:
     """The ORM row as the response model, its masked parameter values removed.
 
@@ -260,6 +270,7 @@ async def one_case_response(
     response = await case_response(db, test_case, current_user, **known)
     await _attach_latest_executions(db, [(test_case, response)])
     await _attach_folders(db, [(test_case, response)])
+    await _attach_people(db, [(test_case, response)])
     if test_case.cloned_from_id is not None:
         response.cloned_from_title = (
             await db.execute(select(ManagedTestCase.title).where(ManagedTestCase.id == test_case.cloned_from_id))
@@ -287,6 +298,14 @@ async def list_test_cases(
         description="A folder's id, or none for the cases that are in no folder. Needs project_id.",
     ),
     subfolders: bool = Query(True, description="With folder: also the cases in the folders below it."),
+    custom_field: Optional[List[str]] = Query(
+        None,
+        description=(
+            "A custom field's key and a value, as browser:Chrome. Repeatable: one of the values of a field, and "
+            "every field named. A number or a date also takes a range (1..5, 2026-01-01..), text is searched for, "
+            "and nothing after the colon is no value. Needs project_id."
+        ),
+    ),
     include_automation: bool = Query(
         False,
         description=(
@@ -329,7 +348,7 @@ async def list_test_cases(
     filters, single = await parse_case_list_filters(
         db, current_user, project_id=project_id, status=status, test_type=test_type,
         priority=priority, owner=owner, automation=automation, requirement=requirement,
-        folder=folder, subfolders=subfolders,
+        folder=folder, subfolders=subfolders, custom_field=custom_field,
     )
     # Fetch the FULL managed-cases set when merging with automation so we
     # can dedupe by fingerprint correctly and paginate the merged result
@@ -375,6 +394,7 @@ async def list_test_cases(
         ]
         await _attach_latest_executions(db, list(zip(items, responses)))
         await _attach_folders(db, list(zip(items, responses)))
+        await _attach_people(db, list(zip(items, responses)))
         return {
             "items": responses,
             "total": total,
@@ -431,6 +451,7 @@ async def list_test_cases(
     ]
     await _attach_latest_executions(db, managed_responses)
     await _attach_folders(db, managed_responses)
+    await _attach_people(db, managed_responses)
     by_identity = {
         **{("managed", item.id): response for item, response in managed_responses},
         **{("automation", item["id"]): item for item in automation_rows},

@@ -54,11 +54,14 @@ export interface BaselineSourceState {
   types: string[]
   priorities: string[]
   automation: string
+  /** The project's own fields: `<key>:<value>`, as in the case list (TM-6 L3). */
+  customFields: string[]
 }
 
 /** A release is usually tested with the cases that are ready to run, so those are chosen first. */
 export const INITIAL_SOURCE: BaselineSourceState = {
   kind: 'filter', planId: '', suite: '', folder: '', subfolders: true, statuses: [...RUNNABLE_STATES], types: [], priorities: [], automation: '',
+  customFields: [],
 }
 
 /** What the server is asked to freeze; null while the suite, the folder or the plan is not chosen. */
@@ -73,6 +76,7 @@ export function sourceOf(state: BaselineSourceState): TestBaselineSource | null 
     ...(state.types.length ? { test_type: state.types } : {}),
     ...(state.priorities.length ? { priority: state.priorities } : {}),
     ...(state.automation ? { automation: state.automation } : {}),
+    ...(state.customFields.length ? { custom_field: state.customFields } : {}),
   }
 }
 

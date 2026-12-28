@@ -10066,6 +10066,21 @@
             ],
             "title": "Automation"
           },
+          "custom_field": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Field"
+          },
           "folder": {
             "anyOf": [
               {
@@ -16417,6 +16432,19 @@
               }
             ],
             "title": "Change Summary"
+          },
+          "custom_fields": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "maxProperties": 300,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Fields"
           },
           "description": {
             "anyOf": [
@@ -29449,6 +29477,19 @@
             "title": "Automation Status",
             "type": "string"
           },
+          "custom_fields": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "maxProperties": 300,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Fields"
+          },
           "description": {
             "anyOf": [
               {
@@ -29840,6 +29881,32 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "custom_field_people": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Field People"
+          },
+          "custom_fields": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Fields"
           },
           "deprecated_at": {
             "anyOf": [
@@ -30296,6 +30363,19 @@
               }
             ],
             "title": "Change Summary"
+          },
+          "custom_fields": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "maxProperties": 300,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Fields"
           },
           "description": {
             "anyOf": [
@@ -54491,6 +54571,21 @@
             ],
             "title": "Automation"
           },
+          "custom_field": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Field"
+          },
           "folder": {
             "anyOf": [
               {
@@ -54734,6 +54829,18 @@
             "title": "Expected Versions",
             "type": "object"
           },
+          "field": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
           "folder_id": {
             "anyOf": [
               {
@@ -54813,6 +54920,9 @@
               }
             ],
             "title": "Transition"
+          },
+          "value": {
+            "title": "Value"
           }
         },
         "required": [
@@ -55230,6 +55340,47 @@
         "title": "TestCaseCommentResponse",
         "type": "object"
       },
+      "TestCaseCustomFieldChange": {
+        "description": "One of the project's own fields: its values as text, a person by name.",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name"
+        ],
+        "title": "TestCaseCustomFieldChange",
+        "type": "object"
+      },
       "TestCaseDeprecateRequest": {
         "properties": {
           "reason": {
@@ -55506,6 +55657,20 @@
           "before": {
             "title": "Before"
           },
+          "custom_fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TestCaseCustomFieldChange"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Fields"
+          },
           "field": {
             "title": "Field",
             "type": "string"
@@ -55562,6 +55727,296 @@
           "label"
         ],
         "title": "TestCaseFieldChange",
+        "type": "object"
+      },
+      "TestCaseFieldCreate": {
+        "description": "A field of the project's own (TM-6 L3). The rules are ``test_case_field_vocab``.",
+        "properties": {
+          "help_text": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Help Text"
+          },
+          "name": {
+            "maxLength": 500,
+            "title": "Name",
+            "type": "string"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "required": {
+            "default": false,
+            "title": "Required",
+            "type": "boolean"
+          },
+          "type": {
+            "maxLength": 20,
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "name",
+          "type"
+        ],
+        "title": "TestCaseFieldCreate",
+        "type": "object"
+      },
+      "TestCaseFieldDeleteResponse": {
+        "properties": {
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "deleted": {
+            "title": "Deleted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deleted",
+          "cases"
+        ],
+        "title": "TestCaseFieldDeleteResponse",
+        "type": "object"
+      },
+      "TestCaseFieldListResponse": {
+        "description": "Every field of a project in the forms' order, removed ones included.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TestCaseFieldResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "max_fields": {
+            "title": "Max Fields",
+            "type": "integer"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "items",
+          "max_fields"
+        ],
+        "title": "TestCaseFieldListResponse",
+        "type": "object"
+      },
+      "TestCaseFieldOrderRequest": {
+        "properties": {
+          "field_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Field Ids",
+            "type": "array"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "field_ids"
+        ],
+        "title": "TestCaseFieldOrderRequest",
+        "type": "object"
+      },
+      "TestCaseFieldResponse": {
+        "properties": {
+          "cases": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cases"
+          },
+          "help_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Help Text"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "removed": {
+            "title": "Removed",
+            "type": "boolean"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "key",
+          "name",
+          "type",
+          "options",
+          "required",
+          "position",
+          "removed"
+        ],
+        "title": "TestCaseFieldResponse",
+        "type": "object"
+      },
+      "TestCaseFieldUpdate": {
+        "description": "What to change of a field; its key and its type stay. ``removed: false`` brings a removed one back.",
+        "properties": {
+          "help_text": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Help Text"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options"
+          },
+          "removed": {
+            "anyOf": [
+              {
+                "const": false,
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removed"
+          },
+          "required": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          }
+        },
+        "title": "TestCaseFieldUpdate",
         "type": "object"
       },
       "TestCaseFlakinessResponse": {
@@ -57169,6 +57624,407 @@
         "title": "TestCaseSummary",
         "type": "object"
       },
+      "TestCaseTemplateCreate": {
+        "description": "What a new test case can start from (TM-6 L5).",
+        "properties": {
+          "custom_fields": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "maxProperties": 300,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Fields"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "expected_result": {
+            "anyOf": [
+              {
+                "maxLength": 50000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Result"
+          },
+          "name": {
+            "maxLength": 500,
+            "title": "Name",
+            "type": "string"
+          },
+          "preconditions": {
+            "anyOf": [
+              {
+                "maxLength": 50000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preconditions"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TestCaseStepSchema"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          },
+          "test_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Type"
+          }
+        },
+        "required": [
+          "project_id",
+          "name"
+        ],
+        "title": "TestCaseTemplateCreate",
+        "type": "object"
+      },
+      "TestCaseTemplateListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TestCaseTemplateResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "max_templates": {
+            "title": "Max Templates",
+            "type": "integer"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "items",
+          "max_templates"
+        ],
+        "title": "TestCaseTemplateListResponse",
+        "type": "object"
+      },
+      "TestCaseTemplateResponse": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "custom_fields": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Fields"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "expected_result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Result"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "preconditions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preconditions"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          },
+          "test_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Type"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "name",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "TestCaseTemplateResponse",
+        "type": "object"
+      },
+      "TestCaseTemplateUpdate": {
+        "description": "What is left out stays; ``custom_fields`` replaces all of the template's values.",
+        "properties": {
+          "custom_fields": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "maxProperties": 300,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Fields"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "expected_result": {
+            "anyOf": [
+              {
+                "maxLength": 50000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Result"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "preconditions": {
+            "anyOf": [
+              {
+                "maxLength": 50000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preconditions"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TestCaseStepSchema"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          },
+          "test_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Type"
+          }
+        },
+        "title": "TestCaseTemplateUpdate",
+        "type": "object"
+      },
       "TestCaseTimelineResponse": {
         "properties": {
           "automation_linked": {
@@ -57559,6 +58415,32 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "custom_field_people": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Field People"
+          },
+          "custom_fields": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Fields"
           },
           "description": {
             "anyOf": [
@@ -122304,6 +123186,622 @@
         ]
       }
     },
+    "/api/v1/test-management/case-fields": {
+      "get": {
+        "description": "The project's own test case fields in the forms' order, removed ones included.",
+        "operationId": "list_case_fields_api_v1_test_management_case_fields_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "description": "Also count the test cases that have a value of each field.",
+            "in": "query",
+            "name": "usage",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also count the test cases that have a value of each field.",
+              "title": "Usage",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCaseFieldListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List Case Fields",
+        "tags": [
+          "Test Management"
+        ]
+      },
+      "post": {
+        "description": "Add a field: text, number, date, single_choice, multi_choice or user. At most 30 in use.\n\nA ``required`` field asks for a value when a case is created. The cases\nthere are stay as they are.",
+        "operationId": "create_case_field_api_v1_test_management_case_fields_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestCaseFieldCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCaseFieldResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Create Case Field",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/case-fields/order": {
+      "put": {
+        "description": "Set the order the forms show the fields in: every field in use, once.",
+        "operationId": "order_case_fields_api_v1_test_management_case_fields_order_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestCaseFieldOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCaseFieldListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Order Case Fields",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/case-fields/{field_id}": {
+      "delete": {
+        "description": "Take a field out of the forms, filters and exports.\n\nA field no saved version has a value of is deleted. Any other is kept as\nremoved: the values stay in the cases' history, and it can be brought back.",
+        "operationId": "delete_case_field_api_v1_test_management_case_fields__field_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "field_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Field Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCaseFieldDeleteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Delete Case Field",
+        "tags": [
+          "Test Management"
+        ]
+      },
+      "patch": {
+        "description": "Rename a field, change its options, help text or whether it is required. ``removed: false`` brings one back.\n\nNo test case changes: a case keeps a value whose option is gone until\nsomebody edits it.",
+        "operationId": "update_case_field_api_v1_test_management_case_fields__field_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "field_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Field Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestCaseFieldUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCaseFieldResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Update Case Field",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/case-templates": {
+      "get": {
+        "description": "The project's test case templates, by name.",
+        "operationId": "list_case_templates_api_v1_test_management_case_templates_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCaseTemplateListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List Case Templates",
+        "tags": [
+          "Test Management"
+        ]
+      },
+      "post": {
+        "description": "Add a template: what a new test case starts from. At most 50 per project.",
+        "operationId": "create_case_template_api_v1_test_management_case_templates_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestCaseTemplateCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCaseTemplateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Create Case Template",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/case-templates/{template_id}": {
+      "delete": {
+        "description": "Delete a template. The test cases made from it stay as they are.",
+        "operationId": "delete_case_template_api_v1_test_management_case_templates__template_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Template Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Delete Case Template",
+        "tags": [
+          "Test Management"
+        ]
+      },
+      "patch": {
+        "description": "Change a template. What is left out stays; ``custom_fields`` replaces all of its values.",
+        "operationId": "update_case_template_api_v1_test_management_case_templates__template_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Template Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestCaseTemplateUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCaseTemplateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Update Case Template",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
     "/api/v1/test-management/cases": {
       "get": {
         "operationId": "list_test_cases_api_v1_test_management_cases_get",
@@ -122524,6 +124022,27 @@
               "description": "With folder: also the cases in the folders below it.",
               "title": "Subfolders",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "A custom field's key and a value, as browser:Chrome. Repeatable: one of the values of a field, and every field named. A number or a date also takes a range (1..5, 2026-01-01..), text is searched for, and nothing after the colon is no value. Needs project_id.",
+            "in": "query",
+            "name": "custom_field",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A custom field's key and a value, as browser:Chrome. Repeatable: one of the values of a field, and every field named. A number or a date also takes a range (1..5, 2026-01-01..), text is searched for, and nothing after the colon is no value. Needs project_id.",
+              "title": "Custom Field"
             }
           },
           {
@@ -123407,6 +124926,25 @@
             }
           },
           {
+            "in": "query",
+            "name": "custom_field",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Custom Field"
+            }
+          },
+          {
             "in": "header",
             "name": "X-API-Key",
             "required": false,
@@ -123456,7 +124994,7 @@
     },
     "/api/v1/test-management/cases/export/v2": {
       "get": {
-        "description": "Export test cases without losing step detail: ``format`` is ``xlsx-v2``, ``csv`` or ``json``.\n\nThe same rows and filters as ``/cases/export/excel``. Columns 1-21 are that\nworkbook's; ``Test Data``, ``Steps JSON`` (every step's action AND expected\nresult) and ``Parameters JSON`` (a masked value is never written) follow.\nThe import reads all three back.\n\nHolds at most 10,000 cases: more is ``422`` ``export_too_large`` (TM-2 E4;\n``POST /case-exports/cases`` exports them in the background).",
+        "description": "Export test cases without losing step detail: ``format`` is ``xlsx-v2``, ``csv`` or ``json``.\n\nThe same rows and filters as ``/cases/export/excel``. Columns 1-21 are that\nworkbook's; ``Test Data``, ``Steps JSON`` (every step's action AND expected\nresult) and ``Parameters JSON`` (a masked value is never written) follow.\nThe import reads all three back. The folder and the project's own fields\ncome last, while the project has them on.\n\nHolds at most 10,000 cases: more is ``422`` ``export_too_large`` (TM-2 E4;\n``POST /case-exports/cases`` exports them in the background).",
         "operationId": "export_test_cases_v2_api_v1_test_management_cases_export_v2_get",
         "parameters": [
           {
@@ -123631,6 +125169,25 @@
               "default": true,
               "title": "Subfolders",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "custom_field",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Custom Field"
             }
           },
           {
@@ -123861,6 +125418,25 @@
             }
           },
           {
+            "in": "query",
+            "name": "custom_field",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Custom Field"
+            }
+          },
+          {
             "in": "header",
             "name": "X-API-Key",
             "required": false,
@@ -123910,7 +125486,7 @@
     },
     "/api/v1/test-management/cases/import": {
       "post": {
-        "description": "A dry run by default (nothing written); ``dry_run=false`` creates every valid row as a Draft.\n\n``mode=upsert`` (TM-1 I1) also updates the case of THIS project that a row's\n``ID`` names, when the row's ``Version`` is the case's current version; a\nrow without an ``ID`` is created as before. The default ``mode=create``\nignores ``ID`` and ``Version``.\n\nWith folders on, the ``Folder path`` column (``Checkout/Payments``) puts each\ncase in its folder. The dry run lists the folders the project does not have\nas ``new_folders``; the import adds them.",
+        "description": "A dry run by default (nothing written); ``dry_run=false`` creates every valid row as a Draft.\n\n``mode=upsert`` (TM-1 I1) also updates the case of THIS project that a row's\n``ID`` names, when the row's ``Version`` is the case's current version; a\nrow without an ``ID`` is created as before. The default ``mode=create``\nignores ``ID`` and ``Version``.\n\nWith folders on, the ``Folder path`` column (``Checkout/Payments``) puts each\ncase in its folder. The dry run lists the folders the project does not have\nas ``new_folders``; the import adds them. A ``Field: <name>`` column sets\nthat custom field, and a new case needs a value for the required ones.",
         "operationId": "import_test_cases_api_v1_test_management_cases_import_post",
         "parameters": [
           {

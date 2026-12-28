@@ -57,7 +57,7 @@ The curated domain map groups the documented core tables into nine functional do
 | AI Analysis Pipeline | 15 | Agent pipeline runs + per-stage results, classifications, clusters, deep findings, provenance, agent memory |
 | AI Evaluation & Models | 7 | Model versions, eval datasets/runs/baselines, candidate replay item outputs, pre-release and tier gates, shadow pairs |
 | Defects, Releases & Gates | 11 | Defects + candidates, release decisions and outcomes, releases/phases, gate policies, compliance packs, coverage |
-| Test Management (Authored Cases) | 13 | Managed cases, their folders, versions, reviews, comments, requirements and their links, duplicate review, plans, strategies, case audit |
+| Test Management (Authored Cases) | 15 | Managed cases, their folders, a project's own fields and case templates, versions, reviews, comments, requirements and their links, duplicate review, plans, strategies, case audit |
 | Knowledge, RAG & Generation | 6 | Knowledge sources, sync events, chunks, generation batches + sources, requirement coverage |
 | Analytics, Comparison & Health | 12 | Run baselines/diffs/compare reports, perf baselines, tenant metrics, onboarding, usage, flaky coach/quarantine, health recs |
 | Platform, Ops & Integrations | 25 | Settings + secrets, feature flags, notifications, integration health, webhooks, GitHub, saved views, digests, share links, report exports, ownership, LLM quota/usage, chat |
@@ -2339,6 +2339,7 @@ _Constraints:_ UniqueConstraint(`project_id`, `snapshot_date`)
 | `folder_id` | `UUID` | FK |  | → `test_case_folders.id` |
 | `cloned_from_id` | `UUID` | FK |  | → `managed_test_cases.id` |
 | `cloned_from_version` | `Integer` |  |  |  |
+| `custom_fields` | `JSONB` |  |  |  |
 | `tags` | `JSON` |  |  |  |
 | `status` | `String(30)` |  | NN IX def |  |
 | `version` | `Integer` |  | NN def |  |
@@ -2369,7 +2370,7 @@ _Constraints:_ UniqueConstraint(`project_id`, `snapshot_date`)
 
 _Constraints:_ Index(`ix_mtc_project_status`, `project_id`, `status`); Index(`ix_mtc_author`, `author_id`); Index(`ix_mtc_fingerprint`, `test_fingerprint`); Index(`ix_mtc_dup_fingerprint`, `dup_fingerprint`); Index(`ix_mtc_folder`, `folder_id`, WHERE it is set); Index(`ix_mtc_cloned_from`, `cloned_from_id`, WHERE it is set); `folder_id` / `cloned_from_id` ON DELETE SET NULL
 
-`folder_id` is the one folder the case is in (NULL: none); its suite is a separate thing. `cloned_from_id` and `cloned_from_version` say what a clone was made from (migration 0311, TM-6).
+`folder_id` is the one folder the case is in (NULL: none); its suite is a separate thing. `cloned_from_id` and `cloned_from_version` say what a clone was made from (migration 0311, TM-6). `custom_fields` holds the values of the project's own fields as `{field key: value}` (migration 0312): text, a date and an option are strings, a number is a number, several options are a list, a person is a user id. NULL: the case has none.
 
 #### `test_case_folders`  <sub>(model `TestCaseFolder`)</sub>
 
@@ -2389,6 +2390,53 @@ _Constraints:_ Index(`ix_mtc_project_status`, `project_id`, `status`); Index(`ix
 _Constraints:_ CHECK `ck_test_case_folders_name` (not empty, no `/`); CHECK `ck_test_case_folders_depth` (`depth BETWEEN 1 AND 6`); UNIQUE `uq_test_case_folders_project_path` (`project_id`, `path_key`); `project_id` / `parent_id` ON DELETE CASCADE, `created_by_id` ON DELETE SET NULL
 
 A project's folder tree (TM-6 L1, migration 0311). `path` is the full path (`Checkout/Payments`) and `path_key` the same in lower case, so two folders in one place cannot share a name. `depth` is 1 for a top folder. Only `test_case_folder_service` writes these rows: renaming or moving a folder rewrites the paths below it, and deleting one first moves its cases to the folder above. Read only with the `test_case_folders` flag on.
+
+#### `test_case_field_definitions`  <sub>(model `TestCaseFieldDefinition`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `project_id` | `UUID` | FK | NN | → `projects.id` |
+| `key` | `String(60)` |  | NN |  |
+| `name` | `String(100)` |  | NN |  |
+| `name_key` | `String(200)` |  | NN |  |
+| `type` | `String(20)` |  | NN |  |
+| `options` | `JSONB` |  |  |  |
+| `required` | `Boolean` |  | NN def |  |
+| `help_text` | `String(300)` |  |  |  |
+| `position` | `Integer` |  | NN def |  |
+| `archived_at` | `DateTime` |  |  |  |
+| `created_by_id` | `UUID` | FK |  | → `users.id` |
+| `created_at` | `DateTime` |  | NN def |  |
+| `updated_at` | `DateTime` |  | NN def |  |
+
+_Constraints:_ CHECK `ck_test_case_fields_type` (`type` is `text`, `number`, `date`, `single_choice`, `multi_choice` or `user`); CHECK `ck_test_case_fields_options` (a choice field has `options`, no other does); UNIQUE `uq_test_case_fields_project_key` (`project_id`, `key`); UNIQUE `uq_test_case_fields_project_name` (`project_id`, `name_key`); `project_id` ON DELETE CASCADE, `created_by_id` ON DELETE SET NULL
+
+A project's own test case fields (TM-6 L3, migration 0312), at most 30 in use. `key` is what the values are stored under in `managed_test_cases.custom_fields` and `test_case_versions.custom_fields`; it is made from the name once and never changes, so renaming a field changes no case. `name_key` is the name in lower case. `archived_at` is set when a field is removed while a case or a saved version has a value of it: the field leaves the forms, and its history keeps a name. Only `test_case_field_service` writes these rows. Read only with the `test_case_custom_fields` flag on.
+
+#### `test_case_templates`  <sub>(model `TestCaseTemplate`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `project_id` | `UUID` | FK | NN | → `projects.id` |
+| `name` | `String(100)` |  | NN |  |
+| `name_key` | `String(200)` |  | NN |  |
+| `description` | `String(500)` |  |  |  |
+| `test_type` | `String(50)` |  |  |  |
+| `priority` | `String(20)` |  |  |  |
+| `preconditions` | `Text` |  |  |  |
+| `steps` | `JSONB` |  |  |  |
+| `expected_result` | `Text` |  |  |  |
+| `tags` | `JSONB` |  |  |  |
+| `custom_fields` | `JSONB` |  |  |  |
+| `created_by_id` | `UUID` | FK |  | → `users.id` |
+| `created_at` | `DateTime` |  | NN def |  |
+| `updated_at` | `DateTime` |  | NN def |  |
+
+_Constraints:_ UNIQUE `uq_test_case_templates_project_name` (`project_id`, `name_key`); `project_id` ON DELETE CASCADE, `created_by_id` ON DELETE SET NULL
+
+What the New Test Case form can start from (TM-6 L5, migration 0312), at most 50 for each project. A test case keeps no link to its template. Behind the same `test_case_custom_fields` flag.
 
 #### `test_case_versions`  <sub>(model `TestCaseVersion`)</sub>
 
@@ -2410,11 +2458,12 @@ A project's folder tree (TM-6 L1, migration 0311). `path` is the full path (`Che
 | `requirement_links` | `JSONB` |  |  |  |
 | `label` | `String(60)` |  |  |  |
 | `folder_id` | `UUID` |  |  |  |
+| `custom_fields` | `JSONB` |  |  |  |
 | `created_at` | `DateTime` |  | NN def |  |
 
 _Constraints:_ Index(`ix_tcv_test_case`, `test_case_id`)
 
-`requirement_links` holds the case's requirement links when the version was saved, as `[{requirement_key, requirement_key_norm, requirement_title, link_type}]` (migration 0285, TM-3 V5): NULL = not recorded (a version from before 0285), `[]` = the case linked none. `label` is an optional short name, set once (TM-3 V6). `folder_id` is the folder the case was in when the version was saved (migration 0311); it is not a foreign key, because a version never changes and a folder can be deleted.
+`requirement_links` holds the case's requirement links when the version was saved, as `[{requirement_key, requirement_key_norm, requirement_title, link_type}]` (migration 0285, TM-3 V5): NULL = not recorded (a version from before 0285), `[]` = the case linked none. `label` is an optional short name, set once (TM-3 V6). `folder_id` is the folder the case was in when the version was saved (migration 0311); it is not a foreign key, because a version never changes and a folder can be deleted. `custom_fields` holds the custom field values the case had when the version was saved (migration 0312).
 
 #### `test_case_reviews`  <sub>(model `TestCaseReview`)</sub>
 

@@ -154,6 +154,18 @@ Purging is irreversible. The operator guide in the repository (`user-guide/admin
 - **Pause** (until a time at most 90 days away, with a reason) stops expecting runs and sending alerts; **Resume** expects the next run again. Days decided while paused stay paused. **Edit** changes the expectation from now on: earlier days keep what was decided. **Delete** removes the cadence and its history.
 - The table shows each cadence's last 14 days (`Last 14 days: 12 met · 2 missed (Tue, Wed)`). **Trends** and **Coverage** use the same cadences; without one they say **No expected cadence configured**. Members below QA lead who open the page read it without actions.
 
+### Test case fields
+
+**Test case fields** (`/settings/test-case-fields`, one project) holds the project's own test case fields and its test case templates. Every member reads them; a `QA_LEAD` changes the fields, a `QA_ENGINEER` the templates.
+
+- **Add field**: a name, a type (**Text**, **Number**, **Date**, **Single choice**, **Multiple choice** or **Person**), the options of a choice (one per line), an optional help text shown under the field, and **Required**. A project has at most **30** fields. The type of a field cannot be changed later; its name, options and help text can.
+- A **Required** field needs a value in every new test case and in every imported one, and cannot be emptied. Test cases that had no value stay as they are.
+- The arrows set the order the forms show the fields in. **Test cases** counts the cases with a value.
+- An option you take out stays on the test cases that have it, until their field is edited.
+- **Remove** takes a field out of the forms, the filters and the exports. The values stay in the history, and **Bring back** shows the field and its values again.
+- **Add template**: a name, and whatever a new test case should start with: test type, priority, preconditions, steps, expected result, tags and your own fields. A project has at most **50** templates. They are offered under **Template** in **New Test Case**; a template and the test cases made from it do not follow each other afterwards.
+- Both are on for a new installation. After an upgrade an administrator turns them on with the feature flag `test_case_custom_fields`.
+
 ### Project data
 
 **Project data** (`/settings/project-data`, one project) exports a project's settings, test catalogue and — if you choose — its run history, imports an export as a **new** project, and resets a project. QA leads see **Export** only; **Import** and the **Danger zone** are for administrators.

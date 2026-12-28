@@ -280,6 +280,21 @@ async def _seed_catalog(db: AsyncSession, seed: SeededProject, s: Sentinels, now
     await db.flush()
     case_a.folder_id, case_b.folder_id = inner.id, top.id
     case_c.cloned_from_id, case_c.cloned_from_version = case_b.id, 1
+    # TM-6: a custom field of each kind the copy treats differently, and a template. Set here for the same reason.
+    db.add_all([
+        m.TestCaseFieldDefinition(project_id=pid, key=key, name=name, name_key=name.lower(), type=type_,
+                                  options=options, position=position, created_by_id=seed.author_id)
+        for position, (key, name, type_, options) in enumerate((
+            ("browser", "Browser", "single_choice", ["Chrome", "Safari"]), ("notes", "Notes", "text", None),
+            ("expert", "Expert", "user", None),
+        ))
+    ])
+    case_a.custom_fields = {"browser": "Chrome", "notes": "Token " + s.github_pat, "expert": str(seed.assignee_id)}
+    case_b.custom_fields = {"expert": str(seed.assignee_id)}
+    db.add(m.TestCaseTemplate(
+        project_id=pid, name="Payment", name_key="payment", priority="high", created_by_id=seed.author_id,
+        custom_fields={"browser": "Safari", "expert": str(seed.assignee_id)},
+    ))
     await transition(db, case_b.id, "request_review", author)       # arrives as "draft" on import
     seed.placements.update({
         "github_pat": ("managed_test_cases", "description"), "gitlab_pat": ("managed_test_cases", "parameters"),

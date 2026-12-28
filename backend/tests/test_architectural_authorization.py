@@ -71,6 +71,9 @@ UNGUARDED_SCOPED_PARAMS: frozenset[str] = frozenset({
     "requirement_id",
     # TM-6 L1: a folder of a project's test case library, the same.
     "folder_id",
+    # TM-6 L3, L5: a custom field and a template of a project, the same.
+    "field_id",
+    "template_id",
     "session_id",
     "link_id",
     "release_id",
@@ -364,6 +367,11 @@ def _route_is_protected(route: APIRoute) -> bool:
     # TM-6 L1: folder -> project, the same kind of guard in test_management_shared.
     if "{folder_id}" in path:
         return any("require_folder_access" in n for n in dep_names)
+    # TM-6 L3, L5: custom field and template -> project, beside it.
+    if "/case-fields/{field_id}" in path:
+        return any("require_field_access" in n for n in dep_names)
+    if "/case-templates/{template_id}" in path:
+        return any("require_template_access" in n for n in dep_names)
     # Canonical automation case -> project. Existing suite routes perform the
     # check inline through ``_enforce_project_access``; newer lifecycle routes
     # may use a dependency named ``require_canonical_case_access``. Inspect the
@@ -498,6 +506,7 @@ SCOPED_IDS: frozenset[str] = frozenset({
     "analysis_id", "cluster_id", "plan_id", "strategy_id", "case_id",
     "canonical_id", "baseline_id", "plan_run_id", "run_item_id", "result_id",
     "environment_id", "environment_ids", "requirement_id", "folder_id",
+    "field_id", "template_id",
     "session_id", "link_id", "key_id", "source_id", "batch_id", "rule_id",
     "report_id", "suite_name", "project_key",
     # Plurals and prefixed forms. Their absence is not hypothetical: it hid

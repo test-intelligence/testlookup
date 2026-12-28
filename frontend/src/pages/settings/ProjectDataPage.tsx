@@ -108,6 +108,7 @@ const MODE_SPECS: ModeSpec[] = [
       'Project row + members + API keys',
       'AI configuration, SSO configuration',
       'Feature flag overrides for this project',
+      'Test case fields and templates',
     ],
   },
 ]

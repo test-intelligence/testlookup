@@ -97,6 +97,7 @@ class Source:
             "automation": self.filters.automation,
             "requirement": self.filters.requirement_key,
             "folder": self.filters.folder.label if self.filters.folder is not None else None,
+            "custom_field": [test.label for test in self.filters.custom_fields],
             "search": self.search,
         }
         return {key: value for key, value in sent.items() if value}
@@ -107,11 +108,12 @@ class Source:
             return self.plan.name[:500]
         words = {
             "status": "Status", "test_type": "Type", "priority": "Priority", "automation": "Automation",
-            "requirement": "Requirement", "folder": "Folder", "search": "Search",
+            "requirement": "Requirement", "folder": "Folder", "custom_field": "Field", "search": "Search",
         }
         parts = [
-            # A folder's own name is said as it is; the others are the filters' words.
+            # A folder's own name and a field's are said as they are; the others are the filters' words.
             f"{words[key]}: {value}" if key == "folder"
+            else ", ".join(value) if key == "custom_field"
             else f"{words[key]}: {', '.join(value) if isinstance(value, list) else value}".replace("_", " ")
             for key, value in (self.facts() or {}).items() if key in words
         ]

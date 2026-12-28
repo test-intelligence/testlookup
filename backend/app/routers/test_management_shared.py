@@ -14,7 +14,9 @@ from app.models.postgres import (
     ManagedTestCase,
     TestBaseline,
     TestCase,
+    TestCaseFieldDefinition,
     TestCaseFolder,
+    TestCaseTemplate,
     TestPlan,
     TestPlanRun,
     TestRun,
@@ -107,6 +109,36 @@ async def require_baseline_access(
     await resolve_project_scope(db, current_user, str(baseline.project_id))
     await require_baselines(db, baseline.project_id, current_user)
     return cast(TestBaseline, baseline)
+
+
+async def require_field_access(
+    field_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> TestCaseFieldDefinition:
+    """Dependency: load a custom field, enforce project access, then the project's ``test_case_custom_fields`` flag."""
+    from app.services.test_case_field_service import require_fields  # noqa: PLC0415
+    from app.services.test_case_field_vocab import NOT_FOUND  # noqa: PLC0415
+
+    field = await get_or_404(db, TestCaseFieldDefinition, field_id, NOT_FOUND)
+    await resolve_project_scope(db, current_user, str(field.project_id))
+    await require_fields(db, field.project_id, current_user)
+    return cast(TestCaseFieldDefinition, field)
+
+
+async def require_template_access(
+    template_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> TestCaseTemplate:
+    """Dependency: load a test case template, enforce project access, then the flag it shares with the fields."""
+    from app.services.test_case_field_service import require_fields  # noqa: PLC0415
+    from app.services.test_case_field_vocab import TEMPLATE_NOT_FOUND  # noqa: PLC0415
+
+    template = await get_or_404(db, TestCaseTemplate, template_id, TEMPLATE_NOT_FOUND)
+    await resolve_project_scope(db, current_user, str(template.project_id))
+    await require_fields(db, template.project_id, current_user)
+    return cast(TestCaseTemplate, template)
 
 
 async def require_folder_access(

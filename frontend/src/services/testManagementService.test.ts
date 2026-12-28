@@ -102,7 +102,7 @@ describe('testManagementService request contracts', () => {
     testManagementService.requestReview('case-1')
     testManagementService.reviewAction('case-1', 'approve', 'verified')
 
-    expect(postData).toHaveBeenNthCalledWith(1, '/api/v1/test-management/cases', draft)
+    expect(postData).toHaveBeenNthCalledWith(1, '/api/v1/test-management/cases', draft, { suppressToast: true })
     expect(getData).toHaveBeenNthCalledWith(1, '/api/v1/test-management/cases/case-1')
     expect(patchData).not.toHaveBeenCalled()
     expect('updateCase' in testManagementService).toBe(false)

@@ -101,6 +101,7 @@ def member(monkeypatch):
     monkeypatch.setattr(deps, "get_accessible_project_ids", AsyncMock(return_value={PROJECT}))
     # TM-6: folders off, as this file's fake session has no flag to read (on: test_test_case_folders_unit.py).
     monkeypatch.setattr("app.routers.test_management_library.folders_enabled", AsyncMock(return_value=False))
+    monkeypatch.setattr("app.services.test_case_field_service.fields_enabled", AsyncMock(return_value=False))
 
 
 def _csv(*lines: str) -> bytes:

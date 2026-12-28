@@ -412,6 +412,8 @@ _D_RECORDS: tuple[Location, ...] = (
     _ref("service_ownership_rules", "created_by", "Service ownership rules they created"),
     _ref("requirements", "created_by_id", "Requirements they added"),
     _ref("test_case_folders", "created_by_id", "Test case folders they added"),
+    _ref("test_case_field_definitions", "created_by_id", "Custom test case fields they added"),
+    _ref("test_case_templates", "created_by_id", "Test case templates they added"),
     _ref("test_case_requirement_links", "created_by_id", "Requirement links they created"),
     _ref("dismissed_duplicate_pairs", "dismissed_by_user_id", "Duplicate pairs they dismissed"),
     _ref("canonical_test_cases", "retirement_confirmed_by_id", "Test retirements they confirmed"),
@@ -441,6 +443,8 @@ _NOT_ACCOUNT = ("Out of scope: a CI- or admin-supplied handle / contact, not Tes
                 "(a GitHub handle is not a username; the guide says so — D-W31-13)")
 
 # ── E. The other stores, the one non-ORM table, and what is out of scope ──────────────────────────────────
+_IN_FIELDS = ("An account id (no name) in the project's own test case fields; it reads as whatever name the account has, "
+              "so an erasure shows the replacement name")
 _E_POSTGRES: tuple[Location, ...] = (
     _row("auth_token_revocations", "user_id", export_as="none", category=None, erase="keep_record",
          label="The sign-out cutoff", where="non-ORM table (migration 0159; core/token_revocation.py)",
@@ -454,6 +458,14 @@ _E_POSTGRES: tuple[Location, ...] = (
          label="Component owner maps", reason=_NOT_ACCOUNT),
     _row("service_ownership_rules", "team_contact", match="value", export_as="none", category=None,
          erase="out_of_scope", label="Team contacts on ownership rules", reason=_NOT_ACCOUNT),
+    # TM-6 L3 (migration 0312): the JSON keeps the id of a person a "user" field names, as assignee_id does. An
+    # erasure pseudonymises the account the id points to, so the value reads as the replacement name from then on.
+    _row("managed_test_cases", "custom_fields", match="none", export_as="none", category=None,
+         erase="keep_record", label="People named in custom test case fields", reason=_IN_FIELDS),
+    _row("test_case_versions", "custom_fields", match="none", export_as="none", category=None,
+         erase="keep_record", label="People named in custom fields of saved versions", reason=_IN_FIELDS),
+    _row("test_case_templates", "custom_fields", match="none", export_as="none", category=None,
+         erase="keep_record", label="People named in custom fields of templates", reason=_IN_FIELDS),
     _row("pipeline_event_outbox", "payload", match="none", export_as="none", category=None,
          erase="keep_record", label="Pending pipeline timeline evidence",
          reason="Pending redacted delivery data follows the source project and run retention."),

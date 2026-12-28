@@ -61,6 +61,7 @@ from app.services.test_case_lifecycle_service import (
     transition,
     version_source,
 )
+from app.services.test_case_field_vocab import FieldTest
 from app.services.test_case_parameters import mask_parameters, merge_masked_parameters
 from app.services import test_management_webhooks as webhooks
 from app.services import test_plan_history_vocab as plan_history_vocab
@@ -195,15 +196,17 @@ class CaseListFilters:
     automation: str | None = None              # CASE_AUTOMATION_FILTERS
     requirement_key: str | None = None         # normalize_requirement_key(...) of the QUERY value
     folder: FolderFilter | None = None
+    custom_fields: tuple[FieldTest, ...] = ()  # TM-6 L3, from ``test_case_field_service.parse_filters``
 
     @property
     def authored_only(self) -> bool:
         """Only authored cases can answer: an owner, an automation state, a
-        requirement, a folder, or several values of one list (the automation
-        union filters by none of them)."""
+        requirement, a folder, a custom field, or several values of one list
+        (the automation union filters by none of them)."""
         return bool(
             self.owner_id is not None
             or self.folder is not None
+            or self.custom_fields
             or self.automation is not None
             or self.requirement_key
             or len(self.statuses) > 1
@@ -250,6 +253,10 @@ def apply_case_list_filters(query, filters: CaseListFilters):
         )
     if filters.folder is not None:
         query = query.where(_folder_clause(filters.folder))
+    if filters.custom_fields:
+        from app.services.test_case_field_service import filter_clause
+
+        query = query.where(filter_clause(filters.custom_fields))
     return query
 
 
@@ -421,6 +428,7 @@ async def parse_case_list_filters(
     requirement: object = None,
     folder: object = None,
     subfolders: object = True,
+    custom_field: object = None,
 ) -> tuple[CaseListFilters, dict]:
     """W13 TCL-01: the case list's QUERY filters, judged ONE way for the list and the export.
 
@@ -432,13 +440,15 @@ async def parse_case_list_filters(
     (a direct Python call's ``Query`` default) is no filter. A priority is
     aliased (``P0``-``P3``, any case) and must be one of ``CASE_PRIORITIES``,
     a status one of ``LIFECYCLE_STATES``, a type at most 50 characters (422 otherwise).
-    ``folder`` / ``subfolders``: ``parse_folder_filter``.
+    ``folder`` / ``subfolders``: ``parse_folder_filter``. ``custom_field``:
+    ``test_case_field_service.parse_filters``.
     """
     from app.core.test_library_vocab import (
         AUTOMATION_INVALID_SENTENCE,
         CASE_AUTOMATION_FILTERS,
         normalize_requirement_key,
     )
+    from app.services.test_case_field_service import parse_filters
 
     statuses = _status_values(_filter_values(status))
     types = _type_values(_filter_values(test_type))
@@ -462,6 +472,7 @@ async def parse_case_list_filters(
         automation=automation_value,
         requirement_key=requirement_key,
         folder=await parse_folder_filter(db, project_id, folder, subfolders),
+        custom_fields=await parse_filters(db, project_id, custom_field, current_user),
     )
     single = {
         "status": statuses[0] if len(statuses) == 1 else None,
@@ -962,9 +973,15 @@ async def create_managed_test_case(
     if payload.folder_id is not None:
         from app.services.test_case_folder_service import folder_for_cases
         await folder_for_cases(db, payload.project_id, payload.folder_id, current_user)
+    from app.services.test_case_field_service import values_for_new
+    custom_fields = await values_for_new(db, payload.project_id, payload.custom_fields, current_user)
 
     test_case = await _stage_new_case(
-        db, current_user, payload.project_id, payload.model_dump(exclude_unset=True, exclude={"change_summary"}),
+        db, current_user, payload.project_id,
+        {
+            **payload.model_dump(exclude_unset=True, exclude={"change_summary", "custom_fields"}),
+            "custom_fields": custom_fields,
+        },
         change_summary="Initial creation",
     )
     await audit_event(
@@ -1020,6 +1037,7 @@ async def _stage_new_case(
             "priority", "severity", "feature_area", "suite_name", "tags",
             "estimated_duration_minutes", "is_automated", "automation_status",
             "test_fingerprint", "status",
+            *(["custom_fields"] if values.get("custom_fields") else []),
         ],
         requirement_links=[],
     )
@@ -1032,7 +1050,7 @@ async def _stage_new_case(
 CLONED_FIELDS: tuple[str, ...] = (
     "description", "objective", "preconditions", "steps", "parameters", "expected_result", "test_data",
     "test_type", "priority", "severity", "feature_area", "suite_name", "tags", "estimated_duration_minutes",
-    "folder_id",
+    "folder_id", "custom_fields",
 )
 
 
@@ -1133,6 +1151,12 @@ async def update_managed_test_case(
         # Another folder is not an edit of the case: it is audited, and saves no version.
         del update_data["folder_id"]
         await _move_to_folder(db, test_case, to_folder, current_user)
+    if "custom_fields" in update_data:
+        values = await _custom_values(db, test_case, update_data["custom_fields"] or {}, change_type, current_user)
+        if values == (test_case.custom_fields or None):
+            del update_data["custom_fields"]
+        else:
+            update_data["custom_fields"] = values
     if not update_data:
         return test_case
 
@@ -1205,6 +1229,22 @@ async def update_managed_test_case(
         old_values=old, new_values=_audit_values(update_data),
     )
     return test_case
+
+
+async def _custom_values(
+    db: AsyncSession, test_case: ManagedTestCase, sent: dict, change_type: str, current_user: User,
+) -> Optional[dict]:
+    """TM-6 L3: the case's custom field values after this edit.
+
+    A restore puts the older version's values back as they were. A field that
+    was removed since, an option that is gone or a person who left is the
+    history's, not a mistake of the one who restores.
+    """
+    if change_type == "restored":
+        return dict(sent) or None
+    from app.services.test_case_field_service import edited_values
+
+    return await edited_values(db, test_case.project_id, test_case.custom_fields, sent, current_user)
 
 
 async def _move_to_folder(db: AsyncSession, test_case: ManagedTestCase, folder: Any, current_user: User) -> None:

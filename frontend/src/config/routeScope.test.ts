@@ -67,6 +67,8 @@ describe('routeScope', () => {
       '/settings/gitlab',
       '/settings/retention',
       '/settings/team-channels',
+      // TM-6: a project's own test case fields and templates; the page shows the picker prompt.
+      '/settings/test-case-fields',
       '/settings/webhooks',
     ])
   })

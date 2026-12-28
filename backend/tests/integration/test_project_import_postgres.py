@@ -420,6 +420,12 @@ async def test_the_round_trip_copies_every_entity_into_a_new_project_and_nothing
         "WHERE c.project_id = :p"
     )
     assert await _scalar(env, origin, p=new_id) == "Refund reverses the ledger entry"
+    # TM-6: the values travel, scrubbed; a person in one is an assignment and does not.
+    cases = await _column_values(env, "managed_test_cases", "custom_fields", new_id)
+    [values] = [value for value in cases if value is not None]
+    assert set(values) == {"browser", "notes"} and values["browser"] == "Chrome" and "ghp_" not in values["notes"]
+    assert await _column_values(env, "test_case_templates", "custom_fields", new_id) == [{"browser": "Safari"}]
+    assert sorted(await _column_values(env, "test_case_field_definitions", "key", new_id)) == ["browser", "expert", "notes"]
     trackers = "SELECT requirement_tracker FROM projects WHERE id = :p"
     assert (await _scalar(env, trackers, p=seeded.project_id), await _scalar(env, trackers, p=new_id)) == ("jira", None)
 
@@ -801,8 +807,9 @@ async def test_a_pre_w25d_archive_imports_with_quality_gates_skipped_and_nothing
     from app.services.project_export_entities import CATALOG_TABLES                      # W30: a schema-1 archive
     from tests.integration.project_transfer_seed import exported_counts
 
-    # TM-7, TM-6: the archive is from before requirement records (0310) and folders (0311), and lists neither.
-    newer = ("requirements", "test_case_folders")
+    # TM-7, TM-6: the archive is from before requirement records (0310), folders (0311) and custom fields and
+    # templates (0312), and lists none of them.
+    newer = ("requirements", "test_case_folders", "test_case_field_definitions", "test_case_templates")
     EXPORTED_TABLES = [table for table in CATALOG_TABLES if table not in newer]
     archive = FIXTURE.read_bytes()
     members = _members(archive)

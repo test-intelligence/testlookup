@@ -1442,6 +1442,7 @@ jobs:
           tests/integration/test_requirements_postgres.py
           tests/integration/test_requirement_lookup_postgres.py
           tests/integration/test_test_case_folders_postgres.py
+          tests/integration/test_test_case_custom_fields_postgres.py
           tests/integration/test_test_case_import_postgres.py
           tests/integration/test_test_management_data_export_postgres.py
           tests/integration/test_test_management_audit_coverage_postgres.py

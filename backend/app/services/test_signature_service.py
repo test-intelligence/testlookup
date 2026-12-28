@@ -200,8 +200,12 @@ def _fields(row: Any, names: Iterable[str]) -> dict[str, Any]:
 
 def case_facts(version: Any) -> dict[str, Any]:
     """A saved version as it is signed. A masked parameter counts by its name only: a digest
-    over a short secret value could be tried against guesses."""
-    return {**_fields(version, CASE_FIELDS), "parameters": mask_parameters(version.parameters)}
+    over a short secret value could be tried against guesses.
+
+    The custom fields count only where the version has some: what was signed
+    before they existed (0312) keeps the digest it was signed with."""
+    facts = {**_fields(version, CASE_FIELDS), "parameters": mask_parameters(version.parameters)}
+    return {**facts, "custom_fields": version.custom_fields} if version.custom_fields else facts
 
 
 async def _case(db: AsyncSession, case_id: uuid.UUID, number: Optional[int]) -> Optional[dict[str, Any]]:

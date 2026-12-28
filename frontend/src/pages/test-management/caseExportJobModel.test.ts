@@ -35,6 +35,11 @@ describe('caseExportFilters', () => {
     expect(caseExportFilters({ subfolders: false })).toEqual({})
   })
 
+  it('keeps the filters by custom field, a single one as a list too', () => {
+    expect(caseExportFilters({ custom_field: 'browser:Chrome' })).toEqual({ custom_field: ['browser:Chrome'] })
+    expect(caseExportFilters({ custom_field: ['browser:Chrome', 'due:'] })).toEqual({ custom_field: ['browser:Chrome', 'due:'] })
+  })
+
   it('is empty without filters', () => {
     expect(caseExportFilters()).toEqual({})
     expect(caseExportFilters({ status: null, search: '   ', owner: undefined })).toEqual({})

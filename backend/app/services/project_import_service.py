@@ -80,6 +80,7 @@ from app.services.project_export_entities import (
 )
 from app.services.project_import_rows import row_model_for, row_values
 from app.services.safe_archive import UnsafeZipError, looks_like_zip, scan_zip
+from app.services.test_case_field_vocab import USER as PERSON_FIELD
 
 _slog = structlog.get_logger(__name__)
 
@@ -1029,6 +1030,7 @@ class _Context:
     review_cases: dict[uuid.UUID, "_KeptReview"] = dataclasses.field(default_factory=dict)
     unclaimed_reviews: set[uuid.UUID] = dataclasses.field(default_factory=set)  # source review ids → pending, no claimant
     orphan_reviews: set[uuid.UUID] = dataclasses.field(default_factory=set)     # open reviews no kept case stands behind
+    person_fields: set[str] = dataclasses.field(default_factory=set)            # TM-6: the custom fields that name a person
 
     @property
     def has_history(self) -> bool:
@@ -1062,6 +1064,14 @@ class _Context:
 
 def _entity_rules(ctx: _Context, spec: EntitySpec, values: dict[str, Any], source_id: Any) -> None:
     """The per-entity rules of contract §2.1 that are not plain column specs."""
+    if spec.table == "test_case_field_definitions" and values.get("type") == PERSON_FIELD:
+        ctx.person_fields.add(str(values.get("key")))
+    elif isinstance(values.get("custom_fields"), dict):
+        # TM-6: a person in a custom field is an assignment, as the owner is
+        kept_values = {key: value for key, value in values["custom_fields"].items() if key not in ctx.person_fields}
+        if len(kept_values) != len(values["custom_fields"]):
+            ctx.cleared[(spec.table, "custom_fields", "assignment")] += 1
+        values["custom_fields"] = kept_values or None
     if spec.table == "managed_test_cases" and values.get("status") in vocab.REVIEW_RESET_STATES:
         kept = ctx.review_cases.get(source_id)              # W37 F-7: only with Keep reviews (D-6)
         if kept is None:

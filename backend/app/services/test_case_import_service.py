@@ -44,7 +44,10 @@ from app.core.test_library_vocab import (
     IMPORT_V2_HEADERS,
     IMPORT_XLSX_TOO_BIG,
 )
+from app.services import test_case_field_service as field_service
+from app.services import test_case_field_vocab as field_vocab
 from app.services import test_case_folder_service as folder_service
+from app.services.test_case_field_vocab import Field, FieldError
 from app.services.test_case_folder_vocab import FolderNameError, key_of, key_of_names, split_path
 from app.services.test_management_audit_service import activity_summarised_elsewhere
 
@@ -174,11 +177,18 @@ def _format_of(file_name: str) -> str:
     raise HTTPException(status_code=400, detail=IMPORT_NOT_A_FILE)
 
 
-def _columns(header: list[str], parsed: ParsedImport, *, upsert: bool = False, folders: bool = False) -> dict[int, str]:
+#: A column of one of the project's own fields: this and the field's key.
+_CUSTOM = "custom:"
+
+
+def _columns(header: list[str], parsed: ParsedImport, *, upsert: bool = False, folders: bool = False,
+             custom: Sequence[Field] = ()) -> dict[int, str]:
     """Column index -> field (or ``status``); fills the header report. The first of a repeated header wins.
 
     ``upsert`` also reads ``ID`` and ``Version`` (ignored otherwise), ``folders``
-    ``Folder path`` (an unknown column while the project has folders off)."""
+    ``Folder path`` (an unknown column while the project has folders off) and
+    ``custom`` a ``Field: <name>`` column for each of these fields."""
+    custom_headers = {_header_key(field_vocab.HEADER_PREFIX + own.name): _CUSTOM + own.key for own in custom}
     columns: dict[int, str] = {}
     taken: set[str] = set()
     for index, raw in enumerate(header):
@@ -191,6 +201,8 @@ def _columns(header: list[str], parsed: ParsedImport, *, upsert: bool = False, f
             target = IMPORT_UPSERT_HEADERS.get(key)
         if target is None and folders:
             target = IMPORT_FOLDER_HEADERS.get(key)
+        if target is None:
+            target = custom_headers.get(key)
         if target is not None and target not in taken:
             columns[index] = target
             taken.add(target)
@@ -205,7 +217,8 @@ def _columns(header: list[str], parsed: ParsedImport, *, upsert: bool = False, f
     return columns
 
 
-def parse_upload(file_name: str, content: bytes, *, upsert: bool = False, folders: bool = False) -> ParsedImport:
+def parse_upload(file_name: str, content: bytes, *, upsert: bool = False, folders: bool = False,
+                 custom: Sequence[Field] = ()) -> ParsedImport:
     """Pure: the format, the header report and every non-empty data row (at most ``IMPORT_MAX_ROWS``).
 
     400 not a .csv / .xlsx (or an .xlsx that is no zip); 422 unreadable, a
@@ -220,7 +233,7 @@ def parse_upload(file_name: str, content: bytes, *, upsert: bool = False, folder
             if not any((c or "").strip() for c in cells):
                 continue                                   # a fully empty row is skipped, not counted
             if columns is None:
-                columns = _columns(cells, parsed, upsert=upsert, folders=folders)
+                columns = _columns(cells, parsed, upsert=upsert, folders=folders, custom=custom)
                 continue
             if len(parsed.rows) >= IMPORT_MAX_ROWS:
                 raise HTTPException(status_code=422, detail=IMPORT_TOO_MANY_ROWS)
@@ -262,6 +275,7 @@ class RowCheck:
     status: Optional[str] = None                           # a non-draft Status the file named (not applied)
     folder: list[str] = field(default_factory=list)        # the names of its Folder path; [] = in no folder
     moves: bool = False                                    # the row puts its case in ``folder`` (or in none)
+    custom: dict[str, str] = field(default_factory=dict)   # the text of its ``Field: …`` cells, by the field's key
 
 
 def parse_steps(text: str) -> list[dict]:
@@ -330,20 +344,26 @@ def parse_parameters_json(text: str) -> Optional[list[dict]]:
     return rows
 
 
-def check_row(row: int, raw: dict[str, str]) -> RowCheck:
-    """Validate one data row (vocabularies, lengths, the export's ``'``); never raises."""
+def check_row(row: int, raw: dict[str, str], custom: Sequence[Field] = ()) -> RowCheck:
+    """Validate one data row (vocabularies, lengths, the export's ``'``); never raises.
+
+    The project's own fields (``custom``) are only read here: what their text
+    may be depends on the case (:meth:`CustomColumns.judge`)."""
     from app.core import test_library_vocab as v
 
+    labels = {**_COLUMN_LABELS, **{_CUSTOM + own.key: own.name for own in custom}}
     check = RowCheck(row=row, fields={}, reasons=[], warnings=[])
     cells: dict[str, str] = {}
     for key, text in raw.items():
         text, unquoted = unquote_export_cell(text)
         if unquoted:
-            check.warnings.append(v.IMPORT_WARN_QUOTE.format(column=_COLUMN_LABELS[key]))
+            check.warnings.append(v.IMPORT_WARN_QUOTE.format(column=labels[key]))
         if len(text) > v.IMPORT_MAX_CELL_CHARS:
-            check.reasons.append(v.IMPORT_ROW_CELL_TOO_LONG.format(column=_COLUMN_LABELS[key]))
+            check.reasons.append(v.IMPORT_ROW_CELL_TOO_LONG.format(column=labels[key]))
             continue
         cells[key] = text
+        if key.startswith(_CUSTOM):
+            check.custom[key.removeprefix(_CUSTOM)] = text
     title = cells.get("title", "").strip()
     if not 3 <= len(title) <= 500:
         check.reasons.append(v.IMPORT_ROW_TITLE)
@@ -410,6 +430,62 @@ def check_row(row: int, raw: dict[str, str]) -> RowCheck:
     return check
 
 
+# ── the project's own fields (TM-6 L3) ────────────────────────────────────────
+
+
+@dataclass
+class CustomColumns:
+    """The project's fields, and what reading their cells needs: who a cell can name, and who the cases name."""
+
+    fields: Sequence[Field] = ()
+    in_file: frozenset[str] = frozenset()                  # the keys of those the file has a column for
+    people: dict[str, str] = field(default_factory=dict)   # a username or email, lower case -> a person's id
+    names: dict[str, str] = field(default_factory=dict)    # the id of a person a stored case names -> the username
+
+    def judge(self, check: RowCheck, stored: Optional[dict[str, Any]]) -> dict[str, Any]:
+        """Field key -> new value (``None``: emptied) for each cell that says something else than the case has.
+
+        ``stored``: the case's values; ``None`` for a new case, which needs every required
+        field. What a cell cannot be is a reason of the row.
+        """
+        has = stored or {}
+        changes: dict[str, Any] = {}
+        for own in self.fields:
+            now = has.get(own.key)
+            if own.key in self.in_file:
+                text = check.custom.get(own.key, "")
+                if text.strip() == field_vocab.text_of(own, now, self.names).strip():
+                    text = ""                              # as exported: nothing to change, whatever the rules say now
+                    if now is not None:
+                        continue
+                try:
+                    value = field_vocab.value_from_text(own, text, self.people, now)
+                except FieldError as exc:
+                    check.reasons.append(str(exc))
+                    continue
+                if value != now:
+                    changes[own.key] = value
+            if own.required and changes.get(own.key, now) is None and (stored is None or now is not None):
+                check.reasons.append(field_vocab.required_sentence([own.name]))
+        return changes
+
+
+async def _custom_columns(db: Any, project_id: Any, parsed: ParsedImport, custom: Sequence[Field],
+                          stored: dict[Any, Any]) -> CustomColumns:
+    """The fields with the people the file's cells and the stored cases name: at most three reads."""
+    if not custom:
+        return CustomColumns()
+    in_file = frozenset(name.removeprefix(_CUSTOM) for name in parsed.fields if name.startswith(_CUSTOM))
+    persons = [own.key for own in custom if own.type == field_vocab.USER and own.key in in_file]
+    written = {unquote_export_cell(raw.get(_CUSTOM + key, ""))[0] for _row, raw in parsed.rows for key in persons}
+    named = {str(row.custom_fields[key]) for row in stored.values() for key in persons if (row.custom_fields or {}).get(key)}
+    return CustomColumns(
+        fields=custom, in_file=in_file,
+        people=await field_service.people_by_text(db, project_id, written),
+        names=await field_service.usernames(db, named),
+    )
+
+
 # ── the import ────────────────────────────────────────────────────────────────
 
 
@@ -460,7 +536,8 @@ def _row_result(check: RowCheck, outcome: str, **extra: Any) -> dict:
 
 
 async def import_cases(db: Any, *, project_id: Any, actor: Any, file_name: str, content: bytes,
-                       dry_run: bool, mode: str = "create", folders: bool = False) -> dict:
+                       dry_run: bool, mode: str = "create", folders: bool = False,
+                       custom: Sequence[Field] = ()) -> dict:
     """A ``TestCaseImportResponse`` body. A dry run writes nothing (no add, no flush); an apply
     creates each valid row in its own SAVEPOINT and stages ONE ``test_case.imported`` row.
 
@@ -469,34 +546,39 @@ async def import_cases(db: Any, *, project_id: Any, actor: Any, file_name: str, 
 
     ``folders`` (they are on for the project): the ``Folder path`` column puts
     each case in its folder. A folder the project does not have is named by the
-    dry run and added by the apply."""
+    dry run and added by the apply.
+
+    ``custom``: the project's own fields in use (none while they are off): a
+    ``Field: <name>`` column sets the field, and a new case needs the required ones."""
     from app.core.test_library_vocab import IMPORT_DUPLICATE_EXISTING, IMPORT_DUPLICATE_ROW, IMPORT_SAVE_FAILED
     from app.models.schemas import ManagedTestCaseCreate
 
     name = safe_file_name(file_name)
     upsert = mode == "upsert"
-    parsed = parse_upload(name, content, upsert=upsert, folders=folders)
+    parsed = parse_upload(name, content, upsert=upsert, folders=folders, custom=custom)
     known = await _existing_fingerprints(db, project_id)
     stored = await _stored_cases(db, project_id, parsed) if upsert else {}
     folder_keys = await _folder_keys(db, stored) if "folder_path" in parsed.fields else {}
+    columns = await _custom_columns(db, project_id, parsed, custom, stored)
     seen_ids: dict[Any, int] = {}
     to_update: list[tuple[RowCheck, Any, Any]] = []
     seen_rows: dict[str, int] = {}
     results: list[dict] = []
     to_create: list[tuple[RowCheck, ManagedTestCaseCreate, str]] = []
     for row, raw in parsed.rows:
-        check = check_row(row, raw)
+        check = check_row(row, raw, custom)
         if upsert and raw.get("case_id", "").strip():
-            planned = plan_update(check, raw, parsed.fields, stored, seen_ids, name, folder_keys)
+            planned = plan_update(check, raw, parsed.fields, stored, seen_ids, name, folder_keys, columns)
             results.append(planned.result)
             if planned.payload is not None:
                 to_update.append((check, planned.case_id, planned.payload))
             continue
+        own_values = columns.judge(check, None)
         if check.reasons:
             results.append(_row_result(check, "invalid"))
             continue
         try:
-            payload = ManagedTestCaseCreate(project_id=project_id, **check.fields)
+            payload = ManagedTestCaseCreate(project_id=project_id, custom_fields=own_values or None, **check.fields)
         except Exception as exc:  # noqa: BLE001 -- a schema limit is this row's reason
             check.reasons.append(IMPORT_SAVE_FAILED.format(detail=_validation_detail(exc)))
             results.append(_row_result(check, "invalid"))
@@ -530,7 +612,7 @@ _UPDATE_TEXT = ("feature_area", "objective", "preconditions", "expected_result",
                 "test_data")
 #: Vocabulary columns: an empty cell keeps the stored value (the create defaults are not an edit).
 _UPDATE_VOCAB = ("test_type", "priority", "severity", "is_automated", "automation_status")
-_STORED_COLUMNS = ("id", "version", "status", "title", "tags", "steps", "parameters", "folder_id",
+_STORED_COLUMNS = ("id", "version", "status", "title", "tags", "steps", "parameters", "folder_id", "custom_fields",
                    *_UPDATE_TEXT, *_UPDATE_VOCAB)
 
 
@@ -617,7 +699,8 @@ def _changes(check: RowCheck, raw: dict[str, str], columns: set[str], stored: An
 
 
 def plan_update(check: RowCheck, raw: dict[str, str], columns: set[str], stored_cases: dict[Any, Any],
-                seen_ids: dict[Any, int], file_name: str, folder_keys: Optional[dict[Any, str]] = None) -> PlannedUpdate:
+                seen_ids: dict[Any, int], file_name: str, folder_keys: Optional[dict[Any, str]] = None,
+                custom: Optional[CustomColumns] = None) -> PlannedUpdate:
     """Judge one row that names an ``ID``: invalid, conflict, unchanged, or an update with its fields.
 
     An ID that is no case of this project (another project's, or none) reads
@@ -651,6 +734,7 @@ def plan_update(check: RowCheck, raw: dict[str, str], columns: set[str], stored_
     status = getattr(stored.status, "value", stored.status)
     if stored.status in RETIRED_STATES:
         check.reasons.append(v.IMPORT_ROW_RETIRED.format(status=status))
+    own_changes = custom.judge(check, stored.custom_fields or {}) if custom is not None else {}
     if check.reasons:
         return PlannedUpdate(_row_result(check, "invalid", case_id=case_id))
     # The Status column is never applied. Only one that differs from the case's is worth saying.
@@ -666,6 +750,8 @@ def plan_update(check: RowCheck, raw: dict[str, str], columns: set[str], stored_
     if raw.get("steps", "").strip() and "steps_json" not in columns:
         check.warnings.append(v.IMPORT_WARN_STEPS_V1)
     changes = _changes(check, raw, columns, stored)
+    if own_changes:
+        changes["custom_fields"] = own_changes
     # An empty cell takes the case out of its folder, as it clears any other text.
     check.moves = "folder_path" in columns and key_of_names(check.folder) != (folder_keys or {}).get(case_id, "")
     changed = sorted([*changes, *(["folder_path"] if check.moves else [])])

@@ -54,6 +54,7 @@ from app.services.requirement_traceability_service import (
     traceability_enabled,
     traceability_gaps,
 )
+from app.services.test_case_field_service import active_fields
 from app.services.test_case_folder_service import folders_enabled
 from app.services.test_case_import_service import import_cases, read_bounded
 from app.services.test_case_timeline_service import case_timeline
@@ -123,7 +124,8 @@ async def import_test_cases(
 
     With folders on, the ``Folder path`` column (``Checkout/Payments``) puts each
     case in its folder. The dry run lists the folders the project does not have
-    as ``new_folders``; the import adds them.
+    as ``new_folders``; the import adds them. A ``Field: <name>`` column sets
+    that custom field, and a new case needs a value for the required ones.
     """
     from app.core.test_library_vocab import IMPORT_MODE_INVALID, IMPORT_MODES  # noqa: PLC0415
 
@@ -134,7 +136,8 @@ async def import_test_cases(
     content = await read_bounded(file)
     result = await import_cases(db, project_id=project_id, actor=current_user,
                                 file_name=file.filename or "upload", content=content, dry_run=dry_run,
-                                mode=mode, folders=await folders_enabled(db, project_id=project_id, user=current_user))
+                                mode=mode, folders=await folders_enabled(db, project_id=project_id, user=current_user),
+                                custom=await active_fields(db, project_id, current_user))
     if not dry_run and result["summary"]["created"] + result["summary"].get("updated", 0) > 0:
         await db.commit()
         await emit_staged_test_management_metrics(db)

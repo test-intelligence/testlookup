@@ -12,13 +12,15 @@
  * (backend/app/services/test_case_version_diff.py). Both are tested on
  * `__fixtures__/caseVersionDiffs.json`.
  */
+import type { CaseField, CustomFieldValue, CustomFieldValues } from '@/types/test-library'
 import type { ManagedTestCase, TestCaseParameter, TestCaseVersion, TestCaseVersionLink, TestStep } from '@/types/test-management'
 import { statusLabel } from './caseStatusModel'
+import { FIELDS_LABEL, shownValue } from './customFieldModel'
 
 export type HistoryFieldKey =
   | 'title' | 'status' | 'assignee_id' | 'description' | 'objective' | 'preconditions' | 'steps' | 'expected_result'
   | 'parameters' | 'test_data' | 'requirement_links' | 'test_type' | 'priority' | 'severity' | 'feature_area' | 'suite_name' | 'tags'
-  | 'estimated_duration_minutes' | 'is_automated' | 'automation_status'
+  | 'estimated_duration_minutes' | 'is_automated' | 'automation_status' | 'custom_fields'
 
 /** The restorable fields + status + owner, labelled, in reading order. */
 export const HISTORY_FIELDS: Array<{ key: keyof TestCaseVersion & HistoryFieldKey; label: string }> = [
@@ -42,6 +44,7 @@ export const HISTORY_FIELDS: Array<{ key: keyof TestCaseVersion & HistoryFieldKe
   { key: 'estimated_duration_minutes', label: 'Estimated duration' },
   { key: 'is_automated', label: 'Automated' },
   { key: 'automation_status', label: 'Automation status' },
+  { key: 'custom_fields', label: FIELDS_LABEL },
 ]
 
 const LABELS = new Map<string, string>(HISTORY_FIELDS.map((f) => [f.key, f.label]))
@@ -82,6 +85,14 @@ export interface RequirementChange {
   after?: string
 }
 
+/** Another value of one of the project's own fields (TM-6 L3), as text. */
+export interface CustomFieldChange {
+  key: string
+  name: string
+  before: string
+  after: string
+}
+
 export interface FieldChange {
   key: HistoryFieldKey
   label: string
@@ -93,6 +104,7 @@ export interface FieldChange {
   steps?: StepChange[]
   parameters?: ParameterChange[]
   requirements?: RequirementChange[]
+  customFields?: CustomFieldChange[]
 }
 
 type Side = TestCaseVersion | ManagedTestCase
@@ -100,6 +112,10 @@ type Side = TestCaseVersion | ManagedTestCase
 export interface DiffOptions {
   /** A user id's name for the Owner row (the case's owner, the people who changed it); else "user <first 8>". */
   nameOf?: (userId: string) => string | null | undefined
+  /** The project's own fields in its order, the removed ones too: a change names the field, not its key. */
+  fields?: readonly Pick<CaseField, 'key' | 'name' | 'type'>[]
+  /** The names of the people those fields' values name, by user id. */
+  people?: Record<string, string>
 }
 
 function isVersion(side: Side): side is TestCaseVersion {
@@ -202,6 +218,26 @@ export function diffRequirementLinks(before: TestCaseVersionLink[], after: TestC
   return changes
 }
 
+/** The project's own fields whose value differs, in the project's order; a field it no longer knows comes last. */
+export function diffCustomFields(
+  before: CustomFieldValues | null | undefined, after: CustomFieldValues | null | undefined, options: DiffOptions = {},
+): CustomFieldChange[] {
+  const old = before ?? {}
+  const now = after ?? {}
+  const fields = options.fields ?? []
+  const known = fields.map((field) => field.key)
+  const others = Array.from(new Set([...Object.keys(old), ...Object.keys(now)])).filter((key) => !known.includes(key)).sort()
+  return [...known, ...others].filter((key) => !sameJson(old[key], now[key])).map((key) => {
+    const field = fields.find((one) => one.key === key)
+    const words = (value: CustomFieldValue | undefined) => {
+      if (value === undefined || value === null) return EMPTY
+      if (field) return shownValue(field, value, options.people)
+      return options.people?.[String(value)] ?? (Array.isArray(value) ? value.join(', ') : String(value))
+    }
+    return { key, name: field?.name ?? key, before: words(old[key]), after: words(now[key]) }
+  })
+}
+
 /** The links a side recorded; null when it recorded none of them (an older version, or the case itself). */
 function linksOf(side: Side): TestCaseVersionLink[] | null {
   return isVersion(side) && Array.isArray(side.requirement_links) ? side.requirement_links : null
@@ -265,6 +301,11 @@ export function diffVersions(before: Side, after: Side, options: DiffOptions = {
         if (!old || !now) break
         const requirements = diffRequirementLinks(old, now)
         if (requirements.length) changes.push({ key, label: 'Requirements', requirements })
+        break
+      }
+      case 'custom_fields': {
+        const customFields = diffCustomFields(before.custom_fields, after.custom_fields, options)
+        if (customFields.length) changes.push({ key, label: FIELDS_LABEL, customFields })
         break
       }
       case 'tags': {

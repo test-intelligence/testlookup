@@ -134,6 +134,7 @@ def _managed_obj(**kwargs) -> SimpleNamespace:
         "folder_id": None,
         "cloned_from_id": None,
         "cloned_from_version": None,
+        "custom_fields": None,
         "tags": None,
         "status": "draft",
         "version": 1,

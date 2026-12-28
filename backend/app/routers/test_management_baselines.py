@@ -51,7 +51,7 @@ async def _source(
     filters, _single = await parse_case_list_filters(
         db, user, project_id=project_id, status=sent.status, test_type=sent.test_type, priority=sent.priority,
         automation=sent.automation or None, requirement=sent.requirement, folder=sent.folder,
-        subfolders=sent.subfolders,
+        subfolders=sent.subfolders, custom_field=sent.custom_field,
     )
     return baselines.Source(sent.kind, filters=filters, search=sent.search, suite_name=sent.suite_name)
 

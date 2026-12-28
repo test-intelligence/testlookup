@@ -113,6 +113,10 @@ logger = structlog.get_logger(__name__)
 # ingested a run (canonical rows survive the ``test_runs`` delete — their
 # run pointers are SET NULL), the transaction rolled back, and nothing at
 # all was deleted, ``test_runs`` included.
+#
+# Kept on purpose: ``test_case_field_definitions`` and ``test_case_templates``
+# (TM-6). They are how the project is set up, like its environments, and hold
+# nothing a run or a test case wrote.
 _FULL_RESET_TABLES = [
     ("change_requests", ChangeRequest),  # snapshots cascade
     ("change_request_settings", ChangeRequestSettings),

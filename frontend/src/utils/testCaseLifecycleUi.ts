@@ -35,6 +35,8 @@ interface TestCaseListFilterValues {
   folder?: string | null
   /** False: the folder alone, without the folders below it. */
   subfolders?: boolean
+  /** TM-6 L3: `<field key>:<value>` each. */
+  customFields?: readonly string[]
 }
 
 /** The non-empty values, de-duplicated in order. */
@@ -66,6 +68,7 @@ export function buildTestCaseListParams(filters: TestCaseListFilterValues): Reco
   if (filters.requirement) params.requirement = filters.requirement
   if (filters.folder) params.folder = filters.folder
   if (filters.folder && filters.subfolders === false) params.subfolders = false
+  if (filters.customFields?.length) params.custom_field = oneOrMany(values(filters.customFields))
   if (filters.suiteFilter) params.suite_name = filters.suiteFilter
   if (filters.includeAutomation) params.include_automation = true
   if (filters.aiGenerated) params.ai_generated = true

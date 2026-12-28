@@ -40,6 +40,9 @@ from app.models.enums import (  # noqa: F401
     WorkflowType,
 )
 
+#: JSONB whose ``None`` is NULL in the table, not a JSON ``null``; JSON on the SQLite some tests run on.
+NULLABLE_JSONB = JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql")
+
 
 # ── Enums ────────────────────────────────────────────────────
 
@@ -3497,6 +3500,8 @@ class ManagedTestCase(Base):
         ForeignKey("managed_test_cases.id", ondelete="SET NULL"), nullable=True
     )
     cloned_from_version: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # TM-6 L3 (migration 0312): the project's own fields, {field key: value}; NULL = none has a value.
+    custom_fields: Mapped[Optional[dict]] = mapped_column(NULLABLE_JSONB, nullable=True)
     tags: Mapped[Optional[list]] = mapped_column(JSON)              # list[str]
     # Optional authored parameter definitions. Values are masked at the rich
     # detail boundary when the author marks them sensitive.
@@ -3628,6 +3633,8 @@ class TestCaseVersion(Base):
     # The folder the case was in when this version was saved (migration 0311); no
     # foreign key, because a version is never changed and a folder can go.
     folder_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
+    # {field key: value} as the case had it (migration 0312)
+    custom_fields: Mapped[Optional[dict]] = mapped_column(NULLABLE_JSONB, nullable=True)
     tags: Mapped[Optional[list]] = mapped_column(JSON)
     estimated_duration_minutes: Mapped[Optional[int]] = mapped_column(Integer)
     is_automated: Mapped[Optional[bool]] = mapped_column(Boolean)
@@ -3744,6 +3751,90 @@ class TestCaseFolder(Base):
     path: Mapped[str] = mapped_column(String(605), nullable=False)
     path_key: Mapped[str] = mapped_column(String(700), nullable=False)
     depth: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+
+    created_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class TestCaseFieldDefinition(Base):
+    """One of a project's own test case fields (TM-6 L3, migration 0312).
+
+    ``key`` is what the values are stored under (``custom_fields`` of a case and
+    of its saved versions). It is made from the name once and never changes, so
+    a rename touches no case. ``archived_at``: the field was removed while a
+    saved version holds a value of it, so its history keeps a name. The rules
+    are in ``test_case_field_vocab``; only ``test_case_field_service`` writes here.
+    """
+    __tablename__ = "test_case_field_definitions"
+    __table_args__ = (
+        CheckConstraint(
+            "type IN ('text', 'number', 'date', 'single_choice', 'multi_choice', 'user')",
+            name="ck_test_case_fields_type",
+        ),
+        CheckConstraint(
+            "(type IN ('single_choice', 'multi_choice')) = (options IS NOT NULL)", name="ck_test_case_fields_options",
+        ),
+        UniqueConstraint("project_id", "key", name="uq_test_case_fields_project_key"),
+        UniqueConstraint("project_id", "name_key", name="uq_test_case_fields_project_name"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    key: Mapped[str] = mapped_column(String(60), nullable=False)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    name_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    type: Mapped[str] = mapped_column(String(20), nullable=False)
+    options: Mapped[Optional[list]] = mapped_column(NULLABLE_JSONB, nullable=True)     # list[str], choice fields only
+    required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    help_text: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    archived_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    created_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class TestCaseTemplate(Base):
+    """What a new test case of a project can start from (TM-6 L5, migration 0312).
+
+    The New Test Case form fills itself in from it. A case keeps no link to it,
+    so changing or deleting a template changes no case.
+    """
+    __tablename__ = "test_case_templates"
+    __table_args__ = (
+        UniqueConstraint("project_id", "name_key", name="uq_test_case_templates_project_name"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    name_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    test_type: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    priority: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    preconditions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    steps: Mapped[Optional[list]] = mapped_column(NULLABLE_JSONB, nullable=True)
+    expected_result: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    tags: Mapped[Optional[list]] = mapped_column(NULLABLE_JSONB, nullable=True)
+    custom_fields: Mapped[Optional[dict]] = mapped_column(NULLABLE_JSONB, nullable=True)     # as on a case
 
     created_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True

@@ -1,10 +1,10 @@
 /**
  * What changed between two versions of a test case, as before → after lines:
  * steps by position, parameters by name (a masked value is never shown),
- * requirement links by key. Used by the History tab's cards, its "Compare with
+ * requirement links by key, the project's own fields by name. Used by the History tab's cards, its "Compare with
  * current" block and its comparison of any two versions.
  */
-import type { FieldChange, ParameterChange, RequirementChange, StepChange } from './caseHistoryModel'
+import type { CustomFieldChange, FieldChange, ParameterChange, RequirementChange, StepChange } from './caseHistoryModel'
 import { DiffOneSide, DiffPair } from './historyDiff'
 
 function stepLine(change: StepChange) {
@@ -42,6 +42,11 @@ function requirementLine(change: RequirementChange) {
   return <DiffPair key={key} label={`Requirement ${change.requirement}`} before={linkWords(change.before)} after={linkWords(change.after)} />
 }
 
+function customFieldLine(change: CustomFieldChange) {
+  const long = change.before.length > 60 || change.after.length > 60
+  return <DiffPair key={`field-${change.key}`} label={change.name} before={change.before} after={change.after} long={long} />
+}
+
 export default function CaseChangeList({ changes, testId }: { changes: FieldChange[]; testId: string }) {
   return (
     <ul className="m-0 space-y-1 pl-0 list-none text-xs text-[var(--color-text)]" data-testid={testId}>
@@ -49,6 +54,7 @@ export default function CaseChangeList({ changes, testId }: { changes: FieldChan
         if (change.steps) return change.steps.map(stepLine)
         if (change.parameters) return change.parameters.map(parameterLine)
         if (change.requirements) return change.requirements.map(requirementLine)
+        if (change.customFields) return change.customFields.map(customFieldLine)
         return <DiffPair key={change.key} label={change.label} before={change.before} after={change.after} long={change.long} />
       })}
     </ul>
