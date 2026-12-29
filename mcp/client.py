@@ -75,6 +75,10 @@ class PathArgumentError(_ToolError, _ResourceError, ValueError):
     """
 
 
+class SearchError(_ToolError):
+    """A search that could not be done. The message is written for the caller: what was wrong, and what to do."""
+
+
 class BackendHTTPError(httpx.HTTPStatusError, _ToolError, _ResourceError):
     """An anticipated SDK error with safe text and the original HTTP response.
 

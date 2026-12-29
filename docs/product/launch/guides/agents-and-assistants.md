@@ -130,7 +130,7 @@ With no model the page opens with its example prompts and a list of recent runs.
 
 ## 6. Connect an AI assistant with the MCP server
 
-The MCP server lets an assistant or coding agent call TestLookup. It offers 88 tools, 11 resources and 7 prompts. Every tool call becomes a REST call as a TestLookup user, so the assistant sees and changes only what that user may.
+The MCP server lets an assistant or coding agent call TestLookup. It offers 90 tools, 11 resources and 7 prompts. Every tool call becomes a REST call as a TestLookup user, so the assistant sees and changes only what that user may.
 
 **Start it.** From a clone:
 
@@ -191,7 +191,7 @@ The file that holds the block depends on the client, and some clients name the t
 | Metrics | `get_dashboard_metrics`, `get_test_trends`, `get_flaky_tests`, `get_failure_categories`, `get_top_failing_tests`, `get_coverage_report`, `get_chart_data`, `get_execution_metrics` |
 | Analysis | `get_ai_analysis_summary`, `get_run_intelligence`, `get_run_summary`, `get_ai_history`, `diff_ai_versions`, `compare_ai_with_previous`, `get_pipeline_status`, `get_failure_clusters`, `get_deep_findings`, `get_investigation`, `list_investigations` |
 | Agents and reviews | `list_agents`, `get_agent`, `get_agent_invocation`, `list_agent_actions`, `list_pending_reviews` |
-| Search | `search_tests`, `search_test_cases`, `global_search` |
+| Search | `search_tests`, `search_test_cases`, `global_search`; `search` and `fetch` for ChatGPT's deep research and company knowledge |
 | Release | `get_release_gate`, `check_release_readiness`, `check_run_release_readiness`, `get_decision_trail`, `list_release_gate_policies` |
 | Quarantine and defects | `list_quarantine_requests`, `get_quarantine_stats`, `get_defects`, `list_defects` |
 | Activity and settings | `list_project_activity`, `get_activity_event`, `list_saved_views`, `list_digest_subscriptions`, `list_ownership_rules`, `list_feature_flags`, `check_feature_flag`, `get_assignment_options`, `get_transition_policy` |

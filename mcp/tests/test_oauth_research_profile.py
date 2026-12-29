@@ -196,9 +196,10 @@ async def test_contract(f):
             "idempotentHint": True,
             "openWorldHint": False,
         }
-    # TM-8 added three test-management writes, each approved in the browser, and two reads. Keep
-    # the native catalogue pinned while the isolated profile remains search/fetch.
-    assert len(WRITES) == 23 and len(TOOL_HINTS) == 88
+    # TM-8 added three test-management writes, each approved in the browser, and two reads, and
+    # ChatGPT's research features a ``search`` and a ``fetch`` of its own. Keep the native
+    # catalogue pinned while the isolated profile remains search/fetch.
+    assert len(WRITES) == 23 and len(TOOL_HINTS) == 90
     assert {name: TOOL_HINTS[name].read_only for name in (
         "list_pull_requests", "get_pr_draft_status", "request_pr_drafts"
     )} == {"list_pull_requests": True, "get_pr_draft_status": True, "request_pr_drafts": False}

@@ -390,9 +390,15 @@ def test_each_tool_a_resource_points_to_exists_and_only_reads() -> None:
 
 def test_every_tool_is_registered_with_the_limit_and_returns_something_it_can_cut() -> None:
     assert server.marked_tools._limit is result_size.limiter
+    # These two have a fixed shape, so nothing can be cut out of them from outside: they keep within the
+    # limit themselves, which ``test_mcp_search_fetch.py`` checks.
+    shaped = {"search": "SearchResults", "fetch": "FetchedRecord"}
     for name in server.marked_tools.registered:
         function = inspect.unwrap(server.mcp._tool_manager.get_tool(name).fn)
         returned = str(inspect.signature(function).return_annotation)
+        if name in shaped:
+            assert returned == shaped[name]
+            continue
         assert returned in {"str", "dict", "str | dict", "Annotated[CallToolResult, ReleaseReadiness]"}, (name, returned)
 
 

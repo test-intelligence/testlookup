@@ -1,6 +1,6 @@
 # Connecting an AI assistant to TestLookup through MCP, with writes under a person's control
 
-*How the TestLookup MCP server signs in, what its 88 tools may do, and how sixteen of them wait for a person to approve the exact action in a browser.*
+*How the TestLookup MCP server signs in, what its 90 tools may do, and how sixteen of them wait for a person to approve the exact action in a browser.*
 
 An assistant that can approve a quarantine or record a release verdict reads error messages and log lines that anyone with upload rights can write, and a single sentence in a stack trace can try to steer it. Before you connect one, you want to know whose permissions it runs with and what stands between a model's decision and a write.
 
@@ -49,13 +49,13 @@ The stdio configuration from the repository's own documentation looks like this:
 
 The server reads one env file, next to `server.py` or named by `TESTLOOKUP_ENV_FILE`, and never one from the working directory, where a planted `.env` could point the login at another host. For SSE, the `Host` header must match `TESTLOOKUP_MCP_ALLOWED_HOSTS`, which allows loopback only by default.
 
-## 88 tools in three groups
+## 90 tools in three groups
 
-At HEAD the server registers 88 tools, 11 resources and 7 prompts. The MCP SDK is pinned at `mcp==2.4.1`.
+At HEAD the server registers 90 tools, 11 resources and 7 prompts. The MCP SDK is pinned at `mcp==2.4.1`.
 
 | Group | Count | What happens on a call |
 |---|---|---|
-| Read-only | 66 | A read, the stdio `login` tool, or the one `POST` that only verifies a compliance pack. The answer comes straight back. |
+| Read-only | 68 | A read, the stdio `login` tool, or the one `POST` that only verifies a compliance pack. The answer comes straight back. |
 | Direct write | 6 | The request is sent at once, under the account's role. |
 | Gated | 16 | Nothing is sent to the target route until a person approves the exact action. |
 

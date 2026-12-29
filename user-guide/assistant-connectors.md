@@ -205,7 +205,9 @@ ChatGPT on the web connects with OAuth sign-in. It has no field for a key.
 3. In ChatGPT, turn on developer mode, add a custom MCP server with the URL `https://testlookup-mcp.example.com/mcp`, and choose OAuth as its authentication. On a workspace plan an administrator may have to allow this first.
 4. ChatGPT opens TestLookup. [Approve the connection](#connect).
 
-This was written from OpenAI's documentation as read on 24 December 2026. **It has not been tried against ChatGPT.** What was tried is the same sequence with the MCP SDK's own OAuth client.
+**Deep research and company knowledge** search TestLookup with two tools made for them, `search` and `fetch`. They find test results, test runs and releases, and open one at a time. ChatGPT cites a result only when it has a link, so the MCP server has to know your web address: Docker Compose and Kubernetes take it from `PUBLIC_BASE_URL`; on another setup, set `TESTLOOKUP_WEB_URL`. Name a test, an error message, a build or a release in the question; that finds more than a general one.
+
+This was written from OpenAI's documentation as read on 24 and 28 December 2026. **It has not been tried against ChatGPT.** What was tried is the same sequence with the MCP SDK's own OAuth client.
 
 Without OAuth sign-in:
 
@@ -232,5 +234,6 @@ TestLookup sends nothing to an assistant by itself, and offline mode keeps TestL
 | A tool answers with a review URL | The action belongs to a QA lead | Open the URL, approve in TestLookup, then let the assistant repeat the call |
 | The client asks before every tool | It does not read the server's read-only hints, or its approval mode asks always | Change the client's approval setting; in Codex, `default_tools_approval_mode = "writes"` |
 | The assistant says a result was cut to fit | The result was longer than `TESTLOOKUP_MCP_MAX_RESULT_CHARS` (50,000 characters by default) | Ask for fewer days, fewer rows or one suite. If your assistant takes more, raise the setting; see [Result size](../mcp/README.md#result-size) |
+| ChatGPT finds TestLookup results but does not cite them | The results have no link, because the MCP server does not know the web address | Set `PUBLIC_BASE_URL` (Compose, Kubernetes) or `TESTLOOKUP_WEB_URL` to the address people open, with `https://`, and restart the MCP server |
 | Codex cannot connect to `/sse` | Codex does not use SSE | Use `/mcp` |
 | `/health/ready` returns `503` | The MCP server cannot reach the TestLookup API | Check `TESTLOOKUP_API_URL` |

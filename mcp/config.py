@@ -67,6 +67,12 @@ class Settings(BaseSettings):
     # The most characters one tool result or resource may hold. A longer one is
     # cut and says so (``result_size``). 0 switches the limit off.
     mcp_max_result_chars: int = DEFAULT_MAX_RESULT_CHARS
+    # The address people open TestLookup at in their browser, for the links in
+    # ``search`` and ``fetch`` results. Empty: ``mcp_oauth_issuer``, which is
+    # the same address, and no links when that is empty too. An address nobody
+    # could open gives no links and a warning at start; it is not worth
+    # refusing to serve everything else.
+    web_url: str = ""
     # Network transports: also accept a TestLookup API key (``qai_...``) as the
     # caller's bearer credential, forwarded to the API as ``X-API-Key``. Off by
     # default: a network caller then needs a TestLookup access token.
@@ -148,6 +154,15 @@ def resource_url(configured: Settings | None = None) -> str:
 def oauth_issuer(configured: Settings | None = None) -> str:
     """The authorization server's name, spelled as the API spells it (``issuer`` in the same backend module)."""
     return (configured or settings).mcp_oauth_issuer.strip().rstrip("/")
+
+
+def web_address(configured: Settings | None = None) -> str:
+    """Where people open TestLookup in a browser, without a trailing slash; empty when there is no usable address."""
+    configured = configured or settings
+    address = (configured.web_url.strip() or configured.mcp_oauth_issuer.strip()).rstrip("/")
+    parts = _split(address)
+    usable = parts is not None and parts.scheme.lower() in ("http", "https") and not any(mark in address for mark in "@?#, ")
+    return address if usable else ""
 
 
 def _is_this_machine(host: str) -> bool:

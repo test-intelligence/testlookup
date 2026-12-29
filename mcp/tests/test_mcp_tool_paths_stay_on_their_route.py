@@ -47,7 +47,7 @@ FIXED_PATHS = {("POST", "/api/v1/auth/login")}
 #: arguments this file builds (a UUID for every string) are not a valid call. ``login`` refuses
 #: on a network session. Every other tool must reach the backend in the positive test.
 SILENT_FOR_GENERIC_ARGUMENTS = {
-    "correct_classification", "create_defect", "diff_ai_versions", "get_agent", "invoke_agent", "login",
+    "correct_classification", "create_defect", "diff_ai_versions", "fetch", "get_agent", "invoke_agent", "login",
     "record_fix_outcome",
 }
 

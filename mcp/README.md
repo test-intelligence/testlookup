@@ -134,6 +134,7 @@ All settings use the `TESTLOOKUP_` prefix (`mcp/config.py`).
 | `TESTLOOKUP_MCP_ALLOWED_HOSTS` | `127.0.0.1:*,localhost:*,[::1]:*` | Comma-separated `Host` allowlist for the network transports; `:*` allows any port |
 | `TESTLOOKUP_MCP_ALLOWED_ORIGINS` | (empty) | Comma-separated browser `Origin` allowlist for the network transports |
 | `TESTLOOKUP_MCP_MAX_RESULT_CHARS` | `50000` | The most characters one tool result or resource holds. A longer one is cut and says so: see [Result size](#result-size). `0` switches the limit off; any other value must be at least `10000` |
+| `TESTLOOKUP_WEB_URL` | (empty) | The address people open TestLookup at, for the links in [`search` and `fetch`](#search-and-fetch-for-chatgpt) results. Empty: `TESTLOOKUP_MCP_OAUTH_ISSUER`. With neither, the results carry no links |
 | `TESTLOOKUP_MCP_READ_ONLY` | `false` | `true` refuses every request that would change something in TestLookup before it is sent, whichever tool makes it. Reads, sign-in and compliance-pack verification still work. A refused tool answers `code: read_only` |
 | `TESTLOOKUP_MCP_DISABLED_TOOLS` | (empty) | Comma-separated tool names that are not registered, so a client never sees them (for example `invoke_agent,create_share_link`). A name that matches no tool is reported on stderr at start |
 
@@ -356,6 +357,21 @@ preview/propose compatibility switch and is not approval.
 | Tool | Parameters | Description |
 |------|-----------|-------------|
 | `global_search` | `query`, `entity_types?`, `project_id?` | Search all entities: tests, runs, suites, defects, flaky tests, releases |
+
+### `search` and `fetch` for ChatGPT
+
+ChatGPT's deep research and company knowledge use a server through two read tools with fixed names and [a fixed shape](https://developers.openai.com/api/docs/mcp).
+
+| Tool | Arguments | Result |
+|------|-----------|--------|
+| `search` | `query` | `{"results": [{"id", "title", "url"}]}`, at most 20: test results, test runs and releases |
+| `fetch` | `id` | `{"id", "title", "text", "url", "metadata"}`: one record that `search` found |
+
+- **What they find.** Only records that one id opens. An id is `test:<run id>:<test id>`, `run:<run id>` or `release:<release id>`. Suites, defects and flaky tests come from `global_search`, which also says how much it matched; other assistants are better served by it.
+- **How a query is read.** As one phrase with the filters of the search page (`status:failed`, `suite:"API Regression"`, `branch:main`, `release:2.4`, `since:7d`, `type:run`). When the phrase matches nothing, up to five of its words are searched one by one, and records matching the most of them come first. A question that names nothing gets the newest records of the kind it mentions: "why did the last build fail" lists the newest failed runs.
+- **What a record holds.** A run: its totals, its first 50 failing tests with their ids, and its analysis with the review state. A test result: its error message and steps. A release: its stored gate verdict, phases and runs. Reading a record never starts an analysis or an evaluation.
+- **Links.** ChatGPT cites a record only when it has a link. Set `TESTLOOKUP_WEB_URL` to the address people open TestLookup at. Docker Compose and the Kubernetes deployment take it from `PUBLIC_BASE_URL`.
+- **To leave them out**, set `TESTLOOKUP_MCP_DISABLED_TOOLS=search,fetch`.
 
 ### Release and reports
 

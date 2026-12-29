@@ -33,6 +33,39 @@ def _version_number(value: object) -> int | None:
     return None
 
 
+def render_run_intelligence(data: dict) -> list[str]:
+    """The analysis of one run as markdown lines, without its review state: show ``review_notice.review_lines`` after it."""
+    run = data.get("run", {})
+    decision = data.get("release_decision")
+    summary = data.get("structured_summary", {})
+
+    lines = [
+        f"## Run Intelligence — Build {untrusted.short(run.get('build_number'), missing='?')}",
+        f"**Status:** {run.get('status', '?')}  |  **Pass Rate:** {execution_format.pass_rate(run.get('pass_rate'))}  |  **Failed:** {run.get('failed_tests', 0)}",
+    ]
+
+    if decision:
+        lines.append(f"**Release:** {decision.get('recommendation', '?')} (risk: {decision.get('risk_score', '?')}/100)")
+
+    if summary and summary.get("executive_summary"):
+        # AI text written from test output: it can repeat what a report said.
+        lines += ["\n### Executive Summary", *untrusted.block(summary["executive_summary"], limit=500)]
+
+    deep = data.get("deep_pipeline_status", {})
+    if deep and deep.get("status") != "never_run":
+        lines.append(f"\n**Deep Analysis:** {deep.get('status', '?')} ({deep.get('completed_at', 'in progress')})")
+
+    clusters = data.get("failure_clusters", [])
+    if clusters:
+        lines.append(f"\n### Failure Clusters ({len(clusters)})")
+        for c in clusters[:5]:
+            lines.append(
+                f"- **{untrusted.inline(c.get('label'), missing='?')}** — {c.get('size', 0)} tests, "
+                f"{c.get('criticality_level', '?')}"
+            )
+    return lines
+
+
 def register(mcp) -> None:  # noqa: ANN001
 
     @mcp.tool()
@@ -44,36 +77,7 @@ def register(mcp) -> None:  # noqa: ANN001
         dimension scores, baseline diff, defect candidates, and provenance.
         """
         data = await api.get(api.path("/api/v1/runs/{run_id}/intelligence", run_id=api.uuid_id(run_id)))
-        run = data.get("run", {})
-        decision = data.get("release_decision")
-        summary = data.get("structured_summary", {})
-
-        lines = [
-            f"## Run Intelligence — Build {untrusted.short(run.get('build_number'), missing='?')}",
-            f"**Status:** {run.get('status', '?')}  |  **Pass Rate:** {execution_format.pass_rate(run.get('pass_rate'))}  |  **Failed:** {run.get('failed_tests', 0)}",
-        ]
-
-        if decision:
-            lines.append(f"**Release:** {decision.get('recommendation', '?')} (risk: {decision.get('risk_score', '?')}/100)")
-
-        if summary and summary.get("executive_summary"):
-            # AI text written from test output: it can repeat what a report said.
-            lines += ["\n### Executive Summary", *untrusted.block(summary["executive_summary"], limit=500)]
-
-        deep = data.get("deep_pipeline_status", {})
-        if deep and deep.get("status") != "never_run":
-            lines.append(f"\n**Deep Analysis:** {deep.get('status', '?')} ({deep.get('completed_at', 'in progress')})")
-
-        clusters = data.get("failure_clusters", [])
-        if clusters:
-            lines.append(f"\n### Failure Clusters ({len(clusters)})")
-            for c in clusters[:5]:
-                lines.append(
-                    f"- **{untrusted.inline(c.get('label'), missing='?')}** — {c.get('size', 0)} tests, "
-                    f"{c.get('criticality_level', '?')}"
-                )
-
-        lines = untrusted.with_notice(lines)
+        lines = untrusted.with_notice(render_run_intelligence(data))
         # E8.4: the agent must see whether a person has accepted this AI content.
         lines.extend(review_notice.review_lines(data))
         return "\n".join(lines)

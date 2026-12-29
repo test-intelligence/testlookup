@@ -105,6 +105,9 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "search_tests": _read("Search test results"),
     "search_test_cases": _read("Search test cases (legacy)"),
     "global_search": _read("Search everything"),
+    # The names and shapes ChatGPT's deep research and company knowledge look for.
+    "search": _read("Search tests, runs and releases"),
+    "fetch": _read("Read a search result"),
     # ── AI analysis of a run ──────────────────────────────────────────────────
     "get_run_intelligence": _read("Get run intelligence"),
     "get_run_summary": _read("Get run summary"),
