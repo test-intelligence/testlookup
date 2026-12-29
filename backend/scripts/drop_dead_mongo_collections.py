@@ -27,7 +27,11 @@ import argparse
 import asyncio
 import json
 import sys
+from pathlib import Path
 from typing import Any, Optional
+
+# Run by path, Python looks for ``app`` next to this file; it is one folder up.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 #: Literals on purpose: the ``Collections`` constants for these names are gone (W25d HYG-02).
 DEAD_COLLECTIONS = ("execution_logs", "ocp_pod_events", "raw_testng_xml")

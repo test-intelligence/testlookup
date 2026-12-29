@@ -204,7 +204,7 @@ else
     ERASURES_TO_REPEAT=0
     LEDGER_STATUS=0
     compose run --rm --no-deps -T backend python /app/scripts/lock_out_restored_accounts.py || LEDGER_STATUS=$?
-    if [ "$LEDGER_STATUS" = "1" ]; then
+    if [ "$LEDGER_STATUS" = "3" ]; then
         ERASURES_TO_REPEAT=1
     elif [ "$LEDGER_STATUS" != "0" ]; then
         warn "the erasure ledger could not be checked (status $LEDGER_STATUS); the hourly maintenance task checks it again."

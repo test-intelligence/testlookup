@@ -17,6 +17,10 @@ import argparse
 import asyncio
 import json
 import sys
+from pathlib import Path
+
+# Run by path, Python looks for ``app`` next to this file; it is one folder up.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.db.postgres import get_session_factory
 from app.services import audit_seal
