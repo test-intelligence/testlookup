@@ -77,7 +77,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.responses import JSONResponse
 
 import client as api
-from config import disabled_tools, resource_url, settings
+from config import disabled_tools, resource_url, settings, web_address
 from token_verifier import TestLookupTokenVerifier, build_auth_settings
 from untrusted import MarkedTools
 from untrusted import SERVER_INSTRUCTIONS as UNTRUSTED_CONTENT_INSTRUCTIONS
@@ -86,7 +86,7 @@ from tool_annotations import registration as tool_registration
 from tool_telemetry import ToolTelemetry
 
 from tools import auth, projects, runs, metrics, analytics, analysis, release
-from tools import intelligence, deep, search, reports
+from tools import intelligence, deep, search, search_fetch, reports
 # Tier 2 item 7 — enterprise surface parity.
 from tools import decision_trail, compliance_pack, quarantine, billing, defects, governance
 # PMF US-14.1 — write-path tools so agents can close the triage loop.
@@ -251,6 +251,7 @@ release.register(marked_tools)
 intelligence.register(marked_tools)
 deep.register(marked_tools)
 search.register(marked_tools)
+search_fetch.register(marked_tools)     # ChatGPT's deep research and company knowledge: search + fetch
 reports.register(marked_tools)
 # Tier 2 item 7 — enterprise surface parity with the web UI.
 decision_trail.register(marked_tools)   # Tier 0B — explain why the AI did X
@@ -281,6 +282,12 @@ if _UNKNOWN_DISABLED:
     # A warning goes to stderr, never to stdout: stdout carries the stdio protocol.
     logging.getLogger("testlookup.mcp").warning(
         "TESTLOOKUP_MCP_DISABLED_TOOLS names no such tool: %s", ", ".join(_UNKNOWN_DISABLED),
+    )
+
+if settings.web_url.strip() and not web_address():
+    # The value is not repeated: an address with a user name in it can hold a password.
+    logging.getLogger("testlookup.mcp").warning(
+        "TESTLOOKUP_WEB_URL is not one http or https address, so search and fetch results carry no links",
     )
 
 # ── Register Resources ────────────────────────────────────────────────────────
