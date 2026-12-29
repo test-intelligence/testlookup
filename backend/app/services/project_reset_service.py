@@ -51,7 +51,7 @@ import structlog
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services import retention_hold_service
+from app.services import audit_protection, retention_hold_service
 
 from app.models.postgres import (
     CanonicalTestCase,
@@ -310,9 +310,11 @@ async def reset_project(
             ).scalar_one()
             counts[table_name] = int(n or 0)
             if n:
-                await db.execute(
-                    delete(model).where(scope)
-                )
+                # The cases, plans and strategies take their saved versions with them.
+                async with audit_protection.removing(db, "project_reset"):
+                    await db.execute(
+                        delete(model).where(scope)
+                    )
 
     # Audit log — committed with the deletes so the trail is consistent
     # with what actually happened. ``setting_key`` is namespaced so

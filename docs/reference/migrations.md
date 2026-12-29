@@ -321,3 +321,4 @@ Alembic revisions extracted without executing migrations. An inventory is not ev
 | [backend/migrations/versions/0311_test_case_folders.py](../../backend/migrations/versions/0311_test_case_folders.py) | `'0311'` | `'0310'` | Test case folders, and where a cloned case or plan came from. |
 | [backend/migrations/versions/0312_test_case_custom_fields.py](../../backend/migrations/versions/0312_test_case_custom_fields.py) | `'0312'` | `'0311'` | Custom fields of test cases, and test case templates. |
 | [backend/migrations/versions/0313_shared_steps_case_files.py](../../backend/migrations/versions/0313_shared_steps_case_files.py) | `'0313'` | `'0312'` | Steps that test cases share, and files on test cases. |
+| [backend/migrations/versions/0314_audit_protection.py](../../backend/migrations/versions/0314_audit_protection.py) | `'0314'` | `'0313'` | The database can refuse a change to an audit record. |

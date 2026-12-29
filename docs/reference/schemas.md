@@ -8079,6 +8079,109 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## AuditProtectionRead
+
+```json
+{
+  "description": "``GET`` / ``PUT /api/v1/settings/audit-protection``: what the database enforces right now.",
+  "properties": {
+    "changed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Changed At"
+    },
+    "changed_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Changed By"
+    },
+    "lifted": {
+      "default": false,
+      "description": "An administrator turned it on, and it was switched off in the database since.",
+      "title": "Lifted",
+      "type": "boolean"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    },
+    "status": {
+      "enum": [
+        "on",
+        "off",
+        "incomplete"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "unprotected": {
+      "description": "With `incomplete`: the tables the database does not protect.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Unprotected",
+      "type": "array"
+    }
+  },
+  "required": [
+    "status"
+  ],
+  "title": "AuditProtectionRead",
+  "type": "object"
+}
+```
+
+## AuditProtectionWrite
+
+```json
+{
+  "description": "The PUT's body. Turning the protection off needs a reason.",
+  "properties": {
+    "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    }
+  },
+  "required": [
+    "enabled"
+  ],
+  "title": "AuditProtectionWrite",
+  "type": "object"
+}
+```
+
 ## BaselineDiff
 
 ```json

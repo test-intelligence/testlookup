@@ -819,12 +819,11 @@ def _backend_structlog_positional_args() -> list[Violation]:
 
 # ── Audit-table write discipline ─────────────────────────────────────────────
 #
-# The four models below document themselves as *append-only*. Nothing in the
-# database enforces that: the entire migration set contains exactly one
-# trigger (the search-vector trigger in ``0001``), no grants are restricted,
-# and no store is WORM. **This guard is the enforcement** — it is what makes
-# those docstrings true rather than aspirational, in the house style (a guard,
-# not a promise).
+# The models below document themselves as *append-only*. The database enforces
+# that only where an administrator turned its protection on (migration 0314,
+# off by default), no grants are restricted, and no store is WORM. **This guard
+# is the enforcement** in the code — it is what makes those docstrings true
+# rather than aspirational, in the house style (a guard, not a promise).
 #
 # Rule: application code under ``backend/app/`` may INSERT audit rows and read
 # them. It may never UPDATE one, and may never DELETE one outside the single
@@ -1406,8 +1405,10 @@ def _backend_audit_write_discipline(root: Optional[Path] = None) -> list[Violati
     """Audit tables are append-only — enforce it, don't just document it.
 
     ``settings_audit_log``, ``access_audit_logs``, ``test_case_audit_logs`` and
-    ``identity_events`` have no triggers, no restricted grants and no WORM
-    storage behind them. This guard fails CI when application code:
+    ``identity_events`` have database triggers that refuse such writes, but
+    those are off until an administrator turns them on (migration 0314), and
+    a refusal at run time comes too late. This guard fails CI when
+    application code:
 
     * builds an UPDATE against an audit model (``update(AccessAuditLog)``,
       ``sa.update(...)``, ``db.query(...).update(...)``),

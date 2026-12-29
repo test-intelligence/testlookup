@@ -93,7 +93,7 @@ async def log_settings_change(
 #: not here, and does not name a project the reader leads, stays with the
 #: administrators: a new kind of row is hidden until someone decides otherwise.
 INSTANCE_WIDE_KEYS = frozenset({
-    "ai_config", "compliance_signing_key", "embedding_index", "github_app", "identity_event_retention_policy",
+    "ai_config", "audit_protection", "compliance_signing_key", "embedding_index", "github_app", "identity_event_retention_policy",
     "integrations_config", "knowledge_rag.confluence_space_scope", "knowledge_rag.domain_allowlist", "mfa_policy",
     "ml_classifier", "retention_instance_policy", "review_gate", "scim_delete_action", "smtp_config",
     "storage_config",

@@ -5152,13 +5152,12 @@ class TestSignature(Base):
 class TestCaseAuditLog(Base):
     """Append-only compliance audit trail for all test management actions.
 
-    **Append-only by application convention, not by database enforcement.**
-    There is no UPDATE trigger, no revoked grant and no WORM storage on this
-    table — the only trigger in the whole migration set is the search-vector
-    one in ``0001``. What actually holds the property is the
-    ``backend.audit-write-discipline`` quality gate
-    (``scripts/quality_gate.py``): it fails CI on any application code that
-    UPDATEs an audit table, or DELETEs from one outside
+    **Append-only by application convention, and by the database where an
+    administrator turned that on** (migration 0314,
+    ``services/audit_protection.py``; off by default). What holds the
+    property in the code is the ``backend.audit-write-discipline`` quality
+    gate (``scripts/quality_gate.py``): it fails CI on any application code
+    that UPDATEs an audit table, or DELETEs from one outside
     ``services/retention_service.py``.
 
     Rows ARE removed — deliberately — by the US-11.4 retention purge on the
@@ -5801,9 +5800,10 @@ class AppSetting(Base):
 class SettingsAuditLog(Base):
     """Append-only audit trail for settings and secret changes.
 
-    **Append-only by application convention, not by database enforcement** —
-    no UPDATE trigger, no revoked grant, no WORM storage. The property is held
-    by the ``backend.audit-write-discipline`` quality gate
+    **Append-only by application convention, and by the database where an
+    administrator turned that on** (migration 0314,
+    ``services/audit_protection.py``; off by default). In the code the
+    property is held by the ``backend.audit-write-discipline`` quality gate
     (``scripts/quality_gate.py``), which fails CI on application code that
     UPDATEs an audit table or DELETEs from one outside
     ``services/retention_service.py``.
@@ -6144,9 +6144,10 @@ class ProductUsageEvent(Base):
 class AccessAuditLog(Base):
     """Append-only audit trail for user role and project membership changes.
 
-    **Append-only by application convention, not by database enforcement** —
-    no UPDATE trigger, no revoked grant, no WORM storage. The property is held
-    by the ``backend.audit-write-discipline`` quality gate
+    **Append-only by application convention, and by the database where an
+    administrator turned that on** (migration 0314,
+    ``services/audit_protection.py``; off by default). In the code the
+    property is held by the ``backend.audit-write-discipline`` quality gate
     (``scripts/quality_gate.py``), which fails CI on application code that
     UPDATEs an audit table or DELETEs from one outside
     ``services/retention_service.py``.
@@ -6548,9 +6549,10 @@ class SCIMToken(Base):
 class IdentityEvent(Base):
     """Append-only audit trail for SSO, SCIM, and identity lifecycle events.
 
-    **Append-only by application convention, not by database enforcement** —
-    no UPDATE trigger, no revoked grant, no WORM storage. The property is held
-    by the ``backend.audit-write-discipline`` quality gate
+    **Append-only by application convention, and by the database where an
+    administrator turned that on** (migration 0314,
+    ``services/audit_protection.py``; off by default). In the code the
+    property is held by the ``backend.audit-write-discipline`` quality gate
     (``scripts/quality_gate.py``), which fails CI on application code that
     UPDATEs an audit table or DELETEs from one outside
     ``services/retention_service.py``.
@@ -10113,7 +10115,8 @@ class ProjectActivityEvent(Base):
     legally matters.
 
     **Append-only by application convention, not by database enforcement** —
-    same boundary as the other audit tables, held by the
+    the protection of migration 0314 leaves it out, because the feed goes
+    with its project. The convention is held by the
     ``backend.audit-write-discipline`` quality gate
     (``scripts/quality_gate.py``), which fails CI on application code that
     UPDATEs this table or DELETEs from it outside

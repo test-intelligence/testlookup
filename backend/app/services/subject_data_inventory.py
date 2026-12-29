@@ -749,6 +749,7 @@ WRITERS: dict[tuple[str, str], str] = {
     ("app/routers/users.py", "attr:full_name"): "users.*",
     ("app/routers/users.py", "attr:username"): "users.*",
     ("app/services/access_audit_service.py", "AccessAuditLog.actor_name"): _ACC,
+    ("app/services/audit_protection.py", "SettingsAuditLog.actor_name"): _SET,
     ("app/services/activity/mentions.py", "NotificationLog.title"): "notification_logs.title",
     ("app/services/activity/service.py", "kw:actor_name"): "project_activity_events.actor_name",
     ("app/services/agent_action_ledger_service.py", "dict:approved_by"): "project_activity_events.actor_id",

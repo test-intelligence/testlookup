@@ -538,9 +538,19 @@ Consequences to state plainly:
   nothing about which uploader wrote the object.
 
 Similarly, the audit tables in §6 are append-only **by application
-convention** — no triggers, restricted grants, or WORM storage prevent
-direct modification — and an enabled retention policy deliberately
-deletes project-scoped audit rows past the audit clock.
+convention** until an administrator turns on the protection in the database
+(migration `0314`, `services/audit_protection.py`, off by default): triggers
+on the audit tables, `test_signatures` and the saved versions of test cases,
+plans and strategies then refuse `UPDATE`, `DELETE` and `TRUNCATE`. The
+application's own removals pass because their transaction names its purpose
+(`audit_protection.removing`), and a migration does because `migrations/env.py`
+does the same. This is a guard against mistakes and faulty code, not a
+boundary against the owner of the tables, who can switch a trigger off or name
+a purpose; the hourly check records a protection that was switched off, and
+the signed checkpoints show a changed row. No restricted grants or WORM storage
+are involved. An enabled retention policy deliberately deletes project-scoped
+audit rows past the audit clock, with the protection on or off. See
+[the operations page](../docs/operations/audit-protection.md).
 
 MFA and lockout (§1, §1a) have their own boundaries, and they are the ones
 an auditor will ask about:

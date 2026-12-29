@@ -79,9 +79,10 @@ and `scripts/test_quality_gate.py` fails if the two drift apart.
 
 **`backend.audit-write-discipline` — why it exists.** `settings_audit_log`,
 `access_audit_logs`, `test_case_audit_logs`, `identity_events` and `test_signatures`
-(electronic signatures) are append-only **by convention only**: the entire migration set contains exactly
-one trigger (the search-vector trigger in `0001`), no grants are restricted,
-and no store is WORM. This guard *is* the enforcement, so the model docstrings
+(electronic signatures) are append-only **by convention**: the database refuses a change only where an
+administrator turned its protection on (migration `0314`, off by default; a new removal of a protected row also
+has to name its purpose with `audit_protection.removing`, or the database refuses it there), no grants are restricted,
+and no store is WORM. This guard *is* the enforcement in the code, so the model docstrings
 describe something real. It ships at zero — no baseline — and catches Core
 `update()`/`delete()` constructs, `db.query(...).update(...)`, attribute
 assignment / `setattr` / `session.delete` on a **fetched** audit row, and raw

@@ -7619,6 +7619,99 @@
         "title": "AuditLogResponse",
         "type": "object"
       },
+      "AuditProtectionRead": {
+        "description": "``GET`` / ``PUT /api/v1/settings/audit-protection``: what the database enforces right now.",
+        "properties": {
+          "changed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed At"
+          },
+          "changed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed By"
+          },
+          "lifted": {
+            "default": false,
+            "description": "An administrator turned it on, and it was switched off in the database since.",
+            "title": "Lifted",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "on",
+              "off",
+              "incomplete"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "unprotected": {
+            "description": "With `incomplete`: the tables the database does not protect.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unprotected",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "AuditProtectionRead",
+        "type": "object"
+      },
+      "AuditProtectionWrite": {
+        "description": "The PUT's body. Turning the protection off needs a reason.",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "AuditProtectionWrite",
+        "type": "object"
+      },
       "BaselineDiff": {
         "properties": {
           "baseline_build_number": {
@@ -118611,6 +118704,124 @@
           }
         ],
         "summary": "Get Audit Log",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/v1/settings/audit-protection": {
+      "get": {
+        "description": "Whether the database refuses changes to audit records, signatures and saved versions. Reads only.",
+        "operationId": "get_audit_protection_api_v1_settings_audit_protection_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditProtectionRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Get Audit Protection",
+        "tags": [
+          "Settings"
+        ]
+      },
+      "put": {
+        "description": "Turn the protection on or off for every protected table. Interactive login only.\n\n422 without a reason when it is turned off; 409 when the tables are in use,\nor when TestLookup's database user does not own them. The state it already\nhas changes nothing and records nothing.",
+        "operationId": "update_audit_protection_api_v1_settings_audit_protection_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuditProtectionWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditProtectionRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Update Audit Protection",
         "tags": [
           "Settings"
         ]
