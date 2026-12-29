@@ -338,6 +338,14 @@ A project archive written by this version says `schema_version: 4`. It carries w
 
 An older version refuses an archive of format 4 and says which formats it reads. To move a project to an install that has not been upgraded, upgrade that install first.
 
+### The database can protect the audit records, once you turn it on
+
+Migration `0314` adds two triggers to ten tables: the audit tables, the signatures and the saved versions of test cases, plans and strategies. They are **switched off**, so nothing changes with the upgrade. It takes a lock on one table at a time, for a moment.
+
+- **An administrator turns the protection on** under **Settings › Audit** or with `scripts/audit_protection.py on`. The database then refuses every change to those records that is not one of TestLookup's own removals (retention, a full project reset, the deletion of a test plan without results). [Protection of audit records](docs/operations/audit-protection.md) has the details.
+- **Repairs by hand** in those tables need it turned off first, with a reason.
+- **Before you start an older version on the same database**, turn it off: an older retention purge and project reset would be refused.
+
 ### Scripts in the backend image start by path
 
 `python scripts/verify_audit_seal.py`, `python scripts/scrub_stored_names.py` and `python scripts/lock_out_restored_accounts.py` ended with `No module named 'app'` in the published images. They now start. In an image of 0.1.1, use `python -m scripts.verify_audit_seal`.

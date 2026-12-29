@@ -21,7 +21,7 @@ from app.core.sample_values import configured_value
 from app.core.deps import CREDENTIAL_KIND_JWT, credential_kind, get_current_active_user, require_role
 from app.db.postgres import get_db
 from app.models.postgres import AppSetting, User, UserRole
-from app.services import retention_instance_service, review_gate_setting, scim_delete_setting
+from app.services import audit_protection, retention_instance_service, review_gate_setting, scim_delete_setting
 from app.services.retention_instance_service import InstancePolicyError
 from app.services.review_gate_vocab import GATED_CHANNELS, REVIEW_GATE_ERRORS
 from app.services.retention_service import RetentionValidationError
@@ -29,6 +29,8 @@ from app.services.secret_service import extract_secrets_from_config, store_secre
 from app.services.settings_audit_service import get_settings_audit_log, log_settings_change
 from app.services.url_safety import IntegrationScope
 from app.models.schemas import (
+    AuditProtectionRead,
+    AuditProtectionWrite,
     AIConfigRead,
     AIConfigUpdate,
     EmbeddingIndexRead,
@@ -2001,3 +2003,53 @@ async def update_scim_delete_action(
         await db.commit()
         logger.info("SCIM delete action updated by user_id=%s before=%s after=%s", current_user.id, before, after)
     return await _scim_delete_action_read(db)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# Audit protection — the database refuses changes to audit records (TM-4 A6)
+# ═══════════════════════════════════════════════════════════════════════════════
+#
+# Off until an administrator turns it on. ADMIN only; the PUT needs an interactive (JWT) login, so a leaked key cannot
+# lift the protection. Each change is one ``settings_audit_log`` row with the person and the reason.
+
+
+async def _audit_protection_read(db: AsyncSession) -> AuditProtectionRead:
+    state = await audit_protection.read_state(db)
+    return AuditProtectionRead(
+        status=state.status, unprotected=list(state.unprotected), lifted=state.lifted, changed_at=state.changed_at,
+        changed_by=state.changed_by, reason=state.reason,
+    )
+
+
+@router.get("/audit-protection", response_model=AuditProtectionRead)
+async def get_audit_protection(
+    current_user: User = Depends(require_role(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> AuditProtectionRead:
+    """Whether the database refuses changes to audit records, signatures and saved versions. Reads only."""
+    return await _audit_protection_read(db)
+
+
+@router.put("/audit-protection", response_model=AuditProtectionRead)
+async def update_audit_protection(
+    payload: AuditProtectionWrite,
+    current_user: User = Depends(require_role(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> AuditProtectionRead:
+    """Turn the protection on or off for every protected table. Interactive login only.
+
+    422 without a reason when it is turned off; 409 when the tables are in use,
+    or when TestLookup's database user does not own them. The state it already
+    has changes nothing and records nothing.
+    """
+    _require_interactive_admin(current_user)
+    try:
+        await audit_protection.set_enabled(db, payload.enabled, reason=payload.reason, actor=current_user)
+    except audit_protection.ProtectionRefused as exc:
+        needs_reason = str(exc) == audit_protection.NEEDS_REASON
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY if needs_reason else status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+    await db.commit()
+    return await _audit_protection_read(db)

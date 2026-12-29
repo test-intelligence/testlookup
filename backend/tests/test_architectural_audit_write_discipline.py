@@ -4,11 +4,11 @@ discipline`` quality gate (``scripts/quality_gate.py``).
 
 Background (US-13.3 compliance audit, finding 3): ``settings_audit_log``,
 ``access_audit_logs``, ``test_case_audit_logs`` and ``identity_events``
-documented themselves as *immutable*, but nothing enforced it — the entire
-migration set contains one trigger (the search-vector trigger in ``0001``),
-no grants are restricted, and no store is WORM. The models now say
-**append-only by application convention**, and this guard is the convention's
-enforcement. These tests keep that honest:
+documented themselves as *immutable*, but nothing enforced it. The models now
+say **append-only by application convention**, and this guard is the
+convention's enforcement. Since migration 0314 the database can refuse such
+writes too, but only where an administrator turned that on; no grants are
+restricted, and no store is WORM. These tests keep that honest:
 
   * the current tree is clean (no UPDATE anywhere, no DELETE outside the
     retention purge);
@@ -415,14 +415,22 @@ def test_audit_model_docstrings_claim_append_only_not_immutable(model_name):
     doc = getattr(models, model_name).__doc__ or ""
     lowered = doc.lower()
     assert "append-only" in lowered, f"{model_name} docstring lost the real claim"
-    assert "not by database enforcement" in lowered, (
-        f"{model_name} docstring must name the boundary — nothing in the "
-        "database enforces append-only"
-    )
+    from app.services.audit_protection import PROTECTED_TABLES
+
+    if getattr(models, model_name).__tablename__ in PROTECTED_TABLES:
+        assert "``services/audit_protection.py``; off by default" in lowered, (
+            f"{model_name} docstring must name the boundary — the database "
+            "refuses a change only where an administrator turned that on"
+        )
+    else:
+        assert "not by database enforcement" in lowered, (
+            f"{model_name} docstring must name the boundary — nothing in the "
+            "database enforces append-only"
+        )
     assert "audit-write-discipline" in lowered, (
         f"{model_name} docstring must point at the guard that enforces it"
     )
     assert "immutable" not in lowered, (
-        f"{model_name} docstring still claims immutability, which no trigger, "
-        "grant or WORM store backs"
+        f"{model_name} docstring still claims immutability, which no grant or "
+        "WORM store backs, and a trigger only while it is switched on"
     )

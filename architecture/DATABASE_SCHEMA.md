@@ -4203,3 +4203,15 @@ already exists, so it is built `CONCURRENTLY` inside `autocommit_block()` (the 0
   column until it is classified there.
 - **Rollback.** `downgrade()` drops `ix_users_erased_at` (CONCURRENTLY), `users.erased_at`, the five indexes and the table.
   An erasure is irreversible: a downgrade leaves pseudonymised `users` rows pseudonymised.
+
+## Protection of the audit records and saved versions (migration 0314, TM-4 A6)
+
+No table and no column. Migration 0314 adds the function `audit_protection_check()` and two triggers to each of ten tables: `audit_protection_row` (`BEFORE UPDATE OR DELETE`, for each row) and `audit_protection_truncate` (`BEFORE TRUNCATE`). All of them are created **disabled**; `services/audit_protection.set_enabled` switches them for every table in one transaction, and the choice is kept in `app_settings` under `audit_protection`.
+
+- **The tables:** `settings_audit_log`, `access_audit_logs`, `test_case_audit_logs`, `identity_events`, `test_signatures`, `audit_checkpoints`, `audit_prunings`, `test_case_versions`, `test_plan_versions`, `test_strategy_versions`.
+- **What passes:** an `INSERT`; an `UPDATE` that changes nothing; the `ON DELETE SET NULL` of an id whose row is gone; the first value of `test_case_versions.label`; a `DELETE` in a transaction whose setting `testlookup.audit_change` names a removal that the table accepts (`retention`, `project_reset`, `plan_deleted`); everything under `migration`, which `migrations/env.py` sets for its connection.
+- **What is refused:** the rest, with SQLSTATE `42501`. The versions are `ON DELETE CASCADE`, so a `DELETE` of a case, plan or strategy with versions is refused too unless it names its purpose.
+- **A new removal** of such a row goes inside `audit_protection.removing(db, …)`; `tests/regression/test_protected_rows_leave_through_one_door.py` reads the code for it. A new purpose, a renamed column with a rule or a new protected table needs a migration.
+- `project_activity_events` (a feed that leaves with its project) and `shared_step_versions` (a case version holds its steps in full) are not protected.
+
+[Protection of audit records in the database](../docs/operations/audit-protection.md) is the operator's page.

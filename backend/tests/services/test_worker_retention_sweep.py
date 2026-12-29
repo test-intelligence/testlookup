@@ -33,9 +33,10 @@ STEPS = {
     "overrides": ("app.services.release_override_requests.expire_stale", 8, "release_override_requests_expired"),
     "seal": ("app.services.audit_seal.seal", {"access_audit_logs": 4, "settings_audit_log": 5},
              "audit_checkpoints_sealed"),
+    "protection": ("app.services.audit_protection.report_if_lifted", True, "audit_protection"),
     "stream": ("app.services.audit_stream.forward", {"status": "ok", "sent": {"a": 4, "b": 6}}, "audit_rows_streamed"),
 }
-REPORTED = {"ledger": 2, "seal": 9, "stream": 10}
+REPORTED = {"ledger": 2, "seal": 9, "stream": 10, "protection": {"status": "switched_off_in_database"}}
 
 
 class World:
@@ -127,6 +128,8 @@ def test_every_housekeeping_step_is_committed_and_its_count_reported(world):
 def test_audit_rows_are_sealed_then_streamed_before_any_project_is_purged(world):
     _run()
     assert world.order.index("seal") < world.order.index("stream") < world.order.index("due")
+    # Found off: that record leaves with the same run.
+    assert world.order.index("protection") < world.order.index("stream")
 
 
 @pytest.mark.parametrize("name", [*STEPS, "identity", "uploads"])
@@ -143,7 +146,7 @@ def test_one_failing_step_keeps_nothing_of_itself_and_stops_nothing_else(name, w
     ("memory", "agent_memory"), ("credentials", "expired_credentials"),
     ("identity", "identity_security_events"), ("uploads", "upload_receipts"),
     *[(name, STEPS[name][2])
-      for name in ("webhooks", "ledger", "chat", "operational", "overrides", "seal", "stream")],
+      for name in ("webhooks", "ledger", "chat", "operational", "overrides", "seal", "protection", "stream")],
 ])
 def test_a_failed_step_says_so_and_does_not_read_as_nothing_to_do(name, key, world):
     world.broken = {name}

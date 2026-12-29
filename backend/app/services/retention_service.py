@@ -2081,14 +2081,15 @@ async def execute_candidates(
     # (6) Audit-class deletes (audit clock — separate from the run clock).
     # Rows a checkpoint already covers are recorded before they go, so the
     # checkpoint still adds up afterwards (services/audit_seal.py).
-    from app.services import audit_seal
+    from app.services import audit_protection, audit_seal
 
     await audit_seal.record_pruning(db, AccessAuditLog, *plan.access_audit_where)
-    access_result = await db.execute(delete(AccessAuditLog).where(*plan.access_audit_where))
     await audit_seal.record_pruning(db, TestCaseAuditLog, *plan.tc_audit_where)
-    tc_audit_result = await db.execute(delete(TestCaseAuditLog).where(*plan.tc_audit_where))
     await audit_seal.record_pruning(db, TestSignature, *plan.signature_where)
-    signature_result = await db.execute(delete(TestSignature).where(*plan.signature_where))
+    async with audit_protection.removing(db, "retention"):
+        access_result = await db.execute(delete(AccessAuditLog).where(*plan.access_audit_where))
+        tc_audit_result = await db.execute(delete(TestCaseAuditLog).where(*plan.tc_audit_where))
+        signature_result = await db.execute(delete(TestSignature).where(*plan.signature_where))
     activity_result = await db.execute(
         delete(ProjectActivityEvent).where(*plan.activity_where)
     )
@@ -2374,21 +2375,22 @@ async def purge_identity_events_batch(
     )).scalars().all()
     deleted = 0
     if candidates:
-        from app.services import audit_seal
+        from app.services import audit_protection, audit_seal
 
         # Recorded before they go, so a sealed stretch still adds up afterwards.
         await audit_seal.record_pruning(
             db, IdentityEvent, IdentityEvent.id.in_(candidates), identity.routine_event_clause(),
             IdentityEvent.created_at < cutoff,
         )
-        deleted = len((await db.execute(
-            delete(IdentityEvent)
-            .where(
-                IdentityEvent.id.in_(candidates), identity.routine_event_clause(),
-                IdentityEvent.created_at < cutoff,
-            )
-            .returning(IdentityEvent.id)
-        )).all())
+        async with audit_protection.removing(db, "retention"):
+            deleted = len((await db.execute(
+                delete(IdentityEvent)
+                .where(
+                    IdentityEvent.id.in_(candidates), identity.routine_event_clause(),
+                    IdentityEvent.created_at < cutoff,
+                )
+                .returning(IdentityEvent.id)
+            )).all())
     identity.audit(
         db, actor=actor, action="purged", policy=policy, reason=reason,
         details={"deleted": deleted, "cutoff": cutoff.isoformat(), "batch_size": batch_size,
