@@ -18,6 +18,7 @@ import pytest
 from sqlalchemy import delete, func, select, text, update
 
 from app.models.postgres import (
+    DataBackfill,
     GenerationBatch,
     KnowledgeChunk,
     KnowledgeSource,
@@ -66,6 +67,9 @@ async def world(monkeypatch):
         monkeypatch.setattr(feature_flags, "is_enabled", _is_enabled)
         made.traceability = flags
         yield made
+        async with made.factory() as session:
+            await session.execute(delete(DataBackfill).where(DataBackfill.name == "requirements"))
+            await session.commit()
 
 
 async def requirement(world, key, *, by=None, expect=201, project=None, **fields):
@@ -619,7 +623,7 @@ async def test_the_backfill_gives_each_key_one_record_and_changes_no_count(world
         await session.commit()
     assert one == {"links": 1, "requirements": 1}
     report = await run_requirement_backfill(world.factory, batch_size=2)
-    assert (report["without_record"], report["linked"] >= 3) == (0, True)
+    assert (report["waiting"], report["written"] >= 3) == (0, True)
     made = await records(world)
     assert {key: (row.title, row.source, row.created_by_id) for key, row in made.items()} == {
         "req-1": ("Payments", "test_case", world.tess.id), "REQ-2": (None, "test_case", world.tess.id),
@@ -636,7 +640,7 @@ async def test_the_backfill_gives_each_key_one_record_and_changes_no_count(world
     after = (await call(world, "GET", "/traceability/gaps", **gaps), await matrix(world))
     assert after[0] == before[0] and after[1]["summary"] == before[1]["summary"]
     again = await run_requirement_backfill(world.factory)
-    assert (again["linked"], again["requirements_created"]) == (0, 0)
+    assert (again["written"], again["waiting"]) == (0, 0)
 
 
 async def test_the_backfill_leaves_a_link_somebody_is_changing(world):

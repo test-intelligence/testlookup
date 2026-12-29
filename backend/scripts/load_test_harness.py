@@ -17,6 +17,10 @@ import sys
 import time
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
+
+# Run by path, Python looks for ``app`` next to this file; it is one folder up.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 def generate_synthetic_test_cases(count: int) -> list[dict]:

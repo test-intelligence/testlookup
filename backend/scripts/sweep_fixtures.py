@@ -18,10 +18,15 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import sys
 import uuid
 from datetime import timedelta
+from pathlib import Path
 
 from sqlalchemy import select, text
+
+# Run by path, Python looks for ``app`` next to this file; it is one folder up.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.db.postgres import AsyncSessionLocal
 from app.models.postgres import User

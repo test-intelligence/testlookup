@@ -61,10 +61,13 @@ def added_up(report: dict[str, Any], add: dict[str, Any]) -> dict[str, Any]:
     return total
 
 
-async def advance(db: AsyncSession, run_id: uuid.UUID, *, cursor: str, add: dict[str, Any]) -> None:
-    """The work up to ``cursor`` is done. ``add`` is counted in under the row's lock, so two tasks never lose one."""
+async def advance(db: AsyncSession, run_id: uuid.UUID, *, cursor: Optional[str] = None, add: dict[str, Any]) -> None:
+    """The work up to ``cursor`` is done. ``add`` is counted in under the row's lock, so two tasks never lose one.
+
+    A backfill that finds what is left by itself has no cursor."""
     run = await _load(db, run_id)
-    run.cursor = max(run.cursor or "", cursor)
+    if cursor is not None:
+        run.cursor = max(run.cursor or "", cursor)
     run.report = added_up(run.report, add)
     run.updated_at = _now()
 
@@ -72,8 +75,12 @@ async def advance(db: AsyncSession, run_id: uuid.UUID, *, cursor: str, add: dict
 async def finish(
     db: AsyncSession, run_id: uuid.UUID, *, add: Optional[dict[str, Any]] = None, failed_when: Optional[str] = None,
 ) -> dict[str, Any]:
-    """Close the run and answer its report; it failed when the report's count ``failed_when`` is not zero."""
+    """Close the run and answer its report; it failed when the report's count ``failed_when`` is not zero.
+
+    A run that another task closed stays as it is: two tasks on one run count what is left once."""
     run = await _load(db, run_id)
+    if run.state != RUNNING:
+        return dict(run.report)
     report = added_up(run.report, add or {})
     failed = int(report.get(failed_when, 0)) if failed_when else 0
     run.state = FAILED if failed else FINISHED
@@ -81,6 +88,14 @@ async def finish(
     run.report = report
     run.updated_at = run.finished_at = _now()
     return report
+
+
+async def fail(db: AsyncSession, run_id: uuid.UUID, error: str) -> None:
+    """Close a run that an error ended. What it committed stays; the next run goes on from there."""
+    run = await _load(db, run_id)
+    if run.state == RUNNING:
+        run.state, run.error = FAILED, error
+        run.updated_at = run.finished_at = _now()
 
 
 async def store(db: AsyncSession, name: str, report: dict[str, Any]) -> DataBackfill:

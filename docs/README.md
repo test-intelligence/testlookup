@@ -27,7 +27,7 @@ Start with the [README](../README.md) for what TestLookup is, and [GETTING_START
 | No internet at the site | [Air-gapped install](../user-guide/air-gapped-install.md), [offline model pack](../user-guide/offline-model-pack.md) |
 | Size the hardware | [Sizing](../user-guide/sizing.md), [database connection budget](operations/database-connection-budget.md) |
 | Configure settings | [Configuration reference](reference/configuration.md) (generated from the settings class), [worker operations](reference/worker-operations.md) |
-| Administer, back up, upgrade | [Operator guide](../user-guide/README.md), [administration](../user-guide/administration.md), [UPGRADING.md](../UPGRADING.md) |
+| Administer, back up, upgrade | [Operator guide](../user-guide/README.md), [administration](../user-guide/administration.md), [UPGRADING.md](../UPGRADING.md), [upgrade test management from 0.1.1](operations/upgrade-test-management.md) |
 | Troubleshoot | [Troubleshooting](../user-guide/troubleshooting.md), [known limitations](maintainers/limitations.md) |
 | Secure it | [Security architecture](architecture/security.md), [SECURITY.md](../SECURITY.md), [threat model](../THREAT_MODEL.md) |
 

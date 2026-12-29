@@ -1297,8 +1297,8 @@ def _is_int(value: Any) -> bool:
 
 
 class ProjectExportRequest(BaseModel):
-    """The OPTIONAL JSON body of ``POST /projects/{id}/export``. No body (every phase-1 caller) or
-    ``include_history: false`` == the phase-1 export, schema 1."""
+    """The OPTIONAL JSON body of ``POST /projects/{id}/export``. No body or
+    ``include_history: false`` == settings and catalog only."""
     model_config = ConfigDict(extra="forbid")
 
     include_history: bool = False
@@ -1345,7 +1345,7 @@ class ProjectExportRequest(BaseModel):
         self.history_days = None
         return self
 
-    # ── W37 F-2 / F-7 (contract §2.1): independent of history; either one makes the archive schema 3 ──
+    # ── W37 F-2 / F-7 (contract §2.1): independent of history ──
     include_members: bool = False                  # the project's human members + suite owners, with e-mails
     include_reviews: bool = False                  # the test case reviews + comments
 
@@ -5669,6 +5669,17 @@ class DataBackfillResponse(BaseModel):
     finished_at: Optional[datetime] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class DataUpgradeRead(BaseModel):
+    """One kind of data an upgrade brings into newer tables (TM-9)."""
+    name: str                                           # test_plan_runs | test_plan_history | test_strategy_history | requirements
+    total: int                                          # plans, strategies or requirement links
+    waiting: int                                        # how many of them the backfill has not reached
+    running: bool                                       # a backfill is at work now
+    stopped: bool                                       # one was cut off; starting it again goes on where it was
+    last_copy: Optional[DataBackfillResponse] = None    # the newest backfill
+    last_check: Optional[DataBackfillResponse] = None   # the newest comparison; its report's ``drift`` says what differs
 
 
 # ── W28: bulk edit (TCM-03) and restore (TCM-04) ──────────────────────────────

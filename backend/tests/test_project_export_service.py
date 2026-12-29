@@ -236,8 +236,8 @@ def test_the_archive_holds_parts_directory_readme_manifest_and_signature(signing
                for n in names)
     manifest = json.loads(archive.read("manifest.json"))
     assert manifest["scope"] == "project" and manifest["format"] == vocab.ARCHIVE_FORMAT
-    # W30: an export WITHOUT history is a schema-1 archive of phase 1's 29 entities (a phase-1 importer reads it).
-    assert manifest["schema_version"] == vocab.CATALOG_SCHEMA_VERSION == 1
+    # TM-9 M5: every export says 4, the first number 0.1.1 answers "upgrade, then import again" to
+    assert manifest["schema_version"] == vocab.SCHEMA_VERSION == 4
     assert "history" not in manifest
     assert manifest["project"] == {"name": "Payment Service", "slug": "payment-service"}
     assert manifest["project_id"] == str(project.id)
@@ -438,17 +438,16 @@ def test_the_row_encoding_follows_the_archive_format() -> None:
 def test_the_manifest_keys_of_a_catalog_and_a_history_export() -> None:
     stats = {"entities": {"projects": {"rows": 1, "parts": 1, "columns": ["id"]}}, "directory": {"users": 0}}
     catalog = svc.manifest_extra(project_name="P", project_slug="p", stats=stats)
-    history = svc.manifest_extra(project_name="P", project_slug="p", stats=stats,
-                                 schema_version=svc.export_schema_version(include_history=True), history={"runs": 3})
-    assert catalog["schema_version"] == vocab.CATALOG_SCHEMA_VERSION == 1 and "history" not in catalog
-    assert history["schema_version"] == 3 and history["history"] == {"runs": 3}      # W37 D-1
+    history = svc.manifest_extra(project_name="P", project_slug="p", stats=stats, history={"runs": 3})
+    assert catalog["schema_version"] == history["schema_version"] == vocab.SCHEMA_VERSION
+    assert "history" not in catalog and history["history"] == {"runs": 3}
     assert set(history) - set(catalog) == {"history"}
 
 
 def test_the_history_readme_says_what_travels_and_that_binaries_are_unscanned() -> None:
     text = svc.HISTORY_README_TEXT
     assert text.startswith(svc.README_TEXT.split("\n")[0]) and text != svc.README_TEXT
-    assert "Run history (schema_version 3):" in text and "NOT scanned" in text
+    assert "Run history:" in text and "NOT scanned" in text
     assert "the test plans' execution results" in text            # W37 F-W30-3 travels with history
     assert "It does NOT hold: run history" not in text           # the phase-1 sentence no longer applies
     assert "It does NOT hold: run history" in svc.README_TEXT

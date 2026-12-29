@@ -22,13 +22,21 @@ vocabularies match the enums.
 """
 from __future__ import annotations
 
+import hashlib
+import json
+
 from sqlalchemy import JSON, LargeBinary, String
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from app.models.enums import PipelineRunStatus
 from app.models.postgres import Base, LaunchStatus
 from app.services import project_export_entities as e
-from app.services.project_export_vocab import EXCLUSION_REASONS, HISTORY_RUN_STATUSES, TERMINAL_PIPELINE_STATUSES
+from app.services.project_export_vocab import (
+    EXCLUSION_REASONS,
+    HISTORY_RUN_STATUSES,
+    SCHEMA_VERSION,
+    TERMINAL_PIPELINE_STATUSES,
+)
 from app.services.project_reset_service import _FULL_RESET_TABLES
 
 TABLES = Base.metadata.tables
@@ -280,12 +288,13 @@ def _added(schema_version: int, *, history: bool | None = None, base: int = 1) -
 
 def test_6_the_columns_of_each_schema_differ_exactly_where_pinned():
     # (6') W37 D-1: schema 1 is phase 1's columns; schema 2 (W30, read only) adds C-1's canonical run pointers;
-    # schema 3 adds the version-gated columns (F-W30-3's plan execution result) — no other spec differs
+    # schema 3 adds the version-gated columns (F-W30-3's plan execution result) — no other spec differs;
+    # schema 4 (TM-9 M5) names what the exports of a release after 0.1.1 already carry, so it adds nothing here
     canonical = {"first_seen_run_id", "last_seen_run_id", "deleted_at_run_id"}
     for spec in e.EXPORTED:
         assert e.exported_columns(spec) == e.exported_columns(spec, schema_version=1), spec.table
-        v1, v2, v3 = (set(e.exported_columns(spec, schema_version=v)) for v in (1, 2, 3))
-        assert v1 <= v2 <= v3, f"{spec.table}: a newer schema never loses a column"
+        v1, v2, v3, v4 = (set(e.exported_columns(spec, schema_version=v)) for v in (1, 2, 3, 4))
+        assert v1 <= v2 <= v3 == v4, f"{spec.table}: a newer schema never loses a column"
     assert _added(2) == {"canonical_test_cases": canonical}
     assert _added(3, base=2) == {"test_plan_items": _PLAN_EXECUTION}
     assert _added(3) == {"canonical_test_cases": canonical, "test_plan_items": _PLAN_EXECUTION}
@@ -293,12 +302,13 @@ def test_6_the_columns_of_each_schema_differ_exactly_where_pinned():
     # ONLY with history, so such an archive writes exactly schema 1's columns (no pointer, no plan results)
     assert _added(3, history=False) == {}
     for spec in e.EXPORTED:
-        assert e.exported_columns(spec, schema_version=3, history=False) == e.exported_columns(spec), spec.table
+        for version in (3, 4):
+            assert e.exported_columns(spec, schema_version=version, history=False) == e.exported_columns(spec), spec.table
     # the gating is the spec's: schema3_columns are only ever F-W30-3's, on a catalog entity
     gated = {spec.table: set(spec.schema3_columns) for spec in e.EXPORTED if spec.schema3_columns}
     assert gated == {"test_plan_items": _PLAN_EXECUTION}
     assert not any(spec.history for spec in e.EXPORTED if spec.schema3_columns)
-    for unsupported in (0, 4):
+    for unsupported in (0, 5):
         try:
             e.exported_columns(e.spec_for("canonical_test_cases"), schema_version=unsupported)
         except ValueError:
@@ -318,18 +328,28 @@ def test_6_schema_3_columns_are_never_dropped_and_their_pointers_are_second_pass
     assert {"actual_start_date", "actual_end_date"} <= set(e.spec_for("test_plans").drop)               # D-3
 
 
-def test_6_the_has_history_rule_and_the_written_schema():
-    # W37 D-1: schema 2 always; schema 3 only with a manifest history block; schema 1 never
+def test_6_the_has_history_rule():
+    # W37 D-1: schema 2 always; from schema 3 on only with a manifest history block; schema 1 never
     assert e.archive_has_history(2, history_block=True) and e.archive_has_history(2, history_block=False)
-    assert e.archive_has_history(3, history_block=True) and not e.archive_has_history(3, history_block=False)
+    for version in (3, 4):
+        assert e.archive_has_history(version, history_block=True)
+        assert not e.archive_has_history(version, history_block=False)
     assert not e.archive_has_history(1, history_block=True) and not e.archive_has_history(1, history_block=False)
-    assert e.export_schema_version(include_history=False) == 1
-    assert e.export_schema_version(include_history=True) == 3
-    # W37 F-2 / F-7: members or reviews — with or without history — are schema 3 too
-    assert e.export_schema_version(include_history=False, include_members=False, include_reviews=False) == 1
-    assert e.export_schema_version(include_history=False, include_members=True) == 3
-    assert e.export_schema_version(include_history=False, include_reviews=True) == 3
-    assert e.export_schema_version(include_history=True, include_members=True, include_reviews=True) == 3
+
+
+#: What an export of each schema carries, as a digest of its tables and columns.
+_WRITTEN = {4: "49b6892fb80d46e0"}
+
+
+def test_6_a_table_or_column_more_needs_a_new_schema_version():
+    """TM-9 M5: an older deployment can only say "upgrade first" when the number says the archive is newer. The
+    exports of a release that wrote other tables or columns under the same number were refused as "unknown"."""
+    carried = {spec.table: e.exported_columns(spec, schema_version=SCHEMA_VERSION) for spec in e.EXPORTED}
+    digest = hashlib.sha256(json.dumps(carried, sort_keys=True).encode()).hexdigest()[:16]
+    assert _WRITTEN.get(SCHEMA_VERSION) == digest, (
+        f"An export now carries other tables or columns ({digest}). If a release has already written schema "
+        f"{SCHEMA_VERSION}, raise SCHEMA_VERSION and add it to SUPPORTED_SCHEMA_VERSIONS; then record the digest here."
+    )
 
 
 def test_6_plan_is_topologically_sorted():

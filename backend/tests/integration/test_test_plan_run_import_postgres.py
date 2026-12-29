@@ -45,8 +45,10 @@ from app.services import feature_flags
 from app.services import test_plan_run_import_service as imports
 from app.services import test_plan_run_service as runs
 from app.services import test_plan_run_vocab as vocab
+from app.services.data_upgrade_vocab import CHECKS
 from app.services.test_management_service import record_test_plan_execution, remove_test_plan_item
 from app.worker import test_plan_run_runner as runner
+from app.worker.data_backfill_runner import run_comparisons
 
 asyncpg = pytest.importorskip("asyncpg")
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -104,7 +106,7 @@ async def world(pg_engine, monkeypatch):
         yield SimpleNamespace(factory=factory, tess=tess, enzo=enzo, project=project, flag=flag)
     finally:
         async with factory() as session:
-            await session.execute(delete(DataBackfill).where(DataBackfill.name.in_([vocab.BACKFILL, vocab.PARITY])))
+            await session.execute(delete(DataBackfill).where(DataBackfill.name.in_([vocab.BACKFILL, *CHECKS.values()])))
             await session.execute(delete(AuditRow).where(AuditRow.project_id == project.id))
             await session.execute(delete(Project).where(Project.id == project.id))
             await session.execute(delete(User).where(User.id.in_([tess.id, enzo.id])))
@@ -436,20 +438,20 @@ async def test_a_plan_that_fails_is_noted_and_the_rest_go_on(world, monkeypatch)
 
 
 async def test_the_task_and_the_check_fit_the_production_pool(world):
-    from app.core.metrics import test_plan_run_parity_checks_total as checks, test_plan_run_results_imported_total as imported
+    from app.core.metrics import data_parity_checks_total as checks, test_plan_run_results_imported_total as imported
 
     plan_id, _items = await _old_plan(world, "Sprint 41", {"Pay by card": [("failed", None, 0), ("passed", None, 1)]})
     engine = create_async_engine(_dsn(), pool_size=1, max_overflow=1, pool_timeout=5)
     try:
         factory = async_sessionmaker(engine, expire_on_commit=False)
-        counted, clean = imported._value.get(), checks.labels(status="clean")._value.get()
+        counted, clean = imported._value.get(), checks.labels(data=vocab.BACKFILL, status="clean")._value.get()
         async with factory() as _busy:          # the spare connection is taken by something else
             await _busy.execute(text("select 1"))
             assert (await runner.run_import_backfill(factory))["results"] == 2
-            assert (await runner.run_parity_check(factory))["drift"] == 0
+            assert (await run_comparisons(factory))[vocab.BACKFILL]["drift"] == 0
     finally:
         await engine.dispose()
-    assert (imported._value.get() - counted, checks.labels(status="clean")._value.get() - clean) == (2, 1)
+    assert (imported._value.get() - counted, checks.labels(data=vocab.BACKFILL, status="clean")._value.get() - clean) == (2, 1)
     assert await _results(world, plan_id) != {}
 
 
@@ -457,26 +459,26 @@ async def test_the_task_and_the_check_fit_the_production_pool(world):
 
 
 async def test_the_check_names_what_differs_and_keeps_its_last_answers(world, monkeypatch):
-    from app.core.metrics import test_plan_run_parity_checks_total as checks
+    from app.core.metrics import data_parity_checks_total as checks
 
     plan_id, items = await _old_plan(world, "Sprint 41", {"Pay by card": [("passed", None, 0)], "Refund": []})
-    waiting = await runner.run_parity_check(world.factory)
+    waiting = (await run_comparisons(world.factory))[vocab.BACKFILL]
     assert (waiting["drift"], waiting["plans_to_import"], waiting["plans_with_runs"]) == (0, 1, 0)
     await _backfill(world)
     async with world.factory() as session:
         await session.execute(update(PlanItemRow).where(PlanItemRow.id == items["Refund"]).values(execution_status="failed"))
         await session.commit()
-    drifted = checks.labels(status="drift")._value.get()
-    report = await runner.run_parity_check(world.factory)
+    drifted = checks.labels(data=vocab.BACKFILL, status="drift")._value.get()
+    report = (await run_comparisons(world.factory))[vocab.BACKFILL]
     assert (report["drift"], report["items_that_differ"], report["plans_with_runs"]) == (1, 1, 1)
     assert report["sample"] == [{
         "plan_id": str(plan_id), "plan_item_id": str(items["Refund"]), "test_case": "Refund",
         "plan_shows": "failed", "run_holds": "not_run",
     }]
-    assert checks.labels(status="drift")._value.get() - drifted == 1
+    assert checks.labels(data=vocab.BACKFILL, status="drift")._value.get() - drifted == 1
 
     monkeypatch.setattr(backfills.prune, "__kwdefaults__", {"keep": 2})
-    await runner.run_parity_check(world.factory)
+    await run_comparisons(world.factory)
     async with world.factory() as session:
         kept = await backfills.recent(session, vocab.PARITY)
     assert [row.report["drift"] for row in kept] == [1, 1]

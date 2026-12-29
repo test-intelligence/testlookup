@@ -112,7 +112,7 @@ def test_the_suite_owners_select_keeps_human_owners_only() -> None:
 # ── catalog only: phase 1 exactly ───────────────────────────────────────────
 
 @pytest.mark.parametrize("options", [None, ProjectDataOptions(), {"include_members": False, "include_reviews": False}])
-def test_a_catalog_only_export_stays_schema_1_byte_for_byte_and_carries_no_email(signing: Any, options: Any) -> None:
+def test_a_catalog_only_export_is_the_same_bytes_and_carries_no_email(signing: Any, options: Any) -> None:
     project, rows, users, members, owners = _people()
     rows["test_case_reviews"] = [{"id": uuid.uuid4(), "test_case_id": rows["managed_test_cases"][0]["id"]}]
     job_id = uuid.uuid4()
@@ -131,7 +131,7 @@ def test_a_catalog_only_export_stays_schema_1_byte_for_byte_and_carries_no_email
         assert manifest["excluded"][reason].count(table) == 1
         text = text.replace(json.dumps(table), "", 1)
     assert "email" not in text.lower()
-    assert manifest["schema_version"] == 1 and manifest["directory"] == {"users": 2}
+    assert manifest["schema_version"] == vocab.SCHEMA_VERSION and manifest["directory"] == {"users": 2}
     assert set(manifest["entities"]) == set(CATALOG_TABLES)
     assert {"test_case_comments", "test_case_reviews"} <= set(manifest["excluded"]["per_user_state"])
     assert len(db.statements) == len(plan()) + 1      # no people SELECT
@@ -161,10 +161,10 @@ def test_include_members_writes_the_members_the_suite_owners_and_only_their_emai
     assert directory[str(dave)] == {"id": str(dave), "username": "dave", "full_name": None, "email": EMAILS["dave"]}
     assert directory[str(bob)] == {"id": str(bob), "username": "bob", "full_name": None}
     manifest = json.loads(archive.read("manifest.json"))
-    assert manifest["schema_version"] == vocab.SCHEMA_VERSION == 3 and "history" not in manifest
+    assert manifest["schema_version"] == vocab.SCHEMA_VERSION and "history" not in manifest
     assert manifest["directory"] == {"users": 4, "members": 2, "suite_owners": 2}
     assert set(manifest["entities"]) == set(CATALOG_TABLES)          # members alone add no entity
-    # D-3 (decided): no history → no plan execution result columns, even at schema 3
+    # D-3 (decided): no history → no plan execution result columns
     assert "execution_status" not in manifest["entities"]["test_plan_items"]["columns"]
     readme = archive.read("README.txt").decode()
     assert "directory/members.jsonl" in readme and "Add members" in readme and "members, roles" not in readme
@@ -212,7 +212,7 @@ def test_include_reviews_writes_the_reviews_and_comments_scrubbed(signing: Any) 
     comments = _lines(archive, "entities/test_case_comments/part-0001.jsonl")
     assert "SENTINEL" not in comments[0]["content"] and comments[1]["parent_id"] == str(parent)
     manifest = json.loads(archive.read("manifest.json"))
-    assert manifest["schema_version"] == 3 and "history" not in manifest
+    assert manifest["schema_version"] == vocab.SCHEMA_VERSION and "history" not in manifest
     assert set(manifest["entities"]) == set(CATALOG_TABLES) | set(OPTIONAL_TABLES)
     assert manifest["entities"]["test_case_reviews"]["rows"] == 1
     assert not set(OPTIONAL_TABLES) & {t for tables in manifest["excluded"].values() for t in tables}

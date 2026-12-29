@@ -176,7 +176,7 @@ async def test_the_restore_step_locks_out_commits_and_then_reports(directory, mo
     monkeypatch.setattr(ledger, "lock_out_pending", _lock_out)
     monkeypatch.setattr(ledger, "pending", _pending)
 
-    assert await script._run() == 1  # status 1: an erasure has to be run again
+    assert await script._run() == script.ERASE_AGAIN == 3  # 1 would read as a script that failed
     assert calls == ["lock_out", "commit", "pending"]
     out = capsys.readouterr().out
     assert "1 restored account(s) locked out." in out and str(waiting[0]["user_id"]) in out

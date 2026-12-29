@@ -21,6 +21,7 @@ import StoragePage from './StoragePage'
 import type { StorageConfigRead } from '@/services/appSettingsService'
 import { expectTemplateHeader } from '@/test/expectTemplateHeader'
 import { parityHistory } from '@/test/suiteParityMocks'
+import { upgradeWaiting } from '@/test/dataUpgradeMocks'
 
 const mockGet = vi.fn<() => Promise<StorageConfigRead>>()
 const mockUpdate = vi.fn()
@@ -60,6 +61,17 @@ vi.mock('@/hooks/useSuiteParity', async (importOriginal) => {
   }
 })
 
+// TM-9: the card for data from earlier versions, the same way.
+const upgrades = vi.hoisted(() => ({ list: vi.fn() }))
+vi.mock('@/hooks/useDataUpgrades', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/hooks/useDataUpgrades')>()
+  return {
+    ...actual,
+    useDataUpgrades: (...args: Parameters<typeof actual.useDataUpgrades>) =>
+      parity.real ? actual.useDataUpgrades(...args) : upgrades.list(...args),
+  }
+})
+
 const CONFIG = {
   storage_backend: 'minio',
   chroma_collection: 'test_case_search',
@@ -82,10 +94,11 @@ beforeEach(() => {
   mockGet.mockResolvedValue(CONFIG)
   parity.real = false
   parity.history.mockReturnValue({ data: undefined, error: undefined, mutate: vi.fn() })
+  upgrades.list.mockReturnValue({ data: upgradeWaiting(), error: undefined, mutate: vi.fn() })
 })
 
 describe('the suite membership cutover card (W25a HYG-04)', () => {
-  it('an admin sees it as the LAST block of the page, below the Secrets card', async () => {
+  it('an admin sees it below the Secrets card, and the data of earlier versions last', async () => {
     parity.history.mockReturnValue({ data: parityHistory({ streak: 4 }), error: undefined, mutate: vi.fn() })
     const { container } = renderPage()
     await screen.findByDisplayValue('minio:9000')
@@ -95,11 +108,13 @@ describe('the suite membership cutover card (W25a HYG-04)', () => {
     expect(parity.history).toHaveBeenCalled()
     expect(parity.history.mock.calls.every(([enabled]) => enabled === true)).toBe(true)
     const blocks = Array.from((container.firstElementChild as HTMLElement).children)
-    expect(blocks[blocks.length - 1]).toHaveAttribute('data-suite-parity')
-    expect(blocks[blocks.length - 2]).toHaveAttribute('data-testid', 'secret-providers')
+    expect(blocks[blocks.length - 1]).toHaveAttribute('data-upgrade-data')
+    expect(blocks[blocks.length - 1]).toHaveTextContent('24 of 30 plans to bring in.')
+    expect(blocks[blocks.length - 2]).toHaveAttribute('data-suite-parity')
+    expect(blocks[blocks.length - 3]).toHaveAttribute('data-testid', 'secret-providers')
   })
 
-  it('a QA lead renders no card and requests nothing on the parity path (the REAL read would trip the network guard)', async () => {
+  it('a QA lead renders neither card and requests nothing for them (the REAL read would trip the network guard)', async () => {
     isAdmin = false
     parity.real = true
     renderPage()
@@ -108,6 +123,8 @@ describe('the suite membership cutover card (W25a HYG-04)', () => {
     expect(screen.queryByRole('heading', { name: 'Suite membership cutover' })).toBeNull()
     expect(document.querySelector('[data-suite-parity]')).toBeNull()
     expect(parity.history).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-upgrade-data]')).toBeNull()
+    expect(upgrades.list).not.toHaveBeenCalled()
   })
 })
 

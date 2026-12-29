@@ -147,6 +147,8 @@ scripts/run-k8s-migrations.sh <namespace> <backend-image> [release-id]
 
 Runs `alembic upgrade head` as one Kubernetes Job (`backoffLimit: 0`, kept for 7 days after it finishes) using the target backend image with `testlookup-secrets`, and waits for it. Environment: `KCLI` (default `kubectl`; set `oc` on OpenShift), `MIGRATION_TIMEOUT_SECONDS` (default 600), `MIGRATION_POLL_SECONDS` (default 2), `MIGRATION_ATTEMPT_ID`, `MIGRATION_RUN_AS_USER` (default 1000; `none` lets the cluster assign the UID, which OpenShift's `restricted-v2` SCC requires). Always migrate with the image you are about to roll out, before the new pods start serving.
 
+To try the migrations on a copy first, run `scripts/rehearse-k8s-upgrade.sh <namespace> <new-backend-image> <archive>` with an archive of the [backup component](#backups). It restores the archive into a second database on the same server, upgrades it there in a Job of its own and says whether the upgrade is safe. [Upgrade test management from 0.1.1](upgrade-test-management.md) has the options, also for managed databases.
+
 ## Network policies
 
 **NetworkPolicy must be enforced by the cluster.** Kubernetes stores every NetworkPolicy object whether or not anything acts on it. On a cluster whose network plugin does not enforce policies, everything in this section is silently a no-op: any pod in the cluster can reach the ChromaDB and Ollama services, which have no authentication, and the cloud metadata address. K3s (kube-router) and OpenShift (OVN-Kubernetes) enforce policies out of the box. On managed Kubernetes it is a switch you must turn on:

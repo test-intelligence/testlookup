@@ -8,16 +8,25 @@ back; this locks out every such account now (the hourly maintenance task does
 the same later) and lists them. ``scripts/ops/restore.sh`` runs it before it
 starts the application.
 
-Exit status 1 while an erasure has to be run again, 0 otherwise. The data of a
-locked-out account is still there: an administrator runs the erasure again.
+Exit status 3 while an erasure has to be run again, 0 otherwise; anything else
+means that the check itself failed. The data of a locked-out account is still
+there: an administrator runs the erasure again.
 """
 from __future__ import annotations
 
 import asyncio
 import sys
+from pathlib import Path
+
+# Run by path, Python looks for ``app`` next to this file; it is one folder up.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.db.postgres import get_session_factory
 from app.services import erasure_ledger
+
+
+#: Not 1: that is what Python answers when the script itself fails.
+ERASE_AGAIN = 3
 
 
 async def _run() -> int:
@@ -31,7 +40,7 @@ async def _run() -> int:
     sys.stdout.write(f"{len(locked)} restored account(s) locked out.\n")
     for entry in waiting:
         sys.stdout.write(f"  user {entry['user_id']}  erased {entry.get('erased_at')}  job {entry['job_id']}\n")
-    return 1 if waiting else 0
+    return ERASE_AGAIN if waiting else 0
 
 
 def main() -> int:

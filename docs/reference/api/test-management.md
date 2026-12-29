@@ -11232,7 +11232,7 @@ Ai Create Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:367](../../../backend/app/routers/test_management_plans.py#L367).
+Source: [backend/app/routers/test_management_plans.py:376](../../../backend/app/routers/test_management_plans.py#L376).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -11321,7 +11321,7 @@ Ai Create Plan Async
 
 
 
-Source: [backend/app/routers/test_management_plans.py:433](../../../backend/app/routers/test_management_plans.py#L433).
+Source: [backend/app/routers/test_management_plans.py:442](../../../backend/app/routers/test_management_plans.py#L442).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -12780,9 +12780,14 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 
 Record Execution
 
+Record a result on a plan. It goes to the plan's newest run too.
 
+Deprecated: record it in a run with
+``POST /plan-runs/{plan_run_id}/items/{run_item_id}/results``, where every
+earlier result is kept. This route answers as before until the release
+that takes the results off the plan items.
 
-Source: [backend/app/routers/test_management_plans.py:343](../../../backend/app/routers/test_management_plans.py#L343).
+Source: [backend/app/routers/test_management_plans.py:345](../../../backend/app/routers/test_management_plans.py#L345).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
@@ -12798,6 +12803,7 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 
 ```json
 {
+  "deprecated": true,
   "operationId": "record_execution_api_v1_test_management_plans__plan_id__items__item_id__execute_patch",
   "parameters": [
     {

@@ -27,6 +27,7 @@ from fastapi import HTTPException
 
 from app.services import test_plan_history_service as history
 from app.services import test_plan_history_vocab as vocab
+from tests.data_backfill_fakes import Factory, keep_the_run_in_memory
 
 A, B, C, D = (str(uuid.UUID(int=n)) for n in range(1, 5))
 
@@ -150,31 +151,6 @@ def test_a_plan_with_no_usable_version_reads_as_version_one(stored):
 # ── the backfill runner ──────────────────────────────────────────────────────
 
 
-class _Factory:
-    """Stands in for ``AsyncSessionLocal``: counts sessions, commits and how many were open at once."""
-
-    def __init__(self):
-        self.opened = self.commits = self.open_now = self.most_open = 0
-
-    def __call__(self):
-        factory = self
-
-        class _Session:
-            async def __aenter__(self):
-                factory.opened += 1
-                factory.open_now += 1
-                factory.most_open = max(factory.most_open, factory.open_now)
-                return self
-
-            async def __aexit__(self, *_exc):
-                factory.open_now -= 1
-
-            async def commit(self):
-                factory.commits += 1
-
-        return _Session()
-
-
 def _counter() -> float:
     from app.core.metrics import test_plan_baselines_backfilled_total
 
@@ -198,21 +174,22 @@ async def _run(monkeypatch, batches: list[int], **arguments):
 
     monkeypatch.setattr(history, "plans_without_history", without_history)
     monkeypatch.setattr(history, "backfill_plan_baselines", one_batch)
-    factory = _Factory()
+    kept, factory = keep_the_run_in_memory(monkeypatch), Factory()
     before = _counter()
     from app.worker.test_plan_backfill_runner import run_baseline_backfill
 
     result = await run_baseline_backfill(factory, **arguments)
+    assert kept.state == "finished" and kept.report == {k: v for k, v in result.items() if k in kept.report}
     return result, asked, factory, _counter() - before
 
 
 @pytest.mark.asyncio
 async def test_the_backfill_runs_batch_by_batch_and_counts_what_it_wrote(monkeypatch):
     result, asked, factory, counted = await _run(monkeypatch, [500, 500, 137])
-    assert result == {"plans": 1200, "without_history_before": 1137, "written": 1137, "batches": 3, "without_history": 0}
+    assert result == {"total": 1200, "waiting_before": 1137, "written": 1137, "batches": 3, "waiting": 0}
     assert asked == [500, 500, 500, 500], "a batch of 500 until one writes nothing"
     assert counted == 1137, "the counter is incremented by every batch, not just declared"
-    assert factory.commits == 4, "each batch is committed before the next begins"
+    assert factory.commits == 6, "each batch is committed before the next begins, and the run's start and end"
     assert factory.most_open == 1, "one connection at a time: the worker pool is 1 + 1"
 
 
@@ -220,14 +197,14 @@ async def test_the_backfill_runs_batch_by_batch_and_counts_what_it_wrote(monkeyp
 async def test_the_backfill_stops_at_max_plans_and_asks_for_no_more_than_are_left(monkeypatch):
     result, asked, _factory, counted = await _run(monkeypatch, [500, 500, 500], max_plans=700)
     assert asked == [500, 200]
-    assert result["written"] == 700 and result["batches"] == 2 and result["without_history"] == 800
+    assert result["written"] == 700 and result["batches"] == 2 and result["waiting"] == 800
     assert counted == 700
 
 
 @pytest.mark.asyncio
 async def test_a_backfill_with_nothing_to_do_writes_and_counts_nothing(monkeypatch):
     result, asked, factory, counted = await _run(monkeypatch, [])
-    assert result == {"plans": 1200, "without_history_before": 0, "written": 0, "batches": 0, "without_history": 0}
+    assert result == {"total": 1200, "waiting_before": 0, "written": 0, "batches": 0, "waiting": 0}
     assert asked == [500] and counted == 0 and factory.most_open == 1
 
 

@@ -9,6 +9,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import Field from '@/components/ui/Field'
 import SecretProvidersCard from './SecretProvidersCard'
 import SuiteParityCard from './SuiteParityCard'
+import DataUpgradeCard from './DataUpgradeCard'
 import { helpTopicParam } from '@/components/help/helpTopics'
 import {
   COLLECTION_PREFIX_HELP,
@@ -220,8 +221,10 @@ export default function StoragePage() {
       </form>
 
       {isAdmin && <SecretProvidersCard />}
-      {/* W25a HYG-04: the suite-membership cutover comparisons — the LAST block, so nothing above it moves. */}
+      {/* W25a HYG-04: the suite-membership cutover comparisons. */}
       {isAdmin && <SuiteParityCard />}
+      {/* TM-9: what an upgrade left to bring into the newer test management tables. */}
+      {isAdmin && <DataUpgradeCard />}
     </div>
   )
 }

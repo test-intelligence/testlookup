@@ -251,7 +251,7 @@ _REFUSALS: list[tuple[str, Callable[[], bytes], str, str]] = [
     ("zip-slip-member", lambda: build_archive(extra_members={"../evil": b"x"}), "unsafe_archive", "unsafe path"),
     ("ratio-bomb", lambda: build_archive(extra_members={"bomb.bin": b"\x00" * (2 * 1024 * 1024)}),
      "unsafe_archive", "compression ratio"),
-    ("schema-newer", lambda: build_archive(manifest_patch={"schema_version": 4}), "schema_newer", "(schema 4)"),
+    ("schema-newer", lambda: build_archive(manifest_patch={"schema_version": 5}), "schema_newer", "(schema 5)"),
     ("schema-not-an-int", lambda: build_archive(manifest_patch={"schema_version": "1"}), "schema_unknown", "schema"),
     ("retention-archive", lambda: build_archive(manifest_patch={"scope": "runs", "format": None}),
      "not_a_project_export", "not a TestLookup project export"),
@@ -322,7 +322,7 @@ async def test_a_wrong_type_names_entity_line_file_and_field_never_the_value():
 
 async def test_schema_newer_names_both_versions():
     failure, _session, _calls = await _refused(build_archive(manifest_patch={"schema_version": 7}))
-    assert failure.message == vocab.ERROR_SENTENCES["schema_newer"].format(found=7, supported="1, 2, 3")
+    assert failure.message == vocab.ERROR_SENTENCES["schema_newer"].format(found=7, supported="1, 2, 3, 4")
 
 
 async def test_a_supplied_name_already_taken_is_refused_by_selects_only():
@@ -954,10 +954,10 @@ async def test_a_central_directory_past_its_cap_is_refused_before_it_is_read(mon
 
 async def test_the_schema_version_is_read_before_the_safe_scan():
     """A newer archive carrying a member the scan would refuse still reads schema_newer: (b) before (c)."""
-    blob = build_archive(manifest_patch={"schema_version": 4}, extra_members={"bomb.bin": b"\x00" * (2 * 1024 * 1024)})
+    blob = build_archive(manifest_patch={"schema_version": 5}, extra_members={"bomb.bin": b"\x00" * (2 * 1024 * 1024)})
     failure, session, calls = await _refused(blob)
     assert failure.code == "schema_newer"
-    assert failure.message == vocab.ERROR_SENTENCES["schema_newer"].format(found=4, supported="1, 2, 3")
+    assert failure.message == vocab.ERROR_SENTENCES["schema_newer"].format(found=5, supported="1, 2, 3, 4")
     _assert_nothing_written(session, calls)
 
 
@@ -982,10 +982,10 @@ def _history_blob(**kwargs: Any) -> tuple[Any, bytes]:
     return world, build_history_archive(world, **kwargs)
 
 
-@pytest.mark.parametrize("schema_version", [2, 3])
-def test_schema_1_2_and_3_are_all_accepted(schema_version):
+@pytest.mark.parametrize("schema_version", [2, 3, 4])
+def test_every_schema_from_1_on_is_accepted(schema_version):
     assert not _preflight(build_archive({"test_suites": [_suite()]})).has_history
-    world, blob = _history_blob(schema_version=schema_version)     # W30's schema 2 and W37's schema 3
+    world, blob = _history_blob(schema_version=schema_version)     # W30's, W37's and TM-9's
     pre = _preflight(blob)
     assert pre.has_history and pre.schema_version == schema_version and pre.rows["test_runs"] == 1
 
@@ -1226,7 +1226,7 @@ async def test_a_history_import_reports_its_history_and_pauses_retention(history
     from sqlalchemy.sql.elements import Null
 
     # the ledger is cleared with SQL NULL (``null()``), never Python None (a JSON ``null`` in the JSONB column)
-    assert row.status == "succeeded" and isinstance(row.cleanup, Null) and row.options["schema_version"] == 3
+    assert row.status == "succeeded" and isinstance(row.cleanup, Null) and row.options["schema_version"] == vocab.SCHEMA_VERSION
     assert row.counts["objects"] == 1 and row.counts["documents.run_summaries"] == 1 and row.counts["test_runs"] == 1
     assert row.report["history"]["runs"] == 1
     assert all(key.startswith(f"{report.project_id}/") for key in storage.puts)

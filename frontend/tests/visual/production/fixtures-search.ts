@@ -22,6 +22,8 @@
 import { respond, type ApiHandlers, type ApiRequest } from '../../lib/production-pages'
 import { parityCutOverHistory, parityHistory, parityReadyHistory } from '../../../src/test/suiteParityMocks'
 import type { SuiteParityHistory } from '../../../src/types/suiteParity'
+import { upgradeWaiting } from '../../../src/test/dataUpgradeMocks'
+import type { DataUpgrade } from '../../../src/types/dataUpgrade'
 import { isoAgo, LAYOUT, NOW, PROJECT_ID, RUN_ID, USER } from './fixtures'
 import { aiConfig, aiConfigHandlers, EMBEDDING_INDEX_IN_SYNC, MODEL_STATUS } from './fixtures-ai-config'
 import { TEST_CASE, TEST_CASE_API, TEST_CASE_ERROR, TEST_CASE_ID } from './fixtures-pages'
@@ -1009,7 +1011,11 @@ export interface EmbeddingWorldOptions {
    * W25d: `'ready'` (`SUITE_PARITY_READY`) or `'cut_over'` (`SUITE_PARITY_CUT_OVER`) for the card's cutover states.
    */
   parity?: SuiteParityHistory | 'ready' | 'cut_over'
+  /** TM-9: `GET /admin/maintenance/data-upgrades` (default: right after an upgrade, everything waits). */
+  upgrades?: DataUpgrade[]
 }
+
+export const DATA_UPGRADES_API = '/api/v1/admin/maintenance/data-upgrades'
 
 export const SUITE_PARITY_API = '/api/v1/admin/maintenance/suite-membership-parity'
 /** The cutover card's history after a deploy four days before `NOW` (a state the product produces together). */
@@ -1105,6 +1111,8 @@ export function embeddingWorld(options: EmbeddingWorldOptions = {}) {
     ['/api/v1/settings/secret-providers', () => ({ providers: [{ name: 'vault', configured: false, address_host: null, auth_method: 'token', healthy: false, message: 'Not configured: set SECRET_PROVIDER_VAULT_ADDR on the deployment.', references: 0 }], reference_syntax: 'vault:<path>#<key>' })],
     // W25a HYG-04: the admin's cutover card on Data & storage (its one read).
     [SUITE_PARITY_API, () => parity],
+    // TM-9: the admin's card for data from earlier versions (its one read).
+    [DATA_UPGRADES_API, () => options.upgrades ?? upgradeWaiting()],
     [
       STORAGE_API,
       (request) => {

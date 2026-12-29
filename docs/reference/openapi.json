@@ -13074,6 +13074,60 @@
         "title": "DataBackfillResponse",
         "type": "object"
       },
+      "DataUpgradeRead": {
+        "description": "One kind of data an upgrade brings into newer tables (TM-9).",
+        "properties": {
+          "last_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DataBackfillResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_copy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DataBackfillResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          },
+          "stopped": {
+            "title": "Stopped",
+            "type": "boolean"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "total",
+          "waiting",
+          "running",
+          "stopped"
+        ],
+        "title": "DataUpgradeRead",
+        "type": "object"
+      },
       "DecisionIn": {
         "properties": {
           "code": {
@@ -36760,7 +36814,7 @@
       },
       "ProjectExportRequest": {
         "additionalProperties": false,
-        "description": "The OPTIONAL JSON body of ``POST /projects/{id}/export``. No body (every phase-1 caller) or\n``include_history: false`` == the phase-1 export, schema 1.",
+        "description": "The OPTIONAL JSON body of ``POST /projects/{id}/export``. No body or\n``include_history: false`` == settings and catalog only.",
         "properties": {
           "history_days": {
             "anyOf": [
@@ -69612,7 +69666,7 @@
     },
     "/api/v1/admin/maintenance/data-backfills": {
       "get": {
-        "description": "Backfills and parity checks with their reports, newest first. ``name`` narrows to one:\n``test_plan_runs`` or ``test_plan_run_parity``.",
+        "description": "Backfills and nightly comparisons with their reports, newest first. ``name`` narrows to one.\n\nBackfills: ``test_plan_runs``, ``test_plan_history``, ``test_strategy_history``, ``requirements``.\nComparisons: ``test_plan_run_parity``, ``test_plan_history_parity``, ``test_strategy_history_parity``,\n``requirement_parity``.",
         "operationId": "list_data_backfills_api_v1_admin_maintenance_data_backfills_get",
         "parameters": [
           {
@@ -69693,6 +69747,118 @@
           }
         ],
         "summary": "List Data Backfills",
+        "tags": [
+          "Admin Maintenance"
+        ]
+      }
+    },
+    "/api/v1/admin/maintenance/data-upgrades": {
+      "get": {
+        "description": "What an upgrade left to bring into the newer tables, per kind of data (TM-9).\n\nFor each kind: how many records there are, how many the backfill has not reached, its newest backfill and its\nnewest comparison of old and new. ``running``: a backfill is at work now; ``stopped``: one was cut off, and\nstarting it again goes on where it was.",
+        "operationId": "list_data_upgrades_api_v1_admin_maintenance_data_upgrades_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DataUpgradeRead"
+                  },
+                  "title": "Response List Data Upgrades Api V1 Admin Maintenance Data Upgrades Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List Data Upgrades",
+        "tags": [
+          "Admin Maintenance"
+        ]
+      }
+    },
+    "/api/v1/admin/maintenance/data-upgrades/check": {
+      "post": {
+        "description": "Compare the older test management data with the newer tables now, instead of tonight at 04:40 UTC.\n\nReads only, apart from the four answers it stores. ``GET /data-upgrades`` shows them.",
+        "operationId": "trigger_data_upgrade_check_api_v1_admin_maintenance_data_upgrades_check_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Trigger Data Upgrade Check",
         "tags": [
           "Admin Maintenance"
         ]
@@ -133239,6 +133405,8 @@
     },
     "/api/v1/test-management/plans/{plan_id}/items/{item_id}/execute": {
       "patch": {
+        "deprecated": true,
+        "description": "Record a result on a plan. It goes to the plan's newest run too.\n\nDeprecated: record it in a run with\n``POST /plan-runs/{plan_run_id}/items/{run_item_id}/results``, where every\nearlier result is kept. This route answers as before until the release\nthat takes the results off the plan items.",
         "operationId": "record_execution_api_v1_test_management_plans__plan_id__items__item_id__execute_patch",
         "parameters": [
           {

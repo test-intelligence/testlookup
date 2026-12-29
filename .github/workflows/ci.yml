@@ -1459,6 +1459,8 @@ jobs:
           tests/integration/test_migration_0309_postgres.py
           tests/integration/test_test_plan_runs_postgres.py
           tests/integration/test_test_plan_run_import_postgres.py
+          tests/integration/test_data_upgrade_postgres.py
+          tests/integration/test_upgrade_rehearsal_postgres.py
           tests/integration/test_test_plan_run_assignment_postgres.py
           tests/integration/test_test_plan_run_report_postgres.py
           tests/integration/test_test_plan_run_evidence_postgres.py
