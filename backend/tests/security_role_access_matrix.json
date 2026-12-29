@@ -41,6 +41,7 @@
  "DELETE /api/v1/test-management/plan-runs/{plan_run_id}": ["TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "DELETE /api/v1/test-management/plan-runs/{plan_run_id}/files/{file_id}": ["TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN", "PRODUCT_MANAGER"],
  "DELETE /api/v1/test-management/plan-runs/{plan_run_id}/results/{result_id}/defects/{defect_id}": ["TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN", "PRODUCT_MANAGER"],
+ "DELETE /api/v1/test-management/plans/{plan_id}": ["QA_LEAD", "ADMIN"],
  "DELETE /api/v1/test-management/plans/{plan_id}/items/{item_id}": ["TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "DELETE /api/v1/test-management/requirements/{requirement_id}": ["QA_LEAD", "ADMIN", "PRODUCT_MANAGER"],
  "DELETE /api/v1/test-management/shared-steps/{block_id}": ["QA_ENGINEER", "QA_LEAD", "ADMIN"],

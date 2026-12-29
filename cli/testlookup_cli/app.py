@@ -23,9 +23,8 @@ from testlookup_cli.commands.ai_history import ai_history, compare_ai
 from testlookup_cli.commands.compliance_pack import compliance_pack_app
 from testlookup_cli.commands.release import release_app
 from testlookup_cli.commands.activity import activity_app
-from testlookup_cli.commands.cases import cases_app
+from testlookup_cli.commands.case_writes import cases_app  # the group of cases.py with its writing commands
 from testlookup_cli.commands.plans import plans_app
-from testlookup_cli.commands import case_writes  # noqa: F401 - adds create, update and import to cases_app
 from testlookup_cli.commands.plan_runs import results_app
 from testlookup_cli.commands.parity import defects_app, investigations_app, quarantine_app
 
