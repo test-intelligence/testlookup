@@ -381,6 +381,16 @@ SSO also has to be enabled in the deployment's configuration; the operator guide
 
 **MFA & lockout** (`/settings/mfa-policy`, administrators) can require MFA for everyone or for a role and above (a policy from QA lead up also covers release and product managers, who sign releases; **Also require it from** adds job roles whatever their rank), and configure lockout after repeated failed sign-ins (10 attempts and 15 minutes by default). Sessions established through SSO are exempt from local MFA. Linked accounts using a password must satisfy the local policy.
 
+### Connected assistants
+
+**Connected assistants** (`/settings/assistants`, administrators) shows every assistant, such as ChatGPT or Claude, that someone lets use TestLookup as them.
+
+- **Connections** — whose it is, which assistant, for which one project, with which permissions, from which address it was allowed, when it was last used and when it ends by itself. Search by person, project or assistant. **Disconnect** refuses its next request; the person can connect the assistant again. *Not working: the server's settings no longer allow it.* means it has not ended, and its requests are refused until the setting is put back.
+- **Assistants** — the ones that have asked to connect, and how many connections each has. **Disable** ends all of an assistant's connections and stops new ones. **Enable** lets people connect it again; ended connections stay ended.
+- **Register an assistant** — only for one that asks for a client ID. Give its name and the return address it shows, then type the client ID into it. If a line under the assistant says that a sign-in cannot return to an address, the server's settings do not list that address yet.
+
+Everyone sees and ends their own connections under **Profile › Connected assistants**. To end everything one person has open, deactivate the account under **Users**. The page says so when signing in from an assistant is turned off, which is the default; the operator guide covers turning it on.
+
 ### Audit
 
 **Audit dashboard** (`/settings/audit`): who changed what — access, settings, test management, identity, notification, release and report events — filterable by category (each event is listed once, under one category: report exports and share-link views are under report) and by the last 7, 14, 30 or 90 days, and a **Project Observability** tab. A QA lead reads both for the projects they lead. **Export CSV** needs an administrator. Audit rows are append-only by design: a correction adds a record rather than editing one.

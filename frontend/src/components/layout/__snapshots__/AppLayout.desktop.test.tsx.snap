@@ -493,6 +493,9 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /settin
                     <a class="block truncate rounded-md px-2 py-1 text-sm transition-colors text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]" data-discover="true" data-settings-item="mfa-policy" href="/settings/mfa-policy">
                       "MFA & lockout"
                   <li>
+                    <a class="block truncate rounded-md px-2 py-1 text-sm transition-colors text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]" data-discover="true" data-settings-item="assistants" href="/settings/assistants">
+                      "Connected assistants"
+                  <li>
                     <a class="block truncate rounded-md px-2 py-1 text-sm transition-colors text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]" data-discover="true" data-settings-item="audit" href="/settings/audit">
                       "Audit dashboard"
                   <li>

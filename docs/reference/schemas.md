@@ -11972,6 +11972,17 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Created At"
     },
+    "host": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Host"
+    },
     "id": {
       "format": "uuid",
       "title": "Id",
@@ -11999,6 +12010,13 @@ These are the full generated JSON Schema definitions, including required fields,
       },
       "title": "Redirect Uris",
       "type": "array"
+    },
+    "refused_redirect_uris": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Refused Redirect Uris",
+      "type": "array"
     }
   },
   "required": [
@@ -12007,6 +12025,7 @@ These are the full generated JSON Schema definitions, including required fields,
     "kind",
     "name",
     "redirect_uris",
+    "refused_redirect_uris",
     "is_active",
     "is_allowed"
   ],
@@ -20648,6 +20667,32 @@ These are the full generated JSON Schema definitions, including required fields,
     "has_unresolvable_checksums"
   ],
   "title": "EvalProvenanceHealthResponse",
+  "type": "object"
+}
+```
+
+## EveryonesConnectionsOut
+
+```json
+{
+  "properties": {
+    "connections": {
+      "items": {
+        "$ref": "#/components/schemas/PersonsConnectionOut"
+      },
+      "title": "Connections",
+      "type": "array"
+    },
+    "total": {
+      "title": "Total",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "connections",
+    "total"
+  ],
+  "title": "EveryonesConnectionsOut",
   "type": "object"
 }
 ```
@@ -36576,6 +36621,143 @@ These are the full generated JSON Schema definitions, including required fields,
     "test_case_id"
   ],
   "title": "PerTestRouting",
+  "type": "object"
+}
+```
+
+## PersonsConnectionOut
+
+```json
+{
+  "properties": {
+    "approved_at": {
+      "format": "date-time",
+      "title": "Approved At",
+      "type": "string"
+    },
+    "client_address": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Client Address"
+    },
+    "client_host": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Client Host"
+    },
+    "client_name": {
+      "title": "Client Name",
+      "type": "string"
+    },
+    "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "full_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Full Name"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "is_allowed": {
+      "title": "Is Allowed",
+      "type": "boolean"
+    },
+    "last_used_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Last Used At"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "project_name": {
+      "title": "Project Name",
+      "type": "string"
+    },
+    "resource": {
+      "title": "Resource",
+      "type": "string"
+    },
+    "resource_host": {
+      "title": "Resource Host",
+      "type": "string"
+    },
+    "scopes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Scopes",
+      "type": "array"
+    },
+    "user_agent": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "User Agent"
+    },
+    "user_id": {
+      "format": "uuid",
+      "title": "User Id",
+      "type": "string"
+    },
+    "username": {
+      "title": "Username",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "client_name",
+    "project_id",
+    "project_name",
+    "scopes",
+    "resource",
+    "resource_host",
+    "approved_at",
+    "expires_at",
+    "user_id",
+    "username",
+    "is_allowed"
+  ],
+  "title": "PersonsConnectionOut",
   "type": "object"
 }
 ```

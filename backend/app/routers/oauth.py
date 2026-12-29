@@ -432,6 +432,20 @@ class ConnectionsOut(BaseModel):
     connections: list[ConnectionOut]
 
 
+class PersonsConnectionOut(ConnectionOut):
+    user_id: uuid.UUID
+    username: str
+    full_name: Optional[str] = None
+    #: False when the operator's settings no longer admit it: its requests are refused, although it has not ended.
+    is_allowed: bool
+
+
+class EveryonesConnectionsOut(BaseModel):
+    connections: list[PersonsConnectionOut]
+    #: How many match, across every page.
+    total: int
+
+
 @router.get("/grants", response_model=ConnectionsOut)
 async def list_connections(
     user_id: Optional[uuid.UUID] = Query(None, description="Whose connections; only an administrator may name someone else"),
@@ -443,6 +457,21 @@ async def list_connections(
     if whose != current_user.id and not connections.is_administrator(current_user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can list only your own connections")
     return ConnectionsOut(connections=[ConnectionOut(**row) for row in await connections.live_connections(db, whose)])
+
+
+@router.get("/connections", response_model=EveryonesConnectionsOut)
+async def list_everyones_connections(
+    q: Optional[str] = Query(
+        None, max_length=100, description="Case-insensitive part of the person's, the project's or the assistant's name",
+    ),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+    _admin: User = Depends(signed_in_administrator),
+) -> EveryonesConnectionsOut:
+    """Every assistant connected as anybody, latest first. ``DELETE /grants/{id}`` ends one. Requires ADMIN."""
+    rows, total = await connections.everyones_live_connections(db, q=q, page=page, page_size=page_size)
+    return EveryonesConnectionsOut(connections=[PersonsConnectionOut(**row) for row in rows], total=total)
 
 
 @router.delete("/grants/{grant_id}", status_code=204)
@@ -488,8 +517,12 @@ class ClientOut(BaseModel):
     id: uuid.UUID
     client_id: str
     kind: str
+    #: The host its identity comes from; null for one an administrator registered.
+    host: Optional[str] = None
     name: str
     redirect_uris: list[str]
+    #: Those of ``redirect_uris`` the operator's settings do not allow; a sign-in cannot return there.
+    refused_redirect_uris: list[str]
     is_active: bool
     #: False when the operator's lists no longer admit it, whatever ``is_active`` says.
     is_allowed: bool
@@ -503,8 +536,9 @@ class ClientsOut(BaseModel):
 
 def _client_out(client: OAuthClient, live: int = 0) -> ClientOut:
     return ClientOut(
-        id=client.id, client_id=client.client_id, kind=client.kind, name=client.name,
-        redirect_uris=list(client.redirect_uris or []), is_active=client.is_active,
+        id=client.id, client_id=client.client_id, kind=client.kind, host=clients.host_of(client), name=client.name,
+        redirect_uris=list(client.redirect_uris or []), refused_redirect_uris=clients.refused_redirects(client),
+        is_active=client.is_active,
         is_allowed=clients.is_admitted(client), connections=live, created_at=client.created_at,
     )
 

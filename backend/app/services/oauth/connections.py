@@ -23,7 +23,7 @@ from typing import Any, Optional, Sequence
 from urllib.parse import urlsplit
 
 import structlog
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import oauth_settings
@@ -46,6 +46,7 @@ from app.services.oauth import clients
 from app.services.oauth.authorization import CheckedRequest
 from app.services.oauth.errors import OAuthError
 from app.services.oauth.proof import proof_is_valid
+from app.services.sql_utils import escape_like
 
 logger = structlog.get_logger(__name__)
 
@@ -535,6 +536,37 @@ async def end_by_token(db: AsyncSession, presented: Optional[str], *, client_id:
 MAX_LISTED = 200
 
 
+def settings_allow(grant: OAuthGrant, client: OAuthClient) -> bool:
+    """Whether the operator's settings still let the connection work.
+
+    A setting the operator takes back does not end a connection; :func:`accept`
+    refuses its tokens for as long as the setting says so.
+    """
+    return (
+        clients.is_admitted(client)
+        and grant.resource in oauth_settings.resources(settings)
+        and not set(oauth_settings.offered_scopes(settings)).isdisjoint(grant.scopes or [])
+    )
+
+
+def _listed(grant: OAuthGrant, client: OAuthClient, project_name: str) -> dict[str, Any]:
+    return {
+        "id": grant.id,
+        "client_name": client.name,
+        "client_host": clients.host_of(client),
+        "project_id": grant.project_id,
+        "project_name": project_name,
+        "scopes": list(grant.scopes or []),
+        "resource": grant.resource,
+        "resource_host": urlsplit(grant.resource).hostname or grant.resource,
+        "approved_at": _aware(grant.approved_at),
+        "expires_at": _aware(grant.expires_at),
+        "last_used_at": _aware(grant.last_used_at) if grant.last_used_at else None,
+        "client_address": grant.client_address,
+        "user_agent": grant.client_agent,
+    }
+
+
 async def live_connections(db: AsyncSession, user_id: uuid.UUID) -> list[dict[str, Any]]:
     """A person's live connections, latest approval first."""
     rows = (await db.execute(
@@ -545,24 +577,48 @@ async def live_connections(db: AsyncSession, user_id: uuid.UUID) -> list[dict[st
         .order_by(OAuthGrant.approved_at.desc(), OAuthGrant.id)
         .limit(MAX_LISTED)
     )).all()
+    return [_listed(grant, client, project_name) for grant, client, project_name in rows]
+
+
+async def everyones_live_connections(
+    db: AsyncSession, *, q: Optional[str], page: int, page_size: int,
+) -> tuple[list[dict[str, Any]], int]:
+    """One page of everybody's live connections, latest approval first, and how many match in all.
+
+    ``q`` is looked for in what the list shows: the person, the project, and the assistant's name and address.
+    """
+    filters = [OAuthGrant.revoked_at.is_(None), OAuthGrant.expires_at > _now()]
+    needle = (q or "").strip()
+    if needle:
+        pattern = f"%{escape_like(needle)}%"
+        filters.append(or_(*(
+            column.ilike(pattern, escape="\\")
+            for column in (User.username, User.full_name, Project.name, OAuthClient.name, OAuthClient.client_id)
+        )))
+
+    def joined(*columns: Any) -> Any:
+        return (
+            select(*columns).select_from(OAuthGrant)
+            .join(OAuthClient, OAuthClient.id == OAuthGrant.client_pk)
+            .join(Project, Project.id == OAuthGrant.project_id)
+            .join(User, User.id == OAuthGrant.user_id)
+            .where(*filters)
+        )
+
+    total = int((await db.execute(joined(func.count()))).scalar_one())
+    rows = (await db.execute(
+        joined(OAuthGrant, OAuthClient, Project.name, User.username, User.full_name)
+        .order_by(OAuthGrant.approved_at.desc(), OAuthGrant.id)
+        .offset((page - 1) * page_size).limit(page_size)
+    )).all()
     return [
         {
-            "id": grant.id,
-            "client_name": client.name,
-            "client_host": clients.host_of(client),
-            "project_id": grant.project_id,
-            "project_name": project_name,
-            "scopes": list(grant.scopes or []),
-            "resource": grant.resource,
-            "resource_host": urlsplit(grant.resource).hostname or grant.resource,
-            "approved_at": _aware(grant.approved_at),
-            "expires_at": _aware(grant.expires_at),
-            "last_used_at": _aware(grant.last_used_at) if grant.last_used_at else None,
-            "client_address": grant.client_address,
-            "user_agent": grant.client_agent,
+            **_listed(grant, client, project_name),
+            "user_id": grant.user_id, "username": username, "full_name": full_name,
+            "is_allowed": settings_allow(grant, client),
         }
-        for grant, client, project_name in rows
-    ]
+        for grant, client, project_name, username, full_name in rows
+    ], total
 
 
 async def live_connection_counts(db: AsyncSession) -> dict[uuid.UUID, int]:

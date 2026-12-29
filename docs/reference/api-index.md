@@ -305,6 +305,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/oauth/clients` | Register Client | [OAuth](api/oauth.md) |
 | DELETE | `/api/v1/oauth/clients/{client_pk}` | Disable Client | [OAuth](api/oauth.md) |
 | POST | `/api/v1/oauth/clients/{client_pk}/enable` | Enable Client | [OAuth](api/oauth.md) |
+| GET | `/api/v1/oauth/connections` | List Everyones Connections | [OAuth](api/oauth.md) |
 | GET | `/api/v1/oauth/grants` | List Connections | [OAuth](api/oauth.md) |
 | DELETE | `/api/v1/oauth/grants/{grant_id}` | End Connection | [OAuth](api/oauth.md) |
 | POST | `/api/v1/oauth/introspect` | Introspect Token | [OAuth](api/oauth.md) |
@@ -947,4 +948,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **938 HTTP operations**, **787 paths**, **98 domain pages**.
+Total: **939 HTTP operations**, **788 paths**, **98 domain pages**.

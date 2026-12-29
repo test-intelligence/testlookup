@@ -113,7 +113,7 @@ A connection can only read until you add to `MCP_OAUTH_SCOPES`: `project:read,pr
 
 **Command-line tools** such as Claude Code can sign in this way too. They receive the answer on the person's own computer, which any program there could imitate, so that is a separate switch: `MCP_OAUTH_ALLOW_LOOPBACK_REDIRECTS=true`. A key works for them without it.
 
-**An assistant that publishes no description of itself**, or a TestLookup that cannot reach the vendor's site: an administrator registers the assistant with `POST /api/v1/oauth/clients` (a name and its callback addresses, which must also be in `MCP_OAUTH_REDIRECT_URIS`) and types the `client_id` it returns into the assistant.
+**An assistant that publishes no description of itself**, or a TestLookup that cannot reach the vendor's site: an administrator registers the assistant under **Settings › Connected assistants › Register an assistant** (a name and its callback addresses, which must also be in `MCP_OAUTH_REDIRECT_URIS`) and types the client ID it shows into the assistant. The same through the API is `POST /api/v1/oauth/clients`.
 
 ### Connect
 
@@ -129,7 +129,9 @@ The assistant can never do more than you can, and it works for that project only
 
 **Settings › Profile › Connected assistants** lists every assistant connected as you, with its project, its permissions and when it was last used. **Disconnect** stops its next request.
 
-A connection also ends by itself after 90 days (`MCP_OAUTH_GRANT_MAX_DAYS`), after 30 days without use, when you change or reset your password, when you leave the project, and when an administrator deactivates your account or ends your sessions. Administrators can list and end anyone's connections with `GET /api/v1/oauth/grants?user_id=…` and `DELETE /api/v1/oauth/grants/{id}`, and stop one assistant for everybody with `DELETE /api/v1/oauth/clients/{id}`. `MCP_OAUTH_ENABLED=false` stops all of them at once.
+A connection also ends by itself after 90 days (`MCP_OAUTH_GRANT_MAX_DAYS`), after 30 days without use, when you change or reset your password, when you leave the project, and when an administrator deactivates your account or ends your sessions.
+
+Administrators see everybody's connections under **Settings › Connected assistants**, can end any of them, and can disable one assistant for everybody, which ends all of its connections. A connection that the settings above no longer allow is marked there as not working. The same through the API: `GET /api/v1/oauth/connections`, `DELETE /api/v1/oauth/grants/{id}` and `DELETE /api/v1/oauth/clients/{id}`. `MCP_OAUTH_ENABLED=false` stops all of them at once.
 
 ## Claude Code
 

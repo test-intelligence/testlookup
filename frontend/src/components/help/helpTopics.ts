@@ -53,6 +53,7 @@ export const HELP_TOPICS: Readonly<Record<string, HelpTopic>> = {
   '/settings/profile': { topic: 'administration', anchor: 'profile' },
   '/settings/sso': { topic: 'administration', anchor: 'sso-and-identity' },
   '/settings/mfa-policy': { topic: 'administration', anchor: 'mfa-and-lockout' },
+  '/settings/assistants': { topic: 'administration', anchor: 'connected-assistants' },
   // The integrations topic is pinned by GitHubIntegrationPage/OutboundWebhooksPage tests (topic only).
   '/settings/integrations': { topic: 'integrations', anchor: 'webhooks-and-issue-trackers' },
   '/settings/github': { topic: 'integrations', anchor: 'webhooks-and-issue-trackers' },

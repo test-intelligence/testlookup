@@ -18,7 +18,7 @@ export const SETTINGS_ROOT = '/settings'
 /**
  * `engineer`: QA engineer and above (`usePermissions().canGenerateApiKeys`), on a route every role can open.
  * `admin`: a management route whose page shows a non-admin nothing but the refusal, whatever its GET allows
- * (SSO, Feature flags, Review gate, MFA & lockout, Retention & purge). A QA lead offered one opened only
+ * (SSO, Feature flags, Review gate, MFA & lockout, Connected assistants, Retention & purge). A QA lead offered one opened only
  * "Admin access required" (the UX redesign's browser E2E pass; D-0017: MFA's GET answers a QA lead, and a
  * project's retention policy any member, yet both pages refuse them).
  */
@@ -114,6 +114,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
       { id: 'users', label: 'Users', description: 'Accounts and their roles', to: '/users', requires: 'management' },
       { id: 'sso', label: 'SSO & identity', description: 'Single sign-on providers', to: '/settings/sso', requires: 'admin' },
       { id: 'mfa-policy', label: 'MFA & lockout', description: 'Second factor and failed-login lockout', to: '/settings/mfa-policy', requires: 'admin' },
+      { id: 'assistants', label: 'Connected assistants', description: 'Who connected ChatGPT, Claude or another assistant, and which may connect', to: '/settings/assistants', requires: 'admin' },
       { id: 'audit', label: 'Audit dashboard', description: 'Who changed what', to: '/settings/audit', requires: 'management' },
       { id: 'activity', label: 'Activity log', description: 'Everything that happened, in order', to: '/activity', requires: 'management' },
     ],

@@ -298,3 +298,8 @@ def redirect_is_allowed(client: OAuthClient, uri: str) -> bool:
             _is_loopback(entry) and _same_but_for_the_port(entry, uri) for entry in declared
         )
     return parts.scheme == "https" and uri in declared and uri in oauth_settings.redirect_uris(settings)
+
+
+def refused_redirects(client: OAuthClient) -> list[str]:
+    """The addresses the client declares and the operator does not allow. A sign-in that asks for one is refused."""
+    return [uri for uri in _strings(client.redirect_uris) if not redirect_is_allowed(client, uri)]

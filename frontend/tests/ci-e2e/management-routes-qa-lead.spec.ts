@@ -103,6 +103,7 @@ const LEAD_ROUTES: LeadRoute[] = [
   },
   { route: '/settings/performance', handlers: () => [...PERFORMANCE, ...LAYOUT], ready: (p) => p.locator('[data-page-header] h1'), reads: '/api/v1/performance/budgets' },
   { route: '/settings/mfa-policy', handlers: () => LAYOUT, ready: (p) => p.getByText('Admin access required') },
+  { route: '/settings/assistants', handlers: () => LAYOUT, ready: (p) => p.getByText('Admin access required') },
   { route: '/settings/ai-agents', handlers: () => aiAgentsWorld().handlers, ready: (p) => p.getByTestId('agent-policy-investigator') },
   { route: '/settings/integrations', handlers: () => integrationsWorld().handlers, ready: h1('Integrations') },
 ]
@@ -156,6 +157,7 @@ const MANAGEMENT_PATHS = [
   '/settings/project-data',
   '/settings/retention',
   '/settings/mfa-policy',
+  '/settings/assistants',
   '/settings/ai-agents',
   '/settings/agent-activity',
   '/policies',
@@ -163,9 +165,9 @@ const MANAGEMENT_PATHS = [
   '/ownership',
 ]
 
-test('the list above has the 33 management paths', () => {
-  expect(MANAGEMENT_PATHS).toHaveLength(33)
-  expect(new Set(MANAGEMENT_PATHS).size).toBe(33)
+test('the list above has the 34 management paths', () => {
+  expect(MANAGEMENT_PATHS).toHaveLength(34)
+  expect(new Set(MANAGEMENT_PATHS).size).toBe(34)
 })
 
 test.describe('a TESTER is sent to /overview from every management path', () => {

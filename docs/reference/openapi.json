@@ -11194,6 +11194,17 @@
             ],
             "title": "Created At"
           },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -11221,6 +11232,13 @@
             },
             "title": "Redirect Uris",
             "type": "array"
+          },
+          "refused_redirect_uris": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Refused Redirect Uris",
+            "type": "array"
           }
         },
         "required": [
@@ -11229,6 +11247,7 @@
           "kind",
           "name",
           "redirect_uris",
+          "refused_redirect_uris",
           "is_active",
           "is_allowed"
         ],
@@ -19240,6 +19259,27 @@
           "has_unresolvable_checksums"
         ],
         "title": "EvalProvenanceHealthResponse",
+        "type": "object"
+      },
+      "EveryonesConnectionsOut": {
+        "properties": {
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/PersonsConnectionOut"
+            },
+            "title": "Connections",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "connections",
+          "total"
+        ],
+        "title": "EveryonesConnectionsOut",
         "type": "object"
       },
       "EvidenceGapItem": {
@@ -34058,6 +34098,138 @@
           "test_case_id"
         ],
         "title": "PerTestRouting",
+        "type": "object"
+      },
+      "PersonsConnectionOut": {
+        "properties": {
+          "approved_at": {
+            "format": "date-time",
+            "title": "Approved At",
+            "type": "string"
+          },
+          "client_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Address"
+          },
+          "client_host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Host"
+          },
+          "client_name": {
+            "title": "Client Name",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_allowed": {
+            "title": "Is Allowed",
+            "type": "boolean"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "resource": {
+            "title": "Resource",
+            "type": "string"
+          },
+          "resource_host": {
+            "title": "Resource Host",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "client_name",
+          "project_id",
+          "project_name",
+          "scopes",
+          "resource",
+          "resource_host",
+          "approved_at",
+          "expires_at",
+          "user_id",
+          "username",
+          "is_allowed"
+        ],
+        "title": "PersonsConnectionOut",
         "type": "object"
       },
       "PhaseDraft": {
@@ -91640,6 +91812,103 @@
           }
         ],
         "summary": "Enable Client",
+        "tags": [
+          "OAuth"
+        ]
+      }
+    },
+    "/api/v1/oauth/connections": {
+      "get": {
+        "description": "Every assistant connected as anybody, latest first. ``DELETE /grants/{id}`` ends one. Requires ADMIN.",
+        "operationId": "list_everyones_connections_api_v1_oauth_connections_get",
+        "parameters": [
+          {
+            "description": "Case-insensitive part of the person's, the project's or the assistant's name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Case-insensitive part of the person's, the project's or the assistant's name",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EveryonesConnectionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List Everyones Connections",
         "tags": [
           "OAuth"
         ]

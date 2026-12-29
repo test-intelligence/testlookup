@@ -66,3 +66,45 @@ export const listConnectedAssistants = () =>
 
 export const disconnectAssistant = (id: string) =>
   deleteData(`/api/v1/oauth/grants/${encodeURIComponent(id)}`, QUIET)
+
+// ── For an administrator ──────────────────────────────────────────────────────
+
+export interface PersonsConnectedAssistant extends ConnectedAssistant {
+  user_id: string
+  username: string
+  full_name: string | null
+  /** False when the server's settings no longer admit it: it has not ended, and its requests are refused. */
+  is_allowed: boolean
+}
+
+export interface AssistantClient {
+  id: string
+  /** What a registered assistant is told to call itself; the document's address for one that publishes its own. */
+  client_id: string
+  kind: 'metadata_document' | 'registered'
+  host: string | null
+  name: string
+  redirect_uris: string[]
+  /** Those the server's settings do not allow. */
+  refused_redirect_uris: string[]
+  is_active: boolean
+  /** False when it is disabled, or its host is no longer in the server's settings. */
+  is_allowed: boolean
+  connections: number
+  created_at: string | null
+}
+
+export const listEveryonesAssistants = (params: { q?: string; page: number; page_size: number }) =>
+  getData<{ connections: PersonsConnectedAssistant[]; total: number }>('/api/v1/oauth/connections', { ...QUIET, params })
+
+export const listAssistantClients = () =>
+  getData<{ clients: AssistantClient[] }>('/api/v1/oauth/clients', QUIET).then(({ clients }) => clients)
+
+export const registerAssistantClient = (body: { name: string; redirect_uris: string[] }) =>
+  postData<AssistantClient, typeof body>('/api/v1/oauth/clients', body, QUIET)
+
+export const disableAssistantClient = (id: string) =>
+  deleteData(`/api/v1/oauth/clients/${encodeURIComponent(id)}`, QUIET)
+
+export const enableAssistantClient = (id: string) =>
+  postData<AssistantClient>(`/api/v1/oauth/clients/${encodeURIComponent(id)}/enable`, undefined, QUIET)
