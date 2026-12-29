@@ -2,7 +2,8 @@
 # ============================================================
 # TestLookup ops — shared helpers for backup/restore/upgrade
 # ============================================================
-# Sourced by backup.sh / restore.sh / preflight.sh / upgrade.sh.
+# Sourced by backup.sh / restore.sh / preflight.sh / upgrade.sh /
+# rehearse-upgrade.sh.
 # Everything here talks to the stack through `docker compose`
 # (exec/run) so the host needs nothing beyond docker + bash.
 #
@@ -60,7 +61,9 @@ defined_services() {
 }
 
 service_running() {
-    compose ps --status running --services 2>/dev/null | grep -qx "$1"
+    # Not `grep -q`: it stops at the match, compose fails on the closed pipe, and under pipefail
+    # a service that runs counts as stopped.
+    compose ps --status running --services 2>/dev/null | grep -x "$1" >/dev/null
 }
 
 require_running() {

@@ -179,6 +179,7 @@ MAXIMA: dict[str, int] = {
 # ``limit`` (and a bound); one that is really fixed-size (a catalogue, one user's preferences) is added here.
 BARE_LIST_GETS: frozenset[str] = frozenset(
     {
+        "GET /api/v1/admin/maintenance/data-upgrades",  # one entry for each kind of data that an upgrade brings in
         "GET /api/v1/agents/catalog",
         "GET /api/v1/agents/pipelines/{pipeline_id}/stages",
         "GET /api/v1/ai-eval/datasets",

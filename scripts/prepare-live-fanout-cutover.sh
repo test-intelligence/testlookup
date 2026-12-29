@@ -35,6 +35,6 @@ echo "==> One-time live fan-out v1 cutover: stopping legacy API consumers"
 # legacy pod. The immediately following manifest apply recreates the HPA.
 "$KCLI" -n "$namespace" delete hpa "$hpa" --ignore-not-found=true
 "$KCLI" -n "$namespace" scale deployment "$deployment" --replicas=0
-if "$KCLI" -n "$namespace" get pods -l "$SERVING_PODS" -o name | grep -q .; then
+if "$KCLI" -n "$namespace" get pods -l "$SERVING_PODS" -o name | grep . >/dev/null; then  # not grep -q: see service_running in ops/lib.sh
   "$KCLI" -n "$namespace" wait --for=delete pod -l "$SERVING_PODS" --timeout=180s
 fi

@@ -28,6 +28,7 @@ from app.db.postgres import get_db
 from app.models.postgres import FeatureFlag, Project, SuiteMembershipParityRun, User
 from app.models.schemas import (
     DataBackfillResponse,
+    DataUpgradeRead,
     SuiteParityCutover,
     SuiteParityCutoverResult,
     SuiteParityHistory,
@@ -416,11 +417,58 @@ async def list_data_backfills(
     limit: int = Query(20, ge=1, le=50),
     db: AsyncSession = Depends(get_db),
 ):
-    """Backfills and parity checks with their reports, newest first. ``name`` narrows to one:
-    ``test_plan_runs`` or ``test_plan_run_parity``."""
+    """Backfills and nightly comparisons with their reports, newest first. ``name`` narrows to one.
+
+    Backfills: ``test_plan_runs``, ``test_plan_history``, ``test_strategy_history``, ``requirements``.
+    Comparisons: ``test_plan_run_parity``, ``test_plan_history_parity``, ``test_strategy_history_parity``,
+    ``requirement_parity``."""
     from app.services.data_backfill_service import recent  # noqa: PLC0415
 
     return await recent(db, name, limit=limit)
+
+
+@router.get(
+    "/data-upgrades",
+    response_model=list[DataUpgradeRead],
+    dependencies=[Depends(require_instance_admin())],
+)
+async def list_data_upgrades(db: AsyncSession = Depends(get_db)):
+    """What an upgrade left to bring into the newer tables, per kind of data (TM-9).
+
+    For each kind: how many records there are, how many the backfill has not reached, its newest backfill and its
+    newest comparison of old and new. ``running``: a backfill is at work now; ``stopped``: one was cut off, and
+    starting it again goes on where it was."""
+    from app.services.data_upgrade_service import overview  # noqa: PLC0415
+
+    return await overview(db)
+
+
+@router.post(
+    "/data-upgrades/check",
+    status_code=202,
+    dependencies=[Depends(require_instance_admin())],
+)
+async def trigger_data_upgrade_check(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Compare the older test management data with the newer tables now, instead of tonight at 04:40 UTC.
+
+    Reads only, apart from the four answers it stores. ``GET /data-upgrades`` shows them."""
+    try:
+        from app.worker.tasks import check_test_management_data
+        result = check_test_management_data.apply_async()
+        logger.info("admin_triggered_data_upgrade_check", actor_user_id=str(current_user.id), task_id=result.id)
+        await _record_trigger(db, current_user, "check_test_management_data", result.id)
+        return {"queued": True, "task_id": result.id, "task_name": "check_test_management_data"}
+    except Exception as exc:
+        logger.error(
+            "admin_data_upgrade_check_dispatch_failed", actor_user_id=str(current_user.id), error=str(exc),
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="The task queue is unavailable, so the task was not queued. Check that the worker and Redis are running.",
+        ) from exc
 
 
 @router.post(

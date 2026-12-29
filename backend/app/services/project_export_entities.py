@@ -5,8 +5,8 @@ EVERY table of ``Base.metadata`` is classified here exactly once:
 * ``EXPORTED`` — the settings + catalog entities (``CATALOG``, phase 1's 29 in
   phase 1's order), THEN the OPTIONAL catalog entities (``OPTIONAL``, W37 F-7:
   the test case reviews and comments, written only when the exporter ticks
-  Include reviews — schema 3), THEN the run-history entities (``HISTORY``, W30,
-  written only by an export WITH history — schema 2 / 3), in DEPENDENCY ORDER (parents
+  Include reviews), THEN the run-history entities (``HISTORY``, W30,
+  written only by an export WITH history), in DEPENDENCY ORDER (parents
   first): the export writes and the import inserts in this order. Each
   :class:`EntitySpec` names the columns that never travel (``drop``), the
   authorship columns remapped by USERNAME (``user_refs``), the assignment
@@ -43,7 +43,7 @@ from app.services.project_export_vocab import (
     HISTORY_RUN_STATUSES,
     HISTORY_SCHEMA_VERSION,
     IMPORTED_PAUSE_REASON,
-    SCHEMA_VERSION,
+    PEOPLE_SCHEMA_VERSION,
     SUPPORTED_SCHEMA_VERSIONS,
     TERMINAL_PIPELINE_STATUSES,
 )
@@ -107,7 +107,7 @@ class EntitySpec:
     scrub: str | None = SCRUB_DEFAULT                            # a SCRUBBERS name (None = typed columns only)
     natural_key: tuple[str, ...] = ()                            # UNIQUE key inside the project (source values): a repeat → invalid_row
     # ── W30 run history (all default empty, so phase-1 specs are unchanged) ──
-    history: bool = False                                        # written only by a history export (schema 2 / 3); rows selected by ``window``
+    history: bool = False                                        # written only by a history export; rows selected by ``window``
     window: str | None = None                                    # WINDOW_RUNS | WINDOW_PROJECT | "<kind>:<column>" (WINDOW_KINDS)
     history_fks: Mapping[str, str] = field(default_factory=dict, hash=False)   # CATALOG column dropped without history, remapped with it (second pass)
     object_refs: tuple[str, ...] = ()                            # columns holding a stored key / prefix → rebuilt under the new root (§2.3 R-1)
@@ -115,7 +115,7 @@ class EntitySpec:
     null_unless: Mapping[str, str] = field(default_factory=dict, hash=False)    # column → table: written NULL by the EXPORT when its target is outside the archive
     select_where: str | None = None                              # a HISTORY_PREDICATES name
     # ── W37 D-1: version-gated columns ──
-    schema3_columns: tuple[str, ...] = ()                        # dropped below schema 3 (a schema-1 / 2 archive never carries them), exported at schema 3
+    schema3_columns: tuple[str, ...] = ()                        # dropped below schema 3 (a schema-1 / 2 archive never carries them), exported from schema 3 on, with history
 
     @property
     def parent(self) -> tuple[str, str] | None:
@@ -223,7 +223,7 @@ _TEST_PLANS = EntitySpec(
 _PLAN_EXECUTION_RESULT = {"test_case_result_id": "test_cases"}   # → a per-run case (HISTORY; unbounded in the remap)
 _TEST_PLAN_ITEMS = EntitySpec(
     "test_plan_items", scope="parent:test_plans.plan_id",
-    # W37 F-W30-3 (D-3): a person's manual execution result travels at schema 3 (an export with history); a
+    # W37 F-W30-3 (D-3): a person's manual execution result travels from schema 3 on, with history; a
     # schema-1 / 2 archive never carries it and execution_status falls back to the column default "not_run".
     # test_case_result_id is written NULL unless its case is a case of the window, and set in the second pass.
     user_refs=("executed_by_id",),
@@ -307,7 +307,7 @@ _VALUE_METRIC_ASSUMPTIONS = EntitySpec("value_metric_assumptions", user_refs=("u
 _CLASSIFICATION_HINTS = EntitySpec("classification_hints", user_refs=("created_by",))
 _PROJECT_LLM_QUOTA = EntitySpec("project_llm_quota", user_refs=("updated_by_user_id",))
 
-# ── W30 run history (contract §2.1 H-1 … H-27): history=True, written only by a schema-2 export ──
+# ── W30 run history (contract §2.1 H-1 … H-27): history=True, written only by an export with history ──
 _RUNS = "parent:test_runs."
 _LEASE_COLUMNS = ("lease_owner", "lease_expires_at", "fencing_token", "heartbeat_at", "next_retry_at")
 _H_TEST_RUNS = EntitySpec(
@@ -466,8 +466,8 @@ _TEST_CASE_COMMENTS = EntitySpec(
 )
 
 #: Phase 1's 29 settings + catalog entities, in phase 1's order, with the requirements of TM-7 before the links
-#: that point to them, and the folders, custom fields, shared steps and templates of TM-6 before the cases (a
-#: schema-1 export writes exactly these).
+#: that point to them, and the folders, custom fields, shared steps and templates of TM-6 before the cases
+#: (an export without history or reviews writes exactly these).
 CATALOG: tuple[EntitySpec, ...] = (
     _PROJECTS,
     _TEST_SUITES, _TEST_CASE_FOLDERS, _TEST_CASE_FIELDS, _SHARED_STEP_BLOCKS, _SHARED_STEP_VERSIONS, _TEST_CASE_TEMPLATES,
@@ -479,7 +479,7 @@ CATALOG: tuple[EntitySpec, ...] = (
     _PROJECT_RETENTION_POLICIES, _WORKFLOW_DEFINITIONS, _PROJECT_WORKFLOW_DEFAULTS, _AGENT_CONFIGS,
     _RUN_CADENCES, _VALUE_METRIC_ASSUMPTIONS, _CLASSIFICATION_HINTS, _PROJECT_LLM_QUOTA,
 )
-#: The 27 run-history entities (W30), parents first, planned AFTER the catalog (a schema-2 export).
+#: The 27 run-history entities (W30), parents first, planned AFTER the catalog.
 HISTORY: tuple[EntitySpec, ...] = (
     _H_TEST_RUNS, _H_AGENT_PIPELINE_RUNS, _H_TEST_CASES, _H_TEST_CASE_HISTORY, _H_SUITE_EXECUTIONS,
     _H_SUITE_RUN_REVIEWS, _H_TEST_EXECUTION_REVIEWS, _H_TEST_STEPS, _H_TEST_STEP_RUNS, _H_TEST_ATTACHMENTS,
@@ -488,12 +488,12 @@ HISTORY: tuple[EntitySpec, ...] = (
     _H_RUN_COMMIT_RANGES, _H_RUN_INTELLIGENCE_SNAPSHOTS, _H_TEST_HEALTH_RECOMMENDATIONS, _H_EVIDENCE_ARTIFACTS,
     _H_RELEASE_OUTCOMES, _H_RELEASE_GATE_DECISIONS, _H_TIMELINE_NOTES,
 )
-#: W37 F-7: catalog entities written ONLY when the exporter ticks Include reviews (schema 3, never schema 1),
+#: W37 F-7: catalog entities written ONLY when the exporter ticks Include reviews (never in schema 1),
 #: planned after the catalog (their parent, managed_test_cases, precedes them) and before the history.
 OPTIONAL: tuple[EntitySpec, ...] = (_TEST_CASE_REVIEWS, _TEST_CASE_COMMENTS)
 OPTIONAL_REASON = "exported only when the exporter ticks Include reviews"
 #: What an export WITHOUT Include reviews lists for them in its manifest ``excluded`` — their W24
-#: ``EXCLUSION_REASONS`` key, so a catalog-only (schema 1) manifest stays byte-for-byte phase 1's.
+#: ``EXCLUSION_REASONS`` key, so the manifest says why they are not there.
 OPTIONAL_UNTICKED_REASONS: Mapping[str, str] = {"test_case_comments": "per_user_state",
                                                 "test_case_reviews": "per_user_state"}
 #: Dependency order (parents first) — the export writes and the import inserts in this order.
@@ -576,7 +576,7 @@ EXCLUDED: Mapping[str, str] = {
     "test_baselines": "audit_or_activity",
     "test_baseline_items": "audit_or_activity",
     # TM-5 X1-X3: a plan's runs record what was executed HERE, by whom, against the versions of the cases here.
-    # The newest result of each case travels with test_plan_items (schema 3), so the copy shows the same results
+    # The newest result of each case travels with test_plan_items (with history), so the copy shows the same results
     # and its first run is made from them.
     "test_plan_runs": "audit_or_activity",
     "test_plan_run_items": "audit_or_activity",
@@ -761,29 +761,17 @@ def spec_for(table: str) -> EntitySpec:
 _SPECS: dict[str, EntitySpec] = {spec.table: spec for spec in EXPORTED}
 
 
-def export_schema_version(
-    *, include_history: bool, include_members: bool = False, include_reviews: bool = False,
-) -> int:
-    """W37 D-1: the LOWEST schema that holds an export's content — ``CATALOG_SCHEMA_VERSION`` (1, byte-compatible
-    with phase 1) for settings + catalog only, ``SCHEMA_VERSION`` (3) with run history, members (F-2) or reviews
-    (F-7) — any of them. Schema 2 is never written."""
-    if include_history or include_members or include_reviews:
-        return SCHEMA_VERSION
-    return CATALOG_SCHEMA_VERSION
-
-
 def archive_has_history(schema_version: int, *, history_block: bool) -> bool:
     """W37 D-1, THE "has history" rule of an archive: schema 2 (W30 — always), or schema >= 3 WITH a manifest
-    ``history`` block (a schema-3 archive without one carries members / reviews only). Schema 1: never."""
+    ``history`` block (without one it carries the catalog, and members / reviews when chosen). Schema 1: never."""
     return schema_version == HISTORY_SCHEMA_VERSION or (schema_version > HISTORY_SCHEMA_VERSION and history_block)
 
 
 def hidden_columns(spec: EntitySpec, *, schema_version: int, history: bool) -> frozenset[str]:
     """The columns of ``spec`` an archive of ``schema_version`` (with / without run history) never carries:
     ``drop``; the ``history_fks`` (second-pass pointers into history) when it has no history (schema 1, or
-    schema 3 without a history block — there are no runs to point at); the ``schema3_columns`` below schema 3
-    AND without history (W37 D-3: plan execution results travel ONLY with history — a members / reviews-only
-    schema-3 archive never carries them). The export leaves them out and the import refuses a row carrying one
+    schema >= 3 without a history block — there are no runs to point at); the ``schema3_columns`` below schema 3
+    AND without history (W37 D-3: plan execution results travel ONLY with history). The export leaves them out and the import refuses a row carrying one
     (``unknown_column``)."""
     if schema_version not in SUPPORTED_SCHEMA_VERSIONS:
         raise ValueError(f"schema_version {schema_version!r} is not one of {SUPPORTED_SCHEMA_VERSIONS}")
@@ -791,7 +779,7 @@ def hidden_columns(spec: EntitySpec, *, schema_version: int, history: bool) -> f
     without_history = not history or schema_version == CATALOG_SCHEMA_VERSION     # schema 1 never carries history
     if without_history:
         hidden |= set(spec.history_fks)
-    if schema_version < SCHEMA_VERSION or without_history:
+    if schema_version < PEOPLE_SCHEMA_VERSION or without_history:
         hidden |= set(spec.schema3_columns)
     return frozenset(hidden)
 
@@ -802,8 +790,8 @@ def exported_columns(
 ) -> tuple[str, ...]:
     """The columns written for ``spec``'s rows, table order: every column minus :func:`hidden_columns`.
     Schema 1 (the default — phase 1's columns, what every phase-1 caller reads) also drops the ``history_fks``
-    (C-1's canonical run pointers) and the ``schema3_columns``; schema 2 keeps the ``history_fks``; schema 3
-    keeps both. ``history`` defaults to the schema's own (1: none; 2 / 3: with history) — a schema-3 export
+    (C-1's canonical run pointers) and the ``schema3_columns``; schema 2 keeps the ``history_fks``; schemas 3
+    and 4 keep both. ``history`` defaults to the schema's own (1: none; above: with history) — an export
     WITHOUT history passes ``history=False``. A schema this deployment does not read → ValueError."""
     with_history = schema_version != CATALOG_SCHEMA_VERSION if history is None else history
     hidden = hidden_columns(spec, schema_version=schema_version, history=with_history)
@@ -855,7 +843,7 @@ def _checked_plan(include_history: bool, include_reviews: bool = False) -> tuple
 
 def plan(*, include_history: bool = False, include_reviews: bool = False) -> list[EntitySpec]:
     """The entities in dependency order (asserted: every parent precedes its children): phase 1's 29
-    ``CATALOG`` entities (the default — what every phase-1 caller reads, a schema-1 export), + the ``OPTIONAL``
+    ``CATALOG`` entities (the default — what every phase-1 caller reads), + the ``OPTIONAL``
     reviews / comments when ``include_reviews`` (W37 F-7: an export that ticked Include reviews, or an import of
-    an archive carrying them — schema 3), + ``HISTORY`` (an export / import WITH history: schema 2 / 3)."""
+    an archive carrying them), + ``HISTORY`` (an export / import WITH history)."""
     return list(_checked_plan(include_history, include_reviews))

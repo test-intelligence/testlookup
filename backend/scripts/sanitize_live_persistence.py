@@ -7,6 +7,11 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import sys
+from pathlib import Path
+
+# Run by path, Python looks for ``app`` next to this file; it is one folder up.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.db.mongo import Collections, close_mongo, get_mongo_db
 from app.db.postgres import get_session_factory

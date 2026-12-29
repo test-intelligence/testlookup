@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.deps import get_current_active_user, get_db
 from app.models.postgres import (
+    DataBackfill,
     ManagedTestCase,
     Project,
     ProjectActivityEvent,
@@ -127,6 +128,7 @@ async def world(pg_engine):
         )
     finally:
         async with factory() as session:
+            await session.execute(delete(DataBackfill).where(DataBackfill.name == "test_plan_history"))
             await session.execute(delete(AuditRow).where(AuditRow.project_id.in_([project.id, other.id])))
             await session.execute(delete(Project).where(Project.id.in_([project.id, other.id])))
             await session.execute(delete(User).where(User.id.in_([tess.id, vera.id, outsider.id])))
@@ -681,16 +683,16 @@ async def test_the_backfill_writes_one_baseline_per_plan_once_on_a_one_plus_one_
             await busy.execute(select(PlanRow).where(PlanRow.id == legacy[0]).with_for_update())
             first = await run_baseline_backfill(factory, batch_size=2)
             await busy.rollback()
-        assert first["written"] == before["without_history"] - 1 and first["without_history"] == 1
-        assert first["batches"] >= 1 and first["without_history_before"] == before["without_history"]
+        assert first["written"] == before["without_history"] - 1 and first["waiting"] == 1
+        assert first["batches"] >= 1 and first["waiting_before"] == before["without_history"]
         assert await _versions(world, legacy[0]) == []
 
         second = await run_baseline_backfill(factory, batch_size=2)
         third = await run_baseline_backfill(factory, batch_size=2)
     finally:
         await engine.dispose()
-    assert (second["written"], second["without_history"]) == (1, 0)
-    assert (third["written"], third["batches"], third["without_history"]) == (0, 0, 0)       # safe to run again
+    assert (second["written"], second["waiting"]) == (1, 0)
+    assert (third["written"], third["batches"], third["waiting"]) == (0, 0, 0)       # safe to run again
 
     for plan_id, items in zip(legacy, (0, 1, 1)):
         (only,) = await _versions(world, plan_id)

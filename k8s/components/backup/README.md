@@ -51,6 +51,9 @@ kubectl -n testlookup logs job/testlookup-backup-now --all-containers
 (Name a manual Job `testlookup-backup-<something>` so the failure alert
 covers it too.)
 
+An archive also serves to try an upgrade on a copy of the database:
+[Upgrade test management from 0.1.1](../../../docs/operations/upgrade-test-management.md).
+
 ## Alerts
 
 `k8s/monitoring` (opt-in, Prometheus Operator) ships two rules for this

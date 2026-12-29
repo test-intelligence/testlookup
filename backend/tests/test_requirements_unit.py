@@ -20,6 +20,7 @@ from app.services import requirement_matrix_service as matrices
 from app.services import requirement_service as requirements
 from app.services import requirement_vocab as vocab
 from app.services.url_safety import IntegrationScope
+from tests.data_backfill_fakes import Factory, keep_the_run_in_memory
 
 
 # ── which key names an issue ─────────────────────────────────────────────────
@@ -87,30 +88,6 @@ def test_keys_are_listed_the_way_people_count():
 # ── the backfill runner ──────────────────────────────────────────────────────
 
 
-class _Factory:
-    """Stands in for ``AsyncSessionLocal``: counts commits and how many sessions were open at once."""
-
-    def __init__(self):
-        self.commits = self.open_now = self.most_open = 0
-
-    def __call__(self):
-        factory = self
-
-        class _Session:
-            async def __aenter__(self):
-                factory.open_now += 1
-                factory.most_open = max(factory.most_open, factory.open_now)
-                return self
-
-            async def __aexit__(self, *_exc):
-                factory.open_now -= 1
-
-            async def commit(self):
-                factory.commits += 1
-
-        return _Session()
-
-
 def _counter() -> float:
     from app.core.metrics import requirement_links_backfilled_total
 
@@ -134,16 +111,17 @@ async def _run(monkeypatch, waiting: int, **arguments):
 
     monkeypatch.setattr(requirements, "links_without_record", links_without_record)
     monkeypatch.setattr(requirements, "backfill_batch", backfill_batch)
-    factory, before = _Factory(), _counter()
+    kept, factory, before = keep_the_run_in_memory(monkeypatch), Factory(), _counter()
     result = await run_requirement_backfill(factory, **arguments)
+    assert kept.state == "finished" and kept.report == {k: v for k, v in result.items() if k in kept.report}
     return result, asked, factory, _counter() - before
 
 
 @pytest.mark.asyncio
 async def test_the_backfill_runs_batch_by_batch_and_counts_what_it_linked(monkeypatch):
     result, asked, factory, counted = await _run(monkeypatch, 1137)
-    assert result == {"links": 2000, "without_record_before": 1137, "linked": 1137, "requirements_created": 568,
-                      "batches": 3, "without_record": 0}
+    assert result == {"total": 2000, "waiting_before": 1137, "written": 1137, "requirements": 568, "batches": 3,
+                      "waiting": 0}
     assert asked == [500, 500, 500, 500], "a batch of 500 until one links nothing"
     assert counted == 1137 and factory.most_open == 1, "one connection at a time: the worker pool is 1 + 1"
 
@@ -151,7 +129,7 @@ async def test_the_backfill_runs_batch_by_batch_and_counts_what_it_linked(monkey
 @pytest.mark.asyncio
 async def test_the_backfill_stops_at_max_links(monkeypatch):
     result, asked, _factory, counted = await _run(monkeypatch, 1500, max_links=700)
-    assert asked == [500, 200] and (result["linked"], result["without_record"], counted) == (700, 800, 700)
+    assert asked == [500, 200] and (result["written"], result["waiting"], counted) == (700, 800, 700)
 
 
 # ── the tasks ────────────────────────────────────────────────────────────────
@@ -236,10 +214,10 @@ def test_the_backfill_task_passes_its_limit_on(monkeypatch):
 
     async def backfill(session_factory, *, max_links):
         asked.append((session_factory, max_links))
-        return {"linked": 7}
+        return {"written": 7}
 
     monkeypatch.setattr(requirement_backfill_runner, "run_requirement_backfill", backfill)
-    assert tasks.backfill_requirements.apply(kwargs={"max_links": 700}, throw=True).get() == {"linked": 7}
+    assert tasks.backfill_requirements.apply(kwargs={"max_links": 700}, throw=True).get() == {"written": 7}
     tasks.backfill_requirements.apply(throw=True).get()
     assert asked == [(app_postgres.AsyncSessionLocal, 700), (app_postgres.AsyncSessionLocal, 200_000)]
 

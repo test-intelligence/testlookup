@@ -105,18 +105,24 @@ requirement_links_backfilled_total = Counter(
     "Requirement links of test cases given their requirement record by the backfill task",
 )
 
-# ── Test plan runs (TM-5, TM-9 B1 and M4) ──────────────────────────────────────
-# Both are incremented in ``worker/test_plan_run_runner``: the first after each plan's commit, by the
-# results that plan gained; the second once per nightly comparison (its answer is a ``data_backfills`` row).
+# ── Test plan runs (TM-5, TM-9 B1) ─────────────────────────────────────────────
+# Incremented in ``worker/test_plan_run_runner`` after each plan's commit, by the results that plan gained.
 test_plan_run_results_imported_total = Counter(
     "testlookup_test_plan_run_results_imported_total",
     "Results recorded before test plan runs that the backfill task put into a run",
 )
-test_plan_run_parity_checks_total = Counter(
-    "testlookup_test_plan_run_parity_checks_total",
-    "Nightly comparisons of test plans with their current run, by outcome",
-    ["status"],  # clean | drift | failed
+
+# ── Data brought in by an upgrade (TM-9 M4) ────────────────────────────────────
+# Incremented in ``worker/data_backfill_runner.run_comparisons`` once per comparison; its answer is a
+# ``data_backfills`` row.
+data_parity_checks_total = Counter(
+    "testlookup_data_parity_checks_total",
+    "Nightly comparisons of the older test management data with the newer tables, by data and outcome",
+    ["data", "status"],  # services/data_upgrade_vocab.NAMES; clean | drift | failed
 )
+for _data in ("test_plan_runs", "test_plan_history", "test_strategy_history", "requirements"):
+    for _status in ("clean", "drift", "failed"):
+        data_parity_checks_total.labels(data=_data, status=_status)
 
 # ── Files on test plan results (TM-5 X4) ───────────────────────────────────────
 # The first is incremented in ``services/malware_scan.scan``, once per file; the second in

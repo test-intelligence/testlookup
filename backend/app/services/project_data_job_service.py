@@ -47,7 +47,6 @@ from app.models.schemas import (
     ProjectImportPartReceipt,
     ProjectImportUploadStart,
 )
-from app.services.project_export_entities import export_schema_version
 from app.services.project_export_vocab import (
     CATALOG_SCHEMA_VERSION,
     ERROR_SENTENCES,
@@ -56,6 +55,7 @@ from app.services.project_export_vocab import (
     IMPORT_PART_MAX_BYTES,
     JOB_PHASES,
     JOBS_LIST_LIMIT,
+    SCHEMA_VERSION,
     STORAGE_PREFIX_IMPORT_PARTS,
 )
 
@@ -624,15 +624,11 @@ def _upload(job: ProjectDataJob) -> Optional[ProjectDataUpload]:
 
 
 def _schema_version(job: ProjectDataJob, report: Optional[ProjectDataImportReport]) -> Optional[int]:
-    """Export: the schema its options write (W37 D-1: 3 with history, else 1); import: the manifest's
+    """Export: the one schema this deployment writes; import: the manifest's
     (stamped), else inferred from a finished report (a history block ⇔ W30's schema 2 — every import since
     stamps); None while unknown."""
     if job.kind == KIND_EXPORT:
-        options = job_options(job)
-        return export_schema_version(
-            include_history=options.include_history, include_members=options.include_members,
-            include_reviews=options.include_reviews,
-        )
+        return SCHEMA_VERSION
     raw = job.options if isinstance(job.options, dict) else {}
     stamped = raw.get("schema_version")
     if isinstance(stamped, int) and not isinstance(stamped, bool):

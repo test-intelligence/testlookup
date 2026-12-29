@@ -457,11 +457,12 @@ secrets are redacted.
 clusters, release decisions and gate history, stored documents (raw Allure results, HTTP exchanges, live events,
 run summaries, AI versions, decision reports) and the attachments under each run's result-file prefix, copied byte
 for byte and **unscanned** (text rows and documents are scrubbed of secrets). Runs still in progress and AI
-pipelines still running are skipped; raw report uploads and pipeline scratch files never travel. The archive is
-then schema 2 and may be up to 2 GB; the default file name becomes `./<slug>-project-data-<YYYYMMDD-HHMM>.zip`,
+pipelines still running are skipped; raw report uploads and pipeline scratch files never travel. The archive
+may then be up to 2 GB; the default file name becomes `./<slug>-project-data-<YYYYMMDD-HHMM>.zip`,
 the default `--timeout` 10800 seconds, and the success line reads `Exported <name>: <runs> runs, <rows> rows,
 <documents> documents, <attachments> attachments (<size>)`. Without `--history` the request carries no body and
-the archive is exactly the catalog export above (schema 1), which an older TestLookup still imports.
+the archive is exactly the catalog export above. An older TestLookup that does not read the archive's format
+refuses it and says to upgrade first.
 
 `testlookup projects import FILE [--name NAME] [--new-copy] [--no-wait] [--timeout 10800]` creates a **new**
 project from an export (admin; nothing is ever merged into an existing project). The file is checked locally

@@ -93,6 +93,7 @@ def test_make_and_offline_paths_include_the_same_runner() -> None:
 
     bundle = _text("scripts/release/offline-bundle.sh")
     assert 'scripts/run-k8s-migrations.sh" "$STAGING/run-k8s-migrations.sh"' in bundle
+    assert 'scripts/rehearse-k8s-upgrade.sh" "$STAGING/rehearse-k8s-upgrade.sh"' in bundle
 
     instructions = _text("scripts/release/import-bundle.sh")
     assert "had_backend=0" in instructions

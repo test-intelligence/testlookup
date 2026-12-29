@@ -191,7 +191,9 @@ That is a dry run (the default): it answers how many plans have results to bring
 curl -H "Authorization: Bearer $ADMIN_TOKEN" "$TESTLOOKUP_URL/api/v1/admin/maintenance/data-backfills?name=test_plan_runs"
 ```
 
-Every night at 04:40 UTC the task `app.worker.tasks.check_test_plan_run_parity` compares each plan with its newest run and stores the answer, which the same route shows with `?name=test_plan_run_parity`. `drift: 0` means that both agree. The counter `testlookup_test_plan_run_parity_checks_total` counts the checks by `status` (`clean`, `drift`, `failed`).
+Every night at 04:40 UTC the task `app.worker.tasks.check_test_management_data` compares each plan with its newest run and stores the answer, which the same route shows with `?name=test_plan_run_parity`. `drift: 0` means that both agree. It compares the histories and the requirements too ([Bring in the older test management data](#bring-in-the-older-test-management-data)).
+
+**`PATCH /api/v1/test-management/plans/{id}/items/{item}/execute` is deprecated.** It works as before in this version. A later version takes the results off the plan items and this route with them. Move scripts to `POST /api/v1/test-management/plan-runs/{run}/items/{run item}/results`, which needs the flag `test_plan_runs`.
 
 **Workers and the API** can be upgraded in either order. **To go back,** turn the flag off: the plan keeps the results of its newest run. A project archive does not carry runs: it carries each plan item with its newest result, as before, and the copy's first run is made from them.
 
@@ -320,6 +322,31 @@ Migration `0313` adds the tables `shared_step_blocks`, `shared_step_versions` an
 - **Steps have two more keys where they are shared.** `shared_block_id` and `shared_block_version` stand beside the text of a step that comes from shared steps, in `GET /cases`, in **Steps JSON** and in the JSON export. A client that saves steps without them makes the steps the test case's own. Every step still has its text.
 - **A project archive carries the shared steps.** An archive written before the upgrade imports as before. A full project reset deletes the test cases with their files and keeps the shared steps.
 - **Electronic signatures stay valid.** A version without files is checked as it was signed.
+
+### Bring in the older test management data
+
+An install that has test plans, strategies or requirement links from before this version can bring them into the newer tables. [Upgrade test management from 0.1.1](docs/operations/upgrade-test-management.md) has the order of work, the way back and measured times. It adds no migration.
+
+- **Try the upgrade first.** `make rehearse-upgrade` (Compose) and `scripts/rehearse-k8s-upgrade.sh` (Kubernetes) restore a backup into a second database, do the whole upgrade there with the new version and say whether it is safe. The live database is not touched. The copy needs as much disk space as the database.
+- **One card for all of it.** **Settings › Data & storage › Data from earlier versions** shows an administrator how much is left of each kind of data, starts the four backfills described in the sections above and compares old and new. The API behind it is `GET /api/v1/admin/maintenance/data-upgrades` and `POST /api/v1/admin/maintenance/data-upgrades/check`.
+- **The backfills keep a report.** `GET /api/v1/admin/maintenance/data-backfills` lists each run of a backfill and of the nightly comparison with its counts.
+- **The nightly comparison covers all four kinds of data.** The task is `app.worker.tasks.check_test_management_data`, at 04:40 UTC, and the counter is `testlookup_data_parity_checks_total` with the labels `data` and `status` (`clean`, `drift`, `failed`). Restart the workers and Celery beat with the API so that it runs. If you ran an unreleased build with `check_test_plan_run_parity` and `testlookup_test_plan_run_parity_checks_total`, change alerts to the new name.
+
+### Project archives have format 4
+
+A project archive written by this version says `schema_version: 4`. It carries what test management added: requirements, folders, custom fields, templates and shared steps. Archives of the formats 1 to 3, which 0.1.1 and earlier versions write, import as before.
+
+An older version refuses an archive of format 4 and says which formats it reads. To move a project to an install that has not been upgraded, upgrade that install first.
+
+### Scripts in the backend image start by path
+
+`python scripts/verify_audit_seal.py`, `python scripts/scrub_stored_names.py` and `python scripts/lock_out_restored_accounts.py` ended with `No module named 'app'` in the published images. They now start. In an image of 0.1.1, use `python -m scripts.verify_audit_seal`.
+
+**If you restored a backup with `make restore` on 0.1.1** and use `ERASURE_LEDGER_DIR`: the restore said `ACTION NEEDED` and that erased accounts are locked out, but that check never ran. The hourly maintenance task did it later. `make restore` now runs the check, and says so when it cannot. `lock_out_restored_accounts.py` ends with status 3, not 1, while an erasure has to be run again.
+
+### The migration Job no longer receives API requests
+
+On Kubernetes, the pod of `scripts/run-k8s-migrations.sh` has the API's label, because the network policies need it, and counted as an API pod, so a request could be sent to it and fail while a migration ran. The pod now never reports ready, so the Service leaves it out. Nothing has to be set.
 
 ### Outgoing webhooks can report test management events
 

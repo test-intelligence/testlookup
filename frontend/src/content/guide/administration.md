@@ -194,7 +194,7 @@ Purging is irreversible. The operator guide in the repository (`user-guide/admin
 - An option the file cannot honour is said, never an error: `Add members: this file lists no members — export it again with Include members.`
 - Imported catalogue tests have no runs, so **Coverage** shows them without history until the project's first runs arrive.
 
-From a terminal (an administrator's personal API key for import; CLI 0.4.0): `testlookup projects export <project> -o payment.zip [--history] [--days 30|90|365|all] [--release <id>] [--max-runs N] [--include-members] [--include-reviews]` and `testlookup projects import payment.zip [--name NAME] [--add-members] [--keep-reviews]`. A file over 50 MB is uploaded in parts; running the same import again after an interruption resumes it (`Resuming upload: 7 of 12 parts already received.`), and after it finished answers `Already imported as <name>`; `--new-copy` makes a deliberate second copy. An older TestLookup refuses an export it cannot read — with history, members or reviews it is format 3: `This export was written by a newer TestLookup (schema 3); … Upgrade, then import again.` An export of the settings and catalogue alone stays format 1, which every version imports.
+From a terminal (an administrator's personal API key for import; CLI 0.4.0): `testlookup projects export <project> -o payment.zip [--history] [--days 30|90|365|all] [--release <id>] [--max-runs N] [--include-members] [--include-reviews]` and `testlookup projects import payment.zip [--name NAME] [--add-members] [--keep-reviews]`. A file over 50 MB is uploaded in parts; running the same import again after an interruption resumes it (`Resuming upload: 7 of 12 parts already received.`), and after it finished answers `Already imported as <name>`; `--new-copy` makes a deliberate second copy. Exports written by older versions import as before. A version older than the export's format refuses it: `This export was written by a newer TestLookup (schema 4); … Upgrade, then import again.`
 
 **Danger zone** (administrators):
 
@@ -408,6 +408,14 @@ Everyone sees and ends their own connections under **Profile › Connected assis
 **Data & storage** (`/settings/storage`): whether the databases and the cache are connected, and where results and artifacts are stored — the object storage (endpoint, bucket, SSL) and the vector store (host, port, **Collection prefix**). QA leads can read it; administrators change it.
 
 **Collection prefix** (in the **ChromaDB (Vector Store)** card): up to 8 lower-case letters, digits or `-`, starting with a letter or a digit, put in front of every vector collection's name, so two deployments can share one ChromaDB server. Empty means no prefix. Like an embedding change, a new prefix re-embeds every index into new collections while search keeps using the current ones until it finishes; the card then reads *In use: collections start with "demo_".* (or *In use: collections carry no prefix.*). A value stored by an earlier version that is not a valid prefix is ignored, and the card says so.
+
+**Data from earlier versions** (administrators): after an upgrade from 0.1.1, the last card shows how much of the older test management data is left to bring into the newer tables.
+
+- **Test plan results** go into a run of their plan, named *Imported results*, with the earlier results that the audit trail still has.
+- **Test plan history** and **Test strategy history** give each plan and strategy its first version.
+- **Requirements** makes a record for each requirement key that test cases link.
+
+**Bring in** starts one of them in the background. You can go on working, and your existing records do not change. If it is cut off, **Bring in** goes on where it stopped. **Compare now** checks the older data against the newer tables, as the server does every night; **Show differences** names what does not match. With a difference in a row, leave the feature it belongs to turned off and open an issue. The [upgrade guide](https://github.com/test-intelligence/testlookup/blob/main/docs/operations/upgrade-test-management.md) has every step.
 
 ### Performance
 

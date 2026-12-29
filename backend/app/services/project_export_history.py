@@ -299,11 +299,11 @@ def row_hook(spec: Any, window: RunWindow, row_skips: dict[tuple[str, str], int]
 
 
 def columns_of(spec: Any) -> tuple[str, ...]:
-    """The columns of ``spec`` in an export WITH history (schema 3, W37 D-1: phase 1's + C-1's ``history_fks``
+    """The columns of ``spec`` in an export WITH history (W37 D-1: phase 1's + C-1's ``history_fks``
     + the ``schema3_columns``), table order."""
-    from app.services.project_export_entities import export_schema_version, exported_columns
+    from app.services.project_export_entities import exported_columns
 
-    return exported_columns(spec, schema_version=export_schema_version(include_history=True), history=True)
+    return exported_columns(spec, schema_version=vocab.SCHEMA_VERSION, history=True)
 
 
 def rows_statement(spec: Any, window: RunWindow) -> Any:

@@ -10246,18 +10246,20 @@ def backfill_test_plan_runs(seconds: int = 600) -> dict:
     return result
 
 
-@celery_app.task(name="app.worker.tasks.check_test_plan_run_parity", queue="default", max_retries=0, time_limit=600)
-def check_test_plan_run_parity() -> dict:
-    """Compare what every test plan shows with its current run (nightly at 04:40), and keep the answer.
+@celery_app.task(name="app.worker.tasks.check_test_management_data", queue="default", max_retries=0, time_limit=900)
+def check_test_management_data() -> dict:
+    """Compare the older test management data with the newer tables (nightly at 04:40), and keep the answers.
 
-    Reads the plans and their runs; writes only its own ``data_backfills`` row (``test_plan_run_parity``). Drift is
-    a result that is in one place and not the other: the old columns are not dropped while there is any."""
+    Four comparisons: plans with their newest run, plans and strategies with their newest version, and requirement
+    links with their records. Reads all of them; writes only its own ``data_backfills`` rows. A difference is a
+    change that reached one place and not the other: no old column is dropped while there is any."""
     async def _run() -> dict:
         from app.db.postgres import AsyncSessionLocal
-        from app.worker.test_plan_run_runner import run_parity_check
+        from app.services.data_upgrade_service import drift_of
+        from app.worker.data_backfill_runner import run_comparisons
 
-        with _beat_span("check_test_plan_run_parity"):
-            return await run_parity_check(AsyncSessionLocal)
+        with _beat_span("check_test_management_data"):
+            return {"drift": drift_of(await run_comparisons(AsyncSessionLocal))}
 
     return cast(dict, _run_async(_run()))
 

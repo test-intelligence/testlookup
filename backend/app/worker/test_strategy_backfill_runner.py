@@ -1,18 +1,24 @@
 """TM-3 V2 / TM-9 B3: the runner of the test-strategy baseline backfill. It owns the commits.
 
-The same shape as ``worker/test_plan_backfill_runner``: one session at a time,
-a commit after each batch, resumable without a cursor (a strategy with a
-version is never selected again), and a strategy that a request is changing at
-that moment is skipped, because that request writes its baseline itself.
-``testlookup_test_strategy_baselines_backfilled_total`` counts what each
-committed batch wrote.
+As ``worker/test_plan_backfill_runner``: resumable without a cursor (a
+strategy with a version is never selected again), and a strategy that a
+request is changing at that moment is skipped, because that request writes its
+baseline itself. ``testlookup_test_strategy_baselines_backfilled_total``
+counts what each committed batch wrote.
 """
 from __future__ import annotations
 
 from typing import Any
 
-from app.services import test_strategy_history_service as history
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.services import data_upgrade_vocab, test_strategy_history_service
 from app.services import test_strategy_history_vocab as vocab
+from app.worker.data_backfill_runner import run_in_batches
+
+
+async def _batch(db: AsyncSession, size: int) -> dict[str, int]:
+    return {"written": await test_strategy_history_service.backfill_strategy_baselines(db, batch_size=size)}
 
 
 async def run_baseline_backfill(
@@ -21,26 +27,7 @@ async def run_baseline_backfill(
     """Run the backfill to the end, or until ``max_strategies`` strategies were written."""
     from app.core.metrics import test_strategy_baselines_backfilled_total  # noqa: PLC0415
 
-    async with session_factory() as db:
-        before = await history.strategies_without_history(db)
-    written = batches = 0
-    while written < max_strategies:
-        async with session_factory() as db:
-            count = await history.backfill_strategy_baselines(
-                db, batch_size=min(batch_size, max_strategies - written),
-            )
-            await db.commit()
-        if count == 0:
-            break
-        test_strategy_baselines_backfilled_total.inc(count)
-        written += count
-        batches += 1
-    async with session_factory() as db:
-        after = await history.strategies_without_history(db)
-    return {
-        "strategies": after["strategies"],
-        "without_history_before": before["without_history"],
-        "written": written,
-        "batches": batches,
-        "without_history": after["without_history"],
-    }
+    return await run_in_batches(
+        session_factory, data_upgrade_vocab.STRATEGY_HISTORY, _batch, limit=max_strategies, batch_size=batch_size,
+        committed=test_strategy_baselines_backfilled_total.inc,
+    )

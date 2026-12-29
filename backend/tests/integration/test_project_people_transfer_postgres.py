@@ -342,7 +342,7 @@ def _skips(report: dict[str, Any], entity: str) -> dict[str, int]:
 async def test_the_export_lists_the_human_members_the_owners_and_only_their_emails(env):
     p, members = env.p, _members(env.archive)
     manifest = json.loads(members["manifest.json"])
-    assert manifest["schema_version"] == 3 and "history" not in manifest
+    assert manifest["schema_version"] == 4 and "history" not in manifest
     listed = {line["user_id"]: line["role"] for line in _lines(members["directory/members.jsonl"])}
     assert listed == {str(p.admin.id): "ADMIN", str(p.author.id): "QA_ENGINEER", str(p.lead_cap.id): "QA_LEAD",
                       str(p.eng.id): "QA_ENGINEER", str(p.owner.id): "QA_LEAD", str(p.viewer.id): "VIEWER",
@@ -366,7 +366,7 @@ async def test_add_members_and_keep_reviews_bring_the_people_and_reviews_that_ca
     p = env.p
     job = await _import(env, env.archive, add_members="true", keep_reviews="true")
     report, copy = job.report, await _copy(env, job.project_id)
-    assert job.options == {"add_members": True, "keep_reviews": True, "schema_version": 3}
+    assert job.options == {"add_members": True, "keep_reviews": True, "schema_version": 4}
     # roles capped at the person's own; the importer (already a member) untouched
     assert {uid: copy.members.get(uid) for uid in (p.admin.id, p.author.id, p.lead_cap.id, p.eng.id, p.owner.id,
                                                    p.viewer.id, p.amb.id, p.twin.id, p.gone.id)} == {
@@ -436,4 +436,4 @@ async def test_the_default_import_adds_nobody_and_keeps_no_review(env):
         "req": "draft", "claimed": "draft", "stray": "draft", "approved": "approved"}
     assert report["switched_off"]["managed_test_cases.review_reset"] == 3 and copy.reviews == [] == copy.comments
     assert "members_added" not in copy.imported and "reviews_kept" not in copy.imported
-    assert job.options == {"schema_version": 3}
+    assert job.options == {"schema_version": 4}

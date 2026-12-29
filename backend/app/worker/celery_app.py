@@ -494,10 +494,10 @@ celery_app.conf.update(
             "task": "app.worker.tasks.flag_orphan_test_suites",
             "schedule": crontab(hour=5, minute=0),
         },
-        # TM-5 / TM-9 M4: does every test plan show what its current run holds?
-        # Reads the plans and their runs; writes only its own data_backfills row.
-        "nightly-test-plan-run-parity": {
-            "task": "app.worker.tasks.check_test_plan_run_parity",
+        # TM-9 M4: do the older test management data and the newer tables agree?
+        # Reads both; writes only its own data_backfills rows.
+        "nightly-test-management-data-check": {
+            "task": "app.worker.tasks.check_test_management_data",
             "schedule": crontab(hour=4, minute=40),
         },
         # TM-5 X4: remove the stored files no test plan result has any more.

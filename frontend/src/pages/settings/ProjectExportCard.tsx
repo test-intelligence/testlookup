@@ -5,7 +5,7 @@
  * ("Exporting… 12 of 30 tables") → Download (2.1 MB) + "Available until …" + the signature line.
  *
  * W30: "Include run history" + "Runs from the last [30 / 90 / 365 days / All history]". Unticked, the card is W24's:
- * the POST has NO body (schema 1). Ticked, ONE estimate GET per window (the hook's key carries the window; nothing is
+ * the POST has NO body. Ticked, ONE estimate GET per window (the hook's key carries the window; nothing is
  * read before the tick) shows "About 412.3 MB · 412 runs · …" — a store that could not be read says so, never 0 — and
  * an estimate over 2 GB disables Export; Export sends `{include_history, history_days, max_runs}`; the job reads its
  * phase ("Runs and results… 120 of 412"); a finished history export adds "412 runs · 9,120 documents · 1,830
