@@ -43,9 +43,17 @@ It needs free disk space for one more copy of the database, and it reads every r
 |---|---|
 | Compose, built from a clone | Check out the new version, then `make rehearse-upgrade` |
 | Compose, release images by tag | `make rehearse-upgrade TAG=vX.Y.Z` |
-| Compose, `install.sh` (images pinned by digest) | From the install directory, with a [clone of the new version](deploy-compose.md#on-an-install-without-a-clone) next to it: `TL_COMPOSE="docker compose -f docker-compose.release.yml" TAG=vX.Y.Z bash ../testlookup-ops/scripts/ops/rehearse-upgrade.sh` |
+| Compose without a clone (`install.sh`, single VM, air-gapped) | See below |
 | Kubernetes | `scripts/rehearse-k8s-upgrade.sh testlookup <new backend image> <archive name>` |
 | OpenShift | `KCLI=oc REHEARSAL_RUN_AS_USER=none scripts/rehearse-k8s-upgrade.sh testlookup <new backend image> <archive name>` |
+
+On an [install without a clone](deploy-compose.md#on-an-install-without-a-clone), clone the new version next to it and run its script from the install directory. Leave `docker-compose.images.yml` out of `TL_COMPOSE`: it holds the digests of the version that runs now.
+
+```bash
+git clone --depth 1 --branch vX.Y.Z https://github.com/test-intelligence/testlookup.git testlookup-new
+cd testlookup
+TL_COMPOSE="docker compose -f docker-compose.release.yml" BACKUP_DIR="$PWD/backups" TAG=vX.Y.Z bash ../testlookup-new/scripts/ops/rehearse-upgrade.sh
+```
 
 On Compose it takes the newest archive in `backups/`; name another one with `FILE=backups/<name>.tar.gz`. The copy is removed at the end. `KEEP=1` (Kubernetes: `REHEARSAL_KEEP=1`) leaves it.
 
@@ -57,7 +65,7 @@ REHEARSAL_DB=testlookup_rehearsal scripts/rehearse-k8s-upgrade.sh testlookup <ne
 
 That copy stays; remove it yourself.
 
-The last line is the answer: `The upgrade is safe on this copy.`, or which step failed and why. **Do not upgrade after a failure.** The report has no customer data except the names of records that differ; attach it to an [issue](https://github.com/test-intelligence/testlookup/issues).
+The answer comes last: `REHEARSAL VERDICT: PASS` on Compose, `Rehearsal passed` on Kubernetes. After a failure, the lines above say which step stopped and why. **Do not upgrade after a failure.** Open an [issue](https://github.com/test-intelligence/testlookup/issues) with the output. Read it first: it can name plans and test cases.
 
 ## 3. Upgrade
 

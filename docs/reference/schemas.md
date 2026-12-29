@@ -14054,6 +14054,65 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## DataUpgradeRead
+
+```json
+{
+  "description": "One kind of data an upgrade brings into newer tables (TM-9).",
+  "properties": {
+    "last_check": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/DataBackfillResponse"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "last_copy": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/DataBackfillResponse"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "running": {
+      "title": "Running",
+      "type": "boolean"
+    },
+    "stopped": {
+      "title": "Stopped",
+      "type": "boolean"
+    },
+    "total": {
+      "title": "Total",
+      "type": "integer"
+    },
+    "waiting": {
+      "title": "Waiting",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "name",
+    "total",
+    "waiting",
+    "running",
+    "stopped"
+  ],
+  "title": "DataUpgradeRead",
+  "type": "object"
+}
+```
+
 ## DecisionIn
 
 ```json
@@ -39483,7 +39542,7 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "additionalProperties": false,
-  "description": "The OPTIONAL JSON body of ``POST /projects/{id}/export``. No body (every phase-1 caller) or\n``include_history: false`` == the phase-1 export, schema 1.",
+  "description": "The OPTIONAL JSON body of ``POST /projects/{id}/export``. No body or\n``include_history: false`` == settings and catalog only.",
   "properties": {
     "history_days": {
       "anyOf": [

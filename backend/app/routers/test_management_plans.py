@@ -340,6 +340,8 @@ async def remove_plan_item(
     await db.commit()
 
 
+# activity: none - one result per test case would flood the feed: the run's start and close are in it,
+# and the audit trail holds every result.
 @router.patch("/plans/{plan_id}/items/{item_id}/execute", response_model=TestPlanItemResponse, deprecated=True)
 @takes_narrow_scope(TESTPLAN_EXECUTE_SCOPE)
 async def record_execution(
