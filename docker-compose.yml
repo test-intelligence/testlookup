@@ -624,6 +624,8 @@ services:
       - TESTLOOKUP_MCP_OAUTH_ISSUER=${PUBLIC_BASE_URL:-}
       - TESTLOOKUP_MCP_RESOURCE_URL=${TESTLOOKUP_MCP_RESOURCE_URL:-${MCP_OAUTH_RESOURCES:-}}
       - TESTLOOKUP_MCP_RESOURCE_SECRET=${MCP_OAUTH_RESOURCE_SECRET:-}
+      # The links in search and fetch results. Empty: PUBLIC_BASE_URL, through the issuer above.
+      - TESTLOOKUP_WEB_URL=${TESTLOOKUP_WEB_URL:-}
       # true refuses every write before it is sent, whatever the caller may do.
       - TESTLOOKUP_MCP_READ_ONLY=${TESTLOOKUP_MCP_READ_ONLY:-false}
       # The most characters one tool result holds; a longer one is cut and says so. 0 = no limit.

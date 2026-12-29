@@ -47,6 +47,13 @@ spec:
               value: "5"
             - name: TESTLOOKUP_AUTH_MAX_CONNECTIONS
               value: "50"
+            # The links in ``search`` and ``fetch`` results: the address people open.
+            - name: TESTLOOKUP_WEB_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: testlookup-config
+                  key: PUBLIC_BASE_URL
+                  optional: true
             - name: TESTLOOKUP_MCP_ALLOWED_HOSTS
               value: "testlookup-mcp.example.com"
           # Streamable HTTP at /mcp; /sse and /messages/ are still served on the same port.

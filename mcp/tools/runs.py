@@ -134,6 +134,91 @@ def _render_step_flips(payload: dict) -> str:
     return "\n".join(untrusted.with_notice(lines))
 
 
+def render_run(r: dict) -> list[str]:
+    """One run as markdown lines, report text marked: what ``get_run_details`` and ``fetch`` show."""
+    duration_s = (r.get("duration_ms") or 0) / 1000
+    total = r.get("total_tests", 0)
+    passed = r.get("passed_tests", 0)
+    failed = r.get("failed_tests", 0)
+    skipped = r.get("skipped_tests", 0)
+    broken = r.get("broken_tests", 0)
+
+    lines = [
+        f"## Run #{untrusted.short(r.get('build_number'), missing='?')} — {_status(r.get('status'))}",
+        f"- **Run ID:** `{r['id']}`",
+        f"- **Project:** `{r.get('project_id', 'N/A')}`",
+        f"- **Branch:** {untrusted.inline(r.get('branch'))}",
+        f"- **Commit:** `{untrusted.short(r.get('commit_hash'), limit=12)}`",
+        f"- **Trigger:** {untrusted.short(r.get('trigger_source'))}",
+        f"- **Jenkins Job:** {untrusted.inline(r.get('jenkins_job'))}",
+        "",
+        "### Test Results",
+        f"| Metric | Value |",
+        f"|--------|-------|",
+        f"| Total Tests | {total} |",
+        f"| ✅ Passed | {passed} |",
+        f"| ❌ Failed | {failed} |",
+        f"| 💥 Broken | {broken} |",
+        f"| ⏭ Skipped | {skipped} |",
+        f"| Pass Rate | **{execution_format.pass_rate(r.get('pass_rate'), digits=2)}** |",
+        f"| Duration | {duration_s:.1f}s |",
+        "",
+        "### Timeline",
+        f"- **Started:** {r.get('start_time', 'N/A')}",
+        f"- **Ended:** {r.get('end_time', 'N/A')}",
+    ]
+
+    if r.get("ocp_pod_name"):
+        lines += [
+            "",
+            "### OpenShift Context",
+            f"- **Pod:** {untrusted.inline(r['ocp_pod_name'])}",
+            f"- **Node:** {untrusted.inline(r.get('ocp_node'))}",
+            f"- **Namespace:** {untrusted.inline(r.get('ocp_namespace'))}",
+        ]
+    return lines
+
+
+def render_test_result(t: dict) -> list[str]:
+    """One test result as markdown lines, report text marked: what ``get_test_case`` and ``fetch`` show."""
+    lines = [
+        f"## Test: {untrusted.inline(t.get('test_name'))}",
+        f"- **ID:** `{t['id']}`",
+        f"- **Status:** {_status(t.get('status'))}",
+        f"- **Suite:** {untrusted.inline(t.get('suite_name'))}",
+        f"- **Full Name:** {untrusted.inline(t.get('full_name'))}",
+        f"- **Class:** {untrusted.inline(t.get('class_name'))}",
+        f"- **Package:** {untrusted.inline(t.get('package_name'))}",
+        f"- **Duration:** {(t.get('duration_ms') or 0) / 1000:.2f}s",
+        f"- **Failure Category:** {t.get('failure_category') or 'Not categorised'}",
+        "",
+        "### Allure Labels",
+        f"- **Severity:** {untrusted.inline(t.get('severity'))}",
+        f"- **Feature:** {untrusted.inline(t.get('feature'))}",
+        f"- **Story:** {untrusted.inline(t.get('story'))}",
+        f"- **Epic:** {untrusted.inline(t.get('epic'))}",
+        f"- **Owner:** {untrusted.inline(t.get('owner'))}",
+        f"- **Tags:** {untrusted.inline(', '.join(str(tag) for tag in t.get('tags') or []), missing='None')}",
+        f"- **Has Attachments:** {t.get('has_attachments', False)}",
+    ]
+
+    if t.get("error_message"):
+        # Not a code fence: a message holding three backticks used to close it.
+        lines += ["", "### Error Message", *untrusted.block(t["error_message"], limit=3000)]
+    return lines
+
+
+async def read_steps(run_id: str, test_id: str) -> list[str]:
+    """The step tree of a test result as markdown lines, or one line saying that it could not be read."""
+    try:
+        tree = await api.get(api.path("/api/v1/runs/{run_id}/tests/{test_id}/steps", run_id=api.uuid_id(run_id), test_id=api.uuid_id(test_id)))
+        return _render_step_tree(tree) if isinstance(tree, dict) else []
+    except Exception:
+        # Best-effort: degrade gracefully if steps are unavailable
+        # (older runs have none / endpoint 404) — keep core detail intact.
+        return ["", "### Steps", "_Granular step data unavailable._"]
+
+
 def register(mcp) -> None:  # noqa: ANN001
 
     @mcp.tool()
@@ -212,48 +297,7 @@ def register(mcp) -> None:  # noqa: ANN001
         """
         r = await api.get(api.path("/api/v1/runs/{run_id}", run_id=api.uuid_id(run_id)))
 
-        duration_s = (r.get("duration_ms") or 0) / 1000
-        total = r.get("total_tests", 0)
-        passed = r.get("passed_tests", 0)
-        failed = r.get("failed_tests", 0)
-        skipped = r.get("skipped_tests", 0)
-        broken = r.get("broken_tests", 0)
-
-        lines = [
-            f"## Run #{untrusted.short(r.get('build_number'), missing='?')} — {_status(r.get('status'))}",
-            f"- **Run ID:** `{r['id']}`",
-            f"- **Project:** `{r.get('project_id', 'N/A')}`",
-            f"- **Branch:** {untrusted.inline(r.get('branch'))}",
-            f"- **Commit:** `{untrusted.short(r.get('commit_hash'), limit=12)}`",
-            f"- **Trigger:** {untrusted.short(r.get('trigger_source'))}",
-            f"- **Jenkins Job:** {untrusted.inline(r.get('jenkins_job'))}",
-            "",
-            "### Test Results",
-            f"| Metric | Value |",
-            f"|--------|-------|",
-            f"| Total Tests | {total} |",
-            f"| ✅ Passed | {passed} |",
-            f"| ❌ Failed | {failed} |",
-            f"| 💥 Broken | {broken} |",
-            f"| ⏭ Skipped | {skipped} |",
-            f"| Pass Rate | **{execution_format.pass_rate(r.get('pass_rate'), digits=2)}** |",
-            f"| Duration | {duration_s:.1f}s |",
-            "",
-            "### Timeline",
-            f"- **Started:** {r.get('start_time', 'N/A')}",
-            f"- **Ended:** {r.get('end_time', 'N/A')}",
-        ]
-
-        if r.get("ocp_pod_name"):
-            lines += [
-                "",
-                "### OpenShift Context",
-                f"- **Pod:** {untrusted.inline(r['ocp_pod_name'])}",
-                f"- **Node:** {untrusted.inline(r.get('ocp_node'))}",
-                f"- **Namespace:** {untrusted.inline(r.get('ocp_namespace'))}",
-            ]
-
-        return "\n".join(untrusted.with_notice(lines))
+        return "\n".join(untrusted.with_notice(render_run(r)))
 
     @mcp.tool()
     async def list_test_cases(
@@ -327,40 +371,9 @@ def register(mcp) -> None:  # noqa: ANN001
         """
         t = await api.get(api.path("/api/v1/runs/{run_id}/tests/{test_id}", run_id=api.uuid_id(run_id), test_id=api.uuid_id(test_id)))
 
-        lines = [
-            f"## Test: {untrusted.inline(t.get('test_name'))}",
-            f"- **ID:** `{t['id']}`",
-            f"- **Status:** {_status(t.get('status'))}",
-            f"- **Suite:** {untrusted.inline(t.get('suite_name'))}",
-            f"- **Full Name:** {untrusted.inline(t.get('full_name'))}",
-            f"- **Class:** {untrusted.inline(t.get('class_name'))}",
-            f"- **Package:** {untrusted.inline(t.get('package_name'))}",
-            f"- **Duration:** {(t.get('duration_ms') or 0) / 1000:.2f}s",
-            f"- **Failure Category:** {t.get('failure_category') or 'Not categorised'}",
-            "",
-            "### Allure Labels",
-            f"- **Severity:** {untrusted.inline(t.get('severity'))}",
-            f"- **Feature:** {untrusted.inline(t.get('feature'))}",
-            f"- **Story:** {untrusted.inline(t.get('story'))}",
-            f"- **Epic:** {untrusted.inline(t.get('epic'))}",
-            f"- **Owner:** {untrusted.inline(t.get('owner'))}",
-            f"- **Tags:** {untrusted.inline(', '.join(str(tag) for tag in t.get('tags') or []), missing='None')}",
-            f"- **Has Attachments:** {t.get('has_attachments', False)}",
-        ]
-
-        if t.get("error_message"):
-            # Not a code fence: a message holding three backticks used to close it.
-            lines += ["", "### Error Message", *untrusted.block(t["error_message"], limit=3000)]
-
+        lines = render_test_result(t)
         if include_steps:
-            try:
-                tree = await api.get(api.path("/api/v1/runs/{run_id}/tests/{test_id}/steps", run_id=api.uuid_id(run_id), test_id=api.uuid_id(test_id)))
-                if isinstance(tree, dict):
-                    lines += _render_step_tree(tree)
-            except Exception:
-                # Best-effort: degrade gracefully if steps are unavailable
-                # (older runs have none / endpoint 404) — keep core detail intact.
-                lines += ["", "### Steps", "_Granular step data unavailable._"]
+            lines += await read_steps(run_id, test_id)
 
         lines += [
             "",

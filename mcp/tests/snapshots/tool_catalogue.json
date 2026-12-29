@@ -152,6 +152,14 @@
       "run_id"
     ]
   },
+  "fetch": {
+    "params": [
+      "id"
+    ],
+    "required": [
+      "id"
+    ]
+  },
   "generate_compliance_pack": {
     "params": [
       "approval_id",
@@ -824,6 +832,14 @@
       "project_id",
       "revision",
       "snapshot_id"
+    ]
+  },
+  "search": {
+    "params": [
+      "query"
+    ],
+    "required": [
+      "query"
     ]
   },
   "search_test_cases": {

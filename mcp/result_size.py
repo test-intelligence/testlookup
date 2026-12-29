@@ -30,6 +30,7 @@ from collections.abc import Callable
 from typing import Any
 
 from mcp.types import CallToolResult, TextContent
+from pydantic import BaseModel
 
 import untrusted
 from config import settings
@@ -137,7 +138,7 @@ def cut_text(text: str, limit: int, advice: str) -> str:
     window = len(text) - min(TAIL_CHARS, limit // 5)
     newline = text.find("\n", window)
     tail_start = newline + 1 if newline >= 0 else len(text)
-    head_end = _head_end(text, room - (len(text) - tail_start))
+    head_end = _head_end(text, max(0, room - (len(text) - tail_start)))
 
     head = text[:head_end].rstrip("\n")
     in_block, in_fence = _left_open(head)
@@ -203,6 +204,33 @@ def cut_object(data: dict[str, Any], limit: int, advice: str) -> dict[str, Any]:
         if len(_compact(result())) <= limit:
             break
     return result()
+
+
+def fits(result: BaseModel) -> bool:
+    """Whether a tool's typed result is within the limit as the SDK writes it."""
+    limit = settings.mcp_max_result_chars
+    return not limit or len(_compact(result.model_dump(mode="json"))) <= limit
+
+
+def text_that_fits(text: str, result: BaseModel, advice: str) -> str:
+    """``text``, one field of a typed ``result``, cut until the whole result is within the limit.
+
+    For a tool whose result has a fixed shape, so nothing can be added to it to say that it was cut:
+    the statement goes into the text. JSON writes some characters as two or six, so how much text fits
+    depends on what is in it: it is found by halving.
+    """
+    if fits(result):
+        return text
+    room = settings.mcp_max_result_chars - (len(_compact(result.model_dump(mode="json"))) - len(_compact(text)))
+    best, low, high = cut_text(text, 0, advice), 0, max(0, room)
+    while low < high:
+        middle = (low + high + 1) // 2
+        cut = cut_text(text, middle, advice)
+        if len(_compact(cut)) <= room:
+            best, low = cut, middle
+        else:
+            high = middle - 1
+    return best
 
 
 def cut_reply(reply: CallToolResult, limit: int, advice: str) -> CallToolResult:

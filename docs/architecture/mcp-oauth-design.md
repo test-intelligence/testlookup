@@ -431,7 +431,6 @@ A directory listing of a self-hosted product raises questions this change does n
 | Dynamic client registration | Decision D1 | Behind its own switch if a client appears that offers nothing else |
 | Client authentication with a signed assertion (`private_key_jwt`) | ChatGPT prefers it and falls back to `none`. It would make a copied refresh token useless without OpenAI's key | The most useful next step for ChatGPT. Needs a key-set fetch from the listed host and single-use assertion ids |
 | Step-up, and per-tool scope hints for ChatGPT (`securitySchemes`, `mcp/www_authenticate`) | A connection asks for everything the operator allows at the start | If people often connect read-only and then need a write |
-| `search` and `fetch` tools for ChatGPT's deep research | A separate gap in [What is not built](assistant-connectors.md#what-is-not-built) | After this |
 | Publishing the three OAuth paths through the MCP server's own host, so the web address need not face the vendor | More moving parts in the MCP server | If operators ask to keep the web app private |
 | Checking ChatGPT's client certificate | Belongs at the reverse proxy | Documented as an option for the proxy |
 | Administrator screens for connections and clients | Decision D7 | A later change |

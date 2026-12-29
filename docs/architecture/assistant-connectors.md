@@ -34,7 +34,7 @@ The server publishes tools, prompts and resources. The [tool catalogue snapshot]
 
 | Area | Reads | Changes (each marked as a write) |
 |---|---|---|
-| Projects and runs | Projects, runs, test cases, steps, timing, search across tests, runs, suites, defects and releases | Create a project |
+| Projects and runs | Projects, runs, test cases, steps, timing, search across tests, runs, suites, defects and releases, and `search` and `fetch` in [the shape ChatGPT's research features read](../../mcp/README.md#search-and-fetch-for-chatgpt) | Create a project |
 | Failure analysis | Run intelligence, run summary, failure clusters, root-cause findings, AI history and version diffs, comparison with the previous run, the decision trail | Start AI analysis, deep analysis or an investigation; refresh run intelligence |
 | Flaky tests | Flakiness leaderboard, step flips across runs, execution metrics, quarantine queue and statistics | Propose, approve, reject or release a quarantine; promote recovered tests |
 | Release readiness | Stored release-gate verdict, project and run readiness, gate policies, dashboard metrics and trends | Record a new gate evaluation; create a share link |
@@ -130,6 +130,7 @@ What Anthropic's connector documentation requires of a server, and where TestLoo
 | OpenAI Responses API | The remote MCP tool ([example](../../integrations/assistants/api/README.md)) | Public HTTPS URL; the credential is sent with every request | Example provided |
 | OpenAI Agents SDK | Its Streamable HTTP or stdio MCP client | Runs in your process, so a private server works | Covered by the same endpoints |
 | ChatGPT on the web (custom MCP server) | Add the `/mcp` URL in ChatGPT; each person signs in | OAuth sign-in on; the MCP server and the web address reachable over public HTTPS. ChatGPT has no field for a fixed key or token | Server side built; not tried against ChatGPT |
+| ChatGPT deep research and company knowledge | The same connection. These features call two read tools, `search` and `fetch`, with a fixed shape | As above, and `TESTLOOKUP_WEB_URL` or `PUBLIC_BASE_URL` set, because ChatGPT cites only results that have a link | Built to [OpenAI's description](https://developers.openai.com/api/docs/mcp); not tried against ChatGPT |
 | ChatGPT plugin directory | A public listing | OAuth, and `readOnlyHint`, `destructiveHint` and `openWorldHint` on every tool | OAuth and the hints are in place; no listing was submitted |
 | Custom GPT Actions (OpenAPI) | Importing the OpenAPI document | Retired by OpenAI in December 2026 | Not a route |
 
@@ -153,7 +154,6 @@ What does limit it:
 | Gap | Blocks | What it would take |
 |---|---|---|
 | A listing in either public directory | People finding TestLookup inside ChatGPT or Claude | A submission to each vendor, with a server its reviewers can reach. Every customer runs their own address, so what such a listing would point at has to be settled first |
-| `search` and `fetch` tools in the shape ChatGPT's deep research and company knowledge expect | Those two ChatGPT features only | Two read tools over the existing global search and record reads: `search(query)` returning ids, titles and URLs, and `fetch(id)` returning the record's text |
 | Client authentication with a signed assertion (`private_key_jwt`) | Nothing; ChatGPT prefers it and can do without | It would make a refresh token copied from the vendor useless. See [Not in this version](mcp-oauth-design.md#not-in-this-version) for this and the other parts of OAuth left out |
 | A one-file Claude Desktop extension | Convenience only | Bundling the Python server and its dependencies; the stdio entry works meanwhile |
 | A plugin icon | A Claude plugin directory submission | A square PNG in the plugin folder |
@@ -165,6 +165,7 @@ What does limit it:
 - OAuth sign-in: the MCP SDK's own OAuth client, given only the `/mcp` address, signs in and calls a tool against a running MCP server and the real API code, in a test that runs on every pull request. The consent page and the Connected assistants list were also used by hand in a browser. The [list of checks](mcp-oauth-design.md#how-this-was-checked) says what was stood in for.
 - `claude plugin validate --strict` on the plugin and the marketplace file; `codex mcp list`, `codex plugin marketplace add` and `codex plugin add` in a throwaway Codex home.
 - On 2026-12-25, a full stack with the demo data (the API on PostgreSQL, MongoDB, Valkey and the S3 store; no Celery worker, no language model): sign-in and refusal for a token, a signed-out token, a read-only key and a key with write scopes; the 61 read-only tools, the resources and the prompts over Streamable HTTP; a few calls over SSE and stdio; and the run, test and defect counts compared with the database.
-- Codex CLI sessions against that stack, with the settings of the shipped example and a read-only key: finding and explaining the latest failed run, a release question, and a write, which Codex stopped because the example asks for approval of writes.
-- Claude Code connected to that stack with the plugin loaded and listed its tools and skills. No model answered, because that command line was not signed in.
-- Not done: OAuth sign-in on that full stack, a conversation inside Claude, any connection from ChatGPT, a sign-in started by ChatGPT or Claude, or a call to either vendor's hosted API. The API examples are written from documentation.
+- On 2026-12-28, `search` and `fetch` against the same kind of stack, as a QA lead and as a viewer: 17 questions of the sort a research assistant writes, and 36 of the records they found opened, over Streamable HTTP with the MCP SDK's client.
+- Codex CLI sessions against the 2026-12-25 stack, with the settings of the shipped example and a read-only key: finding and explaining the latest failed run, a release question, and a write, which Codex stopped because the example asks for approval of writes.
+- Claude Code connected to the 2026-12-25 stack with the plugin loaded and listed its tools and skills. No model answered, because that command line was not signed in.
+- Not done: OAuth sign-in on a full stack, a conversation inside Claude, any connection from ChatGPT, a sign-in started by ChatGPT or Claude, or a call to either vendor's hosted API. The API examples are written from documentation.
