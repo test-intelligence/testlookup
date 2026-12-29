@@ -468,6 +468,14 @@ The rendered MongoDB and Valkey pods require these Secret keys and refuse to
 start when they are absent or empty. Their NetworkPolicy remains defense in
 depth; it is not the datastore authentication boundary.
 
+#### Try an upgrade on a copy first
+
+The bundle also has `rehearse-k8s-upgrade.sh`. With an archive of the
+[backup component](../k8s/components/backup/README.md) it upgrades a copy of the
+database with the new backend image and says whether the upgrade is safe:
+`bash ./rehearse-k8s-upgrade.sh testlookup "$backend_image" <archive>`. See
+[Upgrade test management from 0.1.1](../docs/operations/upgrade-test-management.md).
+
 #### Existing unauthenticated datastore volumes
 
 Do not add MongoDB credentials to an old Secret and then apply the new manifest:

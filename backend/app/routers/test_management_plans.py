@@ -340,7 +340,7 @@ async def remove_plan_item(
     await db.commit()
 
 
-@router.patch("/plans/{plan_id}/items/{item_id}/execute", response_model=TestPlanItemResponse)
+@router.patch("/plans/{plan_id}/items/{item_id}/execute", response_model=TestPlanItemResponse, deprecated=True)
 @takes_narrow_scope(TESTPLAN_EXECUTE_SCOPE)
 async def record_execution(
     plan_id: uuid.UUID,
@@ -350,6 +350,13 @@ async def record_execution(
     current_user: User = Depends(require_role(UserRole.TESTER)),
     _plan=Depends(require_plan_access),
 ):
+    """Record a result on a plan. It goes to the plan's newest run too.
+
+    Deprecated: record it in a run with
+    ``POST /plan-runs/{plan_run_id}/items/{run_item_id}/results``, where every
+    earlier result is kept. This route answers as before until the release
+    that takes the results off the plan items.
+    """
     item = await record_test_plan_execution(
         db,
         plan_id,

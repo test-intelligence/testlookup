@@ -16,7 +16,7 @@
  *  - `/settings/storage` (an admin, prefix `demo` in use): `storage-chroma-card`.
  *
  * W25a HYG-04 (`W25-contract.md` §6.5, NEW): `storage-suite-parity-card` — `/settings/storage` as an admin, at
- * `PINNED_TALL`'s 1280 × 4000 viewport (the card is the page's last block): "Day 4 of 7 with no differences.", the diffs day (12
+ * `PINNED_TALL`'s 1280 × 4000 viewport (the card is below the fold): "Day 4 of 7 with no differences.", the diffs day (12
  * differences · 340 expected), four clean days and the two dates that never ran ("Not run", never "No differences").
  *
  * W25d HYG-04 (`W25d-contract.md` §4.3, NEW, same page and viewport): `storage-suite-parity-ready` — seven clean
@@ -26,6 +26,10 @@
  * by-line and "The 7 days before the cutover (UTC)" over seven clean days. `storage-suite-parity-card` is
  * UNCHANGED (its world still sends the W25a history, with no `cutover` object).
  *
+ * TM-9 (NEW, same page and viewport): `storage-data-upgrade-waiting` — four kinds of data to bring in, nothing
+ * compared yet; `storage-data-upgrade-differences` — all brought in and compared, one backfill cut off, and the list
+ * of what differs open.
+ *
  * CHANGED: none (§6.5 proves each candidate). The focus ring is not part of a baseline: the page is blurred before
  * each region, except the typeahead's (a blur closes that list by design; its region is the list, not the input).
  * Hermetic fixtures: `production/fixtures-search.ts`. PNGs are rendered by CI only (`visual-baselines.yml`, Linux);
@@ -34,6 +38,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { assertHermetic, cardAround, openProductionPage, PINNED, PINNED_TALL, THEMES_WITH_PAPER, visualRegion, type ApiHandlers, type Theme } from '../lib/production-pages'
 import { networkQuiet } from '../lib/rollout'
+import { upgradeWithDifferences } from '../../src/test/dataUpgradeMocks'
 import { NOW, PROJECT_ID } from './production/fixtures'
 import { TEST_CASE_NAME, TEST_CASE_PATH } from './production/fixtures-pages'
 import {
@@ -159,7 +164,7 @@ for (const theme of THEMES_WITH_PAPER) {
   })
 
   test.describe(`Settings › Data & storage: the suite membership cutover card — ${theme}`, () => {
-    // W25a HYG-04: the card is the page's LAST block (below the fold at 800 px), so the tall viewport keeps it on
+    // W25a HYG-04: the card is near the page's end (below the fold at 800 px), so the tall viewport keeps it on
     // screen with nothing scrolled, as `visualRegion` requires. Only the viewport changes here (the file's PINNED
     // launch options cannot be re-used in a group).
     test.use({ viewport: PINNED_TALL.viewport })
@@ -231,6 +236,34 @@ for (const theme of THEMES_WITH_PAPER) {
       expect(cut, 'truncated text in the cutover card').toEqual([])
       await blur(page)
       await visualRegion(page, 'storage-suite-parity-cut-over', theme, card)
+      assertHermetic(api, errors)
+    })
+  })
+
+  test.describe(`Settings › Data & storage: the data of earlier versions — ${theme}`, () => {
+    // TM-9: the page's last block, below the cutover card, so the viewport holds the whole page.
+    test.use({ viewport: PINNED_TALL.viewport })
+
+    test(`right after an upgrade: everything waits — ${theme}`, async ({ page }) => {
+      const world = embeddingWorld({ index: INDEX_MINILM_IN_SYNC })
+      const { api, errors } = await open(page, '/settings/storage', theme, world.handlers, ADMIN, h1('Data & Storage'))
+      const card = page.locator('[data-upgrade-data]')
+      await expect(card.getByRole('button', { name: /^Bring in: / })).toHaveCount(4)
+      await networkQuiet(page, api)
+      await blur(page)
+      await visualRegion(page, 'storage-data-upgrade-waiting', theme, card)
+      assertHermetic(api, errors)
+    })
+
+    test(`brought in, with differences, one list open and one backfill cut off — ${theme}`, async ({ page }) => {
+      const world = embeddingWorld({ index: INDEX_MINILM_IN_SYNC, upgrades: upgradeWithDifferences('2026-09-18T04:40:00Z') })
+      const { api, errors } = await open(page, '/settings/storage', theme, world.handlers, ADMIN, h1('Data & Storage'))
+      const card = page.locator('[data-upgrade-data]')
+      await card.locator('[data-upgrade-kind="test_plan_runs"]').getByRole('button', { name: 'Show differences' }).click()
+      await expect(card.locator('[data-upgrade-differences] li')).toHaveCount(3)
+      await networkQuiet(page, api)
+      await blur(page)
+      await visualRegion(page, 'storage-data-upgrade-differences', theme, card)
       assertHermetic(api, errors)
     })
   })

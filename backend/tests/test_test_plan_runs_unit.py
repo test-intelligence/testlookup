@@ -117,11 +117,11 @@ def test_the_task_stops_before_the_worker_would_kill_it():
 
 def test_the_nightly_check_is_on_the_schedule_and_can_be_sent(sent):
     from app.worker.celery_app import celery_app
-    from app.worker.tasks import check_test_plan_run_parity
+    from app.worker.tasks import check_test_management_data
 
-    entry = celery_app.conf.beat_schedule["nightly-test-plan-run-parity"]
-    assert entry["task"] == check_test_plan_run_parity.name
-    check_test_plan_run_parity.apply_async(kwargs=entry.get("kwargs") or {})
+    entry = celery_app.conf.beat_schedule["nightly-test-management-data-check"]
+    assert entry["task"] == check_test_management_data.name
+    check_test_management_data.apply_async(kwargs=entry.get("kwargs") or {})
     assert [c.name for c in sent] == [entry["task"]]
 
 

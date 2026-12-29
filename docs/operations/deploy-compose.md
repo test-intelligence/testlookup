@@ -214,6 +214,7 @@ All commands run through `docker compose exec/run`, so the host needs only Docke
 | `make backup` | Writes `backups/testlookup-backup-<UTC>.tar.gz`: PostgreSQL dump, MongoDB archive, object-store data and a manifest with the Alembic head. `QUIESCE=1` stops the app first for a consistent snapshot; `BACKUP_DIR` changes the destination |
 | `make restore FILE=backups/<name>.tar.gz` | Validates the archive, stops the app, restores PostgreSQL, MongoDB and the object store, flushes Valkey, migrates and restarts. Refuses when the deployed schema is newer than the backup's unless `FORCE=1`; prompts unless `CONFIRM=yes` |
 | `make preflight TAG=vX.Y.Z` | Checks image tags, pending migrations and disk headroom |
+| `make rehearse-upgrade TAG=vX.Y.Z` | Restores the newest backup into a second database and does the upgrade there with the target version: migrate, bring older data in, compare, go back. Says whether the upgrade is safe and removes the copy. Needs free space for one more copy of the database. [Upgrade test management from 0.1.1](upgrade-test-management.md) |
 | `make upgrade TAG=vX.Y.Z` | Pulls (release stack) or rebuilds (source stack), migrates, restarts in order and runs the smoke check; prints rollback steps on failure |
 | `make verify-ops-scripts` | Lints and unit-tests the scripts without a running stack |
 

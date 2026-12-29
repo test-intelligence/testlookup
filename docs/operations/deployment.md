@@ -105,7 +105,7 @@ Behind any proxy, set `CORS_ORIGINS` and `PUBLIC_BASE_URL` to the URL users open
 
 For Compose, `make preflight TAG=...`, `make backup` and `make upgrade TAG=...` run this sequence; read the [ops scripts](../../scripts/ops) first. `upgrade.sh` pulls (release stack) or rebuilds (source stack), runs `alembic upgrade head` before replacing the app, restarts in dependency order and runs the smoke check. `TAG` works for installs that select images by tag; an `install.sh` install is pinned by digest and is [upgraded by rerunning the installer](deploy-compose.md#upgrading-a-release-install). `upgrade.sh` does not roll back automatically: the pre-upgrade backup is the rollback path. Do not assume downgrading one schema revision is a safe release rollback after data migrations. Keep backups and the previous image digests.
 
-Version-specific steps, such as moving an existing install from Redis to Valkey, are in [UPGRADING.md](../../UPGRADING.md). Changing `LIVE_INGEST_SHARD_COUNT` needs a coordinated producer and worker change: follow [ingestion shard count change](ingestion-shard-count-change.md).
+Version-specific steps, such as moving an existing install from Redis to Valkey, are in [UPGRADING.md](../../UPGRADING.md). An install that has test plans from 0.1.1 can try the upgrade on a copy and bring its older data in: [upgrade test management from 0.1.1](upgrade-test-management.md). Changing `LIVE_INGEST_SHARD_COUNT` needs a coordinated producer and worker change: follow [ingestion shard count change](ingestion-shard-count-change.md).
 
 ## Backups
 

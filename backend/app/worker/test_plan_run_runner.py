@@ -1,15 +1,11 @@
-"""TM-5 / TM-9 B1, M4: the runners behind test plan runs. They own the commits.
+"""TM-5 / TM-9 B1: the runner behind the import of older test plan results. It owns the commits.
 
 ``services/test_plan_run_import_service`` only stages. This module is what the
-two Celery tasks run, never a request path:
-
-* :func:`run_import_backfill` puts the results recorded before test plan runs
-  into a run per plan. One plan is one transaction, with the backfill's cursor
-  in the same commit, so a stopped task goes on after the last plan it
-  finished. A plan a request is changing at that moment is skipped and
-  counted: that request brings the results in itself.
-* :func:`run_parity_check` compares every plan with its current run once a
-  night and keeps the answer in ``data_backfills``.
+Celery task runs, never a request path: :func:`run_import_backfill` puts the
+results recorded before test plan runs into a run per plan. One plan is one
+transaction, with the backfill's cursor in the same commit, so a stopped task
+goes on after the last plan it finished. A plan a request is changing at that
+moment is skipped and counted: that request brings the results in itself.
 
 One session at a time, never two: the production worker pool (size 1 +
 overflow 1) keeps one spare.
@@ -105,26 +101,3 @@ async def run_import_backfill(session_factory: Any, *, seconds: float = 600.0) -
         report = await backfills.finish(db, run_id, add=left, failed_when="failed")
         await db.commit()
     return {"backfill_id": str(run_id), "finished": True, **report}
-
-
-async def run_parity_check(session_factory: Any) -> dict[str, Any]:
-    """Compare every plan with its current run and keep the answer (TM-9 M4). Changes nothing else."""
-    from app.core.metrics import test_plan_run_parity_checks_total  # noqa: PLC0415
-
-    try:
-        async with session_factory() as db:
-            report = await imports.parity_report(db)
-            await backfills.store(db, vocab.PARITY, report)
-            await backfills.prune(db, vocab.PARITY)
-            await db.commit()
-    except Exception:
-        test_plan_run_parity_checks_total.labels(status="failed").inc()
-        raise
-    status = "drift" if report["drift"] else "clean"
-    test_plan_run_parity_checks_total.labels(status=status).inc()
-    if report["drift"]:
-        logger.warning(
-            "test_plan_run_parity_drift", items_that_differ=report["items_that_differ"],
-            results_missing=report["results_missing"], sample=report["sample"][:5],
-        )
-    return report
