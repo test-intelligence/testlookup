@@ -111,6 +111,7 @@ MAXIMA: dict[str, int] = {
     "GET /api/v1/me/assigned-failures size": 100,
     "GET /api/v1/memory/projects/{project_id} size": 200,
     "GET /api/v1/notifications/history limit": 200,
+    "GET /api/v1/oauth/connections page_size": 200,  # everybody's connected assistants, for administrators
     "GET /api/v1/onboarding/events limit": 500,
     "GET /api/v1/performance/slow-queries limit": 200,
     "GET /api/v1/project-imports limit": 10,
