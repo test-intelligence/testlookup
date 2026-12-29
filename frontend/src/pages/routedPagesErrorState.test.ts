@@ -102,6 +102,7 @@ const REVIEWED: Record<string, ErrorState> = {
   // TM-6: "The fields could not be loaded." / "The templates could not be loaded." + Retry, in each of its two panels.
   'settings/TestCaseFieldsPage': 'own-error-ui',
   'settings/MfaPolicyPage': 'own-error-ui',
+  'settings/AssistantsPage': 'data-unavailable',
   'settings/AIAgentsPage': 'own-error-ui',
   'settings/AgentActivityPage': 'own-error-ui',
   // UX redesign P5: out of Ownership, with the alerts it had there.

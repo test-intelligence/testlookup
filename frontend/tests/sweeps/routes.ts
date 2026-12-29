@@ -20,7 +20,7 @@ export const ROUTE_TEMPLATES: readonly string[] = [
   'settings/digests', 'settings/integration-health', 'settings/audit', 'settings/ai-eval',
   'settings/performance', 'settings/seed-data', 'settings/feature-flags', 'settings/billing',
   'settings/github', 'settings/gitlab', 'settings/webhooks', 'settings/api-keys', 'settings/project-data',
-  'settings/retention', 'settings/mfa-policy', 'settings/ai-agents', 'settings/agent-activity', 'policies',
+  'settings/retention', 'settings/mfa-policy', 'settings/assistants', 'settings/ai-agents', 'settings/agent-activity', 'policies',
   'policies/:policyId', 'ownership', 'settings/expected-runs', 'settings/test-case-fields',
 ]
 

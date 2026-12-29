@@ -94,6 +94,7 @@
  "GET /api/v1/memory/runs/{run_id}/timeline": ["VIEWER", "TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN", "RELEASE_MANAGER", "PROJECT_MANAGER", "PRODUCT_MANAGER", "DEVELOPER", "AGENT"],
  "GET /api/v1/notifications/projects/{project_id}/email-report-roles": ["QA_LEAD", "ADMIN"],
  "GET /api/v1/oauth/clients": ["ADMIN"],
+ "GET /api/v1/oauth/connections": ["ADMIN"],
  "GET /api/v1/oauth/grants": ["VIEWER", "TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN", "RELEASE_MANAGER", "PROJECT_MANAGER", "PRODUCT_MANAGER", "DEVELOPER", "AGENT"],
  "GET /api/v1/onboarding/events": ["ADMIN"],
  "GET /api/v1/performance/budgets": ["QA_LEAD", "ADMIN"],

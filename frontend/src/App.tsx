@@ -107,6 +107,7 @@ const RetentionPage = lazy(() => import('@/pages/settings/RetentionPage'))
 const ExpectedRunsPage = lazy(() => import('@/pages/settings/ExpectedRunsPage'))
 const TestCaseFieldsPage = lazy(() => import('@/pages/settings/TestCaseFieldsPage'))
 const MfaPolicyPage = lazy(() => import('@/pages/settings/MfaPolicyPage'))
+const AssistantsPage = lazy(() => import('@/pages/settings/AssistantsPage'))
 const AIAgentsPage = lazy(() => import('@/pages/settings/AIAgentsPage'))
 const AgentActivityPage = lazy(() => import('@/pages/settings/AgentActivityPage'))
 const RunComparePage = lazy(() => import('@/pages/RunComparePage'))
@@ -253,6 +254,7 @@ const managementRoutes: AppRoute[] = [
   { path: 'settings/project-data', component: ProjectDataPage },
   { path: 'settings/retention', component: RetentionPage },
   { path: 'settings/mfa-policy', component: MfaPolicyPage },
+  { path: 'settings/assistants', component: AssistantsPage },
   { path: 'settings/ai-agents', component: AIAgentsPage },
   { path: 'settings/agent-activity', component: AgentActivityPage },
   { path: 'policies', component: PolicyEditorPage },

@@ -28,7 +28,7 @@ All eight were approved as recommended. The last column is what was turned down,
 | D4 | Lifetimes | Access token 30 minutes, refresh token 30 days and replaced on every use, the whole connection ends after 90 days and the person signs in again | Longer or unlimited connections. Fewer sign-ins; a forgotten connection lives longer |
 | D5 | Extra check at consent | An account that has MFA enters a fresh authenticator or recovery code to approve, as it does for an MCP write approval | The signed-in session alone. One step fewer; a script running in the page could then approve a connection silently |
 | D6 | Redirects to the person's own machine (Claude Code, Codex, MCP Inspector) | Off until the operator turns them on. Those tools can already sign in with a key | On by default. Any program on the person's machine can then start a sign-in under a familiar name |
-| D7 | Screens in the first version | The consent page, and a "Connected assistants" list where a person ends their own connections. Administrators list and end anyone's connections, and register, disable and enable clients, through the API | Administrator screens in the first version too. More to build and review before anything ships |
+| D7 | Screens in the first version | The consent page, and a "Connected assistants" list where a person ends their own connections. Administrators list and end anyone's connections, and register, disable and enable clients, through the API. (Their screen followed on 2026-12-29: Settings, Connected assistants.) | Administrator screens in the first version too. More to build and review before anything ships |
 | D8 | The issuer address | The web app's public address (`PUBLIC_BASE_URL`), with no path. The web server and the Kubernetes ingress route one new path, `/.well-known/oauth-authorization-server`, to the API | An issuer under `/api/v1/oauth`. No routing change, but clients look for the metadata at the root first and the web server would answer that with the app's HTML page |
 
 ## What was read
@@ -116,6 +116,7 @@ The issuer is the web app's public address, `settings.public_base_url`, for exam
 | `POST /api/v1/oauth/revoke` (RFC 7009) | API | The client | The token being revoked |
 | `POST /api/v1/oauth/introspect` | API | The MCP server only | A token with the MCP server's proof. Not listed in the metadata |
 | `GET /api/v1/oauth/grants`, `DELETE /api/v1/oauth/grants/{id}` | API | The person (own connections); an administrator (anyone's) | A signed-in browser session only |
+| `GET /api/v1/oauth/connections` (everybody's, by page, with a search) | API | An administrator | A signed-in browser session only |
 | `GET`, `POST /api/v1/oauth/clients`; `DELETE /api/v1/oauth/clients/{id}` (disable); `POST …/{id}/enable` | API | An administrator | A signed-in browser session only |
 
 With OAuth off every one of these answers 404, the way `POST /api/v1/auth/demo-login` does when demo mode is off. They also answer 404 on a demo deployment.
@@ -329,7 +330,7 @@ All of these take effect on the next request:
 | Who | How | Effect |
 |---|---|---|
 | The person | Settings, Profile, Connected assistants, "Disconnect"; `DELETE /api/v1/oauth/grants/{id}` | That connection |
-| An administrator | `DELETE /api/v1/oauth/grants/{id}`; the "end every session" action for an account; disabling a client | That connection; every connection of the account; every connection of the client |
+| An administrator | Settings, Connected assistants, "Disconnect" and "Disable"; `DELETE /api/v1/oauth/grants/{id}`; the "end every session" action for an account; disabling a client | That connection; every connection of the account; every connection of the client |
 | The client | `POST /api/v1/oauth/revoke` with either token | The whole connection |
 | The system | A refresh token or code presented twice; a password change or reset; the account deactivated or erased; the person removed from the project; signing out everywhere with the API keys included | The connection or connections concerned |
 | The operator | `MCP_OAUTH_ENABLED=false` | Every OAuth token is refused and every OAuth route answers 404 |
@@ -433,7 +434,6 @@ A directory listing of a self-hosted product raises questions this change does n
 | Step-up, and per-tool scope hints for ChatGPT (`securitySchemes`, `mcp/www_authenticate`) | A connection asks for everything the operator allows at the start | If people often connect read-only and then need a write |
 | Publishing the three OAuth paths through the MCP server's own host, so the web address need not face the vendor | More moving parts in the MCP server | If operators ask to keep the web app private |
 | Checking ChatGPT's client certificate | Belongs at the reverse proxy | Documented as an option for the proxy |
-| Administrator screens for connections and clients | Decision D7 | A later change |
 | OpenID Connect (ID tokens, user info) | Nothing here needs it | None planned |
 
 ## Where it is
@@ -449,6 +449,7 @@ A directory listing of a self-hosted product raises questions this change does n
 | The hourly sweep | [expired_credential_cleanup.py](../../backend/app/services/expired_credential_cleanup.py) |
 | The consent page | [OAuthAuthorizePage.tsx](../../frontend/src/pages/OAuthAuthorizePage.tsx) at `/oauth/authorize` |
 | The Connected assistants list | [ConnectedAssistantsCard.tsx](../../frontend/src/components/account/ConnectedAssistantsCard.tsx) on the profile page |
+| The administrator's screen | [AssistantsPage.tsx](../../frontend/src/pages/settings/AssistantsPage.tsx) at `/settings/assistants` |
 | The metadata path | [nginx.conf.template](../../frontend/nginx.conf.template) and the [Kubernetes ingress](../../k8s/base/ingress.yaml) |
 | MCP server | [config.py](../../mcp/config.py), [token_verifier.py](../../mcp/token_verifier.py), [client.py](../../mcp/client.py), [server.py](../../mcp/server.py) |
 | Redaction and scanning | [redaction_service.py](../../backend/app/services/redaction_service.py), [errorReporting.ts](../../frontend/src/utils/errorReporting.ts), `.gitleaks.toml` |

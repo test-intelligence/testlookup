@@ -212,7 +212,7 @@ List Clients
 
 The assistants that have asked to sign someone in, and the ones registered by hand. Requires ADMIN.
 
-Source: [backend/app/routers/oauth.py:528](../../../backend/app/routers/oauth.py#L528).
+Source: [backend/app/routers/oauth.py:562](../../../backend/app/routers/oauth.py#L562).
 
 Dependency chain: `OAuth2PasswordBearer`, `_oauth_is_on`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `signed_in_administrator`.
 
@@ -286,7 +286,7 @@ Register an assistant by hand and get the client ID to type into it. Requires AD
 There is no client secret. Its redirect addresses must also be on the
 operator's list (``MCP_OAUTH_REDIRECT_URIS``) before a sign-in can use them.
 
-Source: [backend/app/routers/oauth.py:538](../../../backend/app/routers/oauth.py#L538).
+Source: [backend/app/routers/oauth.py:572](../../../backend/app/routers/oauth.py#L572).
 
 Dependency chain: `OAuth2PasswordBearer`, `_oauth_is_on`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `signed_in_administrator`.
 
@@ -367,7 +367,7 @@ Disable Client
 
 Stop an assistant from signing anyone in, and end every connection made through it. Requires ADMIN.
 
-Source: [backend/app/routers/oauth.py:554](../../../backend/app/routers/oauth.py#L554).
+Source: [backend/app/routers/oauth.py:588](../../../backend/app/routers/oauth.py#L588).
 
 Dependency chain: `OAuth2PasswordBearer`, `_oauth_is_on`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `signed_in_administrator`.
 
@@ -441,7 +441,7 @@ Enable Client
 
 Allow a disabled assistant again. The connections that ended stay ended. Requires ADMIN.
 
-Source: [backend/app/routers/oauth.py:567](../../../backend/app/routers/oauth.py#L567).
+Source: [backend/app/routers/oauth.py:601](../../../backend/app/routers/oauth.py#L601).
 
 Dependency chain: `OAuth2PasswordBearer`, `_oauth_is_on`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `signed_in_administrator`.
 
@@ -516,13 +516,126 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## GET `/api/v1/oauth/connections`
+
+List Everyones Connections
+
+Every assistant connected as anybody, latest first. ``DELETE /grants/{id}`` ends one. Requires ADMIN.
+
+Source: [backend/app/routers/oauth.py:462](../../../backend/app/routers/oauth.py#L462).
+
+Dependency chain: `OAuth2PasswordBearer`, `_oauth_is_on`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `signed_in_administrator`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+q: Optional[str]=Query(None, max_length=100, description="Case-insensitive part of the person's, the project's or the assistant's name"), page: int=Query(1, ge=1), page_size: int=Query(50, ge=1, le=200), db: AsyncSession=Depends(get_db), _admin: User=Depends(signed_in_administrator)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "list_everyones_connections_api_v1_oauth_connections_get",
+  "parameters": [
+    {
+      "description": "Case-insensitive part of the person's, the project's or the assistant's name",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "maxLength": 100,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Case-insensitive part of the person's, the project's or the assistant's name",
+        "title": "Q"
+      }
+    },
+    {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+        "default": 1,
+        "minimum": 1,
+        "title": "Page",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "query",
+      "name": "page_size",
+      "required": false,
+      "schema": {
+        "default": 50,
+        "maximum": 200,
+        "minimum": 1,
+        "title": "Page Size",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/EveryonesConnectionsOut"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## GET `/api/v1/oauth/grants`
 
 List Connections
 
 The assistants connected as you; for an administrator, as anyone.
 
-Source: [backend/app/routers/oauth.py:435](../../../backend/app/routers/oauth.py#L435).
+Source: [backend/app/routers/oauth.py:449](../../../backend/app/routers/oauth.py#L449).
 
 Dependency chain: `OAuth2PasswordBearer`, `_oauth_is_on`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `signed_in_person`.
 
@@ -618,7 +731,7 @@ End Connection
 
 Disconnect an assistant. Its next request is refused.
 
-Source: [backend/app/routers/oauth.py:448](../../../backend/app/routers/oauth.py#L448).
+Source: [backend/app/routers/oauth.py:477](../../../backend/app/routers/oauth.py#L477).
 
 Dependency chain: `OAuth2PasswordBearer`, `_oauth_is_on`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `signed_in_person`.
 

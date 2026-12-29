@@ -94,6 +94,7 @@
  "GET /api/v1/memory/runs/{run_id}/timeline": {"role": "VIEWER"},
  "GET /api/v1/notifications/projects/{project_id}/email-report-roles": {"project_role": "QA_LEAD"},
  "GET /api/v1/oauth/clients": {"role": "ADMIN"},
+ "GET /api/v1/oauth/connections": {"role": "ADMIN"},
  "GET /api/v1/oauth/grants": {"role": "VIEWER"},
  "GET /api/v1/onboarding/events": {"role": "ADMIN"},
  "GET /api/v1/performance/budgets": {"role": "QA_LEAD"},

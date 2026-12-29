@@ -432,6 +432,7 @@ async def test_a_connection_cannot_turn_itself_into_a_key_or_another_connection(
         await client.get(f"{OAUTH}/grants", headers=headers),
         await client.delete(f"{OAUTH}/grants/{grant.id}", headers=headers),
         await client.get(f"{OAUTH}/clients", headers=headers),
+        await client.get(f"{OAUTH}/connections", headers=headers),
         await decide(client, admin, project, headers=headers),
         await client.patch(f"/api/v1/users/{admin.id}", headers=headers, json={"full_name": "x"}),
     ]
@@ -540,6 +541,88 @@ async def test_an_administrator_ends_someone_elses_connection(client, sessions, 
     assert (event.user_id, event.actor_id) == (person.id, admin.id)
 
 
+async def _listed(client, admin, **params) -> tuple[list[str], int]:
+    """Whose connections an administrator is shown, in order, and how many there are in all."""
+    response = await client.get(f"{OAUTH}/connections", params=params, headers=auth(admin))
+    assert response.status_code == 200, response.text
+    return [row["username"] for row in response.json()["connections"]], response.json()["total"]
+
+
+async def test_an_administrator_sees_everyones_live_connections_latest_first(client, sessions, project):
+    payments = await make_project(sessions, name="Payments")
+    ada = await make_user(sessions, UserRole.QA_ENGINEER, project, username="ada", full_name="Ada Lovelace")
+    bo = await make_user(sessions, UserRole.QA_LEAD, project, payments, username="bo", full_name=None)
+    admin = await make_user(sessions, UserRole.ADMIN, username="root")
+    await connect(client, ada, project)
+    await connect(client, bo, payments, scopes=("project:read", "ai"))
+    ended = await connect(client, admin, project)
+    await client.post(f"{OAUTH}/revoke", data={"token": ended["access_token"]})
+    await connect(client, ada, project)
+    newest = max(await _all(sessions, OAuthGrant), key=lambda grant: grant.approved_at)
+    async with sessions() as db:
+        await db.execute(update(OAuthGrant).where(OAuthGrant.id == newest.id).values(
+            expires_at=datetime.now(timezone.utc) - timedelta(seconds=1)))
+        await db.commit()
+
+    body = (await client.get(f"{OAUTH}/connections", headers=auth(admin))).json()
+
+    assert body["total"] == 2
+    [first, second] = body["connections"]
+    assert (first["user_id"], first["username"], first["full_name"]) == (str(bo.id), "bo", None)
+    assert (first["project_name"], first["scopes"], first["is_allowed"]) == ("Payments", ["project:read", "ai"], True)
+    assert (second["username"], second["full_name"], second["client_host"]) == ("ada", "Ada Lovelace", "assistant.example")
+    assert await _listed(client, admin, page_size=1) == (["bo"], 2)
+    assert await _listed(client, admin, page_size=1, page=2) == (["ada"], 2)
+    assert await _listed(client, admin, page_size=1, page=3) == ([], 2)
+
+
+@pytest.mark.parametrize(
+    "q, found",
+    [("LOVELACE", ["ada"]), (" bo ", ["bo"]), ("payments", ["bo"]), ("example assistant", ["bo", "ada"]),
+     ("assistant.example", ["bo", "ada"]), ("%", []), ("a_a", []), ("nobody", [])],
+)
+async def test_an_administrator_finds_a_connection_by_person_project_or_assistant(client, sessions, project, q, found):
+    payments = await make_project(sessions, name="Payments")
+    ada = await make_user(sessions, UserRole.QA_ENGINEER, project, username="ada", full_name="Ada Lovelace")
+    bo = await make_user(sessions, UserRole.QA_LEAD, payments, username="bo", full_name="Robin Ek")
+    await connect(client, ada, project)
+    await connect(client, bo, payments)
+
+    assert await _listed(client, await make_user(sessions, UserRole.ADMIN), q=q) == (found, len(found))
+
+
+async def test_only_a_signed_in_administrator_sees_everyones_connections(client, sessions, person, project):
+    await connect(client, person, project)
+    admin = await make_user(sessions, UserRole.ADMIN)
+    made = await client.post("/api/v1/keys", headers=auth(admin), json={"name": "script", "scopes": []})
+    assert made.status_code == 201, made.text
+    lead = await make_user(sessions, UserRole.QA_LEAD, project)
+
+    by_a_key = await client.get(f"{OAUTH}/connections", headers={"X-API-Key": made.json()["raw_key"]})
+
+    assert (by_a_key.status_code, by_a_key.json()["detail"]["code"]) == (403, "session_required")
+    for someone in (person, lead):
+        assert (await client.get(f"{OAUTH}/connections", headers=auth(someone))).status_code == 403
+
+
+@pytest.mark.parametrize(
+    "name, value",
+    [("MCP_OAUTH_CLIENT_ID_HOSTS", "other.example"), ("MCP_OAUTH_RESOURCES", OTHER_RESOURCE), ("MCP_OAUTH_SCOPES", "ai")],
+)
+async def test_the_list_says_which_connections_the_settings_no_longer_allow(
+    client, sessions, person, project, monkeypatch, name, value
+):
+    """It has not ended, and none of its requests is served: shown as live alone, the list would mislead."""
+    tokens = await connect(client, person, project)
+    admin = await make_user(sessions, UserRole.ADMIN)
+    monkeypatch.setattr(settings, name, value)
+
+    [row] = (await client.get(f"{OAUTH}/connections", headers=auth(admin))).json()["connections"]
+
+    assert row["is_allowed"] is False
+    assert await _reads(client, tokens) == 401
+
+
 @pytest.mark.parametrize("which", ["access_token", "refresh_token"])
 async def test_the_client_ends_the_whole_connection_with_either_token(client, sessions, person, project, which):
     tokens, _grant = await _connected(client, sessions, person, project)
@@ -561,7 +644,7 @@ async def test_disabling_a_client_ends_its_connections_and_enabling_it_does_not_
     tokens, _grant = await _connected(client, sessions, person, project)
     admin = await make_user(sessions, UserRole.ADMIN)
     [row] = (await client.get(f"{OAUTH}/clients", headers=auth(admin))).json()["clients"]
-    assert (row["client_id"], row["connections"], row["is_allowed"]) == (CLIENT, 1, True)
+    assert (row["client_id"], row["host"], row["connections"], row["is_allowed"]) == (CLIENT, "assistant.example", 1, True)
     assert (await client.get(f"{OAUTH}/clients", headers=auth(person))).status_code == 403
     by_the_person = await client.delete(f"{OAUTH}/clients/{row['id']}", headers=auth(person))
     assert by_the_person.status_code == 403
@@ -574,6 +657,21 @@ async def test_disabling_a_client_ends_its_connections_and_enabling_it_does_not_
     assert enabled.json()["is_active"] is True
     assert await _reads(client, tokens) == 401
     assert (await review(client, person)).status_code == 200
+
+
+async def test_a_registered_client_says_which_of_its_addresses_a_sign_in_cannot_use(client, sessions, monkeypatch):
+    """Registering is not enough: the operator's list decides, and the administrator has to be told."""
+    admin = await make_user(sessions, UserRole.ADMIN)
+    unlisted, own_machine = "https://tool.example/callback", "http://localhost:8765/callback"
+
+    made = await client.post(f"{OAUTH}/clients", headers=auth(admin), json={
+        "name": "Team tool", "redirect_uris": [CALLBACK, unlisted, own_machine]})
+
+    assert (made.status_code, made.json()["host"], made.json()["is_allowed"]) == (201, None, True)
+    assert made.json()["refused_redirect_uris"] == [unlisted, own_machine]
+    turn_on(monkeypatch, MCP_OAUTH_REDIRECT_URIS=f"{CALLBACK},{unlisted}", MCP_OAUTH_ALLOW_LOOPBACK_REDIRECTS=True)
+    [listed] = (await client.get(f"{OAUTH}/clients", headers=auth(admin))).json()["clients"]
+    assert (listed["client_id"], listed["refused_redirect_uris"]) == (made.json()["client_id"], [])
 
 
 @pytest.mark.parametrize(
