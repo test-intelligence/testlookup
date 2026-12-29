@@ -108,7 +108,8 @@ A key created with no scopes is a legacy full-access key with its owner's whole 
 | Product | Route | Requirements | State |
 |---|---|---|---|
 | Claude Code | The [plugin](../../integrations/assistants/plugin/README.md) (MCP entry and three skills), or `claude mcp add --transport http`, or a stdio entry | The MCP server reachable from the developer's machine | Built. Plugin and marketplace manifests pass `claude plugin validate --strict` |
-| Claude Desktop | A stdio entry in `claude_desktop_config.json` ([example](../../integrations/assistants/claude-desktop/claude_desktop_config.example.json)) | Python and a checkout on the machine | Built |
+| Claude Desktop | An [extension](#the-claude-desktop-extension): one `.mcpb` file to install | Internet access at the first start, for Python and the packages | Built. The manifest passes the format's own checker; not tried inside Claude Desktop |
+| Claude Desktop, without the extension | A stdio entry in `claude_desktop_config.json` ([example](../../integrations/assistants/claude-desktop/claude_desktop_config.example.json)) | Python and a checkout on the machine | Built |
 | Claude custom connector (web, desktop and mobile apps) | Add the `/mcp` URL as a custom connector. Each person signs in (OAuth), or the connector sends one API key as a request header | The URL must be public HTTPS on port 443: Anthropic's servers make the connection, not the person's device. OAuth sign-in on, or `TESTLOOKUP_MCP_API_KEY_AUTH=true` | Server side built; needs a public deployment; not tried against Claude |
 | Claude API | The Messages API MCP connector ([example](../../integrations/assistants/api/README.md)) | Public HTTPS URL; tools only | Example provided |
 | Claude connector directory | A public listing | OAuth sign-in, and a server a reviewer can reach | OAuth is built; no listing was submitted |
@@ -121,6 +122,20 @@ What Anthropic's connector documentation requires of a server, and where TestLoo
 | Every tool has a title and read-only / destructive hints; tool names are at most 64 characters | Enforced at start-up: a tool with no row in the hints table, or a longer name, stops the server ([tool_annotations.py](../../mcp/tool_annotations.py)) |
 | Results stay under the documented size limit, and calls finish within the documented time limit | No tool result or resource is longer than `TESTLOOKUP_MCP_MAX_RESULT_CHARS`, 50,000 characters by default ([result_size.py](../../mcp/result_size.py)); a cut result says what is missing and how to ask for less ([Result size](../../mcp/README.md#result-size)). `TESTLOOKUP_REQUEST_TIMEOUT` defaults to 120 seconds |
 | OAuth for a directory listing | Built, off by default |
+
+### The Claude Desktop extension
+
+An [`.mcpb` file](https://github.com/modelcontextprotocol/mcpb) is a ZIP archive with a manifest. [The build script](../../scripts/release/claude_desktop_extension.py) puts the MCP server's source in it, with [the manifest](../../integrations/assistants/claude-desktop/manifest.json), the icon and the licence texts. Claude Desktop asks for three settings, passes them to the server as environment variables and starts it over stdio.
+
+| Decision | Reason |
+|---|---|
+| The server type is `uv`: the file names its packages and does not hold them | Five of the 47 packages are compiled for one system and one Python version. Holding them would take a file for each system, and a Python on the machine that matches. Claude Desktop brings its own uv, which installs both |
+| The packages are the ones the server's image installs | `pyproject.toml` pins every version in [requirements-lock.txt](../../mcp/requirements-lock.txt). uv writes the lock file, the build leaves out any file whose hash the reviewed lock does not have, and it stops if a package then has no file or has another version or index |
+| Read only is on until the person turns it off | As in the other examples. The key's scopes are the first lock |
+| `login`, `search` and `fetch` are left out | The key signs in, and the other two exist for ChatGPT |
+| The "Offline bundle" workflow builds it, and the release attaches it | It gets the same signed provenance as the installer |
+
+Anthropic's connector directory no longer takes extensions, so people get the file from the release page.
 
 ## ChatGPT and Codex
 
@@ -155,8 +170,7 @@ What does limit it:
 |---|---|---|
 | A listing in either public directory | People finding TestLookup inside ChatGPT or Claude | A submission to each vendor, with a server its reviewers can reach. Every customer runs their own address, so what such a listing would point at has to be settled first |
 | Client authentication with a signed assertion (`private_key_jwt`) | Nothing; ChatGPT prefers it and can do without | It would make a refresh token copied from the vendor useless. See [Not in this version](mcp-oauth-design.md#not-in-this-version) for this and the other parts of OAuth left out |
-| A one-file Claude Desktop extension | Convenience only | Bundling the Python server and its dependencies; the stdio entry works meanwhile |
-| A plugin icon | A Claude plugin directory submission | A square PNG in the plugin folder |
+| A Claude Desktop extension that installs without internet access | Computers that cannot reach PyPI and GitHub | One file for each system with the packages inside, and a matching Python on the machine. The stdio entry works meanwhile |
 
 ## How this was checked
 

@@ -1,0 +1,4 @@
+# uv, which writes the lock file inside the Claude Desktop extension
+# (scripts/release/claude_desktop_extension.py). CI installs
+# requirements-uv.txt with --require-hashes into a throwaway environment.
+uv

@@ -96,10 +96,11 @@ How a maintainer cuts a release. Users upgrading an install want
    authenticated against CI, `docker-compose.demo-images.yml` with the resolved
    cloudflared digest, `testlookup-public-demo-v1` as the explicit demo
    capability, `docker-compose.gcp-vm.yml` and `testlookup-gcp-vm-v1` for the
-   authenticated GCP single-VM installer, and
+   authenticated GCP single-VM installer, `testlookup-claude-desktop.mcpb`, the
+   MCP server as an extension for Claude Desktop, and
    `testlookup-offline-X.Y.Z.intoto.jsonl`, the signed SLSA build provenance
-   of those nine files. Review the tunnel digest in the generated overlay,
-   then attach all ten assets to the
+   of those ten files. Review the tunnel digest in the generated overlay,
+   then attach all eleven assets to the
    **draft** GitHub release: releases are immutable once published, so a file
    left off cannot be added later.
    OpenSSF Scorecard's Signed-Releases check reads the `.intoto.jsonl` asset,
@@ -115,8 +116,8 @@ How a maintainer cuts a release. Users upgrading an install want
    (add `--bundle testlookup-offline-X.Y.Z.intoto.jsonl` to check against the
    attached file instead of asking GitHub). The same command checks the
    `.sha256` file, `install.sh`, `SHA256SUMS`, `release-manifest.json`, the demo
-   image overlay, the demo capability marker, the GCP override, and the GCP
-   capability marker. The documented bootstrap authenticates `install.sh`
+   image overlay, the demo capability marker, the GCP override, the GCP
+   capability marker, and the Claude Desktop extension. The documented bootstrap authenticates `install.sh`
    before execution. In GCP mode, it also verifies the signed checksums,
    manifest, GCP override, and capability marker before invoking the installer.
    The installer uses the attached provenance and verifies every manifest
@@ -152,5 +153,5 @@ assembled release. Branch protection should require the lightweight check on
 - [ ] `CITATION.cff` has the same `version` and the release's `date-released`
 - [ ] `THIRD_PARTY_NOTICES.md` regenerated (`--check` passes)
 - [ ] "Promote verified release" succeeded, including a `GO` from its functional verification; `:vX.Y.Z` exists for backend, frontend and mcp
-- [ ] Offline bundle built, the cloudflared digest reviewed, and all ten assets attached to the draft (the bundle and its `.sha256`, `install.sh`, `SHA256SUMS`, `release-manifest.json`, the demo overlay and capability marker, the GCP override and capability marker, and the `.intoto.jsonl` provenance)
+- [ ] Offline bundle built, the cloudflared digest reviewed, and all eleven assets attached to the draft (the bundle and its `.sha256`, `install.sh`, `SHA256SUMS`, `release-manifest.json`, the demo overlay and capability marker, the GCP override and capability marker, the Claude Desktop extension, and the `.intoto.jsonl` provenance)
 - [ ] GitHub release published

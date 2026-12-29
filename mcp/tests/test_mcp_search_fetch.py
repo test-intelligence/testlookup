@@ -16,7 +16,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from mcp.client import Client
+from mcp import Client
 
 MCP_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(MCP_DIR))

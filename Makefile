@@ -1,7 +1,7 @@
 # ============================================================
 # TestLookup — Developer Makefile
 # ============================================================
-.PHONY: help lock-python dev dev-llm dev-setup dev-lite dev-lite-stop dev-logs dev-logs-seed stop restart clean clean-scratch backup restore preflight rehearse-upgrade upgrade verify-ops-scripts migrate migrate-create migrate-down migrate-status pull-llm pull-llm-large list-llm test-backend test-backend-cov test-frontend test-e2e test-agent lint format type-check build build-push offline-bundle offline-bundle-plan images-check images-check-test logs shell-backend shell-db simulate-upload seed-data seed-data-reset quickstart demo smoke setup-minio build-java-sdk build-java-sdk-docker mcp-install mcp-start mcp-sse mcp-sse-docker k8s-deploy-dev k8s-deploy-staging k8s-deploy-prod k8s-deploy-openshift k8s-deploy-openshift-artifactory k8s-deploy-openshift-artifactory-update k8s-migrate k8s-mirror-images-openshift k8s-status k8s-rollout-async k8s-rollout-async-dev k8s-rollout-async-staging k8s-rollout-async-prod k8s-status-async k8s-status-openshift k8s-scale-worker
+.PHONY: help lock-python dev dev-llm dev-setup dev-lite dev-lite-stop dev-logs dev-logs-seed stop restart clean clean-scratch backup restore preflight rehearse-upgrade upgrade verify-ops-scripts migrate migrate-create migrate-down migrate-status pull-llm pull-llm-large list-llm test-backend test-backend-cov test-frontend test-e2e test-agent lint format type-check build build-push offline-bundle offline-bundle-plan images-check images-check-test logs shell-backend shell-db simulate-upload seed-data seed-data-reset quickstart demo smoke setup-minio build-java-sdk build-java-sdk-docker mcp-install claude-desktop-extension mcp-start mcp-sse mcp-sse-docker k8s-deploy-dev k8s-deploy-staging k8s-deploy-prod k8s-deploy-openshift k8s-deploy-openshift-artifactory k8s-deploy-openshift-artifactory-update k8s-migrate k8s-mirror-images-openshift k8s-status k8s-rollout-async k8s-rollout-async-dev k8s-rollout-async-staging k8s-rollout-async-prod k8s-status-async k8s-status-openshift k8s-scale-worker
 
 # Force bash for recipe shells. On Windows, GNU make defaults to cmd.exe which
 # breaks bash builtins like `until`/`for f in glob`. Git Bash provides bash at
@@ -269,6 +269,7 @@ lock-python: ## Re-lock every hashed requirements lock (backend, mcp, e2e-runner
 	cd mcp && $(LOCK_PYTHON)
 	cd e2e-runner && $(UV_LOCK) --python-version 3.12 requirements.txt ../mcp/requirements.txt ../cli/pyproject.toml -o requirements-lock.txt
 	cd scripts && $(UV_LOCK) --python-version 3.12 requirements-ci.in -o requirements-ci.txt
+	cd scripts && $(UV_LOCK) --python-version 3.12 requirements-uv.in -o requirements-uv.txt
 	cd scripts && $(UV_LOCK) --python-version 3.11 requirements-sdk-test.in ../client/pyproject.toml ../cli/pyproject.toml -o requirements-sdk-test.txt
 	cd scripts && $(UV_LOCK) --python-version 3.11 requirements-build.in -c requirements-sdk-test.txt -c ../e2e-runner/requirements-lock.txt -o requirements-build.txt
 
@@ -464,6 +465,9 @@ build-java-sdk-docker: ## Build the Java SDK fat JAR using Docker (no local Mave
 
 mcp-install: ## Install MCP server Python dependencies
 	$(MAKE) -C mcp install
+
+claude-desktop-extension: ## Build the Claude Desktop extension -> dist/testlookup-claude-desktop.mcpb (needs uv)
+	python scripts/release/claude_desktop_extension.py --output-dir dist
 
 mcp-start: ## Start MCP server (stdio mode — for MCP Clients)
 	$(MAKE) -C mcp start
