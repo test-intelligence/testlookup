@@ -70,6 +70,9 @@ vi.mock('@/hooks/useAuditDashboard', () => ({
 
 vi.mock('../../services/auditDashboardService', () => ({ exportAuditCSV: vi.fn() }))
 
+// Its own requests and words: AuditProtectionCard.test.tsx.
+vi.mock('./AuditProtectionCard', () => ({ default: () => <div data-testid="protection-card" /> }))
+
 const roleHere = vi.fn()
 vi.mock('@/services/permissionsService', () => ({ permissionsService: { getMine: (id: string) => roleHere(id) } }))
 
@@ -289,6 +292,15 @@ describe('a ws_session row reads as one sentence', () => {
     expect(screen.getByText('ws_disconnect')).toBeInTheDocument()
     expect(container.querySelector('[data-audit-note]')).toBeNull()
     expect(screen.queryByText(/Live session/)).toBeNull()
+  })
+})
+
+describe('the protection in the database is ADMIN on the API (/settings/audit-protection)', () => {
+  it.each([['QA_LEAD', 0], ['ADMIN', 1]])('for a person who is %s the page shows %i card', (role, cards) => {
+    useAuthStore.setState({ user: { id: role, role } as never })
+    renderPage()
+    expect(screen.queryAllByTestId('protection-card')).toHaveLength(cards)
+    useAuthStore.setState({ user: null })
   })
 })
 

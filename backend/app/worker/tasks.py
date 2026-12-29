@@ -8285,6 +8285,21 @@ def run_retention_purges(self, project_id: str | None = None) -> dict:
                 except Exception as exc:  # noqa: BLE001 - preserve the independent project sweep
                     failed_steps["audit_checkpoints_sealed"] = {"status": "failed"}
                     _slog.warning("audit_seal_failed", error_type=type(exc).__name__)
+            protection_lifted = None
+            if project_id is None:
+                from app.services import audit_protection
+
+                try:
+                    from app.db.postgres import AsyncSessionLocal
+
+                    # Before streaming, so the record leaves with this run.
+                    # The service stages; this task commits.
+                    async with AsyncSessionLocal() as protection_db:
+                        protection_lifted = await audit_protection.report_if_lifted(protection_db)
+                        await protection_db.commit()
+                except Exception as exc:  # noqa: BLE001 - preserve the independent project sweep
+                    failed_steps["audit_protection"] = {"status": "failed"}
+                    _slog.warning("audit_protection_check_failed", error_type=type(exc).__name__)
             streamed_audit = None
             if project_id is None and (_seal_settings.AUDIT_STREAM_URL or _seal_settings.AUDIT_STREAM_SECRET):
                 from app.services import audit_stream
@@ -8312,6 +8327,8 @@ def run_retention_purges(self, project_id: str | None = None) -> dict:
                         out["agent_memories_reindexed"] = reindexed_memories
                 except Exception as exc:  # noqa: BLE001 - the purge above is done, and its result still counts
                     _slog.warning("agent_memory_reindex_failed", error_type=type(exc).__name__)
+            if protection_lifted:
+                out["audit_protection"] = {"status": "switched_off_in_database"}
             if sealed_audit:
                 out["audit_checkpoints_sealed"] = sum(sealed_audit.values())
             if idle_chat:

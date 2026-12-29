@@ -114,6 +114,7 @@ def _fake_db(*, project, run_count=0, full_table_counts=None, unresolved_upload=
         commit=AsyncMock(),
         flush=AsyncMock(),
         begin_nested=MagicMock(return_value=savepoint),
+        get_bind=lambda: SimpleNamespace(dialect=SimpleNamespace(name="sqlite")),
     )
     return db
 

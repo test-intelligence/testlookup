@@ -747,6 +747,28 @@ class ScimDeleteActionWrite(BaseModel):
         return value if value is None or isinstance(value, str) else ""
 
 
+# ── TM-4 A6: the database's protection of the audit records (services/audit_protection.py) ──
+
+class AuditProtectionRead(BaseModel):
+    """``GET`` / ``PUT /api/v1/settings/audit-protection``: what the database enforces right now."""
+    status: Literal["on", "off", "incomplete"]
+    unprotected: list[str] = Field(
+        default_factory=list, description="With `incomplete`: the tables the database does not protect.",
+    )
+    lifted: bool = Field(
+        default=False, description="An administrator turned it on, and it was switched off in the database since.",
+    )
+    changed_at: Optional[datetime] = None
+    changed_by: Optional[str] = None
+    reason: Optional[str] = None
+
+
+class AuditProtectionWrite(BaseModel):
+    """The PUT's body. Turning the protection off needs a reason."""
+    enabled: bool
+    reason: Optional[str] = Field(default=None, max_length=500)
+
+
 # ── Project Schemas ───────────────────────────────────────────
 
 _JENKINS_JOB_PATTERN_DESCRIPTION = "Stored only; TestLookup does not use it (W10 D22)."

@@ -40,6 +40,7 @@ from app.models.postgres import (
     TestPlanRunResult,
     User,
 )
+from app.services import audit_protection
 from app.services import test_environment_vocab as environment_vocab
 from app.services import test_management_webhooks as webhooks
 from app.services import test_plan_run_vocab as vocab
@@ -345,7 +346,8 @@ async def delete_plan_without_results(db: AsyncSession, plan_id: uuid.UUID, acto
     )
     # The database removes the plan's items, versions and runs with it, and
     # empties the link of a baseline or a clone made from it.
-    await db.execute(delete(TestPlan).where(TestPlan.id == plan.id))
+    async with audit_protection.removing(db, "plan_deleted"):
+        await db.execute(delete(TestPlan).where(TestPlan.id == plan.id))
 
 
 # ── results ──────────────────────────────────────────────────────────────────

@@ -539,7 +539,7 @@ Other changes are not signed: editing, requesting changes, making a case Active,
 
 **Content digest.** A signature stores a SHA-256 of what was signed, read back from the database. Every read of the signatures computes it again (`content_matches`). When the two differ, the page shows a warning under the signature. For a run, only the newest signature of a closed run is compared: a run that was reopened is expected to change.
 
-Signatures are never edited or deleted by the application, except when the project's data retention policy deletes audit records of that age. They stay when the item they are on is deleted. With `AUDIT_SEAL_ENABLED` the table `test_signatures` is sealed like the audit tables, and `python scripts/verify_audit_seal.py` reports a signature that was changed or removed in the database ([configuration](../docs/operations/configuration.md)). A project archive does not carry signatures.
+Signatures are never edited or deleted by the application, except when the project's data retention policy deletes audit records of that age. They stay when the item they are on is deleted. With `AUDIT_SEAL_ENABLED` the table `test_signatures` is sealed like the audit tables, and `python scripts/verify_audit_seal.py` reports a signature that was changed or removed in the database ([configuration](../docs/operations/configuration.md)). An administrator can also have the database refuse such changes to signatures, audit records and saved versions ([protection](../docs/operations/audit-protection.md)). A project archive does not carry signatures.
 
 | Request | Who | What it does |
 | --- | --- | --- |

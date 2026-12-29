@@ -18,6 +18,7 @@ import { helpTopicParam } from '@/components/help/helpTopics'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useRoleInProject } from '@/hooks/useRoleInProject'
 import RoleInProjectNote from '@/components/ui/RoleInProjectNote'
+import AuditProtectionCard from './AuditProtectionCard'
 import { auditRowNote } from './auditDashboardModel'
 
 const HELP_TOPIC = helpTopicParam('/settings/audit')
@@ -45,7 +46,8 @@ export default function AuditDashboardPage() {
   const [tab, setTab] = useState<Tab>('events');
   // The page is QA lead; the CSV export is ADMIN on the API
   // (`GET /audit-dashboard/export`), so a QA lead's click answered 403.
-  const { isAdmin: canExport } = usePermissions();
+  const { isAdmin } = usePermissions();
+  const canExport = isAdmin;
   const activeProjectId = useProjectStore(s => s.activeProjectId);
   const projectId: string | undefined = activeProjectId === ALL_PROJECTS_ID ? undefined : (activeProjectId ?? undefined);
 
@@ -101,6 +103,9 @@ export default function AuditDashboardPage() {
           </button>
         }
       />
+
+      {/* TM-4 A6: what the database enforces for the records below, whichever project is picked. */}
+      {isAdmin && <AuditProtectionCard />}
 
       <div className="flex gap-1 border-b border-[var(--color-border)]">
         {([

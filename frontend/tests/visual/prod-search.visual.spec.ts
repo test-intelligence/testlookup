@@ -30,6 +30,9 @@
  * compared yet; `storage-data-upgrade-differences` — all brought in and compared, one backfill cut off, and the list
  * of what differs open.
  *
+ * TM-4 A6 (NEW, `/settings/audit` as an admin): `audit-protection-turn-off` — on, with the form that asks for the
+ * reason; `audit-protection-lifted` — switched off in the database for two kinds of records.
+ *
  * CHANGED: none (§6.5 proves each candidate). The focus ring is not part of a baseline: the page is blurred before
  * each region, except the typeahead's (a blur closes that list by design; its region is the list, not the input).
  * Hermetic fixtures: `production/fixtures-search.ts`. PNGs are rendered by CI only (`visual-baselines.yml`, Linux);
@@ -38,9 +41,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { assertHermetic, cardAround, openProductionPage, PINNED, PINNED_TALL, THEMES_WITH_PAPER, visualRegion, type ApiHandlers, type Theme } from '../lib/production-pages'
 import { networkQuiet } from '../lib/rollout'
+import { AUDIT_PROTECTION_API, protectionLifted, protectionOn } from '../../src/test/auditProtectionMocks'
 import { upgradeWithDifferences } from '../../src/test/dataUpgradeMocks'
 import { NOW, PROJECT_ID } from './production/fixtures'
 import { TEST_CASE_NAME, TEST_CASE_PATH } from './production/fixtures-pages'
+import { AUDIT_PAGE } from './production/fixtures-runs-failures'
 import {
   ADMIN,
   embeddingWorld,
@@ -264,6 +269,30 @@ for (const theme of THEMES_WITH_PAPER) {
       await networkQuiet(page, api)
       await blur(page)
       await visualRegion(page, 'storage-data-upgrade-differences', theme, card)
+      assertHermetic(api, errors)
+    })
+  })
+
+  test.describe(`Settings › Audit: the protection in the database — ${theme}`, () => {
+    test(`on, and the form that turns it off — ${theme}`, async ({ page }) => {
+      const handlers: ApiHandlers = [[AUDIT_PROTECTION_API, () => protectionOn('2026-09-16T09:05:00Z')], ...AUDIT_PAGE]
+      const { api, errors } = await open(page, '/settings/audit', theme, handlers, ADMIN, h1('Audit Dashboard'))
+      const card = page.locator('[data-audit-protection]')
+      await card.getByRole('button', { name: 'Turn off' }).click()
+      await card.getByRole('textbox').fill('Repair of a wrong import')
+      await networkQuiet(page, api)
+      await blur(page)
+      await visualRegion(page, 'audit-protection-turn-off', theme, card)
+      assertHermetic(api, errors)
+    })
+
+    test(`switched off in the database for two kinds of records — ${theme}`, async ({ page }) => {
+      const handlers: ApiHandlers = [[AUDIT_PROTECTION_API, () => protectionLifted('2026-09-16T09:05:00Z')], ...AUDIT_PAGE]
+      const { api, errors } = await open(page, '/settings/audit', theme, handlers, ADMIN, h1('Audit Dashboard'))
+      const card = page.locator('[data-audit-protection]')
+      await expect(card.locator('[data-protection-state="incomplete"]')).toBeVisible()
+      await networkQuiet(page, api)
+      await visualRegion(page, 'audit-protection-lifted', theme, card)
       assertHermetic(api, errors)
     })
   })

@@ -1,9 +1,9 @@
 """Signed checkpoints over the audit tables, and the check that they still add up.
 
 The audit tables are append-only in the application: no route or service
-updates a row, and only the retention purge deletes one. That says nothing
-about someone with database access. This module makes a change made there
-show:
+updates a row, and only the retention purge deletes one. The database can
+refuse changes too (``audit_protection``, off by default), but its owner can
+switch that off. This module makes a change made there show:
 
 * ``seal`` (the worker, hourly) takes the audit rows written since the last
   checkpoint of a table and stores a checkpoint for them: how many rows, the

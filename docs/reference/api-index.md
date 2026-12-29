@@ -649,6 +649,8 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/settings/ai/mode` | Get Ai Mode | [Settings](api/settings.md) |
 | GET | `/api/v1/settings/ai/model-status` | Get Ai Model Status | [Settings](api/settings.md) |
 | GET | `/api/v1/settings/audit-log` | Get Audit Log | [Settings](api/settings.md) |
+| GET | `/api/v1/settings/audit-protection` | Get Audit Protection | [Settings](api/settings.md) |
+| PUT | `/api/v1/settings/audit-protection` | Update Audit Protection | [Settings](api/settings.md) |
 | GET | `/api/v1/settings/flags` | List Feature Flags | [Settings](api/settings.md) |
 | DELETE | `/api/v1/settings/flags/{flag_key}` | Remove Feature Flag | [Settings](api/settings.md) |
 | PUT | `/api/v1/settings/flags/{flag_key}` | Update Feature Flag | [Settings](api/settings.md) |
@@ -945,4 +947,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **936 HTTP operations**, **786 paths**, **98 domain pages**.
+Total: **938 HTTP operations**, **787 paths**, **98 domain pages**.

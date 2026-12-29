@@ -6,7 +6,7 @@ from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy.ext.asyncio import async_engine_from_config
-from sqlalchemy import pool
+from sqlalchemy import pool, text
 
 from app.db.migration_lock import migration_singleton_lock
 from app.db.migration_retry import connect_with_retry
@@ -53,7 +53,20 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+def _name_the_purpose(connection) -> None:
+    """Tell the audit protection (migration 0314) that this connection migrates.
+
+    With the protection on, the database refuses every change to an audit record
+    or a saved version. A migration that fills in a new column of one is allowed.
+    For the connection, not one transaction: a migration may commit on its way.
+    """
+    if connection.dialect.name == "postgresql":
+        connection.execute(text("SELECT set_config('testlookup.audit_change', 'migration', false)"))
+        connection.commit()
+
+
 def do_run_migrations(connection):
+    _name_the_purpose(connection)
     context.configure(connection=connection, target_metadata=target_metadata)
     with context.begin_transaction():
         context.run_migrations()
