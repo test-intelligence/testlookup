@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from typing import Any, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -177,6 +177,9 @@ async def decide_write(
         if exc.code == "approval_factor_invalid":
             # Persist the shared account-lockout counter staged by the MFA service.
             await db.commit()
+            # Not 401: to the web app that means an expired session. It would refresh the session and send the
+            # same wrong code again, so one typing mistake would count twice towards the lock-out.
+            exc.status_code = status.HTTP_422_UNPROCESSABLE_ENTITY
         raise _refused(exc) from None
     return approvals.public_status(row)
 

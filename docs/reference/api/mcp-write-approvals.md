@@ -176,7 +176,7 @@ Consume Write
 
 
 
-Source: [backend/app/routers/mcp_write_approvals.py:185](../../../backend/app/routers/mcp_write_approvals.py#L185).
+Source: [backend/app/routers/mcp_write_approvals.py:188](../../../backend/app/routers/mcp_write_approvals.py#L188).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -362,7 +362,7 @@ Record Execution
 
 
 
-Source: [backend/app/routers/mcp_write_approvals.py:213](../../../backend/app/routers/mcp_write_approvals.py#L213).
+Source: [backend/app/routers/mcp_write_approvals.py:216](../../../backend/app/routers/mcp_write_approvals.py#L216).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 

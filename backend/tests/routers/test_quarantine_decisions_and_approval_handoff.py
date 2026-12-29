@@ -236,7 +236,7 @@ async def test_a_wrong_code_is_counted_and_leaves_the_proposal_open(client, sess
     before = (await _stored(sessions, type(reviewer), reviewer.id)).failed_login_attempts or 0
     wrong = await client.post(path, json={"decision": "approved", "recovery_code": "zzzzz-zzzzz"},
                               headers=auth(reviewer))
-    assert (wrong.status_code, wrong.json()["detail"]["code"]) == (401, "approval_factor_invalid")
+    assert (wrong.status_code, wrong.json()["detail"]["code"]) == (422, "approval_factor_invalid")
     assert (await _stored(sessions, type(reviewer), reviewer.id)).failed_login_attempts == before + 1
     assert (await _stored(sessions, McpWriteApproval, uuid.UUID(proposal["approval_id"]))).status == "pending"
     absent = await client.post(path, json={"decision": "approved"}, headers=auth(reviewer))
