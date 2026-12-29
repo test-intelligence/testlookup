@@ -58,6 +58,17 @@ testlookup analytics chart --metric pass_rate --group-by day --group-by release 
 
 Output is a table, CSV or JSON. Chart reads are limited to 120 a minute per user; on a 429 the command says so and asks you to retry later.
 
+It also writes test cases and test results, with the same checks as the pages. A command that is refused prints the reason and exits with a code other than 0, so a CI step stops:
+
+```bash
+testlookup cases import cases.csv --project <id> --dry-run
+testlookup cases update TC-1A2B3C --project <id> --priority P2 --summary "Rarely used"
+testlookup plans run create "Sprint 42" --project <id> --build 1.4.0 -e Chrome
+testlookup results record --run <run-id> --case TC-1A2B3C --status passed
+```
+
+An edit is refused when somebody saved the test case since you read it. For a key that does only this, choose the scopes `testcase:write` or `testplan:execute`, with `project:read`.
+
 The CLI is not published to a package index; this server serves it as a wheel, no login needed. `GET /api/v1/sdk/cli/info` names the file, then install it with pip:
 
 ```bash
@@ -73,7 +84,7 @@ Client libraries live under `client/` in the repository: **Python** (a pytest pl
 
 ## MCP server
 
-The Model Context Protocol server lets an AI client (Claude Desktop, Claude Code, Cursor and others) query TestLookup as a set of tools — asking about runs, failures, flaky tests and release gates in natural language — and, with the right role, act: propose a quarantine, correct a classification, file a Jira issue. It runs as its own service and speaks stdio, Streamable HTTP and SSE. The list of tools, resources and prompts is in the repository's MCP README (`mcp/README.md`).
+The Model Context Protocol server lets an AI client (Claude Desktop, Claude Code, Cursor and others) query TestLookup as a set of tools — asking about runs, failures, flaky tests and release gates in natural language — and, with the right role, act: propose a quarantine, correct a classification, draft a test case, propose an edit of one or record a test result. Sensitive changes, those to test cases and results among them, wait until a person has approved exactly that change in the browser with a fresh authenticator code; the page shows what is changed and its current values. It runs as its own service and speaks stdio, Streamable HTTP and SSE. The list of tools, resources and prompts is in the repository's MCP README (`mcp/README.md`).
 
 Its `get_chart_data` tool returns one chart's data: a metric (executions by default), up to two grouping dimensions, and optional project, releases, suites and window. A point with no data comes back as `y: null` with `measured: false`, never 0, so a client can tell "nothing to measure" from "zero". When rate limited, the tool returns `retry_after`.
 

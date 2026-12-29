@@ -18,7 +18,13 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import get_current_active_user, require_role, resolve_project_scope
+from app.core.deps import (
+    TESTCASE_WRITE_SCOPE,
+    get_current_active_user,
+    require_role,
+    resolve_project_scope,
+    takes_narrow_scope,
+)
 from app.db.postgres import get_db, release_read_connection
 from app.models.postgres import TestCaseFile, User, UserRole
 from app.models.schemas import TestCaseFileResponse, TestCaseFileRules
@@ -54,6 +60,7 @@ async def get_case_file_rules(
 
 # activity: none - the file is on no test case yet; the edit that puts it on one is recorded.
 @router.post("/case-files", response_model=TestCaseFileResponse, status_code=status.HTTP_201_CREATED)
+@takes_narrow_scope(TESTCASE_WRITE_SCOPE)
 async def upload_case_file(
     project_id: uuid.UUID = Form(...),
     file: UploadFile = File(...),

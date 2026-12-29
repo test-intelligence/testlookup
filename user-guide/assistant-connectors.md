@@ -54,7 +54,7 @@ export TESTLOOKUP_MCP_TOKEN="qai_your_api_key_here"
 | Questions only | Give it a `project:read` key. The API refuses every write |
 | A second lock | Start the MCP server with `TESTLOOKUP_MCP_READ_ONLY=true` |
 | Some tools gone | List them in `TESTLOOKUP_MCP_DISABLED_TOOLS`, for example `invoke_agent,create_share_link` |
-| Writes with a person in the loop | Give it `project:write`. Clients ask before a tool marked as a write, and decisions that belong to a QA lead still wait for approval in the TestLookup web app |
+| Writes with a person in the loop | Give it `project:write`. Clients ask before a tool marked as a write, and decisions that belong to a QA lead, new and edited test cases and recorded results wait for approval in the TestLookup web app |
 
 ### 4. Check the server answers
 

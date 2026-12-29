@@ -46,6 +46,7 @@ from app.models.postgres import (
     User,
     UserRole,
 )
+from app.services import mcp_test_management_writes as test_management_writes
 from app.services import mfa_service
 
 APPROVAL_TTL = timedelta(minutes=5)
@@ -151,6 +152,19 @@ ACTION_SPECS: dict[str, ActionSpec] = {
         frozenset({"run_id", "expiry_days", "layout"}),
         frozenset({"run_id", "expiry_days", "layout"}),
     ),
+    # TM-8 W2: what may be proposed, and why the rest may not, is in ``mcp_test_management_writes``.
+    "case.create": ActionSpec(
+        "Create a draft test case", UserRole.QA_ENGINEER,
+        test_management_writes.FIELDS["case.create"], test_management_writes.FIELDS["case.create"],
+    ),
+    "case.update": ActionSpec(
+        "Edit a test case", UserRole.QA_ENGINEER,
+        test_management_writes.FIELDS["case.update"], test_management_writes.FIELDS["case.update"],
+    ),
+    "plan_run.record_result": ActionSpec(
+        "Record a test plan result", UserRole.QA_ENGINEER,
+        test_management_writes.FIELDS["plan_run.record_result"], test_management_writes.FIELDS["plan_run.record_result"],
+    ),
 }
 
 _UUID_ARGUMENTS: dict[str, frozenset[str]] = {
@@ -167,16 +181,21 @@ _UUID_ARGUMENTS: dict[str, frozenset[str]] = {
     "agent.invoke": frozenset({"project_id", "test_run_id"}),
     "release.evaluate": frozenset({"release_id"}),
     "report.share": frozenset({"run_id"}),
+    **test_management_writes.IDS,
 }
 
 
 class ApprovalRefused(ValueError):
-    """A stable refusal code safe to return to an MCP or browser client."""
+    """A stable refusal code safe to return to an MCP or browser client.
 
-    def __init__(self, code: str, status_code: int = 409) -> None:
+    ``message`` replaces the code's usual sentence, where the reason depends on the target or the values.
+    """
+
+    def __init__(self, code: str, status_code: int = 409, message: Optional[str] = None) -> None:
         super().__init__(code)
         self.code = code
         self.status_code = status_code
+        self.message = message
 
 
 def _now() -> datetime:
@@ -221,6 +240,8 @@ def canonical_arguments(action: str, arguments: dict[str, Any]) -> tuple[dict[st
     ):
         raise ApprovalRefused("arguments_invalid", 422)
     canonical = _json_value(arguments)
+    if action in test_management_writes.ACTIONS:
+        canonical = _json_value(test_management_writes.canonical(action, canonical))
     for name in _UUID_ARGUMENTS[action]:
         if name in canonical:
             canonical[name] = str(_uuid(canonical, name))
@@ -269,6 +290,9 @@ async def _lock_target_state(
             raise ApprovalRefused("approval_target_drifted", 409) from None
         if request.id != _uuid(arguments, "change_request_id"):
             raise ApprovalRefused("approval_target_drifted", 409)
+        return
+    if action in test_management_writes.ACTIONS:
+        await test_management_writes.lock_target(db, action, arguments)
         return
     if action.startswith("quarantine.") and action != "quarantine.promote":
         statement = select(FlakyQuarantineRequest.id).where(
@@ -385,6 +409,8 @@ async def resolve_project_and_state(
         if row is None:
             raise ApprovalRefused("approval_target_drifted", 409)
         state = _row_values(row)
+    elif action in test_management_writes.ACTIONS:
+        project_id, state = await test_management_writes.project_and_state(db, action, arguments)
     elif action.startswith("quarantine.") and action != "quarantine.promote":
         request_id = _uuid(arguments, "request_id")
         row = (
@@ -761,6 +787,8 @@ async def propose(
     canonical, argument_digest = canonical_arguments(action, arguments)
     project_id, state_digest = await resolve_project_and_state(db, action, canonical)
     await _require_action_role(db, user, project_id, action)
+    if action in test_management_writes.ACTIONS:
+        await test_management_writes.check_can_be_written(db, action, canonical, project_id, user)
     kind, credential_id, scope_digest = credential_binding()
     row = McpWriteApproval(
         project_id=project_id,
@@ -834,6 +862,13 @@ def public_status(row: McpWriteApproval, *, include_receipt: bool = False) -> di
     if include_receipt and row.status == "approved" and not expired:
         answer["receipt"] = _receipt(row)
     return answer
+
+
+async def describe_target(db: AsyncSession, row: McpWriteApproval) -> Optional[dict[str, Any]]:
+    """The target in words for the review page; None for an action whose arguments already say it."""
+    if row.action not in test_management_writes.ACTIONS or not row.arguments:
+        return None
+    return await test_management_writes.describe(db, row.action, row.arguments)
 
 
 async def decide(
@@ -930,7 +965,10 @@ async def enforce_execution(
             _audit(db, row, "replayed", user)
         raise ApprovalRefused(code, 409)
 
-    requested = _json_value(arguments)
+    if action in test_management_writes.ACTIONS:
+        requested, _ = canonical_arguments(action, arguments)
+    else:
+        requested = _json_value(arguments)
     spec = ACTION_SPECS[action]
     expected = {
         key: row.arguments[key]

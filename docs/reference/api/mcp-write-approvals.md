@@ -10,7 +10,7 @@ Propose Write
 
 
 
-Source: [backend/app/routers/mcp_write_approvals.py:95](../../../backend/app/routers/mcp_write_approvals.py#L95).
+Source: [backend/app/routers/mcp_write_approvals.py:100](../../../backend/app/routers/mcp_write_approvals.py#L100).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -93,7 +93,7 @@ Approval Status
 
 
 
-Source: [backend/app/routers/mcp_write_approvals.py:116](../../../backend/app/routers/mcp_write_approvals.py#L116).
+Source: [backend/app/routers/mcp_write_approvals.py:121](../../../backend/app/routers/mcp_write_approvals.py#L121).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -176,7 +176,7 @@ Consume Write
 
 
 
-Source: [backend/app/routers/mcp_write_approvals.py:177](../../../backend/app/routers/mcp_write_approvals.py#L177).
+Source: [backend/app/routers/mcp_write_approvals.py:188](../../../backend/app/routers/mcp_write_approvals.py#L188).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -269,7 +269,7 @@ Decide Write
 
 
 
-Source: [backend/app/routers/mcp_write_approvals.py:147](../../../backend/app/routers/mcp_write_approvals.py#L147).
+Source: [backend/app/routers/mcp_write_approvals.py:155](../../../backend/app/routers/mcp_write_approvals.py#L155).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -362,7 +362,7 @@ Record Execution
 
 
 
-Source: [backend/app/routers/mcp_write_approvals.py:205](../../../backend/app/routers/mcp_write_approvals.py#L205).
+Source: [backend/app/routers/mcp_write_approvals.py:216](../../../backend/app/routers/mcp_write_approvals.py#L216).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -455,7 +455,7 @@ Review Write
 
 
 
-Source: [backend/app/routers/mcp_write_approvals.py:133](../../../backend/app/routers/mcp_write_approvals.py#L133).
+Source: [backend/app/routers/mcp_write_approvals.py:138](../../../backend/app/routers/mcp_write_approvals.py#L138).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

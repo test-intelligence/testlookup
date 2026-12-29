@@ -377,9 +377,9 @@ By default the tool reports the standing dated snapshot. Supply `max_age_hours` 
 | `list_project_activity` | `project_id`, `category?`, `since?`, `limit?`, `cursor?` | A project's activity, newest first, as on its Activity tab (`project_id` may be the project name; `since` like `7d`); `more` + `next_cursor` when there are older events |
 | `get_activity_event` | `project_id`, `event_id` | One event with its before / after diff |
 
-### Test management (read-only)
+### Test management
 
-The authored test cases on the Test Management page, read through the routes the page reads. These are not
+The authored test cases and the test plan runs of the Test Management page, through the routes the page uses. These are not
 `list_test_cases` / `get_test_case`, which read one run's executed results. There is no export tool: the Excel
 workbook is a file, so `testlookup cases export` writes it (see the [CLI](../cli/README.md#test-cases)).
 
@@ -387,6 +387,19 @@ workbook is a file, so `testlookup cases export` writes it (see the [CLI](../cli
 |------|-----------|-------------|
 | `list_managed_test_cases` | `project_id`, `status?`, `test_type?`, `priority?`, `suite_name?`, `search?`, `owner?`, `automation?`, `requirement?`, `include_archived?`, `page?`, `size?` | A project's authored cases, newest first (`project_id` may be the project name; `status`, `test_type` and `priority` are lists; without `status`, deprecated and archived cases are left out). Returns `summary` (a markdown table with the `TC-` short id and the full id), `items`, `total`, `pages` and `more` (call again with the next `page`) |
 | `get_managed_test_case` | `case_id`, `include_history?` | One authored case with its steps, preconditions and expected result; `include_history=true` adds its saved versions, newest first (at most 100). `case_id` is the full id; a `TC-` short id is refused with a pointer to `list_managed_test_cases(search=...)` |
+| `list_test_plans` | `project_id`, `status?`, `page?`, `size?` | A project's test plans, newest first, with their result counts |
+| `get_test_plan_run` | `plan_id?` or `plan_run_id?`, `page?`, `size?` | One run and its test cases, each with the version it is run at, its newest result and the item id that `record_test_result` takes. With `plan_id` it is the plan's newest run |
+| `create_draft_test_case` | `project_id`, `title`, `steps?`, `objective?`, `priority?`, and the other fields of a case, `approval_id?` | **Browser-approved write.** A new test case, always a draft (QA engineer or above) |
+| `propose_test_case_edit` | `case_id`, `expected_version`, `change_summary?`, the fields to change, `approval_id?` | **Browser-approved write.** Changes only the fields given, on the version the assistant read. The page shows the current values beside the proposed ones (QA engineer or above) |
+| `record_test_result` | `plan_run_id`, `run_item_id`, `status?`, `steps?`, `notes?`, `duration_minutes?`, `approval_id?` | **Browser-approved write.** The result of one test case in an open run (QA engineer or above) |
+
+The three writes use the browser approval described [above](#advanced-analytics): the first
+call saves nothing and returns a `review_url`, and the same call with the `approval_id` saves it once a person has
+approved it. What the server would refuse anyway, such as an old version or a step that does not exist, is refused
+on the first call. The version history marks these versions **AI**. An assistant cannot approve a test case, change
+its status or delete it, and it cannot propose test data parameters, because the approval would store a masked
+value. A key with scopes needs `project:read` and `project:write` for them: `testcase:write` and
+`testplan:execute` do not open the approval request.
 
 ### Pull request drafts
 

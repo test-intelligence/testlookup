@@ -28,7 +28,7 @@ import { formatDay } from '@/utils/formatters'
 import DataUnavailable from '@/components/ui/DataUnavailable'
 import ScopedLink from '@/components/ui/ScopedLink'
 import { copyTextToClipboard } from '@/utils/clipboard'
-import { AVAILABLE_SCOPES } from '@/pages/keyScopeOptions'
+import { AVAILABLE_SCOPES, scopeNotes } from '@/pages/keyScopeOptions'
 import PageHeader from '@/components/ui/PageHeader'
 import EmptyState from '@/components/ui/EmptyState'
 import { helpTopicParam } from '@/components/help/helpTopics'
@@ -268,6 +268,11 @@ function CreateApiKeyModal({ onClose, slot }: { onClose: () => void; slot?: Inli
                   </button>
                 ))}
               </div>
+              {scopes.length > 0 && (
+                <ul data-scope-notes="" className="m-0 mt-2 list-none space-y-0.5 p-0 text-xs text-[var(--color-text-secondary)]">
+                  {scopeNotes(scopes).map((note) => <li key={note}>{note}</li>)}
+                </ul>
+              )}
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={onClose} className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text)] px-4 py-2">Cancel</button>

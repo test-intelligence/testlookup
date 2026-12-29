@@ -145,8 +145,9 @@ Every group has `--help`, for example `testlookup upload file --help`.
 | `defects` | `jira preview`, `jira create` | Preview or file a failure signature (`--fingerprint` or `--cluster`) as a Jira issue (`--target webhook` emits the outbound event instead) |
 | `investigations` | `start <run-id>`, `list`, `show <id>` | Deep investigations: start one for a run, a project's list, one investigation's cause and confidence |
 | `activity` | `list`, `show <event-id>`, `types`, `export -o <file>` | A project's activity ledger, newest first, as on its Activity tab (`--since 7d`, `--category`, `--event`, `--release`, `--all` follows the cursor; a page with more says so); one event's before/after diff; the event vocabulary; CSV / NDJSON export (QA lead) |
-| `cases` | `list`, `get <id>`, `history <id>`, `export -o <file>` | A project's authored test cases from Test Management, read-only: the list (`--status`, `--type`, `--priority`, `--suite`, `--search`, `--owner`, `--automation`, `--requirement`, `--ai-generated`, `--include-archived`; `--all` reads every page, and a page with more says so); one case with its steps (a `TC-` short id resolves with `--project`); its saved versions; the export as a workbook, CSV or JSON (`--format`), or every saved version (`--history`) (see [Test cases](#test-cases)) |
-| `plans` | `list`, `export <plan> -o <file>` | A project's test plans with their result counts, and one plan's results as a workbook or CSV: one row per item with the case, the version run, the result, the tester, the date, the notes and the duration (see [Test plans](#test-plans)) |
+| `cases` | `list`, `get <id>`, `history <id>`, `export -o <file>`, `create`, `update <id>`, `import <file>` | A project's authored test cases from Test Management. Reading: the list (`--status`, `--type`, `--priority`, `--suite`, `--search`, `--owner`, `--automation`, `--requirement`, `--ai-generated`, `--include-archived`; `--all` reads every page, and a page with more says so); one case with its steps (a `TC-` short id resolves with `--project`); its saved versions; the export as a workbook, CSV or JSON (`--format`), or every saved version (`--history`) (see [Test cases](#test-cases)). Writing: create a draft, change a case, and add or update cases from a file (see [Writing test cases](#writing-test-cases)) |
+| `plans` | `list`, `export <plan> -o <file>`, `run create <plan>` | A project's test plans with their result counts, and one plan's results as a workbook or CSV: one row per item with the case, the version run, the result, the tester, the date, the notes and the duration (see [Test plans](#test-plans)). `run create` starts a run of a plan, one for each `--environment` (see [Running a test plan](#running-a-test-plan)) |
+| `results` | `record` | Record the result of one test case in a test plan run: a status, or a result for each step, with notes and a duration (see [Running a test plan](#running-a-test-plan)) |
 
 ## Common tasks
 
@@ -495,7 +496,7 @@ testlookup projects import payment-service.zip --new-copy     # -> Payment Servi
 
 ## Test cases
 
-`testlookup cases` reads the authored test cases on the Test Management page, read-only (the `tests` group is
+`testlookup cases` reads and writes the authored test cases on the Test Management page (the `tests` group is
 a run's results). It calls the routes the page calls, so it lists the same cases in the same order, newest
 first. `--project` (an id or the exact name) is required on `list` and `export`, because a non-admin who names
 no project gets an empty list.
@@ -558,9 +559,44 @@ testlookup cases export --project "Checkout Service" --format csv --background -
 - A refusal exits with the codes below: `4` for a project or case you cannot read (or a project name that
   matches none or several), `5` for no such case, `2` for an unknown status or priority.
 
+### Writing test cases
+
+`create`, `update` and `import` use the routes the page uses, so the project's own fields, its required fields and
+its review rules apply. Each prints what was saved and exits `0`, or prints the server's reason and exits with
+another code, so a pipeline stops at the first refusal.
+
+```bash
+# A new case is always a draft. One --step for each step, with its expected result after "=>"
+testlookup cases create --project "Checkout Service" --title "Refund a card payment" \
+  --step "Open the order => The order opens" --step "Choose Refund => The money goes back" \
+  --priority P1 --suite checkout --tag smoke
+# Change one field and say why
+testlookup cases update TC-1A2B3C --project "Checkout Service" --priority P2 --summary "Rarely used"
+# Edit a case as a file: get it, change it, send it back
+testlookup cases get TC-1A2B3C --project "Checkout Service" -o json > case.json
+testlookup cases update TC-1A2B3C --project "Checkout Service" --file case.json
+# Check a file, then add its cases; --update also changes the ones the file names by their ID
+testlookup cases import cases.csv --project "Checkout Service" --dry-run
+testlookup cases import cases.csv --project "Checkout Service" --update
+```
+
+- **`create`** takes `--title`, `--objective`, `--description`, `--preconditions`, `--step`, `--expected-result`,
+  `--test-data`, `--type`, `--priority`, `--severity`, `--feature-area`, `--suite`, `--tag` and `--duration`, or a
+  JSON object from `--file` (`-` reads standard input). An option wins over the same field of the file. `--file`
+  also takes what has no option of its own, such as the folder and the project's own fields.
+- **`update`** reads the case, sends only the fields that differ and says which version they were based on. If
+  nothing differs it saves nothing. If somebody saved the case since, the server refuses the edit (exit `1`):
+  a file from `cases get` carries the version it was read at, and `--expected-version` states one by hand.
+- An edit never changes the status. Review requests, approvals, status changes and deleting stay on the page.
+- **`import`** reads the `.csv` or `.xlsx` file that the page's **Import** reads. It checks the whole file first. If a row cannot be saved it lists the rows with their reasons, imports nothing and exits `2`;
+  `--partial` imports the others. A case the project already has is skipped. With `--update`, a row whose **ID**
+  names a case changes that case if its **Version** is still the current one.
+- With an API key that has scopes, writing needs `testcase:write` (or `project:write`), and `project:read`
+  beside it, because the commands look the project and the case up first.
+
 ## Test plans
 
-`testlookup plans` reads the project's test plans, read-only. `list` prints them newest first with their result
+`testlookup plans` reads the project's test plans and starts their runs. `list` prints them newest first with their result
 counts (`--status` narrows it; `-o json` or `-o yaml` for every field). `export` writes one plan's results as
 data, where the page's Word and PDF exports are the plan as a document: one row per item with the case, its
 current version and the version that was run, the result, the tester, the date, the notes and the duration.
@@ -574,6 +610,30 @@ testlookup plans export 7c1d2e3f-0000-4000-8000-000000000001 --format csv -o smo
 
 A plan name that matches no plan, or several, exits `2` and lists the candidates with their ids. A plan in a
 project you cannot read exits `4`; no such plan exits `5`.
+
+### Running a test plan
+
+`plans run create` starts a run of a plan: a copy of its test cases, each at its pinned version, that keeps its own
+results. `results record` records the result of one test case in it.
+
+```bash
+# One run for each environment; -o json prints the ids for the next step
+testlookup plans run create "Sprint 42" --project "Checkout Service" --build "$GIT_COMMIT" -e Chrome -e Safari
+# A result for the whole case, in a run named by its id
+testlookup results record --run 5e5b9005-8223-48f9-afcf-4d4227138e27 --case TC-1A2B3C --status passed --duration 3
+# Results step by step, in the plan's newest run; the note goes after the second colon
+testlookup results record --plan "Sprint 42" --project "Checkout Service" --case TC-1A2B3C \
+  --step 1:passed --step "2:failed:The page was empty"
+```
+
+- `run create` takes `--name`, `--build`, `--release` and `--environment` (`-e`, a name or an id, repeat it for
+  several). A tester or a role above starts a run and records results.
+- `record` takes `passed`, `failed`, `blocked` or `skipped`. With steps and no `--status`, the result follows from
+  the steps. If a step failed and `--status` says something else, `--notes` has to say why. Recording again adds a
+  result; the earlier ones stay.
+- `--plan` means the plan's newest run. If that run is closed, start a new one.
+- With an API key that has scopes, both commands need `testplan:execute` (or `project:write`) and `project:read`.
+  That key cannot change a test case, close a run or change a plan.
 
 ## Release names
 

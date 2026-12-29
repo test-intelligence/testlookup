@@ -478,7 +478,8 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
     _spec("test_case.deleted", "test_management", "test", "Test case {entity_label} was deleted"),
     _spec("test_plan.created", "test_management", "test", "Test plan {entity_label} was created"),
     _spec("test_plan.updated", "test_management", "test", "Test plan {entity_label} changed: {changed}"),
-    # W21 ACT-01 (c): no ``test_plan.deleted`` -- test plans have no delete route.
+    # TM-8 W4: only a plan without results can be deleted.
+    _spec("test_plan.deleted", "test_management", "test", "Test plan {entity_label} was deleted"),
     # TM-3 V1: staged by services/test_plan_change_service.py restore_plan_version
     # on the request session when a restore saved a new plan version (context:
     # from_version, to_version). The restore's audit row is not mirrored as

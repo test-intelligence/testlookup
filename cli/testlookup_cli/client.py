@@ -13,6 +13,28 @@ from testlookup_cli.errors import CLIError, map_http_error, map_connection_error
 
 
 _MAX_BODY_SNIPPET = 160
+#: Fields named from a 422 that lists several.
+_MAX_FIELD_ERRORS = 5
+
+
+def _field_errors(detail: Any) -> str:
+    """A request-validation answer as text: ``title: String should have at least 3 characters``.
+
+    FastAPI answers 422 with a list of ``{"loc", "msg", "input", ...}``. Printed as it
+    is, the reason was somewhere inside a Python list; ``input`` also repeats
+    what was sent. ``""`` when ``detail`` is not such a list.
+    """
+    if not isinstance(detail, list) or not detail:
+        return ""
+    said = []
+    for error in detail[:_MAX_FIELD_ERRORS]:
+        if not isinstance(error, dict) or not isinstance(error.get("msg"), str):
+            return ""
+        where = ".".join(str(part) for part in error.get("loc") or [] if part not in ("body", "query", "path"))
+        reason = error["msg"].removeprefix("Value error, ")
+        said.append(f"{where}: {reason}" if where else reason)
+    more = len(detail) - len(said)
+    return "; ".join(said) + (f"; and {more} more" if more else "")
 
 
 def _error_body_snippet(resp: httpx.Response) -> str:
@@ -70,7 +92,7 @@ def _raise_for_status(resp: httpx.Response) -> None:
             # never a dict repr); the exit code is still the status's.
             if isinstance(raw_detail, dict) and isinstance(raw_detail.get("message"), str):
                 sentence = raw_detail["message"]
-            detail = sentence or str(raw_detail or "")
+            detail = sentence or _field_errors(raw_detail) or str(raw_detail or "")
     except Exception:
         pass
     if not detail:
@@ -301,6 +323,8 @@ async def upload_file(
     *,
     profile_name: Optional[str] = None,
     timeout: float = 300.0,
+    params: Optional[dict] = None,
+    content_type: str = "application/zip",
 ) -> Any:
     """``multipart/form-data`` POST of one file plus text ``fields``; returns the JSON body.
 
@@ -316,8 +340,8 @@ async def upload_file(
             for attempt in (1, 2):
                 with open(file, "rb") as fh:
                     resp = await http.post(
-                        url, headers=headers, data=fields,
-                        files={"file": (file.name, fh, "application/zip")},
+                        url, headers=headers, params=params, data=fields,
+                        files={"file": (file.name, fh, content_type)},
                     )
                 if (
                     attempt == 1 and resp.status_code == 401 and profile.get("auth_type") == "jwt"

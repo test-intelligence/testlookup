@@ -125235,6 +125235,23 @@
         "parameters": [
           {
             "in": "header",
+            "name": "X-MCP-Write-Approval",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mcp-Write-Approval"
+            }
+          },
+          {
+            "in": "header",
             "name": "X-API-Key",
             "required": false,
             "schema": {
@@ -127202,6 +127219,23 @@
               "format": "uuid",
               "title": "Case Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-MCP-Write-Approval",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mcp-Write-Approval"
             }
           },
           {
@@ -130970,6 +131004,23 @@
           },
           {
             "in": "header",
+            "name": "X-MCP-Write-Approval",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mcp-Write-Approval"
+            }
+          },
+          {
+            "in": "header",
             "name": "X-API-Key",
             "required": false,
             "schema": {
@@ -132115,6 +132166,62 @@
       }
     },
     "/api/v1/test-management/plans/{plan_id}": {
+      "delete": {
+        "description": "Delete a plan that has no recorded result, with its runs and its history. For a QA lead.\n\n409 for a plan with a result, in any of its runs: set its status to ``archived`` instead.",
+        "operationId": "delete_plan_api_v1_test_management_plans__plan_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Delete Plan",
+        "tags": [
+          "Test Management"
+        ]
+      },
       "get": {
         "operationId": "get_plan_api_v1_test_management_plans__plan_id__get",
         "parameters": [

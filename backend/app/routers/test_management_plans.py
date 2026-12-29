@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ai_request_limit import refuse_past_the_generation_limit
 from app.core.deps import get_current_active_user, require_role
-from app.core.deps import AI_GENERATE, uses_ai
+from app.core.deps import AI_GENERATE, TESTPLAN_EXECUTE_SCOPE, takes_narrow_scope, uses_ai
 from app.db.postgres import get_db
 from app.models.postgres import ManagedTestCase, TestPlanItem, User, UserRole
 from app.models.schemas import (
@@ -42,7 +42,7 @@ from app.services.test_plan_change_service import (
 )
 from app.services.test_plan_history_service import plan_history, plan_version_detail, record_plan_version
 from app.services.test_plan_run_assignee_service import plan_item_assignees
-from app.services.test_plan_run_service import runs_enabled
+from app.services.test_plan_run_service import delete_plan_without_results, runs_enabled
 from app.services.test_management_service import (
     add_test_plan_item,
     clone_test_plan,
@@ -198,6 +198,22 @@ async def update_plan(
     return row(plan, TestPlanResponse)
 
 
+# activity: none - nothing to add here: audit_event puts the deletion in the feed.
+@router.delete("/plans/{plan_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_plan(
+    plan_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.QA_LEAD)),
+    _plan=Depends(require_plan_access),
+):
+    """Delete a plan that has no recorded result, with its runs and its history. For a QA lead.
+
+    409 for a plan with a result, in any of its runs: set its status to ``archived`` instead.
+    """
+    await delete_plan_without_results(db, plan_id, current_user)
+    await db.commit()
+
+
 @router.get("/plans/{plan_id}/items", response_model=list[TestPlanItemResponse])
 async def list_plan_items(
     plan_id: uuid.UUID,
@@ -325,6 +341,7 @@ async def remove_plan_item(
 
 
 @router.patch("/plans/{plan_id}/items/{item_id}/execute", response_model=TestPlanItemResponse)
+@takes_narrow_scope(TESTPLAN_EXECUTE_SCOPE)
 async def record_execution(
     plan_id: uuid.UUID,
     item_id: uuid.UUID,

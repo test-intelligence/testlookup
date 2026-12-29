@@ -78,6 +78,9 @@ def _http_error(status_code: int, detail: str) -> CLIError:
         return CLIError(f"Not found. {detail}".strip(), EXIT_NOT_FOUND)
     if status_code in (400, 422):
         return CLIError(f"Validation error. {detail}".strip(), EXIT_VALIDATION)
+    if status_code == 409 and detail:
+        # A refusal, not a server fault: the detail is the whole reason ("Test case has changed since …").
+        return CLIError(detail, EXIT_ERROR)
     if status_code == 408 or status_code == 504:
         return CLIError(f"Request timed out. {detail}".strip(), EXIT_TIMEOUT)
     return CLIError(f"Server error ({status_code}). {detail}".strip(), EXIT_ERROR)

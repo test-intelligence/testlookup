@@ -181,6 +181,12 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "request_pr_drafts": _write("Request PR drafts"),
     "list_managed_test_cases": _read("List authored test cases"),
     "get_managed_test_case": _read("Get authored test case"),
+    "list_test_plans": _read("List test plans"),
+    "get_test_plan_run": _read("Get test plan run"),
+    "create_draft_test_case": _write("Create draft test case"),
+    # The version before the edit stays in the case's history, but the case itself reads differently.
+    "propose_test_case_edit": _write("Edit test case", destructive=True, idempotent=True),
+    "record_test_result": _write("Record test plan result"),
 }
 
 

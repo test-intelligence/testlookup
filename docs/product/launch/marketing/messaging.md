@@ -120,7 +120,7 @@ Export what a manager or an auditor asks for, or send one link to someone with n
 
 An analysis pipeline runs after every upload. An AI assistant reads the same data through the MCP server, with its account's role.
 
-- **Proof:** 83 MCP tools: 64 read-only, 6 direct writes, and 13 that wait for a person to approve in a browser with a fresh MFA code. [Agents guide](../guides/agents-and-assistants.md), [MCP post](../blog/connecting-an-ai-assistant-with-mcp.md).
+- **Proof:** 88 MCP tools: 66 read-only, 6 direct writes, and 16 that wait for a person to approve in a browser with a fresh MFA code. [Agents guide](../guides/agents-and-assistants.md), [MCP post](../blog/connecting-an-ai-assistant-with-mcp.md).
 - **Say it with care:** The MCP server acts as a user. Over the network it accepts an API key only when the operator allows it. Its `create_defect` tool only previews.
 
 ### Run it yourself

@@ -296,6 +296,13 @@ export const testManagementService = {
   ): Promise<TestPlan> =>
     patchData(`/api/v1/test-management/plans/${id}`, data),
 
+  /** Only a plan nothing was recorded in. */
+  deletePlan: (id: string): Promise<void> =>
+    deleteData(`/api/v1/test-management/plans/${id}`, { suppressToast: true }),
+
+  archivePlan: (id: string): Promise<TestPlan> =>
+    patchData(`/api/v1/test-management/plans/${id}`, { status: 'archived' }, { suppressToast: true }),
+
   getPlanItems: (id: string): Promise<TestPlanItem[]> =>
     getData(`/api/v1/test-management/plans/${id}/items`),
 

@@ -331,11 +331,11 @@ curl -s -X PATCH "$TESTLOOKUP_URL/api/v1/test-management/plans/<plan-id>/items/<
   -d '{"execution_status": "passed", "execution_notes": "Checked on staging", "actual_duration_minutes": 6}'
 ```
 
-A project-scoped key needs the `project:write` scope for this call. A personal key needs the QA Engineer role or higher, so a Tester records results on the page.
+A key with scopes needs `testplan:execute` or `project:write` for this call. A personal key needs the QA Engineer role or higher, so a Tester records results on the page.
 
 The API accepts more than the page offers: `skipped` as a result, notes and a duration on a result, and adding one case to a plan. An import through the API is a check only unless you send `dry_run=false`. A save or a move with an old `expected_version` answers 409 and changes nothing. The API does not require notes on `approve`, `reject` or `request_changes`. The link type **Partly verifies** is `partially_verifies` in the API.
 
-**CLI.** The `testlookup cases` commands are read-only:
+**CLI.** Read test cases:
 
 ```bash
 testlookup cases list --project "Checkout Service" --status review_requested --status under_review
@@ -344,7 +344,19 @@ testlookup cases history TC-1A2B3C --project "Checkout Service"
 testlookup cases export --project "Checkout Service" --priority P0 -o p0-cases.xlsx
 ```
 
-**MCP.** The MCP server has two read-only tools for an AI assistant: `list_managed_test_cases` and `get_managed_test_case`. There is no CLI command and no MCP tool that creates, edits, reviews or runs a test case.
+Write them, start a run of a plan and record a result:
+
+```bash
+testlookup cases import cases.csv --project "Checkout Service" --dry-run
+testlookup cases create --project "Checkout Service" --title "Refund a card payment" --step "Choose Refund => The money goes back"
+testlookup cases update TC-1A2B3C --project "Checkout Service" --priority P2 --summary "Rarely used"
+testlookup plans run create "Sprint 42" --project "Checkout Service" --build 1.4.0
+testlookup results record --plan "Sprint 42" --project "Checkout Service" --case TC-1A2B3C --status passed
+```
+
+A refusal prints the server's reason and exits with a code other than 0. A key with the scopes `testcase:write` and `project:read` writes test cases and nothing else. A key with `testplan:execute` and `project:read` starts runs and records results and nothing else.
+
+**MCP.** An AI assistant reads test cases and test plan runs with `list_managed_test_cases`, `get_managed_test_case`, `list_test_plans` and `get_test_plan_run`. It proposes a draft, an edit or a result with `create_draft_test_case`, `propose_test_case_edit` and `record_test_result`. Nothing is saved until a person approves that exact change in the browser. No CLI command and no MCP tool approves a test case, changes its status or deletes it.
 
 ## Good to know
 

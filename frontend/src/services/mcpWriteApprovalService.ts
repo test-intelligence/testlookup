@@ -9,6 +9,9 @@ export type McpWriteApprovalReview = {
   status: 'pending' | 'approved' | 'rejected' | 'expired' | 'consumed' | 'executed' | 'failed'
   expires_at: string
   arguments: Record<string, unknown>
+  /** What the action is about, in words, and the values it replaces: only for actions that name their target by id. */
+  target?: string | null
+  current?: Record<string, unknown> | null
 }
 
 export async function getMcpWriteApproval(id: string): Promise<McpWriteApprovalReview> {

@@ -52,6 +52,10 @@ NOT_A_PLAN_CHANGE: dict[str, Any] = {
     f"POST {PREFIX}/{{plan_id}}/runs": Exempt(
         "starts a run of the plan as it reads: the run copies the plan's cases and versions and changes none of them"
     ),
+    f"DELETE {PREFIX}/{{plan_id}}": Exempt(
+        "removes the plan and its history with it: there is no plan left for a version to belong to. The audit "
+        "trail records the deletion, with the plan's name, status and version"
+    ),
 }
 
 #: Functions that build a new plan (no existing plan to lock, so no baseline to write first).

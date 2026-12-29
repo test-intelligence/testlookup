@@ -975,7 +975,10 @@ async def create_managed_test_case(
     db: AsyncSession,
     payload: ManagedTestCaseCreate,
     current_user: User,
+    *,
+    from_assistant: bool = False,
 ) -> ManagedTestCase:
+    """A new Draft. ``from_assistant``: an assistant wrote it and ``current_user`` had it saved (TM-8 W2)."""
     if is_draft_author(current_user):
         raise HTTPException(403, "The draft author can only create cases through the draft job.")
     # Validate the project exists before insert — otherwise asyncpg surfaces a
@@ -1008,18 +1011,24 @@ async def create_managed_test_case(
 
     test_case = await _stage_new_case(
         db, current_user, payload.project_id,
-        {**values, "custom_fields": custom_fields},
-        change_summary="Initial creation",
+        {**values, "custom_fields": custom_fields, **({"ai_generated": True} if from_assistant else {})},
+        change_summary=FROM_ASSISTANT if from_assistant else "Initial creation",
+        source="ai" if from_assistant else None,
     )
     await audit_event(
         db, "test_case", test_case.id, test_case.project_id, "created", current_user,
-        details=f"Test case '{test_case.title}' created",
+        details=f"Test case '{test_case.title}' created" + (f". {FROM_ASSISTANT}" if from_assistant else ""),
     )
     return test_case
 
 
+#: The first version of a case, and its audit row, when an assistant wrote it.
+FROM_ASSISTANT = "Written by an AI assistant and approved by a person"
+
+
 async def _stage_new_case(
     db: AsyncSession, actor: User, project_id: uuid.UUID, values: dict, *, change_summary: str,
+    source: Optional[str] = None,
 ) -> ManagedTestCase:
     """A new Draft with these column values, its suite resolved, and its first version. The caller audits it."""
     # Migration 0087 — resolve or create the structured suite anchor when the
@@ -1055,7 +1064,7 @@ async def _stage_new_case(
         db,
         test_case,
         actor_id=actor.id,
-        source=version_source(actor),
+        source=source or version_source(actor),
         change_summary=change_summary,
         change_type="created",
         changed_fields=[
@@ -1127,6 +1136,7 @@ async def update_managed_test_case(
     *,
     change_type: str = "updated",
     reviewed_fingerprint: str | None = None,
+    from_assistant: bool = False,
 ) -> ManagedTestCase:
     """Stage one edit of an authored case: a new version, never a new status.
 
@@ -1136,7 +1146,8 @@ async def update_managed_test_case(
     change of steps / expected result / preconditions on an approved or active
     case sets ``edited_since_approval_version`` (the lifecycle clears it).
     ``change_type`` names the version (``updated``; ``bulk_updated`` and
-    ``restored`` for the bulk and restore services).
+    ``restored`` for the bulk and restore services). ``from_assistant``: an
+    assistant proposed the edit and a person approved it (TM-8 W2).
     """
     if is_draft_author(current_user):
         raise HTTPException(403, "The draft author cannot edit existing cases.")
@@ -1260,7 +1271,7 @@ async def update_managed_test_case(
         db,
         test_case,
         actor_id=current_user.id,
-        source=version_source(current_user),
+        source="ai" if from_assistant else version_source(current_user),
         change_summary=payload.change_summary or f"Updated to v{test_case.version}",
         change_type=change_type,
         changed_fields=changed_fields,

@@ -90,6 +90,30 @@
       "project_id"
     ]
   },
+  "create_draft_test_case": {
+    "params": [
+      "approval_id",
+      "description",
+      "estimated_duration_minutes",
+      "expected_result",
+      "feature_area",
+      "objective",
+      "preconditions",
+      "priority",
+      "project_id",
+      "severity",
+      "steps",
+      "suite_name",
+      "tags",
+      "test_data",
+      "test_type",
+      "title"
+    ],
+    "required": [
+      "project_id",
+      "title"
+    ]
+  },
   "create_project": {
     "params": [
       "description",
@@ -418,6 +442,17 @@
       "test_id"
     ]
   },
+  "get_test_plan_run": {
+    "params": [
+      "page",
+      "plan_id",
+      "plan_run_id",
+      "search",
+      "size",
+      "status"
+    ],
+    "required": []
+  },
   "get_test_step_flips": {
     "params": [
       "run_id",
@@ -633,6 +668,17 @@
       "run_id"
     ]
   },
+  "list_test_plans": {
+    "params": [
+      "page",
+      "project_id",
+      "size",
+      "status"
+    ],
+    "required": [
+      "project_id"
+    ]
+  },
   "list_test_runs": {
     "params": [
       "days",
@@ -680,6 +726,32 @@
       "reason"
     ]
   },
+  "propose_test_case_edit": {
+    "params": [
+      "approval_id",
+      "case_id",
+      "change_summary",
+      "description",
+      "estimated_duration_minutes",
+      "expected_result",
+      "expected_version",
+      "feature_area",
+      "objective",
+      "preconditions",
+      "priority",
+      "severity",
+      "steps",
+      "suite_name",
+      "tags",
+      "test_data",
+      "test_type",
+      "title"
+    ],
+    "required": [
+      "case_id",
+      "expected_version"
+    ]
+  },
   "record_fix_outcome": {
     "params": [
       "approval_id",
@@ -693,6 +765,21 @@
       "fingerprint",
       "outcome",
       "project_id"
+    ]
+  },
+  "record_test_result": {
+    "params": [
+      "approval_id",
+      "duration_minutes",
+      "notes",
+      "plan_run_id",
+      "run_item_id",
+      "status",
+      "steps"
+    ],
+    "required": [
+      "plan_run_id",
+      "run_item_id"
     ]
   },
   "refresh_intelligence": {

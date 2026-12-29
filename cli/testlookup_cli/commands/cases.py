@@ -1,4 +1,6 @@
-"""``testlookup cases list|get|history|export`` — a project's authored test cases, read-only (W34 STRAT-11).
+"""``testlookup cases list|get|history|export`` — read a project's authored test cases (W34 STRAT-11).
+
+``cases create``, ``update`` and ``import`` are in ``case_writes.py``.
 
 Reads the routes the Test Management page reads (``GET /api/v1/test-management/cases``,
 ``…/cases/{case_id}``, ``…/cases/{case_id}/history`` and the exports under
@@ -43,7 +45,7 @@ import typer
 from testlookup_cli import client, output, release_resolver
 from testlookup_cli.errors import EXIT_ERROR, EXIT_TIMEOUT, EXIT_VALIDATION, CLIError, exit_code_for
 
-cases_app = typer.Typer(name="cases", help="A project's authored test cases (Test Management), read-only.")
+cases_app = typer.Typer(name="cases", help="A project's authored test cases (Test Management).")
 
 #: --all stops after this many pages, and says so.
 MAX_PAGES = 50
