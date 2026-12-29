@@ -36,6 +36,7 @@ on:
       - "deploy/demo/**"
       - "scripts/demo/**"
       - "scripts/release/**"
+      - "scripts/requirements-uv.txt"
       - "install.sh"
       - "docker-compose*.yml"
       - "k8s/**"
@@ -49,6 +50,7 @@ on:
       - "deploy/demo/**"
       - "scripts/demo/**"
       - "scripts/release/**"
+      - "scripts/requirements-uv.txt"
       - "install.sh"
       - "docker-compose*.yml"
       - "k8s/**"
@@ -358,6 +360,16 @@ jobs:
           done >> dist/SHA256SUMS
           cat dist/SHA256SUMS
 
+      # The MCP server as one file for Claude Desktop. uv writes the lock file
+      # inside it, and the script refuses a package mcp/requirements-lock.txt
+      # does not have.
+      - name: Claude Desktop extension
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/uv"
+          "$RUNNER_TEMP/uv/bin/pip" install --quiet --require-hashes -r scripts/requirements-uv.txt
+          PATH="$RUNNER_TEMP/uv/bin:$PATH" python3 scripts/release/claude_desktop_extension.py --output-dir dist
+
       # Signed SLSA build provenance for the release files, recorded in
       # Sigstore's public log and this repository's attestations. The bundle is
       # also kept as testlookup-offline-<version>.intoto.jsonl so it can be
@@ -392,6 +404,7 @@ jobs:
             dist/testlookup-gcp-vm-v1
             dist/docker-compose.demo-images.yml
             dist/testlookup-public-demo-v1
+            dist/testlookup-claude-desktop.mcpb
 
       - name: Keep the provenance bundle with the release files
         if: env.RELEASE_TAG != '' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
@@ -445,6 +458,7 @@ jobs:
             dist/testlookup-gcp-vm-v1
             dist/docker-compose.demo-images.yml
             dist/testlookup-public-demo-v1
+            dist/testlookup-claude-desktop.mcpb
             dist/*.intoto.jsonl
           retention-days: ${{ env.RELEASE_TAG && 30 || 5 }}
           if-no-files-found: error

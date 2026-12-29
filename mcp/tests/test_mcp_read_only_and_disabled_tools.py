@@ -125,3 +125,26 @@ def test_the_server_applies_the_list_and_reports_a_name_that_matches_nothing() -
     assert "marked_tools = MarkedTools(mcp, disabled=disabled_tools())" in source
     assert "disabled_tools() - set(marked_tools.skipped)" in source
     assert "TESTLOOKUP_MCP_DISABLED_TOOLS names no such tool" in source
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("create_project", {"name": "Checkout", "slug": "checkout"}),
+        ("refresh_intelligence", {"run_id": "11111111-1111-4111-8111-111111111111"}),
+        ("propose_quarantine", {"project_id": "p", "fingerprint": "f", "reason": "flaky"}),
+    ],
+)
+def test_the_refusal_reaches_the_assistant_in_its_own_words(read_only, tool, arguments) -> None:
+    """Was: a tool that lets the refusal through answered "Error executing tool create_project" and nothing more,
+    because the SDK passes on only the text of its own error type. A read-only server then looked broken."""
+    from mcp import Client
+
+    import server
+
+    async def ask() -> str:
+        async with Client(server.mcp) as session:
+            return (await session.call_tool(tool, arguments)).content[0].text
+
+    answer = asyncio.run(ask())
+    assert "read-only" in answer and "nothing was changed" in answer

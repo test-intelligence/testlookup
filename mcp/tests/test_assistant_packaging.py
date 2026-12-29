@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import struct
 import sys
 import tomllib
 from pathlib import Path
@@ -82,6 +83,16 @@ def test_the_plugin_connects_over_streamable_http_with_the_configured_credential
     assert asked["mcp_url"]["default"].endswith(server.HTTP_PATH)
     assert asked["credential"]["sensitive"] is True, "the credential must be stored as a secret"
     assert "default" not in asked["credential"]
+
+
+def test_the_plugin_names_a_square_icon_that_ships_with_it():
+    named = _json(PLUGIN / ".claude-plugin" / "plugin.json")["icon"]
+    assert named.startswith("./") and ".." not in named
+    image = (PLUGIN / named).read_bytes()
+    assert image.startswith(b"\x89PNG\r\n\x1a\n") and image.endswith(b"IEND\xaeB`\x82")
+    width, height, depth, colour = struct.unpack(">IIBB", image[16:26])
+    # 512 pixels and transparent corners are what Claude Desktop asks for; colour type 6 is RGB with alpha.
+    assert (width, height, depth, colour) == (512, 512, 8, 6)
 
 
 def test_the_marketplace_lists_the_plugin_where_it_is():
@@ -189,7 +200,7 @@ def test_no_example_carries_a_key_the_secret_scanner_would_take_for_real():
     assert f"{client.API_KEY_PREFIX}[A-Za-z0-9_\\-]{{{SCANNED_KEY_LENGTH},}}" in rule, "the scanner's rule moved"
 
     key = re.compile(re.escape(client.API_KEY_PREFIX) + r"[A-Za-z0-9_\-]+")
-    files = [path for path in ASSISTANTS.rglob("*") if path.is_file()]
+    files = [path for path in ASSISTANTS.rglob("*") if path.is_file() and path.suffix != ".png"]
     assert len(files) >= 10
     for path in files:
         for found in key.findall(path.read_text(encoding="utf-8")):

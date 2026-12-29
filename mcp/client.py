@@ -567,8 +567,12 @@ async def get_with_total(path: ApiPath, params: Optional[dict] = None) -> tuple[
     return body, _last_total.get()
 
 
-class ReadOnlyMode(RuntimeError):
-    """A write was asked for while ``TESTLOOKUP_MCP_READ_ONLY`` is on."""
+class ReadOnlyMode(_ToolError, RuntimeError):
+    """A write was asked for while ``TESTLOOKUP_MCP_READ_ONLY`` is on.
+
+    A tool error, because the SDK replaces the message of any other exception
+    a tool lets through with "Error executing tool ...".
+    """
 
 
 #: POSTs that only read: ``(prefix of the path, its ending)``. Verifying a
@@ -588,8 +592,9 @@ def _refuse_write_in_read_only(method: str, path: object) -> None:
     if method == "POST" and any(text.startswith(start) and text.endswith(end) for start, end in READ_ONLY_POSTS):
         return
     raise ReadOnlyMode(
-        "This TestLookup MCP server is read-only (TESTLOOKUP_MCP_READ_ONLY): nothing was sent "
-        "and nothing was changed. Ask whoever runs the server, or make the change in TestLookup."
+        "This TestLookup MCP server is read-only (TESTLOOKUP_MCP_READ_ONLY, or Read only in the settings of the "
+        "Claude Desktop extension): nothing was sent and nothing was changed. Ask whoever runs the server, or make "
+        "the change in TestLookup."
     )
 
 

@@ -9,6 +9,7 @@
   "homepage": "https://github.com/test-intelligence/testlookup/blob/main/user-guide/assistant-connectors.md",
   "repository": "https://github.com/test-intelligence/testlookup",
   "license": "Apache-2.0",
+  "icon": "./icon.png",
   "privacyPolicyUrl": "https://github.com/test-intelligence/testlookup/blob/main/DATA_AND_PRIVACY.md",
   "keywords": ["testing", "qa", "ci", "test-results", "flaky-tests", "release-readiness", "mcp"],
   "userConfig": {

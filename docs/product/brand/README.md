@@ -9,6 +9,7 @@ The files here are the same mark converted to paths, so they look the same in pl
 | `wordmark-dark.svg` | Dark backgrounds (blue `#4493f8`, white text) |
 | `wordmark-light.svg` | Light backgrounds (blue `#2563eb`, near-black text) |
 | `glyph-dark.svg` | The square `[t]` glyph, on dark backgrounds |
+| `app-icon.svg` | The glyph on its own dark tile, for places that want a square icon. [The assistant integrations' icon](../../../integrations/assistants/plugin/icon.png) is this file at 512 px |
 
 Keep the proportions, keep the logo at least 24 px tall, and leave clear space of at least a quarter of its height around it.
 

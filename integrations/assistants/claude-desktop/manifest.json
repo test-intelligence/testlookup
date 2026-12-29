@@ -1,0 +1,64 @@
+{
+  "manifest_version": "0.4",
+  "name": "testlookup",
+  "display_name": "TestLookup",
+  "version": "0.1.1",
+  "description": "Ask about test runs, failures, flaky tests and release readiness in your own TestLookup workspace.",
+  "long_description": "Connects Claude Desktop to the TestLookup server your team runs. Claude can then find a run and explain why it failed, compare builds, list flaky tests and say whether a release is ready, from the data in your workspace.\n\nThe extension runs on this computer and talks only to the TestLookup address you enter. Claude receives what the tools return, and sees only what your API key may see. It starts read-only.\n\nThe first start downloads Python and the packages the extension needs from the internet.",
+  "author": {
+    "name": "TestLookup maintainers",
+    "url": "https://github.com/test-intelligence/testlookup"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/test-intelligence/testlookup.git"
+  },
+  "homepage": "https://github.com/test-intelligence/testlookup",
+  "documentation": "https://github.com/test-intelligence/testlookup/blob/main/user-guide/assistant-connectors.md#claude-desktop",
+  "support": "https://github.com/test-intelligence/testlookup/issues",
+  "icon": "icon.png",
+  "server": {
+    "type": "uv",
+    "entry_point": "server.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--frozen", "--directory", "${__dirname}", "server.py"],
+      "env": {
+        "TESTLOOKUP_API_URL": "${user_config.address}",
+        "TESTLOOKUP_API_KEY": "${user_config.api_key}",
+        "TESTLOOKUP_MCP_READ_ONLY": "${user_config.read_only}",
+        "TESTLOOKUP_MCP_DISABLED_TOOLS": "login,search,fetch"
+      }
+    }
+  },
+  "tools_generated": true,
+  "prompts_generated": true,
+  "keywords": ["testing", "qa", "ci", "test-results", "flaky-tests", "release-readiness"],
+  "license": "Apache-2.0",
+  "privacy_policies": ["https://github.com/test-intelligence/testlookup/blob/main/DATA_AND_PRIVACY.md"],
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"]
+  },
+  "user_config": {
+    "address": {
+      "type": "string",
+      "title": "TestLookup address",
+      "description": "The address you open TestLookup at, for example https://testlookup.example.com. For the Docker Compose stack on this computer, http://localhost:8000.",
+      "default": "http://localhost:8000",
+      "required": true
+    },
+    "api_key": {
+      "type": "string",
+      "title": "TestLookup API key",
+      "description": "Create one in TestLookup under Settings > API Keys. The project:read scope is enough for reading.",
+      "sensitive": true,
+      "required": true
+    },
+    "read_only": {
+      "type": "boolean",
+      "title": "Read only",
+      "description": "Refuse every request that would change something in TestLookup. Turn it off to allow the changes the API key permits.",
+      "default": true
+    }
+  }
+}
