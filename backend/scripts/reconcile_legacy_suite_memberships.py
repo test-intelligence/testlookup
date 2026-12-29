@@ -18,11 +18,7 @@ import argparse
 import asyncio
 import sys
 import uuid
-from pathlib import Path
 from typing import Optional
-
-# Run by path, Python looks for ``app`` next to this file; it is one folder up.
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 async def _project_ids(only: Optional[uuid.UUID]) -> list[uuid.UUID]:

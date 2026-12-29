@@ -4,6 +4,9 @@
 ``PYTHONPATH``. ``lock_out_restored_accounts.py`` therefore ended with "No module named 'app'" after every
 ``make restore``; its status 1 read as "accounts are locked out", which they were not. ``verify_audit_seal.py`` never
 started either.
+
+Two scripts are fed on stdin instead (``python - < script``, with ``PYTHONPATH=/app`` in their usage lines). There is no
+``__file__`` there, so they must not use it.
 """
 from __future__ import annotations
 
@@ -34,13 +37,19 @@ def _lines(tree: ast.Module) -> tuple[list[int], list[int]]:
 
 
 def test_a_script_that_imports_the_application_says_where_it_is():
-    checked, lost = 0, []
+    checked, on_stdin, lost = 0, [], []
     for path in sorted(SCRIPTS.glob("*.py")):
-        imports, paths = _lines(ast.parse(path.read_text(encoding="utf-8")))
+        source = path.read_text(encoding="utf-8")
+        if f"< backend/scripts/{path.name}" in source:
+            assert "__file__" not in source, f"{path.name} is fed on stdin, where __file__ does not exist"
+            on_stdin.append(path.name)
+            continue
+        imports, paths = _lines(ast.parse(source))
         checked += bool(imports)
         if imports and not (paths and min(paths) < min(imports)):
             lost.append(path.name)
-    assert checked >= 12, "the check no longer sees the scripts"
+    assert checked >= 10, "the check no longer sees the scripts"
+    assert on_stdin == ["drop_dead_mongo_collections.py", "reconcile_legacy_suite_memberships.py"]
     assert lost == [], "run by path, these end with \"No module named 'app'\": add backend/ to sys.path before the import"
 
 
