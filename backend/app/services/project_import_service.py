@@ -544,7 +544,7 @@ def _check_member_names(
     listing one is ``tampered``)."""
     names = [info.filename for info in zf.infolist()]
     with_history = archive_has_history(schema_version, history_block=history_block)
-    people = schema_version >= vocab.SCHEMA_VERSION
+    people = schema_version >= vocab.PEOPLE_SCHEMA_VERSION
     for name in names:
         if not (
             _MEMBER_NAME.match(name) or (with_history and history.HISTORY_MEMBER.match(name))
@@ -557,7 +557,7 @@ def _check_member_names(
 def archive_has_reviews(schema_version: int, entities: Iterable[str]) -> bool:
     """W37 F-7: the archive carries the OPTIONAL reviews / comments — schema >= 3 and its manifest lists one of
     them (a schema-1 / 2 manifest listing them stays ``unknown_entity``: they are outside its plan)."""
-    return schema_version >= vocab.SCHEMA_VERSION and bool(set(entities) & set(OPTIONAL_TABLES))
+    return schema_version >= vocab.PEOPLE_SCHEMA_VERSION and bool(set(entities) & set(OPTIONAL_TABLES))
 
 
 def _hidden_columns(spec: EntitySpec, schema_version: int, has_history: bool) -> frozenset[str]:
@@ -787,7 +787,7 @@ def _read_directory(
     ``invalid_row`` a W24 / W30 deployment answers."""
     if _DIRECTORY not in names:
         return {}
-    model = _DirectoryUserV3 if schema_version >= vocab.SCHEMA_VERSION else _DirectoryUser
+    model = _DirectoryUserV3 if schema_version >= vocab.PEOPLE_SCHEMA_VERSION else _DirectoryUser
     out: dict[uuid.UUID, str] = {}
     for line, obj in _iter_lines(zf, _DIRECTORY, max_line=_DIRECTORY_LINE_MAX, entity="users"):
         try:
@@ -943,7 +943,7 @@ def _preflight_sync(spool: IO[bytes], public_keys: Mapping[str, str]) -> _Prefli
         if pre.has_history:
             pre.history_pre = history.validate_history(zf, raw, pre)        # (h)
         pre.directory = _read_directory(zf, names, schema_version, pre.emails)
-        if schema_version >= vocab.SCHEMA_VERSION:
+        if schema_version >= vocab.PEOPLE_SCHEMA_VERSION:
             _read_people(zf, names, pre)                                    # W37 F-2: members / suite owners
     return pre
 
@@ -1866,7 +1866,7 @@ async def run_import(
     row.archive_sha256 = archive_sha256
     row.signature = pre.signature
     row.progress = {"done": total, "total": total}
-    if history_report is not None or pre.schema_version >= vocab.SCHEMA_VERSION:
+    if history_report is not None or pre.schema_version >= vocab.PEOPLE_SCHEMA_VERSION:
         from app.services.project_data_job_service import stamp_schema_version
 
         stamp_schema_version(row, pre.schema_version)          # options["schema_version"], read by to_read

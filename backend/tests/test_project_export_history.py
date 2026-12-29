@@ -806,7 +806,7 @@ def _export(world: dict[str, Any], db: Any, **kwargs: Any) -> svc.ProjectExportO
     ))
 
 
-def test_a_history_export_reads_only_and_writes_a_schema_3_archive(
+def test_a_history_export_reads_only_and_writes_its_history(
     monkeypatch: pytest.MonkeyPatch, signing: Any,
 ) -> None:
     import io
@@ -827,14 +827,14 @@ def test_a_history_export_reads_only_and_writes_a_schema_3_archive(
     (data,) = world["store"].archives.values()
     archive = zipfile.ZipFile(io.BytesIO(data))
     manifest = json.loads(archive.read("manifest.json"))
-    assert manifest["schema_version"] == vocab.SCHEMA_VERSION == 3          # W37 D-1: history is written as schema 3
+    assert manifest["schema_version"] == vocab.SCHEMA_VERSION
     history = manifest["history"]
     assert (history["runs"], history["runs_in_progress_skipped"], history["runs_over_cap"]) == (1, 1, 0)
     assert history["documents"]["raw_allure_json"] == {"docs": 1, "parts": 1}
     assert history["objects"]["count"] == 1
     assert "entities/test_runs/part-0001.jsonl" in archive.namelist()
     assert f"objects/{world['run_id']}/000001.bin" in archive.namelist()
-    assert "Run history (schema_version 3):" in archive.read("README.txt").decode("utf-8")
+    assert "Run history:" in archive.read("README.txt").decode("utf-8")
     assert outcome.counts["test_runs"] == 1 and outcome.counts["documents.raw_allure_json"] == 1
     assert outcome.counts["objects"] == 1
     phases = [entry["phase"] for entry in progress]
@@ -874,7 +874,7 @@ def test_a_body_less_export_is_still_phase_1(monkeypatch: pytest.MonkeyPatch, si
     (data,) = world["store"].archives.values()
     archive = zipfile.ZipFile(io.BytesIO(data))
     manifest = json.loads(archive.read("manifest.json"))
-    assert manifest["schema_version"] == 1 and "history" not in manifest
+    assert manifest["schema_version"] == vocab.SCHEMA_VERSION and "history" not in manifest
     assert not any(n.startswith(("documents/", "objects/", "entities/test_runs/")) for n in archive.namelist())
     assert world["mongo"].calls == [] and world["store"].streamed == []
 

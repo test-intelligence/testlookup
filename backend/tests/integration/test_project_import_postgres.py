@@ -27,13 +27,14 @@ the ASGI route (``POST /api/v1/projects/import`` as an ADMIN) and the REAL runne
    reported skipped (``retired_table``, 1 row) and every exported table arrives with
    exactly the manifest's rows.
 
-7. W30 (ADM-05 phase 2) — a body-less export is still the W24 schema-1 archive and imports UNCHANGED
-   (no ``history`` block, no documents / objects counts, no retention pause); a phase-1 importer
-   (``SUPPORTED_SCHEMA_VERSIONS`` patched to ``(1,)``) meeting a small schema-2 archive reads
-   ``schema_newer`` naming "2" and "1"; a schema-4 archive reads ``schema_newer`` naming "1, 2, 3".
+7. W30 (ADM-05 phase 2) — a body-less export has no ``history`` block, no documents / objects counts and
+   no retention pause; a phase-1 importer (``SUPPORTED_SCHEMA_VERSIONS`` patched to ``(1,)``) meeting a
+   small schema-2 archive reads ``schema_newer`` naming "2" and "1"; a schema-5 archive reads
+   ``schema_newer`` naming "1, 2, 3, 4".
    W37 D-1: its 2-vs-3 twin — a W30 importer (``(1, 2)``) meeting a schema-3 history archive reads
    ``schema_newer`` naming "3" and "1, 2".
    The run-history round trip is ``test_project_history_transfer_postgres_mongo.py``.
+8. TM-9 M5 — ``tests/fixtures/project_export_0_1_1_catalog.zip``, written by the released 0.1.1, imports whole.
 
 Fixture rule (§6.3): ``dispose_engine_for_loop()`` before the engine is built and
 after it is disposed; the route's ``get_db`` and the runner run on THIS module's
@@ -379,11 +380,9 @@ async def test_the_round_trip_copies_every_entity_into_a_new_project_and_nothing
     assert new_counts == source_counts                                    # every entity, equal counts
     assert report["inserted"] == source_counts == job.counts
     assert env.root.exists() and job.storage_key is None                  # the upload was removed
-    # W30: a body-less export is the W24 archive (schema 1) and imports UNCHANGED — no history block, no
-    # documents / objects counts, no retention pause, nothing stamped
-    assert json.loads(_members(env.archive)["manifest.json"])["schema_version"] == 1
+    # W30: a body-less export has no history block, no documents / objects counts and no retention pause
+    assert json.loads(_members(env.archive)["manifest.json"])["schema_version"] == job.options["schema_version"] == 4
     assert report.get("history") is None and set(job.counts) == {spec.table for spec in plan()}
-    assert "schema_version" not in (job.options or {})
     assert await _scalar(env, (
         "SELECT count(*) FROM project_retention_policies WHERE project_id = :p AND purge_paused_until IS NOT NULL"
     ), p=new_id) == 0
@@ -661,9 +660,8 @@ _REFUSED: list[tuple[str, Callable[[bytes], bytes], str, str]] = [
     ("zip-slip", lambda a: _rewrap(a, replace={"../evil": b"x"}), "unsafe_archive", "unsafe path"),
     ("ratio-bomb", lambda a: _rewrap(a, replace={"bomb.bin": b"\x00" * (4 * 1024 * 1024)}),
      "unsafe_archive", "compression ratio"),
-    # W30: schema 2 is read now (run history); W37 D-1: schema 3 too — a NEWER one still reads schema_newer
-    ("schema-4", lambda a: _rewrap(a, manifest=lambda m: m.update(schema_version=4)), "schema_newer",
-     "(schema 4); this deployment reads schema 1, 2, 3"),
+    ("schema-5", lambda a: _rewrap(a, manifest=lambda m: m.update(schema_version=5)), "schema_newer",
+     "(schema 5); this deployment reads schema 1, 2, 3, 4"),
     ("unknown-entity", _unknown_entity, "unknown_entity", "contains test_runs"),
     ("unknown-column", _unknown_column, "unknown_column", "test_suites.added_later"),
     ("wrong-type", _wrong_type, "invalid_row",
@@ -811,7 +809,12 @@ async def test_the_import_runs_inside_a_two_connection_worker_pool(env):
 
 # ── 6. W25d HYG-02: a REAL pre-W25d archive (it lists the dropped quality_gates) still imports ──
 
-FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "project_export_w24_schema1.zip"
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+FIXTURE = FIXTURES / "project_export_w24_schema1.zip"
+#: TM-7, TM-6: what the catalog gained after 0.1.1 — requirement records (0310), folders (0311), custom fields and
+#: templates (0312) and shared steps (0313). An archive from before lists none of them.
+AFTER_0_1_1 = ("requirements", "test_case_folders", "test_case_field_definitions", "test_case_templates",
+               "shared_step_blocks", "shared_step_versions")
 
 
 async def test_a_pre_w25d_archive_imports_with_quality_gates_skipped_and_nothing_else_lost(env):
@@ -822,11 +825,7 @@ async def test_a_pre_w25d_archive_imports_with_quality_gates_skipped_and_nothing
     from app.services.project_export_entities import CATALOG_TABLES                      # W30: a schema-1 archive
     from tests.integration.project_transfer_seed import exported_counts
 
-    # TM-7, TM-6: the archive is from before requirement records (0310), folders (0311), custom fields and
-    # templates (0312) and shared steps (0313), and lists none of them.
-    newer = ("requirements", "test_case_folders", "test_case_field_definitions", "test_case_templates",
-             "shared_step_blocks", "shared_step_versions")
-    EXPORTED_TABLES = [table for table in CATALOG_TABLES if table not in newer]
+    EXPORTED_TABLES = [table for table in CATALOG_TABLES if table not in AFTER_0_1_1]
     archive = FIXTURE.read_bytes()
     members = _members(archive)
     manifest = json.loads(members["manifest.json"])
@@ -842,7 +841,7 @@ async def test_a_pre_w25d_archive_imports_with_quality_gates_skipped_and_nothing
     assert report["skipped"] == [{"entity": "quality_gates", "column": None, "reason": "retired_table", "count": 1}]
     expected = {table: listed[table] for table in EXPORTED_TABLES}
     assert all(rows > 0 for rows in expected.values()), expected               # declaration is not emission
-    expected.update(dict.fromkeys(newer, 0))
+    expected.update(dict.fromkeys(AFTER_0_1_1, 0))
     assert report["inserted"] == expected == job.counts                         # nothing else was lost
     async with env.sessions() as db:
         assert await exported_counts(db, job.project_id) == expected
@@ -857,3 +856,27 @@ async def test_a_pre_w25d_archive_imports_with_quality_gates_skipped_and_nothing
     assert report["signature"] == ("valid" if known else "unknown_key") == job.signature
     assert report["source_project_name"] == manifest["project"]["name"]
     assert await _scalar(env, "SELECT to_regclass('quality_gates') IS NULL")    # the table is gone (0250)
+
+
+# ── 8. TM-9 M5: an archive written by the released 0.1.1 ──
+
+
+async def test_an_archive_written_by_0_1_1_imports_whole(env):
+    """Written by the exporter of the tag v0.1.1, on a database at its revision (0282)."""
+    from app.services.project_export_entities import CATALOG_TABLES
+    from tests.integration.project_transfer_seed import exported_counts
+
+    archive = (FIXTURES / "project_export_0_1_1_catalog.zip").read_bytes()
+    manifest = json.loads(_members(archive)["manifest.json"])
+    listed = {table: entry["rows"] for table, entry in manifest["entities"].items()}
+    assert (manifest["source"]["app_version"], manifest["schema_version"]) == ("0.1.1", 1)
+    assert set(listed) == set(CATALOG_TABLES) - set(AFTER_0_1_1) and all(listed.values()), listed
+
+    job = await _import(env, archive)
+
+    assert job.status == "succeeded", (job.error_code, job.error)
+    assert job.report["skipped"] == []
+    expected = {**listed, **dict.fromkeys(AFTER_0_1_1, 0)}
+    assert job.report["inserted"] == expected
+    async with env.sessions() as db:
+        assert await exported_counts(db, job.project_id) == expected

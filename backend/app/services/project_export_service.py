@@ -11,7 +11,7 @@
   username, full name -- no e-mail, no role) and ``README.txt``. W37 F-2 / F-7:
   only when the exporter ticks Include members, ``directory/members.jsonl`` +
   ``directory/suite_owners.jsonl`` and the e-mail of the people they name; only
-  with Include reviews, the OPTIONAL reviews / comments (both schema 3).
+  with Include reviews, the OPTIONAL reviews / comments.
 * :func:`run_project_export` -- ``compliance_pack_service.build_archive`` (the ONE
   archive builder, manifest LAST) into a spool → ``_sign_pack`` → the object
   store → ``on_written(key)`` → RE-READ + verify (``verify_stored_archive``).
@@ -46,7 +46,6 @@ from app.services.project_export_entities import (
     OPTIONAL_UNTICKED_REASONS,
     SCOPE_ROOT,
     EntitySpec,
-    export_schema_version,
     exported_columns,
     plan,
     spec_for,
@@ -57,8 +56,8 @@ _slog = structlog.get_logger(__name__)
 
 OnTable = Callable[[int, int], Awaitable[None]]
 DIRECTORY_MEMBER = "directory/users.jsonl"
-MEMBERS_MEMBER = "directory/members.jsonl"            # W37 F-2: only with Include members (schema 3)
-SUITE_OWNERS_MEMBER = "directory/suite_owners.jsonl"  # W37 F-2: only with Include members (schema 3)
+MEMBERS_MEMBER = "directory/members.jsonl"            # W37 F-2: only with Include members
+SUITE_OWNERS_MEMBER = "directory/suite_owners.jsonl"  # W37 F-2: only with Include members
 README_MEMBER = "README.txt"
 _USER_CHUNK = 1_000
 
@@ -252,7 +251,7 @@ README_TEXT = "\n".join((
     "",
 ))
 
-#: The README of an export WITH run history (schema 3, W37 D-1): phase 1's text + a "Run history" section.
+#: The README of an export WITH run history (W37 D-1): phase 1's text + a "Run history" section.
 HISTORY_README_TEXT = README_TEXT.replace(
     "It does NOT hold: run history, logs, attachments or other stored files, members, roles, API keys,",
     "It does NOT hold: members, roles, API keys, or any secret (see Run history below for what of the",
@@ -260,7 +259,7 @@ HISTORY_README_TEXT = README_TEXT.replace(
     "or any secret. Secrets kept in the deployment's secret store never travel; a secret typed into a",
     "runs travels). Secrets kept in the deployment's secret store never travel; a secret typed into a",
 ) + "\n".join((
-    f"Run history (schema_version {vocab.SCHEMA_VERSION}):",
+    "Run history:",
     "The runs of the chosen window (newest first, at most 2000; finished runs only) with their test results,",
     "AI analyses and their versions, AI pipeline results (finished pipelines only), clusters, reviews, release",
     "links and gate decisions, under entities/<table>/, and the test plans' execution results; the runs'",
@@ -276,9 +275,9 @@ HISTORY_README_TEXT = README_TEXT.replace(
     "",
 ))
 
-#: W37 F-2 / F-7: the README sections of what the exporter chose to add (schema 3); appended to either text.
+#: W37 F-2 / F-7: the README sections of what the exporter chose to add; appended to either text.
 MEMBERS_README_TEXT = "\n".join((
-    f"Members (schema_version {vocab.SCHEMA_VERSION}, chosen at export with Include members):",
+    "Members (chosen at export with Include members):",
     "directory/members.jsonl lists the project's members (user id and project role; people only, no service or",
     "synthetic accounts) and directory/suite_owners.jsonl the suite owners; their lines in directory/users.jsonl",
     "carry an e-mail address. An import adds them only when the importing administrator ticks Add members, only",
@@ -286,7 +285,7 @@ MEMBERS_README_TEXT = "\n".join((
     "",
 ))
 REVIEWS_README_TEXT = "\n".join((
-    f"Reviews (schema_version {vocab.SCHEMA_VERSION}, chosen at export with Include reviews):",
+    "Reviews (chosen at export with Include reviews):",
     "entities/test_case_reviews/ and entities/test_case_comments/ hold the test cases' reviews and comments",
     "(review notes and comment text are scrubbed). An import keeps them only when Keep reviews is ticked.",
     "",
@@ -313,20 +312,17 @@ async def iter_members(
     ``stats["directory"]`` ({users}); calls ``on_table(done, total)`` after each table.
 
     W37 (no history): ``include_reviews`` adds the OPTIONAL reviews / comments after the catalog,
-    ``include_members`` the members / suite owners (+ their e-mails) after the directory. Either makes the
-    archive schema 3 WITHOUT history, whose catalog columns are schema 1's (D-3: no plan execution results).
+    ``include_members`` the members / suite owners (+ their e-mails) after the directory. Plan execution
+    results travel only with history (D-3).
 
     A row whose encoding exceeds ``ROW_BYTES_MAX`` is counted and NOT written; the table then fails the
     export with ``row_too_large`` (the entity and the count, never the row)."""
     specs = plan(include_history=False, include_reviews=include_reviews)
-    schema = export_schema_version(
-        include_history=False, include_members=include_members, include_reviews=include_reviews,
-    )
     total = len(specs)
     entities: dict[str, dict[str, Any]] = stats.setdefault("entities", {})
     referenced: set[Any] = set()
     for done, spec in enumerate(specs, start=1):
-        columns = exported_columns(spec, schema_version=schema, history=False)
+        columns = exported_columns(spec, schema_version=vocab.SCHEMA_VERSION, history=False)
         async for member in entity_parts(
             db, spec, rows_statement(spec, project_id, columns=columns), columns,
             entities=entities, referenced=referenced,
@@ -446,17 +442,15 @@ def excluded_by_reason(*, include_reviews: bool = False) -> dict[str, list[str]]
 
 def manifest_extra(
     *, project_name: str, project_slug: str, stats: dict[str, Any],
-    schema_version: int = vocab.CATALOG_SCHEMA_VERSION, history: Optional[dict[str, Any]] = None,
-    include_reviews: bool = False,
+    history: Optional[dict[str, Any]] = None, include_reviews: bool = False,
 ) -> dict[str, Any]:
-    """The project branch's manifest keys (§1.3), from what the member iterator recorded. A catalog export
-    (no ``history``) writes ``CATALOG_SCHEMA_VERSION`` and exactly phase 1's keys; a history export writes
-    ``export_schema_version(include_history=True)`` (3, W37 D-1) and the ``history`` block (W30 §1.3)."""
+    """The project branch's manifest keys (§1.3), from what the member iterator recorded. A history
+    export also has the ``history`` block (W30 §1.3)."""
     from app.core.config import settings
 
     extra = {
         "format": vocab.ARCHIVE_FORMAT,
-        "schema_version": schema_version,
+        "schema_version": vocab.SCHEMA_VERSION,
         "source": {"app_version": getattr(settings, "APP_VERSION", None), "host": _public_host()},
         "project": {"name": project_name, "slug": project_slug},
         "entities": dict(stats.get("entities") or {}),
@@ -500,8 +494,9 @@ async def iter_history_members(
     db: Any, *, project_id: uuid.UUID, history: HistoryPlan, stats: dict[str, Any],
     on_progress: Optional[OnProgress] = None, include_members: bool = False, include_reviews: bool = False,
 ) -> AsyncGenerator[tuple[str, Any], None]:
-    """Every member of a schema-2 archive but the manifest, in order, on ONE snapshot: the 29 catalog entities
-    (schema-2 columns) → the history entities → documents → objects (+ index) → directory → README. Progress
+    """Every member of an archive with history but the manifest, in order, on ONE snapshot: the catalog (with its
+    run pointers and execution results) → the history entities → documents → objects (+ index) → directory →
+    README. Progress
     ``{done, total, phase, phase_done, phase_total}`` after each table / document batch / object batch.
     W37: ``include_reviews`` / ``include_members`` add the reviews / comments (after the catalog, phase "catalog")
     and the members / suite owners (after the directory), as in :func:`iter_members`."""
@@ -558,7 +553,6 @@ async def _build(
     extra: dict[str, Any] = {}
     scope = packs.ExportScope.for_project(project_id=project_id, manifest_extra=extra)
     chosen = {"include_members": include_members, "include_reviews": include_reviews}
-    schema = export_schema_version(include_history=history is not None, **chosen)
 
     if history is None:
         inner: AsyncGenerator[tuple[str, Any], None] = iter_members(
@@ -577,14 +571,14 @@ async def _build(
         # build_archive writes the manifest AFTER the last member: fill the scope's keys now.
         if history is None:
             extra.update(manifest_extra(
-                project_name=project_name, project_slug=project_slug, stats=stats, schema_version=schema,
+                project_name=project_name, project_slug=project_slug, stats=stats,
                 include_reviews=include_reviews,
             ))
         else:
             from app.services import project_export_history as hx
 
             extra.update(manifest_extra(
-                project_name=project_name, project_slug=project_slug, stats=stats, schema_version=schema,
+                project_name=project_name, project_slug=project_slug, stats=stats,
                 history=hx.history_block(history.window, stats, skipped=history.skipped, plan=history.objects),
                 include_reviews=include_reviews,
             ))
@@ -649,10 +643,10 @@ async def run_project_export(
     upload removes the object, best effort.
 
     ``options.include_history`` (W30): the run window, the object plan and its precheck run FIRST on the same
-    snapshot (``history_too_large`` before any member), then the schema-2 members (``mongo`` = the Motor
+    snapshot (``history_too_large`` before any member), then the history members (``mongo`` = the Motor
     database, default ``get_mongo_db()``), capped at ``HISTORY_EXPORT_MAX_BYTES``; ``on_progress`` receives the
-    phase progress. No options (every phase-1 caller) = exactly phase 1: schema 1, 50 MiB. W37:
-    ``options.include_members`` / ``include_reviews`` add the members / reviews (schema 3, with or without
+    phase progress. No options = settings and catalog, 50 MiB. W37:
+    ``options.include_members`` / ``include_reviews`` add the members / reviews (with or without
     history; without history the caps stay phase 1's)."""
     from app.services import compliance_pack_service as packs
     from app.services import compliance_signing

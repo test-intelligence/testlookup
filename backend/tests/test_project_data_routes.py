@@ -627,22 +627,22 @@ async def test_a_bad_export_body_reads_its_sentence_and_creates_nothing(
 
 # ── W37 F-2 / F-7: Include members / Include reviews (contract §2.1) ────────
 
-@pytest.mark.parametrize(("body", "stored", "schema"), [
-    ({"include_members": True}, {"include_members": True}, 3),
-    ({"include_reviews": True}, {"include_reviews": True}, 3),
+@pytest.mark.parametrize(("body", "stored"), [
+    ({"include_members": True}, {"include_members": True}),
+    ({"include_reviews": True}, {"include_reviews": True}),
     ({"include_members": True, "include_reviews": True, "include_history": False},
-     {"include_members": True, "include_reviews": True}, 3),
-    ({"include_members": False, "include_reviews": False}, {}, 1),
+     {"include_members": True, "include_reviews": True}),
+    ({"include_members": False, "include_reviews": False}, {}),
 ])
 async def test_members_and_reviews_are_stored_and_echoed_only_when_ticked_without_the_history_limits(
-    factory: Any, world: Any, dispatched: _Dispatched, body: dict, stored: dict, schema: int,
+    factory: Any, world: Any, dispatched: _Dispatched, body: dict, stored: dict,
 ) -> None:
     async with _client(factory, world.lead) as client:
         answer = await client.post(f"/api/v1/projects/{world.project.id}/export", json=body)
     assert answer.status_code == 202, answer.text
     assert dispatched.options == [{}]                   # no history → the phase-1 payload
     read = answer.json()
-    assert read["schema_version"] == schema
+    assert read["schema_version"] == vocab.SCHEMA_VERSION
     if stored:
         assert read["options"] == {"include_history": False, "history_days": None, "max_runs": None, **stored}
     else:

@@ -268,7 +268,7 @@ export function historyImportReportFixture(
 type HistoryJobOverrides = JobOverrides & { phase?: ProjectDataJobPhase }
 
 /**
- * A history job as the server returns it: an export with `options.include_history` and `schema_version` 2,
+ * A history job as the server returns it: an export with `options.include_history` and `schema_version` 4,
  * running in `phase` (default `runs`), or succeeded with documents / objects counted; an import running in
  * `phase` (default `documents`), or succeeded with `historyImportReportFixture()`.
  */
@@ -277,7 +277,7 @@ export function historyJobFixture(overrides: HistoryJobOverrides = {}): ProjectD
   const kind = rest.kind ?? 'export'
   const status = rest.status ?? 'running'
   const job = jobFixture({ ...rest, kind, status })
-  job.schema_version = 2
+  job.schema_version = 4
   if (kind === 'export') job.options = { include_history: true, history_days: 90, max_runs: 2000 }
   if (status === 'running') {
     const current = phase ?? (kind === 'export' ? 'runs' : 'documents')
