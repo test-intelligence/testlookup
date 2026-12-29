@@ -134,6 +134,14 @@ spec:
           image: ${BACKEND_IMAGE}
           imagePullPolicy: IfNotPresent
           command: ["alembic", "upgrade", "head"]
+          # Never ready: the pod carries the API's label for its network
+          # policies, so the API's Service would send it live requests for as
+          # long as the migrations run, and nothing here answers them.
+          readinessProbe:
+            exec:
+              command: ["false"]
+            initialDelaySeconds: 3600
+            periodSeconds: 3600
           envFrom:
             - secretRef:
                 name: testlookup-secrets

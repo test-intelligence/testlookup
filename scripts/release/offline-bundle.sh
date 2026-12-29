@@ -407,6 +407,8 @@ cp "$REPO_ROOT/scripts/prepare-live-fanout-cutover.sh" "$STAGING/prepare-live-fa
 chmod +x "$STAGING/prepare-live-fanout-cutover.sh" 2>/dev/null || true
 cp "$REPO_ROOT/scripts/run-k8s-migrations.sh" "$STAGING/run-k8s-migrations.sh"
 chmod +x "$STAGING/run-k8s-migrations.sh" 2>/dev/null || true
+cp "$REPO_ROOT/scripts/rehearse-k8s-upgrade.sh" "$STAGING/rehearse-k8s-upgrade.sh"
+chmod +x "$STAGING/rehearse-k8s-upgrade.sh" 2>/dev/null || true
 cp "$REPO_ROOT/deploy/images.manifest.txt" "$STAGING/images.manifest.txt"
 if [ -n "$RELEASE_MANIFEST" ]; then
   cp "$RELEASE_MANIFEST" "$STAGING/release-manifest.json"

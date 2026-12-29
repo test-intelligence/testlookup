@@ -2,7 +2,8 @@
 # ============================================================
 # TestLookup ops — shared helpers for backup/restore/upgrade
 # ============================================================
-# Sourced by backup.sh / restore.sh / preflight.sh / upgrade.sh.
+# Sourced by backup.sh / restore.sh / preflight.sh / upgrade.sh /
+# rehearse-upgrade.sh.
 # Everything here talks to the stack through `docker compose`
 # (exec/run) so the host needs nothing beyond docker + bash.
 #
