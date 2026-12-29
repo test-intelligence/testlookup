@@ -1852,6 +1852,8 @@ def test_a_release_bundle_run_attaches_signed_provenance() -> None:
     assert "dist/testlookup-claude-desktop.mcpb" in upload["with"]["path"]
     extension = next(i for i, s in enumerate(steps) if "claude_desktop_extension.py --output-dir dist" in s.get("run", ""))
     assert extension < steps.index(attest)
+    # CodeQL's artifact-poisoning rule: the build runs before another run's artifact is on the disk.
+    assert extension < next(i for i, s in enumerate(steps) if "gh run download" in s.get("run", ""))
     installer = next(i for i, s in enumerate(steps) if "git show HEAD:install.sh > dist/install.sh" in s.get("run", ""))
     sums = next(i for i, s in enumerate(steps) if "> dist/SHA256SUMS" in s.get("run", ""))
     assert installer == sums < steps.index(attest) < steps.index(keep) < steps.index(upload)

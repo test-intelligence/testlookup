@@ -117,6 +117,17 @@ jobs:
           persist-credentials: false
           ref: ${{ env.RELEASE_TAG && format('refs/tags/{0}', env.RELEASE_TAG) || '' }}
 
+      # The MCP server as one file for Claude Desktop. uv writes the lock file
+      # inside it, and the script refuses a package mcp/requirements-lock.txt
+      # does not have. It comes before the next step on purpose: that one
+      # downloads another run's artifact, and this build uses the checkout alone.
+      - name: Claude Desktop extension
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/uv"
+          "$RUNNER_TEMP/uv/bin/pip" install --quiet --require-hashes -r scripts/requirements-uv.txt
+          PATH="$RUNNER_TEMP/uv/bin:$PATH" python3 scripts/release/claude_desktop_extension.py --output-dir dist
+
       # The :vX.Y.Z alias is only ever created by release.yml, after its
       # verified-CI, Trivy and functional gates, and it must still point at the
       # image CI built for the tagged commit (:<sha>). Pull by that digest and
@@ -359,16 +370,6 @@ jobs:
             printf '%s  %s\n' "$(sha256sum "dist/$path" | cut -d' ' -f1)" "$path"
           done >> dist/SHA256SUMS
           cat dist/SHA256SUMS
-
-      # The MCP server as one file for Claude Desktop. uv writes the lock file
-      # inside it, and the script refuses a package mcp/requirements-lock.txt
-      # does not have.
-      - name: Claude Desktop extension
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/uv"
-          "$RUNNER_TEMP/uv/bin/pip" install --quiet --require-hashes -r scripts/requirements-uv.txt
-          PATH="$RUNNER_TEMP/uv/bin:$PATH" python3 scripts/release/claude_desktop_extension.py --output-dir dist
 
       # Signed SLSA build provenance for the release files, recorded in
       # Sigstore's public log and this repository's attestations. The bundle is
