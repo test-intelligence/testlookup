@@ -58,6 +58,8 @@ Give each agent its own identity with only the access its job needs; see [Securi
 
 ### stdio clients (Claude Desktop, Claude Code, Cursor, VS Code and others)
 
+For Claude Desktop there is also an [extension](../user-guide/assistant-connectors.md#install-the-extension): one file that brings this server with it and asks for the address and the key.
+
 Most MCP clients take a server entry of this shape. Use the Python interpreter that has `mcp/requirements.txt` installed and an absolute path to `server.py`:
 
 ```json
@@ -135,7 +137,7 @@ All settings use the `TESTLOOKUP_` prefix (`mcp/config.py`).
 | `TESTLOOKUP_MCP_ALLOWED_ORIGINS` | (empty) | Comma-separated browser `Origin` allowlist for the network transports |
 | `TESTLOOKUP_MCP_MAX_RESULT_CHARS` | `50000` | The most characters one tool result or resource holds. A longer one is cut and says so: see [Result size](#result-size). `0` switches the limit off; any other value must be at least `10000` |
 | `TESTLOOKUP_WEB_URL` | (empty) | The address people open TestLookup at, for the links in [`search` and `fetch`](#search-and-fetch-for-chatgpt) results. Empty: `TESTLOOKUP_MCP_OAUTH_ISSUER`. With neither, the results carry no links |
-| `TESTLOOKUP_MCP_READ_ONLY` | `false` | `true` refuses every request that would change something in TestLookup before it is sent, whichever tool makes it. Reads, sign-in and compliance-pack verification still work. A refused tool answers `code: read_only` |
+| `TESTLOOKUP_MCP_READ_ONLY` | `false` | `true` refuses every request that would change something in TestLookup before it is sent, whichever tool makes it. Reads, sign-in and compliance-pack verification still work. A refused tool says so, and those that answer with JSON add `code: read_only` |
 | `TESTLOOKUP_MCP_DISABLED_TOOLS` | (empty) | Comma-separated tool names that are not registered, so a client never sees them (for example `invoke_agent,create_share_link`). A name that matches no tool is reported on stderr at start |
 
 ## Result size

@@ -42,7 +42,7 @@ Add to your project's `.mcp.json` (or run `claude mcp add`):
 
 ### Claude Desktop
 
-Same block under `mcpServers` in `claude_desktop_config.json` (**Settings → Developer → Edit Config**).
+Install the [extension](assistant-connectors.md#install-the-extension), one file with the server in it. Or put the same block under `mcpServers` in `claude_desktop_config.json` (**Settings → Developer → Edit Config**).
 
 ### Cursor
 

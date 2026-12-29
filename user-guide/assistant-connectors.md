@@ -12,7 +12,7 @@ The steps inside Claude, ChatGPT and Codex follow each vendor's documentation as
 |---|---|---|
 | [Claude Code](#claude-code) | Plugin, or one command | Your machine |
 | [Codex](#codex) | One command, or a config entry | Your machine |
-| [Claude Desktop](#claude-desktop) | A config entry that starts the server on your machine | Nowhere: it runs locally |
+| [Claude Desktop](#claude-desktop) | An extension: one file to install. Or a config entry | Nowhere: it runs locally |
 | [Claude on the web, desktop and mobile](#claude-custom-connector) | A custom connector | The internet, over HTTPS |
 | [Claude API](#claude-api-and-openai-api) and [OpenAI API](#claude-api-and-openai-api) | An MCP entry in the request | The internet, over HTTPS |
 | [ChatGPT on the web](#chatgpt) | A custom MCP server; each person [signs in](#sign-in-with-oauth) | The internet, over HTTPS |
@@ -174,7 +174,40 @@ codex plugin add testlookup@testlookup
 
 ## Claude Desktop
 
-Claude Desktop starts the server on your machine. Copy [claude_desktop_config.example.json](../integrations/assistants/claude-desktop/claude_desktop_config.example.json) into its configuration file (**Settings › Developer › Edit Config**), set the path to `mcp/server.py`, the API address and the key, and restart Claude Desktop. Use the Python interpreter that has `mcp/requirements.txt` installed. The example starts read-only; remove `TESTLOOKUP_MCP_READ_ONLY` to allow the writes the key permits.
+Claude Desktop starts the MCP server on your machine, so there is no server to run or publish. It only needs to reach the address you open TestLookup at.
+
+### Install the extension
+
+1. Get `testlookup-claude-desktop.mcpb` from the [release page](https://github.com/test-intelligence/testlookup/releases). Releases up to 0.1.1 do not have it: build it from a checkout with `make claude-desktop-extension` (needs [uv](https://docs.astral.sh/uv/)), which writes it to `dist/`.
+2. Open the file, or drag it into the Claude Desktop window, and choose to install it. In **Settings › Extensions › Advanced settings**, **Install Extension…** does the same.
+3. Fill in its settings:
+
+   | Setting | What to enter |
+   |---|---|
+   | TestLookup address | The address you open TestLookup at, such as `https://testlookup.example.com`. For the Docker Compose stack on the same computer, `http://localhost:8000` |
+   | TestLookup API key | A key made for this, as in [step 2](#2-create-a-credential-for-the-assistant). Claude Desktop keeps it in the system's secure storage |
+   | Read only | On: every request that would change something is refused. Turn it off to allow the writes the key permits |
+
+4. Turn the extension on, and ask: "Which projects can you see in TestLookup?"
+
+The first start downloads Python and the server's packages from GitHub and PyPI, which can take a minute. Later starts use the copy on your machine. A computer that cannot reach them needs the config entry below.
+
+The extension is not signed, so Claude Desktop may warn about it. To check that the file came from this repository's release workflow:
+
+```bash
+gh attestation verify testlookup-claude-desktop.mcpb \
+  --repo test-intelligence/testlookup \
+  --signer-workflow test-intelligence/testlookup/.github/workflows/offline-bundle.yml \
+  --source-ref refs/heads/main
+```
+
+On Team and Enterprise plans an owner can block extensions installed from a file, or allow only listed ones.
+
+To update, install the newer file over it.
+
+### Or use a config entry
+
+This runs the server from a checkout with your own Python. Copy [claude_desktop_config.example.json](../integrations/assistants/claude-desktop/claude_desktop_config.example.json) into its configuration file (**Settings › Developer › Edit Config**), set the path to `mcp/server.py`, the API address and the key, and restart Claude Desktop. Use the Python interpreter that has `mcp/requirements.txt` installed. The example starts read-only; remove `TESTLOOKUP_MCP_READ_ONLY` to allow the writes the key permits.
 
 ## Claude custom connector
 
@@ -230,7 +263,8 @@ TestLookup sends nothing to an assistant by itself, and offline mode keeps TestL
 | An assistant that worked must be connected again | The connection ended: see [Disconnect](#disconnect). It also ends when a renewal is sent twice, which protects against a copied token | Connect again |
 | `421` | The request's `Host` is not allowed | Add the public host name to `TESTLOOKUP_MCP_ALLOWED_HOSTS` |
 | A tool answers `HTTP 403` | The key's scope or project does not cover the request | Expected for a write with a read-only key. Otherwise check the key's project and scopes |
-| A tool answers `code: read_only` | `TESTLOOKUP_MCP_READ_ONLY=true` | Unset it if the assistant should write |
+| A tool answers that the server is read-only (`code: read_only`) | `TESTLOOKUP_MCP_READ_ONLY=true`, or **Read only** is on in the Claude Desktop extension | Turn it off if the assistant should write |
+| The Claude Desktop extension does not start | The first start could not download Python or the packages, or your organization blocks it | Open **Settings › Developer** and read the server's log. Behind a proxy that blocks PyPI or GitHub, use [the config entry](#or-use-a-config-entry) |
 | A tool answers with a review URL | The action belongs to a QA lead | Open the URL, approve in TestLookup, then let the assistant repeat the call |
 | The client asks before every tool | It does not read the server's read-only hints, or its approval mode asks always | Change the client's approval setting; in Codex, `default_tools_approval_mode = "writes"` |
 | The assistant says a result was cut to fit | The result was longer than `TESTLOOKUP_MCP_MAX_RESULT_CHARS` (50,000 characters by default) | Ask for fewer days, fewer rows or one suite. If your assistant takes more, raise the setting; see [Result size](../mcp/README.md#result-size) |

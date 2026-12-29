@@ -6,10 +6,10 @@ Packaging and configuration for connecting AI assistants to the TestLookup [MCP 
 |---|---|---|
 | [plugin/](plugin/README.md) | Claude Code and Codex | A plugin: the MCP connection and three skills (triage a run, release readiness, flaky tests). Listed by the marketplace file at [.claude-plugin/marketplace.json](../../.claude-plugin/marketplace.json) |
 | [codex/](codex/config.toml.example) | Codex | A `config.toml` entry for the Streamable HTTP endpoint, with a stdio alternative |
-| [claude-desktop/](claude-desktop/claude_desktop_config.example.json) | Claude Desktop | A stdio entry that starts the server on your machine, read-only |
+| [claude-desktop/](claude-desktop/manifest.json) | Claude Desktop | The manifest of the extension, which [scripts/release/claude_desktop_extension.py](../../scripts/release/claude_desktop_extension.py) packs with the server into one file; and [a config entry](claude-desktop/claude_desktop_config.example.json) that starts the server from a checkout. Both start read-only |
 | [api/](api/README.md) | Your own code | Claude Messages API and OpenAI Responses API requests that call the server |
 
-Start with [Connecting AI assistants](../../user-guide/assistant-connectors.md) for the steps, the credential to use and how to limit what an assistant can change. [Assistant connectors](../../docs/architecture/assistant-connectors.md) sets out the scope: which products can connect, through which interface, and what is not built, including why ChatGPT on the web cannot connect yet.
+Start with [Connecting AI assistants](../../user-guide/assistant-connectors.md) for the steps, the credential to use and how to limit what an assistant can change. [Assistant connectors](../../docs/architecture/assistant-connectors.md) sets out the scope: which products can connect, through which interface, and what is not built.
 
 ## One-line connections
 
@@ -30,3 +30,5 @@ codex mcp add testlookup --url http://localhost:8002/mcp --bearer-token-env-var 
 ## Keeping this in step with the server
 
 [mcp/tests/test_assistant_packaging.py](../../mcp/tests/test_assistant_packaging.py) fails when a skill names a tool, prompt or argument the server no longer has, when an example sets a variable the server does not read, when the plugin's version differs from `VERSION`, or when an example key would trip the secret scanner.
+
+[mcp/tests/test_claude_desktop_extension.py](../../mcp/tests/test_claude_desktop_extension.py) does the same for the extension: it builds the file, starts the server from it with the settings filled in, and checks that the build refuses a package [mcp/requirements-lock.txt](../../mcp/requirements-lock.txt) does not have.
