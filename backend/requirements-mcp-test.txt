@@ -695,9 +695,9 @@ pyjwt==2.15.1 \
     #   -c requirements-lock.txt
     #   -r ../mcp/requirements.txt
     #   mcp
-python-dotenv==1.2.4 \
-    --hash=sha256:42269a8a5b3fd54ffa6f3d84b18abed50064717576b4ecf03dc4a55d8aa04fdc \
-    --hash=sha256:f0d53e69935a851c0dcc78f3ab7aaccd8cabef0b92382b576b824212902873c0
+python-dotenv==1.2.5 \
+    --hash=sha256:073c49d7fb901a4825ab4a42bb8c4b18e1a13b7b920344888a6f40dc1f9ae300 \
+    --hash=sha256:1167a9181eac99aaee333b23145ef2c9c4f616bb079738aa7f4ccd2bbcaac245
     # via
     #   -c requirements-lock.txt
     #   -r ../mcp/requirements.txt
@@ -855,9 +855,9 @@ rpds-py==2026.12.2 \
     #   -c requirements-lock.txt
     #   jsonschema
     #   referencing
-sse-starlette==4.0.2 \
-    --hash=sha256:525f5965119cfe176966e305a54cd21ffe804df812e8d77263626c4e15859cc5 \
-    --hash=sha256:e35ab25d2e5331e7e3bdb86dff5b962561445e599f0e3877bc63721dd5d8b0d3
+sse-starlette==4.0.4 \
+    --hash=sha256:9e4527f9aa94b8ed73c41ebec1dc7be34c8558d03b3088a0dc4fa06b8b1853ca \
+    --hash=sha256:bad1511af5b5033d067df6d9d45d3bb5158e31439d269eb9f6fd4ddd8e40a288
     # via mcp
 starlette==1.11.2 \
     --hash=sha256:1b1fea89bb142be4c71d5f5570ad4f113a418c5909c5bb351a69a041a4cd89dc \
