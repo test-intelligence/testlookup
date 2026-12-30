@@ -38,9 +38,10 @@ async function open(page: Page, path: string, world: ReturnType<typeof similarWo
 test('a failed result: opening Similar failures asks once and lists five links of the project', async ({ page }) => {
   const { api, errors } = await open(page, TEST_CASE_PATH, similarWorld())
   await expect(tab(page, 'History')).toHaveAttribute('aria-selected', 'true')
-  const names = await tabs(page).getByRole('tab').allTextContents()
-  expect(names.map((n) => n.trim().replace(/\s*\d+$/, ''))).toEqual(['History', 'Steps', 'Details', 'HTTP exchanges', 'Similar failures', 'Triage evidence'])
   await networkQuiet(page, api)
+  // Triage evidence waits for the reader's role in the run's project, so the list is asked for until it is whole.
+  await expect.poll(async () => (await tabs(page).getByRole('tab').allTextContents()).map((n) => n.trim().replace(/\s*\d+$/, '')))
+    .toEqual(['History', 'Steps', 'Details', 'HTTP exchanges', 'Similar failures', 'Triage evidence'])
   expect(requestsTo(api, SIMILAR), 'no similar read on load').toEqual([])
 
   await tab(page, 'Similar failures').click()
@@ -133,6 +134,8 @@ for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     const { api, errors } = await open(page, TEST_CASE_PATH, similarWorld())
     await networkQuiet(page, api)
+    // All six before they are measured: Triage evidence comes with the reader's role in the run's project.
+    await expect(tabs(page).getByRole('tab')).toHaveCount(6)
     const boxes = await tabs(page).getByRole('tab').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))
     expect(boxes).toHaveLength(6)
     const tops = new Set(boxes.map((b) => Math.round(b.top)))

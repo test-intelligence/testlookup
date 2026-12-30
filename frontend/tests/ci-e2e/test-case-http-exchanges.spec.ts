@@ -118,9 +118,11 @@ test('the Run page\'s side panel has no HTTP exchanges tab or read', async ({ pa
   await page.locator(`[data-test-row="${first?.id}"]`).click()
   const pane = opened(page, String(first?.test_name))
   await expect(pane.locator('[data-test-case-body]')).toHaveAttribute('data-compact', 'true')
-  const names = await pane.getByRole('tablist', { name: 'Test case sections' }).getByRole('tab').allTextContents()
-  expect(names.map((n) => n.trim().replace(/\s*\d+$/, ''))).toEqual(['History', 'Steps', 'Details', 'Triage evidence'])
   await networkQuiet(page, api)
+  // Triage evidence waits for the reader's role in the run's project, so the list is asked for until it is whole.
+  const paneTabs = pane.getByRole('tablist', { name: 'Test case sections' }).getByRole('tab')
+  await expect.poll(async () => (await paneTabs.allTextContents()).map((n) => n.trim().replace(/\s*\d+$/, '')))
+    .toEqual(['History', 'Steps', 'Details', 'Triage evidence'])
   expect(requestsTo(api, /\/http-exchanges$/)).toEqual([])
   expect(api.unhandled).toEqual([])
   expect(errors).toEqual([])
