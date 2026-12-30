@@ -1,4 +1,4 @@
-name: QA fold visual capture for PR 922
+name: QA complete page visual capture for PR 922
 on:
   push:
     branches: [qa/exploratory-visual-capture-20261229-922]
@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: f62d73f56dda2fade7857e78bc4d26f87d6e02fa
+          ref: 1e5824717731e0e275b8a10785aa6a4a4b0e5618
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -35,7 +35,7 @@ jobs:
         if: matrix.shard == 1
         run: npm run test:e2e:ci -- fold-budget.spec.ts --grep '/(coverage|flaky):' --retries=0
       - name: Capture Linux images without changing application code
-        run: npm run test:visual -- --update-snapshots=changed prod-coverage.visual.spec.ts prod-coverage-on.visual.spec.ts prod-notify-flaky.visual.spec.ts --shard=${{ matrix.shard }}/2 --retries=0
+        run: npm run test:visual -- --update-snapshots=changed prod-coverage.visual.spec.ts prod-coverage-on.visual.spec.ts prod-in-page.visual.spec.ts prod-in-page-b.visual.spec.ts prod-insights-cadence.visual.spec.ts prod-notify-flaky.visual.spec.ts --grep 'coverage regions|coverage Wave 3 regions|coverage W08 regions|coverage map, tests that need review|the Coverage score with a configured cadence|Fix tagging after the untagged callout|flaky regions|a detected test.s details and Propose quarantine' --shard=${{ matrix.shard }}/2 --retries=0
       - name: Package changed images and source attribution
         shell: python
         run: |
@@ -44,7 +44,7 @@ jobs:
           target = root / "qa-visual-capture"
           target.mkdir()
           source = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
-          assert source == "f62d73f56dda2fade7857e78bc4d26f87d6e02fa"
+          assert source == "1e5824717731e0e275b8a10785aa6a4a4b0e5618"
           prefix = "frontend/tests/visual/__screenshots__/linux/"
           paths = subprocess.check_output(["git", "diff", "--name-only", "HEAD"], cwd=root, text=True).splitlines()
           assert all(name.startswith(prefix) and name.endswith(".png") for name in paths), "Tracked source changed during capture"

@@ -128,10 +128,25 @@ text and overlap. An earlier 901 px Flaky attempt remains recorded as a failure.
 
 The bounded loop now selects 24 browser cases: 19 page journeys, one personal
 notification case and four Coverage/Flaky height and overflow controls. The
-expanded full loop and new Linux screenshots still require validation after
-this follow-up is committed. No thresholds or snapshot tolerances were relaxed.
+expanded full loop still requires validation on the final committed candidate.
+No thresholds or snapshot tolerances were relaxed.
 Current main `2f0a046e27e64bdaa746ddc45e7848ac1e182ba3` was reconciled before
 the follow-up; its request-reference changes also passed 75 local focused tests.
+
+Targeted Linux capture `52667445699`, pinned to source
+`f62d73f56dda2fade7857e78bc4d26f87d6e02fa`, passed ten functional checks and
+17 visual cases with zero retries. Linux measured Coverage at 1,388 px and
+Flaky Tests at 898 px; both 1280 px overflow controls passed without clipping.
+The capture produced sixteen reviewed PNG changes: two suite-breakdown crops
+are 16 px shorter, twelve adjacent Coverage chart crops are 1 px shorter and
+two Flaky table crops are 1 px taller. The chart crops lose one background row
+and differ only at expand-icon antialiasing. Flaky table crops gain one border
+row with at-most-one-pixel vertical raster placement and icon/badge-edge
+antialiasing. Data, labels, row counts, column widths and readability are
+unchanged; no content is removed.
+Artifact ZIP digests, exact source attribution and all image hashes were
+verified before byte-for-byte import. The temporary read-only capture workflow
+is excluded from the application branch. Normal full PR CI remains required.
 
 Website browser checks passed 24/24 twice. The same checks against its baseline
 failed 18 times across all four finding IDs. Full local validation of signed
