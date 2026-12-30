@@ -44,6 +44,7 @@ tests:
         operation: agent_pipeline
         severity: warning
       exp_annotations:
+        runbook_url: "https://github.com/test-intelligence/testlookup/blob/main/docs/operations/alert-runbooks.md#testlookupdownstreamoutboxfailed"
         summary: Durable downstream work exhausted retries
         description: Operation agent_pipeline has 2 terminal failed outbox rows. Empty broker queues and Celery SUCCESS do not imply business completion. Inspect durable outbox outcomes and use the authorized replay process after fixing the cause.
   - eval_time: 13m
@@ -143,6 +144,7 @@ tests:
         operation: agent_pipeline
         severity: warning
       exp_annotations:
+        runbook_url: "https://github.com/test-intelligence/testlookup/blob/main/docs/operations/alert-runbooks.md#testlookupdownstreamoutboxfailed"
         summary: Durable downstream work exhausted retries
         description: Operation agent_pipeline has 2 terminal failed outbox rows. Empty broker queues and Celery SUCCESS do
           not imply business completion. Inspect durable outbox outcomes and use the authorized replay process after fixing
@@ -153,6 +155,7 @@ tests:
         operation: agent_pipeline
         severity: warning
       exp_annotations:
+        runbook_url: "https://github.com/test-intelligence/testlookup/blob/main/docs/operations/alert-runbooks.md#testlookupdownstreamoutboxfailed"
         summary: Durable downstream work exhausted retries
         description: Operation agent_pipeline has 1 terminal failed outbox rows. Empty broker queues and Celery SUCCESS do
           not imply business completion. Inspect durable outbox outcomes and use the authorized replay process after fixing

@@ -31,6 +31,7 @@ tests:
         role: api
         severity: critical
       exp_annotations:
+        runbook_url: "https://github.com/test-intelligence/testlookup/blob/main/docs/operations/db-pool-metrics.md"
         summary: A database connection pool is > 90% utilized
         description: At least one api process has used over 90% of its PostgreSQL pool capacity, including configured overflow. Investigate held connections and slow transactions; check the fleet connection budget before increasing pool limits.
   - eval_time: 4m
@@ -53,6 +54,7 @@ tests:
         role: worker
         severity: critical
       exp_annotations:
+        runbook_url: "https://github.com/test-intelligence/testlookup/blob/main/docs/operations/db-pool-metrics.md"
         summary: A database connection pool is > 90% utilized
         description: At least one worker process has used over 90% of its PostgreSQL pool capacity, including configured overflow. Investigate held connections and slow transactions; check the fleet connection budget before increasing pool limits.
   - eval_time: 4m30s
