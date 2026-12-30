@@ -83,6 +83,8 @@ authenticated TLS ingress and send Prometheus to **every** replica as
 
 ## Routing, context and maintenance
 
+Each rule has a `runbook_url` annotation, which Alertmanager passes to the receiver with the alert. [Alert runbooks](alert-runbooks.md) lists every alert and where its runbook is.
+
 Alerts group by installation, environment, cluster, namespace and alert name.
 Critical alerts wait 10 seconds and repeat every 30 minutes; other incidents
 wait 30 seconds and repeat every four hours. A separate watchdog route sends

@@ -30,6 +30,7 @@ groups:
         annotations:
           summary: "A durable telemetry exporter queue is nearing its limit"
           description: "Check the {{ $labels.exporter }} destination, credentials and storage. The remaining buffer can fill during an outage. Runbook at docs/operations/durable-telemetry.md."
+          runbook_url: "https://github.com/test-intelligence/testlookup/blob/main/docs/operations/durable-telemetry.md"
 
       - alert: TestLookupTelemetryExportLoss
         expr: |
@@ -48,3 +49,4 @@ groups:
         annotations:
           summary: "A durable telemetry hop refused or lost data"
           description: "Review Collector receiver refusals, enqueue failures, exporter retry exhaustion and available disk. Compare the last known searchable trace or log with the source. Runbook at docs/operations/durable-telemetry.md."
+          runbook_url: "https://github.com/test-intelligence/testlookup/blob/main/docs/operations/durable-telemetry.md"
