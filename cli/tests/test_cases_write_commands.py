@@ -272,6 +272,18 @@ def test_a_row_that_cannot_be_saved_stops_the_import(server, sheet):
     assert "Nothing was imported: 2 rows cannot be saved." in said
 
 
+def test_a_feature_file_is_sent_as_it_is_and_its_scenarios_are_named_by_their_line(server, tmp_path):
+    path = tmp_path / "checkout.feature"
+    path.write_text("Feature: Checkout\n  Scenario:\n    Given a basket\n", encoding="utf-8")
+    nameless = {"row": 2, "outcome": "invalid", "title": "", "reasons": ["The scenario needs a name (3 to 500 characters)."]}
+    server["imports"] = [{**_report(True, [nameless], create=4, invalid=1), "format": "gherkin", "mapping_report": None}]
+    result, said = _run("import", str(path), "-p", P1)
+    assert result.exit_code == 2, said
+    assert b'filename="checkout.feature"' in server["calls"][-1][3] and b"Feature: Checkout" in server["calls"][-1][3]
+    assert "Line 2: The scenario needs a name (3 to 500 characters)." in said and "Row" not in said
+    assert "Nothing was imported: 1 scenario cannot be saved." in said
+
+
 def test_partial_imports_the_rest_and_still_names_the_rows(server, sheet):
     server["imports"] = [_report(True, [BAD], create=2, invalid=1), _report(False, [BAD], create=2, created=2, invalid=1)]
     result, said = _run("import", sheet, "-p", P1, "--partial")

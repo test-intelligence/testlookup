@@ -53,6 +53,8 @@ READ_ONLY = (
 )
 #: ``--step "Open the cart => It lists two items"``
 EXPECTED = "=>"
+#: The ``format`` a report has for a Gherkin feature file.
+GHERKIN = "gherkin"
 #: Rows named on the terminal; ``-o json`` has every row.
 MAX_ROWS_SHOWN = 50
 #: A longer value is not shown beside the name of its field.
@@ -275,6 +277,15 @@ def update_case(
     output.print_success(f"Saved {_named(case)} as version {case.get('version')}.")
 
 
+def _where(report: dict, row: dict) -> str:
+    """``Row 7``; ``Line 7`` of a Gherkin feature file, whose rows are scenarios."""
+    return f"{'Line' if report.get('format') == GHERKIN else 'Row'} {row.get('row')}"
+
+
+def _row_count(report: dict, number: int) -> str:
+    return _count(number, "scenario", "scenarios") if report.get("format") == GHERKIN else _count(number, "row", "rows")
+
+
 def _import_problems(report: dict) -> list[str]:
     """One line per row that was not, or would not be, imported because of what it holds."""
     lines = []
@@ -282,7 +293,7 @@ def _import_problems(report: dict) -> list[str]:
         if row.get("outcome") in NOT_IMPORTED:
             why = " ".join(str(reason) for reason in row.get("reasons") or []) or str(row.get("outcome"))
             title = f" ({row.get('title')})" if row.get("title") else ""
-            lines.append(f"Row {row.get('row')}{title}: {why}")
+            lines.append(f"{_where(report, row)}{title}: {why}")
     return lines
 
 
@@ -308,7 +319,7 @@ def _import_changes(report: dict) -> list[str]:
             what = f"added as {row['new_status']}"
         else:
             continue
-        lines.append(f"Row {row.get('row')} ({row.get('title')}): {what}")
+        lines.append(f"{_where(report, row)} ({row.get('title')}): {what}")
     return lines
 
 
@@ -318,7 +329,7 @@ def _count(number: Any, one: str, many: str) -> str:
 
 @cases_app.command("import")
 def import_cases(
-    file: Path = typer.Argument(..., exists=True, dir_okay=False, readable=True, help="A .csv or .xlsx file, as the page's Import takes it."),
+    file: Path = typer.Argument(..., exists=True, dir_okay=False, readable=True, help="A .csv, .xlsx or Gherkin .feature file, as the page's Import takes it."),
     project: str = typer.Option(..., "--project", "-p", help="Project id or name (required)."),
     update: bool = typer.Option(
         False, "--update",
@@ -349,13 +360,13 @@ def import_cases(
     background: bool = typer.Option(
         False, "--background",
         help="Import through a server job and wait for it: up to 50,000 rows and 50 MB. "
-             "Used by itself for a file above 2,000 rows or 5 MB.",
+             "Used by itself for a file above 2,000 rows or 5 MB (a feature file: 1 MB).",
     ),
     timeout: float = typer.Option(TIMEOUT_SECONDS, "--timeout", help="Seconds to wait for a background import (default 1800)."),
     output_format: str = _FORMAT,
     profile_name: str = _PROFILE,
 ):
-    """Import test cases from a CSV or Excel file. New cases are drafts unless --apply-status is given; a row whose case the project already has is skipped."""
+    """Import test cases from a CSV, Excel or Gherkin feature file. New cases are drafts unless --apply-status is given; a row whose case the project already has is skipped."""
     _check_format(output_format)
 
     async def send(pid: str, read_by: dict[str, str], *, check_only: bool) -> dict:
@@ -425,7 +436,7 @@ def import_cases(
             said.append(f"{int(summary['duplicate']):,} already in the project")
         (output.print_warning if problems else output.print_success)(f"{file.name}: {', '.join(said)}.")
     if problems and not (partial and not checked):
-        what = _count(problem_count, "row", "rows")
+        what = _row_count(report, problem_count)
         output.print_error(
             f"{what} cannot be imported." if dry_run
             else f"Nothing was imported: {what} cannot be saved. Correct the file, or pass --partial to import the rest." if checked
