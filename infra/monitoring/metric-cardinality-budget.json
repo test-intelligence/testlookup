@@ -8,7 +8,7 @@
     "cluster",
     "namespace"
   ],
-  "task_registry_limit": 128,
+  "task_registry_limit": 144,
   "families": [
     {
       "instrument": "test_case_transitions_total",
@@ -129,9 +129,9 @@
         "task_name": "MAX_METRIC_TASK_NAMES+other",
         "status": "TASK_STATES"
       },
-      "max_children": 1419,
+      "max_children": 1595,
       "max_samples_per_child": 2,
-      "max_series_per_process": 2838
+      "max_series_per_process": 3190
     },
     {
       "instrument": "celery_task_runtime_seconds",
@@ -140,9 +140,9 @@
         "task_name": "MAX_METRIC_TASK_NAMES+other",
         "queue_name": "TASK_QUEUE_FAMILIES"
       },
-      "max_children": 1032,
+      "max_children": 1160,
       "max_samples_per_child": 15,
-      "max_series_per_process": 15480
+      "max_series_per_process": 17400
     },
     {
       "instrument": "celery_task_queue_wait_seconds",
@@ -166,7 +166,7 @@
       "max_series_per_process": 64
     }
   ],
-  "conservative_series_per_process": 22574,
+  "conservative_series_per_process": 24846,
   "retired_families": [
     "testlookup_test_cases_by_state",
     "testlookup_automation_cases_orphaned",

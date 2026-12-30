@@ -140,6 +140,7 @@ Every group has `--help`, for example `testlookup upload file --help`.
 | `upload` | `file <path>`, `dir <directory>` | Upload one report file, or every `.xml`, `.json` and `.trx` file in a directory (see [Uploading results](#uploading-results)) |
 | `ci-verdict` | (top-level command) | Quarantine-aware CI gate: exit 0 when every failure in a run is quarantined (see [Gating CI with ci-verdict](#gating-ci-with-ci-verdict)) |
 | `compliance-pack` | `verify <zip>`, `list <release>`, `generate <release>`, `download <release> -o <zip>` | Verify a downloaded compliance pack offline: every file against its manifest and the Ed25519 signature (`--public-key`, `--manifest-sha256`, `--require-signature`, `--json`; see [Verifying a compliance pack](#verifying-a-compliance-pack)); list, build (QA lead) and download a release's packs (`--pack` for one id; default the newest) |
+| `audit` | `verify`, `verify-export <file>` | Compare the deployment's audit records with their signed checkpoints (administrator); check a downloaded audit trail offline (see [Checking the audit records](#checking-the-audit-records)) |
 | `release` | `gate <release>`, `evidence <release>`, `list` | The release's gate verdict as a CI exit code (`--evaluate`, `--fail-on`, `--fail-open`, `--json`; see [Gating a release](#gating-a-release)); advisory evidence for one build as JSON (see [Advisory release evidence](#advisory-release-evidence)); releases with their standing verdict |
 | `quarantine` | `list`, `approve <id>`, `reject <id>`, `release <id>` | The Flaky › Quarantine queue; approve (`--reason`, `--days`), reject, release early (`--reason`) — QA lead |
 | `defects` | `jira preview`, `jira create` | Preview or file a failure signature (`--fingerprint` or `--cluster`) as a Jira issue (`--target webhook` emits the outbound event instead) |
@@ -393,6 +394,29 @@ reachable LLM the summary is the deterministic one, and it says so.
 comparison it cannot judge prints a warning and exits `0`. Both commands take
 `--json` (or `-o json`) for the REST body.
 
+## Checking the audit records
+
+```bash
+testlookup audit verify                                                  # the records in the database
+testlookup audit verify-export test-management-audit.json --public-key key.pem   # a file, on this computer
+```
+
+`audit verify` asks the deployment to compare all audit records with their signed checkpoints and waits for the
+answer (`--timeout`, 1800 seconds by default). It needs an administrator. It prints one line for each table and names
+each period in which a record was changed, removed or added; `--json` prints the answer as JSON. The deployment makes
+checkpoints only with `AUDIT_SEAL_ENABLED=true`.
+
+`audit verify-export` checks the JSON file from **Test Management › Audit log › Export**. It sends no request. With
+`--public-key`, the key that verifies the deployment's compliance packs, it also checks who wrote the file. A CSV
+export has nothing to check it against, so export JSON for this.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Everything matches |
+| `1` | Something was changed, removed or added |
+| `2` | There is no answer: the check did not finish, there are no checkpoints yet, or the file cannot be read |
+| `3`, `4`, `6` | Not signed in, not allowed, or the time was up |
+
 ## Verifying a compliance pack
 
 A compliance pack generated since W11 carries `signature.json`: an Ed25519
@@ -589,9 +613,14 @@ testlookup cases import cases.csv --project "Checkout Service" --update
   nothing differs it saves nothing. If somebody saved the case since, the server refuses the edit (exit `1`):
   a file from `cases get` carries the version it was read at, and `--expected-version` states one by hand.
 - An edit never changes the status. Review requests, approvals, status changes and deleting stay on the page.
+- **`--file`** also takes `external_ref`, the case's ID in another system, such as `testrail:C1234`. `cases get`
+  prints it.
 - **`import`** reads the `.csv` or `.xlsx` file that the page's **Import** reads. It checks the whole file first. If a row cannot be saved it lists the rows with their reasons, imports nothing and exits `2`;
   `--partial` imports the others. A case the project already has is skipped. With `--update`, a row whose **ID**
-  names a case changes that case if its **Version** is still the current one.
+  names a case changes that case if its **Version** is still the current one, and `--dry-run` prints the old and the
+  new value of each field that would change.
+- **`import --apply-status`** also gives each case the status in the file's **Status** column, for a move from another
+  tool. It needs an administrator. Nobody is recorded as the approver. A case that is in review keeps its status.
 - With an API key that has scopes, writing needs `testcase:write` (or `project:write`), and `project:read`
   beside it, because the commands look the project and the case up first.
 
@@ -711,7 +740,7 @@ Commands that show AI-generated reports (`intelligence show`) print the
 report's review state and the AI disclaimer to stderr. `unknown` means the
 server sent no review status: treat the report as an unreviewed draft.
 
-Apart from `ci-verdict`, `release gate` and `compliance-pack verify` (above), failures map to stable exit codes:
+Apart from `ci-verdict`, `release gate`, `compliance-pack verify` and `audit` (above), failures map to stable exit codes:
 
 | Code | Meaning |
 |---|---|

@@ -27,6 +27,7 @@ from app.core.deps import get_current_active_user, require_instance_admin
 from app.db.postgres import get_db
 from app.models.postgres import FeatureFlag, Project, SuiteMembershipParityRun, User
 from app.models.schemas import (
+    AuditIntegrityRead,
     DataBackfillResponse,
     DataUpgradeRead,
     SuiteParityCutover,
@@ -469,6 +470,60 @@ async def trigger_data_upgrade_check(
             status_code=503,
             detail="The task queue is unavailable, so the task was not queued. Check that the worker and Redis are running.",
         ) from exc
+
+
+@router.get(
+    "/audit-integrity",
+    response_model=AuditIntegrityRead,
+    dependencies=[Depends(require_instance_admin())],
+)
+async def get_audit_integrity(db: AsyncSession = Depends(get_db)):
+    """What the last check of the audit records against their signed checkpoints found (TM-4 A4).
+
+    ``running``: a check is at work now. ``last``: the newest finished one, with every stretch of each audit
+    table that no longer matches. Reads only; ``POST /audit-integrity/check`` starts a new one."""
+    from app.services.audit_integrity_service import state  # noqa: PLC0415
+
+    return await state(db)
+
+
+@router.post(
+    "/audit-integrity/check",
+    response_model=AuditIntegrityRead,
+    status_code=202,
+    dependencies=[Depends(require_instance_admin())],
+)
+async def trigger_audit_integrity_check(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Check every audit record against the signed checkpoints, in the worker. Reads the records only.
+
+    While a check is at work the answer describes that one and no second one starts."""
+    from app.services import audit_integrity_service as integrity  # noqa: PLC0415
+    from app.services import data_backfill_service as backfills  # noqa: PLC0415
+
+    run, created = await integrity.begin(db)
+    if created:
+        run_id = run.id
+        # Committed first: the worker must never be handed a check it cannot see.
+        await db.commit()
+        try:
+            from app.worker.tasks import check_audit_integrity
+            result = check_audit_integrity.apply_async(kwargs={"run_id": str(run_id)})
+        except Exception as exc:
+            logger.error(
+                "admin_audit_integrity_dispatch_failed", actor_user_id=str(current_user.id), error=str(exc),
+            )
+            await backfills.fail(db, run_id, integrity.NOT_STARTED_SENTENCE)
+            await db.commit()
+            raise HTTPException(
+                status_code=503,
+                detail="The task queue is unavailable, so the check was not started. Check that the worker and Redis are running.",
+            ) from exc
+        logger.info("admin_triggered_audit_integrity_check", actor_user_id=str(current_user.id), task_id=result.id)
+        await _record_trigger(db, current_user, "check_audit_integrity", result.id)
+    return await integrity.state(db)
 
 
 @router.post(

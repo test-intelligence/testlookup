@@ -145,9 +145,15 @@ export default function CreateCaseForm({
             <FolderSelect id="tm-field-folder" folders={folders} value={draft.folderId} onChange={(value) => set('folderId', value)} before={[{ value: '', label: NO_FOLDER_LABEL }]} />
           </div>
         )}
-        <div>
-          <label htmlFor="tm-field-tags" className={LABEL}>Tags</label>
-          <input id="tm-field-tags" className="input w-full" value={draft.tags} onChange={e => set('tags', e.target.value)} placeholder="Comma-separated, e.g. smoke, checkout" />
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label htmlFor="tm-field-tags" className={LABEL}>Tags</label>
+            <input id="tm-field-tags" className="input w-full" value={draft.tags} onChange={e => set('tags', e.target.value)} placeholder="Comma-separated, e.g. smoke, checkout" />
+          </div>
+          <div>
+            <label htmlFor="tm-field-external" className={LABEL}>External Ref</label>
+            <input id="tm-field-external" className="input w-full" value={draft.externalRef} onChange={e => set('externalRef', e.target.value)} placeholder="The case in another system, e.g. testrail:C1234" />
+          </div>
         </div>
         <CustomFieldInputs
           fields={fields} drafts={draft.customFields} people={people} columns={2} labelClassName={LABEL}

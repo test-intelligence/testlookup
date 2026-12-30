@@ -14,9 +14,12 @@
 7. The janitor expires a finished export and removes its file, fails an export whose worker died, and
    re-sends one whose message was lost (three times, then fails it).
 8. Every download is recorded in ``settings_audit_log`` and never in ``test_case_audit_logs``.
+9. The audit trail (TM-4 A2) is a kind of its own: QA_LEAD, the Audit tab's filters, the same signed file as the
+   direct export, which refuses above its limit and names this one.
 """
 from __future__ import annotations
 
+import base64
 import csv
 import inspect
 import io
@@ -27,6 +30,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
+from cryptography.hazmat.primitives.serialization import load_pem_public_key
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, func, select, update
@@ -49,6 +53,7 @@ from app.routers import test_management as tm_router
 from app.routers import test_management_exports
 from app.services import download_audit
 from app.services import test_case_export_job_vocab as vocab
+from app.services import compliance_signing, test_management_audit_export as audit_export
 from app.services.compliance_pack_service import COMPLIANCE_BUCKET
 from app.worker import test_case_export_runner as runner
 
@@ -183,7 +188,8 @@ async def world(pg_engine, monkeypatch):
     finally:
         async with factory() as s:
             await s.execute(delete(SettingsAuditLog).where(
-                SettingsAuditLog.setting_key.in_([f"test_management_export:{p.id}" for p in (a, b)])))
+                SettingsAuditLog.setting_key.in_([f"{name}:{p.id}" for p in (a, b)
+                                                  for name in ("test_management_export", "test_audit_export")])))
             await s.execute(delete(Project).where(Project.id.in_([a.id, b.id])))     # the jobs go with them
             await s.execute(delete(User).where(User.id.in_([u.id for u in (lead, tess, vic, out)])))
             await s.commit()
@@ -234,8 +240,8 @@ def _rows(content: bytes):
     return list(csv.DictReader(io.StringIO(text[1:])))
 
 
-async def _downloads(world):
-    key = f"test_management_export:{world.a.id}"
+async def _downloads(world, export="test_management_export"):
+    key = f"{export}:{world.a.id}"
     async with world.factory() as s:
         return (await s.execute(select(SettingsAuditLog).where(SettingsAuditLog.setting_key == key)
                                 .order_by(SettingsAuditLog.created_at))).scalars().all()
@@ -427,7 +433,7 @@ async def test_starting_an_export_is_refused_before_anything_is_queued(world):
     assert not_a_member.status_code == 403
     assert (no_project.status_code, no_project.json()["detail"]["code"]) == (422, "project_required")
     assert (plain_excel.status_code, plain_excel.json()["detail"]) == (422, {
-        "code": "format_invalid", "message": "A cases export is written as one of: xlsx-v2, csv, json."})
+        "code": "format_invalid", "message": "An export of cases is written as one of: xlsx-v2, csv, json."})
     assert unknown_filter.status_code == 422
     assert (listed_without.status_code, listed_without.json()["detail"]["code"]) == (422, "project_required")
     async with world.factory() as s:
@@ -652,3 +658,99 @@ async def test_downloads_are_recorded_in_the_settings_audit_log_and_never_in_the
     assert recorded[0].changed_fields == [
         f"project_id={world.a.id}", "format=csv", "rows=2", f"subject=job:{job_id}", "via=session"]
     assert await _trail(world) == before
+
+
+# ── 9. the audit trail ───────────────────────────────────────────────────────
+
+
+async def _changes(world, *titles):
+    """One entry of the trail per title, an hour apart from ``T0``; the first by Tess, the others by the lead."""
+    async with world.factory() as s:
+        s.add_all([
+            TestCaseAuditLog(
+                project_id=world.a.id, entity_type="test_case", entity_id=world.pay.id, action="updated",
+                actor_id=(world.lead if index else world.tess).id, actor_name="=lead" if index else "tess",
+                old_values={"title": "before"}, new_values={"title": title}, created_at=T0 + timedelta(hours=index),
+            ) for index, title in enumerate(titles)
+        ])
+        s.add(TestCaseAuditLog(project_id=world.b.id, entity_type="test_case", entity_id=world.b_case.id,
+                               action="updated", actor_name="out", created_at=T0))
+        await s.commit()
+
+
+async def _public_key(world, key_id):
+    async with world.factory() as s:
+        return (await compliance_signing.public_keys(s))[key_id]
+
+
+async def test_the_audit_trail_runs_as_a_job_and_its_file_is_the_direct_exports(world):
+    await _changes(world, "one", "two", "three")
+    async with world.factory() as s:                    # the hourly checkpoint makes the deployment's key
+        await compliance_signing.active_signing_key(s, actor=None, create=True)
+        await s.commit()
+    for person in (world.tess, world.vic):
+        assert (await _start(world, person, "audit")).status_code == 403
+    assert _sent(world) == []
+
+    window = {"from": (T0 + timedelta(minutes=30)).isoformat(), "to": (T0 + timedelta(hours=5)).isoformat()}
+    before = await _trail(world)
+    job_id = await _finished(world, world.lead, "audit", format="json", action=["updated"],
+                             actor_id=str(world.lead.id), **window)
+    async with _client(world, world.lead) as client:
+        read = (await client.get(f"{BASE}/case-exports/{job_id}")).json()
+        file = await client.get(f"{BASE}/case-exports/{job_id}/download")
+        direct = await client.get(f"{BASE}/audit/export", params={
+            "project_id": str(world.a.id), "format": "json", "action": "updated", "actor_id": str(world.lead.id),
+            **window})
+    assert (read["kind"], read["row_count"], read["file_name"][:21]) == ("audit", 2, "test-management-audit")
+    document, straight = json.loads(file.content), json.loads(direct.content)
+    assert [entry["new_values"]["title"] for entry in document["entries"]] == ["three", "two"], (
+        "newest first; Tess's change, the other project's and what lies outside the dates are not in the file")
+    assert document["entries"] == straight["entries"]
+    assert document["manifest"] == read["manifest"]
+    assert document["manifest"]["filters"] == {
+        "action": ["updated"], "actor_id": str(world.lead.id), **read["filters"]}
+    assert set(read["filters"]) == {"action", "actor_id", "from", "to"}
+    # The same facts travel in the headers, for the CSV file that has nowhere else to say them.
+    assert file.headers["x-audit-export-sha256"] == read["manifest"]["sha256"] == straight["manifest"]["sha256"]
+    assert file.headers["x-audit-export-rows"] == "2"
+    for signed in (document, straight):
+        signature = signed["signature"]
+        assert signature["manifest_sha256"] == audit_export.manifest_digest(signed["manifest"])
+        statement = audit_export.SIGNED_STATEMENT.format(
+            project_id=world.a.id, manifest_sha256=signature["manifest_sha256"], key_id=signature["key_id"])
+        load_pem_public_key((await _public_key(world, signature["key_id"])).encode()).verify(
+            base64.b64decode(signature["signature"]), statement.encode())       # raises when it does not hold
+    # Recorded as downloads of the trail, with the digest of what was taken; the trail itself did not change.
+    recorded = await _downloads(world, "test_audit_export")
+    assert [row.action for row in recorded] == [download_audit.TEST_AUDIT_EXPORT_DOWNLOADED] * 2
+    assert f"sha256={read['manifest']['sha256']}" in recorded[0].changed_fields
+    assert f"subject=job:{job_id}" in recorded[0].changed_fields
+    assert await _trail(world) == before
+
+
+async def test_a_direct_audit_export_over_its_limit_names_the_background_one(world, monkeypatch):
+    await _changes(world, "one", "two", "three")
+    monkeypatch.setattr(audit_export, "AUDIT_EXPORT_MAX_ROWS", 2)
+    async with _client(world, world.lead) as client:
+        refused = await client.get(f"{BASE}/audit/export", params={"project_id": str(world.a.id)})
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == {
+        "code": "export_too_large", "rows": 3, "limit": 2,
+        "message": "3 audit entries match: a direct export holds at most 2. Export them in the background from the "
+                   "Audit tab, or narrow the dates or the filters."}
+    assert await _downloads(world, "test_audit_export") == []
+    job_id = await _finished(world, world.lead, "audit")
+    async with _client(world, world.lead) as client:
+        rows = _rows((await client.get(f"{BASE}/case-exports/{job_id}/download")).content)
+    assert [json.loads(row["new_values"])["title"] for row in rows] == ["three", "two", "one"]
+    assert rows[0]["actor_name"] == "'=lead", "a formula-looking name is written inert"
+
+
+async def test_an_audit_export_is_refused_as_the_audit_tab_refuses_the_same_filters(world):
+    backwards = await _start(world, world.lead, "audit", **{"from": T0.isoformat(), "to": T0.isoformat()})
+    workbook = await _start(world, world.lead, "audit", format="xlsx")
+    assert (backwards.status_code, backwards.json()["detail"]) == (422, audit_export.AUDIT_RANGE_INVALID)
+    assert (workbook.status_code, workbook.json()["detail"]["message"]) == (
+        422, "An export of audit entries is written as one of: csv, json.")
+    assert _sent(world) == []

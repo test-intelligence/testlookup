@@ -17,7 +17,7 @@ the signal to purge that collection could not be seen. Instance admins
 only: the counts span tenants. A cache that cannot be read is a 503, never
 a page of zeros.
 
-Source: [backend/app/routers/admin_maintenance.py:569](../../../backend/app/routers/admin_maintenance.py#L569).
+Source: [backend/app/routers/admin_maintenance.py:624](../../../backend/app/routers/admin_maintenance.py#L624).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -94,6 +94,159 @@ stats
 
 Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
 
+## GET `/api/v1/admin/maintenance/audit-integrity`
+
+Get Audit Integrity
+
+What the last check of the audit records against their signed checkpoints found (TM-4 A4).
+
+``running``: a check is at work now. ``last``: the newest finished one, with every stretch of each audit
+table that no longer matches. Reads only; ``POST /audit-integrity/check`` starts a new one.
+
+Source: [backend/app/routers/admin_maintenance.py:475](../../../backend/app/routers/admin_maintenance.py#L475).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+db: AsyncSession=Depends(get_db)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "get_audit_integrity_api_v1_admin_maintenance_audit_integrity_get",
+  "parameters": [
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/AuditIntegrityRead"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/admin/maintenance/audit-integrity/check`
+
+Trigger Audit Integrity Check
+
+Check every audit record against the signed checkpoints, in the worker. Reads the records only.
+
+While a check is at work the answer describes that one and no second one starts.
+
+Source: [backend/app/routers/admin_maintenance.py:490](../../../backend/app/routers/admin_maintenance.py#L490).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=503, detail='The task queue is unavailable, so the check was not started. Check that the worker and Redis are running.')
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "trigger_audit_integrity_check_api_v1_admin_maintenance_audit_integrity_check_post",
+  "parameters": [
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "202": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/AuditIntegrityRead"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## POST `/api/v1/admin/maintenance/backfill-placeholder-test-cases`
 
 Trigger Placeholder Backfill
@@ -110,7 +263,7 @@ Idempotent — subsequent calls produce zero rows once the first run
 has filled the gaps. Returns the Celery task id so the caller can
 correlate with worker logs.
 
-Source: [backend/app/routers/admin_maintenance.py:75](../../../backend/app/routers/admin_maintenance.py#L75).
+Source: [backend/app/routers/admin_maintenance.py:76](../../../backend/app/routers/admin_maintenance.py#L76).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -212,7 +365,7 @@ Idempotent and safe to stop: a link with a record is never selected again.
 Nothing waits for this. A key it has not reached works as before, and gets
 its record when somebody adds it or links it again.
 
-Source: [backend/app/routers/admin_maintenance.py:306](../../../backend/app/routers/admin_maintenance.py#L306).
+Source: [backend/app/routers/admin_maintenance.py:307](../../../backend/app/routers/admin_maintenance.py#L307).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -315,7 +468,7 @@ Idempotent and safe to stop: a plan with a version is never selected
 again, and a plan the task has not reached gets the same row just before
 its next change.
 
-Source: [backend/app/routers/admin_maintenance.py:189](../../../backend/app/routers/admin_maintenance.py#L189).
+Source: [backend/app/routers/admin_maintenance.py:190](../../../backend/app/routers/admin_maintenance.py#L190).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -418,7 +571,7 @@ Idempotent and safe to stop: a result is imported once, and the task goes
 on where it stopped. A plan it has not reached is imported just before its
 next result. ``GET /data-backfills`` shows the report.
 
-Source: [backend/app/routers/admin_maintenance.py:359](../../../backend/app/routers/admin_maintenance.py#L359).
+Source: [backend/app/routers/admin_maintenance.py:360](../../../backend/app/routers/admin_maintenance.py#L360).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -522,7 +675,7 @@ Idempotent and safe to stop: a strategy with a version is never selected
 again, and one the task has not reached gets the same row just before its
 next change.
 
-Source: [backend/app/routers/admin_maintenance.py:247](../../../backend/app/routers/admin_maintenance.py#L247).
+Source: [backend/app/routers/admin_maintenance.py:248](../../../backend/app/routers/admin_maintenance.py#L248).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -626,7 +779,7 @@ next 15-minute beat tick.
 Idempotent — only writes to NULL rows, only provisions missing
 leads, never over-writes a manual reassignment.
 
-Source: [backend/app/routers/admin_maintenance.py:135](../../../backend/app/routers/admin_maintenance.py#L135).
+Source: [backend/app/routers/admin_maintenance.py:136](../../../backend/app/routers/admin_maintenance.py#L136).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -723,7 +876,7 @@ Backfills: ``test_plan_runs``, ``test_plan_history``, ``test_strategy_history``,
 Comparisons: ``test_plan_run_parity``, ``test_plan_history_parity``, ``test_strategy_history_parity``,
 ``requirement_parity``.
 
-Source: [backend/app/routers/admin_maintenance.py:410](../../../backend/app/routers/admin_maintenance.py#L410).
+Source: [backend/app/routers/admin_maintenance.py:411](../../../backend/app/routers/admin_maintenance.py#L411).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -831,7 +984,7 @@ For each kind: how many records there are, how many the backfill has not reached
 newest comparison of old and new. ``running``: a backfill is at work now; ``stopped``: one was cut off, and
 starting it again goes on where it was.
 
-Source: [backend/app/routers/admin_maintenance.py:430](../../../backend/app/routers/admin_maintenance.py#L430).
+Source: [backend/app/routers/admin_maintenance.py:431](../../../backend/app/routers/admin_maintenance.py#L431).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -908,7 +1061,7 @@ Compare the older test management data with the newer tables now, instead of ton
 
 Reads only, apart from the four answers it stores. ``GET /data-upgrades`` shows them.
 
-Source: [backend/app/routers/admin_maintenance.py:446](../../../backend/app/routers/admin_maintenance.py#L446).
+Source: [backend/app/routers/admin_maintenance.py:447](../../../backend/app/routers/admin_maintenance.py#L447).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -997,7 +1150,7 @@ failed, but never what. Instance admins only -- the entries are
 cross-tenant (run and project ids, error text, sanitized event payloads).
 A store that cannot be read is a 503, never an empty list.
 
-Source: [backend/app/routers/admin_maintenance.py:515](../../../backend/app/routers/admin_maintenance.py#L515).
+Source: [backend/app/routers/admin_maintenance.py:570](../../../backend/app/routers/admin_maintenance.py#L570).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1096,7 +1249,7 @@ Normally runs every 30s. Useful when an operator wants to confirm
 the drain is functional after a deploy without waiting for the
 next tick.
 
-Source: [backend/app/routers/admin_maintenance.py:474](../../../backend/app/routers/admin_maintenance.py#L474).
+Source: [backend/app/routers/admin_maintenance.py:529](../../../backend/app/routers/admin_maintenance.py#L529).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1192,7 +1345,7 @@ Requeue a stranded N27 intent only after its pipeline is marked failed: a
 pipeline left ``running`` refuses the retry until the stale-pipeline reaper
 (every 10 minutes, after 30) has failed it.
 
-Source: [backend/app/routers/admin_maintenance.py:662](../../../backend/app/routers/admin_maintenance.py#L662).
+Source: [backend/app/routers/admin_maintenance.py:717](../../../backend/app/routers/admin_maintenance.py#L717).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1296,7 +1449,7 @@ source changes) — best effort, a Redis error is logged by TYPE and never
 fails the POST. The body is ignored. Reversible until F-W25-2: turning the
 flag back ON at /settings/feature-flags resumes legacy reads and writes.
 
-Source: [backend/app/routers/admin_maintenance.py:937](../../../backend/app/routers/admin_maintenance.py#L937).
+Source: [backend/app/routers/admin_maintenance.py:992](../../../backend/app/routers/admin_maintenance.py#L992).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1385,7 +1538,7 @@ ENDS at ``cutover.cut_over_at`` (the 14 UTC days ending on that date, runs
 started before it), so the evidence stays readable and the dates after the
 cutover never read as missed days. Before it the answer is today's.
 
-Source: [backend/app/routers/admin_maintenance.py:798](../../../backend/app/routers/admin_maintenance.py#L798).
+Source: [backend/app/routers/admin_maintenance.py:853](../../../backend/app/routers/admin_maintenance.py#L853).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1462,7 +1615,7 @@ than ``RUN_STALE_MINUTES`` ago is still running (read before enqueueing;
 the runner's unique claim is the real guard). 503 when the broker refuses
 the task — its exception TYPE is logged, never echoed.
 
-Source: [backend/app/routers/admin_maintenance.py:895](../../../backend/app/routers/admin_maintenance.py#L895).
+Source: [backend/app/routers/admin_maintenance.py:950](../../../backend/app/routers/admin_maintenance.py#L950).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1545,7 +1698,7 @@ One comparison: its counts per reason, the projects with differences and the sam
 
 Project names are resolved at read time (None for a project deleted since).
 
-Source: [backend/app/routers/admin_maintenance.py:836](../../../backend/app/routers/admin_maintenance.py#L836).
+Source: [backend/app/routers/admin_maintenance.py:891](../../../backend/app/routers/admin_maintenance.py#L891).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 

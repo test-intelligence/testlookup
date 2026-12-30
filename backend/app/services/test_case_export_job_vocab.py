@@ -1,32 +1,35 @@
-"""Vocabulary of the background test-case exports (TM-2 E4): kinds, formats, limits, the refusal sentences.
+"""Vocabulary of the background exports of test management (TM-2 E4, TM-4 A2): kinds, formats, limits, sentences.
 
 One place for every value the route, the job service, the runner, the janitor,
 the download ticket, the clients and the tests share. The CHECK constraints of
-migration 0283 spell the same lists (``tests/test_test_case_export_job_vocab.py``
-pins the two together).
+migrations 0283 and 0316 spell the same lists (``tests/test_test_case_export_job_vocab.py``
+pins them together).
 """
 from __future__ import annotations
 
 from app.core.test_library_vocab import EXPORT_V2_FORMATS
 from app.services.test_management_data_export import DATA_EXPORT_FORMATS, DATA_EXPORT_MAX_ROWS
 
-KIND_CASES, KIND_HISTORY = "cases", "history"
-JOB_KINDS: tuple[str, ...] = (KIND_CASES, KIND_HISTORY)
+KIND_CASES, KIND_HISTORY, KIND_AUDIT = "cases", "history", "audit"
+JOB_KINDS: tuple[str, ...] = (KIND_CASES, KIND_HISTORY, KIND_AUDIT)
 
 QUEUED, RUNNING, SUCCEEDED, FAILED, EXPIRED = "queued", "running", "succeeded", "failed", "expired"
 JOB_STATUSES: tuple[str, ...] = (QUEUED, RUNNING, SUCCEEDED, FAILED, EXPIRED)
 LIVE_STATUSES: tuple[str, ...] = (QUEUED, RUNNING)
 
-#: What each kind writes: the lossless case formats (the import reads them back), the history's three.
+#: The audit trail's formats, direct and in the background.
+AUDIT_FORMATS: tuple[str, ...] = ("csv", "json")
+#: What each kind writes: the lossless case formats (the import reads them back), the history's three, the trail's two.
 JOB_FORMATS: dict[str, tuple[str, ...]] = {
     KIND_CASES: tuple(EXPORT_V2_FORMATS),
     KIND_HISTORY: tuple(DATA_EXPORT_FORMATS),
+    KIND_AUDIT: AUDIT_FORMATS,
 }
 #: Every format a job row may carry (the CHECK's list).
 ALL_FORMATS: tuple[str, ...] = tuple(dict.fromkeys(fmt for formats in JOB_FORMATS.values() for fmt in formats))
 
 #: A direct (request-time) export holds at most this many rows; above it the export runs as a job.
-DIRECT_MAX_ROWS: dict[str, int] = {KIND_CASES: 10_000, KIND_HISTORY: DATA_EXPORT_MAX_ROWS}
+DIRECT_MAX_ROWS: dict[str, int] = {KIND_CASES: 10_000, KIND_HISTORY: DATA_EXPORT_MAX_ROWS, KIND_AUDIT: 50_000}
 #: A background export holds at most this many rows (it is rendered whole in the worker's memory).
 JOB_MAX_ROWS = 100_000
 
@@ -52,14 +55,16 @@ MEDIA_TYPES: dict[str, str] = {
     "json": "application/json",
 }
 EXTENSIONS: dict[str, str] = {"xlsx-v2": "xlsx", "xlsx": "xlsx", "csv": "csv", "json": "json"}
-FILE_STEMS: dict[str, str] = {KIND_CASES: "test-cases", KIND_HISTORY: "test-case-history"}
+FILE_STEMS: dict[str, str] = {
+    KIND_CASES: "test-cases", KIND_HISTORY: "test-case-history", KIND_AUDIT: "test-management-audit",
+}
 #: What a row of each kind is called in a sentence.
-ROW_NOUNS: dict[str, str] = {KIND_CASES: "cases", KIND_HISTORY: "versions"}
+ROW_NOUNS: dict[str, str] = {KIND_CASES: "cases", KIND_HISTORY: "versions", KIND_AUDIT: "audit entries"}
 
 ERROR_SENTENCES: dict[str, str] = {
     "kind_invalid": "kind must be one of: " + ", ".join(JOB_KINDS) + ".",
-    "format_invalid": "A {kind} export is written as one of: {formats}.",
-    "project_required": "Choose one project: a background export holds one project's cases.",
+    "format_invalid": "An export of {noun} is written as one of: {formats}.",
+    "project_required": "Choose one project: a background export holds one project.",
     "export_too_large": (
         "{count} {noun} match: a direct export holds at most {limit}. Export them in the background "
         "(Export on the Test cases page, or testlookup cases export --background), or narrow the filters."
@@ -81,6 +86,13 @@ ERROR_SENTENCES: dict[str, str] = {
 }
 
 
+#: The audit trail's own words for a refusal of its direct export (the others point at the Test cases page).
+AUDIT_TOO_LARGE = (
+    "{count} {noun} match: a direct export holds at most {limit}. Export them in the background from the "
+    "Audit tab, or narrow the dates or the filters."
+)
+
+
 def sentence(code: str, **fmt: object) -> str:
     """The sentence of ``code`` with its values filled in."""
     return ERROR_SENTENCES[code].format(**fmt)
@@ -99,6 +111,9 @@ def too_large(code: str, kind: str, rows: int | None, limit: int) -> dict[str, o
     sentence then says "More than <limit>".
     """
     count = f"{rows:,}" if rows is not None else f"More than {limit:,}"
-    detail = error_detail(code, count=count, noun=ROW_NOUNS[kind], limit=f"{limit:,}")
+    values = {"count": count, "noun": ROW_NOUNS[kind], "limit": f"{limit:,}"}
+    detail = error_detail(code, **values)
+    if kind == KIND_AUDIT and code == "export_too_large":
+        detail["message"] = AUDIT_TOO_LARGE.format(**values)
     return {**detail, "limit": limit} | ({"rows": rows} if rows is not None else {})
 

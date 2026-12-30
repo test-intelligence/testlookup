@@ -36,7 +36,7 @@ TASK_STATES = frozenset({
 })
 # A hard ceiling on the deployed code registry, frozen by the worker on first
 # observation. Late/dynamic registrations and over-budget names share "other".
-MAX_METRIC_TASK_NAMES = 128
+MAX_METRIC_TASK_NAMES = 144
 TASK_QUEUE_FAMILIES = frozenset({
     "critical", "ingestion", "ai_analysis", "agent_children", "default",
     "ingestion_shard", "unknown", "other",

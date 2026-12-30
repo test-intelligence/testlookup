@@ -118,7 +118,7 @@ describe('ExportCasesMenu', () => {
   })
 
   it('toasts the server sentence of a refusal (its body is a Blob), and saves nothing', async () => {
-    const sentence = "A test case's steps or parameters are longer than one Excel cell holds (32,767 characters): export as csv or json instead."
+    const sentence = "A test case has text that is longer than one Excel cell holds (32,767 characters): export as csv or json instead."
     apiGet.mockRejectedValueOnce({ response: { status: 422, data: new Blob([JSON.stringify({ detail: sentence })]) } })
     render(<ExportCasesMenu projectId="project-1" />)
     open()

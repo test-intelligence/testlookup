@@ -164,8 +164,19 @@ def test_get_prints_the_case_with_its_steps(api):
     assert result.exit_code == 0, result.output
     assert "TC-1A2B3C  Login works" in result.output and "1. Open login  -> Form shows" in result.output
     assert "Preconditions: A user exists" in result.output
+    assert "external" not in result.output
     assert not _sent(api, LIST), "a full id needs no lookup"
     assert json.loads(_run("cases", "get", C1, "-o", "json").output)["steps"][0]["action"] == "Open login"
+
+
+def test_get_says_what_the_case_is_called_in_another_system(api, monkeypatch):
+    async def _request(*_args, **_kwargs):
+        return _case(C1, "Login works", external_ref="testrail:C1234")
+
+    monkeypatch.setattr(client, "request", _request)
+    result = _run("cases", "get", C1)
+    assert result.exit_code == 0, result.output
+    assert re.search(r"^  external +testrail:C1234$", result.output, re.M)
 
 
 def test_a_short_id_resolves_when_exactly_one_case_matches(api):

@@ -137,9 +137,9 @@ describe('/test-management Cases: Import (W13 TCL-04)', () => {
     fireEvent.click(importButton() as HTMLElement)
     const input = section()?.querySelector('input[type="file"]') as HTMLInputElement
     fireEvent.change(input, { target: { files: [new File(['Title\nImported case\n'], 'cases.csv', { type: 'text/csv' })] } })
-    await waitFor(() => expect(testLibraryService.importCases).toHaveBeenCalledWith('project-1', expect.any(File), true, 'create'))
+    await waitFor(() => expect(testLibraryService.importCases).toHaveBeenCalledWith('project-1', expect.any(File), true, 'create', false))
     fireEvent.click(await screen.findByRole('button', { name: 'Import 1 case' }))
-    await waitFor(() => expect(testLibraryService.importCases).toHaveBeenCalledWith('project-1', expect.any(File), false, 'create'))
+    await waitFor(() => expect(testLibraryService.importCases).toHaveBeenCalledWith('project-1', expect.any(File), false, 'create', false))
     await waitFor(() => expect(mutateCases).toHaveBeenCalled())
     expect(mutateHealth).toHaveBeenCalled()
   })

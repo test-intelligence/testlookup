@@ -202,10 +202,12 @@ def case_facts(version: Any) -> dict[str, Any]:
     """A saved version as it is signed. A masked parameter counts by its name only: a digest
     over a short secret value could be tried against guesses.
 
-    The custom fields and the files count only where the version has some: what
-    was signed before they existed (0312, 0313) keeps the digest it was signed with."""
+    The custom fields, the files and the external ref count only where the version
+    has some: what was signed before they existed (0312, 0313, 0317) keeps the
+    digest it was signed with."""
     facts = {**_fields(version, CASE_FIELDS), "parameters": mask_parameters(version.parameters)}
-    return {**facts, **{name: value for name in ("custom_fields", "file_ids") if (value := getattr(version, name))}}
+    later = ("custom_fields", "file_ids", "external_ref")
+    return {**facts, **{name: value for name in later if (value := getattr(version, name))}}
 
 
 async def _case(db: AsyncSession, case_id: uuid.UUID, number: Optional[int]) -> Optional[dict[str, Any]]:

@@ -29,6 +29,7 @@ describe('importCasesModel', () => {
     expect(resultLine({ rows: 20, create: 17, duplicate: 0, invalid: 3, created: 17 })).toBe('17 cases imported as Draft. 3 rows were not imported.')
     expect(resultLine({ rows: 2, create: 2, duplicate: 0, invalid: 0, created: 1 })).toBe('1 case imported as Draft. 1 row was not imported.')
     expect(resultLine({ rows: 3, create: 3, duplicate: 0, invalid: 0, created: 3 })).toBe('3 cases imported as Draft.')
+    expect(resultLine({ rows: 3, create: 3, duplicate: 0, invalid: 0, created: 3 }, 'create', true)).toBe('3 cases imported.')
     expect(importToast(17)).toBe('17 test cases imported')
     expect(importToast(1)).toBe('1 test case imported')
     expect(applyLabel(17)).toBe('Import 17 cases')
@@ -114,6 +115,7 @@ describe('importCasesModel', () => {
 
     it('names changed fields as the page does, an unknown one as the API does', () => {
       expect(changedFieldsLine(['title', 'steps', 'feature_area', 'is_automated'])).toBe('Changes: Title, Steps, Feature area, Automated')
+      expect(changedFieldsLine(['external_ref', 'owner', 'requirement_links', 'status'])).toBe('Changes: External ref, Owner, Requirements, Status')
       expect(changedFieldsLine(['custom_field'])).toBe('Changes: custom_field')
       expect(changedFieldsLine([])).toBeNull()
       expect(changedFieldsLine(undefined)).toBeNull()

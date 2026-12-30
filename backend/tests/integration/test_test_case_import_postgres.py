@@ -13,7 +13,8 @@
    row, snapshot, each step's expected result kept, a masked parameter's
    secret kept), a stale ``Version`` is a ``conflict`` that overwrites
    nothing, another project's ID is refused, and a row without an ID is
-   created. The default mode still ignores ``ID``.
+   created. The same file again changes nothing. The default mode still
+   ignores ``ID``.
 10. TM-4 A2: the audit export of a project writes its entries with a digest
     that the file reproduces, filters by action and by date, and records the
     download in ``settings_audit_log``, not in the trail it exports.
@@ -240,9 +241,10 @@ async def test_an_edited_export_updates_its_own_cases_and_overwrites_nothing_sta
 
     assert applied.status_code == 200, applied.text
     assert (applied.json()["summary"]["updated"], applied.json()["summary"]["created"]) == (1, 1)
-    # the same file again: the updated case is now a version ahead of the file
+    # the same file again: the case is a version ahead of the file, and says already what the file says
     second = {r["case_id"]: r["outcome"] for r in again.json()["rows"] if r["case_id"]}
-    assert second[str(target.id)] == "conflict" and again.json()["summary"]["updated"] == 0
+    assert second[str(target.id)] == "unchanged" and again.json()["summary"]["updated"] == 0
+    assert second[str(stale.id)] == "conflict", "this row says something else than its case"
     # the default mode never reads ID: every row is judged as a new case
     assert default_mode.json()["mode"] == "create"
     assert {r["outcome"] for r in default_mode.json()["rows"]} <= {"create", "duplicate"}

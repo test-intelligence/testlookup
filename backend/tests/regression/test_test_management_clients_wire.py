@@ -165,9 +165,10 @@ def test_cli_background_export_calls_the_job_routes_with_a_body_they_read():
     jobs = _module_constant(CLI_CASES, "JOBS")
     starts = _module_constant(CLI_CASES, "JOB_START")
     served = {(method, route.path) for route in app.routes for method in (getattr(route, "methods", None) or ())}
-    assert set(starts) == set(vocab.JOB_KINDS)
+    # The audit trail's background export starts on the Audit tab; the CLI checks its file (``audit verify-export``).
+    assert set(starts) == set(vocab.JOB_KINDS) - {vocab.KIND_AUDIT}
     assert {("POST", path) for path in starts.values()} <= served
-    assert starts == {kind: f"{jobs}/{kind}" for kind in vocab.JOB_KINDS}
+    assert starts == {kind: f"{jobs}/{kind}" for kind in starts}
     # The two GETs the command builds from JOBS: the job, then its file.
     assert {("GET", f"{jobs}/{{job_id}}"), ("GET", f"{jobs}/{{job_id}}/download")} <= served
     source = CLI_CASES.read_text(encoding="utf-8")

@@ -9,7 +9,10 @@
  *    those characters (never a link); **Import 17 cases** sends the same file with `dry_run=false` → the result line,
  *    the toast, the cases roll AND the health re-read, a created row opens its case;
  *  - a 413 renders the server's sentence in the section (no toast);
- *  - a VIEWER has no Import.
+ *  - a VIEWER has no Import;
+ *  - TM-1 I1, as an ADMIN: "Update existing cases" and the status of the file each check the chosen file again; a row
+ *    opens to the old and the new value of each field, a case that changed since is a conflict that says who changed
+ *    it, and the button updates and adds.
  *
  * Harness: `tests/lib/rollout.ts` (fail closed, pinned clock). Fixtures: `importWorld()` (`fixtures-test-library.ts`).
  */
@@ -17,6 +20,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { expectNoOverlay, opened, watchNativeDialogs } from '../lib/inPage'
 import { assertHermetic, networkQuiet, openRollout, requestsTo } from '../lib/rollout'
 import { PROJECT_ID } from '../visual/production/fixtures'
+import { IMPORT_CONFLICT, importUpdateApplied, importUpdateDryRun } from '../visual/production/fixtures-audit-trail'
 import {
   CASES_API,
   FORMULA_TITLE,
@@ -65,7 +69,7 @@ test('TCL-04 as a tester: the dry run on file choice, the preview, Import 17 cas
   await form.locator('input[type="file"]').setInputFiles(FILE())
   await expect(form.locator('[data-import-summary]')).toHaveText('20 rows: 17 to create · 0 duplicates · 3 invalid')
   await expect(form).toContainText('Ignored columns: Status, Version')
-  await expect(form).toContainText('Unknown columns: Owner')
+  await expect(form).toContainText('Unknown columns: Reviewer')
   await expect(form.locator('[data-import-row]')).toHaveCount(20)
   await expect(form.locator('[data-import-row="19"]')).toContainText(LIBRARY_TEXT.importRowTitle)
   await expect(form.locator('[data-import-row="3"]')).toContainText(LIBRARY_TEXT.importWarnStatus)
@@ -115,5 +119,33 @@ test('TCL-04 a viewer has no Import', async ({ page }) => {
   const { api, errors } = await open(page, 'VIEWER')
   await networkQuiet(page, api)
   await expect(importButton(page)).toHaveCount(0)
+  assertHermetic(api, errors)
+})
+
+test('TM-1 I1 as an administrator: a file updates its cases, with the old and new values and the status it has', async ({ page }) => {
+  const { world, api, errors } = await open(page, 'ADMIN', { dryRun: importUpdateDryRun(), apply: importUpdateApplied() })
+  await importButton(page).click()
+  const form = section(page)
+  await form.locator('input[type="file"]').setInputFiles(FILE())
+  await expect(form.locator('[data-import-row]')).toHaveCount(5)
+  await form.getByRole('radio', { name: /^Update existing cases/ }).check()
+  await expect(form.getByRole('checkbox', { name: /^Set the status from the file/ })).toBeEnabled()
+  await form.getByRole('checkbox', { name: /^Set the status from the file/ }).check()
+  await expect(form.locator('[data-import-summary]')).toHaveText('5 rows: 1 to create · 2 to update · 1 unchanged · 1 conflict · 0 duplicates · 0 invalid')
+  const checks = `POST ${IMPORT_API}?project_id=${PROJECT_ID}&dry_run=true`
+  expect(importPosts(world).map((one) => one.line)).toEqual([checks, `${checks}&mode=upsert`, `${checks}&mode=upsert&apply_status=true`])
+
+  const row = form.locator('[data-import-row="2"]')
+  await row.locator('[data-import-changes-toggle]').click()
+  await expect(row).toContainText('Pay with a saved card and its code')
+  await expect(row).toContainText('The page asks for the security code')
+  await expect(form.locator('[data-import-row="5"]')).toContainText(IMPORT_CONFLICT)
+
+  await form.getByRole('button', { name: 'Update 2 and add 1 case', exact: true }).click()
+  await expect(form.locator('[data-import-summary]')).toHaveText('1 case imported. 2 cases updated. 1 row had no changes. 1 row was not applied.')
+  await networkQuiet(page, api)
+  const posts = importPosts(world)
+  expect(posts).toHaveLength(4)
+  expect(posts[3].line).toBe(`POST ${IMPORT_API}?project_id=${PROJECT_ID}&dry_run=false&mode=upsert&apply_status=true`)
   assertHermetic(api, errors)
 })

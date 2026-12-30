@@ -79,4 +79,9 @@ describe('createBody', () => {
       steps: [{ step_number: 1, action: 'Pay', expected_result: '' }],
     })
   })
+
+  it('sends what the case is called in another system, and nothing for a blank one', () => {
+    const sent = (externalRef: string) => createBody('project-1', { ...emptyDraft(), title: 'Pay', externalRef }, []).external_ref
+    expect([sent(' testrail:C1234 '), sent('  '), sent('')]).toEqual(['testrail:C1234', undefined, undefined])
+  })
 })

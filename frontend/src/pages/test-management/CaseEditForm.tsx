@@ -415,6 +415,15 @@ export default function CaseEditForm({
             </datalist>
           </>
         ))}
+        {field('external', 'External ref', (
+          <input
+            id={fid('external')}
+            className="input w-full"
+            value={form.external_ref}
+            placeholder="The case in another system, e.g. testrail:C1234"
+            onChange={(e) => set('external_ref', e.target.value)}
+          />
+        ))}
         {folders.length > 0 && field('folder', 'Folder', (
           <FolderSelect
             id={fid('folder')} folders={folders} value={form.folder_id} onChange={(value) => set('folder_id', value)}

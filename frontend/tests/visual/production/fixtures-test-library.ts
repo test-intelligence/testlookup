@@ -469,7 +469,7 @@ function importRows(applied: boolean) {
   })
 }
 
-const importHeaders = { recognised: ['Title', 'Type', 'Priority', 'Automated', 'Tags'], ignored: ['Status', 'Version'], unknown: ['Owner'] }
+const importHeaders = { recognised: ['Title', 'Type', 'Priority', 'Automated', 'Tags'], ignored: ['Status', 'Version'], unknown: ['Reviewer'] }
 
 /** The dry run's answer: `20 rows: 17 to create · 0 duplicates · 3 invalid`. */
 export function importDryRun(fileName = IMPORT_FILE_NAME) {

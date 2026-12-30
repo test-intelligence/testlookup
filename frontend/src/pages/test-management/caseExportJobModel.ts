@@ -83,7 +83,9 @@ export function currentExport(jobs: readonly CaseExportJob[]): CaseExportJob | n
   return jobs.find(isLive) ?? jobs.find((job) => isReady(job) || job.status === 'failed') ?? null
 }
 
-const NOUNS: Record<CaseExportKind, [string, string]> = { cases: ['case', 'cases'], history: ['version', 'versions'] }
+const NOUNS: Record<CaseExportKind, [string, string]> = {
+  cases: ['case', 'cases'], history: ['version', 'versions'], audit: ['audit entry', 'audit entries'],
+}
 
 export function rowsText(job: Pick<CaseExportJob, 'kind' | 'row_count'>): string {
   const count = job.row_count ?? 0

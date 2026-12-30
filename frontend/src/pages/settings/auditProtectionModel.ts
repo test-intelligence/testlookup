@@ -23,7 +23,8 @@ export const PROTECTION_TEXT = {
   couldNotChange: 'The protection could not be changed. Try again.',
 } as const
 
-const TABLE_WORDS: Record<string, string> = {
+/** What each protected table holds, in words. */
+export const TABLE_WORDS: Record<string, string> = {
   settings_audit_log: 'changes of settings',
   access_audit_logs: 'changes of access',
   test_case_audit_logs: 'changes in test management',

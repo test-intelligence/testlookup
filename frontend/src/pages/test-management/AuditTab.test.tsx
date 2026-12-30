@@ -1,9 +1,13 @@
 /**
  * TM-4 A1 / A2: the Audit tab — every filter narrows the server read, a range
  * the server would refuse is not sent, and the export (QA lead or higher, one
- * project) states what its file holds or the server's refusal.
+ * project) states what its file holds or the server's refusal; more entries
+ * than a direct file holds are written in the background. A row opens the old
+ * and new values, and its name opens the case, plan or run.
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render as renderBare, screen, waitFor, within } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AuditLogEntry } from '@/types/test-management'
 
@@ -11,6 +15,8 @@ const useAuditLog = vi.fn()
 const useProjectMembers = vi.fn()
 const exportAuditLog = vi.fn()
 const downloadBlob = vi.fn()
+const jobs = { start: vi.fn(), get: vi.fn(), list: vi.fn(), download: vi.fn() }
+const toastSuccess = vi.fn()
 let role = 'QA_LEAD'
 
 vi.mock('@/hooks/useTestManagement', () => ({ useAuditLog: (...args: unknown[]) => useAuditLog(...args) }))
@@ -27,10 +33,28 @@ vi.mock('@/services/testManagementService', async (original) => ({
   ...(await original<typeof import('@/services/testManagementService')>()),
   testManagementService: { exportAuditLog: (...args: unknown[]) => exportAuditLog(...args) },
 }))
+vi.mock('@/services/caseExportJobService', () => ({
+  caseExportJobService: {
+    start: (...args: unknown[]) => jobs.start(...args),
+    get: (...args: unknown[]) => jobs.get(...args),
+    list: (...args: unknown[]) => jobs.list(...args),
+    download: (...args: unknown[]) => jobs.download(...args),
+  },
+}))
+// A queued export is read again after 5 ms here, not 2 s.
+vi.mock('./caseExportJobModel', async (original) => ({
+  ...(await original<typeof import('./caseExportJobModel')>()),
+  CASE_EXPORT_POLL_MS: 5,
+}))
+vi.mock('react-hot-toast', () => ({
+  default: Object.assign(vi.fn(), { success: (...args: unknown[]) => toastSuccess(...args), error: vi.fn() }),
+}))
 vi.mock('@/utils/download', () => ({ downloadBlob: (...args: unknown[]) => downloadBlob(...args) }))
 
+import type { CaseExportJob } from '@/services/caseExportJobService'
 import AuditTab from './AuditTab'
-import { AUDIT_EXPORT_NEEDS_PROJECT, AUDIT_RANGE_TEXT } from './auditTabModel'
+import { AUDIT_EXPORT_NEEDS_PROJECT, AUDIT_NO_VALUES, AUDIT_RANGE_TEXT } from './auditTabModel'
+import { BACKGROUND_PREPARING } from './caseExportJobModel'
 
 const ENTRY: AuditLogEntry = {
   id: 'a-1', entity_type: 'test_case', entity_id: 'c-1', project_id: 'project-1', action: 'updated',
@@ -41,6 +65,7 @@ function page(items: AuditLogEntry[] = [ENTRY]) {
   return { data: { items, total: items.length, page: 1, pages: 1, size: 25 }, isLoading: false }
 }
 
+const render = (ui: ReactElement) => renderBare(<MemoryRouter>{ui}</MemoryRouter>)
 const lastParams = () => useAuditLog.mock.calls[useAuditLog.mock.calls.length - 1]?.[0] as Record<string, unknown>
 const exportButton = (format: string) => document.querySelector(`[data-audit-export-format="${format}"]`) as HTMLButtonElement | null
 
@@ -55,6 +80,9 @@ beforeEach(() => {
   })
   exportAuditLog.mockReset()
   downloadBlob.mockReset()
+  toastSuccess.mockReset()
+  Object.values(jobs).forEach((fn) => fn.mockReset())
+  jobs.list.mockResolvedValue([])
 })
 
 describe('AuditTab filters (TM-4 A1)', () => {
@@ -185,6 +213,15 @@ describe('AuditTab export (TM-4 A2)', () => {
     await waitFor(() => expect(exportButton('json')).toBeEnabled())
   })
 
+  it('goes on in the background only for a selection that is too large', async () => {
+    const detail = { code: 'project_required', message: 'Choose one project.' }
+    exportAuditLog.mockRejectedValueOnce({ response: { status: 422, data: new Blob([JSON.stringify({ detail })]) } })
+    render(<AuditTab projectId="project-1" />)
+    fireEvent.click(exportButton('csv') as HTMLButtonElement)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Choose one project.')
+    expect(jobs.start).not.toHaveBeenCalled()
+  })
+
   it('says only that the file was written when the manifest headers were not readable', async () => {
     exportAuditLog.mockResolvedValueOnce({
       blob: new Blob(['{}']), fileName: 'test-management-audit.json',
@@ -196,5 +233,120 @@ describe('AuditTab export (TM-4 A2)', () => {
     expect(status).toHaveTextContent('The audit trail was exported to test-management-audit.json.')
     expect(status.querySelector('[data-audit-sha256]')).toBeNull()
     expect(status.querySelector('[data-audit-checkpoint]')).toBeNull()
+  })
+})
+
+const JOB: CaseExportJob = {
+  id: 'job-1', project_id: 'project-1', kind: 'audit', format: 'json', status: 'queued',
+  row_count: null, bytes: null, file_name: null, manifest: null, error_code: null, error: null,
+  requested_at: '2026-12-24T10:00:00Z', finished_at: null, expires_at: null,
+}
+const DONE: CaseExportJob = {
+  ...JOB, status: 'succeeded', row_count: 61210, bytes: 9, file_name: 'test-management-audit-20261224.json',
+  manifest: { sha256: 'ef'.repeat(32), seal: { seq: 21, hash: '12'.repeat(32) } },
+}
+const TOO_LARGE = {
+  response: { status: 422, data: new Blob([JSON.stringify({ detail: { code: 'export_too_large', message: 'Too many.', rows: 61210, limit: 50000 } })]) },
+}
+const box = () => document.querySelector('[data-audit-background]') as HTMLElement | null
+
+describe('AuditTab background export (TM-4 A2)', () => {
+  it('writes more entries than a direct file holds in the background, and downloads them when they are ready', async () => {
+    exportAuditLog.mockRejectedValueOnce(TOO_LARGE)
+    jobs.start.mockResolvedValueOnce(JOB)
+    jobs.get.mockResolvedValueOnce({ ...JOB, status: 'running' }).mockResolvedValueOnce(DONE)
+    jobs.download.mockResolvedValue(undefined)
+    render(<AuditTab projectId="project-1" />)
+    fireEvent.change(screen.getByLabelText('Entity type'), { target: { value: 'test_case' } })
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-01' } })
+    fireEvent.click(exportButton('json') as HTMLButtonElement)
+    await waitFor(() => expect(box()).toHaveTextContent(BACKGROUND_PREPARING))
+    expect(jobs.start).toHaveBeenCalledWith('project-1', 'audit', 'json', {
+      entity_type: 'test_case', from: new Date(2026, 11, 1).toISOString(),
+    })
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(exportButton('csv')).toBeDisabled()
+
+    await waitFor(() => expect(jobs.download).toHaveBeenCalledWith('job-1'))
+    expect(box()).toHaveTextContent('61,210 audit entries')
+    expect(box()?.querySelector('[data-audit-sha256]')).toHaveTextContent('ef'.repeat(32))
+    expect(box()?.querySelector('[data-audit-checkpoint]')).toHaveTextContent(`Newest signed checkpoint: 21 (${'12'.repeat(32)})`)
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('The export is ready: 61,210 audit entries. The download has started.'))
+    expect(exportButton('csv')).toBeEnabled()
+  })
+
+  it('offers an export finished earlier again, and leaves the exports of the Cases page alone', async () => {
+    jobs.list.mockResolvedValue([{ ...DONE, id: 'job-9', kind: 'cases' }, DONE])
+    jobs.download.mockResolvedValue(undefined)
+    render(<AuditTab projectId="project-1" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Download' }))
+    await waitFor(() => expect(jobs.download).toHaveBeenCalledWith('job-1'))
+    expect(jobs.start).not.toHaveBeenCalled()
+  })
+
+  it('shows nothing of a running export of cases', async () => {
+    jobs.list.mockResolvedValue([{ ...JOB, id: 'job-9', kind: 'cases', status: 'running' }])
+    render(<AuditTab projectId="project-1" />)
+    await waitFor(() => expect(jobs.list).toHaveBeenCalledWith('project-1'))
+    await Promise.resolve()
+    expect(box()).toBeNull()
+    expect(exportButton('csv')).toBeEnabled()
+  })
+
+  it('does not ask for exports as someone who cannot export', () => {
+    role = 'QA_ENGINEER'
+    render(<AuditTab projectId="project-1" />)
+    expect(jobs.list).not.toHaveBeenCalled()
+  })
+})
+
+describe('AuditTab entry (TM-4 A1)', () => {
+  const EDIT: AuditLogEntry = {
+    ...ENTRY, subject_name: 'Pay by debit card', link_kind: 'case', link_id: 'c-1', actor_credential_kind: 'api_key',
+    old_values: { title: 'Pay by card', priority: 'high' }, new_values: { title: 'Pay by debit card', priority: 'high', tags: ['smoke'] },
+    reason: 'The card changed', details: 'Edited the case', transition_from: 'draft', transition_to: 'active',
+  }
+
+  it('opens the old and new values under the row, and closes them', () => {
+    useAuditLog.mockReturnValue(page([EDIT]))
+    render(<AuditTab projectId="project-1" />)
+    const detail = () => document.querySelector('[data-audit-detail="a-1"]')
+    expect(detail()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show old and new values' }))
+    const changes = detail()?.querySelector('[data-audit-changes]')
+    expect(changes).toHaveTextContent(/Title.*Pay by card.*Pay by debit card/)
+    expect(changes).toHaveTextContent(/Tags.*smoke/)
+    expect(changes).not.toHaveTextContent('Priority')
+    expect(detail()).toHaveTextContent(/Status\s*Draft to Active/)
+    expect(detail()).toHaveTextContent('The card changed')
+    expect(detail()).toHaveTextContent('Edited the case')
+    expect(detail()).toHaveTextContent('An API key')
+    fireEvent.click(document.querySelector('[data-audit-entry="a-1"]') as HTMLElement)
+    expect(detail()).toBeNull()
+  })
+
+  it('shows a value that only one side keeps as removed or as added', () => {
+    useAuditLog.mockReturnValue(page([{ ...EDIT, old_values: { suite_name: 'Checkout' }, new_values: { tags: ['smoke'] } }]))
+    render(<AuditTab projectId="project-1" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Show old and new values' }))
+    expect(screen.getByText('Checkout')).toHaveClass('line-through')
+    expect(screen.getByText('smoke')).not.toHaveClass('line-through')
+  })
+
+  it('names what the entry is about and opens it without opening the row', () => {
+    useAuditLog.mockReturnValue(page([EDIT]))
+    render(<AuditTab projectId="project-1" />)
+    const link = screen.getByRole('link', { name: 'Pay by debit card' })
+    expect(link).toHaveAttribute('href', '/test-management?tab=cases&case=c-1')
+    fireEvent.click(link)
+    expect(document.querySelector('[data-audit-detail]')).toBeNull()
+  })
+
+  it('has no link for something that is gone, and says when an entry keeps no values', () => {
+    render(<AuditTab projectId="project-1" />)
+    expect(document.querySelector('[data-audit-subject]')).toHaveTextContent(/^c-1$/)
+    expect(screen.queryByRole('link')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show old and new values' }))
+    expect(screen.getByText(AUDIT_NO_VALUES)).toBeInTheDocument()
   })
 })

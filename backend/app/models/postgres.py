@@ -3451,6 +3451,9 @@ class ManagedTestCase(Base):
         # migration 0311
         Index("ix_mtc_folder", "folder_id", postgresql_where=text("folder_id IS NOT NULL")),
         Index("ix_mtc_cloned_from", "cloned_from_id", postgresql_where=text("cloned_from_id IS NOT NULL")),
+        # migration 0317
+        Index("uq_mtc_external_ref", "project_id", "external_ref", unique=True,
+              postgresql_where=text("external_ref IS NOT NULL")),
         Index("ix_mtc_fingerprint", "test_fingerprint"),
         Index("ix_mtc_dup_fingerprint", "dup_fingerprint"),
         CheckConstraint("""
@@ -3504,6 +3507,8 @@ class ManagedTestCase(Base):
     custom_fields: Mapped[Optional[dict]] = mapped_column(NULLABLE_JSONB, nullable=True)
     #: TM-6 L4 (migration 0313): the ids of its files, in order; the rows are ``test_case_files``
     file_ids: Mapped[Optional[list]] = mapped_column(NULLABLE_JSONB, nullable=True)
+    # TM-2 E1 (migration 0317): the case in another system, ``testrail:C1234``; one case of a project has it.
+    external_ref: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     tags: Mapped[Optional[list]] = mapped_column(JSON)              # list[str]
     # Optional authored parameter definitions. Values are masked at the rich
     # detail boundary when the author marks them sensitive.
@@ -3639,6 +3644,8 @@ class TestCaseVersion(Base):
     custom_fields: Mapped[Optional[dict]] = mapped_column(NULLABLE_JSONB, nullable=True)
     #: TM-6 L4 (migration 0313): the ids of its files, in order; the rows are ``test_case_files``
     file_ids: Mapped[Optional[list]] = mapped_column(NULLABLE_JSONB, nullable=True)
+    #: TM-2 E1 (migration 0317): the case in another system when this version was saved
+    external_ref: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     tags: Mapped[Optional[list]] = mapped_column(JSON)
     estimated_duration_minutes: Mapped[Optional[int]] = mapped_column(Integer)
     is_automated: Mapped[Optional[bool]] = mapped_column(Boolean)
@@ -10481,7 +10488,8 @@ class ReleaseOverrideApproval(Base):
 
 
 class TestCaseExportJob(Base):
-    """One background export of a project's test cases or their version history (TM-2 E4; migration 0283).
+    """One background export of a project's test cases, their version history (TM-2 E4; migration 0283) or the
+    audit trail of test management (TM-4 A2; migration 0316).
 
     A NEW table, as ``subject_rights_jobs`` is: the janitors of
     ``project_data_jobs`` and ``subject_rights_jobs`` read their tables without
@@ -10495,7 +10503,7 @@ class TestCaseExportJob(Base):
 
     __tablename__ = "test_case_export_jobs"
     __table_args__ = (
-        CheckConstraint("kind IN ('cases', 'history')", name="ck_tcej_kind"),
+        CheckConstraint("kind IN ('cases', 'history', 'audit')", name="ck_tcej_kind"),
         CheckConstraint("format IN ('xlsx-v2', 'csv', 'json', 'xlsx')", name="ck_tcej_format"),
         CheckConstraint(
             "status IN ('queued', 'running', 'succeeded', 'failed', 'expired')", name="ck_tcej_status",
@@ -10526,6 +10534,8 @@ class TestCaseExportJob(Base):
     status: Mapped[str] = mapped_column(String(12), nullable=False, default="queued", server_default=text("'queued'"))
     row_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    #: an audit export's manifest (row count, digest of its entries, newest signed checkpoint); NULL for the others
+    manifest: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
     #: the stored file (NULL once removed). NEVER in a response or a log line.
     storage_key: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     #: a test_case_export_job_vocab.ERROR_SENTENCES code, and its sentence as the person reads it

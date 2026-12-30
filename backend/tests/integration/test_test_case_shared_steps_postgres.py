@@ -19,6 +19,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select, text
 
+from app.core.test_library_vocab import IMPORT_WARN_OWNER
 from app.models.postgres import (
     ManagedTestCase,
     SharedStepBlock,
@@ -456,14 +457,16 @@ async def test_an_exported_file_comes_back_with_its_shared_steps(world):
     after = await one(world, case["id"])
     assert (links(after), actions(after)[0]) == ([None, None, None], "Open the sign-in page")
 
-    # A new case from the file, in this project and in another one.
+    # A new case from the file, in this project and in another one, where its owner cannot own a case.
     fresh = {**rows["Pay by card"], "ID": "", "Version": "", "Title": "Pay by voucher"}
     fresh["Steps JSON"] = json.dumps([*steps[:2], {**steps[2], "action": "Pay by voucher"}])
     answer = await upload(world, [fresh], dry_run=False)
     assert (answer["rows"][0]["outcome"], answer["rows"][0]["warnings"]) == ("created", [])
     assert links(await one(world, answer["rows"][0]["case_id"])) == [1, 1, None]
     abroad = await upload(world, [fresh], dry_run=False, project=world.other, by=world.outsider)
-    assert (abroad["rows"][0]["outcome"], abroad["rows"][0]["warnings"]) == ("created", [_unshared()])
+    assert (abroad["rows"][0]["outcome"], abroad["rows"][0]["warnings"]) == (
+        "created", [_unshared(), IMPORT_WARN_OWNER.format(value=fresh["Owner"])],
+    )
 
 
 def _unshared():

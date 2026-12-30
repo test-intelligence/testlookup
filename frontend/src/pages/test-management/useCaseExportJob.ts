@@ -1,7 +1,9 @@
 /**
- * TM-2 E4 — one background export of the Cases page: start it, read it until
- * it settles, download the file.
+ * TM-2 E4 — one background export of the Cases page or the Audit tab: start
+ * it, read it until it settles, download the file.
  *
+ * - `kinds` are the exports the caller shows; another kind found in progress is
+ *   named by the server's refusal and otherwise left alone.
  * - `start` answers the direct export's `export_too_large`. A 409
  *   `export_running` adopts the export already in progress instead of failing.
  * - While the export is queued or running it is read every two seconds. An
@@ -9,8 +11,8 @@
  *   return (`resume`) waits for its Download button.
  * - A 404 while reading (the account left the project) drops the export.
  *
- * `resume` is called when the menu opens, not on mount: a page that never
- * opens Export asks for nothing.
+ * The Cases page calls `resume` when its menu opens, not on mount: a page
+ * that never opens Export asks for nothing.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
@@ -46,7 +48,9 @@ export interface CaseExportJobState {
   resume: () => void
 }
 
-export function useCaseExportJob(projectId: string | null): CaseExportJobState {
+export const CASE_KINDS: readonly CaseExportKind[] = ['cases', 'history']
+
+export function useCaseExportJob(projectId: string | null, kinds: readonly CaseExportKind[] = CASE_KINDS): CaseExportJobState {
   // Held with its project: another project's export is not this one's.
   const [held, setHeld] = useState<{ projectId: string; job: CaseExportJob | null } | null>(null)
   const job = held !== null && held.projectId === projectId ? held.job : null
@@ -111,7 +115,8 @@ export function useCaseExportJob(projectId: string | null): CaseExportJobState {
     if (!projectId) return
     setWorking(true)
     try {
-      const created = await caseExportJobService.start(projectId, kind, format, caseExportFilters(params))
+      // The audit trail's filters are sent as they are; the case list's params hold more than filters.
+      const created = await caseExportJobService.start(projectId, kind, format, kind === 'audit' ? { ...params } : caseExportFilters(params))
       startedHere.current = created.id
       setJob(created)
       toast(startedText)
@@ -121,8 +126,10 @@ export function useCaseExportJob(projectId: string | null): CaseExportJobState {
         // The export already in progress is the one to wait for.
         try {
           const running = await caseExportJobService.get(refusal.jobId)
-          startedHere.current = running.id
-          setJob(running)
+          if (kinds.includes(running.kind)) {
+            startedHere.current = running.id
+            setJob(running)
+          }
         } catch {
           /* the sentence below still says what happened */
         }
@@ -131,7 +138,7 @@ export function useCaseExportJob(projectId: string | null): CaseExportJobState {
     } finally {
       setWorking(false)
     }
-  }, [projectId, setJob])
+  }, [projectId, setJob, kinds])
 
   const download = useCallback(async () => {
     if (!jobId) return
@@ -156,13 +163,13 @@ export function useCaseExportJob(projectId: string | null): CaseExportJobState {
     caseExportJobService.list(projectId).then(
       (jobs) => {
         // The project may have changed while the list was read.
-        if (resumedFor.current === projectId) setJob((current) => current ?? currentExport(jobs))
+        if (resumedFor.current === projectId) setJob((current) => current ?? currentExport(jobs.filter((job) => kinds.includes(job.kind))))
       },
       () => {
         if (resumedFor.current === projectId) resumedFor.current = null
       },
     )
-  }, [projectId, setJob])
+  }, [projectId, setJob, kinds])
 
   return { job, working, start, download, resume }
 }

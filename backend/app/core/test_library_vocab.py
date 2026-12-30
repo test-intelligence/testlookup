@@ -22,7 +22,7 @@ given to render.
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Optional
 
 # ── Mirrored vocabularies (pinned equal to their sources) ────────────────────
 
@@ -175,7 +175,24 @@ IMPORT_ROW_CONFLICT = (
     "The case is at version {current} and the file has version {expected}: it changed after the export. "
     "Export it again and reapply the edit."
 )
-IMPORT_WARN_STATUS_UPDATE = "Status '{value}' is not applied: an import never changes a case's status."
+#: The same, when who saved that version is known.
+IMPORT_ROW_CONFLICT_BY = (
+    "{name} changed the case after the export: it is at version {current} and the file has version {expected}. "
+    "Export it again and reapply the edit."
+)
+IMPORT_WARN_STATUS_UPDATE = "Status '{value}' is not applied: the case keeps the status it has."
+#: TM-1 I1 (decision D1): ``apply_status`` also gives each case the status in the file, for a move from another tool.
+IMPORT_STATUS_ADMIN = "Only an administrator can import the status of test cases."
+IMPORT_STATUS_REASON = "Status set from {file} (row {row})"
+IMPORT_WARN_STATUS_UNKNOWN = "Status '{value}' is not a status of TestLookup, so it is not applied."
+IMPORT_WARN_STATUS_REVIEW = "Status '{value}' is not applied: a review is requested in TestLookup, not in a file."
+IMPORT_WARN_STATUS_IN_REVIEW = "A review decides the status of this case, so it stays as it is."
+IMPORT_WARN_STATUS_SIGNATURE = "Status '{value}' is not applied: this project asks for a signature on it."
+#: TM-2 E1: the owner, the other system's ID and the requirements of a case in its file.
+IMPORT_WARN_OWNER = "Owner '{value}' is not somebody who can own a test case of this project: the owner is not set."
+IMPORT_ROW_REQUIREMENTS = "Requirements must be requirement keys separated by ;, each 1 to 200 characters."
+IMPORT_DUPLICATE_REF = "External Ref {ref} is already on an existing case."
+IMPORT_DUPLICATE_REF_ROW = "External Ref {ref} is also in row {row}."
 IMPORT_WARN_SHARED_STEPS = (
     "Its shared steps became the test case's own steps: this project has none that read the same."
 )
@@ -194,9 +211,17 @@ IMPORT_IGNORED_HEADERS: tuple[str, ...] = (
 )
 #: TM-2 E1 / TM-1 I2: the lossless ("v2") columns an export may add and the import reads back.
 #: Kept apart from ``IMPORT_HEADERS`` because the CSV template (pinned to it) does not offer them.
-IMPORT_V2_HEADERS: dict[str, str] = {"steps json": "steps_json", "parameters json": "parameters_json"}
+IMPORT_V2_HEADERS: dict[str, str] = {
+    "steps json": "steps_json", "parameters json": "parameters_json", "owner": "owner", "external ref": "external_ref",
+}
 #: Appended after column 21 by the v2 formats (``GET /cases/export/v2``); never part of the v1 workbook.
-EXPORT_V2_APPENDED_HEADERS: tuple[str, ...] = ("Test Data", "Steps JSON", "Parameters JSON")
+EXPORT_V2_APPENDED_HEADERS: tuple[str, ...] = ("Test Data", "Steps JSON", "Parameters JSON", "Owner", "External Ref")
+#: TM-2 E1: after them, and one the import reads back, while requirement links are on for the project.
+REQUIREMENTS_HEADER = "Requirements"
+IMPORT_REQUIREMENT_HEADERS: dict[str, str] = {"requirements": "requirements"}
+#: The second sheet of the workbook: the steps one per row, to read. The import reads ``Steps JSON``.
+STEPS_SHEET = "Steps (to read)"
+STEPS_SHEET_HEADERS: tuple[str, ...] = ("Case ID", "Title", "Step", "Action", "Expected Result")
 #: TM-6 L1: the last column of the v2 formats, and one the import reads back, while a project has folders on.
 FOLDER_HEADER = "Folder path"
 IMPORT_FOLDER_HEADERS: dict[str, str] = {"folder path": "folder_path"}
@@ -206,8 +231,7 @@ EXPORT_V2_FORMAT_INVALID = "format must be one of xlsx-v2, csv or json."
 #: Excel's own limit for one cell.
 EXCEL_MAX_CELL_CHARS = 32_767
 EXPORT_V2_CELL_TOO_LONG = (
-    "A test case's steps or parameters are longer than one Excel cell holds (32,767 characters): "
-    "export as csv or json instead."
+    "A test case has text that is longer than one Excel cell holds (32,767 characters): export as csv or json instead."
 )
 #: The ``schema_version`` of the JSON export (``contracts/test-management/test-cases-export.v1.schema.json``).
 EXPORT_JSON_SCHEMA_VERSION = 1
@@ -277,7 +301,7 @@ TIMELINE_KIND_INVALID = (
 #: ``Moved to <status>`` when the row's status is known.
 TIMELINE_VERSION_TITLES: dict[str, str] = {
     "created": "Created as v{version}", "promoted": "Created as v{version}", "updated": "Saved as v{version}",
-    "bulk_updated": "Bulk edit", "restored": "Restored from v{restored_from}",
+    "bulk_updated": "Bulk edit", "imported": "Imported as v{version}", "restored": "Restored from v{restored_from}",
 }
 #: ``test_case_reviews.status`` of a decided review -> its title.
 TIMELINE_REVIEW_DECISION_TITLES: dict[str, str] = {
@@ -404,3 +428,30 @@ def normalize_requirement_key(raw: str) -> str:
             text = text[1:-1]
             break
     return " ".join(text.split()).upper()
+
+
+# ── TM-2 E1: what a case is called in another system ─────────────────────────
+
+#: = ``managed_test_cases.external_ref``
+EXTERNAL_REF_MAX = 255
+_EXTERNAL_REF_RE = re.compile(r"([a-z0-9][a-z0-9 ._-]{0,49}):\s*(\S.*)", re.IGNORECASE)
+EXTERNAL_REF_INVALID = (
+    "External ref must be the other system and the ID there, for example testrail:C1234 (at most 255 characters)."
+)
+EXTERNAL_REF_TAKEN = "External ref {ref} is already on the test case '{title}'."
+EXTERNAL_REF_TAKEN_RACE = "External ref {ref} is already on another test case."
+
+
+def normalize_external_ref(raw: object) -> Optional[str]:
+    """``<system>:<id>`` as it is stored, the system in lower case; ``None`` for an empty one.
+
+    ``ValueError`` (:data:`EXTERNAL_REF_INVALID`) for anything else.
+    """
+    text = "" if raw is None else str(raw).strip()
+    if not text:
+        return None
+    match = _EXTERNAL_REF_RE.fullmatch(text)
+    ref = f"{match[1].strip().lower()}:{match[2]}" if match else ""
+    if not ref or len(ref) > EXTERNAL_REF_MAX or not ref.isprintable():
+        raise ValueError(EXTERNAL_REF_INVALID)
+    return ref

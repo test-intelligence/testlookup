@@ -89,6 +89,10 @@ NOT_IN_THE_HANDLER: dict[str, Any] = {
         "starts a background export of the version history and changes no case; the download is recorded in "
         "the settings audit log"
     ),
+    f"POST {PREFIX}/case-exports/audit": Exempt(
+        "starts a background export of the audit trail and changes nothing in it; the download is recorded in "
+        "the settings audit log, never in the trail it reads"
+    ),
     f"POST {PREFIX}/case-exports/{{job_id}}/download-ticket": Exempt(
         "issues a 60-second, single-use download credential; the download it opens is recorded in the "
         "settings audit log"
@@ -301,7 +305,7 @@ BACKEND = Path(__file__).resolve().parents[2]
 AUDIT_TAB_MODEL = BACKEND.parent / "frontend" / "src" / "pages" / "test-management" / "auditTabModel.ts"
 #: Calls whose entity type or action is not written as a literal: where the words come from instead.
 _PASSED_THROUGH = "app/services/test_management_audit_service.py"   # audit_event's own TestCaseAuditLog(...)
-_LIFECYCLE = "app/services/test_case_lifecycle_service.py"          # action.value: every LifecycleAction
+_LIFECYCLE = "app/services/test_case_lifecycle_service.py"          # name: a LifecycleAction, or an imported status
 _SIGNATURES = "app/services/test_signature_service.py"              # entity_type: every kind of item that is signed
 
 
@@ -319,7 +323,7 @@ def _words(node: ast.AST, module: Any) -> Optional[set[str]]:
 
 def written_vocabulary() -> tuple[set[str], set[str], list[str]]:
     """(entity types, actions, calls this could not read) over every audit write in ``app/``."""
-    from app.services.test_case_lifecycle_service import LifecycleAction
+    from app.services.test_case_lifecycle_service import STATUS_IMPORTED, LifecycleAction
     from app.services.test_signature_vocab import ENTITY_TYPES
 
     entities: set[str] = set()
@@ -348,8 +352,8 @@ def written_vocabulary() -> tuple[set[str], set[str], list[str]]:
                 words = _words(argument, module)
                 if words is not None:
                     bag.update(words)
-                elif relative == _LIFECYCLE and ast.unparse(argument) == "action.value":
-                    bag.update(action.value for action in LifecycleAction)
+                elif relative == _LIFECYCLE and ast.unparse(argument) == "name":
+                    bag.update({action.value for action in LifecycleAction} | {STATUS_IMPORTED})
                 elif relative == _SIGNATURES and ast.unparse(argument) == "entity_type":
                     bag.update(ENTITY_TYPES)
                 elif relative != _PASSED_THROUGH:

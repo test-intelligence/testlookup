@@ -44,6 +44,16 @@ describe('caseExportJobService', () => {
     )
   })
 
+  it('starts an export of the audit trail with the filters of the Audit tab', async () => {
+    apiPost.mockResolvedValue({ data: { id: JOB } })
+    await caseExportJobService.start('project-1', 'audit', 'json', { action: ['updated'], from: '2026-12-01T00:00:00.000Z' })
+    expect(apiPost).toHaveBeenCalledWith(
+      '/api/v1/test-management/case-exports/audit',
+      { format: 'json', action: ['updated'], from: '2026-12-01T00:00:00.000Z' },
+      { suppressToast: true, params: { project_id: 'project-1' } },
+    )
+  })
+
   it('reads one export and lists this account’s exports of a project', async () => {
     apiGet.mockResolvedValueOnce({ data: { id: JOB, status: 'running' } })
     expect(await caseExportJobService.get(JOB)).toEqual({ id: JOB, status: 'running' })

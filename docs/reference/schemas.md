@@ -7882,6 +7882,212 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## AuditIntegrityProblem
+
+```json
+{
+  "description": "One stretch of an audit table that no longer matches its signed checkpoint (TM-4 A4).",
+  "properties": {
+    "from": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "From"
+    },
+    "message": {
+      "title": "Message",
+      "type": "string"
+    },
+    "problem": {
+      "title": "Problem",
+      "type": "string"
+    },
+    "seq": {
+      "title": "Seq",
+      "type": "integer"
+    },
+    "to": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "To"
+    }
+  },
+  "required": [
+    "seq",
+    "problem",
+    "message"
+  ],
+  "title": "AuditIntegrityProblem",
+  "type": "object"
+}
+```
+
+## AuditIntegrityRead
+
+```json
+{
+  "description": "The newest check of the audit records against their signed checkpoints.",
+  "properties": {
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Error"
+    },
+    "last": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/AuditIntegrityReport"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "running": {
+      "title": "Running",
+      "type": "boolean"
+    },
+    "sealing": {
+      "title": "Sealing",
+      "type": "boolean"
+    },
+    "started_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Started At"
+    }
+  },
+  "required": [
+    "sealing",
+    "running"
+  ],
+  "title": "AuditIntegrityRead",
+  "type": "object"
+}
+```
+
+## AuditIntegrityReport
+
+```json
+{
+  "properties": {
+    "checked_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Checked At"
+    },
+    "intact": {
+      "title": "Intact",
+      "type": "boolean"
+    },
+    "tables": {
+      "items": {
+        "$ref": "#/components/schemas/AuditIntegrityTable"
+      },
+      "title": "Tables",
+      "type": "array"
+    }
+  },
+  "required": [
+    "intact",
+    "tables"
+  ],
+  "title": "AuditIntegrityReport",
+  "type": "object"
+}
+```
+
+## AuditIntegrityTable
+
+```json
+{
+  "properties": {
+    "checkpoints": {
+      "title": "Checkpoints",
+      "type": "integer"
+    },
+    "covered_through": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Covered Through"
+    },
+    "entries_covered": {
+      "title": "Entries Covered",
+      "type": "integer"
+    },
+    "entries_not_yet_covered": {
+      "title": "Entries Not Yet Covered",
+      "type": "integer"
+    },
+    "problem_count": {
+      "title": "Problem Count",
+      "type": "integer"
+    },
+    "problems": {
+      "items": {
+        "$ref": "#/components/schemas/AuditIntegrityProblem"
+      },
+      "title": "Problems",
+      "type": "array"
+    },
+    "table": {
+      "title": "Table",
+      "type": "string"
+    }
+  },
+  "required": [
+    "table",
+    "checkpoints",
+    "entries_covered",
+    "entries_not_yet_covered",
+    "problem_count",
+    "problems"
+  ],
+  "title": "AuditIntegrityTable",
+  "type": "object"
+}
+```
+
 ## AuditLogListResponse
 
 ```json
@@ -7893,6 +8099,17 @@ These are the full generated JSON Schema definitions, including required fields,
       },
       "title": "Items",
       "type": "array"
+    },
+    "next_cursor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Next Cursor"
     },
     "page": {
       "title": "Page",
@@ -7931,6 +8148,17 @@ These are the full generated JSON Schema definitions, including required fields,
     "action": {
       "title": "Action",
       "type": "string"
+    },
+    "actor_credential_kind": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Actor Credential Kind"
     },
     "actor_id": {
       "anyOf": [
@@ -7984,6 +8212,28 @@ These are the full generated JSON Schema definitions, including required fields,
       "format": "uuid",
       "title": "Id",
       "type": "string"
+    },
+    "link_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Link Id"
+    },
+    "link_kind": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Link Kind"
     },
     "new_values": {
       "anyOf": [
@@ -8043,6 +8293,17 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Reason"
+    },
+    "subject_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Subject Name"
     },
     "transition_from": {
       "anyOf": [
@@ -8178,6 +8439,101 @@ These are the full generated JSON Schema definitions, including required fields,
     "enabled"
   ],
   "title": "AuditProtectionWrite",
+  "type": "object"
+}
+```
+
+## AuditTrailExportRequest
+
+```json
+{
+  "description": "What to export: ``csv`` or ``json``, and the filters of ``GET /audit`` (all optional).",
+  "properties": {
+    "action": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Action"
+    },
+    "actor_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Actor Id"
+    },
+    "entity_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Entity Id"
+    },
+    "entity_type": {
+      "anyOf": [
+        {
+          "maxLength": 50,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Entity Type"
+    },
+    "format": {
+      "maxLength": 20,
+      "title": "Format",
+      "type": "string"
+    },
+    "from": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "From"
+    },
+    "to": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "To"
+    }
+  },
+  "required": [
+    "format"
+  ],
+  "title": "AuditTrailExportRequest",
   "type": "object"
 }
 ```
@@ -10790,6 +11146,18 @@ These are the full generated JSON Schema definitions, including required fields,
     "kind": {
       "title": "Kind",
       "type": "string"
+    },
+    "manifest": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Manifest"
     },
     "project_id": {
       "format": "uuid",
@@ -17907,6 +18275,18 @@ These are the full generated JSON Schema definitions, including required fields,
       "minimum": 1.0,
       "title": "Expected Version",
       "type": "integer"
+    },
+    "external_ref": {
+      "anyOf": [
+        {
+          "maxLength": 300,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "External Ref"
     },
     "feature_area": {
       "anyOf": [
@@ -25847,6 +26227,20 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Changed Fields",
       "type": "array"
     },
+    "changes": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/TestCaseFieldChange"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Changes"
+    },
     "duplicate_of": {
       "anyOf": [
         {
@@ -25856,6 +26250,17 @@ These are the full generated JSON Schema definitions, including required fields,
           "type": "null"
         }
       ]
+    },
+    "new_status": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "New Status"
     },
     "outcome": {
       "title": "Outcome",
@@ -32016,6 +32421,18 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Expected Result"
     },
+    "external_ref": {
+      "anyOf": [
+        {
+          "maxLength": 300,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "External Ref"
+    },
     "feature_area": {
       "anyOf": [
         {
@@ -32520,6 +32937,17 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Expected Result"
     },
+    "external_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "External Ref"
+    },
     "feature_area": {
       "anyOf": [
         {
@@ -32981,6 +33409,18 @@ These are the full generated JSON Schema definitions, including required fields,
       "minimum": 1.0,
       "title": "Expected Version",
       "type": "integer"
+    },
+    "external_ref": {
+      "anyOf": [
+        {
+          "maxLength": 300,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "External Ref"
     },
     "feature_area": {
       "anyOf": [
@@ -62182,6 +62622,11 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "apply_status": {
+      "default": false,
+      "title": "Apply Status",
+      "type": "boolean"
+    },
     "dry_run": {
       "title": "Dry Run",
       "type": "boolean"
@@ -64117,6 +64562,17 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Expected Result"
+    },
+    "external_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "External Ref"
     },
     "feature_area": {
       "anyOf": [

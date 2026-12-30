@@ -30,6 +30,7 @@ from app.services.download_audit import TEST_AUDIT_EXPORT_DOWNLOADED
 from app.services.test_management_query_service import audit_log_query
 
 NOW = datetime(2026, 11, 2, 10, 0, tzinfo=timezone.utc)
+SIGNED = {"algorithm": "Ed25519", "key_id": "k1", "signature": "c2ln"}
 SEAL = {"seq": 7, "hash": "ab" * 32, "sealed_through": "2026-11-02T09:00:00+00:00", "key_id": "k1"}
 
 
@@ -76,18 +77,18 @@ def test_filters_normalise_actions_and_ignore_query_defaults():
     from fastapi import Query
 
     default = Query(None)
-    assert audit_router._filters(default, default, default, default, default) == ([], None, None, None, None)
-    actions, *_ = audit_router._filters([" updated ", "updated", "", "deleted"], None, None, None, None)
+    assert audit_router.audit_filters(default, default, default, default, default) == ([], None, None, None, None)
+    actions, *_ = audit_router.audit_filters([" updated ", "updated", "", "deleted"], None, None, None, None)
     assert actions == ["updated", "deleted"]
-    assert audit_router._filters("updated", None, None, None, None)[0] == ["updated"]
+    assert audit_router.audit_filters("updated", None, None, None, None)[0] == ["updated"]
 
 
 def test_filters_refuse_a_backwards_range_and_too_many_actions():
     with pytest.raises(HTTPException) as backwards:
-        audit_router._filters(None, None, None, NOW, NOW)
+        audit_router.audit_filters(None, None, None, NOW, NOW)
     assert backwards.value.status_code == 422 and backwards.value.detail == export.AUDIT_RANGE_INVALID
     with pytest.raises(HTTPException) as many:
-        audit_router._filters([f"a{i}" for i in range(21)], None, None, None, None)
+        audit_router.audit_filters([f"a{i}" for i in range(21)], None, None, None, None)
     assert many.value.status_code == 422
 
 
@@ -115,6 +116,21 @@ def test_digest_is_reproducible_from_the_json_export():
     # one changed value changes the digest
     document["entries"][0]["new_values"] = {"title": "c"}
     assert export.entries_digest(document["entries"]) != manifest["sha256"]
+
+
+def test_the_kept_filters_select_the_same_rows_as_the_ones_given():
+    """A background export stores the filters as JSON and reads them back in a worker."""
+    project_id, actor_id, entity_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    given = {"entity_type": "test_case", "action": ["updated", "deleted"], "actor_id": actor_id,
+             "entity_id": entity_id, "from": NOW - timedelta(days=30), "to": NOW, "page": 3}
+    kept = export.clean_filters(given)
+    assert tuple(kept) == export.FILTER_NAMES, "nothing but the filters"
+    assert kept == json.loads(json.dumps(kept))
+    assert _sql(export.selection(project_id, kept)) == _sql(audit_log_query(
+        project_id, entity_type="test_case", actions=["updated", "deleted"], actor_id=actor_id,
+        entity_id=entity_id, created_from=NOW - timedelta(days=30), created_to=NOW,
+    ))
+    assert export.clean_filters({"entity_type": "", "action": [], "actor_id": None}) == {}
 
 
 def test_csv_is_spreadsheet_safe_and_keeps_json_values_readable():
@@ -180,7 +196,11 @@ def route(monkeypatch):
         return SEAL
 
     monkeypatch.setattr(deps, "resolve_project_scope", _scope)
+    async def _signature(_db, manifest_doc):
+        return {**SIGNED, "manifest_sha256": export.manifest_digest(manifest_doc)}
+
     monkeypatch.setattr(export, "seal_head", _seal)
+    monkeypatch.setattr(export, "signature", _signature)
     user = SimpleNamespace(id=uuid.uuid4(), username="lead", email=None, role=UserRole.QA_LEAD)
 
     async def call(session, **kwargs):
@@ -201,6 +221,7 @@ async def test_export_writes_the_manifest_and_records_the_download_before_answer
     assert scope_calls == [str(params["project_id"])]
     assert document["manifest"]["row_count"] == 2
     assert document["manifest"]["filters"] == {"action": ["updated", "deleted"]}
+    assert document["signature"] == {**SIGNED, "manifest_sha256": export.manifest_digest(document["manifest"])}
     assert response.headers["x-audit-export-sha256"] == document["manifest"]["sha256"]
     assert response.headers["x-audit-export-rows"] == "2"
     assert response.headers["x-audit-export-seal-seq"] == "7"
@@ -228,8 +249,36 @@ async def test_export_refuses_a_selection_it_cannot_write_whole_and_records_noth
     session = _Session([], total=export.AUDIT_EXPORT_MAX_ROWS + 1)
     with pytest.raises(HTTPException) as refused:
         await call(session)
-    assert refused.value.status_code == 422 and "50,001" in refused.value.detail
+    detail = refused.value.detail
+    assert refused.value.status_code == 422
+    # The code is what the Audit tab goes on to the background export from.
+    assert (detail["code"], detail["rows"], detail["limit"]) == ("export_too_large", 50_001, 50_000)
+    assert detail["message"].startswith("50,001 audit entries match: a direct export holds at most 50,000.")
     assert session.added == [] and session.events == []
+
+    # Exactly the limit is one it can.
+    at_the_limit = _Session([_log()], total=export.AUDIT_EXPORT_MAX_ROWS)
+    await call(at_the_limit)
+    assert at_the_limit.events == ["add", "commit"]
+
+
+@pytest.mark.asyncio
+async def test_an_agent_exports_no_trail_of_a_project_that_hides_cases_from_agents(monkeypatch):
+    """The worker has no request, so the job reads the rule itself, as the case exports do."""
+    from app.core import agent_principals
+    from app.services import test_case_export_job_service as jobs
+
+    class _Hides:
+        async def scalar(self, _statement):
+            return True
+
+    project_id = uuid.uuid4()
+    monkeypatch.setattr(agent_principals, "is_agent", lambda user: user == "agent")
+    with pytest.raises(HTTPException) as refused:
+        await jobs.filtered_statement(_Hides(), "agent", kind="audit", project_id=project_id, filters={})
+    assert refused.value.status_code == 403
+    person = await jobs.filtered_statement(_Hides(), "person", kind="audit", project_id=project_id, filters={})
+    assert f"project_id = '{project_id}'" in _sql(person)
 
 
 @pytest.mark.asyncio

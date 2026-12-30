@@ -26,7 +26,8 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Optional
+from itertools import batched
+from typing import Any, Optional
 
 from fastapi import HTTPException
 from sqlalchemy import and_, case as sql_case, select
@@ -34,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.agent_principals import is_draft_author
 from app.core.permissions import LADDER, rank_index
+from app.core.test_library_vocab import IMPORT_WARN_STATUS_IN_REVIEW
 from app.models.postgres import (
     ManagedTestCase,
     ProjectMember,
@@ -497,18 +499,25 @@ async def requirement_links_of(db: AsyncSession, case_id: uuid.UUID) -> list[dic
     return (await requirement_links_of_cases(db, [case_id]))[case_id]
 
 
+#: How many cases one statement of :func:`requirement_links_of_cases` asks for.
+LINKED_CASES_PER_QUERY = 10_000
+
+
 async def requirement_links_of_cases(db: AsyncSession, case_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[dict]]:
-    """``requirement_links_of`` for several cases, in one statement; a case without links has an empty list."""
+    """``requirement_links_of`` for several cases, a batch per statement; a case without links has an empty list."""
     link = TestCaseRequirementLink
     found: dict[uuid.UUID, list[dict]] = {case_id: [] for case_id in case_ids}
-    rows = (
-        await db.execute(
-            select(link.test_case_id, link.requirement_key, link.requirement_key_norm, link.requirement_title,
-                   link.link_type)
-            .where(link.test_case_id.in_(case_ids))
-            .order_by(link.requirement_key_norm)
-        )
-    ).all()
+    rows: list[Any] = []
+    # A statement takes 32,767 parameters, and an export asks for 50,000 cases.
+    for ids in batched(case_ids, LINKED_CASES_PER_QUERY):
+        rows += (
+            await db.execute(
+                select(link.test_case_id, link.requirement_key, link.requirement_key_norm, link.requirement_title,
+                       link.link_type)
+                .where(link.test_case_id.in_(ids))
+                .order_by(link.requirement_key_norm)
+            )
+        ).all()
     for case_id, key, norm, title, link_type in rows:
         found[case_id].append({
             "requirement_key": key,
@@ -563,6 +572,7 @@ def stage_test_case_snapshot(
         folder_id=getattr(test_case, "folder_id", None),
         custom_fields=getattr(test_case, "custom_fields", None),
         file_ids=getattr(test_case, "file_ids", None),
+        external_ref=getattr(test_case, "external_ref", None),
         tags=getattr(test_case, "tags", None),
         estimated_duration_minutes=getattr(test_case, "estimated_duration_minutes", None),
         is_automated=getattr(test_case, "is_automated", None),
@@ -967,14 +977,65 @@ async def flag_changed_pr_evidence(db: AsyncSession, case: ManagedTestCase, auth
         await db.flush()
 
 
+#: TM-1 I1: what an administrator's migration import does to a status. Not a
+#: ``LifecycleAction``: no person or route can ask for it on a case.
+STATUS_IMPORTED = "status_imported"
+#: The statuses a file can give a case. A review is people's work and has rows of its own, so it cannot come from one.
+IMPORTABLE_STATUSES: tuple[str, ...] = tuple(
+    state.value for state in TestCaseLifecycleState
+    if state not in (TestCaseLifecycleState.REVIEW_REQUESTED, TestCaseLifecycleState.UNDER_REVIEW)
+)
+
+
+#: What only an approval or a rejection gives a case here: a project can ask for a signature on both.
+DECIDED_STATUSES: frozenset[str] = frozenset({*RUNNABLE_STATES, TestCaseLifecycleState.REJECTED.value})
+
+
+def status_is_reviewed(test_case: Any) -> bool:
+    """A person's review decides this case's status (its own review, or a pull request case's), so a file cannot."""
+    return test_case.status not in IMPORTABLE_STATUSES or getattr(test_case, "pr_draft_decision", None) is not None
+
+
+async def import_status(
+    db: AsyncSession, test_case: ManagedTestCase, new_status: str, actor: User, *, reason: str, announce: bool,
+) -> None:
+    """Give a case the status its file has, past the lifecycle's rules (TM-1 I1, decision D1).
+
+    Only the import's migration option calls this, for an administrator, with
+    the case locked. It saves a version and one audit row that names the file
+    and says which rule was used. Nobody approved the case here, so an
+    imported ``approved`` has no approver and no approval date. 409 for a case
+    whose status a review decides, 403 for an approval or a rejection in a
+    project that asks for a signature on them: a file cannot sign.
+
+    ``announce``: also send the ``test_case.status_changed`` webhook. A case
+    the same import created is announced by the import's own event.
+    """
+    if new_status not in IMPORTABLE_STATUSES:
+        raise ValueError(f"{new_status} cannot be imported")
+    if test_case.status == new_status:
+        return
+    if status_is_reviewed(test_case):
+        raise HTTPException(status_code=409, detail=IMPORT_WARN_STATUS_IN_REVIEW)
+    if new_status in DECIDED_STATUSES:
+        await signatures.require_signature(db, test_case.project_id, None, actor)
+    await _stage_change(
+        db, test_case, actor, STATUS_IMPORTED, new_status, UserRole.ADMIN.value, datetime.now(timezone.utc),
+        reason, source=version_source(actor), policy={"rule": "import_migration"}, announce=announce,
+    )
+
+
 async def _stage_change(
-    db: AsyncSession, test_case: ManagedTestCase, actor: User, action: LifecycleAction,
+    db: AsyncSession, test_case: ManagedTestCase, actor: User, action: LifecycleAction | str,
     new_status: str, role: str, now: datetime, normalized_reason: Optional[str],
     *, source: str, policy: dict, notes: Optional[str] = None,
-    changed_fields: Optional[list[str]] = None,
+    changed_fields: Optional[list[str]] = None, announce: bool = True,
 ) -> None:
-    """Single status writer for validated transitions under the case lock."""
+    """Single status writer for validated transitions (and the import's) under the case lock."""
     old_status = test_case.status
+    name = action.value if isinstance(action, LifecycleAction) else action
+    #: the state an imported status puts the case in, with that state's own facts
+    imported = new_status if action == STATUS_IMPORTED else None
     test_case.status = new_status
     test_case.lifecycle_state_changed_at = now
     test_case.version += 1
@@ -990,30 +1051,30 @@ async def _stage_change(
         test_case.approved_by_id = actor.id
         if getattr(test_case, "needs_update_reason", None) == PR_EVIDENCE_CHANGED:
             test_case.needs_update_reason = None
-    if action == LifecycleAction.FLAG_STALE:
-        test_case.needs_update_reason = normalized_reason
-    elif action in {LifecycleAction.REVISE, LifecycleAction.REINSTATE}:
+    if action == LifecycleAction.FLAG_STALE or imported == TestCaseLifecycleState.NEEDS_UPDATE.value:
+        test_case.needs_update_reason = (normalized_reason or "")[:100] or None
+    elif action in {LifecycleAction.REVISE, LifecycleAction.REINSTATE} or imported:
         test_case.needs_update_reason = None
-    if action == LifecycleAction.DEPRECATE:
+    if action == LifecycleAction.DEPRECATE or imported == TestCaseLifecycleState.DEPRECATED.value:
         test_case.deprecation_reason = normalized_reason
         test_case.deprecated_at = now
         test_case.deprecated_by_id = actor.id
-    elif action == LifecycleAction.REINSTATE:
+    elif action == LifecycleAction.ARCHIVE or imported == TestCaseLifecycleState.ARCHIVED.value:
+        test_case.archived_at = now
+        test_case.archived_by_id = actor.id
+    elif action == LifecycleAction.REINSTATE or imported:
         test_case.deprecation_reason = None
         test_case.deprecated_at = None
         test_case.deprecated_by_id = None
         test_case.archived_at = None
         test_case.archived_by_id = None
-    elif action == LifecycleAction.ARCHIVE:
-        test_case.archived_at = now
-        test_case.archived_by_id = actor.id
 
     stage_test_case_snapshot(
         db,
         test_case,
         actor_id=actor.id,
-        change_type=action.value,
-        change_summary=normalized_reason or notes or action.value.replace("_", " ").title(),
+        change_type=name,
+        change_summary=normalized_reason or notes or name.replace("_", " ").title(),
         changed_fields=sorted(set(changed_fields or []) | {"status"}),
         source=source,
         requirement_links=await requirement_links_of(db, test_case.id),
@@ -1023,7 +1084,7 @@ async def _stage_change(
         "test_case",
         test_case.id,
         test_case.project_id,
-        action.value,
+        name,
         actor,
         old_values={"status": old_status},
         new_values={"status": new_status},
@@ -1039,9 +1100,10 @@ async def _stage_change(
         (str(test_case.project_id), old_status, new_status, role),
     )
     await db.flush()
-    await webhooks.case_status_changed(
-        db, test_case, previous_status=old_status, action=action.value, changed_at=now,
-    )
+    if announce:
+        await webhooks.case_status_changed(
+            db, test_case, previous_status=old_status, action=name, changed_at=now,
+        )
 
 
 async def auto_claim_and_decide(

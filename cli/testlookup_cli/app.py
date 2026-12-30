@@ -5,6 +5,7 @@ import typer
 
 from testlookup_cli import __version__
 from testlookup_cli.commands.analytics import analytics_app
+from testlookup_cli.commands.audit import audit_app
 from testlookup_cli.commands.auth import auth_app
 from testlookup_cli.commands.doctor import doctor_app
 from testlookup_cli.commands.health import health_app
@@ -79,6 +80,8 @@ app.add_typer(keys_app, name="keys")
 app.add_typer(upload_app, name="upload")
 # W11 REL-11: verify a downloaded compliance pack offline (no request).
 app.add_typer(compliance_pack_app, name="compliance-pack")
+# TM-4 A4: the audit records against their signed checkpoints, and an exported audit trail offline.
+app.add_typer(audit_app, name="audit")
 # W18 DEV-01: the release gate as a CI exit code, and parity with the MCP tools.
 app.add_typer(release_app, name="release")
 app.add_typer(quarantine_app, name="quarantine")

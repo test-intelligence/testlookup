@@ -53,6 +53,7 @@
   "severity": "major",
   "feature_area": null,
   "suite_name": null,
+  "external_ref": null,
   "tags": [
    "smoke"
   ],
@@ -845,6 +846,20 @@
        "basket.png"
       ]
      ]
+    }
+   ]
+  },
+  {
+   "name": "the case's name in another system",
+   "before": {
+    "external_ref": null
+   },
+   "after": {
+    "external_ref": "testrail:C1234"
+   },
+   "changes": [
+    {
+     "field": "external_ref"
     }
    ]
   }
