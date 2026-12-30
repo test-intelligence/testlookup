@@ -1,25 +1,18 @@
-name: QA complete page visual capture for PR 922
+name: QA tab readiness proof for PR 922
 on:
   push:
     branches: [qa/exploratory-visual-capture-20261229-922]
 permissions:
   contents: read
 jobs:
-  capture:
-    name: Capture QA fold baselines (${{ matrix.shard }}/2)
+  readiness:
+    name: Prove Similar failures readiness without retries
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
-    defaults:
-      run:
-        working-directory: frontend
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 1e5824717731e0e275b8a10785aa6a4a4b0e5618
+          ref: 04a23ce23a8c71f48234b64b54ca52967a0c25cc
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -27,47 +20,96 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+        working-directory: frontend
       - run: npx playwright install --with-deps chromium
-      - name: Verify Coverage and Flaky page journeys on Linux
-        if: matrix.shard == 1
-        run: npm run test:e2e:ci -- fold-coverage.spec.ts fold-flaky.spec.ts --retries=0
-      - name: Verify unchanged fold and overflow limits on Linux
-        if: matrix.shard == 1
-        run: npm run test:e2e:ci -- fold-budget.spec.ts --grep '/(coverage|flaky):' --retries=0
-      - name: Capture Linux images without changing application code
-        run: npm run test:visual -- --update-snapshots=changed prod-coverage.visual.spec.ts prod-coverage-on.visual.spec.ts prod-in-page.visual.spec.ts prod-in-page-b.visual.spec.ts prod-insights-cadence.visual.spec.ts prod-notify-flaky.visual.spec.ts --grep 'coverage regions|coverage Wave 3 regions|coverage W08 regions|coverage map, tests that need review|the Coverage score with a configured cadence|Fix tagging after the untagged callout|flaky regions|a detected test.s details and Propose quarantine' --shard=${{ matrix.shard }}/2 --retries=0
-      - name: Package changed images and source attribution
+        working-directory: frontend
+      - name: Reproduce the missing tab and verify the wait
         shell: python
         run: |
-          import hashlib, json, pathlib, shutil, subprocess
-          root = pathlib.Path.cwd().parent
-          target = root / "qa-visual-capture"
-          target.mkdir()
-          source = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
-          assert source == "1e5824717731e0e275b8a10785aa6a4a4b0e5618"
-          prefix = "frontend/tests/visual/__screenshots__/linux/"
-          paths = subprocess.check_output(["git", "diff", "--name-only", "HEAD"], cwd=root, text=True).splitlines()
-          assert all(name.startswith(prefix) and name.endswith(".png") for name in paths), "Tracked source changed during capture"
-          paths += subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard", "--", prefix], cwd=root, text=True).splitlines()
-          paths = sorted(set(paths))
-          entries = []
-          for name in paths:
-              assert name.startswith(prefix) and name.endswith(".png")
-              original = root / name
-              destination = target / name[len(prefix):]
-              destination.parent.mkdir(parents=True, exist_ok=True)
-              shutil.copyfile(original, destination)
-              entries.append({"path": name, "sha256": hashlib.sha256(original.read_bytes()).hexdigest()})
-          (target / "manifest.json").write_text(json.dumps({"source_sha": source, "shard": "${{ matrix.shard }}", "images": entries}, indent=2))
+          import json, os, pathlib, subprocess
+          root = pathlib.Path.cwd()
+          front = root / "frontend"
+          out = root / ".qa-validation" / "triage-readiness"
+          out.mkdir(parents=True, exist_ok=True)
+          expected_sha = "04a23ce23a8c71f48234b64b54ca52967a0c25cc"
+          summary = {"source_sha": expected_sha, "checks": {}, "passed": False}
+          def git(*args):
+              return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+          def clean():
+              assert git("rev-parse", "HEAD") == expected_sha, "source SHA changed"
+              assert git("status", "--porcelain", "--untracked-files=all") == "", "source changed"
+          def read_tests(report):
+              def visit(suite):
+                  for spec in suite.get("specs", []):
+                      yield from spec.get("tests", [])
+                  for child in suite.get("suites", []):
+                      yield from visit(child)
+              return list(visit(report))
+          def run_playwright(label, args, mode=None):
+              env = os.environ.copy()
+              if mode:
+                  env["QA_READINESS_MODE"] = mode
+              command = ["node", "node_modules/@playwright/test/cli.js", "test", *args, "--reporter=json"]
+              with (out / (label + ".json")).open("w") as stdout, (out / (label + ".stderr.log")).open("w") as stderr:
+                  result = subprocess.run(command, cwd=front, env=env, stdout=stdout, stderr=stderr)
+              report = json.loads((out / (label + ".json")).read_text())
+              summary["checks"][label] = {"returncode": result.returncode, "stats": report.get("stats"), "tests": len(read_tests(report))}
+              return result.returncode, report, read_tests(report)
+          def assert_pass(code, report, tests, count):
+              assert code == 0, "Playwright command failed"
+              assert len(tests) == count
+              stats = report["stats"]
+              assert stats["expected"] == count and all(stats[k] == 0 for k in ["unexpected", "flaky", "skipped"])
+              assert not report.get("errors")
+              for item in tests:
+                  assert item["status"] == "expected"
+                  assert len(item["results"]) == 1
+                  result = item["results"][0]
+                  assert result["status"] == "passed" and result["retry"] == 0
+          try:
+              clean()
+              (front / "tests/probe-triage-readiness.spec.ts").write_text(json.loads(r'''"import { expect, test, type Page } from '@playwright/test'\nimport { type ApiHandlers } from './lib/production-pages'\nimport { assertHermetic, openRollout } from './lib/rollout'\nimport { PROJECT_ID, USER } from './visual/production/fixtures'\nimport { TEST_CASE_NAME, TEST_CASE_PATH } from './visual/production/fixtures-pages'\nimport { similarWorld } from './visual/production/fixtures-search'\n\ntest.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })\n\ntest('tab inventory waits for delayed project-role resolution', async ({ page }, testInfo) => {\n  const fixed = process.env.QA_READINESS_MODE === 'fixed'\n  expect(['old', 'fixed']).toContain(process.env.QA_READINESS_MODE)\n  let release!: () => void\n  const gate = new Promise<void>((resolve) => { release = resolve })\n  let heldRequests = 0\n  let released = false\n  let timer: ReturnType<typeof setTimeout> | undefined\n  const handlers: ApiHandlers = [\n    ['/api/v1/me/permissions', async ({ url }) => {\n      const projectId = url.searchParams.get('project_id')\n      if (projectId === PROJECT_ID) {\n        heldRequests += 1\n        await gate\n      }\n      return {\n        role: USER.role, additional_roles: [], project_id: projectId,\n        project_role: projectId ? USER.role : null, project_additional_roles: [],\n        read_permissions: [], write_permissions: [], conditional: {},\n      }\n    }],\n    ...similarWorld().handlers,\n  ]\n  const tabs = (p: Page) => p.getByRole('tablist', { name: 'Test case sections' })\n  const tab = (p: Page, name: string) => tabs(p).getByRole('tab', { name: new RegExp('^' + name) })\n  const expected = ['History', 'Steps', 'Details', 'HTTP exchanges', 'Similar failures', 'Triage evidence']\n  try {\n    const { api, errors } = await openRollout(page, TEST_CASE_PATH, {\n      handlers, ready: (p) => p.getByRole('heading', { level: 1, name: TEST_CASE_NAME }),\n    })\n    await expect(tab(page, 'History')).toHaveAttribute('aria-selected', 'true')\n    await expect.poll(() => heldRequests).toBeGreaterThan(0)\n    await expect(tabs(page).getByRole('tab')).toHaveCount(5)\n    await expect(tab(page, 'Triage evidence')).toHaveCount(0)\n    const before = await tabs(page).getByRole('tab').allTextContents()\n    expect(before.map((n) => n.trim().replace(/\\s*\\d+$/, ''))).toEqual(expected.slice(0, -1))\n    expect(released).toBe(false)\n    assertHermetic(api, errors)\n    await testInfo.attach('held-project-role', { body: JSON.stringify({ mode: process.env.QA_READINESS_MODE, projectId: PROJECT_ID, heldRequests, released, before, delayMs: 1500 }), contentType: 'application/json' })\n    timer = setTimeout(() => { released = true; release() }, 1500)\n    if (fixed) {\n      // Project-role resolution can finish after the heading and History tab render.\n      await expect(tab(page, 'Triage evidence')).toBeVisible()\n    }\n    const names = await tabs(page).getByRole('tab').allTextContents()\n    expect(names.map((n) => n.trim().replace(/\\s*\\d+$/, ''))).toEqual(expected)\n    expect(released).toBe(true)\n    assertHermetic(api, errors)\n  } finally {\n    if (timer) clearTimeout(timer)\n    release()\n  }\n})\n"'''))
+              (front / ".qa-triage.config.ts").write_text(json.loads(r'''"import { defineConfig } from '@playwright/test'\nimport ciConfig from './playwright.ci.config'\nexport default defineConfig({\n  ...ciConfig,\n  testDir: './tests',\n  testMatch: /probe-triage-readiness\\.spec\\.ts$/,\n  retries: 0,\n  workers: 1,\n  use: { ...ciConfig.use, trace: 'retain-on-failure' },\n})\n"'''))
+              clean()
+              common = ["--config=.qa-triage.config.ts", "--retries=0", "--workers=1"]
+              code, report, tests = run_playwright("old", [*common, "--output=../.qa-validation/triage-readiness/old-results"], "old")
+              assert code == 1 and len(tests) == 1
+              assert report["stats"]["unexpected"] == 1 and all(report["stats"][k] == 0 for k in ["expected", "flaky", "skipped"])
+              assert not report.get("errors")
+              result = tests[0]["results"][0]
+              assert len(tests[0]["results"]) == 1 and result["retry"] == 0 and result["status"] == "failed"
+              assert len(result.get("errors", [])) == 1, "additional negative-control errors"
+              error = "\n".join(x.get("message", "") for x in result.get("errors", []))
+              assert "toEqual" in error and "Triage evidence" in error and "Timeout" not in error, error
+              assert any(a["name"] == "held-project-role" for a in result.get("attachments", [])), "missing held-role witness"
+              summary["checks"]["old"]["expected_failure_confirmed"] = True
+              code, report, tests = run_playwright("fixed", [*common, "--output=../.qa-validation/triage-readiness/fixed-results"], "fixed")
+              assert_pass(code, report, tests, 1)
+              assert any(a["name"] == "held-project-role" for a in tests[0]["results"][0].get("attachments", []))
+              code, report, tests = run_playwright("collection", ["--config=playwright.ci.config.ts", "test-case-similar.spec.ts", "--list"])
+              assert code == 0 and len(tests) == 12 and not report.get("errors"), "unexpected case collection"
+              code, report, tests = run_playwright("repeat", ["--config=playwright.ci.config.ts", "test-case-similar.spec.ts", "--retries=0", "--repeat-each=5", "--workers=1", "--output=../.qa-validation/triage-readiness/repeat-results"])
+              assert_pass(code, report, tests, 60)
+              with (out / "eslint.log").open("w") as log:
+                  lint = subprocess.run(["node", "node_modules/eslint/bin/eslint.js", "tests/ci-e2e/test-case-similar.spec.ts"], cwd=front, stdout=log, stderr=subprocess.STDOUT)
+              assert lint.returncode == 0, "targeted ESLint failed"
+              summary["checks"]["eslint"] = {"returncode": lint.returncode}
+              clean()
+              summary["passed"] = True
+          finally:
+              summary["actual_head"] = git("rev-parse", "HEAD")
+              summary["actual_tree"] = git("rev-parse", "HEAD^{tree}")
+              summary["status"] = git("status", "--porcelain", "--untracked-files=all")
+              summary["source_unchanged"] = summary["actual_head"] == expected_sha and summary["status"] == ""
+              (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+              print(json.dumps(summary, indent=2), flush=True)
+              assert summary["source_unchanged"], "source drift"
+          
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
-          name: qa-fold-visual-capture-${{ matrix.shard }}
-          path: qa-visual-capture/
+          name: qa-triage-readiness
+          path: .qa-validation/triage-readiness/
           if-no-files-found: error
-          retention-days: 7
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: qa-fold-visual-capture-failure-${{ matrix.shard }}
-          path: frontend/test-results/
-          retention-days: 7
+          include-hidden-files: true
+          retention-days: 14

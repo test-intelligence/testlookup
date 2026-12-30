@@ -58,6 +58,7 @@ tests:
         schedule: WEEKLY_RETRO
         severity: warning
       exp_annotations:
+        runbook_url: "https://github.com/test-intelligence/testlookup/blob/main/docs/operations/weekly-digest-observability.md"
         summary: Weekly digest delivery has overdue work
         description: An enabled WEEKLY_RETRO subscription has an unresolved due slot beyond the normal daily dispatch interval and processing grace. Content generation is not provider delivery. Inspect durable attempt outcomes and provider logs before replaying any ambiguous send.
   - eval_time: 22m
@@ -83,6 +84,7 @@ tests:
         schedule: WEEKLY
         severity: warning
       exp_annotations:
+        runbook_url: "https://github.com/test-intelligence/testlookup/blob/main/docs/operations/weekly-digest-observability.md"
         summary: Weekly digest delivery has overdue work
         description: An enabled WEEKLY subscription has an unresolved due slot beyond the normal daily dispatch interval and processing grace. Content generation is not provider delivery. Inspect durable attempt outcomes and provider logs before replaying any ambiguous send.
 - name: missing schedule alerts without pretending that zero overdue proves delivery
@@ -104,6 +106,7 @@ tests:
         schedule: WEEKLY
         severity: warning
       exp_annotations:
+        runbook_url: "https://github.com/test-intelligence/testlookup/blob/main/docs/operations/weekly-digest-observability.md"
         summary: Enabled weekly digest has no due schedule
         description: An enabled WEEKLY subscription has neither a next delivery time nor an unresolved claimed slot. Inspect its durable schedule; absence of a due date is not successful delivery.
   - eval_time: 15m

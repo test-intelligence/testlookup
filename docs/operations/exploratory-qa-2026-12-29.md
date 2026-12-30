@@ -148,6 +148,43 @@ Artifact ZIP digests, exact source attribution and all image hashes were
 verified before byte-for-byte import. The temporary read-only capture workflow
 is excluded from the application branch. Normal full PR CI remains required.
 
+The final bounded pass at local `f890d10a` (remote `1e582471`, tree `1321cf80`)
+passed 85 backend, 631 frontend and all 24 browser cases, with no failures,
+skips or retries. Builds, types, licenses, bundle budget and theme checks also
+passed; the source and detached test checkout stayed clean. Its quick preflight
+passed all 13 checks plus reference drift; this is quick-mode evidence, separate
+from the full CI suites.
+
+Full CI `52668589764` tested synthetic merge `e5684b1` with main `cc0666b9`.
+Backend passed 36,360 tests with 3,362 recorded skips; integration passed 3,335
+with five recorded skips and 40 deselections. All 2,108 hermetic browser cases
+passed across four shards, without skips or retries. Visual shard 1 passed 442 cases
+but failed two Fix tagging cases; shard 2 was cancelled by fail-fast after also
+recording two Flaky inline-panel failures. These six PNGs were outside the
+initial capture's three-file selection. Original failures and retry evidence
+are retained, and the failed/cancelled comparisons are not counted as passes.
+
+Capture `52672686047`, pinned to `1e582471`, expands coverage to all 20 cases
+and 37 image regions of the two changed pages across six visual spec files.
+All 20 visual and ten functional checks passed without retries. Exactly six
+known inline-panel PNGs changed; the other 31 regions were unchanged. Independent
+review confirmed preserved text, values, controls, wrapping and readability:
+the two Fix tagging images retain their dimensions with a one-pixel vertical
+shift and 1-2 checkbox-edge pixels; the four Flaky details/proposal crops lose
+one boundary row with vertical raster rounding and minor corner antialiasing.
+No content was removed. The tagging PNGs also exactly match both failed CI
+attempts. ZIP/source/image hashes were verified before byte-for-byte import.
+
+Main `cc0666b9` was then incorporated as the exact already-tested composition
+tree `6086e94e`; its additional changes are runbook links, monitoring fixtures,
+tests and changelog entries, with no runtime, dependency or migration changes.
+The follow-up changes only these six reviewed PNGs and this ledger. The existing
+code-validation evidence is reused explicitly; final-delta quality, docs,
+secret and integrity checks plus a fresh full CI run on the final head remain
+separate gates. This is a deliberate check-scope decision under the documented
+pre-push bypass allowance, not a claim that the full local preflight ran again
+on a PNG-only revision. No hook or CI requirement was weakened.
+
 Website browser checks passed 24/24 twice. The same checks against its baseline
 failed 18 times across all four finding IDs. Full local validation of signed
 website commit `a44b522c513bdc76b265b783b115ab4023388bab` subsequently passed:
