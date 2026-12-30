@@ -277,7 +277,7 @@ IMPORT_ROW_TAGS = "Tags must be at most 20, each 1 to 100 characters."
 IMPORT_DUPLICATE_EXISTING = "Same title, objective, steps and expected result as an existing case."
 IMPORT_DUPLICATE_ROW = "Same title, objective, steps and expected result as row {row}."
 IMPORT_WARN_STATUS = "Status '{value}' is ignored: imported cases start as Draft."
-IMPORT_WARN_SEVERITY = "Severity '{value}' is not one of blocker, critical, major, minor, trivial: kept as written."
+IMPORT_WARN_SEVERITY = "Severity '{value}' is not one of blocker, critical, major, minor, trivial: imported as '{normalized}'."
 IMPORT_WARN_QUOTE = "{column}: the leading ' an export adds before a formula character was removed."
 IMPORT_SAVE_FAILED = "This row could not be saved: {detail}"
 

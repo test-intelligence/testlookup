@@ -46,6 +46,21 @@ def test_a_typed_cell_may_use_lines_any_case_and_repeats():
     ]
 
 
+@pytest.mark.parametrize("suffix", ["\\", "\\\\", "\\\\\\", "\\;part", ";", ""])
+@pytest.mark.parametrize("link_type", ["verifies", "partially_verifies", "related"])
+def test_c2_backslashes_and_semicolons_round_trip_between_links(suffix, link_type):
+    links = [_link("REQ-1" + suffix, link_type), _link("REQ-2"), _link("REQ-3\\")]
+    assert columns.parse_requirements(columns.requirements_cell(links)) == links
+
+
+def test_c2_legacy_backslashes_are_not_reinterpreted_as_new_escapes():
+    # Existing files did not double literal backslashes. Keep their spelling,
+    # including two backslashes in the middle of a key and escaped semicolons.
+    assert columns.parse_requirements(r"A\\B; C\;D; E\F") == [
+        _link("A\\\\B"), _link("C;D"), _link("E\\F"),
+    ]
+
+
 def test_a_key_that_is_too_long_is_said_as_the_rows_reason():
     with pytest.raises(ValueError, match="requirement keys separated by ;"):
         columns.parse_requirements("REQ-1; " + "x" * 201)
@@ -94,10 +109,22 @@ def test_anything_else_is_refused(typed):
 def test_a_cell_that_reads_as_exported_is_no_edit():
     exported = {"objective": "Line 1\nLine 2", "tags": "a, b", "priority": "high", "title": "'=1+1", "owner": "dana"}
     raw = {"objective": "Line 1\r\nLine 2 ", "tags": "a, b, c", "priority": "", "title": "=1+1", "steps_json": "[]"}
-    left, names = changes.edited(raw, {"objective", "tags", "priority", "title", "steps_json"}, exported)
+    left, names = changes.edited(raw, {"objective", "tags", "priority", "title", "steps_json"}, exported,
+                                 originals={**exported, "title": "=1+1"})
     assert left == {"tags": "a, b, c", "priority": "", "steps_json": "[]"}
     # `owner` is no column of the file, so a missing cell is not an edit and is not in what is left.
     assert names == {"tags", "priority", "steps_json"}
+
+
+@pytest.mark.parametrize("original", ["'Tis ready", "''Tis ready", "'=literal text"])
+def test_c4_removing_a_literal_apostrophe_is_an_edit(original):
+    raw = {"description": original[1:]}
+    assert changes.edited(raw, {"description"}, {"description": original}) == (raw, {"description"})
+
+
+@pytest.mark.parametrize("original", ["'Tis ready", "Ready", "'=literal text"])
+def test_c4_an_unmodified_literal_cell_is_unchanged(original):
+    assert changes.edited({"description": original}, {"description"}, {"description": original}) == ({}, set())
 
 
 # ── what the dry run shows ───────────────────────────────────────────────────

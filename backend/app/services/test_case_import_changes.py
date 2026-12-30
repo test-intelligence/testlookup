@@ -31,12 +31,18 @@ def _plain(text: str) -> str:
     return text.replace("\r\n", "\n").strip()
 
 
-def edited(raw: Mapping[str, str], columns: set[str], exported: Mapping[str, str]) -> tuple[dict[str, str], set[str]]:
-    """The row's cells and columns without those that say what the export says of the case now."""
+def edited(raw: Mapping[str, str], columns: set[str], exported: Mapping[str, str], *,
+           originals: Optional[Mapping[str, str]] = None) -> tuple[dict[str, str], set[str]]:
+    """Remove unchanged cells, accepting both the stored text and its escaped export.
+
+    Comparing with the original cell identifies a prefix the writer actually
+    added. A literal apostrophe, even one before ``=``, is part of the value.
+    """
+    originals = originals if originals is not None else exported
     same = {
         column for column, text in exported.items()
-        # Excel hides the ' an export puts before a formula character, and some programs drop it on saving.
-        if _plain(raw.get(column, "")) in (_plain(text), _plain(text.removeprefix("'")))
+        # Some spreadsheet programs drop the writer-added prefix on saving.
+        if _plain(raw.get(column, "")) in (_plain(text), _plain(originals.get(column, text)))
     }
     return {column: text for column, text in raw.items() if column not in same}, columns - same
 

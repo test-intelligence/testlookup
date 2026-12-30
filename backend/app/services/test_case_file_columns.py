@@ -2,7 +2,9 @@
 
 The ``Requirements`` cell is ``REQ-1; REQ-2 (partially verifies); REQ-3 (related)``: the keys as
 they were typed, and how a link relates when it is not the usual ``verifies``. A ``;`` inside a key
-is written ``\\;``. The export writes the cell and the import reads it back.
+is written ``\\;``. After a key ending in a backslash, a newline separates the
+next link: unlike a semicolon, it cannot be mistaken for part of that key.
+The export writes the cell and the import reads it back.
 """
 from __future__ import annotations
 
@@ -31,7 +33,10 @@ def requirements_cell(links: Iterable[Mapping[str, Any]]) -> str:
         key, link_type = str(link["requirement_key"]), str(link["link_type"])
         said = link_type != _DEFAULT_TYPE or _TYPE.search(key) is not None
         written.append(key.replace(";", "\\;") + (f" ({link_type.replace('_', ' ')})" if said else ""))
-    return "; ".join(written)
+    # The existing reader accepts newline separators and preserves literal
+    # backslashes. Use that format at an ambiguous boundary, rather than
+    # introducing doubled-backslash escapes that would reinterpret old files.
+    return "".join(part + ("\n" if part.endswith("\\") else "; ") for part in written[:-1]) + (written[-1] if written else "")
 
 
 def parse_requirements(text: str) -> list[dict[str, Any]]:
