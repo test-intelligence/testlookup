@@ -1724,7 +1724,7 @@ export function TestCasesTab({
                       type="button"
                       onClick={() => topSlot.open('import')}
                       className="btn-secondary btn-sm inline-flex items-center gap-1.5"
-                      title="Import test cases from CSV, Excel or a Gherkin feature file"
+                      title="Import test cases from CSV, Excel or Gherkin feature files"
                       aria-label="Import"
                     >
                       <Upload className="h-3.5 w-3.5" />{!activeCase && ' Import'}

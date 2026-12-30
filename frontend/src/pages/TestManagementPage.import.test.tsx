@@ -107,7 +107,7 @@ describe('/test-management Cases: Import (W13 TCL-04)', () => {
     expect(section()).toBeNull()
     fireEvent.click(button)
     expect(section()).not.toBeNull()
-    expect(section()?.querySelector('input[type="file"]')).toHaveAttribute('accept', '.csv,.xlsx,.feature')
+    expect(section()?.querySelector('input[type="file"]')).toHaveAttribute('accept', '.csv,.xlsx,.feature,.zip')
   })
 
   it('a viewer gets no Import; neither does All Projects', () => {

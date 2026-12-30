@@ -103,6 +103,28 @@ describe('a large file', () => {
     await waitFor(() => expect(summary()).toBe('11,990 cases imported as Draft. 10 scenarios were not imported.'))
   })
 
+  it('counts rows and names the file of each for a zip of feature files', async () => {
+    const headers = { recognised: ['Scenario'], ignored: ['2 other files'], unknown: [] }
+    jobs.rows.mockResolvedValue({ rows: [
+      row(1, 'invalid', { title: null, source_file: 'broken.feature', source_line: null, reasons: ['The feature file could not be read.'] }),
+      row(2, 'duplicate', { source_file: 'shop/pay.feature', source_line: 8, duplicate_of: { row: 1 } }),
+    ], next_after: null })
+    jobs.list.mockResolvedValue({ items: [], total: 0, check: checked({ format: 'gherkin', file_name: 'features.zip', headers, mapping_report: null }) })
+    render(<Harness />)
+    await waitFor(() => expect(summary()).toBe('12,000 rows: 11,990 to create · 0 duplicates · 10 invalid'))
+    expect(await screen.findByRole('columnheader', { name: 'Row' })).toBeInTheDocument()
+    expect([...document.querySelectorAll('[data-import-source]')].map((one) => one.textContent)).toEqual(['broken.feature', 'shop/pay.feature, line 8'])
+    expect(screen.getByText('Duplicate of row 1')).toBeInTheDocument()
+    expect(screen.getByText('Not imported: 2 other files')).toBeInTheDocument()
+
+    // What was imported is counted in rows too: one of the ten is a file, not a scenario.
+    jobs.apply.mockResolvedValueOnce(job({ kind: 'import', format: 'gherkin', file_name: 'features.zip', total_rows: 12000 }))
+    now(imported({ format: 'gherkin', file_name: 'features.zip', headers, mapping_report: null }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import 11,990 cases' }))
+    await waitFor(() => expect(summary()).toBe('11,990 cases imported as Draft. 10 rows were not imported.'))
+    expect(await screen.findByRole('columnheader', { name: 'Row' })).toBeInTheDocument()
+  })
+
   it('goes to the background when the server says it is too large, and imports in the same two steps', async () => {
     direct.mockRejectedValueOnce(refusal(422, { code: 'import_too_large', message: 'The file has more than 2,000 rows.' }))
     jobs.start.mockResolvedValueOnce(job())

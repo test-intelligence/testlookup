@@ -27,6 +27,8 @@
  * check was made with, so a mapping changed since then has to be checked first.
  *
  * TM-1 I6: a feature file has no columns to map; its rows are scenarios, numbered by their lines.
+ * Several feature files, or a folder of them, are packed into one `.zip` here
+ * (`featureArchive`) and go the same way; their rows say which file and line they are from.
  *
  * TM-1 I7: under the form, the project's earlier imports with their report and
  * **Undo** (`EarlierImports`).
@@ -63,7 +65,9 @@ import {
   TEMPLATE_LINK_TEXT,
   applyLabel,
   filterRows,
+  countedAs,
   importToast,
+  isArchive,
   isFeatureFile,
   outcomeChips,
   resultLine,
@@ -73,6 +77,7 @@ import {
   type ImportOutcomeFilter,
 } from './importCasesModel'
 import BackgroundImport from './BackgroundImport'
+import { FILES_NOT_READ_TEXT, FOLDER_LABEL, fileToCheck, type FileToCheck } from './featureArchive'
 import EarlierImports from './EarlierImports'
 import ImportMappingStep from './ImportMappingStep'
 import ImportRows from './ImportRows'
@@ -113,6 +118,9 @@ type Phase = 'idle' | 'checking' | 'uploading' | 'preview' | 'applying' | 'appli
 export default function ImportCasesSection({ projectId, slot, onClose, onImported, onOpenCase }: ImportCasesSectionProps) {
   const inputId = useId()
   const [file, setFile] = useState<File | null>(null)
+  // "14 feature files from the folder checkout": what the file in hand was packed from, when it was.
+  const [packed, setPacked] = useState<string | null>(null)
+  const folderInput = useRef<HTMLInputElement>(null)
   const [phase, setPhase] = useState<Phase>('idle')
   const [result, setResult] = useState<TestCaseImportResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -225,13 +233,39 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
     if (file) void check(file, { applyStatus: next })
   }
 
-  function onFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const next = event.target.files?.[0]
-    if (!next) return
+  function checkChosen(next: FileToCheck) {
+    setPacked(next.packed)
     // Another file has its own columns: only a saved mapping is kept for it.
     setReport(null)
     setMappingOpen(null)
-    void check(next, { mapping: mapping.choose(mapping.chosen) })
+    void check(next.file, { mapping: mapping.choose(mapping.chosen) })
+  }
+
+  function notChecked(why: string) {
+    setFile(null)
+    setResult(null)
+    setPhase('idle')
+    setError(why)
+  }
+
+  function onFilesChosen(event: ChangeEvent<HTMLInputElement>, folder: boolean) {
+    const files = Array.from(event.target.files ?? [])
+    // The same folder can be chosen again: the browser reports no change for an input that still holds it.
+    if (folder) event.target.value = ''
+    if (!files.length) return
+    if (!folder && files.length === 1) return checkChosen({ file: files[0], packed: null })
+    // Several feature files, or a folder: they are packed into one file first.
+    const mine = ++ticket.current
+    setPacked(null)
+    setError(null)
+    fileToCheck(files, folder).then(
+      (next) => {
+        if (mine !== ticket.current) return
+        if (typeof next === 'string') notChecked(next)
+        else checkChosen(next)
+      },
+      () => { if (mine === ticket.current) notChecked(FILES_NOT_READ_TEXT) },
+    )
   }
 
   function onSavedMappingChange(id: string) {
@@ -325,7 +359,7 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
             </label>
           ))}
         </fieldset>
-        {shownMode === 'upsert' && (
+        {shownMode === 'upsert' && !isFeatureFile(file?.name ?? adopted?.file_name) && (
           <p data-import-upsert-help="" className="mx-0 text-xs text-[var(--color-text-muted)]">{IMPORT_UPSERT_TEXT}</p>
         )}
         {isAdmin && (
@@ -346,11 +380,20 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
             id={inputId}
             type="file"
             accept={IMPORT_ACCEPT}
+            multiple
             data-import-file=""
-            onChange={onFileChange}
+            onChange={(event) => onFilesChosen(event, false)}
             disabled={busy}
             className="min-w-0 text-sm text-[var(--color-text-secondary)]"
           />
+          {/* A folder of feature files: every .feature file under it is imported. */}
+          <input
+            ref={folderInput} type="file" hidden data-import-folder-input="" disabled={busy}
+            onChange={(event) => onFilesChosen(event, true)} {...{ webkitdirectory: '' }}
+          />
+          <button type="button" data-import-folder="" className="btn-secondary btn-sm" disabled={busy} onClick={() => folderInput.current?.click()}>
+            {FOLDER_LABEL}
+          </button>
           <button
             type="button"
             data-import-template=""
@@ -372,6 +415,9 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
               {mapping.saved.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
             </select>
           </div>
+        )}
+        {packed && file && (
+          <p data-import-packed="" className="text-sm text-[var(--color-text)]">{packed}</p>
         )}
         <p className="text-xs text-[var(--color-text-muted)]">
           {shownStatus ? IMPORT_LIMITS_TEXT_STATUS : shownMode === 'upsert' ? IMPORT_LIMITS_TEXT_UPSERT : IMPORT_LIMITS_TEXT}
@@ -404,10 +450,13 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
         {result && (
           <div className="space-y-2" data-import-preview={applied ? 'applied' : 'dry-run'}>
             <p data-import-summary="" className="m-0 text-sm font-medium text-[var(--color-text)]">
-              {applied ? resultLine(result.summary, mode, result.apply_status, result.format) : summaryLine(result.summary, mode, result.format)}
+              {applied
+                ? resultLine(result.summary, mode, result.apply_status, countedAs(result.format, result.file_name))
+                : summaryLine(result.summary, mode, countedAs(result.format, result.file_name))}
             </p>
             <ImportRows
               format={result.format}
+              archive={isArchive(result.file_name)}
               headers={result.headers}
               mapped={readAsLines(result, applied)}
               mapping={mapButton}

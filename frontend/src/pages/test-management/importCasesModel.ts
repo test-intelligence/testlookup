@@ -14,13 +14,16 @@ export const IMPORT_TEMPLATE_HEADERS = ['Title', 'Type', 'Priority', 'Severity',
 
 export const IMPORT_TITLE = 'Import test cases'
 export const IMPORT_TITLE_ID = 'tm-import-title'
-export const IMPORT_ACCEPT = '.csv,.xlsx,.feature'
-/** TM-1 I6: the format of a Gherkin feature file. Its rows are scenarios, numbered by the line they start on. */
+export const IMPORT_ACCEPT = '.csv,.xlsx,.feature,.zip'
+/** TM-1 I6: the format of Gherkin feature files. Their rows are scenarios: of one file, numbered by the line they start on. */
 export const GHERKIN = 'gherkin'
+/** What a check of feature files says under its summary: when cases are only added, and when they are also updated. */
 export const FEATURE_TEXT =
-  'Each scenario is a test case. The import does not update test cases from a feature file: a scenario that was changed since its last import is added as a new one.'
+  'Each scenario is a test case. A scenario that was imported before is left as it is: choose Update existing cases to update its test case.'
+export const FEATURE_TEXT_UPSERT =
+  'Each scenario is a test case. A scenario that was imported before updates its test case: its title, feature, rule, background, description, steps, examples and tags become what the file says. The rest of the test case stays.'
 const IMPORT_LIMITS =
-  'CSV (UTF-8) or Excel, up to 50 MB and 50,000 rows, or a Gherkin feature file, up to 5 MB. A large file is imported in the background.'
+  'CSV (UTF-8) or Excel, up to 50 MB and 50,000 rows, or Gherkin feature files: one, several, a folder or a .zip, up to 5 MB a file and 20 MB together. A large file is imported in the background.'
 export const IMPORT_LIMITS_TEXT = `${IMPORT_LIMITS} Every case is imported as a Draft.`
 /** In `upsert` mode the last sentence differs: an updated case is not made a Draft again. */
 export const IMPORT_LIMITS_TEXT_UPSERT = `${IMPORT_LIMITS} A new case is imported as a Draft; an updated case keeps its status.`
@@ -44,7 +47,7 @@ export const IMPORT_APPLY_FAILED = 'The cases could not be imported. Try again.'
 export const IMPORT_MODE_LEGEND = 'What the file does'
 export const IMPORT_MODE_OPTIONS: readonly { id: ImportMode; label: string; hint: string }[] = [
   { id: 'create', label: 'Add new cases', hint: 'Every row becomes a new case.' },
-  { id: 'upsert', label: 'Update existing cases', hint: 'A row with an ID updates that case. A row without one is added as a new case.' },
+  { id: 'upsert', label: 'Update existing cases', hint: 'A row with an ID updates that case, and so does a scenario that was imported before. Any other is added as a new case.' },
 ]
 export const IMPORT_UPSERT_TEXT =
   'To update cases, export them with all fields (Excel or CSV), edit that file and choose it here. Keep the ID and Version columns as exported: a case that changed after the export is reported as a conflict and is not overwritten.'
@@ -87,8 +90,25 @@ export function rowCount(n: number, format?: string): string {
   return format === GHERKIN ? plural(n, 'scenario', 'scenarios') : plural(n, 'row', 'rows')
 }
 
+/** A `.zip`: several feature files, imported together. Its rows are numbered over all of them. */
+export function isArchive(name: string | undefined): boolean {
+  return Boolean(name?.toLowerCase().endsWith('.zip'))
+}
+
+/** A feature file, or a `.zip` of them. */
 export function isFeatureFile(name: string | undefined): boolean {
-  return Boolean(name?.toLowerCase().endsWith('.feature'))
+  return Boolean(name?.toLowerCase().endsWith('.feature')) || isArchive(name)
+}
+
+/** What the counts of a file are counts of: scenarios of one feature file, rows otherwise. Of several files a row can be a file that was not read. */
+export function countedAs(format: string | undefined, fileName: string | undefined): string | undefined {
+  return isArchive(fileName) ? undefined : format
+}
+
+/** Where a row of several feature files is from: "checkout/pay.feature, line 12"; the file alone when it could not be read. */
+export function sourceLine(row: Pick<ImportRowResult, 'source_file' | 'source_line'>): string | null {
+  if (!row.source_file) return null
+  return row.source_line ? `${row.source_file}, line ${row.source_line}` : row.source_file
 }
 
 /**
@@ -190,11 +210,16 @@ export function headerReportLines(headers: ImportHeaderReport | undefined, forma
   }
 }
 
-/** A duplicate's target: "TC-1a2b3c Login works" (an existing case) or "row 7" (an earlier row of the file; "line 7" of a feature file). */
-export function duplicateTarget(dup: ImportDuplicateOf | null | undefined, format?: string): string | null {
+/** Whether the rows are numbered by the lines of ONE feature file (of several files they are rows 1, 2, 3 …). */
+export function numberedByLine(format: string | undefined, archive = false): boolean {
+  return format === GHERKIN && !archive
+}
+
+/** A duplicate's target: "TC-1a2b3c Login works" (an existing case) or "row 7" (an earlier row of the file; "line 7" of one feature file). */
+export function duplicateTarget(dup: ImportDuplicateOf | null | undefined, format?: string, archive = false): string | null {
   if (!dup) return null
   if (dup.case_id) return `TC-${dup.case_id.slice(0, 6)}${dup.title ? ` ${dup.title}` : ''}`
-  if (dup.row != null) return `${format === GHERKIN ? 'line' : 'row'} ${dup.row}`
+  if (dup.row != null) return `${numberedByLine(format, archive) ? 'line' : 'row'} ${dup.row}`
   return null
 }
 

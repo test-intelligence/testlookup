@@ -151,6 +151,9 @@ export interface ImportRowResult {
   changes?: ImportFieldChange[] | null
   /** With `apply_status`: the status the row gives its case. */
   new_status?: string | null
+  /** Several feature files (a `.zip`): the file the row's scenario is from, and the line it starts on. No line: the row is that file, which could not be read. */
+  source_file?: string | null
+  source_line?: number | null
 }
 
 /** As in `GET /cases/{id}/diff`, for a stored case and the row; also `owner` (a username) and `folder_path`. */

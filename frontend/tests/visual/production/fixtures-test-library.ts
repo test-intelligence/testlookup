@@ -73,7 +73,7 @@ export const LIBRARY_TEXT = {
   authoredOnly: 'Authored cases only: automation-ingested tests are left out under these filters.',
   healthNeedsProject: 'Choose a project: library health is per project.',
   flakyNoScores: 'No flaky scores have been computed for this project yet.',
-  importLimits: 'CSV (UTF-8) or Excel, up to 50 MB and 50,000 rows, or a Gherkin feature file, up to 5 MB. A large file is imported in the background. Every case is imported as a Draft.',
+  importLimits: 'CSV (UTF-8) or Excel, up to 50 MB and 50,000 rows, or Gherkin feature files: one, several, a folder or a .zip, up to 5 MB a file and 20 MB together. A large file is imported in the background. Every case is imported as a Draft.',
   importNotAFile: 'Upload a .csv, .xlsx or .feature file.',
   importRowTitle: 'Title is required (3 to 500 characters).',
   importRowPriority: 'Priority must be critical, high, medium or low (or P0 to P3).',
@@ -519,12 +519,28 @@ export function importCsv(): string {
   return `${[header, ...lines].join('\r\n')}\r\n`
 }
 
+/** The names of the files in an uploaded `.zip`, read from its list of files at the end. */
+export function zipNames(body: Buffer | null): string[] {
+  const names: string[] = []
+  if (!body) return names
+  let at = body.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]))
+  while (at >= 0 && at + 46 <= body.length) {
+    const [nameLength, extraLength, commentLength] = [body.readUInt16LE(at + 28), body.readUInt16LE(at + 30), body.readUInt16LE(at + 32)]
+    names.push(body.subarray(at + 46, at + 46 + nameLength).toString('utf8'))
+    const next = at + 46 + nameLength + extraLength + commentLength
+    at = body.subarray(next, next + 4).equals(Buffer.from([0x50, 0x4b, 0x01, 0x02])) ? next : -1
+  }
+  return names
+}
+
 export interface ImportWorldOptions {
   role?: LibraryRole
   dryRun?: unknown
   apply?: unknown
   /** Answer the dry run with this status and detail (a sentence, or `{ code, message }`). */
   refuse?: { status: number; detail: unknown }
+  /** Answer by what was asked: the mode, and whether it is the import (`true`) or its check. Wins over `dryRun` and `apply`. */
+  answer?: (mode: 'create' | 'upsert', applied: boolean) => unknown
 }
 
 /**
@@ -539,15 +555,19 @@ export function importWorld(options: ImportWorldOptions = {}) {
     [IMPORT_API, (request) => {
       const req = request.route.request()
       const raw = req.postData() ?? ''
+      const zipped = zipNames(req.postDataBuffer())
       record(base.writes, request, {
         contentType: (req.headers()['content-type'] ?? '').split(';')[0],
         part: /name="([^"]+)"; filename="/.exec(raw)?.[1] ?? null,
         fileName: /filename="([^"]*)"/.exec(raw)?.[1] ?? null,
         bytes: raw.length,
+        // A `.zip` of feature files: the files in it.
+        ...(zipped.length ? { zipped } : {}),
       })
       if (rankOf(user) < RANK.TESTER) return respond(403, { detail: LIBRARY_TEXT.importRefused })
       const dry = request.url.searchParams.get('dry_run') !== 'false'
       if (dry && options.refuse) return respond(options.refuse.status, { detail: options.refuse.detail })
+      if (options.answer) return options.answer(request.url.searchParams.get('mode') === 'upsert' ? 'upsert' : 'create', !dry)
       return dry ? (options.dryRun ?? importDryRun()) : (options.apply ?? importApplied())
     }, 'POST'],
     [CASE_IMPORTS_API, () => ({ items: [], total: 0, check: null })],

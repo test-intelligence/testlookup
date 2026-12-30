@@ -3,7 +3,8 @@
  * chips and counts, the server's sentences inline, Import N only when N > 0,
  * the result line, React text for a formula title, the template's headers.
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { unzipSync } from 'fflate'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useInlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import type { ImportRowResult, TestCaseImportResponse } from '@/types/test-library'
@@ -26,7 +27,7 @@ vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: (
 
 import ImportCasesSection from './ImportCasesSection'
 import {
-  FEATURE_TEXT, IMPORT_LIMITS_TEXT, IMPORT_LIMITS_TEXT_STATUS, IMPORT_STATUS_LABEL, IMPORT_TEMPLATE_HEADERS, UTF8_BOM,
+  FEATURE_TEXT, FEATURE_TEXT_UPSERT, IMPORT_LIMITS_TEXT, IMPORT_LIMITS_TEXT_STATUS, IMPORT_STATUS_LABEL, IMPORT_TEMPLATE_HEADERS, UTF8_BOM,
 } from './importCasesModel'
 import { useAuthStore } from '@/store/authStore'
 
@@ -98,8 +99,10 @@ describe('ImportCasesSection', () => {
     const section = screen.getByRole('region', { name: 'Import test cases' })
     expect(section.querySelector('#tm-import-title')).not.toBeNull()
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.getByText('CSV (UTF-8) or Excel, up to 50 MB and 50,000 rows, or a Gherkin feature file, up to 5 MB. A large file is imported in the background. Every case is imported as a Draft.')).toBeInTheDocument()
-    expect((document.querySelector('input[type="file"]') as HTMLInputElement).accept).toBe('.csv,.xlsx,.feature')
+    expect(screen.getByText('CSV (UTF-8) or Excel, up to 50 MB and 50,000 rows, or Gherkin feature files: one, several, a folder or a .zip, up to 5 MB a file and 20 MB together. A large file is imported in the background. Every case is imported as a Draft.')).toBeInTheDocument()
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    expect([input.accept, input.multiple]).toEqual(['.csv,.xlsx,.feature,.zip', true])
+    expect(screen.getByRole('button', { name: 'Choose a folder' })).toBeEnabled()
     // Nothing is asked before a file is chosen.
     expect(importCases).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: /^Import \d/ })).toBeNull()
@@ -148,6 +151,151 @@ describe('ImportCasesSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Import 1 case' }))
     expect(await screen.findByText('1 case imported as Draft. 1 scenario was not imported.')).toBeInTheDocument()
     expect(screen.queryByText(FEATURE_TEXT)).toBeNull()
+  })
+
+  describe('several feature files (TM-1 I6)', () => {
+    const feature = (name: string, text: string, folderPath?: string) => {
+      const file = new File([text], name)
+      if (folderPath) Object.defineProperty(file, 'webkitRelativePath', { value: folderPath })
+      return file
+    }
+    const answer = (fileName: string, mode = 'create'): TestCaseImportResponse => ({
+      project_id: 'p-1', dry_run: true, file_name: fileName, format: 'gherkin', mode, mapping_report: null,
+      headers: { recognised: ['Feature', 'Scenario', 'Steps'], ignored: ['1 other file'], unknown: [] },
+      summary: { rows: 4, create: 2, duplicate: 1, invalid: 1, created: 0 },
+      rows: [
+        row(1, 'invalid', { title: null, source_file: 'broken.feature', source_line: null, reasons: ['The feature file could not be read.'] }),
+        row(2, 'create', { source_file: 'login.feature', source_line: 2 }),
+        row(3, 'create', { source_file: 'shop/pay.feature', source_line: 8 }),
+        row(4, 'duplicate', { source_file: 'shop/pay.feature', source_line: 14, duplicate_of: { row: 3 } }),
+      ],
+    })
+    const sent = () => importCases.mock.calls[importCases.mock.calls.length - 1][1] as File
+    const names = async (file: File) => Object.keys(unzipSync(new Uint8Array(await file.arrayBuffer())))
+
+    it('sends several chosen feature files as one zip and says where each row is from', async () => {
+      importCases.mockResolvedValueOnce(answer('feature-files.zip'))
+      render(<Harness />)
+      const input = document.querySelector('[data-import-file]') as HTMLInputElement
+      fireEvent.change(input, { target: { files: [feature('login.feature', 'Feature: Login\n'), feature('pay.feature', 'Feature: Pay\n')] } })
+      expect(await screen.findByText('4 rows: 2 to create · 1 duplicate · 1 invalid')).toBeInTheDocument()
+      expect([sent().name, await names(sent())]).toEqual(['feature-files.zip', ['login.feature', 'pay.feature']])
+      expect(document.querySelector('[data-import-packed]')).toHaveTextContent('2 feature files')
+      expect(screen.getByRole('columnheader', { name: 'Row' })).toBeInTheDocument()
+      expect(screen.queryByRole('columnheader', { name: 'Line' })).toBeNull()
+      expect([...document.querySelectorAll('[data-import-source]')].map((one) => one.textContent)).toEqual([
+        'broken.feature', 'login.feature, line 2', 'shop/pay.feature, line 8', 'shop/pay.feature, line 14',
+      ])
+      expect(screen.getByText('Duplicate of row 3')).toBeInTheDocument()
+      expect(screen.getByText('Not imported: 1 other file')).toBeInTheDocument()
+      expect(screen.getByText(FEATURE_TEXT)).toBeInTheDocument()
+
+      // What was imported is counted in rows as well: one of them is a file, not a scenario.
+      const before = answer('feature-files.zip')
+      importCases.mockResolvedValueOnce({
+        ...before, dry_run: false, summary: { ...before.summary, created: 2 },
+        rows: before.rows.map((one) => (one.outcome === 'create' ? { ...one, outcome: 'created', case_id: `case-${one.row}` } : one)),
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Import 2 cases' }))
+      expect(await screen.findByText('2 cases imported as Draft. 2 rows were not imported.')).toBeInTheDocument()
+      expect(importCases.mock.calls[1][1]).toBe(importCases.mock.calls[0][1])
+      expect(screen.getByRole('columnheader', { name: 'Row' })).toBeInTheDocument()
+    })
+
+    it('goes by the last choice when an earlier one was still being packed', async () => {
+      importCases.mockResolvedValueOnce(dryRun())
+      render(<Harness />)
+      let release: (bytes: ArrayBuffer) => void = () => {}
+      const slow = feature('login.feature', 'Feature: Login\n')
+      Object.defineProperty(slow, 'arrayBuffer', { value: () => new Promise<ArrayBuffer>((resolve) => { release = resolve }) })
+      const input = document.querySelector('[data-import-file]') as HTMLInputElement
+      fireEvent.change(input, { target: { files: [slow, feature('pay.feature', 'Feature: Pay\n')] } })
+      expect(importCases).not.toHaveBeenCalled()
+      chooseFile()
+      expect(await screen.findByText('20 rows: 17 to create · 0 duplicates · 3 invalid')).toBeInTheDocument()
+      await act(async () => {
+        release(new TextEncoder().encode('Feature: Login\n').buffer as ArrayBuffer)
+        await new Promise((done) => setTimeout(done, 0))
+      })
+      // The zip of the first choice is ready only now. It is not checked, and the preview stays that of the CSV file.
+      expect(importCases.mock.calls.map((call) => (call[1] as File).name)).toEqual(['cases.csv'])
+      expect(document.querySelector('[data-import-packed]')).toBeNull()
+      expect(screen.getByText('20 rows: 17 to create · 0 duplicates · 3 invalid')).toBeInTheDocument()
+    })
+
+    it('packs the feature files of a chosen folder, named after it', async () => {
+      importCases.mockResolvedValueOnce(answer('features.zip'))
+      render(<Harness />)
+      const folder = document.querySelector('[data-import-folder-input]') as HTMLInputElement
+      const opened = vi.spyOn(folder, 'click')
+      const emptied = vi.spyOn(folder, 'value', 'set')
+      fireEvent.click(screen.getByRole('button', { name: 'Choose a folder' }))
+      expect(opened).toHaveBeenCalledTimes(1)
+      expect(folder.hasAttribute('webkitdirectory')).toBe(true)
+      fireEvent.change(folder, { target: { files: [
+        feature('login.feature', 'Feature: Login\n', 'features/login.feature'),
+        feature('pay.feature', 'Feature: Pay\n', 'features/shop/pay.feature'),
+        feature('README.md', 'x', 'features/README.md'),
+        feature('a.feature', 'x', 'features/node_modules/pkg/a.feature'),
+      ] } })
+      expect(await screen.findByText('4 rows: 2 to create · 1 duplicate · 1 invalid')).toBeInTheDocument()
+      expect([sent().name, await names(sent())]).toEqual(['features.zip', ['login.feature', 'shop/pay.feature']])
+      expect(document.querySelector('[data-import-packed]')).toHaveTextContent('2 feature files from the folder features')
+      // The input is emptied: the browser reports no change for a folder that the input still holds, and it can be chosen again.
+      expect(emptied.mock.calls).toEqual([['']])
+    })
+
+    it('takes the preview of the file before away when the next choice is not imported', async () => {
+      importCases.mockResolvedValueOnce(dryRun())
+      render(<Harness />)
+      chooseFile()
+      expect(await screen.findByRole('button', { name: 'Import 17 cases' })).toBeEnabled()
+      const input = document.querySelector('[data-import-file]') as HTMLInputElement
+      fireEvent.change(input, { target: { files: [feature('login.feature', 'Feature: Login\n'), FILE] } })
+      expect(await screen.findByText('Choose one CSV, Excel or .zip file, or feature files only.')).toBeInTheDocument()
+      // Nothing of cases.csv is left to import by mistake: no rows, no button, no name of the file.
+      expect(screen.queryByRole('button', { name: /^Import \d/ })).toBeNull()
+      expect(document.querySelectorAll('[data-import-row]')).toHaveLength(0)
+      expect(screen.queryByText('20 rows: 17 to create · 0 duplicates · 3 invalid')).toBeNull()
+      expect(importCases).toHaveBeenCalledTimes(1)
+    })
+
+    it('says why a mixed choice or a folder without feature files is not imported, and sends nothing', async () => {
+      render(<Harness />)
+      const input = document.querySelector('[data-import-file]') as HTMLInputElement
+      fireEvent.change(input, { target: { files: [feature('login.feature', 'Feature: Login\n'), FILE] } })
+      expect(await screen.findByText('Choose one CSV, Excel or .zip file, or feature files only.')).toBeInTheDocument()
+      const folder = document.querySelector('[data-import-folder-input]') as HTMLInputElement
+      fireEvent.change(folder, { target: { files: [feature('README.md', 'x', 'docs/README.md')] } })
+      expect(await screen.findByText('The folder has no .feature file.')).toBeInTheDocument()
+      expect(importCases).not.toHaveBeenCalled()
+      expect(document.querySelector('[data-import-packed]')).toBeNull()
+      expect(screen.queryByRole('button', { name: /^Import \d/ })).toBeNull()
+    })
+
+    it('says so when a chosen file cannot be read', async () => {
+      render(<Harness />)
+      const gone = feature('login.feature', 'Feature: Login\n')
+      Object.defineProperty(gone, 'arrayBuffer', { value: () => Promise.reject(new Error('NotFoundError')) })
+      const input = document.querySelector('[data-import-file]') as HTMLInputElement
+      fireEvent.change(input, { target: { files: [gone, feature('pay.feature', 'Feature: Pay\n')] } })
+      expect(await screen.findByText('The files could not be read. Choose them again.')).toBeInTheDocument()
+      expect(importCases).not.toHaveBeenCalled()
+    })
+
+    it('says what an update from feature files does, instead of the ID and Version help', async () => {
+      const file = feature('login.feature', 'Feature: Login\n')
+      importCases.mockResolvedValueOnce({ ...answer(file.name), rows: [row(2, 'create')] })
+        .mockResolvedValueOnce({ ...answer(file.name, 'upsert'), rows: [row(2, 'update', { changed_fields: ['steps'] })] })
+      render(<Harness />)
+      chooseFile(file)
+      expect(await screen.findByText(FEATURE_TEXT)).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('radio', { name: /^Update existing cases/ }))
+      expect(await screen.findByText(FEATURE_TEXT_UPSERT)).toBeInTheDocument()
+      expect(importCases).toHaveBeenLastCalledWith('p-1', file, true, 'upsert', false)
+      expect(document.querySelector('[data-import-upsert-help]')).toBeNull()
+      expect(screen.queryByText(FEATURE_TEXT)).toBeNull()
+    })
   })
 
   it('names the folders the file brings, before and after', async () => {
