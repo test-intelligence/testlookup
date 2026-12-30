@@ -73,6 +73,10 @@ available through the platform's existing logging facilities. There is no
 filelog receiver, host-log discovery, audit-history ingestion or duplicate
 stdout collection in this reference configuration.
 
+## Optional trace sampling
+
+A second configuration file can keep failed and slow traces whole and only a share of the rest. It is off unless its Compose overlay is added. [Trace sampling](trace-sampling.md).
+
 ## MCP tool metrics
 
 The collector accepts only the `testlookup.mcp` completion counter and duration

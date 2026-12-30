@@ -1,0 +1,43 @@
+# Opt-in overlay for config.yml: keep whole traces that failed or were slow,
+# and a fixed share of the rest. Pass it as a SECOND --config so the merge
+# replaces only the traces pipeline's processor list. Logs and metrics are
+# untouched. Every span of a trace must reach this one collector process, so
+# this suits the single-collector reference installation only.
+processors:
+  tail_sampling:
+    # A trace is judged this long after its first span arrives.
+    decision_wait: ${env:TESTLOOKUP_TRACE_DECISION_WAIT:-30s}
+    # Traces held in memory while they wait; the oldest is judged early
+    # when this is full. memory_limiter still guards the process.
+    num_traces: 10000
+    expected_new_traces_per_sec: 50
+    # A span that arrives after its trace was judged follows that decision:
+    # late spans of a kept trace are kept, late spans of a dropped trace are
+    # dropped, even a failing one. Raise decision_wait to cover the longest
+    # request-started task whose failure must always be kept.
+    decision_cache:
+      sampled_cache_size: 50000
+    policies:
+      - name: failed
+        type: status_code
+        status_code:
+          status_codes: [ERROR]
+      - name: server-error
+        type: numeric_attribute
+        numeric_attribute:
+          key: http.response.status_code
+          min_value: 500
+          max_value: 599
+      - name: slow
+        type: latency
+        latency:
+          threshold_ms: ${env:TESTLOOKUP_TRACE_SLOW_MS:-2000}
+      - name: baseline
+        type: probabilistic
+        probabilistic:
+          sampling_percentage: ${env:TESTLOOKUP_TRACE_BASELINE_PERCENT:-10}
+
+service:
+  pipelines:
+    traces:
+      processors: [memory_limiter, filter/identity, transform/privacy, tail_sampling]
