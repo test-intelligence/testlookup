@@ -832,7 +832,7 @@ jobs:
       # These paths depend on PostgreSQL row locks, constraints and transaction
       # boundaries. Count their real coverage without setting a DSN for every
       # test or reusing the database of the protected integration job.
-      - name: Measure PR draft flows on PostgreSQL
+      - name: Measure PR draft and case import flows on PostgreSQL
         env:
           DATABASE_URL: postgresql+asyncpg://testlookup_user:test_password@localhost:5432/pr_draft_coverage
           COVERAGE_FILE: ${{ runner.temp }}/backend.coverage
@@ -867,13 +867,15 @@ jobs:
             tests/integration/test_change_requests_api_postgres.py \
             tests/integration/test_pr_draft_review_postgres.py \
             tests/integration/test_pr_draft_policy_postgres.py \
-            tests/integration/test_generated_test_files_postgres.py
+            tests/integration/test_generated_test_files_postgres.py \
+            tests/integration/test_test_case_import_jobs_postgres.py \
+            tests/integration/test_test_case_import_undo_postgres.py
           test -s "$COVERAGE_FILE"
           python - <<'PY'
           import xml.etree.ElementTree as ET
           cases = ET.parse("pr-draft-results.xml").findall(".//testcase")
           if not cases or any(case.find("skipped") is not None for case in cases):
-              raise SystemExit("The PR draft PostgreSQL coverage suite must run without skips.")
+              raise SystemExit("The PostgreSQL coverage suite must run without skips.")
           PY
 
       - name: Run tests

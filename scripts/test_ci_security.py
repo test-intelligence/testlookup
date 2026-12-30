@@ -124,7 +124,7 @@ def test_publishing_waits_for_the_dependency_scan() -> None:
 def test_backend_coverage_combines_executed_tests_on_the_same_checkout() -> None:
     jobs = _jobs()
     steps = jobs["backend-test"]["steps"]
-    pg = next(s for s in steps if s.get("name") == "Measure PR draft flows on PostgreSQL")
+    pg = next(s for s in steps if s.get("name") == "Measure PR draft and case import flows on PostgreSQL")
     full = next(s for s in steps if s.get("name") == "Run tests")
     assert steps.index(pg) < steps.index(full)
     assert pg["env"]["DATABASE_URL"] != full["env"]["DATABASE_URL"]

@@ -20,6 +20,7 @@ from __future__ import annotations
 import io
 import uuid
 import zipfile
+from datetime import date, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -261,8 +262,6 @@ def test_the_format_and_header_sentences():
 
 
 def test_an_xlsx_reads_numbers_dates_and_the_first_sheet():
-    from datetime import date
-
     from openpyxl import Workbook
 
     workbook = Workbook()
@@ -277,6 +276,35 @@ def test_an_xlsx_reads_numbers_dates_and_the_first_sheet():
     assert parsed.format == "xlsx" and parsed.unknown == ["Reviewer"]
     assert parsed.rows == [(2, {"title": "Excel case", "priority": "P1", "tags": "42"}),
                            (3, {"title": "Dated", "priority": "low", "tags": "2026-10-24"})]
+
+
+@pytest.mark.parametrize(("cell", "text"), [
+    (None, ""), (True, "Yes"), (False, "No"), (3.0, "3"), (2.5, "2.5"), (date(2026, 10, 24), "2026-10-24"),
+    (datetime(2026, 10, 24, 13, 5), "2026-10-24"), ("  as typed ", "  as typed "),
+])
+def test_an_excel_cell_reads_as_a_person_would_type_it(cell, text):
+    assert reader.cell_text(cell) == text
+
+
+def test_a_damaged_workbook_is_refused_in_one_sentence():
+    from openpyxl import Workbook
+
+    _refused(lambda: svc.parse_upload("cut.xlsx", reader.XLSX_MAGIC + b"cut off"), 422, v.IMPORT_UNREADABLE)
+
+    empty = io.BytesIO()
+    with zipfile.ZipFile(empty, "w") as archive:                            # a zip file, and no workbook in it
+        archive.writestr("notes.txt", "x")
+    _refused(lambda: svc.parse_upload("notes.xlsx", empty.getvalue()), 422, v.IMPORT_UNREADABLE)
+
+    workbook, whole, damaged = Workbook(), io.BytesIO(), io.BytesIO()
+    workbook.active.append(["Title"])
+    workbook.active.append(["Kept"])
+    workbook.save(whole)
+    with zipfile.ZipFile(whole) as source, zipfile.ZipFile(damaged, "w") as target:
+        for name in source.namelist():
+            data = source.read(name)
+            target.writestr(name, data[: len(data) // 2] if name == "xl/worksheets/sheet1.xml" else data)
+    _refused(lambda: svc.parse_upload("damaged.xlsx", damaged.getvalue()), 422, v.IMPORT_UNREADABLE)
 
 
 # ── 6. a failing row, and the activity row ───────────────────────────────────
