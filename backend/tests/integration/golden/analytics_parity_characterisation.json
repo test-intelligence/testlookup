@@ -279,15 +279,6 @@
    "points": [
     {
      "broken_count": 0,
-     "date": "2026-08-22",
-     "failed_count": 0,
-     "passed_count": 0,
-     "run_count": 0,
-     "skipped_count": 0,
-     "total_tests": 0
-    },
-    {
-     "broken_count": 0,
      "date": "2026-08-23",
      "failed_count": 1,
      "passed_count": 5,

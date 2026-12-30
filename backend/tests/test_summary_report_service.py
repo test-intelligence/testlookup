@@ -361,7 +361,7 @@ async def test_zero_totals_produce_safe_pct_math():
     assert t["pass_rate_pct"] == 0.0
     assert t["weighted_pass_rate_pct"] == 0.0
     assert t["fail_rate_pct"] == 0.0
-    assert result["flaky_rate_pct"] == 0.0
+    assert result["flaky_rate_pct"] is None
 
 
 @pytest.mark.asyncio

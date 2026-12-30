@@ -9,6 +9,8 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ### Added
 
+- Added a bounded exploratory QA regression loop with retained first-attempt logs for the December 29 defect fixes.
+
 - In **Test Management → Cases → AI Generate**, the person who generated a batch from reviewed requirements can choose **Check for missing cases**. The check adds drafts with reasons and preserves the original cases. It uses up to two more model calls. The experimental project flag `case_gap_review` defaults to off.
 - Project QA leads can try Bitbucket Data Center and Cloud for pull request drafts. Each edition has separate credentials, signed webhooks, read polling, health details and an optional project comment. Live compatibility verification is pending.
 - Project QA leads can compare draft decisions, mutation results, confirmed bugs, later rejections and retirements, and defects linked to merge runs by PR authorship. Small samples show counts only.
@@ -103,6 +105,9 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 - An unused second sign-in design for AI assistants (2026-12-30, `refactor/remove-unused-assistant-sign-in-2026-12-30`). After 0.1.1, `main` had come to carry two designs. Assistants sign in through the one that is in use (`MCP_OAUTH_ENABLED`, tables `oauth_*`), which does not change: no connection ends and no setting moves. The other was never connected to the API, the workers or the MCP server. Its code, its test lab and the lab's CI step are gone, and migration `0315` drops its six `assistant_*` tables, which nothing wrote to, with the triggers it had put on `users`, `projects`, `project_members` and four other tables. Those triggers ran each time a role, a membership or a sign-in setting changed. The migration stops, and drops nothing, if one of the six tables holds a row. See [UPGRADING.md](UPGRADING.md#six-unused-assistant-tables-come-and-go). Tests: `test_migration_0315.py`, `test_migration_0315_postgres.py`.
 
 ### Fixed
+
+- Corrected exploratory QA defects in dashboard date windows and empty states, metric scope labels, review and audit presentation, test-management validation and navigation, role-aware setup, retention dates, project scope and phone detail layouts. See the December 29 remediation ledger and regression loop.
+- **API compatibility:** Summary report's required `flaky_rate_pct` field now returns `null` (unavailable) because its previous numerator and denominator measured different populations. External and generated clients must accept null; see [UPGRADING.md](UPGRADING.md#summary-report-flaky-percentage). No database migration is required.
 
 - The worker omits generated drafts and extracted requirements from Celery success messages. Authorized callers still receive the full result. The release tests now exercise the current JSON generation format and verify the saved drafts against the worker receipt.
 - MCP: results an assistant could not act on, found by running Codex against a full stack. `list_test_runs` printed the first eight characters of a run's id, which every run tool refuses, and one session stopped there; it now prints the whole id. `global_search` and `search_test_cases` now give each hit's ids under the names the other tools use (`run_id`, `test_id`, `fingerprint`, `release_id`, `project_id`); a release's id could not be found before. `get_failure_clusters` now shows the cluster id that `create_defect` takes, and `get_decision_trail` the whole test id. `trigger_ai_analysis` named the configured language model even when it never answered and the rules did; it now names the engine that ran and the reason for the fallback. Guard: `mcp/tests/test_mcp_ids_and_engine.py`.

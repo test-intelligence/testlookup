@@ -31,8 +31,9 @@ describe('flakySubtitle', () => {
     expect(sub).toContain('5')
   })
 
-  it('shows the rate when there IS something to rate', () => {
-    expect(flakySubtitle(12.5, CRITERIA, 3)).toMatch(/12\.5%/)
+  it('names the history cohort instead of dividing it by the window cohort', () => {
+    expect(flakySubtitle(12.5, CRITERIA, 3)).toBe("history, all releases: each test's last 10 runs")
+    expect(flakySubtitle(12.5, CRITERIA, 3)).not.toContain('%')
   })
 
   it('falls back to the rate when the payload predates the criteria', () => {
@@ -40,7 +41,7 @@ describe('flakySubtitle', () => {
     // threshold".
     const sub = flakySubtitle(0, undefined, 0)
     expect(sub).not.toMatch(/undefined/)
-    expect(sub).toMatch(/of total/)
+    expect(sub).toMatch(/not limited to this window/)
   })
 })
 
@@ -52,6 +53,8 @@ describe('flakyCriteriaSentence', () => {
     expect(s).toContain('10%')  // ratio floor
     expect(s).toContain('90%')  // ratio ceiling
     expect(s).toMatch(/flips/)
+    expect(s).toContain('across all releases, limited to selected suites')
+    expect(s).toContain("not limited to this report's time window")
   })
 
   it('says tests with too little history are not judged either way', () => {

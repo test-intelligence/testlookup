@@ -167,6 +167,30 @@ describe('CaseEditForm', () => {
     expect(onSaved).not.toHaveBeenCalled()
   })
 
+  it.each(['-2', '1.5'])('rejects invalid duration %s without silently saving or claiming no changes', (value) => {
+    const { form, onSaved } = setup(managedCase({ estimated_duration_minutes: 1 }))
+    const duration = within(form).getByLabelText('Estimated duration (min)')
+    fireEvent.change(duration, { target: { value } })
+    save()
+    expect(within(form).getByRole('alert')).toHaveTextContent('Estimated duration must be a nonnegative whole number of minutes')
+    expect(duration).toHaveAttribute('aria-invalid', 'true')
+    expect(duration).toHaveFocus()
+    expect(service.updateCase).not.toHaveBeenCalled()
+    expect(onSaved).not.toHaveBeenCalled()
+  })
+
+  it.each(['', '0', '2'])('saves a valid duration %s after correcting rejected input', async (value) => {
+    service.updateCase.mockResolvedValue(managedCase({ version: 2 }))
+    const { form, onSaved } = setup(managedCase({ estimated_duration_minutes: 1 }))
+    const duration = within(form).getByLabelText('Estimated duration (min)')
+    fireEvent.change(duration, { target: { value: '-2' } })
+    save()
+    fireEvent.change(duration, { target: { value } })
+    save()
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(service.updateCase).toHaveBeenCalledWith('case-1', { expected_version: 1, estimated_duration_minutes: value ? Number(value) : null })
+  })
+
   it('on a 409 re-reads the case and its history and names who changed what', async () => {
     service.updateCase.mockRejectedValueOnce(conflict())
     service.getCaseFresh.mockResolvedValue(managedCase({ version: 3, title: 'Sign in with SSO (lead)', priority: 'critical' }))

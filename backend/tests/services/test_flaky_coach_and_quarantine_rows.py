@@ -188,6 +188,7 @@ async def test_a_first_read_fills_the_cache_in_its_own_transaction(db, factory, 
     assert [(e.test_fingerprint, e.failure_rate, e.failed_runs) for e in board.entries] == [("flake", 0.5, 3)]
     assert (board.total_flaky, board.quarantine_candidates) == (1, 1)
     assert board.entries[0].status_volatility == 1.0
+    assert board.analysis_as_of is not None
     await db.rollback()
     assert set(await _results(db)) == {"flake"}
 
@@ -204,6 +205,7 @@ async def test_a_failing_refresh_shows_an_empty_board_and_stores_nothing(db, fac
     monkeypatch.setattr(coach, "refresh_flaky_coach", half_done)
     board = await coach.get_flaky_coach(uuid.uuid4(), db)
     assert (board.entries, board.total_flaky) == ([], 0)
+    assert board.analysis_as_of is None
     assert await _results(db) == {}
 
 

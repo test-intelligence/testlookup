@@ -69,6 +69,19 @@ async def _with_review(
     Applied at response time, never stored: a cached intelligence snapshot must
     not freeze a review state that a person may settle a minute later.
     """
+    # An explicitly empty intelligence view is counts, not an AI draft. Keep
+    # the conservative review gate for unknown/partial reads and for every
+    # response containing a narrative or analysis, including legacy reports.
+    if (
+        isinstance(payload, dict)
+        and payload.get("intelligence_available") is False
+        and not payload.get("partial_errors")
+        and not any(payload.get(key) for key in (
+            "structured_summary", "top_analyses", "failure_clusters",
+            "release_decision",
+        ))
+    ):
+        ai_generated = False
     envelope = await review_envelope_for_run(
         db, run_id, workflow_type=workflow_type, ai_generated=ai_generated
     )

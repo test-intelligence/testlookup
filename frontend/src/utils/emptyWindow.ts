@@ -73,3 +73,11 @@ export function formatAgeDays(ageDays: number): string {
   if (ageDays === 1) return 'yesterday'
   return `${ageDays} days ago`
 }
+
+/** Same received-run age vocabulary as the empty-window banner. */
+export function receivedRunAge(timestamp: string | null | undefined, now = new Date()): string {
+  const at = timestamp ? Date.parse(timestamp) : Number.NaN
+  return Number.isFinite(at)
+    ? formatAgeDays(Math.max(0, Math.floor((now.getTime() - at) / DAY_MS)))
+    : '-'
+}

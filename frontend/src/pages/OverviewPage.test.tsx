@@ -961,6 +961,31 @@ describe('OverviewPage — a KPI caption must not deny its own value', () => {
     )
   }
 
+  it('TL-04 distinguishes no sample from a measured zero pass rate', async () => {
+    const { useDashboardSummary, useTrendData } = await import('@/hooks/useMetrics')
+    emptySummary(useDashboardSummary, useTrendData)
+    pastRunOnly()
+    renderPage()
+    expect(kpiCard('Avg pass rate')).toHaveTextContent('—')
+    expect(kpiCard('Avg pass rate')).not.toHaveTextContent('0%')
+  })
+
+  it('TL-27 refuses a false empty dashboard when its trend contains executions', async () => {
+    const { useDashboardSummary, useTrendData } = await import('@/hooks/useMetrics')
+    emptySummary(useDashboardSummary, useTrendData)
+    const retrySummary = vi.fn()
+    const retryTrends = vi.fn()
+    vi.mocked(useDashboardSummary).mockReturnValue({ data: { total_executions_7d: { value: 0 } }, isLoading: false, mutate: retrySummary } as never)
+    vi.mocked(useTrendData).mockReturnValue({ data: { data: [{ date: new Date().toISOString().slice(0, 10), passed: 2, failed: 1, broken: 0, skipped: 0, total: 3 }] }, isLoading: false, mutate: retryTrends } as never)
+    pastRunOnly()
+    renderPage()
+    expect(screen.getByRole('alert')).toHaveTextContent('not an empty window')
+    expect(screen.queryByTestId('overview-empty-window')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh dashboard' }))
+    expect(retrySummary).toHaveBeenCalledOnce()
+    expect(retryTrends).toHaveBeenCalledOnce()
+  })
+
   it('names the window and the data age when the window is empty', async () => {
     const { useDashboardSummary, useTrendData } = await import('@/hooks/useMetrics')
     emptySummary(useDashboardSummary, useTrendData)
@@ -975,6 +1000,7 @@ describe('OverviewPage — a KPI caption must not deny its own value', () => {
     expect(banner.textContent).toMatch(/No runs in the last 30 days/i)
     // The age of the real data, so they know the data exists.
     expect(banner.textContent).toMatch(/16 days ago/i)
+    expect(screen.getByText(/Last run 16 days ago/)).toBeInTheDocument()
     // And a way out.
     expect(banner.textContent).toMatch(/Show last 90 days/i)
   })
@@ -1805,6 +1831,7 @@ describe('OverviewPage — the Insights card (W23a FAIL-11)', () => {
       await screen.findByRole('heading', { level: 1 })
       expect(screen.queryByRole('region', { name: 'Insights' })).toBeNull()
       expect(document.querySelector('[data-insights-card]')).toBeNull()
+      expect(kpiCard('Flaky tests')).toContainElement(screen.getByText('Pick a project to view tests'))
       expect(insights.calls.length).toBeGreaterThan(0)
       expect(insights.calls.every(([projectId]) => projectId === null)).toBe(true)
     } finally {

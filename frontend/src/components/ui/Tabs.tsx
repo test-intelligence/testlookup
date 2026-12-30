@@ -14,7 +14,7 @@ export interface TabItem<T extends string = string> {
 }
 
 /** Classes shared with `RouteTabs`, so section tabs and in-page tabs look the same. */
-export const TAB_BAR_CLASS = 'flex items-end gap-1 border-b border-[var(--color-border)]'
+export const TAB_BAR_CLASS = 'flex max-sm:flex-wrap items-end gap-1 border-b border-[var(--color-border)]'
 
 export function tabClass(active: boolean): string {
   return clsx(

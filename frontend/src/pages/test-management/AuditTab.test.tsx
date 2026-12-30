@@ -58,6 +58,21 @@ beforeEach(() => {
 })
 
 describe('AuditTab filters (TM-4 A1)', () => {
+  it('identifies records and changed fields when the audit entry has no prose details', () => {
+    useAuditLog.mockReturnValue(page([
+      { ...ENTRY, details: undefined, new_values: { title: 'Updated case', estimated_duration_minutes: 2 } },
+      { ...ENTRY, id: 'a-2', entity_type: 'test_plan_item', entity_id: 'item-2', details: undefined, new_values: { test_case_id: 'c-1' } },
+      { ...ENTRY, id: 'a-3', entity_type: 'automation_case', entity_id: 'canonical-3', details: undefined },
+    ]))
+    render(<AuditTab projectId="project-1" />)
+    expect(screen.getByText('c-1', { selector: 'code' })).toBeInTheDocument()
+    expect(screen.getByText('item-2', { selector: 'code' })).toBeInTheDocument()
+    expect(screen.getByText('canonical-3', { selector: 'code' })).toBeInTheDocument()
+    expect(screen.getByText('Changed fields: title, estimated duration minutes')).toBeInTheDocument()
+    expect(screen.getByText('Changed fields: test case id')).toBeInTheDocument()
+    expect(screen.getByText('No change details recorded')).toBeInTheDocument()
+  })
+
   it('reads the first page unfiltered and lists the entries', () => {
     render(<AuditTab projectId="project-1" />)
     expect(lastParams()).toEqual({ page: 1, size: 25 })

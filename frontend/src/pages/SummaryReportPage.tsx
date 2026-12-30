@@ -621,14 +621,15 @@ function SummaryKpis({ report }: { report: SummaryReport }) {
           }}
         />
         <MetricCard
-          title="Pass %"
+          title="Pass % · all tests"
+          hint="Passed / all tests, including skipped. The evaluated rate excludes skipped tests."
           metric={{ value: fmtPct(t.pass_rate_pct), ...line(`${fmtInt(t.passed)} passed${basis ? ` · ${basis}` : ''}`) }}
           sparkline={
             // Wraps inside its own box ("weighted" over "82.8%") rather than
             // taking a line of its own under the value: at 1280 px on CI's
             // font, one unbroken line put the strip 20 px taller.
             <span data-summary-weighted="" className="block text-right text-2xs leading-tight text-[var(--color-text-secondary)]">
-              weighted {fmtPct(t.weighted_pass_rate_pct)}
+              evaluated {fmtPct(t.weighted_pass_rate_pct)}
             </span>
           }
         />
@@ -754,7 +755,7 @@ function SuiteTable({ rows }: { rows: SummarySuiteRow[] }) {
             <th className="px-4 py-2.5 text-right text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-wider">Fail</th>
             <th className="px-4 py-2.5 text-right text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-wider">Skip</th>
             <th className="px-4 py-2.5 text-right text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-wider">Broken</th>
-            <th className="px-4 py-2.5 text-right text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-wider">Pass %</th>
+            <th title="Passed / all tests, including skipped. Suite charts use evaluated tests only (skips excluded)." className="px-4 py-2.5 text-right text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-wider">Pass % · all tests</th>
             {hasStepData && (
               <th
                 className="px-4 py-2.5 text-right text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-wider"

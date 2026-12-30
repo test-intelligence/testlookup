@@ -92,6 +92,15 @@ beforeEach(() => {
 })
 
 describe('ReviewsBody', () => {
+  it('TL-05 distinguishes reports by their run identity before opening them', () => {
+    hookState.reviews = [review(1), review(2)]
+    renderPage()
+    const rows = screen.getAllByTestId('review-row')
+    expect(rows[0]).toHaveTextContent('Run run-1')
+    expect(rows[1]).toHaveTextContent('Run run-2')
+    expect(within(rows[1]).getByRole('link', { name: 'Open report' }))
+      .toHaveAttribute('href', '/runs/run-2?tab=analysis')
+  })
   it('lists the pending queue by default with its disclaimer and a link to the report', () => {
     renderPage()
     expect(hookState.lastState).toBe('pending_review')
