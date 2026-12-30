@@ -45,7 +45,8 @@ def _migration_checks() -> dict[str, str]:
 @pytest.mark.parametrize("checks", [_model_checks, _migration_checks], ids=["model", "migration"])
 def test_the_check_constraints_list_exactly_the_vocabulary(checks) -> None:
     found = checks()
-    assert found.pop("ck_tci_undoes") == "(kind = 'undo') = (undoes_id IS NOT NULL)"
+    undoes = found.pop("ck_tci_undoes")
+    assert undoes == "(kind = 'undo') = (undoes_id IS NOT NULL)"
     assert set(found) == set(EXPECTED)
     for name, (column, values) in EXPECTED.items():
         listed = re.fullmatch(r"\s*(\w+) IN \((.*)\)\s*", found[name], re.S)
