@@ -47,7 +47,7 @@ PROBLEM = {"seq": 2, "problem": "rows_missing", "message": "1 of 400 entries are
 
 def _state(*tables, running=False, error=None):
     last = {"checked_at": "2026-12-29T11:00:00Z", "intact": not any(t["problem_count"] for t in tables), "tables": list(tables)}
-    return {"running": running, "started_at": None, "error": error, "last": last if tables else None}
+    return {"sealing": True, "running": running, "started_at": None, "error": error, "last": last if tables else None}
 
 
 @pytest.fixture
@@ -115,6 +115,16 @@ def test_no_answer_is_never_exit_1(server, answer, code, said):
     result = run("audit", "verify")
     assert (result.exit_code, result.stdout) == (code, ""), result.output
     assert said in result.stderr
+
+
+@pytest.mark.parametrize("as_json", [(), ("--json",)])
+def test_no_checkpoint_at_all_is_no_answer_and_never_a_match(server, as_json):
+    """Signed checkpoints are off by default: a scheduled job must not read "nothing to compare" as "all is well"."""
+    empty = {"checkpoints": 0, "entries_covered": 0, "entries_not_yet_covered": 90}
+    server.answers = [_state({**_table(), **empty}, {**_table("test_signatures"), **empty})]
+    result = run("audit", "verify", *as_json)
+    assert (result.exit_code, result.stdout) == (2, ""), result.output
+    assert "AUDIT_SEAL_ENABLED=true" in result.stderr
 
 
 def test_a_failed_check_is_not_answered_with_the_one_before(server):

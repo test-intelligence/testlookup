@@ -25,6 +25,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import MultiSelect from '@/components/ui/MultiSelect'
 import Pagination from '@/components/ui/Pagination'
+import { Table, Td, Th, Tr } from '@/components/ui/Table'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useRoleInProject } from '@/hooks/useRoleInProject'
 import { useAuditLog } from '@/hooks/useTestManagement'
@@ -287,16 +288,16 @@ export default function AuditTab({ projectId }: AuditTabProps) {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <Table>
                 <thead>
                   <tr>
-                    <th className="th w-8"><span className="sr-only">Old and new values</span></th>
-                    <th className="th text-left">Timestamp</th>
-                    <th className="th text-left">Entity Type</th>
-                    <th className="th text-left">Name</th>
-                    <th className="th text-left">Action</th>
-                    <th className="th text-left">Actor</th>
-                    <th className="th text-left">Details</th>
+                    <Th className="w-8"><span className="sr-only">Old and new values</span></Th>
+                    <Th>Timestamp</Th>
+                    <Th>Entity Type</Th>
+                    <Th>Name</Th>
+                    <Th>Action</Th>
+                    <Th>Actor</Th>
+                    <Th>Details</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -306,8 +307,8 @@ export default function AuditTab({ projectId }: AuditTabProps) {
                     const toggle = () => setOpenEntry(open ? null : entry.id)
                     return (
                       <Fragment key={entry.id}>
-                        <tr className="table-row cursor-pointer" data-audit-entry={entry.id} onClick={toggle}>
-                          <td className="td pr-0">
+                        <Tr className="cursor-pointer" data-audit-entry={entry.id} onClick={toggle}>
+                          <Td className="pr-0">
                             <button
                               type="button"
                               className="flex text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
@@ -317,31 +318,31 @@ export default function AuditTab({ projectId }: AuditTabProps) {
                             >
                               {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                             </button>
-                          </td>
-                          <td className="td text-[var(--color-text-muted)] whitespace-nowrap text-xs">{fmtDateTime(entry.created_at)}</td>
-                          <td className="td">
+                          </Td>
+                          <Td className="text-[var(--color-text-muted)] whitespace-nowrap text-xs">{fmtDateTime(entry.created_at)}</Td>
+                          <Td>
                             <span className="text-xs text-[var(--color-text-muted)] capitalize">{entry.entity_type.replace(/_/g, ' ')}</span>
-                          </td>
-                          <td className="td max-w-xs text-xs [overflow-wrap:anywhere]" data-audit-subject="">
+                          </Td>
+                          <Td className="max-w-xs text-xs [overflow-wrap:anywhere]" data-audit-subject="">
                             {link ? (
                               <Link className="text-[var(--color-accent-ink)] hover:underline" to={link} onClick={(e) => e.stopPropagation()}>
                                 {entry.subject_name ?? 'Open'}
                               </Link>
                             ) : entry.subject_name ?? '—'}
-                          </td>
-                          <td className="td">
+                          </Td>
+                          <Td>
                             <span className={clsx('text-xs font-medium capitalize', ACTION_COLORS[entry.action] ?? 'text-[var(--color-text-muted)]')}>
                               {entry.action.replace(/_/g, ' ')}
                             </span>
-                          </td>
-                          <td className="td">
+                          </Td>
+                          <Td>
                             <div className="flex items-center gap-1.5 text-xs text-[var(--color-text-muted)]">
                               <User className="h-3.5 w-3.5" />
                               {entry.actor_name ?? entry.actor_id?.slice(0, 8) ?? 'System'}
                             </div>
-                          </td>
-                          <td className="td text-xs text-[var(--color-text-muted)] max-w-xs truncate">{entry.reason ?? entry.details ?? '—'}</td>
-                        </tr>
+                          </Td>
+                          <Td className="text-xs text-[var(--color-text-muted)] max-w-xs truncate">{entry.reason ?? entry.details ?? '—'}</Td>
+                        </Tr>
                         {open && (
                           <tr>
                             <td colSpan={7} className="border-b border-[var(--color-border)] bg-[var(--color-bg-secondary)] p-0">
@@ -353,7 +354,7 @@ export default function AuditTab({ projectId }: AuditTabProps) {
                     )
                   })}
                 </tbody>
-              </table>
+              </Table>
             </div>
             {data && <Pagination page={data.page} pages={data.pages} total={data.total} onChange={setPage} />}
           </>

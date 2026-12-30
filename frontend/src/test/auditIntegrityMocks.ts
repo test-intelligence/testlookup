@@ -4,7 +4,7 @@ import type { AuditIntegrity, AuditIntegrityProblem, AuditIntegrityTable } from 
 export const AUDIT_INTEGRITY_API = '/api/v1/admin/maintenance/audit-integrity'
 
 /** No check has run yet. */
-export const INTEGRITY_NEVER: AuditIntegrity = { running: false, started_at: null, error: null, last: null }
+export const INTEGRITY_NEVER: AuditIntegrity = { sealing: true, running: false, started_at: null, error: null, last: null }
 
 export const integrityTable = (table: string, over: Partial<AuditIntegrityTable> = {}): AuditIntegrityTable => ({
   table, checkpoints: 12, entries_covered: 1204, entries_not_yet_covered: 3, covered_through: null,

@@ -13,7 +13,7 @@ Measure the remaining registry and production capacity separately.
 | `testlookup_test_case_transitions_total` | Committed governance event volume, by stored `from`/`to` states and actor role. Ten state values and six role values include `other`. Project identity stays in SQL. |
 | `testlookup_test_case_promotions_total`, `testlookup_test_case_deprecations_without_reason_total` | Committed governance event volume, with no application labels. The request owner emits only after commit. Rollback discards staged events. Telemetry failures remain best effort. |
 | `testlookup_pipeline_stage_*`, `testlookup_pipeline_fallback_total` | Stage execution, time, tokens, cost, calls and failure/fallback categories by the static agent capability. Stage duration is seconds, cost is USD, and tokens and calls are counts. Authored step identities stay in SQL and events. |
-| `testlookup_celery_tasks_total` | Execution outcomes by a frozen deployed task registry, capped at 128 names plus `other`, and eleven known states including `unknown`/`other`. SUCCESS, FAILURE, RETRY, REVOKED and REJECTED retain their meanings. |
+| `testlookup_celery_tasks_total` | Execution outcomes by a frozen deployed task registry, capped at 144 names plus `other`, and eleven known states including `unknown`/`other`. SUCCESS, FAILURE, RETRY, REVOKED and REJECTED retain their meanings. |
 | `celery_task_runtime_seconds` | Execution duration in seconds by the same task registry and eight queue families. All numeric `ingestion.shard.N` routing keys map to `ingestion_shard`. |
 
 [The shared inventories](../../backend/app/core/metric_dimensions.py) contain 27
@@ -26,7 +26,7 @@ queue-depth gauges and the ingestion health response are unchanged.
 
 The task inventory freezes at first observation in each process. Production
 workers load their task modules before execution. Late/dynamic registrations
-and names beyond the sorted 128-name budget use `other`. Restart after an
+and names beyond the sorted 144-name budget use `other`. Restart after an
 intentional task-registry change. The source regression test loads the production
 registry and rejects growth above the budget so that increasing it requires an
 explicit capacity review. A received routing key or task name cannot extend
@@ -94,7 +94,7 @@ present in a multiprocess directory. One exporter merges identical child labels.
 Account separately for scrape labels, concurrent build versions, process/replica
 churn, the remainder of the registry and historical TSDB retention. A newly
 deployed task inventory may have different names, so its retained union can
-exceed one version's 128 names. Feature flag keys, configured model names and
+exceed one version's 144 names. Feature flag keys, configured model names and
 endpoint digests are explicit residual dimensions listed in the budget. Budget
 those remaining dimensions separately. Inspect measured
 `scrape_samples_post_metric_relabeling`, head series and TSDB growth before

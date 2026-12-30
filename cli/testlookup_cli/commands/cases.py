@@ -432,6 +432,7 @@ def _case_lines(c: dict) -> list[str]:
              f"  status     {c.get('status')} (version {c.get('version')})",
              f"  priority   {c.get('priority')}   type {c.get('test_type')}   severity {c.get('severity')}",
              f"  suite      {c.get('suite_name') or '-'}",
+             *([f"  external   {c['external_ref']}"] if c.get("external_ref") else []),
              f"  owner      {c.get('owner') or '-'}",
              f"  automated  {_automated(c)} ({c.get('automation_status') or '-'})",
              f"  tags       {', '.join(str(t) for t in c.get('tags') or []) or '-'}",

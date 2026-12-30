@@ -9,6 +9,10 @@ export const INTEGRITY_TEXT = {
   explainer:
     'Every hour TestLookup signs a checkpoint over the new audit records. The check reads all records again and shows ' +
     'each period in which a record was changed, removed or added since.',
+  off:
+    'Signed checkpoints are off, so there is nothing to compare new audit records with. To turn them on, set ' +
+    'AUDIT_SEAL_ENABLED=true for the API and the worker and restart both.',
+  none: 'There are no signed checkpoints yet, so there is nothing to compare the records with.',
   check: 'Check now',
   checking: 'Checking…',
   running: 'The check is running. You can leave this page; the result stays here.',
@@ -32,6 +36,9 @@ export const tableWords = (table: string): string => {
 /** What the last check found, in one line. */
 export function integrityLine(state: AuditIntegrity): { text: string; tone: ProtectionTone } {
   if (!state.last) return { text: INTEGRITY_TEXT.never, tone: 'plain' }
+  if (state.last.intact && state.last.tables.every((table) => table.checkpoints === 0)) {
+    return { text: INTEGRITY_TEXT.none, tone: 'plain' }
+  }
   const when = state.last.checked_at ? ` Checked ${formatCompactDateTime(state.last.checked_at)}.` : ''
   if (state.last.intact) return { text: `All records match their checkpoints.${when}`, tone: 'good' }
   const problems = state.last.tables.reduce((sum, table) => sum + table.problem_count, 0)

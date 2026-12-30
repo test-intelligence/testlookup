@@ -6,7 +6,7 @@
  * module, `core/test_library_vocab.py`); every text field is rendered as React
  * TEXT, never as HTML, an `href` or a `style`.
  */
-import type { ManagedTestCase, TestStep } from './test-management'
+import type { ManagedTestCase, TestCaseFieldDiff, TestStep } from './test-management'
 
 // ── TCL-03: library health (GET /api/v1/test-management/health) ────────────
 
@@ -147,7 +147,14 @@ export interface ImportRowResult {
   case_id?: string | null
   /** Upsert: the fields an `update` / `updated` row changes, as the API names them (`steps`, `feature_area`). */
   changed_fields?: string[]
+  /** Upsert, `update` / `updated`: both sides of each change (null: more than one answer shows). */
+  changes?: ImportFieldChange[] | null
+  /** With `apply_status`: the status the row gives its case. */
+  new_status?: string | null
 }
+
+/** As in `GET /cases/{id}/diff`, for a stored case and the row; also `owner` (a username) and `folder_path`. */
+export type ImportFieldChange = TestCaseFieldDiff
 
 export interface ImportSummary {
   rows: number
@@ -173,6 +180,8 @@ export interface TestCaseImportResponse {
   format: string
   /** `create` | `upsert` (absent from an older server: `create`). */
   mode?: string
+  /** The Status column is applied too (an administrator's choice). */
+  apply_status?: boolean
   headers: ImportHeaderReport
   summary: ImportSummary
   rows: ImportRowResult[]

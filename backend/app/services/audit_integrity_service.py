@@ -16,6 +16,7 @@ from typing import Any, Optional
 from sqlalchemy import select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.models.postgres import AuditCheckpoint, DataBackfill
 from app.services import audit_seal
 from app.services import data_backfill_service as backfills
@@ -121,6 +122,7 @@ async def state(db: AsyncSession, *, now: Optional[datetime] = None) -> dict[str
     if newest is not None and not running and newest.state != backfills.FINISHED:
         error = newest.error or STALE_SENTENCE
     return {
+        "sealing": settings.AUDIT_SEAL_ENABLED,
         "running": running,
         "started_at": newest.started_at if newest is not None and running else None,
         "error": error,

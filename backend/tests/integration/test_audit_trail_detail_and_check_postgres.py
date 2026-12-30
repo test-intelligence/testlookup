@@ -19,6 +19,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, select, update
 
+from app.core.config import settings
 from app.core.deps import get_current_active_user, get_db
 from app.models.postgres import (
     AccessAuditLog,
@@ -187,7 +188,7 @@ async def by_hand(world, statement) -> None:
 
 
 async def test_the_check_names_the_period_in_which_an_entry_was_changed_removed_or_added(world):
-    assert await admin(world) == {"running": False, "started_at": None, "error": None, "last": None}
+    assert await admin(world) == {"sealing": False, "running": False, "started_at": None, "error": None, "last": None}
     await trail(world, 4)
     await sealed(world)
     first = await checked(world)
@@ -217,6 +218,12 @@ async def test_the_check_names_the_period_in_which_an_entry_was_changed_removed_
     added = await checked(world)
     (problem,) = next(table for table in added["tables"] if table["table"] == OURS)["problems"]
     assert problem["message"] == f"1 more than the {covering.row_count:,} entries that were there at the time."
+
+
+@pytest.mark.parametrize("sealing", [True, False])
+async def test_the_answer_says_whether_new_records_get_checkpoints(world, monkeypatch, sealing):
+    monkeypatch.setattr(settings, "AUDIT_SEAL_ENABLED", sealing)
+    assert (await admin(world))["sealing"] is sealing
 
 
 async def test_one_check_at_a_time_for_an_administrator_and_a_lost_one_can_be_started_again(world):

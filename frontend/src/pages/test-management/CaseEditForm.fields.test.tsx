@@ -37,7 +37,7 @@ function managedCase(overrides: Partial<ManagedTestCase> = {}): ManagedTestCase 
       { step_number: 2, action: 'Click SSO', expected_result: 'The IdP opens' },
     ],
     parameters: [{ name: 'pin', value: null, masked: true }, { name: 'region', value: 'eu', masked: false }],
-    tags: ['smoke'], status: 'active', version: 7, assignee_id: 'user-1', estimated_duration_minutes: 5,
+    external_ref: 'testrail:C1', tags: ['smoke'], status: 'active', version: 7, assignee_id: 'user-1', estimated_duration_minutes: 5,
     is_automated: false, automation_status: 'not_automated', ai_generated: false,
     created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z', ...overrides,
   }
@@ -84,6 +84,7 @@ describe('CaseEditForm: each control saves its own field and nothing else', () =
     ['Severity', 'trivial', { severity: 'trivial' }],
     ['Feature area', 'SSO', { feature_area: 'SSO' }],
     ['Suite', 'Checkout', { suite_name: 'Checkout' }],
+    ['External ref', ' testrail:C1234 ', { external_ref: 'testrail:C1234' }],
     ['Estimated duration (min)', '12.6', { estimated_duration_minutes: 13 }],
     ['Automation status', 'in_progress', { automation_status: 'in_progress' }],
   ])('%s', async (label, value, changes) => {
@@ -118,10 +119,10 @@ describe('CaseEditForm: each control saves its own field and nothing else', () =
 
   it('a cleared field is cleared on the server, not left out', async () => {
     setup()
-    for (const label of ['Objective', 'Description', 'Preconditions', 'Overall expected result', 'Test data', 'Feature area', 'Suite', 'Tags', 'Owner', 'Estimated duration (min)']) type(label, '')
+    for (const label of ['Objective', 'Description', 'Preconditions', 'Overall expected result', 'Test data', 'Feature area', 'Suite', 'External ref', 'Tags', 'Owner', 'Estimated duration (min)']) type(label, '')
     expect(await savedChanges()).toEqual({
       objective: null, description: null, preconditions: null, expected_result: null, test_data: null,
-      feature_area: null, suite_name: null, tags: [], assignee_id: null, estimated_duration_minutes: null,
+      feature_area: null, suite_name: null, external_ref: null, tags: [], assignee_id: null, estimated_duration_minutes: null,
     })
   })
 })

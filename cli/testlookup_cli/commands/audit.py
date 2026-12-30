@@ -10,8 +10,8 @@ Exit codes of both (stable, for a scheduled job):
 
 * ``0`` — everything matches.
 * ``1`` — something was changed, removed or added.
-* ``2`` — there is no answer: the file cannot be read, or the check did not
-  finish. A refused sign-in keeps ``3``, a missing permission ``4`` and a
+* ``2`` — there is no answer: the file cannot be read, the check did not
+  finish, or there are no signed checkpoints yet (they are off by default). A refused sign-in keeps ``3``, a missing permission ``4`` and a
   time-out ``6``.
 """
 from __future__ import annotations
@@ -36,6 +36,10 @@ EXIT_NO_ANSWER = 2
 INTEGRITY = "/api/v1/admin/maintenance/audit-integrity"
 POLL_SECONDS = 2.0
 WAIT_SECONDS = 1800.0
+NO_CHECKPOINTS = (
+    "there are no signed checkpoints to compare the records with. "
+    "Set AUDIT_SEAL_ENABLED=true for the API and the worker, restart both and check again after an hour."
+)
 #: What each table holds, in words.
 TABLE_WORDS = {
     "settings_audit_log": "changes of settings",
@@ -93,6 +97,8 @@ def verify(
     found = state.get("last")
     if state.get("error") or not found:
         _no_answer(state.get("error") or "the check has not run")
+    if found["intact"] and not any(table["checkpoints"] for table in found["tables"]):
+        _no_answer(NO_CHECKPOINTS)
     if as_json:
         typer.echo(json.dumps(found, indent=2))
     else:

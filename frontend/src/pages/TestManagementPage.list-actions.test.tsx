@@ -51,6 +51,8 @@ vi.mock('@/services/testCaseEditingService', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/services/testCaseEditingService')>()
   return { ...real, testCaseEditingService: { ...real.testCaseEditingService, bulkUpdate: vi.fn() } }
 })
+// The Audit tab reads the project's earlier exports when it opens: there are none.
+vi.mock('@/services/caseExportJobService', () => ({ caseExportJobService: { list: async () => [] } }))
 const roleHere = vi.hoisted(() => vi.fn())
 vi.mock('@/services/permissionsService', () => ({ permissionsService: { getMine: (id: string) => roleHere(id) } }))
 vi.mock('@/services/suitesService', async (importOriginal) => {

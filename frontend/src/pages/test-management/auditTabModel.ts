@@ -23,7 +23,7 @@ export const AUDIT_ENTITY_TYPES = [
 ] as const
 
 export const AUDIT_ACTIONS = [
-  'created', 'updated', 'imported', 'commented',
+  'created', 'updated', 'imported', 'status_imported', 'commented',
   'request_review', 'claim_review', 'withdraw_review', 'unclaim', 'approve', 'reject', 'request_changes',
   'activate', 'flag_stale', 'revise', 'deprecate', 'reinstate', 'archive', 'retired',
   'ai_generated', 'ai_reviewed', 'generation_accepted', 'generation_rejected', 'dismiss_stale',

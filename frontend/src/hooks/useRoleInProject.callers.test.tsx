@@ -16,10 +16,12 @@ vi.mock('@/services/permissionsService', () => ({ permissionsService: { getMine:
 
 const api = vi.hoisted(() => ({
   metadata: vi.fn(), listAgentActions: vi.fn(), listPendingDefects: vi.fn(), getAnalysis: vi.fn(), exportAuditLog: vi.fn(),
+  listExports: vi.fn(),
 }))
 vi.mock('@/services/defectJiraService', () => ({ defectJiraService: { metadata: api.metadata }, clusterEpicService: {} }))
 vi.mock('@/services/agentActionService', () => ({ agentActionService: { listAgentActions: api.listAgentActions } }))
 vi.mock('@/services/defectPromotionService', () => ({ defectPromotionService: { listPendingDefects: api.listPendingDefects } }))
+vi.mock('@/services/caseExportJobService', () => ({ caseExportJobService: { list: api.listExports } }))
 vi.mock('@/services/runsService', () => ({ runsService: { get: async (id: string) => ({ id, project_id: 'p1' }) } }))
 vi.mock('@/services/aiService', () => ({ aiService: { getAnalysis: api.getAnalysis } }))
 vi.mock('@/hooks/useAIConfig', () => ({ useAIConfig: () => ({ data: undefined }) }))
@@ -140,9 +142,12 @@ describe('a read a project keeps for a role', () => {
 
   it.each([['QA_LEAD', true], ['TESTER', false]] as const)('the audit log export, for a %s of the project', async (role, offered) => {
     roleHere(role)
+    api.listExports.mockResolvedValue([])
     render(<AuditTab projectId="p1" />, { wrapper: page() })
     expect(document.querySelector('[data-audit-export]')).toBeNull()
     await settled()
     expect(document.querySelector('[data-audit-export]') !== null).toBe(offered)
+    // Nor are the earlier exports read for a role that has none.
+    expect(api.listExports.mock.calls).toEqual(offered ? [['p1']] : [])
   })
 })

@@ -2366,12 +2366,13 @@ _Constraints:_ UniqueConstraint(`project_id`, `snapshot_date`)
 | `faithfulness_evaluator` | `String(30)` |  |  |  |
 | `faithfulness_evaluated_at` | `DateTime` |  |  |  |
 | `needs_review_reason` | `String(500)` |  |  |  |
+| `external_ref` | `String(255)` |  |  |  |
 | `created_at` | `DateTime` |  | NN def |  |
 | `updated_at` | `DateTime` |  | NN def |  |
 
-_Constraints:_ Index(`ix_mtc_project_status`, `project_id`, `status`); Index(`ix_mtc_author`, `author_id`); Index(`ix_mtc_fingerprint`, `test_fingerprint`); Index(`ix_mtc_dup_fingerprint`, `dup_fingerprint`); Index(`ix_mtc_folder`, `folder_id`, WHERE it is set); Index(`ix_mtc_cloned_from`, `cloned_from_id`, WHERE it is set); `folder_id` / `cloned_from_id` ON DELETE SET NULL
+_Constraints:_ Index(`ix_mtc_project_status`, `project_id`, `status`); Index(`ix_mtc_author`, `author_id`); Index(`ix_mtc_fingerprint`, `test_fingerprint`); Index(`ix_mtc_dup_fingerprint`, `dup_fingerprint`); Index(`ix_mtc_folder`, `folder_id`, WHERE it is set); Index(`ix_mtc_cloned_from`, `cloned_from_id`, WHERE it is set); UniqueIndex(`uq_mtc_external_ref`, `project_id`, `external_ref`, WHERE it is set); `folder_id` / `cloned_from_id` ON DELETE SET NULL
 
-`folder_id` is the one folder the case is in (NULL: none); its suite is a separate thing. `cloned_from_id` and `cloned_from_version` say what a clone was made from (migration 0311, TM-6). `custom_fields` holds the values of the project's own fields as `{field key: value}` (migration 0312): text, a date and an option are strings, a number is a number, several options are a list, a person is a user id. NULL: the case has none. `file_ids` lists the ids of the case's files in `test_case_files`, in order (migration 0313); NULL: it has none.
+`folder_id` is the one folder the case is in (NULL: none); its suite is a separate thing. `cloned_from_id` and `cloned_from_version` say what a clone was made from (migration 0311, TM-6). `custom_fields` holds the values of the project's own fields as `{field key: value}` (migration 0312): text, a date and an option are strings, a number is a number, several options are a list, a person is a user id. NULL: the case has none. `file_ids` lists the ids of the case's files in `test_case_files`, in order (migration 0313); NULL: it has none. `external_ref` is what the case is called in another system, `<system>:<id>` with the system in lower case (migration 0316); NULL: it has no such ID.
 
 #### `test_case_folders`  <sub>(model `TestCaseFolder`)</sub>
 
@@ -2516,11 +2517,12 @@ A file attached to test cases (TM-6 L4, migration 0313). The cases and the saved
 | `folder_id` | `UUID` |  |  |  |
 | `custom_fields` | `JSONB` |  |  |  |
 | `file_ids` | `JSONB` |  |  |  |
+| `external_ref` | `String(255)` |  |  |  |
 | `created_at` | `DateTime` |  | NN def |  |
 
 _Constraints:_ Index(`ix_tcv_test_case`, `test_case_id`)
 
-`requirement_links` holds the case's requirement links when the version was saved, as `[{requirement_key, requirement_key_norm, requirement_title, link_type}]` (migration 0285, TM-3 V5): NULL = not recorded (a version from before 0285), `[]` = the case linked none. `label` is an optional short name, set once (TM-3 V6). `folder_id` is the folder the case was in when the version was saved (migration 0311); it is not a foreign key, because a version never changes and a folder can be deleted. `custom_fields` holds the custom field values the case had when the version was saved (migration 0312). `file_ids` lists the files it had then (migration 0313).
+`requirement_links` holds the case's requirement links when the version was saved, as `[{requirement_key, requirement_key_norm, requirement_title, link_type}]` (migration 0285, TM-3 V5): NULL = not recorded (a version from before 0285), `[]` = the case linked none. `label` is an optional short name, set once (TM-3 V6). `folder_id` is the folder the case was in when the version was saved (migration 0311); it is not a foreign key, because a version never changes and a folder can be deleted. `custom_fields` holds the custom field values the case had when the version was saved (migration 0312). `file_ids` lists the files it had then (migration 0313). `external_ref` is the ID in another system it had then (migration 0316).
 
 #### `test_case_reviews`  <sub>(model `TestCaseReview`)</sub>
 
@@ -3040,8 +3042,9 @@ An electronic signature on a test management decision (migration 0309, TM-4). It
 | `started_at` | `DateTime` |  |  |  |
 | `finished_at` | `DateTime` |  |  |  |
 | `expires_at` | `DateTime` |  |  |  |
+| `manifest` | `JSONB` |  |  |  |
 
-One row per background export of a project's test cases or their version history (migration 0283, TM-2 E4). `kind` is `cases` or `history`, `format` one of `xlsx-v2`, `csv`, `json`, `xlsx`, and `status` one of `queued`, `running`, `succeeded`, `failed`, `expired` (`ck_tcej_kind`, `ck_tcej_format`, `ck_tcej_status`). `filters` holds the case list's filters as the request gave them; the worker parses them again as the requester. `uq_tcej_one_live` (partial unique on `requested_by_id`, `project_id` where the status is `queued` or `running`) allows one export in progress per person and project. `storage_key` names the stored file until the hourly janitor removes it, 24 hours after the export finished; it is never returned by the API.
+One row per background export of a project's test cases, their version history (migration 0283, TM-2 E4) or the test-management audit trail (migration 0315). `kind` is `cases`, `history` or `audit`, `format` one of `xlsx-v2`, `csv`, `json`, `xlsx`, and `status` one of `queued`, `running`, `succeeded`, `failed`, `expired` (`ck_tcej_kind`, `ck_tcej_format`, `ck_tcej_status`). `filters` holds the case list's filters as the request gave them; the worker parses them again as the requester. `uq_tcej_one_live` (partial unique on `requested_by_id`, `project_id` where the status is `queued` or `running`) allows one export in progress per person and project. `storage_key` names the stored file until the hourly janitor removes it, 24 hours after the export finished; it is never returned by the API. `manifest` is the manifest of an audit export: how many entries the file has, their SHA-256, the filters and the newest signed checkpoint; NULL for the other kinds.
 
 #### `knowledge_sources`  <sub>(model `KnowledgeSource`)</sub>
 

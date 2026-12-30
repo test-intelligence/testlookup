@@ -22,6 +22,8 @@ export interface AuditIntegrityTable {
 }
 
 export interface AuditIntegrity {
+  /** Whether new records get signed checkpoints (`AUDIT_SEAL_ENABLED`, off by default). */
+  sealing: boolean
   running: boolean
   started_at: string | null
   /** Why the newest check has no answer. */

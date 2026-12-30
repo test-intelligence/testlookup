@@ -35,6 +35,7 @@ WRITABLE = (
     "title", "description", "objective", "preconditions", "steps", "parameters", "expected_result", "test_data",
     "test_type", "priority", "severity", "feature_area", "suite_name", "tags", "estimated_duration_minutes",
     "is_automated", "automation_status", "assignee_id", "folder_id", "custom_fields", "file_ids",
+    "external_ref",
 )
 #: What ``cases get -o json`` also prints. In a ``--file`` these are left alone; ``version`` is read.
 READ_ONLY = (
@@ -51,6 +52,8 @@ READ_ONLY = (
 EXPECTED = "=>"
 #: Rows named on the terminal; ``-o json`` has every row.
 MAX_ROWS_SHOWN = 50
+#: A longer value is not shown beside the name of its field.
+MAX_VALUE_SHOWN = 60
 NOT_IMPORTED = ("invalid", "conflict")
 
 
@@ -280,6 +283,32 @@ def _import_problems(report: dict) -> list[str]:
     return lines
 
 
+def _change_text(change: dict) -> str:
+    """``Priority: medium -> high``; only the name of a field whose change is more than a short value."""
+    label = str(change.get("label") or change.get("field"))
+    before, after = change.get("before"), change.get("after")
+    if before is None and after is None:
+        return label
+    sides = [", ".join(map(str, side)) if isinstance(side, list) else "" if side is None else str(side) for side in (before, after)]
+    if any(len(side) > MAX_VALUE_SHOWN or "\n" in side for side in sides):
+        return label
+    return f"{label}: {sides[0] or 'nothing'} -> {sides[1] or 'nothing'}"
+
+
+def _import_changes(report: dict) -> list[str]:
+    """One line for each case the file would change, or would add with a status of its own."""
+    lines = []
+    for row in report.get("rows") or []:
+        if row.get("outcome") == "update":
+            what = "; ".join(map(_change_text, row.get("changes") or [])) or ", ".join(row.get("changed_fields") or [])
+        elif row.get("outcome") == "create" and row.get("new_status"):
+            what = f"added as {row['new_status']}"
+        else:
+            continue
+        lines.append(f"Row {row.get('row')} ({row.get('title')}): {what}")
+    return lines
+
+
 def _count(number: Any, one: str, many: str) -> str:
     return f"{int(number or 0):,} {one if number == 1 else many}"
 
@@ -293,6 +322,11 @@ def import_cases(
         help="Also update the case that a row's ID column names, when its Version column is the case's version. "
              "Without it every row is a new case.",
     ),
+    apply_status: bool = typer.Option(
+        False, "--apply-status",
+        help="Also give each case the status in the file's Status column, without a review. Administrators only; "
+             "for a move from another tool. The audit trail records it for each case.",
+    ),
     dry_run: bool = typer.Option(False, "--dry-run", help="Check the file and say what would happen; save nothing."),
     partial: bool = typer.Option(
         False, "--partial", help="Import the rows that can be saved even when others cannot. Default: all or nothing.",
@@ -300,13 +334,14 @@ def import_cases(
     output_format: str = _FORMAT,
     profile_name: str = _PROFILE,
 ):
-    """Import test cases from a CSV or Excel file. New cases are drafts; a row whose case the project already has is skipped."""
+    """Import test cases from a CSV or Excel file. New cases are drafts unless --apply-status is given; a row whose case the project already has is skipped."""
     _check_format(output_format)
 
     async def send(pid: str, *, check_only: bool) -> dict:
         report = await client.upload_file(
             IMPORT, file, {}, profile_name=profile_name, content_type="application/octet-stream",
-            params={"project_id": pid, "dry_run": "true" if check_only else "false", "mode": "upsert" if update else "create"},
+            params={"project_id": pid, "dry_run": "true" if check_only else "false", "mode": "upsert" if update else "create",
+                    **({"apply_status": "true"} if apply_status else {})},
         )
         return report if isinstance(report, dict) else {}
 
@@ -329,6 +364,12 @@ def import_cases(
         output.print_warning(line)
     if len(problems) > MAX_ROWS_SHOWN:
         output.print_warning(f"and {len(problems) - MAX_ROWS_SHOWN:,} more rows: -o json lists every one.")
+    if output_format == "table" and dry_run:
+        changes, clean = _import_changes(report), output.encodable(sys.stdout)
+        for line in changes[:MAX_ROWS_SHOWN]:
+            typer.echo(clean(line))
+        if len(changes) > MAX_ROWS_SHOWN:
+            typer.echo(f"and {len(changes) - MAX_ROWS_SHOWN:,} more rows with changes: -o json lists every one.")
     if output_format == "table" and (dry_run or not checked):
         added, edited = (summary.get("create"), summary.get("update")) if checked else (summary.get("created"), summary.get("updated"))
         said = [_count(added, "case", "cases") + (" to add" if checked else " added")]

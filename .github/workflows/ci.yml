@@ -1446,6 +1446,7 @@ jobs:
           tests/integration/test_test_case_shared_steps_postgres.py
           tests/integration/test_test_case_files_postgres.py
           tests/integration/test_test_case_import_postgres.py
+          tests/integration/test_test_case_file_round_trip_postgres.py
           tests/integration/test_test_management_data_export_postgres.py
           tests/integration/test_test_management_audit_coverage_postgres.py
           tests/integration/test_test_case_export_jobs_postgres.py

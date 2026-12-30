@@ -85,6 +85,7 @@ from app.core.test_library_vocab import (
     OWNER_ME,
     TEST_CASE_VIEW_KIND,
     TEST_CASE_VIEW_PAGE,
+    normalize_external_ref,
 )
 # W03 (AI history): the types live in their own module; the existing models
 # below only gain optional fields of these types.
@@ -4633,6 +4634,13 @@ class ManagedTestCaseCreate(BaseModel):
     custom_fields: Optional[Dict[str, Any]] = Field(None, max_length=MAX_CUSTOM_FIELDS)
     # TM-6 L4: files that POST /test-management/case-files took for this project.
     file_ids: Optional[List[uuid.UUID]] = Field(None, max_length=100)
+    # TM-2 E1: the case in another system, "testrail:C1234"; one case of a project has it.
+    external_ref: Optional[str] = Field(None, max_length=300)
+
+    @field_validator("external_ref", mode="before")
+    @classmethod
+    def _well_formed_external_ref(cls, value: Any) -> Any:
+        return normalize_external_ref(value)
 
     # The same rules the CSV / Excel import applies (``test_case_import_service``):
     # validators, not Literals, so the published OpenAPI schema stays the same.
@@ -4693,6 +4701,13 @@ class ManagedTestCaseUpdate(BaseModel):
     custom_fields: Optional[Dict[str, Any]] = Field(None, max_length=MAX_CUSTOM_FIELDS)
     # TM-6 L4: every file the case has from now on; omitted = keep, an empty list = none.
     file_ids: Optional[List[uuid.UUID]] = Field(None, max_length=100)
+    # TM-2 E1: omitted = keep; an explicit null or an empty text = none.
+    external_ref: Optional[str] = Field(None, max_length=300)
+
+    @field_validator("external_ref", mode="before")
+    @classmethod
+    def _well_formed_external_ref(cls, value: Any) -> Any:
+        return normalize_external_ref(value)
 
 
 class SharedStepUse(BaseModel):
@@ -4767,6 +4782,7 @@ class ManagedTestCaseResponse(BaseModel):
     shared_steps: Optional[List[SharedStepUse]] = None
     file_ids: Optional[List[uuid.UUID]] = None
     files: Optional[List[TestCaseFileResponse]] = None
+    external_ref: Optional[str] = None                      # TM-2 E1 (migration 0316): "testrail:C1234"
     tags: Optional[List[Any]] = None
     status: str
     version: int
@@ -4896,6 +4912,7 @@ class TestCaseVersionResponse(BaseModel):
     # TM-6 L1 (migration 0311): the folder the case was in when this version was saved
     folder_id: Optional[uuid.UUID] = None
     folder_path: Optional[str] = None
+    external_ref: Optional[str] = None      # TM-2 E1 (migration 0316)
     # TM-6 L3 (migration 0312): {field key: value} as the case had it, and the names of the people in it
     custom_fields: Optional[Dict[str, Any]] = None
     custom_field_people: Optional[Dict[str, str]] = None
@@ -5733,6 +5750,7 @@ class AuditIntegrityReport(BaseModel):
 
 class AuditIntegrityRead(BaseModel):
     """The newest check of the audit records against their signed checkpoints."""
+    sealing: bool                                       # AUDIT_SEAL_ENABLED: new records get signed checkpoints
     running: bool
     started_at: Optional[datetime] = None
     error: Optional[str] = None                         # why the newest check has no answer
@@ -6792,6 +6810,10 @@ class ImportRowResult(BaseModel):
     duplicate_of: Optional[ImportDuplicateOf] = None
     case_id: Optional[uuid.UUID] = None        # "created"; with mode=upsert also the case a row's ID names
     changed_fields: List[str] = Field(default_factory=list)   # mode=upsert: what an update changes, sorted
+    # mode=upsert, update / updated: both sides of each change, long texts cut around the first difference.
+    # A masked parameter's value is never in it. None: past what one answer shows, changed_fields says what.
+    changes: Optional[List[TestCaseFieldChange]] = None
+    new_status: Optional[str] = None           # apply_status: the status the row gives its case
 
 
 class ImportSummary(BaseModel):
@@ -6812,6 +6834,7 @@ class TestCaseImportResponse(BaseModel):
     file_name: str                             # <= 200, control characters dropped
     format: str                                # IMPORT_FORMATS: csv | xlsx
     mode: str = "create"                       # IMPORT_MODES: create | upsert
+    apply_status: bool = False                 # the Status column is applied too (administrators only)
     headers: ImportHeaderReport
     summary: ImportSummary
     rows: List[ImportRowResult]                # one per data row, file order (<= IMPORT_MAX_ROWS)

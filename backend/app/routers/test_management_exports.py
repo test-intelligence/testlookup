@@ -297,15 +297,18 @@ async def export_test_cases_v2(
 
     The same rows and filters as ``/cases/export/excel``. Columns 1-21 are that
     workbook's; ``Test Data``, ``Steps JSON`` (every step's action AND expected
-    result) and ``Parameters JSON`` (a masked value is never written) follow.
-    The import reads all three back. The folder and the project's own fields
-    come last, while the project has them on.
+    result), ``Parameters JSON`` (a masked value is never written), ``Owner``
+    (a username) and ``External Ref`` follow. The import reads them all back.
+    The requirements, the folder and the project's own fields come last, while
+    the project has them on. The workbook has a second sheet with one step per
+    row, to read.
 
     Holds at most 10,000 cases: more is ``422`` ``export_too_large`` (TM-2 E4;
     ``POST /case-exports/cases`` exports them in the background).
     """
     from app.core.test_library_vocab import EXPORT_V2_FORMAT_INVALID, EXPORT_V2_FORMATS  # noqa: PLC0415
     from app.services import test_case_export_service as export_service  # noqa: PLC0415
+    from app.services.requirement_traceability_service import traceability_enabled  # noqa: PLC0415
     from app.services.test_case_field_service import active_fields  # noqa: PLC0415
     from app.services.test_case_folder_service import folders_enabled  # noqa: PLC0415
     from app.services.test_management_service import (  # noqa: PLC0415
@@ -345,6 +348,7 @@ async def export_test_cases_v2(
     records = await export_service.case_records(
         db, found, folders=await folders_enabled(db, project_id=project_id, user=current_user),
         fields=await active_fields(db, project_id, current_user),
+        requirements=await traceability_enabled(db, project_id=project_id, user=current_user),
     )
     logger.info("exporting_test_cases_v2", count=len(records), format=fmt,
                 project_id=str(project_id) if project_id else None)

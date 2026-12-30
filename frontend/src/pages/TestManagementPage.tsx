@@ -584,6 +584,12 @@ function CaseDetailPanel({
                     <p className={clsx('text-[var(--color-text-secondary)] break-words', !isAutomation && 'capitalize')}>{value}</p>
                   </div>
                 ))}
+                {caseItem.external_ref && (
+                  <div className="col-span-2 bg-[var(--color-bg-secondary)] rounded-lg p-3" data-case-external-ref="">
+                    <p className="text-xs text-[var(--color-text-muted)] mb-0.5">External Ref</p>
+                    <p className="text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">{caseItem.external_ref}</p>
+                  </div>
+                )}
                 {!isAutomation && folders && (
                   <div className="col-span-2 bg-[var(--color-bg-secondary)] rounded-lg p-3" data-case-folder="">
                     <p className="text-xs text-[var(--color-text-muted)] mb-0.5">Folder</p>

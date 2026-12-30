@@ -322,3 +322,5 @@ Alembic revisions extracted without executing migrations. An inventory is not ev
 | [backend/migrations/versions/0312_test_case_custom_fields.py](../../backend/migrations/versions/0312_test_case_custom_fields.py) | `'0312'` | `'0311'` | Custom fields of test cases, and test case templates. |
 | [backend/migrations/versions/0313_shared_steps_case_files.py](../../backend/migrations/versions/0313_shared_steps_case_files.py) | `'0313'` | `'0312'` | Steps that test cases share, and files on test cases. |
 | [backend/migrations/versions/0314_audit_protection.py](../../backend/migrations/versions/0314_audit_protection.py) | `'0314'` | `'0313'` | The database can refuse a change to an audit record. |
+| [backend/migrations/versions/0315_audit_trail_export_jobs.py](../../backend/migrations/versions/0315_audit_trail_export_jobs.py) | `'0315'` | `'0314'` | The audit trail of test management can be exported in the background. |
+| [backend/migrations/versions/0316_test_case_external_ref.py](../../backend/migrations/versions/0316_test_case_external_ref.py) | `'0316'` | `'0315'` | What a test case is called in another system: ``external_ref`` on cases and saved versions. |

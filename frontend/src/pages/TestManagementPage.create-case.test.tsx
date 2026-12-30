@@ -96,6 +96,7 @@ describe('New Test Case', () => {
     type(ui.getByLabelText('Assignee (optional)'), 'u-mia')
     type(ui.getByLabelText('Feature Area'), 'Payments')
     type(ui.getByLabelText('Suite Name'), 'RefundSuite')
+    type(ui.getByLabelText('External Ref'), 'testrail:C1234')
     type(ui.getByLabelText('Objective'), 'Money goes back')
     type(ui.getByLabelText('Preconditions'), 'A paid order')
     type(actions()[0], 'Open the order')
@@ -117,6 +118,7 @@ describe('New Test Case', () => {
       assignee_id: 'u-mia',
       feature_area: 'Payments',
       suite_name: 'RefundSuite',
+      external_ref: 'testrail:C1234',
       objective: 'Money goes back',
       preconditions: 'A paid order',
       steps: [

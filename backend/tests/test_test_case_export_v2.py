@@ -43,6 +43,7 @@ def _row(**overrides):
         test_data="card 4111", parameters=PARAMETERS, is_automated=False, automation_status="not_automated",
         ai_generated=False, ai_quality_score=None, tags=["smoke", "pay"],
         suite_name="Checkout", version=3, created_at=datetime(2026, 10, 1, 9, 30, tzinfo=timezone.utc),
+        external_ref="testrail:C12", owner_id=None, custom_fields=None, folder_id=None,
     )
     base.update(overrides)
     return SimpleNamespace(**base)
@@ -78,10 +79,10 @@ def test_steps_without_an_action_are_dropped_and_the_rest_renumbered():
 # ── the three formats ─────────────────────────────────────────────────────────
 
 
-def test_v2_headers_keep_columns_1_to_21_and_append_three():
+def test_v2_headers_keep_columns_1_to_21_and_append_the_rest():
     assert export_service.V2_HEADERS[:18] == export_service.V1_HEADERS
     assert export_service.V2_HEADERS[18:21] == V.EXPORT_APPENDED_HEADERS
-    assert export_service.V2_HEADERS[21:] == ("Test Data", "Steps JSON", "Parameters JSON")
+    assert export_service.V2_HEADERS[21:] == ("Test Data", "Steps JSON", "Parameters JSON", "Owner", "External Ref")
     assert {h.lower() for h in export_service.V2_HEADERS[21:]} <= set(V.IMPORT_HEADERS) | set(V.IMPORT_V2_HEADERS)
 
 
@@ -106,6 +107,29 @@ def test_workbook_refuses_a_json_cell_longer_than_excel_holds():
     assert refused.value.status_code == 422 and refused.value.detail == V.EXPORT_V2_CELL_TOO_LONG
     # csv and json have no such limit
     assert export_service.to_csv(_records(_row(steps=long_steps)))
+
+
+@pytest.mark.parametrize("column", ["objective", "test_data", "description"])
+def test_workbook_refuses_any_text_excel_would_cut(column):
+    from fastapi import HTTPException
+
+    longest = _records(_row(**{column: "x" * V.EXCEL_MAX_CELL_CHARS}))
+    assert export_service.to_xlsx(longest)
+    # The case that does not fit may be any of them, and its reader is told before a row is written.
+    with pytest.raises(HTTPException) as refused:
+        export_service.to_xlsx(longest + _records(_row(**{column: "x" * (V.EXCEL_MAX_CELL_CHARS + 1)})))
+    assert refused.value.detail == V.EXPORT_V2_CELL_TOO_LONG
+
+
+def test_the_workbooks_second_sheet_has_a_row_for_each_step():
+    row, other = _row(), _row(title="Refund", steps=[])
+    book = openpyxl.load_workbook(io.BytesIO(export_service.to_xlsx(_records(row, other))))
+    assert book.sheetnames == ["Test Cases", export_service.STEPS_SHEET]
+    assert [list(line) for line in book[export_service.STEPS_SHEET].iter_rows(values_only=True)] == [
+        list(export_service.STEPS_SHEET_HEADERS),
+        [str(row.id), "'=Pay by card", 1, "Open the basket; then =SUM(A1)", "Two items, total 40"],
+        [str(row.id), "'=Pay by card", 2, "Pay by card", None],
+    ]
 
 
 def test_json_document_validates_against_the_published_schema():
@@ -222,6 +246,8 @@ def scoped(monkeypatch):
     # TM-6: folders off, as this file's fake session has no flag to read (on: test_test_case_folders_unit.py).
     monkeypatch.setattr("app.services.test_case_folder_service.folders_enabled", AsyncMock(return_value=False))
     monkeypatch.setattr("app.services.test_case_field_service.fields_enabled", AsyncMock(return_value=False))
+    monkeypatch.setattr("app.services.requirement_traceability_service.traceability_enabled",
+                        AsyncMock(return_value=False))
     return project_id, calls
 
 

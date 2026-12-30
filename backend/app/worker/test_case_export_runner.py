@@ -88,7 +88,8 @@ def render(kind: str, fmt: str, found: Any, *, project_id: Any) -> bytes:
     from app.services import test_management_data_export as data_export
 
     if kind == vocab.KIND_AUDIT:
-        return found.render(fmt)
+        content: bytes = found.render(fmt)
+        return content
     if kind == vocab.KIND_CASES:
         return cases_export.render(fmt, found, project_id=project_id)
     return data_export.render(data_export.history_table_of(found, project_id=project_id), fmt)
@@ -128,6 +129,7 @@ async def _read(
     from app.models.postgres import User
     from app.services import test_management_audit_export as audit_export
     from app.services.test_case_export_service import case_records
+    from app.services.requirement_traceability_service import traceability_enabled
     from app.services.test_case_field_service import active_fields
     from app.services.test_case_folder_service import folders_enabled
 
@@ -163,6 +165,7 @@ async def _read(
             return await case_records(
                 snapshot, found, folders=await folders_enabled(snapshot, project_id=project_id, user=requester),
                 fields=await active_fields(snapshot, project_id, requester),
+                requirements=await traceability_enabled(snapshot, project_id=project_id, user=requester),
             )
         finally:
             # End the snapshot here: rendering and storing must not hold its connection.

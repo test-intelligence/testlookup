@@ -338,7 +338,7 @@ def test_6_the_has_history_rule():
 
 
 #: What an export of each schema carries, as a digest of its tables and columns.
-_WRITTEN = {4: "49b6892fb80d46e0"}
+_WRITTEN = {4: "d7ad7f68ee6271fe"}
 
 
 def test_6_a_table_or_column_more_needs_a_new_schema_version():

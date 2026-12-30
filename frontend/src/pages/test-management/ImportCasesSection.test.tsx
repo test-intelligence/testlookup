@@ -4,7 +4,7 @@
  * the result line, React text for a formula title, the template's headers.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useInlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import type { ImportRowResult, TestCaseImportResponse } from '@/types/test-library'
 
@@ -19,7 +19,10 @@ vi.mock('@/utils/download', () => ({ downloadBlob: (...args: unknown[]) => downl
 vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: (...a: unknown[]) => toastSuccess(...a), error: vi.fn() }) }))
 
 import ImportCasesSection from './ImportCasesSection'
-import { IMPORT_TEMPLATE_HEADERS, UTF8_BOM } from './importCasesModel'
+import {
+  IMPORT_LIMITS_TEXT, IMPORT_LIMITS_TEXT_STATUS, IMPORT_STATUS_LABEL, IMPORT_TEMPLATE_HEADERS, UTF8_BOM,
+} from './importCasesModel'
+import { useAuthStore } from '@/store/authStore'
 
 const FORMULA_TITLE = '=HYPERLINK("http://x.test","click")'
 const SCRIPT_TITLE = '<img src=x onerror=alert(1)>'
@@ -38,7 +41,7 @@ function dryRun(): TestCaseImportResponse {
   rows.push(row(21, 'invalid', { reasons: ['Automated must be Yes or No.'] }))
   return {
     project_id: 'p-1', dry_run: true, file_name: 'cases.csv', format: 'csv',
-    headers: { recognised: ['Title', 'Priority'], ignored: ['Status', 'Version'], unknown: ['Owner'] },
+    headers: { recognised: ['Title', 'Priority'], ignored: ['Status', 'Version'], unknown: ['Reviewer'] },
     summary: { rows: 20, create: 17, duplicate: 0, invalid: 3, created: 0 },
     rows,
   }
@@ -101,12 +104,12 @@ describe('ImportCasesSection', () => {
     importCases.mockReturnValueOnce(new Promise<TestCaseImportResponse>((r) => { resolve = r }))
     render(<Harness />)
     chooseFile()
-    expect(importCases).toHaveBeenCalledWith('p-1', FILE, true, 'create')
+    expect(importCases).toHaveBeenCalledWith('p-1', FILE, true, 'create', false)
     expect(screen.getByText('Checking the file…')).toBeInTheDocument()
     resolve(dryRun())
     expect(await screen.findByText('20 rows: 17 to create · 0 duplicates · 3 invalid')).toBeInTheDocument()
     expect(screen.getByText('Ignored columns: Status, Version')).toBeInTheDocument()
-    expect(screen.getByText('Unknown columns: Owner')).toBeInTheDocument()
+    expect(screen.getByText('Unknown columns: Reviewer')).toBeInTheDocument()
     expect(document.querySelectorAll('[data-import-row]')).toHaveLength(20)
     expect(screen.getByText('Title is required (3 to 500 characters).')).toBeInTheDocument()
     expect(screen.getByText("Status 'approved' is ignored: imported cases start as Draft.")).toBeInTheDocument()
@@ -170,7 +173,7 @@ describe('ImportCasesSection', () => {
     chooseFile()
     fireEvent.click(await screen.findByRole('button', { name: 'Import 17 cases' }))
     expect(await screen.findByText('17 cases imported as Draft. 3 rows were not imported.')).toBeInTheDocument()
-    expect(importCases).toHaveBeenLastCalledWith('p-1', FILE, false, 'create')
+    expect(importCases).toHaveBeenLastCalledWith('p-1', FILE, false, 'create', false)
     expect(importCases).toHaveBeenCalledTimes(2)
     expect(toastSuccess).toHaveBeenCalledWith('17 test cases imported')
     expect(onImported).toHaveBeenCalledWith(17)
@@ -234,7 +237,7 @@ describe('ImportCasesSection', () => {
         summary: { rows: 6, create: 1, duplicate: 0, invalid: 1, created: 0, update: 2, unchanged: 1, conflict: 1, updated: 0 },
         rows: [
           row(2, 'update', { case_id: CASE_A, changed_fields: ['title', 'steps'] }),
-          row(3, 'update', { case_id: CASE_B, changed_fields: ['feature_area'], warnings: ["Status 'approved' is not applied: an import never changes a case's status."] }),
+          row(3, 'update', { case_id: CASE_B, changed_fields: ['feature_area'], warnings: ["Status 'approved' is not applied: the case keeps the status it has."] }),
           row(4, 'unchanged', { case_id: 'cccccccc-0000-4000-8000-000000000000' }),
           row(5, 'conflict', { case_id: 'dddddddd-0000-4000-8000-000000000000', reasons: ['The case is at version 5 and the file has version 3: it changed after the export. Export it again and reapply the edit.'] }),
           row(6, 'create'),
@@ -278,14 +281,14 @@ describe('ImportCasesSection', () => {
       render(<Harness />)
       pick('Update existing cases')
       chooseFile()
-      expect(importCases).toHaveBeenCalledWith('p-1', FILE, true, 'upsert')
+      expect(importCases).toHaveBeenCalledWith('p-1', FILE, true, 'upsert', false)
       expect(await screen.findByText('6 rows: 1 to create · 2 to update · 1 unchanged · 1 conflict · 0 duplicates · 1 invalid')).toBeInTheDocument()
       const chips = within(screen.getByRole('group', { name: 'Show rows' })).getAllByRole('button')
       expect(chips.map((chip) => chip.textContent)).toEqual(['All 6', 'Create 1', 'Update 2', 'Unchanged 1', 'Conflict 1', 'Duplicate 0', 'Invalid 1'])
       expect(screen.getByText('Changes: Title, Steps')).toBeInTheDocument()
       expect(screen.getByText('Changes: Feature area')).toBeInTheDocument()
       expect(screen.getByText(/^The case is at version 5 and the file has version 3/)).toBeInTheDocument()
-      expect(screen.getByText("Status 'approved' is not applied: an import never changes a case's status.")).toBeInTheDocument()
+      expect(screen.getByText("Status 'approved' is not applied: the case keeps the status it has.")).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Update 2 and add 1 case' })).toBeEnabled()
     })
 
@@ -296,7 +299,7 @@ describe('ImportCasesSection', () => {
       chooseFile()
       fireEvent.click(await screen.findByRole('button', { name: 'Update 2 and add 1 case' }))
       expect(await screen.findByText('1 case imported as Draft. 2 cases updated. 1 row had no changes. 2 rows were not applied.')).toBeInTheDocument()
-      expect(importCases).toHaveBeenLastCalledWith('p-1', FILE, false, 'upsert')
+      expect(importCases).toHaveBeenLastCalledWith('p-1', FILE, false, 'upsert', false)
       expect(toastSuccess).toHaveBeenCalledWith('1 test case imported, 2 updated')
       expect(onImported).toHaveBeenCalledWith(3)
       const chips = within(screen.getByRole('group', { name: 'Show rows' })).getAllByRole('button')
@@ -311,7 +314,7 @@ describe('ImportCasesSection', () => {
       chooseFile()
       await screen.findByText('20 rows: 17 to create · 0 duplicates · 3 invalid')
       pick('Update existing cases')
-      expect(importCases).toHaveBeenLastCalledWith('p-1', FILE, true, 'upsert')
+      expect(importCases).toHaveBeenLastCalledWith('p-1', FILE, true, 'upsert', false)
       expect(await screen.findByRole('button', { name: 'Update 2 and add 1 case' })).toBeEnabled()
       expect(importCases).toHaveBeenCalledTimes(2)
     })
@@ -328,6 +331,84 @@ describe('ImportCasesSection', () => {
       expect(await screen.findByRole('button', { name: 'Import 0 cases' })).toBeDisabled()
       // A row that is not applied is not a link to its case.
       expect(screen.queryByRole('button', { name: 'Case 4' })).toBeNull()
+    })
+
+    it('opens a row to the old and the new value of each change', async () => {
+      const answer = upsertDryRun()
+      answer.rows[0] = row(2, 'update', {
+        case_id: CASE_A, changed_fields: ['external_ref', 'folder_path', 'owner', 'priority', 'requirement_links', 'steps'],
+        changes: [
+          { field: 'priority', label: 'Priority', before: 'medium', after: 'high' },
+          { field: 'steps', label: 'Steps', steps: [{ position: 1, kind: 'changed', part: 'expected_result', before: 'Two items', after: '<b>Three</b>' }] },
+          { field: 'requirement_links', label: 'Requirements', requirement_links: [{ requirement_key: 'REQ-7', kind: 'added', before: null, after: 'verifies' }] },
+          { field: 'external_ref', label: 'External ref', before: null, after: 'testrail:C9' },
+          { field: 'owner', label: 'Owner', before: 'enzo', after: null },
+          { field: 'folder_path', label: 'Folder', before: null, after: 'Checkout/Cards' },
+        ],
+      })
+      answer.rows[1] = row(3, 'update', { case_id: CASE_B, changed_fields: ['feature_area'], changes: null })
+      importCases.mockResolvedValueOnce(answer)
+      render(<Harness />)
+      pick('Update existing cases')
+      chooseFile()
+      const toggle = await screen.findByRole('button', { name: 'Changes: External ref, Folder, Owner, Priority, Requirements, Steps' })
+      expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByTestId('import-changes-2')).toBeNull()
+      fireEvent.click(toggle)
+      const lines = within(screen.getByTestId('import-changes-2')).getAllByRole('listitem').map((line) => line.textContent)
+      expect(lines).toHaveLength(6)
+      expect(lines[0]).toContain('Priority')
+      expect(lines[0]).toContain('medium')
+      expect(lines[0]).toContain('high')
+      expect(lines[1]).toContain('Step 1 expected')
+      expect(lines[1]).toContain('<b>Three</b>')
+      expect(lines[2]).toContain('Requirement REQ-7 linked')
+      expect(lines[3]).toContain('testrail:C9')
+      expect(lines[4]).toContain('Unassigned')
+      expect(lines[5]).toContain('Checkout/Cards')
+      fireEvent.click(toggle)
+      expect(screen.queryByTestId('import-changes-2')).toBeNull()
+      // Past what one answer shows, a row names its fields and opens to nothing.
+      expect(screen.getByText('Changes: Feature area')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Changes: Feature area' })).toBeNull()
+    })
+  })
+
+  describe('Set the status from the file (TM-1 I1, decision D1)', () => {
+    const as = (role: string) => useAuthStore.setState({ user: { id: 'u-1', role } as never })
+    const option = () => screen.queryByRole('checkbox', { name: new RegExp(`^${IMPORT_STATUS_LABEL}`) })
+    afterEach(() => useAuthStore.setState({ user: null }))
+
+    it.each(['TESTER', 'QA_LEAD'])('is not offered to a %s', (role) => {
+      as(role)
+      render(<Harness />)
+      expect(option()).toBeNull()
+    })
+
+    it('is an administrator\'s choice, off at first, and checks the file again', async () => {
+      as('ADMIN')
+      const withStatus: TestCaseImportResponse = {
+        ...dryRun(), apply_status: true, summary: { rows: 2, create: 2, duplicate: 0, invalid: 0, created: 0 },
+        rows: [row(2, 'create', { new_status: 'needs_update' }), row(3, 'create')],
+      }
+      importCases.mockResolvedValueOnce(dryRun()).mockResolvedValueOnce(withStatus).mockResolvedValueOnce({
+        ...withStatus, dry_run: false, summary: { ...withStatus.summary, created: 2 },
+        rows: withStatus.rows.map((one) => ({ ...one, outcome: 'created', case_id: `case-${one.row}` })),
+      })
+      render(<Harness />)
+      expect(option()).not.toBeChecked()
+      expect(screen.getByText(IMPORT_LIMITS_TEXT)).toBeInTheDocument()
+      chooseFile()
+      await screen.findByText('20 rows: 17 to create · 0 duplicates · 3 invalid')
+      expect(importCases).toHaveBeenLastCalledWith('p-1', FILE, true, 'create', false)
+      fireEvent.click(option() as HTMLElement)
+      expect(importCases).toHaveBeenLastCalledWith('p-1', FILE, true, 'create', true)
+      expect(await screen.findByText('Status: Needs update')).toBeInTheDocument()
+      expect(screen.getByText(IMPORT_LIMITS_TEXT_STATUS)).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Import 2 cases' }))
+      expect(await screen.findByText('2 cases imported.')).toBeInTheDocument()
+      expect(importCases).toHaveBeenLastCalledWith('p-1', FILE, false, 'create', true)
+      expect(document.querySelectorAll('[data-import-status]')).toHaveLength(1)
     })
   })
 })

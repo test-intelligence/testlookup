@@ -3451,6 +3451,9 @@ class ManagedTestCase(Base):
         # migration 0311
         Index("ix_mtc_folder", "folder_id", postgresql_where=text("folder_id IS NOT NULL")),
         Index("ix_mtc_cloned_from", "cloned_from_id", postgresql_where=text("cloned_from_id IS NOT NULL")),
+        # migration 0316
+        Index("uq_mtc_external_ref", "project_id", "external_ref", unique=True,
+              postgresql_where=text("external_ref IS NOT NULL")),
         Index("ix_mtc_fingerprint", "test_fingerprint"),
         Index("ix_mtc_dup_fingerprint", "dup_fingerprint"),
         CheckConstraint("""
@@ -3504,6 +3507,8 @@ class ManagedTestCase(Base):
     custom_fields: Mapped[Optional[dict]] = mapped_column(NULLABLE_JSONB, nullable=True)
     #: TM-6 L4 (migration 0313): the ids of its files, in order; the rows are ``test_case_files``
     file_ids: Mapped[Optional[list]] = mapped_column(NULLABLE_JSONB, nullable=True)
+    # TM-2 E1 (migration 0316): the case in another system, ``testrail:C1234``; one case of a project has it.
+    external_ref: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     tags: Mapped[Optional[list]] = mapped_column(JSON)              # list[str]
     # Optional authored parameter definitions. Values are masked at the rich
     # detail boundary when the author marks them sensitive.
@@ -3639,6 +3644,8 @@ class TestCaseVersion(Base):
     custom_fields: Mapped[Optional[dict]] = mapped_column(NULLABLE_JSONB, nullable=True)
     #: TM-6 L4 (migration 0313): the ids of its files, in order; the rows are ``test_case_files``
     file_ids: Mapped[Optional[list]] = mapped_column(NULLABLE_JSONB, nullable=True)
+    #: TM-2 E1 (migration 0316): the case in another system when this version was saved
+    external_ref: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     tags: Mapped[Optional[list]] = mapped_column(JSON)
     estimated_duration_minutes: Mapped[Optional[int]] = mapped_column(Integer)
     is_automated: Mapped[Optional[bool]] = mapped_column(Boolean)

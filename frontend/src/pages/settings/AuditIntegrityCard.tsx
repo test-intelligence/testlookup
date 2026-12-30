@@ -65,7 +65,9 @@ export default function AuditIntegrityCard() {
           </button>
         )}
       </div>
-      <p className="m-0 text-xs text-[var(--color-text-muted)]">{INTEGRITY_TEXT.explainer}</p>
+      <p className="m-0 text-xs text-[var(--color-text-muted)]">
+        {state && !state.sealing ? INTEGRITY_TEXT.off : INTEGRITY_TEXT.explainer}
+      </p>
       {line ? (
         <p className={`m-0 break-words text-sm ${INK[line.tone]}`} data-integrity-state={line.tone}>{line.text}</p>
       ) : error ? (

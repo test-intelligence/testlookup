@@ -60,6 +60,24 @@ describe('what it says', () => {
     expect(table('test_signatures')).toHaveTextContent('No records yet')
   })
 
+  it('that there is nothing to compare, and never that everything matches, without a checkpoint', async () => {
+    const empty = { checkpoints: 0, entries_covered: 0, entries_not_yet_covered: 40 }
+    now = { ...integrityChecked(AT, [integrityTable('settings_audit_log', empty), integrityTable('identity_events', empty)]), sealing: false }
+    renderCard()
+    await waitFor(() => expect(line()).toHaveTextContent(INTEGRITY_TEXT.none))
+    expect(line()).toHaveAttribute('data-integrity-state', 'plain')
+    expect(screen.getByText(INTEGRITY_TEXT.off)).toBeInTheDocument()
+    expect(screen.queryByText(INTEGRITY_TEXT.explainer)).toBeNull()
+    expect(table('identity_events')).toHaveTextContent('40 records, no checkpoint yet')
+  })
+
+  it('what the check compares, while checkpoints are made', async () => {
+    now = integrityGood(AT)
+    renderCard()
+    expect(await screen.findByText(INTEGRITY_TEXT.explainer)).toBeInTheDocument()
+    expect(screen.queryByText(INTEGRITY_TEXT.off)).toBeNull()
+  })
+
   it('each period in which a record was changed, removed or added', async () => {
     now = integrityBroken(AT)
     renderCard()

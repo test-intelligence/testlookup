@@ -103,6 +103,7 @@ def member(monkeypatch):
     monkeypatch.setattr("app.routers.test_management_library.folders_enabled", AsyncMock(return_value=False))
     monkeypatch.setattr("app.services.test_case_field_service.fields_enabled", AsyncMock(return_value=False))
     monkeypatch.setattr("app.routers.test_management_library.shared_steps_enabled", AsyncMock(return_value=False))
+    monkeypatch.setattr("app.routers.test_management_library.traceability_enabled", AsyncMock(return_value=False))
 
 
 def _csv(*lines: str) -> bytes:
@@ -265,14 +266,14 @@ def test_an_xlsx_reads_numbers_dates_and_the_first_sheet():
 
     workbook = Workbook()
     sheet = workbook.active
-    sheet.append(["Title", "Priority", "Tags", "Owner"])
+    sheet.append(["Title", "Priority", "Tags", "Reviewer"])
     sheet.append(["Excel case", "P1", 42, "nobody"])
     sheet.append(["Dated", "low", date(2026, 10, 24), None])
     workbook.create_sheet("Other").append(["Title"])
     buffer = io.BytesIO()
     workbook.save(buffer)
     parsed = svc.parse_upload("cases.XLSX", buffer.getvalue())
-    assert parsed.format == "xlsx" and parsed.unknown == ["Owner"]
+    assert parsed.format == "xlsx" and parsed.unknown == ["Reviewer"]
     assert parsed.rows == [(2, {"title": "Excel case", "priority": "P1", "tags": "42"}),
                            (3, {"title": "Dated", "priority": "low", "tags": "2026-10-24"})]
 

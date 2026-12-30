@@ -222,6 +222,8 @@ export interface ManagedTestCase {
   edited_since_approval_version?: number | null
   /** W28: review required, approved / active, and the marker set. */
   edited_after_approval?: boolean
+  /** TM-2 E1: the case in another system, `<system>:<id>`; one case of a project has it. */
+  external_ref?: string | null
   /** TM-6 L1: the folder the case is in and its full path (`Checkout/Payments`); null = none. */
   folder_id?: string | null
   folder_path?: string | null
@@ -303,6 +305,7 @@ export interface TestCaseVersion {
   /** TM-6 L3: as the case had them, with the names of the people in them. */
   custom_fields?: CustomFieldValues | null
   custom_field_people?: Record<string, string> | null
+  external_ref?: string | null
   /** TM-6 L2 / L4: the shared steps and the files it had. */
   shared_steps?: SharedStepUse[] | null
   files?: TestCaseFile[] | null
@@ -504,6 +507,8 @@ export interface ManagedTestCaseUpdateBody {
   severity?: string
   feature_area?: string | null
   suite_name?: string | null
+  /** TM-2 E1: null or '' = none. */
+  external_ref?: string | null
   /** TM-6 L1: null = out of every folder. */
   folder_id?: string | null
   tags?: string[]

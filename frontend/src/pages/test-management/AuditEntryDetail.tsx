@@ -20,12 +20,12 @@ export default function AuditEntryDetail({ entry }: { entry: AuditLogEntry }) {
   const credential = auditCredential(entry.actor_credential_kind)
   return (
     <div className="grid gap-4 px-4 py-3 text-xs lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" data-audit-detail={entry.id}>
-      <div className="min-w-0 space-y-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5">
         <h4 className="m-0 text-xs font-semibold text-[var(--color-text)]">What changed</h4>
         {changes.length === 0 ? (
           <p className="m-0 text-[var(--color-text-muted)]">{AUDIT_NO_VALUES}</p>
         ) : (
-          <ul className="m-0 list-none space-y-1 p-0 text-[var(--color-text)]" data-audit-changes="">
+          <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[var(--color-text)]" data-audit-changes="">
             {changes.map((change) => (
               change.before !== undefined && change.after !== undefined
                 ? <DiffPair key={change.key} label={change.label} before={change.before} after={change.after} long={change.long} />
@@ -39,7 +39,7 @@ export default function AuditEntryDetail({ entry }: { entry: AuditLogEntry }) {
           </ul>
         )}
       </div>
-      <dl className="m-0 min-w-0 space-y-1.5">
+      <dl className="m-0 flex min-w-0 flex-col gap-1.5">
         <Fact label="When">{formatDay(entry.created_at)}, {formatClock(entry.created_at)}</Fact>
         {status && <Fact label="Status">{status}</Fact>}
         {entry.reason && <Fact label="Reason">{entry.reason}</Fact>}
