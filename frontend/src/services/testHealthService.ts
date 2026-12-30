@@ -93,6 +93,7 @@ export interface FlakyCoachResponse {
   total_flaky: number
   quarantine_candidates: number
   entries: FlakyCoachEntry[]
+  analysis_as_of?: string | null
 }
 
 // ── Service ──────────────────────────────────────────────────────────────────

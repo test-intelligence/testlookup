@@ -238,6 +238,7 @@ describe('CanonicalDetailPage', () => {
     })
 
     renderAt('canon-linked')
+    expect(screen.getByRole('link', { name: 'Open managed case' })).toHaveAttribute('href', '/test-management?case=managed-1')
     fireEvent.click(screen.getByRole('button', { name: 'Unlink managed case' }))
     const dialog = screen.getByRole('region', { name: 'Unlink managed case' })
     // W27b PAN-05: in the page, right after the page header, not a modal over it.

@@ -1516,6 +1516,16 @@ async def list_test_plans(
     return await paginate_scalars(db, query.order_by(TestPlan.created_at.desc()), page, size)
 
 
+def _validate_planned_dates(start: Optional[datetime], end: Optional[datetime]) -> None:
+    """Compare API dates and persisted timestamps using UTC for timezone-free dates."""
+    if start is None or end is None:
+        return
+    start_utc = start.replace(tzinfo=timezone.utc) if start.tzinfo is None else start.astimezone(timezone.utc)
+    end_utc = end.replace(tzinfo=timezone.utc) if end.tzinfo is None else end.astimezone(timezone.utc)
+    if end_utc < start_utc:
+        raise HTTPException(status_code=422, detail="Planned end must be on or after planned start.")
+
+
 async def create_test_plan(db: AsyncSession, payload: TestPlanCreate, current_user: User) -> TestPlan:
     project = await db.get(Project, payload.project_id)
     if project is None:
@@ -1526,6 +1536,7 @@ async def create_test_plan(db: AsyncSession, payload: TestPlanCreate, current_us
     # Tenant guard — caller must be a member of the target project.
     from app.core.deps import resolve_project_scope
     await resolve_project_scope(db, current_user, str(payload.project_id))
+    _validate_planned_dates(payload.planned_start_date, payload.planned_end_date)
     if payload.assigned_to_id is not None:
         await _require_assignable(db, payload.project_id, payload.assigned_to_id)
     plan = TestPlan(**payload.model_dump(exclude_unset=True), created_by_id=current_user.id)
@@ -1588,6 +1599,11 @@ async def update_test_plan(
     # refused as a case edit is. Neither field is a column of the plan.
     refuse_stale_plan(plan, updates.pop("expected_version", None))
     change_summary = updates.pop("change_summary", None)
+    if "planned_start_date" in updates or "planned_end_date" in updates:
+        _validate_planned_dates(
+            updates.get("planned_start_date", plan.planned_start_date),
+            updates.get("planned_end_date", plan.planned_end_date),
+        )
     assignee_id = updates.get("assigned_to_id")
     if assignee_id is not None and assignee_id != plan.assigned_to_id:
         await _require_assignable(db, plan.project_id, assignee_id)

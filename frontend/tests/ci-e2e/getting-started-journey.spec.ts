@@ -4,7 +4,8 @@
  *
  *  - As a VIEWER and as a TESTER (one context each): the checklist renders from `POST
  *    /api/v1/onboarding/{project}/detect`: five steps by label, in order, the done one marked Completed, the bar's
- *    "2 of 5 steps completed"; no Skip and no Restore (S-D-7: those writes need a QA lead), and nothing is written.
+ *    "2 of 5 steps completed"; integration steps explain the lead handoff instead of offering setup actions.
+ *    No Skip and no Restore (S-D-7: those writes need a QA lead), and nothing is written.
  *  - As a QA lead: Skip on a pending step sends exactly one `POST …/skip` with `{"step_key": …}`, the step turns
  *    skipped (Restore replaces Set Up) and the line adds "· 1 skipped", with no reload and no toast; Restore sends
  *    exactly one `POST …/restore` with the same key, and the step is pending again (Set Up is back).
@@ -85,7 +86,12 @@ for (const user of [VIEWER, TESTER]) {
     await expect(card(page, 'Create a project').getByRole('button', { name: 'View →' })).toBeVisible()
     await expect(page.getByRole('progressbar', { name: 'Setup progress' })).toHaveAttribute('aria-valuenow', '40')
     await expect(page.getByText(/^2 of 5\s+steps completed$/)).toBeVisible()
-    await expect(card(page, 'Connect Jira').getByRole('button', { name: 'Set Up' })).toBeVisible()
+    for (const label of ['Connect Jira', 'Stream live results']) {
+      const integration = card(page, label)
+      await expect(integration.getByRole('button', { name: 'Set Up' })).toHaveCount(0)
+      await expect(integration.getByRole('button', { name: /^View/ })).toHaveCount(0)
+      await expect(integration.getByText('A QA Lead or Administrator must configure this integration. Ask your project lead to complete this step.')).toBeVisible()
+    }
     // S-D-7: skip and restore change the whole team's checklist, so they are a QA lead's.
     await expect(page.getByTitle('Skip this step')).toHaveCount(0)
     await expect(page.getByTitle('Restore this skipped step')).toHaveCount(0)
@@ -104,6 +110,8 @@ test('/getting-started as a QA lead: Skip and Restore each send one write and re
 
   const jira = card(page, 'Connect Jira')
   await expect(jira.getByRole('button', { name: 'Set Up' })).toBeVisible()
+  await expect(card(page, 'Stream live results').getByRole('button', { name: 'Set Up' })).toBeVisible()
+  await expect(page.getByText(/A QA Lead or Administrator must configure this integration/)).toHaveCount(0)
   await jira.getByTitle('Skip this step').click()
   await expect(jira.getByRole('button', { name: /Restore/ })).toBeVisible()
   await expect(jira.getByRole('button', { name: 'Set Up' })).toHaveCount(0)

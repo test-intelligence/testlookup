@@ -335,20 +335,9 @@ async def build_summary_report(
         # the same project can show a flaky test there and 0 here, which a user
         # reported as a contradiction.
         "flaky_criteria": flaky_count_criteria(),
-        # ``flaky_count`` is project-wide and bounded to each test's last
-        # ``window_runs`` executions, NOT to this report's period — so it does
-        # not move when the reader changes the window, while ``totals.total``
-        # does. For a short period the ratio can therefore exceed 100%. Clamp so
-        # the report never shows a nonsensical rate.
-        #
-        # (This comment used to say the count had "no window bound". It has one;
-        # it is a run-count bound rather than a date bound, which is exactly the
-        # distinction that makes the two surfaces disagree.)
-        "flaky_rate_pct": (
-            min(100.0, round(flaky_count / totals.total * 100.0, 1))
-            if totals.total
-            else 0.0
-        ),
+        # A history-based numerator cannot be divided by this window's cohort.
+        # Do not manufacture a percentage by clamping unrelated populations.
+        "flaky_rate_pct": None,
         "suites": suites,
         "top_failing_tests": top_failing,
     }
@@ -387,7 +376,7 @@ def _empty_envelope(*, days: int, mode: SummaryMode) -> dict:
         "latest_run_at": None,
         "last_run_before_window_at": None,
         "flaky_test_count": 0,
-        "flaky_rate_pct": 0.0,
+        "flaky_rate_pct": None,
         "suites": [],
         "top_failing_tests": [],
     }

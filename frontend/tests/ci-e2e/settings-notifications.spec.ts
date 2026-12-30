@@ -206,7 +206,7 @@ test('/settings/my-notifications holds the personal preferences, two columns, an
   await networkQuiet(page, api)
   await logHeight(page, '/settings/my-notifications')
   const target = await slack.getByLabel('Webhook URL').boundingBox()
-  const threshold = await slack.getByLabel(/High failure rate threshold/).boundingBox()
+  const threshold = await slack.getByLabel(/Minimum pass rate/).boundingBox()
   expect(Math.abs((target as { y: number }).y - (threshold as { y: number }).y)).toBeLessThan(40)
   expect((threshold as { x: number }).x).toBeGreaterThan((target as { x: number; width: number }).x + (target as { width: number }).width)
 

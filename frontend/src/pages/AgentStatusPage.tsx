@@ -157,14 +157,20 @@ const STATUS_BG: Record<string, string> = {
 // ── Sub-components ─────────────────────────────────────────────
 
 /** Parses the markdown report into structured sections and renders as clean cards. */
-function StructuredReportDetail({ markdown, hasPanel }: { markdown: string; hasPanel: boolean }) {
+export function StructuredReportDetail({ markdown, hasPanel }: { markdown: string; hasPanel: boolean }) {
   if (!markdown) return null
+
+  // Older stored final-decision reports escaped their paragraph separators.
+  // Repair only that known section, preserving literal backslashes in test evidence.
+  const legacyFinal = markdown.indexOf('## Final Decision Intelligence\\n\\n')
+  const displayMarkdown = legacyFinal < 0 ? markdown :
+    markdown.slice(0, legacyFinal) + markdown.slice(legacyFinal).replace(/\\n\\n/g, '\n\n')
 
   // Parse markdown into sections by ## headings
   const sections: Array<{ title: string; lines: string[] }> = []
   let current: { title: string; lines: string[] } | null = null
 
-  for (const line of markdown.split('\n')) {
+  for (const line of displayMarkdown.split('\n')) {
     const headingMatch = line.match(/^##\s+(.+)/)
     if (headingMatch) {
       if (current) sections.push(current)
@@ -196,7 +202,7 @@ function StructuredReportDetail({ markdown, hasPanel }: { markdown: string; hasP
                 return (
                   <div key={li} className="text-sm">
                     <span className="text-[var(--color-text-muted)] font-medium">{boldMatch[1]}: </span>
-                    <span className="text-[var(--color-text)]">{boldMatch[2]}</span>
+                    <span className="text-[var(--color-text)]">{boldMatch[2].replace(/^`(.*)`$/, '$1')}</span>
                   </div>
                 )
               }

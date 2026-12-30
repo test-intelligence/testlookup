@@ -36,16 +36,19 @@ function StepCard({
   onSkip,
   onRestore,
   canSkip = true,
+  canConfigureIntegrations = false,
 }: {
   step: OnboardingStep
   onSkip: () => void
   onRestore: () => void
   canSkip?: boolean
+  canConfigureIntegrations?: boolean
 }) {
   const navigate = useNavigate()
   const Icon = STEP_ICONS[step.key] ?? Circle
   const isDone = step.status === 'completed'
   const isSkipped = step.status === 'skipped'
+  const needsLead = ['connect_jira', 'connect_telemetry'].includes(step.key) && !canConfigureIntegrations
 
   return (
     <div className={clsx(
@@ -64,13 +67,18 @@ function StepCard({
       <div className={clsx('flex-1 min-w-0', isSkipped && 'opacity-50')}>
         <p className={clsx('font-medium', isDone ? 'text-[var(--status-passed)]' : 'text-[var(--color-text)]')}>{step.label}</p>
         <p className="text-xs text-[var(--color-text-muted)] mt-0.5">{step.description}</p>
+        {needsLead && (
+          <p className="text-xs text-[var(--color-text-muted)] mt-1">
+            A QA Lead or Administrator must configure this integration. Ask your project lead to complete this step.
+          </p>
+        )}
         {step.completed_at && (
           <p className="text-2xs text-[var(--color-text-faint)] mt-1">
             Completed {formatDay(step.completed_at)}
           </p>
         )}
       </div>
-      {!isDone && !isSkipped && (
+      {!isDone && !isSkipped && !needsLead && (
         <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={() => navigate(STEP_LINKS[step.key] ?? '/overview')}
@@ -89,7 +97,7 @@ function StepCard({
           )}
         </div>
       )}
-      {isDone && !isSkipped && (
+      {isDone && !isSkipped && !needsLead && (
         <button
           onClick={() => navigate(STEP_LINKS[step.key] ?? '/overview')}
           className="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)] transition-colors shrink-0"
@@ -120,7 +128,7 @@ export default function OnboardingPage() {
   const workflow = buildOnboardingWorkflow(status)
   // Skip and Restore change the whole team's checklist: the server takes them
   // from a QA lead only (S-D-7), so lower roles get no button that would fail.
-  const { isQaLead } = usePermissions()
+  const { isQaLead, canViewSettings } = usePermissions()
 
   if (!projectId && !isAllProjects) {
     return (
@@ -256,6 +264,7 @@ export default function OnboardingPage() {
             key={step.key}
             step={step}
             canSkip={!isAllProjects && !!projectId && isQaLead}
+            canConfigureIntegrations={canViewSettings}
             onSkip={() => handleSkip(step.key)}
             onRestore={() => handleRestore(step.key)}
           />

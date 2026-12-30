@@ -8,6 +8,7 @@ import GaugeBar, { type GaugeTone } from '@/components/charts/GaugeBar'
 import { dayWindow } from '@/components/charts/dayStrip.model'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import DataUnavailable from '@/components/ui/DataUnavailable'
+import EmptyState from '@/components/ui/EmptyState'
 import ScopedLink from '@/components/ui/ScopedLink'
 import { SectionErrorBoundary } from '@/components/ui/SectionErrorBoundary'
 import PageHeader from '@/components/ui/PageHeader'
@@ -33,9 +34,8 @@ import InsightsCard from '@/components/insights/InsightsCard'
 import { LOAD_ERROR as INSIGHTS_LOAD_ERROR } from '@/components/insights/insightsModel'
 import { isFirstRunGuideDismissed, dismissFirstRunGuide } from '@/components/onboarding/firstRunSteps'
 import { snapToAllowed, useTimeWindowStore } from '@/store/timeWindowStore'
-import { describeEmptyWindow, formatAgeDays } from '@/utils/emptyWindow'
+import { describeEmptyWindow, formatAgeDays, receivedRunAge } from '@/utils/emptyWindow'
 import { decidedBy, describeDowngrade, readinessBands } from '@/utils/passRateBands'
-import { dayTimeAgo } from '@/utils/formatters'
 import { utcDayIso } from '@/utils/calendarDay'
 import SavedViewsMenu from '@/components/reports/SavedViewsMenu'
 import { useReportViewsMenu } from '@/components/reports/useReportViewsMenu'
@@ -158,6 +158,7 @@ function KpiLink({ to, children }: { to: string; children: ReactNode }) {
   return (
     <ScopedLink
       to={to}
+      hintInTitleOnly
       containerClassName="min-w-0"
       className="block h-full w-full min-w-0 rounded-xl transition-shadow hover:ring-1 hover:ring-[var(--color-border-light)]"
     >
@@ -406,7 +407,8 @@ export default function OverviewPage() {
   // latter in so many words ("widening the time window will not help").
   const { data: summary, isLoading: summaryLoading, error: summaryError, mutate: retrySummary } =
     useDashboardSummary(days, suiteFilter)
-  const { data: trends,  isLoading: trendsLoading  } = useTrendData(days, suiteFilter)
+  const trendsRead = useTrendData(days, suiteFilter)
+  const { data: trends, isLoading: trendsLoading } = trendsRead
   // The catalogue's Failure categories chart draws the page's own
   // failure-categories read (one request, one SWR entry); its
   // `error`/`isValidating` are passed to it below.
@@ -495,6 +497,8 @@ export default function OverviewPage() {
   })
 
   const totalExecutions = metricNumber(summary?.total_executions_7d)
+  const reportedTrendExecutions = trendData.reduce((sum, point) => sum + (point.total ?? point.passed + point.failed + point.skipped + (point.broken ?? 0)), 0)
+  const aggregateConflict = summary !== undefined && !summaryLoading && !trendsLoading && totalExecutions === 0 && reportedTrendExecutions > 0
   const passRate = metricNumber(summary?.avg_pass_rate_7d)
   const activeDefects = metricNumber(summary?.active_defects)
   const flaky = metricNumber(summary?.flaky_test_count)
@@ -509,9 +513,10 @@ export default function OverviewPage() {
   // what stops them reading as a contradiction. Falls back to the old copy
   // when the API omits it (a cached pre-#588 payload).
   const passRateBasis = `${summary?.avg_pass_rate_7d?.basis_label || 'weighted'} · ${windowShort(days)}`
-  const lastRunLabel = trendData.length > 0
-    ? dayTimeAgo(trendData[trendData.length - 1].date)
-    : '—'
+  // Use the same received-run clock as the empty-window message. Trend
+  // buckets use execution time, which can predate ingestion by months.
+  const lastRunAt = latestRun?.created_at ?? newestRunPage?.items?.[0]?.created_at
+  const lastRunLabel = receivedRunAge(lastRunAt)
   const latestSuite = suiteWords(latestRun)
   const subtitle = [scopeLabel, `Last run ${lastRunLabel}`, latestSuite && `latest suite ${latestSuite}`]
     .filter(Boolean)
@@ -612,6 +617,16 @@ export default function OverviewPage() {
   // A failed summary fetch must not fall through to the empty-window notice
   // below, which would tell an operator mid-outage that they have never
   // ingested a run and that widening the window will not help.
+  if (aggregateConflict) {
+    return <EmptyState
+      tone="warning"
+      role="alert"
+      testId="overview-aggregate-conflict"
+      title="Dashboard data is inconsistent"
+      description="The trend contains executions but the summary reports zero. These aggregates could not be reconciled; this is not an empty window."
+      action={<button type="button" className="btn-secondary" onClick={() => { void retrySummary(); void trendsRead.mutate() }}>Refresh dashboard</button>}
+    />
+  }
   if (summaryError && !summary) {
     return (
       <DataUnavailable
@@ -714,7 +729,7 @@ export default function OverviewPage() {
             <>
               <p className="text-sm m-0" style={{ color: 'var(--gate-conditional)' }}>
                 <strong>No runs in the last {days === 1 ? '24 hours' : `${days} days`}</strong> for{' '}
-                {scopeLabel}. The most recent run finished{' '}
+                {scopeLabel}. The most recent run was received{' '}
                 <strong>{formatAgeDays(emptyWindow.ageDays)}</strong>
                 {emptyWindow.suggestedDays == null
                   ? ' — outside every available window.'
@@ -791,7 +806,7 @@ export default function OverviewPage() {
         <MetricCard
           title="Avg pass rate"
           loading={kpiLoading}
-          metric={kpiMetric(`${Math.round(passRate)}%`, summary?.avg_pass_rate_7d)}
+          metric={totalExecutions > 0 ? kpiMetric(`${Math.round(passRate)}%`, summary?.avg_pass_rate_7d) : { value: '—', trend_direction: 'none', trend_text: 'No executions in this window' }}
           sparkline={spark('Avg pass rate', passRateSeries, measuredPassDays, passRate >= 90 ? 'good' : passRate >= 70 ? 'warn' : 'bad', {
             domain: PASS_RATE_DOMAIN,
             format: formatSparkPercent,
@@ -809,6 +824,7 @@ export default function OverviewPage() {
         <KpiLink to="/flaky">
           <MetricCard
             title="Flaky tests"
+            caption={isAllProjects ? 'Pick a project to view tests' : undefined}
             positiveDirection="down"
             loading={kpiLoading}
             metric={kpiMetric(`${flaky}`, summary?.flaky_test_count)}

@@ -86,7 +86,7 @@ export interface SummaryReport {
    *  Optional because a cached or older payload predates the field. */
   last_run_before_window_at?: string | null
   flaky_test_count: number
-  flaky_rate_pct: number
+  flaky_rate_pct: number | null
   /**
    * What ``flaky_test_count`` measured (BUG-007).
    *
