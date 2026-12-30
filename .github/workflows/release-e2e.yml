@@ -30,6 +30,10 @@ on:
       tier:
         type: string
         default: regression
+      harness_from_source:
+        description: Take the journeys from source_sha, not from the commit the workflow runs on
+        type: boolean
+        default: false
       verify_signals:
         type: boolean
         default: false
@@ -56,6 +60,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Only a commit the job above has verified. Empty is the workflow's own commit.
+          ref: ${{ inputs.harness_from_source && needs.verified.outputs.source_sha || '' }}
           persist-credentials: false
           fetch-depth: 0
       - name: Retrieve verified manifest

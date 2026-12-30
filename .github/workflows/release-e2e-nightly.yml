@@ -11,8 +11,38 @@ permissions:
   packages: read
 
 jobs:
+  # CI takes about an hour, so the newest commit has often not passed it yet, or
+  # has failed it. Neither says anything about the release journeys.
+  candidate:
+    name: Find the newest main commit that passed CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      source_sha: ${{ steps.newest.outputs.source_sha }}
+    steps:
+      - name: Newest successful CI run with an image manifest
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          runs="$(gh api "/repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=30")"
+          mapfile -t commits < <(jq -r '.workflow_runs | sort_by(-.run_number) | .[].head_sha' <<<"$runs")
+          for sha in "${commits[@]}"; do
+            kept="$(gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts?name=verified-images-$sha&per_page=100" --jq '[.artifacts[] | select(.expired == false)] | length')"
+            [[ "$kept" -gt 0 ]] || continue
+            echo "Testing $sha. The newest commit on main is $GITHUB_SHA." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "source_sha=$sha" >> "$GITHUB_OUTPUT"
+            exit 0
+          done
+          echo "::error::None of the last ${#commits[@]} successful CI runs on main has an image manifest"
+          exit 1
   verify:
+    needs: candidate
     uses: ./.github/workflows/release-e2e.yml
     with:
-      source_sha: ${{ github.sha }}
+      source_sha: ${{ needs.candidate.outputs.source_sha }}
+      harness_from_source: true
       tier: full
