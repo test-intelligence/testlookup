@@ -142,7 +142,7 @@ Use one machine or a cluster. TestLookup sends no telemetry to the project.
 | "Your data never leaves your network" | Offline mode is on by default and blocks hosted models and outbound integrations. It is a rule in the application, not a firewall |
 | "Any OpenAI-compatible or Azure endpoint" | Eight provider values, with no Azure or generic value |
 | "Conditional Go for a release" | A release is Go, No-Go or Not evaluated |
-| "Override or tune the release gate" | The release gate is a fixed rule with no override. Policies and overrides apply to a run recommendation |
+| "Override or tune the release gate" | The release gate is a fixed rule with no override. Two settings of a project's gate policy can make it stricter. Thresholds, bands, weights and overrides apply to a run recommendation |
 | "A council of agents votes" | A fixed service assembles a run's decision inputs |
 | "Quarantines flaky tests automatically" | A QA lead approves every quarantine |
 | "Install it from PyPI or npm", "GitHub Action", "Jenkins plugin" | Install the CLI from a clone or from your instance. Pipelines upload with it or with `curl` |

@@ -180,10 +180,13 @@ To retire a case, a QA lead presses **Deprecate…** and gives a reason. A depre
 
 | Limit | Value |
 |---|---|
-| File size | 5 MB |
-| Rows | 2,000 |
+| File size, imported at once | 5 MB |
+| Rows, imported at once | 2,000 |
+| File size and rows, imported in the background | 50 MB and 50,000 |
 | Workbook size once unpacked | 50 MB |
 | CSV encoding and separators | UTF-8. Comma, semicolon or tab |
+
+A file above 5 MB or 2,000 rows is imported in the background, up to 50 MB and 50,000 rows. The page changes to it by itself, and the two steps stay the same: the check first, then the import. A project runs one import, check or undo at a time.
 
 **Download the CSV template** gives the fifteen columns the import reads. Headers are matched without regard to case.
 
@@ -210,6 +213,7 @@ Choosing a file runs a check and writes nothing. You see a summary and every row
 - **Duplicates are skipped.** A row with the same title, objective, steps and expected result as a case in the project, or as an earlier row, is not created.
 - **Invalid rows are reported and the rest are still created.**
 - **Formulas stay text.** A cell that starts with `=`, `+`, `-` or `@` is stored as typed.
+- **An import can be undone.** **Import** lists the project's earlier imports. A QA lead can undo one with **Undo**; an import that set statuses needs an administrator. A case the import added becomes deprecated, not deleted. A case it updated gets a new version with the content it had before. A case somebody changed after the import is left as it is.
 
 **Export** downloads the project's authored cases as an Excel workbook with 21 columns. It applies the search and the list's filters, the **Suite** filter and the **AI drafts** view included. It leaves out observed tests, and with no **Status** filter it includes deprecated and archived cases. Every project member sees the button and can export, a Viewer included.
 

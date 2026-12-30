@@ -137,7 +137,7 @@ These measures lower the risk of prompt injection. They do not remove it. The ga
 
 ## What gets recorded
 
-- **The write itself** goes to the project activity ledger like any other change, for example a `quarantine.approved` event. The actor is the assistant's account, with the type `user` for an ordinary account, because the MCP server uses a session token. Nothing marks it as made through MCP.
+- **The write itself** goes to the project activity ledger like any other change, for example a `quarantine.approved` event. The actor is the assistant's account, with the type `user` for an ordinary account. Nothing marks it as made through MCP.
 - **The approval** leaves a row in the settings audit log for each transition, keyed `mcp_approval:<approval_id>`: `proposed`, `approved` or `rejected`, `consumed`, `executed` or `failed`, and `replayed`. The `approved` row names the reviewer. An Admin sees the rows in **Settings**, **Audit dashboard** (`/settings/audit`) and its CSV export, with the event, the actor and the credential kind. The action and argument digest are in the row's `after` value, which `GET /api/v1/settings/audit-log?setting_key=mcp_approval:<approval_id>` returns to an Admin. A QA Lead gets the rows from that route without values. They are not in the project activity ledger.
 - **The MCP server** writes one `mcp_tool_execution` event per call to stderr: tool name, outcome, transport and duration, with no arguments.
 
@@ -147,7 +147,7 @@ These measures lower the risk of prompt injection. They do not remove it. The ga
 |---|---|---|
 | `TESTLOOKUP_MCP_READ_ONLY` | `false` | The server refuses every changing request before it is sent. A structured result carries `code: "read_only"`. |
 | `TESTLOOKUP_MCP_DISABLED_TOOLS` | empty | The named tools are never registered. A misspelt name is reported on stderr at start. |
-| `GOVERNANCE_REQUIRES_INTERACTIVE_SESSION` | `false` | An API setting. Approving a quarantine, overriding a run's verdict and changing a gate policy refuse API keys. It does not restrict the MCP server, which signs in with a session token and so counts as a signed-in session. |
+| `GOVERNANCE_REQUIRES_INTERACTIVE_SESSION` | `false` | An API setting. Approving a quarantine, overriding a run's verdict and changing a gate policy refuse API keys. It does not restrict an MCP server that signs in with a session token, which counts as a signed-in session. An MCP server that sends an API key is refused like any other API key, and so is an assistant connected through OAuth. |
 
 Rate limits are the API's, and few apply here. Of its per-user hourly limits, only the agent-invocation limit (120 by default, `AGENT_INVOCATIONS_PER_USER_PER_HOUR`) guards a route an MCP tool calls, `invoke_agent`. It answers 429, and it lets requests through when Redis is unreachable. `start_investigation` answers 429 when the project's `max_runs_per_day` for the Investigator is used up. `trigger_ai_analysis` and `trigger_deep_analysis` have no per-user request limit. The MCP server sets no limit of its own.
 

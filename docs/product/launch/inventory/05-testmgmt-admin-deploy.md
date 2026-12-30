@@ -73,7 +73,7 @@ Conventions used below:
 - **What it does.** Import reads a CSV (UTF-8; comma, semicolon or tab) or the first sheet of an `.xlsx`, previews every row first (dry run is the default), then creates the valid rows as Drafts at version 1. Export downloads the filtered list as Excel. An exported file can be imported again.
 - **Where.** **Import** and **Export** buttons on **Test cases -> Cases**; API `POST /api/v1/test-management/cases/import?project_id=&dry_run=` and `GET /api/v1/test-management/cases/export/excel`. Read-only from the CLI (`testlookup cases list|get|history|export`) and MCP (`list_managed_test_cases`, `get_managed_test_case`) (doc).
 - **Who.** Import: `TESTER` or higher, one project selected.
-- **Limits (exact).** 5 MB file, 2,000 rows, a workbook that expands past 50 MB is refused. The `Status` column is never applied (every imported case is a Draft). Duplicates (same title, objective, steps, expected result) are skipped. Formula-like cells are stored as text. Test plans export to **Word** and **PDF**; strategies export to Word and PDF. There is no import of plans, no import from other test-management tools' native formats, and no requirement export.
+- **Limits (exact).** Imported at once: 5 MB file, 2,000 rows, a workbook that expands past 50 MB is refused. A larger file is imported in the background, up to 50 MB and 50,000 rows. The `Status` column is never applied (every imported case is a Draft). Duplicates (same title, objective, steps, expected result) are skipped. Formula-like cells are stored as text. Test plans export to **Word** and **PDF**; strategies export to Word and PDF. There is no import of plans, no import from other test-management tools' native formats, and no requirement export.
 - **Evidence.** `backend/app/core/test_library_vocab.py:147-150`; `backend/app/routers/test_management_library.py:103`; `backend/app/routers/test_management_exports.py:84,328,423,542,654`; `backend/app/services/test_case_import_service.py:33-35,65,127,193-209`.
 
 ### 1.6 Filters and saved views
@@ -107,7 +107,7 @@ Conventions used below:
 - **Exact values.** Plan status: `draft`, `active`, `in_progress`, `completed`, `archived`. Item result: `passed`, `failed`, `blocked`, `skipped` (default `not_run`).
 - **Where.** **Test cases -> Plans**: **New Plan**, **AI Create Plan**, **Link Suite**, export to Word / PDF. API `PATCH /api/v1/test-management/plans/{plan_id}/items/{item_id}/execute`.
 - **Who.** Create / edit plans and record results: `TESTER` or higher. **AI Create Plan**: `QA_ENGINEER`; it picks `approved` and `active` cases only and needs a reachable model.
-- **Limits / not there.** This is the only manual-execution feature. There is **no separate test cycle / test run entity for manual execution**, no step-by-step execution screen with per-step results, no attachment of evidence to a manual result, and no scheduling of manual runs. A plan item holds one current result (earlier results are kept only in the audit trail / timeline). There are **no UAT cycles** as a feature (the names appear only in the permission vocabulary, section 4.3).
+- **Limits / not there.** *This paragraph describes plans with the `test_plan_runs` flag off, which is how an upgraded install starts. With the flag on (a new install), a plan has runs, and each step of a case gets a result and a note.* This is the only manual-execution feature. There is **no separate test cycle / test run entity for manual execution**, no step-by-step execution screen with per-step results, no attachment of evidence to a manual result, and no scheduling of manual runs. A plan item holds one current result (earlier results are kept only in the audit trail / timeline). There are **no UAT cycles** as a feature (the names appear only in the permission vocabulary, section 4.3).
 - **Evidence.** `backend/app/models/postgres.py:3613-3653` (`TestPlan`, status comment at `:3628`), `:3656-3680` (`TestPlanItem`, `execution_status` default `not_run`); `backend/app/models/schemas.py:4999-5000`; `backend/app/routers/test_management_plans.py:94-299` (execute at `:214-232`, AI create at `:237-241`); `frontend/src/pages/TestManagementPage.tsx:2892`.
 
 ### 1.10 AI-generated drafts, AI review, strategy (test-management side only)
@@ -154,7 +154,7 @@ Conventions used below:
 Verified by reading the models and routers:
 
 - No dedicated manual **test run / test cycle** object; manual results exist only as the latest result on a test-plan item (1.9).
-- No per-step manual execution results, no timer-driven execution screen, no evidence attachments on manual results.
+- No timer-driven execution screen. Per-step manual results exist only in test plan runs (flag `test_plan_runs`). Evidence attachments on manual results were not rechecked.
 - No requirement objects, no requirements matrix, no requirement import/export, no sync of requirements from Jira (1.8).
 - No UAT cycle or acceptance sign-off feature (permission names exist, no routes use a feature for them; see 4.3).
 - No shared/reusable step library, no folders tree for cases beyond suites, no custom-field designer (not found in `backend/app/models/postgres.py`).
@@ -495,7 +495,7 @@ Evidence for the table: `backend/app/core/config.py:568,590-602,698-745`; `backe
 
 ### Things not to claim
 
-- Do not claim a full manual test-execution module (test cycles, per-step results, evidence attachments). Only plan-item results exist (1.9).
+- Do not claim a full manual test-execution module (scheduling, UAT cycles). Plan-item results exist (1.9), and with the `test_plan_runs` flag on, test plan runs with a result for each step.
 - Do not claim a requirements matrix, requirement export, or Jira requirement sync. Traceability is typed keys only, and the flag is off on upgraded installs (1.8).
 - Do not claim UAT cycles, acceptance sign-off, a risk register, a release cockpit, a delivery plan or a developer inbox as features; only permission names exist for them (4.3).
 - Do not say job roles (release / project / product manager, developer) unlock their own pages today; they read as a viewer except for the two cases in 4.3.

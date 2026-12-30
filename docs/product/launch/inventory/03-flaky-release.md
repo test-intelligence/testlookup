@@ -400,7 +400,7 @@ The release-level decision table can store `CONDITIONAL_GO` (`backend/app/servic
 - That quarantine is automatic. The flag name is `flaky_auto_quarantine`, but a person approves every quarantine. Only proposals, expiry, rechecks and (optionally) releases are automatic.
 - That the flag is on everywhere. It is on for fresh installs and untouched upgrades only. The two release flags are on for fresh installs only.
 - That a quarantine retroactively removes old failures from a release verdict. The exclusion is a tag applied to results that arrive while the quarantine is active.
-- That the release-level gate uses the gate policy, has a Conditional Go, can be overridden, or updates itself when runs arrive. It is a manual snapshot with a fixed rule.
+- That the release-level gate uses a gate policy's thresholds, bands or weights, has a Conditional Go, can be overridden, or updates itself when runs arrive. It is a manual snapshot with a fixed rule, which two gate policy settings (pull request test review, and test plan runs that block) can make stricter.
 - That gate policies can be written by QA leads. Writing, publishing and simulating need an administrator.
 - That there is a "release council" of AI agents or any voting. It is a deterministic data-assembly service.
 - That the AI decides the verdict. The verdict is computed; a model only writes the explanation, when one is configured.
