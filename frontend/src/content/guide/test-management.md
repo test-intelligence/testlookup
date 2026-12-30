@@ -168,7 +168,7 @@ The score (0 to 100) weighs four components; each shows both of its numbers on t
 
 ### Importing cases
 
-**Import** (beside **Export**; `TESTER` or higher, one project selected) reads a CSV file (UTF-8) or an Excel workbook (`.xlsx`, its first sheet), up to 50 MB and 50,000 rows. A file above 5 MB or 2,000 rows is imported in the background; see [large files](#large-files). **Download the CSV template** gives the columns it reads: **Title** (required, 3 to 500 characters), **Type**, **Priority**, **Severity**, **Feature Area**, **Objective**, **Preconditions**, **Steps**, **Expected Result**, **Automated**, **Automation Status**, **Tags**, **Suite**, **Description** and **Test Data**. It also reads **Owner** (a username or an email address) and **External Ref**, the case's ID in another system, such as `testrail:C1234`. A project with requirement links also has **Requirements**: `REQ-1; REQ-2 (partially verifies); REQ-3 (related)`. While the project has folders it also reads **Folder path** (`Checkout/Payments`) and adds the folders that are missing; the check lists them first. While the project has its own fields it reads a column for each of them, such as **Field: Browser**; a new test case needs a value for every required field. Headers are matched without regard to case. An **Export** file imports as it is: its other columns (**Status**, **AI Generated**, **AI Quality Score**, **Last Execution Status**, **Version**, **Created At**, **ID**) are listed as ignored, and any column the import does not know is listed as unknown and never imported.
+**Import** (beside **Export**; `TESTER` or higher, one project selected) reads a CSV file (UTF-8) or an Excel workbook (`.xlsx`, its first sheet), up to 50 MB and 50,000 rows. A file above 5 MB or 2,000 rows is imported in the background; see [large files](#large-files). **Download the CSV template** gives the columns it reads: **Title** (required, 3 to 500 characters), **Type**, **Priority**, **Severity**, **Feature Area**, **Objective**, **Preconditions**, **Steps**, **Expected Result**, **Automated**, **Automation Status**, **Tags**, **Suite**, **Description** and **Test Data**. It also reads **Owner** (a username or an email address) and **External Ref**, the case's ID in another system, such as `testrail:C1234`. A project with requirement links also has **Requirements**: `REQ-1; REQ-2 (partially verifies); REQ-3 (related)`. While the project has folders it also reads **Folder path** (`Checkout/Payments`) and adds the folders that are missing; the check lists them first. While the project has its own fields it reads a column for each of them, such as **Field: Browser**; a new test case needs a value for every required field. Headers are matched without regard to case. An **Export** file imports as it is: its other columns (**Status**, **AI Generated**, **AI Quality Score**, **Last Execution Status**, **Version**, **Created At**, **ID**) are listed as ignored, and any column the import does not know is listed as unknown and not imported, unless you [map it](#files-with-other-column-names).
 
 Choosing a file runs a check first and writes nothing: a summary (`20 rows: 17 to create · 0 duplicates · 3 invalid`), then every row with what would happen to it. **Import 17 cases** then creates the valid rows, each as a **Draft** at version 1, owned by you, with its own version and audit entry; one entry in the project's activity log records the import (`Imported 17 test cases from cases.csv`). A row that fails while saving is reported and the others are still created.
 
@@ -181,6 +181,18 @@ Choosing a file runs a check first and writes nothing: a summary (`20 rows: 17 t
 - **Duplicates**: a row with the same title, objective, steps and expected result as a case already in the project, or as an earlier row of the file, is not imported; the preview names the case or the row. A row with the **External Ref** of another case is a duplicate too.
 
 Imported text is kept as it was typed. A cell starting with `=`, `+`, `-` or `@` is stored as text, never as a formula, and every Excel export writes it back with a leading `'` so a spreadsheet does not evaluate it; the import removes that one `'` again, so an export imports unchanged.
+
+### Files with other column names
+
+A file from another tool may call the title **Case name** and write **Must have** for a priority. **Map columns and values** says what each of them is imported as. It opens by itself when the file has no title column, or has a priority or a type that TestLookup does not know. For any other file, open it with the button under the check.
+
+1. For each **Column in the file**, choose what it is **Imported as**, or **Not imported**. Your project's own fields are in the list too.
+2. For each **Value in the file**, choose the priority or the type it means here.
+3. Choose **Check the file again**. The check shows what each row would become with the mapping, and the import uses the same one.
+
+**Show all columns and values** also lists the ones that are read as they are, so you can change those too.
+
+**Save this mapping** keeps it under a name for everyone in the project. Next time, choose it under **Saved mapping** before or after you choose the file. If you saved the mapping, you can also update or delete it.
 
 ### Large files
 

@@ -603,6 +603,10 @@ testlookup cases update TC-1A2B3C --project "Checkout Service" --file case.json
 # Check a file, then add its cases; --update also changes the ones the file names by their ID
 testlookup cases import cases.csv --project "Checkout Service" --dry-run
 testlookup cases import cases.csv --project "Checkout Service" --update
+# A file with its own column names and words
+testlookup cases import old-tool.csv --project "Checkout Service" --dry-run \
+  --map "Case name=Title" --map "Reviewer=" --map-value "Priority:Must have=high"
+testlookup cases import old-tool.csv --project "Checkout Service" --mapping "Old tool"
 ```
 
 - **`create`** takes `--title`, `--objective`, `--description`, `--preconditions`, `--step`, `--expected-result`,
@@ -619,6 +623,10 @@ testlookup cases import cases.csv --project "Checkout Service" --update
   `--partial` imports the others. A case the project already has is skipped. With `--update`, a row whose **ID**
   names a case changes that case if its **Version** is still the current one, and `--dry-run` prints the old and the
   new value of each field that would change.
+- **`import --map "Column in the file=TestLookup column"`** imports a column under another name, and `--map "Column="`
+  leaves it out. **`--map-value "Priority:Must have=high"`** says what a priority or a type of the file means.
+  **`--mapping NAME`** uses a mapping that was saved on the Test cases page; `--map` and `--map-value` win over it.
+  Without a title column the command lists the columns of the file and exits `2`.
 - A file above 2,000 rows or 5 MB is **imported in the background**, up to 50,000 rows and 50 MB: the command says so,
   waits for the check and the import (`--timeout`, 1800 seconds) and prints the same result. `--background` does it for
   a smaller file. If the time is up during the import, the command exits `6` and the import goes on; **Import** on the

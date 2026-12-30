@@ -219,13 +219,35 @@ An import starts new cases as Drafts and never changes the status of a case, bec
 
 Use it once, for the move, and leave it off afterwards.
 
+### A file with its own columns and words
+
+A file from another tool has its own column names (`Case name`) and its own words for a priority or a type (`Must have`). A **mapping** says what they are imported as. Both import routes take it as the form field `mapping`, a JSON object, beside `file`:
+
+```json
+{
+  "columns": {"Case name": "Title", "Importance": "Priority", "Reviewer": null},
+  "values": {"Priority": {"Must have": "high"}, "Type": {"Automated check": "regression"}}
+}
+```
+
+- **`columns`**: a column of the file, and the TestLookup column it is imported as, one of the project's own fields (`Field: Browser`) included. `null` leaves the column out. A column that is not named is read by its own name, as without a mapping. Two columns cannot be imported as the same one. A mapped column wins over a column of the file that has that name.
+- **`values`**: a priority or a type of the file, and what it means here. Only **Priority** and **Type** have values to map; a value that is not named is read as it is written.
+- Names are compared without regard to capitals and repeated spaces. A name that the file does not have does nothing, so one mapping fits files that differ a little.
+- A mapping that cannot be used is refused with `422` and `{"code": "import_mapping_invalid", "message"}`. So is an unknown TestLookup column or priority.
+
+Every answer has a `mapping_report`: each column of the file with its `state` (`read` by its own name, `mapped`, `left_out`, `ignored` or `unknown`) and what it was read as, the columns a file can be mapped to (`targets`), and the different priorities and types with their number of rows. A file without a title column answers `422` with `{"code": "import_no_title_column", "message", "mapping_report"}`, so the caller can map one and send the file again. A background check that ends for that reason has the same `error_code` and report.
+
+On the page, **Import** opens **Map columns and values** by itself when the file has no title column or has a priority or a type TestLookup does not know. **Map columns and values** under the check opens it for any other file. After a change, check the file again: the import uses the mapping the check was made with. **Save this mapping** keeps it for the project under a name, and every member can choose it under **Saved mapping** for the next file. The person who saved it can update or delete it.
+
+A saved mapping is a saved view of the project: `POST /api/v1/saved-views` with `page` `test_management`, a `project_id` and `filters` of `{"kind": "case_import_mapping", "columns": …, "values": …}`. It is checked like the mapping of an import. `testlookup cases import` takes `--map`, `--map-value` and `--mapping` ([CLI](../cli/README.md#writing-test-cases)).
+
 ### Large imports in the background
 
 A file above 5 MB or 2,000 rows is imported by a job on a worker, up to 50 MB and 50,000 rows (and 200 MB for the contents of a workbook). The two steps are the same as for a small file. First the check, which writes no test case. Then the import, once somebody has read the check and applied it. The page and `testlookup cases import` change to it by themselves.
 
 | Call | Who | What it does |
 | --- | --- | --- |
-| `POST /api/v1/test-management/case-imports?project_id=&mode=&apply_status=` | `TESTER` (`ADMIN` for `apply_status=true`) | Multipart `file`. Stores the file and starts its check; answers `202` with the import. A check of yours that was waiting in the project is replaced. |
+| `POST /api/v1/test-management/case-imports?project_id=&mode=&apply_status=` | `TESTER` (`ADMIN` for `apply_status=true`) | Multipart `file`, and a [`mapping`](#a-file-with-its-own-columns-and-words) if it needs one. Stores the file and starts its check; answers `202` with the import. The import that follows uses the same mapping. A check of yours that was waiting in the project is replaced. |
 | `GET /api/v1/test-management/case-imports?project_id=&limit=&offset=` | any member | The project's imports, newest first, small ones included, and in `check` your own check that is in progress or waits. |
 | `GET /api/v1/test-management/case-imports/{id}` | any member; a check only for the person who started it | How far it is: `status` (`queued`, `running`, `checked`, `succeeded`, `cancelled`, `failed`), `done_rows` of `total_rows`, the counts in `summary`, `error`, and the latest `undo`. |
 | `GET /api/v1/test-management/case-imports/{id}/rows?outcome=&after=&limit=` | the same | What became of each row, up to 500 at a time; `next_after` is the `after` of the next page. |
