@@ -55,10 +55,10 @@ function selectProject(id: string, name = id) {
   act(() => useProjectStore.setState({ activeProjectId: id, activeProject: id === 'all' ? null : ({ id, name } as never) }))
 }
 
-function renderPlans() {
+function renderPlans(query = '') {
   return render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
-      <MemoryRouter initialEntries={['/test-management?tab=plans']}>
+      <MemoryRouter initialEntries={[`/test-management?tab=plans${query}`]}>
         <Routes>
           <Route path="/test-management" element={<TestManagementPage />} />
         </Routes>
@@ -127,6 +127,34 @@ describe('Plans: Clone (TM-6)', () => {
     await open()
     expect(await screen.findByRole('button', { name: 'Word' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Clone' })).toBeNull()
+  })
+})
+
+describe('Plans: a link to one plan (TM-4 A1)', () => {
+  const OLD = plan({ id: '5b1f6c1e-7f0a-4c55-9a53-0d6f0d1f9a90', name: 'Sprint 7 regression' })
+
+  it('shows that plan, open, wherever it is in the list; Show all plans goes back to the list', async () => {
+    service.getPlan.mockResolvedValue(OLD)
+    renderPlans('&plan=5b1f6c1e-7f0a-4c55-9a53-0d6f0d1f9a90')
+    expect(within(await card(OLD.name)).getByRole('button', { name: 'Clone' })).toBeInTheDocument()
+    expect(service.getPlan).toHaveBeenCalledWith('5b1f6c1e-7f0a-4c55-9a53-0d6f0d1f9a90')
+    expect(service.getPlanItems).toHaveBeenCalledWith('5b1f6c1e-7f0a-4c55-9a53-0d6f0d1f9a90')
+    expect(screen.queryByRole('heading', { name: 'Sprint 42 regression' })).toBeNull()
+    expect(document.querySelector('[data-linked-plan]')).toHaveTextContent('Showing one plan.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all plans' }))
+    await card()
+    expect(screen.queryByRole('heading', { name: OLD.name })).toBeNull()
+    expect(document.querySelector('[data-linked-plan]')).toBeNull()
+  })
+
+  it('says when that plan cannot be read, with the way back to the list', async () => {
+    service.getPlan.mockRejectedValue({ response: { status: 404, data: { detail: 'Test plan not found' } } })
+    renderPlans('&plan=5b1f6c1e-7f0a-4c55-9a53-0d6f0d1f9a90')
+    await waitFor(() => expect(service.getPlan).toHaveBeenCalled())
+    expect(screen.queryByRole('heading', { name: 'Sprint 42 regression' })).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: 'Show all plans' }))
+    await card()
   })
 })
 

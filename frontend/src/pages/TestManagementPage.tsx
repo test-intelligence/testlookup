@@ -48,7 +48,7 @@ import { appMutate } from '@/utils/swrCacheMutate'
 import { lazyWithRetry } from '@/utils/lazyWithRetry'
 import { errorSentence, testCaseEditingService } from '@/services/testCaseEditingService'
 import {
-  usePlanRuns, useTestCases, useTestPlans, useAuditLog,
+  usePlan, usePlanRuns, useTestCases, useTestPlans, useAuditLog,
   useTestCaseHistory, useTestCaseReviews, useTestCaseComments,
   usePlanItems, useUsers } from '@/hooks/useTestManagement'
 import { useSuites } from '@/hooks/useSuites'
@@ -2844,6 +2844,7 @@ interface TestPlansTabProps { projectId: string | null }
 
 const AI_PLAN_STILL_BUILDING = 'The test plan is still being built. Refresh the list in a moment.'
 const AI_PLAN_FAILED = 'The plan could not be built. Try again later.'
+const LINKED_PLAN_TEXT = 'Showing one plan.'
 /** TM-3 V1: a plan edit made on an older version of the plan (the API's 409). */
 const PLAN_CHANGED_ELSEWHERE = 'This plan changed since the list was read. The list has been refreshed: try again.'
 
@@ -2855,7 +2856,9 @@ const PLAN_VIEWS_WITH_RUNS = [['items', 'Test cases'], ['runs', 'Runs'], ['histo
 function TestPlansTab({ projectId }: TestPlansTabProps) {
   const [page, setPage] = useProjectPage(projectId)
   const [showCreate, setShowCreate] = useState(false)
-  const [expandedPlan, setExpandedPlan] = useState<string | null>(null)
+  // TM-4 A1: `?plan=<id>` (a link from the audit log) shows that one plan, open, wherever it is in the list.
+  const linkedPlan = useDetailParam('plan', { history: 'replace' })
+  const [expandedPlan, setExpandedPlan] = useState<string | null>(linkedPlan.id)
   // TM-3 V1 / TM-5: what the open plan shows under its buttons: its test cases, its runs, or its history.
   const [planView, setPlanView] = useState<'history' | 'items' | 'runs'>('items')
   // TM-8: the plan whose Delete was clicked; the question shows under its buttons.
@@ -2867,7 +2870,12 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
   const [aiLoading, setAiLoading] = useState(false)
   const [downloadingPlan, setDownloadingPlan] = useState<{ id: string; format: 'word' | 'pdf' } | null>(null)
 
-  const { data, error, isLoading, mutate } = useTestPlans({ page, size: 10 })
+  const list = useTestPlans({ page, size: 10 })
+  const one = usePlan(linkedPlan.id ?? undefined)
+  const { data, error, isLoading } = linkedPlan.id
+    ? { data: one.data && { items: [one.data], total: 1, page: 1, pages: 1, size: 1 }, error: one.error as unknown, isLoading: one.isLoading }
+    : list
+  const mutate = async () => { await Promise.all([list.mutate(), linkedPlan.id ? one.mutate() : null]) }
   // D-57: the API's plan floors (`test_management_plans.py`): writes TESTER,
   // the AI plan QA_ENGINEER. A control a role cannot use is not offered.
   const { hasRole } = usePermissions()
@@ -3001,8 +3009,15 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
           <CreatePlanModal
             projectId={projectId}
             onClose={() => setShowCreate(false)}
-            onCreated={mutate}
+            onCreated={() => { linkedPlan.close(); void mutate() }}
           />
+        )}
+
+        {linkedPlan.id && (
+          <p className="m-0 flex items-center gap-3 text-xs text-[var(--color-text-muted)]" data-linked-plan="">
+            {LINKED_PLAN_TEXT}
+            <button type="button" className="btn-ghost btn-sm" onClick={linkedPlan.close}>Show all plans</button>
+          </p>
         )}
 
         {isLoading ? (
@@ -3113,6 +3128,7 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
                         <CloneButton
                           clone={() => testCaseFoldersService.clonePlan(plan.id)}
                           onCloned={(made) => {
+                            linkedPlan.close()
                             setPage(1)
                             setExpandedPlan(made.id)
                             setPlanView('items')
@@ -3160,6 +3176,11 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
                         onDeleted={() => {
                           setDeletingPlan(null)
                           setExpandedPlan(null)
+                          if (linkedPlan.id) {
+                            linkedPlan.close()
+                            void list.mutate()
+                            return
+                          }
                           // The last plan of a later page: that page is gone too.
                           if (plans.length === 1 && page > 1) setPage(page - 1)
                           else void mutate()
@@ -4181,7 +4202,7 @@ export default function TestManagementPage() {
   // in the same tick would start from the address before the first. On the Cases tab an open case closes itself.
   const routeState: unknown = useLocation().state
   useProjectSwitch(useCallback(() => {
-    const named = ['case', 'req', 'shared', 'baseline', 'planRun', 'view'].filter((key) => searchParams.has(key))
+    const named = ['case', 'req', 'shared', 'baseline', 'plan', 'planRun', 'view'].filter((key) => searchParams.has(key))
     if (named.length === 0 || (activeTab === 'cases' && named.includes('case'))) return
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev)

@@ -5704,6 +5704,41 @@ class DataUpgradeRead(BaseModel):
     last_check: Optional[DataBackfillResponse] = None   # the newest comparison; its report's ``drift`` says what differs
 
 
+class AuditIntegrityProblem(BaseModel):
+    """One stretch of an audit table that no longer matches its signed checkpoint (TM-4 A4)."""
+    model_config = ConfigDict(populate_by_name=True)
+
+    seq: int                                            # the checkpoint
+    problem: str                                        # audit_integrity_service.PROBLEM_SENTENCES
+    message: str
+    covers_from: Optional[datetime] = Field(None, alias="from")
+    covers_to: Optional[datetime] = Field(None, alias="to")
+
+
+class AuditIntegrityTable(BaseModel):
+    table: str
+    checkpoints: int
+    entries_covered: int
+    entries_not_yet_covered: int                        # newer than the last checkpoint: nothing to compare with yet
+    covered_through: Optional[datetime] = None
+    problem_count: int
+    problems: List[AuditIntegrityProblem]               # the first 100
+
+
+class AuditIntegrityReport(BaseModel):
+    checked_at: Optional[datetime] = None
+    intact: bool
+    tables: List[AuditIntegrityTable]
+
+
+class AuditIntegrityRead(BaseModel):
+    """The newest check of the audit records against their signed checkpoints."""
+    running: bool
+    started_at: Optional[datetime] = None
+    error: Optional[str] = None                         # why the newest check has no answer
+    last: Optional[AuditIntegrityReport] = None
+
+
 # ── W28: bulk edit (TCM-03) and restore (TCM-04) ──────────────────────────────
 # Enum-like fields are plain ``str``; each vocabulary is a module constant in
 # services/test_case_editing_service.py and judged there with one fixed 422.
@@ -6448,7 +6483,13 @@ class AuditLogResponse(BaseModel):
     policy_snapshot: Optional[dict] = None
     transition_from: Optional[str] = None
     transition_to: Optional[str] = None
+    #: "session" or "api_key": what the request that made the change signed in with (None: the worker, or an old row).
+    actor_credential_kind: Optional[str] = None
     created_at: datetime
+    # TM-4 A1: what the row is about today, and where the Test cases page opens it (services/test_management_audit_subjects.py)
+    subject_name: Optional[str] = None
+    link_kind: Optional[str] = None
+    link_id: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -6459,6 +6500,7 @@ class AuditLogListResponse(BaseModel):
     page: int
     size: int
     pages: int
+    next_cursor: Optional[str] = None       # pass it as ``cursor`` for the rows that follow; None at the end
 
 
 # ── Suite Membership Traceability Schemas (TS-1) ────────────────────────────

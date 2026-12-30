@@ -10281,6 +10281,21 @@ def check_test_management_data() -> dict:
     return cast(dict, _run_async(_run()))
 
 
+@celery_app.task(name="app.worker.tasks.check_audit_integrity", queue="default", max_retries=0, time_limit=1800)
+def check_audit_integrity(run_id: str) -> dict:
+    """Read every audit record again and compare it with the signed checkpoints (TM-4 A4).
+
+    Started by an administrator (``POST /admin/maintenance/audit-integrity/check``), which made the
+    ``data_backfills`` row ``run_id``. Reads the audit tables; writes only its own answer."""
+    async def _run() -> dict:
+        from app.db.postgres import AsyncSessionLocal
+        from app.worker.audit_integrity_runner import run_check
+
+        return await run_check(AsyncSessionLocal, run_id)
+
+    return cast(dict, _run_async(_run()))
+
+
 @celery_app.task(name="app.worker.tasks.sweep_test_evidence", queue="default", max_retries=0, time_limit=1800)
 def sweep_test_evidence() -> dict:
     """Remove the stored files of test plan results and test cases that nothing has any more (nightly at 04:50).

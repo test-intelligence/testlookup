@@ -1,7 +1,8 @@
 /**
- * TM-2 E4 — background exports of test cases and their version history.
+ * TM-2 E4, TM-4 A2 — background exports of test cases, their version history
+ * and the audit trail.
  *
- * A direct export holds 10,000 cases (50,000 versions); above that the server
+ * A direct export holds 10,000 cases (50,000 versions or audit entries); above that the server
  * answers 422 `export_too_large` and the same selection is exported as a job:
  * start it, read it until it settles, then download the file through a
  * 60-second, single-use ticket (a browser navigation cannot send the
@@ -12,8 +13,9 @@
  * says what happened in the server's own sentence.
  */
 import { api } from '@/services/api'
+import type { AuditLogFilters } from '@/services/testManagementService'
 
-export type CaseExportKind = 'cases' | 'history'
+export type CaseExportKind = 'cases' | 'history' | 'audit'
 export type CaseExportJobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'expired'
 
 export interface CaseExportJob {
@@ -26,6 +28,8 @@ export interface CaseExportJob {
   bytes: number | null
   /** Set once the file can be downloaded; null before that and after it expired. */
   file_name: string | null
+  /** An audit export's manifest, once it is ready. */
+  manifest?: { row_count?: number; sha256?: string; seal?: { seq?: number; hash?: string } | null } | null
   error_code: string | null
   error: string | null
   requested_at: string | null
@@ -82,10 +86,11 @@ function followDownloadLink(href: string): void {
 const QUIET = { suppressToast: true } as const
 
 export const caseExportJobService = {
-  /** Start an export of the cases (any member) or of their version history (QA lead) that `filters` select. */
-  start: async (projectId: string, kind: CaseExportKind, format: string, filters: CaseExportFilters): Promise<CaseExportJob> => {
+  /** Start an export of the cases (any member), their version history or the audit entries (QA lead) that `filters` select. */
+  start: async (projectId: string, kind: CaseExportKind, format: string, filters: CaseExportFilters | AuditLogFilters): Promise<CaseExportJob> => {
     const body = { format, ...filters }
     const config = { ...QUIET, params: { project_id: projectId } }
+    if (kind === 'audit') return (await api.post<CaseExportJob>('/api/v1/test-management/case-exports/audit', body, config)).data
     const response = kind === 'history'
       ? await api.post<CaseExportJob>('/api/v1/test-management/case-exports/history', body, config)
       : await api.post<CaseExportJob>('/api/v1/test-management/case-exports/cases', body, config)

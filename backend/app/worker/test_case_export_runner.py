@@ -25,7 +25,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, Optional
 
 import structlog
 
@@ -82,11 +82,13 @@ def storage_key(project_id: Any, job_id: Any, fmt: str) -> str:
     return f"{vocab.STORAGE_PREFIX}/{project_id}/{job_id}.{vocab.EXTENSIONS[fmt]}"
 
 
-def render(kind: str, fmt: str, found: Sequence[Any], *, project_id: Any) -> bytes:
+def render(kind: str, fmt: str, found: Any, *, project_id: Any) -> bytes:
     """The file of a job: the direct exports' own serializers over what :func:`_read` found."""
     from app.services import test_case_export_service as cases_export
     from app.services import test_management_data_export as data_export
 
+    if kind == vocab.KIND_AUDIT:
+        return found.render(fmt)
     if kind == vocab.KIND_CASES:
         return cases_export.render(fmt, found, project_id=project_id)
     return data_export.render(data_export.history_table_of(found, project_id=project_id), fmt)
@@ -116,14 +118,15 @@ async def _set_storage_key(session_factory: Callable[[], Any], job_id: uuid.UUID
 async def _read(
     factory: Callable[[], Any], *, project_id: uuid.UUID, requester_id: Optional[uuid.UUID], kind: str,
     filters: dict,
-) -> list[Any]:
-    """The job's cases (as records) or history rows, read as the requester on one read-only snapshot
-    that ends before this returns."""
+) -> Any:
+    """The job's cases (as records), history rows or audit file, read as the requester on one read-only
+    snapshot that ends before this returns."""
     from fastapi import HTTPException
     from sqlalchemy import text
 
     from app.core.deps import resolve_project_scope
     from app.models.postgres import User
+    from app.services import test_management_audit_export as audit_export
     from app.services.test_case_export_service import case_records
     from app.services.test_case_field_service import active_fields
     from app.services.test_case_folder_service import folders_enabled
@@ -149,6 +152,10 @@ async def _read(
             if total > vocab.JOB_MAX_ROWS:
                 raise ExportFailed(
                     "job_too_large", count=f"{total:,}", noun=vocab.ROW_NOUNS[kind], limit=f"{vocab.JOB_MAX_ROWS:,}",
+                )
+            if kind == vocab.KIND_AUDIT:
+                return await audit_export.read_file(
+                    snapshot, project_id=project_id, filters=filters, limit=vocab.JOB_MAX_ROWS,
                 )
             found = (await snapshot.execute(statement)).all()
             if kind != vocab.KIND_CASES:
@@ -205,7 +212,10 @@ async def run_export_job(
         return "failed"
 
     async with factory() as db:
-        await jobs.finish(db, job_id, key=key, size=len(body), rows=len(found), now=_now())
+        await jobs.finish(
+            db, job_id, key=key, size=len(body), rows=len(found), now=_now(),
+            manifest=found.manifest if kind == vocab.KIND_AUDIT else None,
+        )
         await db.commit()
     logger.info("test_case_export_job_succeeded", job_id=str(job_id), project_id=str(project_id), kind=kind,
                 format=fmt, rows=len(found), bytes=len(body))

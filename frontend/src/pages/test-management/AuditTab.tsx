@@ -3,18 +3,23 @@
  * audit trail, newest first.
  *
  * TM-4 A1: the filters — entity type, action (several), who did it and a day
- * range — narrow the list on the server. TM-4 A2: a QA lead (or an admin)
+ * range — narrow the list on the server. Each entry names what it is about
+ * and links to it; opened, it shows the old and new values and the reason
+ * under its row (`AuditEntryDetail`). TM-4 A2: a QA lead (or an admin)
  * with one project chosen can export what the filters select as CSV or JSON;
  * the tab then states what the file holds (the count, the SHA-256 digest and
- * the newest signed checkpoint), read from the response headers. A refusal
- * (more than 50,000 entries) is shown here in the server's sentence.
+ * the newest signed checkpoint), read from the response headers. More than
+ * 50,000 entries are written in the background (`useCaseExportJob`) and
+ * download when they are ready, also after leaving the page. Any other refusal
+ * is shown here in the server's sentence.
  *
  * The export is asked for only by a role the server allows (a lower role is
  * not offered the buttons, so it never meets a 403).
  */
-import { useId, useState } from 'react'
-import { Download, History, User } from 'lucide-react'
+import { Fragment, useEffect, useId, useState } from 'react'
+import { ChevronDown, ChevronRight, Download, History, User } from 'lucide-react'
 import { clsx } from 'clsx'
+import { Link } from 'react-router-dom'
 import DataUnavailable from '@/components/ui/DataUnavailable'
 import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
@@ -25,12 +30,13 @@ import { useRoleInProject } from '@/hooks/useRoleInProject'
 import { useAuditLog } from '@/hooks/useTestManagement'
 import { useProjectMembers } from '@/hooks/useUserManagement'
 import {
-  blobErrorSentence,
+  blobErrorDetail,
   testManagementService,
   type AuditExportFormat,
   type AuditExportManifest,
 } from '@/services/testManagementService'
 import { downloadBlob } from '@/utils/download'
+import AuditEntryDetail from './AuditEntryDetail'
 import {
   AUDIT_ACTION_OPTIONS,
   AUDIT_DIGEST_HELP,
@@ -39,22 +45,44 @@ import {
   AUDIT_EXPORT_FORMATS,
   AUDIT_EXPORT_HELP,
   AUDIT_EXPORT_NEEDS_PROJECT,
+  AUDIT_KINDS,
   AUDIT_MAX_ACTIONS,
   AUDIT_RANGE_TEXT,
   EMPTY_AUDIT_FILTERS,
+  auditLink,
   auditQuery,
   auditWord,
   checkpointLine,
   exportedLine,
   hasAuditFilters,
+  jobManifest,
   rangeIsInvalid,
   type AuditFilterState,
 } from './auditTabModel'
+import { BACKGROUND_DOWNLOAD_LABEL, exportRefusal, isLive, isReady, statusLine } from './caseExportJobModel'
 import { fmtDateTime } from './format'
+import { useCaseExportJob } from './useCaseExportJob'
 
 interface AuditTabProps { projectId: string | null }
 
 interface ExportResult { fileName: string; manifest: AuditExportManifest }
+
+const EXPORT_BOX =
+  'flex flex-col gap-1 rounded-md border border-[var(--color-border)] px-3 py-2 text-xs text-[var(--color-text-secondary)]'
+
+/** What lets the reader check the file: its digest and the newest signed checkpoint. */
+function ManifestLines({ manifest }: { manifest: AuditExportManifest }) {
+  const checkpoint = checkpointLine(manifest)
+  return (
+    <>
+      {manifest.sha256 && (
+        <p className="m-0 [overflow-wrap:anywhere]">SHA-256: <code data-audit-sha256="">{manifest.sha256}</code></p>
+      )}
+      {checkpoint && <p className="m-0 [overflow-wrap:anywhere]" data-audit-checkpoint="">{checkpoint}</p>}
+      {manifest.sha256 && <p className="m-0 text-[var(--color-text-muted)]">{AUDIT_DIGEST_HELP}</p>}
+    </>
+  )
+}
 
 export default function AuditTab({ projectId }: AuditTabProps) {
   const fieldId = useId()
@@ -65,6 +93,11 @@ export default function AuditTab({ projectId }: AuditTabProps) {
   const [exporting, setExporting] = useState<AuditExportFormat | null>(null)
   const [exported, setExported] = useState<ExportResult | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
+  const { job, working, start: startInBackground, download: downloadAgain, resume } = useCaseExportJob(projectId, AUDIT_KINDS)
+  // An export started before this visit is offered again.
+  useEffect(() => { if (canExport) resume() }, [canExport, resume])
+  /** The entry whose old and new values show under its row. */
+  const [openEntry, setOpenEntry] = useState<string | null>(null)
 
   const badRange = rangeIsInvalid(filters)
   const query = auditQuery(filters)
@@ -95,7 +128,9 @@ export default function AuditTab({ projectId }: AuditTabProps) {
       downloadBlob(new Blob([file.blob], { type: mime }), file.fileName)
       setExported({ fileName: file.fileName, manifest: file.manifest })
     } catch (error) {
-      setExportError(await blobErrorSentence(error, AUDIT_EXPORT_FAILED))
+      const refusal = exportRefusal(await blobErrorDetail(error))
+      if (refusal.code === 'export_too_large') await startInBackground('audit', format, { ...query })
+      else setExportError(refusal.message ?? AUDIT_EXPORT_FAILED)
     } finally {
       setExporting(null)
     }
@@ -193,7 +228,7 @@ export default function AuditTab({ projectId }: AuditTabProps) {
                 type="button"
                 data-audit-export-format={option.id}
                 className="btn-secondary btn-sm inline-flex items-center gap-1.5"
-                disabled={!projectId || badRange || exporting !== null}
+                disabled={!projectId || badRange || exporting !== null || isLive(job)}
                 title={projectId ? AUDIT_EXPORT_HELP : AUDIT_EXPORT_NEEDS_PROJECT}
                 onClick={() => void runExport(option.id)}
               >
@@ -215,18 +250,24 @@ export default function AuditTab({ projectId }: AuditTabProps) {
       {exportError && (
         <p role="alert" data-audit-export-error="" className="m-0 text-sm text-[var(--ui-danger-ink)]">{exportError}</p>
       )}
+      {statusLine(job) && (
+        <div role="status" data-audit-background="" className={EXPORT_BOX}>
+          <p className="m-0 flex items-center gap-3 text-sm text-[var(--color-text)]">
+            {isLive(job) && <LoadingSpinner size="sm" />}
+            {statusLine(job)}
+            {isReady(job) && (
+              <button type="button" className="btn-secondary btn-sm" disabled={working} onClick={() => void downloadAgain()}>
+                {BACKGROUND_DOWNLOAD_LABEL}
+              </button>
+            )}
+          </p>
+          {job && isReady(job) && <ManifestLines manifest={jobManifest(job)} />}
+        </div>
+      )}
       {exported && (
-        <div role="status" data-audit-exported="" className="flex flex-col gap-1 rounded-md border border-[var(--color-border)] px-3 py-2 text-xs text-[var(--color-text-secondary)]">
+        <div role="status" data-audit-exported="" className={EXPORT_BOX}>
           <p className="m-0 text-sm text-[var(--color-text)]">{exportedLine(exported.manifest, exported.fileName)}</p>
-          {exported.manifest.sha256 && (
-            <p className="m-0 [overflow-wrap:anywhere]">
-              SHA-256: <code data-audit-sha256="">{exported.manifest.sha256}</code>
-            </p>
-          )}
-          {checkpointLine(exported.manifest) && (
-            <p className="m-0 [overflow-wrap:anywhere]" data-audit-checkpoint="">{checkpointLine(exported.manifest)}</p>
-          )}
-          {exported.manifest.sha256 && <p className="m-0 text-[var(--color-text-muted)]">{AUDIT_DIGEST_HELP}</p>}
+          <ManifestLines manifest={exported.manifest} />
         </div>
       )}
 
@@ -249,34 +290,68 @@ export default function AuditTab({ projectId }: AuditTabProps) {
               <table className="w-full text-sm">
                 <thead>
                   <tr>
+                    <th className="th w-8"><span className="sr-only">Old and new values</span></th>
                     <th className="th text-left">Timestamp</th>
                     <th className="th text-left">Entity Type</th>
+                    <th className="th text-left">Name</th>
                     <th className="th text-left">Action</th>
                     <th className="th text-left">Actor</th>
                     <th className="th text-left">Details</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {entries.map(entry => (
-                    <tr key={entry.id} className="table-row">
-                      <td className="td text-[var(--color-text-muted)] whitespace-nowrap text-xs">{fmtDateTime(entry.created_at)}</td>
-                      <td className="td">
-                        <span className="text-xs text-[var(--color-text-muted)] capitalize">{entry.entity_type.replace(/_/g, ' ')}</span>
-                      </td>
-                      <td className="td">
-                        <span className={clsx('text-xs font-medium capitalize', ACTION_COLORS[entry.action] ?? 'text-[var(--color-text-muted)]')}>
-                          {entry.action.replace(/_/g, ' ')}
-                        </span>
-                      </td>
-                      <td className="td">
-                        <div className="flex items-center gap-1.5 text-xs text-[var(--color-text-muted)]">
-                          <User className="h-3.5 w-3.5" />
-                          {entry.actor_name ?? entry.actor_id?.slice(0, 8) ?? 'System'}
-                        </div>
-                      </td>
-                      <td className="td text-xs text-[var(--color-text-muted)] max-w-xs truncate">{entry.details ?? '—'}</td>
-                    </tr>
-                  ))}
+                  {entries.map(entry => {
+                    const open = openEntry === entry.id
+                    const link = auditLink(entry, projectId)
+                    const toggle = () => setOpenEntry(open ? null : entry.id)
+                    return (
+                      <Fragment key={entry.id}>
+                        <tr className="table-row cursor-pointer" data-audit-entry={entry.id} onClick={toggle}>
+                          <td className="td pr-0">
+                            <button
+                              type="button"
+                              className="flex text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                              aria-expanded={open}
+                              aria-label={open ? 'Hide old and new values' : 'Show old and new values'}
+                              onClick={(e) => { e.stopPropagation(); toggle() }}
+                            >
+                              {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                            </button>
+                          </td>
+                          <td className="td text-[var(--color-text-muted)] whitespace-nowrap text-xs">{fmtDateTime(entry.created_at)}</td>
+                          <td className="td">
+                            <span className="text-xs text-[var(--color-text-muted)] capitalize">{entry.entity_type.replace(/_/g, ' ')}</span>
+                          </td>
+                          <td className="td max-w-xs text-xs [overflow-wrap:anywhere]" data-audit-subject="">
+                            {link ? (
+                              <Link className="text-[var(--color-accent-ink)] hover:underline" to={link} onClick={(e) => e.stopPropagation()}>
+                                {entry.subject_name ?? 'Open'}
+                              </Link>
+                            ) : entry.subject_name ?? '—'}
+                          </td>
+                          <td className="td">
+                            <span className={clsx('text-xs font-medium capitalize', ACTION_COLORS[entry.action] ?? 'text-[var(--color-text-muted)]')}>
+                              {entry.action.replace(/_/g, ' ')}
+                            </span>
+                          </td>
+                          <td className="td">
+                            <div className="flex items-center gap-1.5 text-xs text-[var(--color-text-muted)]">
+                              <User className="h-3.5 w-3.5" />
+                              {entry.actor_name ?? entry.actor_id?.slice(0, 8) ?? 'System'}
+                            </div>
+                          </td>
+                          <td className="td text-xs text-[var(--color-text-muted)] max-w-xs truncate">{entry.reason ?? entry.details ?? '—'}</td>
+                        </tr>
+                        {open && (
+                          <tr>
+                            <td colSpan={7} className="border-b border-[var(--color-border)] bg-[var(--color-bg-secondary)] p-0">
+                              <AuditEntryDetail entry={entry} />
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>

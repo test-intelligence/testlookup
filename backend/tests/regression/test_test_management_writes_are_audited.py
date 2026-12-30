@@ -89,6 +89,10 @@ NOT_IN_THE_HANDLER: dict[str, Any] = {
         "starts a background export of the version history and changes no case; the download is recorded in "
         "the settings audit log"
     ),
+    f"POST {PREFIX}/case-exports/audit": Exempt(
+        "starts a background export of the audit trail and changes nothing in it; the download is recorded in "
+        "the settings audit log, never in the trail it reads"
+    ),
     f"POST {PREFIX}/case-exports/{{job_id}}/download-ticket": Exempt(
         "issues a 60-second, single-use download credential; the download it opens is recorded in the "
         "settings audit log"

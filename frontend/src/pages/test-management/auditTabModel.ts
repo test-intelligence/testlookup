@@ -1,6 +1,7 @@
 /**
- * TM-4 A1 / A2 — the Audit tab's filters and export copy (no React, no
- * fetching). The tab (`AuditTab`) renders these; its test imports them.
+ * TM-4 A1 / A2 — the Audit tab's filters, what one entry changed, and the
+ * export copy (no React, no fetching). The tab (`AuditTab`) renders these; its
+ * test imports them.
  *
  * The vocabularies below are what the product WRITES to the test-management
  * audit trail (`audit_event` callers and the suite sync). They only fill the
@@ -10,6 +11,8 @@
  * (backend/tests/regression/test_test_management_writes_are_audited.py).
  */
 import type { AuditExportFormat, AuditExportManifest, AuditLogFilters } from '@/services/testManagementService'
+import type { CaseExportJob, CaseExportKind } from '@/services/caseExportJobService'
+import type { AuditLinkKind, AuditLogEntry } from '@/types/test-management'
 import { formatNumber } from '@/utils/formatters'
 
 export const AUDIT_ENTITY_TYPES = [
@@ -62,7 +65,7 @@ export const AUDIT_EXPORT_NEEDS_PROJECT = 'Choose one project to export its audi
 export const AUDIT_EXPORT_HELP =
   'The file holds every entry the filters select. Each download is recorded in the settings audit log.'
 export const AUDIT_DIGEST_HELP =
-  'The digest is computed over the entries as JSON, in file order. A CSV cell that starts like a formula is written inert, so check a digest against the JSON file.'
+  'The digest is computed over the entries as JSON, in file order. The JSON file is signed: testlookup audit verify-export checks it on any computer, without TestLookup.'
 
 export function hasAuditFilters(state: AuditFilterState): boolean {
   return Boolean(state.entityType || state.actions.length || state.actorId || state.fromDate || state.toDate)
@@ -113,7 +116,89 @@ export function checkpointLine(manifest: AuditExportManifest): string | null {
   return `Newest signed checkpoint: ${manifest.sealSeq}${manifest.sealHash ? ` (${manifest.sealHash})` : ''}`
 }
 
+/** The background exports this tab shows. */
+export const AUDIT_KINDS: readonly CaseExportKind[] = ['audit']
+
+/** What a finished background export says about its file, as the headers of a direct one do. */
+export function jobManifest(job: CaseExportJob): AuditExportManifest {
+  const seal = job.manifest?.seal
+  return {
+    rows: job.manifest?.row_count ?? job.row_count,
+    sha256: job.manifest?.sha256 ?? null,
+    sealSeq: seal?.seq != null ? String(seal.seq) : null,
+    sealHash: seal?.hash ?? null,
+  }
+}
+
 export const AUDIT_EXPORT_FORMATS: readonly { id: AuditExportFormat; label: string; mime: string }[] = [
   { id: 'csv', label: 'CSV', mime: 'text/csv;charset=utf-8' },
   { id: 'json', label: 'JSON', mime: 'application/json' },
 ]
+
+/** The address of each kind of thing, and whether it only opens with that project chosen. */
+const LINKS: Record<AuditLinkKind, { to: (id: string) => string; oneProject?: true }> = {
+  case: { to: (id) => `tab=cases&case=${id}` },
+  plan: { to: (id) => `tab=plans&plan=${id}` },
+  run: { to: (id) => `tab=plans&planRun=${id}` },
+  requirement: { to: (id) => `tab=requirements&req=${id}`, oneProject: true },
+  shared_steps: { to: (id) => `tab=shared-steps&shared=${id}`, oneProject: true },
+  baseline: { to: (id) => `tab=baselines&baseline=${id}`, oneProject: true },
+  folder: { to: (id) => `tab=cases&folder=${id}`, oneProject: true },
+  suite: { to: (id) => `tab=suites&suite=${id}` },
+  strategy: { to: () => 'tab=strategy', oneProject: true },
+}
+
+/** Where the entry's case, plan, run (and so on) opens; null when there is nothing to open. */
+export function auditLink(entry: AuditLogEntry, projectId: string | null): string | null {
+  const link = entry.link_kind ? LINKS[entry.link_kind] : undefined
+  if (!link || !entry.link_id || (link.oneProject && !projectId)) return null
+  return `/test-management?${link.to(encodeURIComponent(entry.link_id))}`
+}
+
+/** One value of an entry as a person reads it: text as it is, a list of words with commas, anything else as JSON. */
+export function auditValue(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '(empty)'
+  if (typeof value === 'string') return value
+  if (typeof value === 'number') return String(value)
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+  if (Array.isArray(value)) {
+    if (value.length === 0) return '(empty)'
+    if (value.every((item) => typeof item === 'string' || typeof item === 'number')) return value.join(', ')
+  }
+  return JSON.stringify(value, null, 2)
+}
+
+export interface AuditChange {
+  key: string
+  label: string
+  /** Absent: the entry keeps no value of that side. */
+  before?: string
+  after?: string
+  long: boolean
+}
+
+/** What the entry says changed, field by field. A field that reads the same on both sides is left out. */
+export function auditChanges(entry: AuditLogEntry): AuditChange[] {
+  const old = entry.old_values ?? {}
+  const next = entry.new_values ?? {}
+  return [...new Set([...Object.keys(old), ...Object.keys(next)])].flatMap((key) => {
+    const before = key in old ? auditValue(old[key]) : undefined
+    const after = key in next ? auditValue(next[key]) : undefined
+    if (before === after) return []
+    const long = [before, after].some((text) => (text?.length ?? 0) > 60 || text?.includes('\n'))
+    return [{ key, label: auditWord(key), before, after, long }]
+  })
+}
+
+/** "Draft to Active"; null for an entry that changed no status. */
+export function auditTransition(entry: AuditLogEntry): string | null {
+  if (!entry.transition_to || entry.transition_from === entry.transition_to) return null
+  return entry.transition_from ? `${auditWord(entry.transition_from)} to ${auditWord(entry.transition_to)}` : auditWord(entry.transition_to)
+}
+
+/** What the change was signed in with; null when the entry does not say. */
+export function auditCredential(kind: string | null | undefined): string | null {
+  return kind === 'api_key' ? 'An API key' : kind === 'session' ? 'A signed-in session' : null
+}
+
+export const AUDIT_NO_VALUES = 'This entry keeps no old or new values.'

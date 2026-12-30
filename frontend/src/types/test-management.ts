@@ -662,11 +662,23 @@ export interface AuditLogEntry {
   action: string
   actor_id?: string
   actor_name?: string
-  old_values?: Record<string, unknown>
-  new_values?: Record<string, unknown>
-  details?: string
+  old_values?: Record<string, unknown> | null
+  new_values?: Record<string, unknown> | null
+  details?: string | null
+  reason?: string | null
+  transition_from?: string | null
+  transition_to?: string | null
+  /** `session` or `api_key`; null for a change the worker made and for an old entry. */
+  actor_credential_kind?: string | null
   created_at: string
+  /** What the entry is about today, and where this page opens it; null for something that is gone. */
+  subject_name?: string | null
+  link_kind?: AuditLinkKind | null
+  link_id?: string | null
 }
+
+export type AuditLinkKind =
+  'case' | 'plan' | 'run' | 'requirement' | 'shared_steps' | 'baseline' | 'folder' | 'suite' | 'strategy'
 
 export interface AIGenerateResponse {
   test_cases: Partial<ManagedTestCase>[]

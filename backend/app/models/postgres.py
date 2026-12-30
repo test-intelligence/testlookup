@@ -10481,7 +10481,8 @@ class ReleaseOverrideApproval(Base):
 
 
 class TestCaseExportJob(Base):
-    """One background export of a project's test cases or their version history (TM-2 E4; migration 0283).
+    """One background export of a project's test cases, their version history (TM-2 E4; migration 0283) or the
+    audit trail of test management (TM-4 A2; migration 0315).
 
     A NEW table, as ``subject_rights_jobs`` is: the janitors of
     ``project_data_jobs`` and ``subject_rights_jobs`` read their tables without
@@ -10495,7 +10496,7 @@ class TestCaseExportJob(Base):
 
     __tablename__ = "test_case_export_jobs"
     __table_args__ = (
-        CheckConstraint("kind IN ('cases', 'history')", name="ck_tcej_kind"),
+        CheckConstraint("kind IN ('cases', 'history', 'audit')", name="ck_tcej_kind"),
         CheckConstraint("format IN ('xlsx-v2', 'csv', 'json', 'xlsx')", name="ck_tcej_format"),
         CheckConstraint(
             "status IN ('queued', 'running', 'succeeded', 'failed', 'expired')", name="ck_tcej_status",
@@ -10526,6 +10527,8 @@ class TestCaseExportJob(Base):
     status: Mapped[str] = mapped_column(String(12), nullable=False, default="queued", server_default=text("'queued'"))
     row_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    #: an audit export's manifest (row count, digest of its entries, newest signed checkpoint); NULL for the others
+    manifest: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
     #: the stored file (NULL once removed). NEVER in a response or a log line.
     storage_key: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     #: a test_case_export_job_vocab.ERROR_SENTENCES code, and its sentence as the person reads it

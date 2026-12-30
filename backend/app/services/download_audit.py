@@ -65,11 +65,15 @@ def pack_download_row(pack: Any, *, actor: Any = None):
     return pack_audit_row(pack, PACK_DOWNLOADED, actor=actor)
 
 
-def audit_trail_download_row(*, project_id: uuid.UUID, actor: Any, fmt: str, rows: int, sha256: str):
+def audit_trail_download_row(
+    *, project_id: uuid.UUID, actor: Any, fmt: str, rows: int, sha256: str, subject: Optional[str] = None,
+    via: Optional[str] = None,
+):
     """One export of a project's test-management audit trail: who took which selection, and its digest.
 
     Recorded here and not in ``test_case_audit_logs``: an export that wrote to
     the trail it reads would change the next export of the same selection.
+    ``subject`` (``job:<id>``) and ``via`` name a file that was written in the background.
     """
     from app.models.postgres import SettingsAuditLog  # noqa: PLC0415
 
@@ -78,7 +82,10 @@ def audit_trail_download_row(*, project_id: uuid.UUID, actor: Any, fmt: str, row
         action=TEST_AUDIT_EXPORT_DOWNLOADED,
         actor_id=getattr(actor, "id", None),
         actor_name=_actor_name(actor),
-        changed_fields=[f"project_id={project_id}", f"format={fmt}", f"rows={rows}", f"sha256={sha256}"],
+        changed_fields=[
+            f"project_id={project_id}", f"format={fmt}", f"rows={rows}", f"sha256={sha256}",
+            *([f"subject={subject}"] if subject else []), *([f"via={via}"] if via else []),
+        ],
     )
 
 

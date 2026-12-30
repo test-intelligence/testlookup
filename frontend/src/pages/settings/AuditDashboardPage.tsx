@@ -18,6 +18,7 @@ import { helpTopicParam } from '@/components/help/helpTopics'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useRoleInProject } from '@/hooks/useRoleInProject'
 import RoleInProjectNote from '@/components/ui/RoleInProjectNote'
+import AuditIntegrityCard from './AuditIntegrityCard'
 import AuditProtectionCard from './AuditProtectionCard'
 import { auditRowNote } from './auditDashboardModel'
 
@@ -104,8 +105,10 @@ export default function AuditDashboardPage() {
         }
       />
 
-      {/* TM-4 A6: what the database enforces for the records below, whichever project is picked. */}
+      {/* TM-4 A6, A4: what the database enforces for the records below, and whether they still match their
+          checkpoints, whichever project is picked. */}
       {isAdmin && <AuditProtectionCard />}
+      {isAdmin && <AuditIntegrityCard />}
 
       <div className="flex gap-1 border-b border-[var(--color-border)]">
         {([
