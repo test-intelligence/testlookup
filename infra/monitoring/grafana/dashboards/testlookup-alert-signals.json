@@ -1,0 +1,1337 @@
+{
+  "__inputs": [],
+  "__requires": [],
+  "annotations": {
+    "list": []
+  },
+  "description": "Every signal a TestLookup alert rule reads that the Overview dashboard does not show. Each panel names its alert.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [
+    {
+      "title": "Alert runbooks",
+      "type": "link",
+      "icon": "doc",
+      "targetBlank": true,
+      "url": "https://github.com/test-intelligence/testlookup/blob/main/docs/operations/alert-runbooks.md"
+    },
+    {
+      "title": "Overview",
+      "type": "link",
+      "icon": "dashboard",
+      "url": "/d/testlookup-overview-v1"
+    }
+  ],
+  "panels": [
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "title": "Alert delivery and telemetry",
+      "type": "row"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Notifications a receiver refused or did not answer. Alert: TestLookupAlertmanagerNotificationsFailing.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 1
+      },
+      "id": 2,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "increase(alertmanager_notifications_failed_total{job=\"alertmanager\"}[5m])",
+          "legendFormat": "{{integration}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Alertmanager failed notifications (5m)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "1 when the newest configuration was accepted, 0 when it was rejected and the previous one is still active. Alert: TestLookupAlertmanagerConfigReloadFailed.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 1
+      },
+      "id": 3,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "alertmanager_config_last_reload_successful{job=\"alertmanager\"}",
+          "legendFormat": "{{instance}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Alertmanager configuration reload",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "A series here is a declared role that Prometheus cannot scrape. Empty is healthy. Alerts: TestLookupExpectedRoleUnavailable, TestLookupTelemetryContractMissing.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 1
+      },
+      "id": 4,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "(testlookup:telemetry_expected_role == 1) unless on (cluster, namespace, job, telemetry_profile, telemetry_role) (up == 1)",
+          "legendFormat": "{{job}} {{telemetry_role}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Expected roles with no healthy target",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Targets that must report each collector, and targets whose last collection succeeded. The two should match. Alert: TestLookupRequiredTelemetryMissing.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 9
+      },
+      "id": 5,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "count by (collector) (testlookup:telemetry_required_collector)",
+          "legendFormat": "required {{collector}}",
+          "refId": "A"
+        },
+        {
+          "expr": "count by (collector) (testlookup_metric_collection_success == 1)",
+          "legendFormat": "succeeding {{collector}}",
+          "refId": "B"
+        }
+      ],
+      "title": "Collectors: required and succeeding targets",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Share of each Collector exporter queue in use. Alert above 80%: TestLookupTelemetryExporterQueueHigh.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 9
+      },
+      "id": 6,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "otelcol_exporter_queue_size{job=\"testlookup-otel-collector\"} / otelcol_exporter_queue_capacity{job=\"testlookup-otel-collector\"}",
+          "legendFormat": "{{exporter}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Telemetry exporter queue used",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Log records and spans the Collector refused, could not queue or could not send. Any value is loss. Alert: TestLookupTelemetryExportLoss.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 9
+      },
+      "id": 7,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(otelcol_receiver_refused_log_records{job=\"testlookup-otel-collector\"}[5m]))",
+          "legendFormat": "logs refused",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(increase(otelcol_receiver_refused_spans{job=\"testlookup-otel-collector\"}[5m]))",
+          "legendFormat": "spans refused",
+          "refId": "B"
+        },
+        {
+          "expr": "sum(increase(otelcol_exporter_enqueue_failed_log_records{job=\"testlookup-otel-collector\"}[5m]))",
+          "legendFormat": "logs not queued",
+          "refId": "C"
+        },
+        {
+          "expr": "sum(increase(otelcol_exporter_enqueue_failed_spans{job=\"testlookup-otel-collector\"}[5m]))",
+          "legendFormat": "spans not queued",
+          "refId": "D"
+        },
+        {
+          "expr": "sum(increase(otelcol_exporter_send_failed_log_records{job=\"testlookup-otel-collector\"}[5m]))",
+          "legendFormat": "logs not sent",
+          "refId": "E"
+        },
+        {
+          "expr": "sum(increase(otelcol_exporter_send_failed_spans{job=\"testlookup-otel-collector\"}[5m]))",
+          "legendFormat": "spans not sent",
+          "refId": "F"
+        }
+      ],
+      "title": "Telemetry refused or lost (5m)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 17
+      },
+      "id": 8,
+      "title": "Durable work after ingestion",
+      "type": "row"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Rows of durable post-ingestion work by operation and state. Any failed row needs action. Alert: TestLookupDownstreamOutboxFailed.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 18
+      },
+      "id": 9,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max by (operation, status) (testlookup_downstream_outbox_entries)",
+          "legendFormat": "{{operation}} {{status}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Post-ingestion work by state",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Seconds beyond the stored retry time or lease deadline. Alert above 300 s: TestLookupDownstreamOutboxOverdue.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 18
+      },
+      "id": 10,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max by (operation, status) (testlookup_downstream_outbox_overdue_seconds)",
+          "legendFormat": "{{operation}} {{status}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Post-ingestion work past its deadline",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Retained pipeline event intents by delivery state. Any failed row needs recovery. Alert: TestLookupPipelineEventDeliveryFailed.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 18
+      },
+      "id": 11,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max by (status) (testlookup_pipeline_event_outbox_entries{job=\"testlookup-backend\"})",
+          "legendFormat": "{{status}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Pipeline events by state",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Age of the oldest pending or leased event. Alert above 300 s: TestLookupPipelineEventBacklogStale.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 26
+      },
+      "id": 12,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max by (status) (testlookup_pipeline_event_outbox_oldest_age_seconds{job=\"testlookup-backend\"})",
+          "legendFormat": "{{status}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Oldest unresolved pipeline event",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Retained rows as a share of the installation's row limit. Alert above 85%: TestLookupPipelineEventCapacityHigh.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 26
+      },
+      "id": 13,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max(sum without (status) (testlookup_pipeline_event_outbox_entries{job=\"testlookup-backend\"}) / testlookup_pipeline_event_outbox_capacity{job=\"testlookup-backend\"})",
+          "legendFormat": "used",
+          "refId": "A"
+        }
+      ],
+      "title": "Pipeline event store used",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Events that could not be durably accepted, by reason. Any value is an evidence gap. Alert: TestLookupPipelineEventAdmissionRefused.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 26
+      },
+      "id": 14,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (reason) (increase(testlookup_pipeline_event_admission_failures_total[5m]))",
+          "legendFormat": "{{reason}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Pipeline events refused (5m)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 34
+      },
+      "id": 15,
+      "title": "Analysis and background tasks",
+      "type": "row"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Tasks or live events that used all their retries. Alert above 0: TestLookupAgentDLQNotEmpty.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 35
+      },
+      "id": 16,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max(testlookup_agent_dlq_depth)",
+          "legendFormat": "entries",
+          "refId": "A"
+        }
+      ],
+      "title": "Dead-letter entries",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Seconds the oldest analysis in progress is beyond its deadline plus grace. Alert above 0: TestLookupAgentPipelineOverdue.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 35
+      },
+      "id": 17,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max(testlookup_agent_in_progress_overdue_seconds)",
+          "legendFormat": "overdue",
+          "refId": "A"
+        }
+      ],
+      "title": "Analysis past its deadline",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Age of the oldest AI report waiting for a person. Alert above 24 h: TestLookupPendingReviewStale.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 35
+      },
+      "id": 18,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max(testlookup_pending_review_oldest_age_seconds)",
+          "legendFormat": "oldest",
+          "refId": "A"
+        }
+      ],
+      "title": "Oldest report awaiting review",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Times the breaker in front of the model service opened. Alert: TestLookupLLMCircuitBreakerOpen.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 43
+      },
+      "id": 19,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(testlookup_llm_circuit_breaker_trips_total[5m]))",
+          "legendFormat": "trips",
+          "refId": "A"
+        }
+      ],
+      "title": "Model circuit breaker trips (5m)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Failures of each step that runs after a run is ingested. Alert above 0: TestLookupFinalizeStepFailing.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 43
+      },
+      "id": 20,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (step) (increase(testlookup_finalize_step_failures_total[30m]))",
+          "legendFormat": "{{step}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Post-ingestion step failures (30m)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Live events that could not be copied to the audit trail. Alert above 10: TestLookupLiveEventArchiveFailing.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 43
+      },
+      "id": 21,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(testlookup_live_event_archive_failures_total[15m]))",
+          "legendFormat": "not archived",
+          "refId": "A"
+        }
+      ],
+      "title": "Live events not archived (15m)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "99th percentile run time of each background task over 10 minutes. Alert above 120 s: TestLookupTaskLatencyHigh.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 51
+      },
+      "id": 22,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.99, sum by (le, task_name) (rate(celery_task_runtime_seconds_bucket[10m])))",
+          "legendFormat": "{{task_name}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Task run time p99 by task",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Present while child-queue workers started or finished work in the last three minutes. A backlog with no series here is TestLookupChildQueueNoProgress.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 51
+      },
+      "id": 23,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "testlookup:celery_child_worker_progress_3m",
+          "legendFormat": "{{namespace}} {{telemetry_profile}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Child worker progress (3m)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 59
+      },
+      "id": 24,
+      "title": "Schedules",
+      "type": "row"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "1 when an enabled nightly job has no success after its completion margin. Alerts: TestLookupFlakyQuarantineMaintenanceFailing, TestLookupPerfBaselineRefreshFailing.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 60
+      },
+      "id": 25,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max by (schedule) (testlookup_nightly_job_overdue{job=\"testlookup-backend\"})",
+          "legendFormat": "{{schedule}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Nightly jobs past their deadline",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Seconds the oldest due digest is beyond the normal dispatch interval and grace. Alert above 0: TestLookupWeeklyDigestDeliveryOverdue.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 60
+      },
+      "id": 26,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max by (schedule) (testlookup_weekly_digest_oldest_overdue_seconds{job=\"testlookup-backend\"})",
+          "legendFormat": "{{schedule}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Weekly digest overdue",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Enabled subscriptions by state. Any missing_schedule is TestLookupWeeklyDigestScheduleMissing.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 60
+      },
+      "id": 27,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max by (schedule, state) (testlookup_weekly_digest_subscriptions{job=\"testlookup-backend\"})",
+          "legendFormat": "{{schedule}} {{state}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Weekly digest subscriptions by state",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 68
+      },
+      "id": 28,
+      "title": "Sign-in and access",
+      "type": "row"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Requests refused at sign-in or by a role check, per second over 10 minutes. Alerts: TestLookupCredentialRefusalsHigh, TestLookupPermissionRefusalsHigh, TestLookupRevocationStoreUnavailable.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 69
+      },
+      "id": 29,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (reason) (rate(testlookup_auth_failures_total[10m]))",
+          "legendFormat": "{{reason}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Refused requests by reason",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 77
+      },
+      "id": 30,
+      "title": "Backup and infrastructure targets",
+      "type": "row"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Kubernetes only. A series here is a backup Job that failed and still exists. Alert: TestLookupBackupJobFailed.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 78
+      },
+      "id": 31,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "max by (namespace, job_name) (kube_job_status_condition{condition=\"Failed\", status=\"true\"} and on (namespace, job_name) (kube_job_owner{owner_kind=\"CronJob\", owner_name=\"testlookup-backup\"} or kube_job_info{job_name=~\"testlookup-backup-.*\"}))",
+          "legendFormat": "{{job_name}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Failed backup jobs",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Kubernetes only. Alert above 26 h: TestLookupBackupStale. The second series is the age of the backup CronJob, for one that has never succeeded.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 78
+      },
+      "id": 32,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=\"testlookup-backup\"})",
+          "legendFormat": "since success",
+          "refId": "A"
+        },
+        {
+          "expr": "time() - max by (namespace, cronjob) (kube_cronjob_created{cronjob=\"testlookup-backup\"})",
+          "legendFormat": "CronJob age",
+          "refId": "B"
+        }
+      ],
+      "title": "Time since the last successful backup",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Declared host and database exporters with no healthy scrape, and those that are healthy. Alert: TestLookupInfrastructureExporterUnavailable.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 78
+      },
+      "id": 33,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "(testlookup:infrastructure_expected_target == 1) unless on (cluster, namespace, telemetry_profile, telemetry_role, job, instance) (up == 1)",
+          "legendFormat": "unavailable {{telemetry_role}} {{instance}}",
+          "refId": "A"
+        },
+        {
+          "expr": "testlookup:infrastructure_expected_healthy_target",
+          "legendFormat": "healthy {{telemetry_role}} {{instance}}",
+          "refId": "B"
+        }
+      ],
+      "title": "Declared infrastructure targets",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "The server's configured connection ceiling, as the exporter reports it. Absent while the exporter cannot read it: TestLookupInfrastructureExporterSignalMissing.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 86
+      },
+      "id": 34,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "pg_settings_max_connections{job=\"testlookup-infra-postgres\"}",
+          "legendFormat": "{{instance}}",
+          "refId": "A"
+        }
+      ],
+      "title": "PostgreSQL connection limit",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "1m",
+  "schemaVersion": 38,
+  "tags": [
+    "testlookup",
+    "alerts"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "TestLookup — Alert signals",
+  "uid": "testlookup-alert-signals-v1",
+  "version": 1
+}

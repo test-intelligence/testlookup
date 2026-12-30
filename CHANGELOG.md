@@ -9,6 +9,7 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ### Added
 
+- New Grafana dashboard **TestLookup — Alert signals** (`infra/monitoring/grafana/dashboards/testlookup-alert-signals.json`). 38 of the 54 metrics that alert rules read were on no dashboard, so an alert could not be looked at over time. The dashboard graphs them in six rows (alert delivery and telemetry, durable work after ingestion, analysis and background tasks, schedules, sign-in and access, backup and infrastructure targets), and each panel names the alert it explains and links to the runbooks. The monitoring Compose file mounts the whole dashboards folder, so it appears after a Grafana restart; with another Grafana, import the JSON file. Test: `backend/tests/regression/test_alerted_signals_are_on_a_dashboard.py`.
 - The audit dashboard can label project-scoped assistant credentials. The new OAuth consent, bridge and research code remains unmounted. Existing MCP clients keep their current authentication paths.
 - In **Test Management → Cases → AI Generate**, the person who generated a batch from reviewed requirements can choose **Check for missing cases**. The check adds drafts with reasons and preserves the original cases. It uses up to two more model calls. The experimental project flag `case_gap_review` defaults to off.
 - Project QA leads can try Bitbucket Data Center and Cloud for pull request drafts. Each edition has separate credentials, signed webhooks, read polling, health details and an optional project comment. Live compatibility verification is pending.
