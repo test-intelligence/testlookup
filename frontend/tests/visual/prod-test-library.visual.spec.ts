@@ -30,6 +30,7 @@ import { opened } from '../lib/inPage'
 import { assertHermetic, cardByHeading, PINNED_TALL, THEMES_WITH_PAPER, visualRegion, type ApiHandlers, type Theme } from '../lib/production-pages'
 import { networkQuiet, openRollout } from '../lib/rollout'
 import { bigCheck, caseImportsWorld, earlierImports, importId } from './production/fixtures-case-imports'
+import { FEATURE, FEATURE_FILE, featureDryRun } from './production/fixtures-feature-import'
 import { TOOL_FILE, importMappingWorld, savedMappingRow, toolCsv } from './production/fixtures-import-mapping'
 import {
   caseFiltersWorld,
@@ -130,6 +131,19 @@ for (const theme of THEMES_WITH_PAPER) {
     await networkQuiet(page, api)
     await blur(page)
     await visualRegion(page, 'tm-import-preview', theme, section)
+    assertHermetic(api, errors)
+  })
+
+  test(`the Import preview of a feature file — ${theme}`, async ({ page }) => {
+    const world = importWorld({ role: 'TESTER', dryRun: featureDryRun() })
+    const { api, errors } = await openTm(page, { theme, handlers: world.handlers, role: 'TESTER' })
+    await page.getByRole('button', { name: 'Import', exact: true }).click()
+    const section = page.locator('[data-tm-import]')
+    await section.locator('input[type="file"]').setInputFiles({ name: FEATURE_FILE, mimeType: 'text/plain', buffer: Buffer.from(FEATURE, 'utf8') })
+    await expect(section.locator('[data-import-summary]')).toHaveText('5 scenarios: 3 to create · 1 duplicate · 1 invalid')
+    await networkQuiet(page, api)
+    await blur(page)
+    await visualRegion(page, 'tm-import-feature', theme, section)
     assertHermetic(api, errors)
   })
 

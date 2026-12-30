@@ -1,5 +1,5 @@
 /**
- * W13 TCL-04 — Import test cases from a CSV or an Excel workbook, IN THE PAGE
+ * W13 TCL-04 — Import test cases from a CSV, an Excel workbook or a Gherkin feature file, IN THE PAGE
  * (the Cases tab's top slot, `'import'`: one form at a time with New test case
  * and AI Generate; never a dialog).
  *
@@ -25,6 +25,8 @@
  * page (`ImportMappingStep`), from scratch or from a mapping the project saved,
  * and is checked again with that mapping. The import uses the mapping the shown
  * check was made with, so a mapping changed since then has to be checked first.
+ *
+ * TM-1 I6: a feature file has no columns to map; its rows are scenarios, numbered by their lines.
  *
  * TM-1 I7: under the form, the project's earlier imports with their report and
  * **Undo** (`EarlierImports`).
@@ -62,6 +64,7 @@ import {
   applyLabel,
   filterRows,
   importToast,
+  isFeatureFile,
   outcomeChips,
   resultLine,
   serverSentence,
@@ -81,9 +84,9 @@ import {
   NO_TITLE_CODE,
   SAVED_LABEL,
   SAVED_NONE,
-  mappedLines,
   mappingArgument,
   needsMapping,
+  readAsLines,
   refusedReport,
 } from './importMappingModel'
 import { useCaseImports } from './useCaseImports'
@@ -358,7 +361,7 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
             {TEMPLATE_LINK_TEXT}
           </button>
         </div>
-        {mapping.saved.length > 0 && !adopted && (
+        {mapping.saved.length > 0 && !adopted && !isFeatureFile(file?.name) && (
           <div className="flex flex-wrap items-center gap-3">
             <label htmlFor={`${inputId}-mapping`} className="text-sm font-medium text-[var(--color-text)]">{SAVED_LABEL}</label>
             <select
@@ -401,11 +404,12 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
         {result && (
           <div className="space-y-2" data-import-preview={applied ? 'applied' : 'dry-run'}>
             <p data-import-summary="" className="m-0 text-sm font-medium text-[var(--color-text)]">
-              {applied ? resultLine(result.summary, mode, result.apply_status) : summaryLine(result.summary, mode)}
+              {applied ? resultLine(result.summary, mode, result.apply_status, result.format) : summaryLine(result.summary, mode, result.format)}
             </p>
             <ImportRows
+              format={result.format}
               headers={result.headers}
-              mapped={mappedLines(result.mapping_report)}
+              mapped={readAsLines(result, applied)}
               mapping={mapButton}
               newFolders={newFoldersLine(result.new_folders, applied)}
               chips={outcomeChips(rows, applied, mode)}

@@ -9,6 +9,7 @@ import {
   duplicateTarget,
   filterRows,
   headerReportLines,
+  isFeatureFile,
   importToast,
   outcomeChips,
   outcomeLabel,
@@ -58,6 +59,16 @@ describe('importCasesModel', () => {
     expect(duplicateTarget({ case_id: '1a2b3c4d-1111-2222-3333-444455556666', title: 'Login works' })).toBe('TC-1a2b3c Login works')
     expect(duplicateTarget({ row: 7 })).toBe('row 7')
     expect(duplicateTarget(null)).toBeNull()
+  })
+
+  it('counts scenarios and names lines for a feature file', () => {
+    expect(summaryLine({ rows: 1, create: 1, duplicate: 0, invalid: 0 }, 'create', 'gherkin')).toBe('1 scenario: 1 to create · 0 duplicates · 0 invalid')
+    const counts = { rows: 6, create: 1, created: 1, updated: 0, unchanged: 2, duplicate: 3, invalid: 0 }
+    expect(resultLine(counts, 'upsert', false, 'gherkin')).toBe('1 case imported as Draft. 0 cases updated. 2 scenarios had no changes. 3 scenarios were not applied.')
+    expect(resultLine(counts, 'create', false, 'gherkin')).toBe('1 case imported as Draft. 5 scenarios were not imported.')
+    expect(headerReportLines({ recognised: ['Feature'], ignored: ['Comments'], unknown: [] }, 'gherkin')).toEqual({ ignored: 'Not imported: Comments', unknown: null })
+    expect(duplicateTarget({ row: 7 }, 'gherkin')).toBe('line 7')
+    expect([isFeatureFile('a.Feature'), isFeatureFile('feature.csv'), isFeatureFile(undefined)]).toEqual([true, false, false])
   })
 
   it('builds the template from the one header list (the server parity test reads it)', () => {

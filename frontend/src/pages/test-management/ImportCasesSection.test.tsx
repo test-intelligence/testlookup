@@ -26,7 +26,7 @@ vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: (
 
 import ImportCasesSection from './ImportCasesSection'
 import {
-  IMPORT_LIMITS_TEXT, IMPORT_LIMITS_TEXT_STATUS, IMPORT_STATUS_LABEL, IMPORT_TEMPLATE_HEADERS, UTF8_BOM,
+  FEATURE_TEXT, IMPORT_LIMITS_TEXT, IMPORT_LIMITS_TEXT_STATUS, IMPORT_STATUS_LABEL, IMPORT_TEMPLATE_HEADERS, UTF8_BOM,
 } from './importCasesModel'
 import { useAuthStore } from '@/store/authStore'
 
@@ -98,8 +98,8 @@ describe('ImportCasesSection', () => {
     const section = screen.getByRole('region', { name: 'Import test cases' })
     expect(section.querySelector('#tm-import-title')).not.toBeNull()
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.getByText('CSV (UTF-8) or Excel, up to 50 MB and 50,000 rows. A file above 5 MB or 2,000 rows is imported in the background. Every case is imported as a Draft.')).toBeInTheDocument()
-    expect((document.querySelector('input[type="file"]') as HTMLInputElement).accept).toBe('.csv,.xlsx')
+    expect(screen.getByText('CSV (UTF-8) or Excel, up to 50 MB and 50,000 rows, or a Gherkin feature file, up to 5 MB. A large file is imported in the background. Every case is imported as a Draft.')).toBeInTheDocument()
+    expect((document.querySelector('input[type="file"]') as HTMLInputElement).accept).toBe('.csv,.xlsx,.feature')
     // Nothing is asked before a file is chosen.
     expect(importCases).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: /^Import \d/ })).toBeNull()
@@ -120,6 +120,34 @@ describe('ImportCasesSection', () => {
     expect(screen.getByText('Title is required (3 to 500 characters).')).toBeInTheDocument()
     expect(screen.getByText("Status 'approved' is ignored: imported cases start as Draft.")).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Import 17 cases' })).toBeEnabled()
+  })
+
+  it('shows a feature file as its scenarios, with their lines and what is not imported', async () => {
+    const file = new File(['Feature: Checkout'], 'Checkout.FEATURE')
+    const answer: TestCaseImportResponse = {
+      project_id: 'p-1', dry_run: true, file_name: file.name, format: 'gherkin', mapping_report: null,
+      headers: { recognised: ['Feature', 'Scenario', 'Steps'], ignored: ['Feature description', 'Comments'], unknown: [] },
+      summary: { rows: 2, create: 1, duplicate: 1, invalid: 0, created: 0 },
+      rows: [row(5, 'create'), row(9, 'duplicate', { duplicate_of: { row: 5 } })],
+    }
+    importCases.mockResolvedValueOnce(answer)
+    render(<Harness />)
+    chooseFile(file)
+    expect(await screen.findByText('2 scenarios: 1 to create · 1 duplicate · 0 invalid')).toBeInTheDocument()
+    expect(screen.getByText(FEATURE_TEXT)).toBeInTheDocument()
+    expect(screen.getByText('Not imported: Feature description, Comments')).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Line' })).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Row' })).toBeNull()
+    expect(screen.getByText('Duplicate of line 5')).toBeInTheDocument()
+    // It has no columns: nothing to map.
+    expect(document.querySelector('[data-import-map-open]')).toBeNull()
+
+    importCases.mockResolvedValueOnce({
+      ...answer, dry_run: false, summary: { ...answer.summary, created: 1 }, rows: [row(5, 'created', { case_id: 'case-5' }), answer.rows[1]],
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Import 1 case' }))
+    expect(await screen.findByText('1 case imported as Draft. 1 scenario was not imported.')).toBeInTheDocument()
+    expect(screen.queryByText(FEATURE_TEXT)).toBeNull()
   })
 
   it('names the folders the file brings, before and after', async () => {
@@ -147,7 +175,7 @@ describe('ImportCasesSection', () => {
 
   it.each([
     [422, { code: 'import_conflict', message: 'The cases changed while the file was being imported: check it again.' }],
-    [400, 'Upload a .csv or .xlsx file.'],
+    [400, 'Upload a .csv, .xlsx or .feature file.'],
   ])('renders the server sentence of a %i in the section', async (status, detail) => {
     const sentence = typeof detail === 'string' ? detail : detail.message
     importCases.mockRejectedValueOnce(httpError(status, detail))

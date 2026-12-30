@@ -16,7 +16,8 @@
  *  - TM-1 I3: a file the direct import finds too large is checked and imported in the background, with its progress; a
  *    check left behind comes back; TM-1 I7: a QA lead undoes an earlier import, and a refused undo says why;
  *  - TM-1 I4: a file with its own column names and priorities is mapped in the page, checked again and imported with
- *    that mapping; the mapping is saved for the project, used for the next file, changed and deleted.
+ *    that mapping; the mapping is saved for the project, used for the next file, changed and deleted;
+ *  - TM-1 I6: a Gherkin feature file is shown as its scenarios with their lines, and imported.
  *
  * Harness: `tests/lib/rollout.ts` (fail closed, pinned clock). Fixtures: `importWorld()` (`fixtures-test-library.ts`).
  */
@@ -28,6 +29,7 @@ import { IMPORT_CONFLICT, importUpdateApplied, importUpdateDryRun } from '../vis
 import {
   BIG_FILE, IMPORT_RUNNING, bigCheck, caseImportsWorld, earlierImports, importId, type CaseImportsWorldOptions,
 } from '../visual/production/fixtures-case-imports'
+import { FEATURE, FEATURE_FILE, FEATURE_TEXT, featureApplied, featureDryRun } from '../visual/production/fixtures-feature-import'
 import { FULL_MAPPING, NO_TITLE, TOOL_FILE, importMappingWorld, savedMappingRow, toolCsv } from '../visual/production/fixtures-import-mapping'
 import {
   CASE_IMPORTS_API,
@@ -73,7 +75,7 @@ test('TCL-04 as a tester: the dry run on file choice, the preview, Import 17 cas
   await expect(form).toBeVisible()
   await expect(form.locator('#tm-import-title')).toHaveText('Import test cases')
   await expect(form).toContainText(LIBRARY_TEXT.importLimits)
-  await expect(form.locator('input[type="file"]')).toHaveAttribute('accept', '.csv,.xlsx')
+  await expect(form.locator('input[type="file"]')).toHaveAttribute('accept', '.csv,.xlsx,.feature')
   await expectNoOverlay(page)
   expect(importPosts(world), 'opening the section sends nothing').toEqual([])
 
@@ -158,6 +160,28 @@ test('TM-1 I1 as an administrator: a file updates its cases, with the old and ne
   const posts = importPosts(world)
   expect(posts).toHaveLength(4)
   expect(posts[3].line).toBe(`POST ${IMPORT_API}?project_id=${PROJECT_ID}&dry_run=false&mode=upsert&apply_status=true`)
+  assertHermetic(api, errors)
+})
+
+test('TM-1 I6 a feature file is shown as its scenarios with their lines, and imported', async ({ page }) => {
+  const { world, api, errors } = await open(page, 'TESTER', { dryRun: featureDryRun(), apply: featureApplied() })
+  await importButton(page).click()
+  const form = section(page)
+  await form.locator('input[type="file"]').setInputFiles({ name: FEATURE_FILE, mimeType: 'text/plain', buffer: Buffer.from(FEATURE, 'utf8') })
+  await expect(form.locator('[data-import-summary]')).toHaveText('5 scenarios: 3 to create · 1 duplicate · 1 invalid')
+  await expect(form).toContainText(FEATURE_TEXT)
+  await expect(form).toContainText('Not imported: Feature description, Comments')
+  await expect(form.getByRole('columnheader', { name: 'Line', exact: true })).toBeVisible()
+  await expect(form.locator('[data-import-row="17"]')).toContainText('Refuse an expired <card>')
+  await expect(form.locator('[data-import-row="26"]')).toContainText('The scenario needs a name (3 to 500 characters).')
+  await expect(form.locator('[data-import-row="30"]')).toContainText('Duplicate of line 9')
+  await expect(form.getByRole('button', { name: 'Map columns and values' })).toHaveCount(0)
+  await form.getByRole('button', { name: 'Import 3 cases', exact: true }).click()
+  await expect(form.locator('[data-import-summary]')).toHaveText('3 cases imported as Draft. 2 scenarios were not imported.')
+  await networkQuiet(page, api)
+  expect(importPosts(world).map((one) => (one.body as { fileName: string }).fileName)).toEqual([FEATURE_FILE, FEATURE_FILE])
+  await form.getByRole('button', { name: 'Pay by bank transfer', exact: true }).click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('case')).toBe(importedCaseId(13))
   assertHermetic(api, errors)
 })
 

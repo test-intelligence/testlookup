@@ -32,6 +32,7 @@ vi.mock('./caseImportModel', async (original) => ({ ...(await original<typeof im
 
 import ImportCasesSection from './ImportCasesSection'
 import { DIRECT_MAX_BYTES, LEAVE_CHECK_TEXT, LEAVE_IMPORT_TEXT, UNDO_ADMIN_TEXT } from './caseImportModel'
+import { FEATURE_TEXT } from './importCasesModel'
 
 const onClose = vi.fn()
 const onImported = vi.fn()
@@ -87,6 +88,21 @@ beforeEach(() => {
 afterEach(() => useAuthStore.setState({ user: null }))
 
 describe('a large file', () => {
+  it('counts scenarios and shows their lines for a feature file', async () => {
+    const headers = { recognised: ['Scenario'], ignored: ['Comments'], unknown: [] }
+    jobs.list.mockResolvedValue({ items: [], total: 0, check: checked({ format: 'gherkin', headers, mapping_report: null }) })
+    render(<Harness />)
+    await waitFor(() => expect(summary()).toBe('12,000 scenarios: 11,990 to create · 0 duplicates · 10 invalid'))
+    expect(await screen.findByRole('columnheader', { name: 'Line' })).toBeInTheDocument()
+    expect(screen.getByText(FEATURE_TEXT)).toBeInTheDocument()
+    expect(screen.getByText('Not imported: Comments')).toBeInTheDocument()
+
+    jobs.apply.mockResolvedValueOnce(job({ kind: 'import', format: 'gherkin', total_rows: 12000 }))
+    now(imported({ format: 'gherkin', headers, mapping_report: null }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import 11,990 cases' }))
+    await waitFor(() => expect(summary()).toBe('11,990 cases imported as Draft. 10 scenarios were not imported.'))
+  })
+
   it('goes to the background when the server says it is too large, and imports in the same two steps', async () => {
     direct.mockRejectedValueOnce(refusal(422, { code: 'import_too_large', message: 'The file has more than 2,000 rows.' }))
     jobs.start.mockResolvedValueOnce(job())

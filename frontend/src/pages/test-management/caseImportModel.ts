@@ -5,7 +5,7 @@
  */
 import type { CaseImport, CaseImportStatus, CaseImportUndo, ImportMode } from '@/types/test-library'
 import { formatCompactDateTime, formatNumber } from '@/utils/formatters'
-import { outcomeLabel, outcomesOf, type OutcomeChip } from './importCasesModel'
+import { outcomeLabel, outcomesOf, rowCount, type OutcomeChip } from './importCasesModel'
 
 /** What the direct import takes (`IMPORT_MAX_BYTES`): a larger file goes to the background at once. */
 export const DIRECT_MAX_BYTES = 5 * 1024 * 1024
@@ -59,12 +59,12 @@ export function percentDone(job: Pick<CaseImport, 'done_rows' | 'total_rows'>): 
   return Math.min(100, Math.floor((job.done_rows / job.total_rows) * 100))
 }
 
-/** "12,400 rows checked" · "Importing: 12,400 of 50,000 rows". */
+/** "12,400 rows checked" · "Importing: 12,400 of 50,000 rows" (scenarios, of a feature file). */
 export function progressText(job: CaseImport): string {
   if (job.cancelling) return STOPPING_TEXT
   if (job.status === 'queued' && job.done_rows === 0) return WAITING_TEXT
-  if (job.kind === 'check') return `Checking the file: ${formatNumber(job.done_rows)} rows checked`
-  return `Importing: ${formatNumber(job.done_rows)} of ${formatNumber(job.total_rows ?? 0)} rows`
+  if (job.kind === 'check') return `Checking the file: ${rowCount(job.done_rows, job.format)} checked`
+  return `Importing: ${formatNumber(job.done_rows)} of ${rowCount(job.total_rows ?? 0, job.format)}`
 }
 
 /** Why a check or an import is not whole: "The import was cancelled. The 4,000 test cases already imported stay as they are." */

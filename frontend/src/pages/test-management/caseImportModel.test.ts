@@ -21,6 +21,9 @@ describe('how far it is', () => {
     [job({ status: 'queued' }), WAITING_TEXT],
     [job({ status: 'queued', done_rows: 400, total_rows: 50000 }), 'Importing: 400 of 50,000 rows'],
     [job({ kind: 'check', total_rows: null, done_rows: 1200 }), 'Checking the file: 1,200 rows checked'],
+    [job({ kind: 'check', total_rows: null, done_rows: 1 }), 'Checking the file: 1 row checked'],
+    [job({ kind: 'check', total_rows: null, done_rows: 1200, format: 'gherkin' }), 'Checking the file: 1,200 scenarios checked'],
+    [job({ done_rows: 400, total_rows: 9000, format: 'gherkin' }), 'Importing: 400 of 9,000 scenarios'],
     [job({ cancelling: true, done_rows: 5 }), STOPPING_TEXT],
   ])('%#', (one, text) => expect(progressText(one)).toBe(text))
 

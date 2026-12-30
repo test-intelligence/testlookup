@@ -210,7 +210,7 @@ export interface TestCaseImportResponse {
   project_id: string
   dry_run: boolean
   file_name: string
-  /** `csv` | `xlsx` */
+  /** `csv` | `xlsx` | `gherkin` */
   format: string
   /** `create` | `upsert` (absent from an older server: `create`). */
   mode?: string

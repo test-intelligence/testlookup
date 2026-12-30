@@ -14,8 +14,13 @@ export const IMPORT_TEMPLATE_HEADERS = ['Title', 'Type', 'Priority', 'Severity',
 
 export const IMPORT_TITLE = 'Import test cases'
 export const IMPORT_TITLE_ID = 'tm-import-title'
-export const IMPORT_ACCEPT = '.csv,.xlsx'
-const IMPORT_LIMITS = 'CSV (UTF-8) or Excel, up to 50 MB and 50,000 rows. A file above 5 MB or 2,000 rows is imported in the background.'
+export const IMPORT_ACCEPT = '.csv,.xlsx,.feature'
+/** TM-1 I6: the format of a Gherkin feature file. Its rows are scenarios, numbered by the line they start on. */
+export const GHERKIN = 'gherkin'
+export const FEATURE_TEXT =
+  'Each scenario is a test case. The import does not update test cases from a feature file: a scenario that was changed since its last import is added as a new one.'
+const IMPORT_LIMITS =
+  'CSV (UTF-8) or Excel, up to 50 MB and 50,000 rows, or a Gherkin feature file, up to 5 MB. A large file is imported in the background.'
 export const IMPORT_LIMITS_TEXT = `${IMPORT_LIMITS} Every case is imported as a Draft.`
 /** In `upsert` mode the last sentence differs: an updated case is not made a Draft again. */
 export const IMPORT_LIMITS_TEXT_UPSERT = `${IMPORT_LIMITS} A new case is imported as a Draft; an updated case keeps its status.`
@@ -77,12 +82,21 @@ export const OUTCOME_TONE: Record<string, string> = {
 
 const plural = (n: number, one: string, many: string) => `${formatNumber(n)} ${n === 1 ? one : many}`
 
+/** "20 rows", or "20 scenarios" of a feature file. */
+export function rowCount(n: number, format?: string): string {
+  return format === GHERKIN ? plural(n, 'scenario', 'scenarios') : plural(n, 'row', 'rows')
+}
+
+export function isFeatureFile(name: string | undefined): boolean {
+  return Boolean(name?.toLowerCase().endsWith('.feature'))
+}
+
 /**
  * The dry run's summary: "20 rows: 17 to create · 0 duplicates · 3 invalid".
  * In `upsert` mode the update outcomes follow the creates:
  * "20 rows: 3 to create · 12 to update · 2 unchanged · 1 conflict · 0 duplicates · 2 invalid".
  */
-export function summaryLine(summary: ImportSummary, mode: ImportMode = 'create'): string {
+export function summaryLine(summary: ImportSummary, mode: ImportMode = 'create', format?: string): string {
   const parts = [`${formatNumber(summary.create)} to create`]
   if (mode === 'upsert') {
     parts.push(
@@ -92,7 +106,7 @@ export function summaryLine(summary: ImportSummary, mode: ImportMode = 'create')
     )
   }
   parts.push(plural(summary.duplicate, 'duplicate', 'duplicates'), `${formatNumber(summary.invalid)} invalid`)
-  return `${plural(summary.rows, 'row', 'rows')}: ${parts.join(' · ')}`
+  return `${rowCount(summary.rows, format)}: ${parts.join(' · ')}`
 }
 
 /**
@@ -101,20 +115,21 @@ export function summaryLine(summary: ImportSummary, mode: ImportMode = 'create')
  * "3 cases imported as Draft. 12 cases updated. 2 rows had no changes. 3 rows were not applied."
  * `applyStatus`: the cases have the file's status, so "as Draft" is left out.
  */
-export function resultLine(summary: ImportSummary, mode: ImportMode = 'create', applyStatus = false): string {
+export function resultLine(summary: ImportSummary, mode: ImportMode = 'create', applyStatus = false, format?: string): string {
   const created = summary.created ?? 0
+  const were = (n: number) => `${rowCount(n, format)} ${n === 1 ? 'was' : 'were'}`
   const head = `${plural(created, 'case', 'cases')} imported${applyStatus ? '' : ' as Draft'}.`
   if (mode !== 'upsert') {
     const notImported = Math.max(0, summary.rows - created)
     if (notImported === 0) return head
-    return `${head} ${plural(notImported, 'row was', 'rows were')} not imported.`
+    return `${head} ${were(notImported)} not imported.`
   }
   const updated = summary.updated ?? 0
   const unchanged = summary.unchanged ?? 0
   const notApplied = Math.max(0, summary.rows - created - updated - unchanged)
   const sentences = [head, `${plural(updated, 'case', 'cases')} updated.`]
-  if (unchanged > 0) sentences.push(`${plural(unchanged, 'row', 'rows')} had no changes.`)
-  if (notApplied > 0) sentences.push(`${plural(notApplied, 'row was', 'rows were')} not applied.`)
+  if (unchanged > 0) sentences.push(`${rowCount(unchanged, format)} had no changes.`)
+  if (notApplied > 0) sentences.push(`${were(notApplied)} not applied.`)
   return sentences.join(' ')
 }
 
@@ -165,21 +180,21 @@ export function changedFieldsLine(fields: readonly string[] | null | undefined):
   return `Changes: ${fields.map((field) => FIELD_LABELS[field] ?? field).join(', ')}`
 }
 
-/** The header report: "Ignored columns: Status, Version" / "Unknown columns: Reviewer" (null when there are none). */
-export function headerReportLines(headers: ImportHeaderReport | undefined): { ignored: string | null; unknown: string | null } {
+/** The header report: "Ignored columns: Status, Version" / "Unknown columns: Reviewer" (null when there are none); "Not imported: Comments" of a feature file. */
+export function headerReportLines(headers: ImportHeaderReport | undefined, format?: string): { ignored: string | null; unknown: string | null } {
   const ignored = headers?.ignored ?? []
   const unknown = headers?.unknown ?? []
   return {
-    ignored: ignored.length ? `Ignored columns: ${ignored.join(', ')}` : null,
+    ignored: ignored.length ? `${format === GHERKIN ? 'Not imported' : 'Ignored columns'}: ${ignored.join(', ')}` : null,
     unknown: unknown.length ? `Unknown columns: ${unknown.join(', ')}` : null,
   }
 }
 
-/** A duplicate's target: "TC-1a2b3c Login works" (an existing case) or "row 7" (an earlier row of the file). */
-export function duplicateTarget(dup: ImportDuplicateOf | null | undefined): string | null {
+/** A duplicate's target: "TC-1a2b3c Login works" (an existing case) or "row 7" (an earlier row of the file; "line 7" of a feature file). */
+export function duplicateTarget(dup: ImportDuplicateOf | null | undefined, format?: string): string | null {
   if (!dup) return null
   if (dup.case_id) return `TC-${dup.case_id.slice(0, 6)}${dup.title ? ` ${dup.title}` : ''}`
-  if (dup.row != null) return `row ${dup.row}`
+  if (dup.row != null) return `${format === GHERKIN ? 'line' : 'row'} ${dup.row}`
   return null
 }
 

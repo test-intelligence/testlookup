@@ -529,13 +529,13 @@ function CaseDetailPanel({
               {caseItem.objective && (
                 <div>
                   <p className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-1">Objective</p>
-                  <p className="text-sm text-[var(--color-text-secondary)]">{caseItem.objective}</p>
+                  <p className="text-sm whitespace-pre-wrap text-[var(--color-text-secondary)]">{caseItem.objective}</p>
                 </div>
               )}
               {caseItem.preconditions && (
                 <div>
                   <p className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-1">Preconditions</p>
-                  <p className="text-sm text-[var(--color-text-secondary)]">{caseItem.preconditions}</p>
+                  <p className="text-sm whitespace-pre-wrap text-[var(--color-text-secondary)]">{caseItem.preconditions}</p>
                 </div>
               )}
               {caseItem.steps && caseItem.steps.length > 0 && (
@@ -547,7 +547,7 @@ function CaseDetailPanel({
               {caseItem.expected_result && (
                 <div>
                   <p className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-1">Expected Result</p>
-                  <p className="text-sm text-[var(--color-text-secondary)]">{caseItem.expected_result}</p>
+                  <p className="text-sm whitespace-pre-wrap text-[var(--color-text-secondary)]">{caseItem.expected_result}</p>
                 </div>
               )}
               {caseItem.test_data && (
@@ -1724,7 +1724,7 @@ export function TestCasesTab({
                       type="button"
                       onClick={() => topSlot.open('import')}
                       className="btn-secondary btn-sm inline-flex items-center gap-1.5"
-                      title="Import test cases from CSV or Excel"
+                      title="Import test cases from CSV, Excel or a Gherkin feature file"
                       aria-label="Import"
                     >
                       <Upload className="h-3.5 w-3.5" />{!activeCase && ' Import'}
