@@ -20,6 +20,7 @@ from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.case_import_mapping import ImportMapping, read_mapping
 from app.core.credential_context import REQUEST_CREDENTIAL_CTX
 from app.core.permissions import rank_index
 from app.models.postgres import ProjectMember, TestCaseImport, TestCaseImportRow, User, UserRole
@@ -72,10 +73,10 @@ def _new(project_id: uuid.UUID, user: User, *, kind: str, file_name: str, fmt: s
 
 
 async def create_check(db: AsyncSession, project_id: uuid.UUID, user: User, *, file_name: str, fmt: str, mode: str,
-                       apply_status: bool, file_bytes: int) -> TestCaseImport:
+                       apply_status: bool, file_bytes: int, mapping: ImportMapping = ImportMapping()) -> TestCaseImport:
     """A queued check of a file. The key is on the row before the file is stored, so no file is ever left behind."""
     job = _new(project_id, user, kind=vocab.KIND_CHECK, file_name=file_name, fmt=fmt, mode=mode,
-               apply_status=apply_status, file_bytes=file_bytes)
+               apply_status=apply_status, file_bytes=file_bytes, mapping=mapping.stored())
     job.storage_key = f"{vocab.STORAGE_PREFIX}/{project_id}/{job.id}.{fmt}"
     return await _create(db, job)
 
@@ -159,6 +160,7 @@ class Work:
     format: str
     mode: str
     apply_status: bool
+    mapping: ImportMapping
     storage_key: Optional[str]
     last_row: int
     counts: dict[str, int]
@@ -182,7 +184,8 @@ async def claim(db: AsyncSession, job_id: uuid.UUID) -> Optional[Work]:
     return Work(
         id=job.id, project_id=job.project_id, requested_by_id=job.requested_by_id, kind=job.kind,
         undoes_id=job.undoes_id, file_name=job.file_name, format=job.format, mode=job.mode,
-        apply_status=job.apply_status, storage_key=job.storage_key, last_row=job.last_row, counts=dict(job.counts or {}),
+        apply_status=job.apply_status, mapping=read_mapping(job.mapping or {}), storage_key=job.storage_key,
+        last_row=job.last_row, counts=dict(job.counts or {}),
         credential_kind=job.credential_kind, credential_id=job.credential_id, token=token,
     )
 
@@ -286,9 +289,11 @@ async def checked(db: AsyncSession, work: Work, *, counts: Mapping[str, int], to
     return job.status
 
 
-async def end(db: AsyncSession, work: Work, outcome: str, *, code: Optional[str] = None, **fmt: Any) -> None:
+async def end(db: AsyncSession, work: Work, outcome: str, *, code: Optional[str] = None,
+              report: Optional[Mapping[str, Any]] = None, **fmt: Any) -> None:
     """The worker's last word on its job (:func:`finish`)."""
-    await finish(db, await _held(db, work, heartbeat_at=_now()), outcome, code=code, **fmt)
+    values = {"report": dict(report)} if report is not None else {}
+    await finish(db, await _held(db, work, heartbeat_at=_now(), **values), outcome, code=code, **fmt)
 
 
 async def finish(db: AsyncSession, job: TestCaseImport, outcome: str, *, code: Optional[str] = None,

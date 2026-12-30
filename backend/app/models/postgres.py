@@ -10553,7 +10553,7 @@ class TestCaseExportJob(Base):
 
 
 class TestCaseImport(Base):
-    """One import of test cases (TM-1 I3, I7; migration 0318), or the undo of one.
+    """One import of test cases (TM-1 I3, I7; migrations 0318 and 0319), or the undo of one.
 
     Every import that changed a case is recorded, whether it ran in the request
     or in a worker (``background``). A background import starts as a ``check``,
@@ -10606,6 +10606,8 @@ class TestCaseImport(Base):
     mode: Mapped[str] = mapped_column(String(10), nullable=False, default="create", server_default=text("'create'"))
     #: the file's statuses are applied too (an administrator asked for it)
     apply_status: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    #: what the file's own columns and values are read as (core/case_import_mapping.py); NULL without a mapping
+    mapping: Mapped[Optional[dict]] = mapped_column(JSONB(none_as_null=True), nullable=True)
     #: rows of the file with something in them; NULL until they are counted
     total_rows: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     done_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))

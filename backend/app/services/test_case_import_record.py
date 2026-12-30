@@ -75,6 +75,7 @@ async def save_rows(db: AsyncSession, import_id: uuid.UUID, results: Sequence[Ma
 def header_report(parsed: "ParsedImport", new_folders: Sequence[str], count: Optional[int] = None) -> dict[str, Any]:
     return {
         "headers": parsed.headers(),
+        "mapping_report": parsed.mapping_report(),
         "new_folders": list(new_folders[: vocab.NEW_FOLDERS_LISTED]),
         "new_folders_count": len(new_folders) if count is None else count,
     }
@@ -91,6 +92,7 @@ async def record_direct(db: AsyncSession, run: "Run", parsed: "ParsedImport", ju
         id=uuid.uuid4(), project_id=run.project_id, requested_by_id=getattr(actor, "id", None),
         kind=vocab.KIND_IMPORT, background=False, status=vocab.SUCCEEDED, file_name=run.file_name,
         format=parsed.format, mode=run.options.mode, apply_status=run.options.apply_status,
+        mapping=run.options.mapping.stored(),
         total_rows=len(judged.results), done_rows=len(judged.results),
         last_row=judged.results[-1]["row"] if judged.results else 0, counts=counts,
         report=header_report(parsed, judged.new_folders), file_bytes=file_bytes,
@@ -199,6 +201,7 @@ def _facts(job: TestCaseImport, names: Mapping[uuid.UUID, str]) -> dict[str, Any
         "done_rows": job.done_rows,
         "cancelling": job.cancel_requested_at is not None and job.status in vocab.LIVE_STATUSES,
         "headers": report.get("headers") or {"recognised": [], "ignored": [], "unknown": []},
+        "mapping_report": report.get("mapping_report"),
         "new_folders": report.get("new_folders") or [],
         "new_folders_count": int(report.get("new_folders_count") or 0),
         "error_code": job.error_code,

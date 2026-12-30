@@ -106,9 +106,15 @@ def cases(count: int, name: str = "Case", start: int = 1) -> list[tuple[str, str
     return [(f"{name} {n:05d}", "Open the page", "high") for n in range(start, start + count)]
 
 
-async def start(world, content: bytes, *, by=None, name: str = "cases.csv", expect: int = 202, project=None, **params):
+def form(mapping: Any) -> dict[str, str]:
+    """The ``mapping`` of a request: a JSON object as text."""
+    return {} if mapping is None else {"mapping": mapping if isinstance(mapping, str) else json.dumps(mapping)}
+
+
+async def start(world, content: bytes, *, by=None, name: str = "cases.csv", expect: int = 202, project=None,
+                mapping: Any = None, **params):
     return await call(
-        world, "POST", "/case-imports", user=by, expect=expect, files={"file": (name, content)},
+        world, "POST", "/case-imports", user=by, expect=expect, files={"file": (name, content)}, data=form(mapping),
         params={"project_id": str((project or world.project).id), **params},
     )
 
@@ -147,9 +153,9 @@ async def imported(world, content: bytes, *, by=None, **params):
 
 
 async def direct(world, content: bytes, *, by=None, name: str = "cases.csv",
-                 expected: Iterable[str] = ("created", "updated", "unchanged"), **params):
+                 expected: Iterable[str] = ("created", "updated", "unchanged"), mapping: Any = None, **params):
     answer = await call(
-        world, "POST", "/cases/import", user=by, files={"file": (name, content)},
+        world, "POST", "/cases/import", user=by, files={"file": (name, content)}, data=form(mapping),
         params={"project_id": str(world.project.id), "dry_run": "false", **params},
     )
     assert {row["outcome"] for row in answer["rows"]} <= set(expected), answer["rows"]
@@ -197,6 +203,6 @@ async def change_job(world, import_id, **values) -> None:
 
 
 __all__ = [
-    "ImportRow", "cases", "change_job", "count", "csv_file", "direct", "edited", "exported", "import_world", "imported",
+    "ImportRow", "cases", "change_job", "count", "csv_file", "direct", "edited", "exported", "form", "import_world", "imported",
     "job", "json", "read", "rows", "start", "stored", "work",
 ]

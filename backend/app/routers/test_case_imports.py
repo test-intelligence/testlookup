@@ -25,7 +25,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 import structlog
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -40,14 +40,14 @@ from app.core.deps import (
 from app.core.test_library_vocab import IMPORT_MODE_INVALID, IMPORT_MODES, IMPORT_NOT_A_FILE, IMPORT_STATUS_ADMIN
 from app.db.postgres import get_db
 from app.models.postgres import TestCaseImport, User, UserRole
-from app.models.schemas import ImportHeaderReport, ImportRowResult, ImportSummary
+from app.models.schemas import ImportHeaderReport, ImportMappingReport, ImportRowResult, ImportSummary
 from app.services import download_audit
 from app.services import test_case_import_job_service as jobs
 from app.services import test_case_import_job_vocab as vocab
 from app.services import test_case_import_record as record
 from app.services.agent_case_visibility import require_safe_access
 from app.services.csv_safe import filename_segment
-from app.services.test_case_import_file import XLSX_MAGIC, format_of, safe_file_name
+from app.services.test_case_import_file import XLSX_MAGIC, format_of, mapping_of, safe_file_name
 from app.services.test_case_lifecycle_service import LEAD_ROLES, load_acting_role
 from app.services.test_management_metrics_service import emit_staged_test_management_metrics
 from app.worker import test_case_import_runner as runner
@@ -98,6 +98,7 @@ class CaseImportRead(BaseModel):
     done_rows: int = 0
     cancelling: bool = False
     headers: ImportHeaderReport
+    mapping_report: Optional[ImportMappingReport] = None    # None: an import from before mappings
     new_folders: List[str] = Field(default_factory=list)
     new_folders_count: int = 0
     error_code: Optional[str] = None
@@ -168,12 +169,14 @@ async def start_case_import(
     mode: str = Query("create"),
     apply_status: bool = Query(False),
     file: UploadFile = File(...),
+    mapping: Optional[str] = Form(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.TESTER)),
 ):
     """Check a file of up to 50 MB and 50,000 rows in the background; no test case is written.
 
-    The columns, ``mode`` and ``apply_status`` are those of ``POST /cases/import``.
+    The columns, ``mode``, ``apply_status`` and ``mapping`` are those of ``POST /cases/import``;
+    the import that follows the check uses the same mapping.
     The answer is the check. Read it until ``status`` is ``checked``, look at its
     rows, then apply it. A check that nobody applies is removed after 24 hours.
     """
@@ -183,6 +186,7 @@ async def start_case_import(
         raise HTTPException(status_code=422, detail=IMPORT_MODE_INVALID)
     if apply_status:
         await _instance_admin(current_user)
+    read_by = mapping_of(mapping)
     name = safe_file_name(file.filename)
     fmt = format_of(name)
     size = _size_of(file)
@@ -194,7 +198,7 @@ async def start_case_import(
         if not starts_as_zip:
             raise HTTPException(status_code=400, detail=IMPORT_NOT_A_FILE)
     job = await jobs.create_check(db, project_id, current_user, file_name=name, fmt=fmt, mode=mode,
-                                  apply_status=apply_status, file_bytes=size)
+                                  apply_status=apply_status, file_bytes=size, mapping=read_by)
     job_id, key = job.id, job.storage_key
     # Committed before the file is stored: the row names the file, so it is never left behind, and the
     # request holds no connection while it uploads.

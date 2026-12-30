@@ -7,9 +7,11 @@ together).
 """
 from __future__ import annotations
 
+from app.core.case_import_mapping import NO_TITLE_COLUMN_CODE
 from app.core.test_library_vocab import (
     IMPORT_FORMATS,
     IMPORT_MODES,
+    IMPORT_NO_TITLE_COLUMN,
     IMPORT_OUTCOMES,
     IMPORT_UPSERT_OUTCOMES,
 )
@@ -101,6 +103,7 @@ SENTENCES: dict[str, str] = {
     # what a job row says when it stops
     "requester_gone": "The account that started this no longer has the access it needs in the project.",
     "file_refused": "{detail}",
+    NO_TITLE_COLUMN_CODE: IMPORT_NO_TITLE_COLUMN,          # the job's mapping report lists the columns it has
     "file_unreadable": "The stored file could not be read. Start the import again.",
     "job_error": "It stopped because of an error ({error_type}).",
     "interrupted": "It was interrupted several times and stopped.",

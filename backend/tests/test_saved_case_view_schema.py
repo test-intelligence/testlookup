@@ -50,7 +50,7 @@ def test_the_page_and_kind_grow_append_only():
     pages = get_args(SAVED_VIEW_PAGES)
     assert pages[:8] == ("dashboard", "trends", "coverage", "defects", "failures", "summary_report", "explore", "search")
     assert pages[8:] == ("test_management",)
-    assert SAVED_VIEW_KINDS == ("report_view", "search", "test_case_view")
+    assert SAVED_VIEW_KINDS == ("report_view", "search", "test_case_view", "case_import_mapping")
 
 
 def test_a_valid_view_is_normalised():
