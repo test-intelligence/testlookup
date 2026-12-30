@@ -15,7 +15,6 @@ import csv
 import io
 import json
 import re
-import zipfile
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any, Generator, Optional, Sequence
@@ -58,6 +57,7 @@ from app.core.test_library_vocab import (
     IMPORT_V2_HEADERS,
     IMPORT_XLSX_TOO_BIG,
 )
+from app.services.safe_archive import UnsafeZipError, measure_zip
 from app.services.test_case_field_vocab import Field
 
 _READ_CHUNK = 64 * 1024
@@ -65,6 +65,9 @@ _SNIFFED_CHARS = 8192
 _XML_INVALID = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")      # = test_management_exports._strip_control_chars
 _FILE_NAME_UNSAFE = re.compile(r"[\x00-\x1f\x7f]")
 XLSX_MAGIC = b"PK\x03\x04"
+#: The most parts a workbook may list. One with a few hundred pictures has under a thousand; ``zipfile``
+#: builds an object for every part that is listed, and a million of them cost a worker 700 MB.
+XLSX_MAX_PARTS = 10_000
 
 Row = tuple[int, dict[str, str]]
 
@@ -225,13 +228,15 @@ def _csv_rows(content: bytes) -> Generator[list[str], None, None]:
 def _xlsx_rows(content: bytes, limits: Limits) -> Generator[list[str], None, None]:
     if not content.startswith(XLSX_MAGIC):
         raise HTTPException(status_code=400, detail=IMPORT_NOT_A_FILE)
+    # openpyxl reads most parts whole, and ``zipfile`` unpacks all that a part holds before it cuts the
+    # result to the size the archive states. So the sizes are not taken from the archive: it is unpacked
+    # once here, in bounded pieces that are dropped. After that no part holds more than it states, and
+    # openpyxl can be given the same bytes (no second copy of the workbook is built).
     try:
-        with zipfile.ZipFile(io.BytesIO(content)) as archive:
-            expanded = sum(member.file_size for member in archive.infolist())
-    except (zipfile.BadZipFile, ValueError, OSError):
-        raise HTTPException(status_code=422, detail=IMPORT_UNREADABLE) from None
-    if expanded > limits.expanded:
-        raise HTTPException(status_code=422, detail=limits.workbook_too_large)
+        measure_zip(io.BytesIO(content), max_total=limits.expanded, max_entries=XLSX_MAX_PARTS)
+    except UnsafeZipError as exc:
+        detail = limits.workbook_too_large if exc.code == "zip_too_large" else IMPORT_UNREADABLE
+        raise HTTPException(status_code=422, detail=detail) from None
     from openpyxl import load_workbook      # defusedxml is installed: openpyxl parses through it
 
     try:

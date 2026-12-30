@@ -211,6 +211,10 @@ Every night at 04:40 UTC the task `app.worker.tasks.check_test_management_data` 
 
 A tool result or resource of the MCP server now holds at most 50,000 characters. A longer one is cut and says what is missing and how to ask for less. No client setting changes. A script that calls the MCP server and needs long results whole can set `TESTLOOKUP_MCP_MAX_RESULT_CHARS` higher, or to `0` for no limit as before; the REST API has never had this limit and has none now. Any other value under `10000` stops the MCP server at start.
 
+### Uploaded archives must be packed with Deflate
+
+A report archive sent to the upload API and a project archive given to the project import are refused when one of their entries is packed with bzip2, LZMA or Zstandard: the upload fails with the code `unsupported_compression`, the import with `unsafe_archive`. An entry packed that way cannot be unpacked in pieces of a known size, so a small upload could take gigabytes of memory. `zip`, 7-Zip, Python's `zipfile` and this server's own exports write Deflate (or store an entry unpacked) unless asked otherwise, so nothing changes for them. A job that asks its tool for another method (`zip -Z bzip2`, `7z a -tzip -mm=LZMA`) has to drop that option. No setting brings the old behaviour back.
+
 ### Assistants can sign in with OAuth, once you turn it on
 
 Migration `0288` adds four tables (`oauth_clients`, `oauth_grants`, `oauth_authorization_codes`, `oauth_tokens`) and changes no other. OAuth sign-in is off by default, and nothing about access tokens or API keys changes, whether it is on or off.

@@ -79,7 +79,7 @@ from app.services.project_export_entities import (
     plan,
 )
 from app.services.project_import_rows import row_model_for, row_values
-from app.services.safe_archive import UnsafeZipError, looks_like_zip, scan_zip
+from app.services.safe_archive import UnsafeZipError, looks_like_zip, member_bytes, scan_zip
 from app.services.shared_step_vocab import relinked
 from app.services.test_case_field_vocab import USER as PERSON_FIELD
 
@@ -510,10 +510,16 @@ def _read_manifest(zf: zipfile.ZipFile) -> tuple[dict[str, Any], str]:
         info = zf.getinfo(_MANIFEST)
     except KeyError:
         raise ProjectImportFailed("not_a_project_export") from None
-    with zf.open(info) as fh:
-        raw = fh.read(_MANIFEST_MAX_BYTES + 1)
-    if len(raw) > _MANIFEST_MAX_BYTES:
-        raise ProjectImportFailed("not_a_project_export")
+    # This read comes BEFORE the safe scan (the scan's caps depend on what the manifest says), so it is the
+    # scan's own bounded read: ``read(n)`` of a bzip2 / LZMA / Zstandard member is not bounded by ``n``.
+    try:
+        raw = member_bytes(zf, info, _MANIFEST_MAX_BYTES)
+    except UnsafeZipError as exc:
+        if exc.code == "zip_bomb":                    # a manifest over the limit is no export's manifest
+            raise ProjectImportFailed("not_a_project_export") from None
+        if exc.code == "bad_zip":                     # as ``_scan`` answers them
+            raise ProjectImportFailed("not_a_zip") from None
+        raise ProjectImportFailed("unsafe_archive", message=exc.message) from None
     try:
         manifest = json.loads(raw.decode("utf-8"), parse_constant=_refuse_constant)
     except (UnicodeDecodeError, ValueError):

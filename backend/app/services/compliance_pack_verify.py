@@ -40,6 +40,7 @@ import json
 import uuid
 import zipfile
 from collections import Counter
+from contextlib import closing
 from datetime import datetime, timezone
 from typing import IO, Any, Mapping, Optional
 
@@ -54,6 +55,7 @@ from app.services.compliance_signing import (
     key_id_for,
     statement_bytes,
 )
+from app.services.safe_archive import member_bytes, member_chunks
 
 VERIFY_RESULTS = ("verified", "tampered", "unreadable")
 CHAIN_STATES = ("intact", "broken")
@@ -90,11 +92,13 @@ def _sha256(data: bytes) -> str:
 
 def _member_sha256(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> Optional[str]:
     """Stream a member through SHA-256; ``None`` when it cannot be read (a CRC
-    error from bytes edited in place, an unsupported or encrypted entry)."""
+    error from bytes edited in place, an unsupported or encrypted entry, one
+    packed with a method that cannot be read in bounded pieces, one that holds
+    more than the pack states for it: ``safe_archive.member_chunks``)."""
     digest = hashlib.sha256()
     try:
-        with zf.open(info) as handle:
-            for chunk in iter(lambda: handle.read(65_536), b""):
+        with closing(member_chunks(zf, info)) as chunks:
+            for chunk in chunks:
                 digest.update(chunk)
     except Exception:  # noqa: BLE001 - an unreadable member is a changed member
         return None
@@ -102,10 +106,9 @@ def _member_sha256(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> Optional[str]:
 
 
 def _read_small(zf: zipfile.ZipFile, info: zipfile.ZipInfo, limit: int) -> Optional[bytes]:
-    if info.file_size > limit:
-        return None
+    """A member of at most ``limit`` bytes, whole; ``None`` when it states or holds more, or cannot be read."""
     try:
-        return zf.read(info)
+        return member_bytes(zf, info, limit)
     except Exception:  # noqa: BLE001
         return None
 
