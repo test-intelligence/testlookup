@@ -6,7 +6,8 @@ import { Toaster } from 'react-hot-toast'
 import { SWRConfig } from 'swr'
 import App from './App'
 import { ErrorBoundary } from './components/ErrorBoundary'
-import { installGlobalErrorHandlers, setTelemetrySuppressed } from './utils/errorReporting'
+import { installGlobalErrorHandlers, setReportContext, setTelemetrySuppressed } from './utils/errorReporting'
+import { recentFailedRequestIds } from './services/apiErrors'
 import './index.css'
 import './store/themeStore' // Apply saved theme on load (before first paint)
 import { useAuthStore } from './store/authStore'
@@ -29,6 +30,11 @@ installGlobalErrorHandlers()
 // session sends none. Wired here, where both modules are already imported: an
 // import between them splits the reporter into an eager chunk of its own.
 setTelemetrySuppressed(() => useAuthStore.getState().demoSession)
+// An error report carries the ids of the last failed API requests, so it can be joined to their server logs.
+setReportContext(() => {
+  const ids = recentFailedRequestIds()
+  return ids.length ? { recent_request_ids: ids } : {}
+})
 
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('Failed to find the root element');

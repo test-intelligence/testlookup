@@ -2048,6 +2048,25 @@ def test_the_whole_history_is_scanned_on_a_schedule_with_the_same_gitleaks() -> 
     assert not steps[-1].get("continue-on-error")
 
 
+def test_an_accepted_history_finding_is_one_line_of_one_commit() -> None:
+    """gitleaks reads ``.gitleaksignore`` in every scan, the pull request one included.
+
+    An entry without its commit (``path:rule:line``) would hide a new leak on that line too, and gitleaks
+    accepts one without a word. So every entry names a full commit id, and every group says why.
+    """
+    text = (ROOT / ".gitleaksignore").read_text(encoding="utf-8")
+    header, *groups = [block.splitlines() for block in text.strip().split("\n\n")]
+    assert groups and all(line.startswith("#") for line in header)
+    entries = []
+    for group in groups:
+        fingerprints = [line for line in group if not line.startswith("#")]
+        assert group[0].startswith("# ") and fingerprints, f"a group needs a reason and entries: {group[0]}"
+        entries += fingerprints
+    wrong = [e for e in entries if not re.fullmatch(r"[0-9a-f]{40}:[^:*\s]+:[a-z0-9-]+:[1-9][0-9]*", e)]
+    assert not wrong, f"not an exact <commit>:<path>:<rule>:<line> fingerprint: {wrong}"
+    assert len(entries) == len(set(entries))
+
+
 # ── One CI run per commit on main ────────────────────────────────────────────
 
 PER_COMMIT_GROUP = (
