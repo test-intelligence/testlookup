@@ -83,6 +83,31 @@ retries. Type checking, production builds, licenses, bundle budgets and theme
 checks passed. Pre-PR review additionally corrected the PostgreSQL suite-trend
 expectations and its parity golden to enforce exactly N daily buckets.
 
+The expanded follow-up loop passed 85 backend tests, 631 frontend tests and
+14 browser cases, without skips or browser retries. It adds the read-only
+onboarding handoff and the renamed personal-notification threshold to the
+bounded browser lane. The complete notification file separately passed all
+seven cases against the development server used by CI; its SMTP inventory
+intentionally depends on development StrictMode and is not run against the
+production preview.
+
+The first full PR run at `bd851afe7ace6af1b000657dfc1d7ba40498d662` passed
+36,290 backend tests (3,362 recorded skips), with 94.24% coverage, and 3,335
+database integration tests (five recorded skips and 40 deselections). The
+frontend coverage/build, cross-cutting quality, DCO and dependency checks also
+passed. Browser checks exposed stale onboarding/notification assertions and
+Linux visual baselines; these are separate follow-ups, not an overall CI pass.
+The original failure and cancellation evidence is retained for comparison.
+
+Twenty Linux screenshot baselines were reviewed and imported byte-for-byte
+from all-eight-shard successful capture run `52653237126`, pinned to the
+same source SHA above. Manifest source attribution and image/ZIP checksums
+were verified. The reviewed changes cover analytics labels and table wrapping,
+plus a one-pixel capture-boundary shift and small icon raster differences in
+the Coverage charts. The six Overview/Summary images also match the first CI
+failure and retry images exactly. Capture mode establishes baseline provenance;
+the next normal CI run must still compare against these committed images.
+
 Website browser checks passed 24/24 twice. The same checks against its baseline
 failed 18 times across all four finding IDs. Six Node tests, targeted lint and
 normal Astro diagnostics also passed. Full website generation remains pending:

@@ -53,7 +53,10 @@ FRONTEND_TESTS = [
 ]
 BROWSER_TESTS = [
     "exploratory-test-management.spec.ts", "qa-mobile-failure-detail.spec.ts", "in-page-runs.spec.ts",
+    "getting-started-journey.spec.ts",
 ]
+NOTIFICATION_BROWSER_SPEC = "settings-notifications.spec.ts"
+NOTIFICATION_BROWSER_CASE = r"(?:^|\s)/settings/my-notifications holds the personal preferences, two columns, and asks for nothing of the server$"
 
 
 def fingerprint() -> str:
@@ -115,6 +118,7 @@ def main() -> int:
     required += [FRONTEND / path for path in FRONTEND_TESTS]
     if args.browser:
         required += [FRONTEND / "tests/ci-e2e" / path for path in BROWSER_TESTS]
+        required.append(FRONTEND / "tests/ci-e2e" / NOTIFICATION_BROWSER_SPEC)
     missing = [str(path.relative_to(ROOT)) for path in required if not path.is_file()]
     if missing:
         parser.error("Missing regression files: " + ", ".join(missing))
@@ -213,6 +217,9 @@ def main() -> int:
             run(f"{iteration}-frontend", [node, "node_modules/vitest/vitest.mjs", "run", *FRONTEND_TESTS, "--maxWorkers=2", "--reporter=default", "--reporter=junit", f"--outputFile.junit={out / f'{iteration}-frontend.xml'}"], FRONTEND)
             if args.browser:
                 run(f"{iteration}-browser", [node, "node_modules/@playwright/test/cli.js", "test", "--config", "playwright.exploratory.config.ts", "--output", str(out / f"{iteration}-browser-artifacts"), *BROWSER_TESTS], FRONTEND, 240)
+                # The file's SMTP inventory explicitly requires dev StrictMode.
+                # This personal-preferences case has the same inventory in preview.
+                run(f"{iteration}-notifications-browser", [node, "node_modules/@playwright/test/cli.js", "test", "--config", "playwright.exploratory.config.ts", "--output", str(out / f"{iteration}-notifications-browser-artifacts"), NOTIFICATION_BROWSER_SPEC, "--grep", NOTIFICATION_BROWSER_CASE], FRONTEND, 240)
         if args.build:
             run("build-types", [node, "node_modules/@typescript/native/bin/tsc", "-p", "tsconfig.build.json"], FRONTEND)
             run("build", [node, "node_modules/vite/bin/vite.js", "build"], FRONTEND)
