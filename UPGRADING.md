@@ -391,6 +391,8 @@ Migration `0320` lets `test_case_imports.format` also be `gherkin`. No row is re
 
 - **One new Python package**, `gherkin-official`, the parser of the Cucumber project. The published images have it. If you run the backend from source, install `backend/requirements.txt` again before you start it.
 - **Restart the workers with the API.** A worker of the version before cannot read a feature file.
+- **The report of an import has two more columns**, `File` and `Line`, after `Undo note`. They are filled for an import of several feature files and empty otherwise. A script that reads the report by the names of its columns, or by the first ten, goes on working.
+- **Update the CLI with the server.** `cases import <folder>` and a `.zip` of feature files need this version of the server. An older server refuses them: "Upload a .csv or .xlsx file."
 
 ### Scripts in the backend image start by path
 
