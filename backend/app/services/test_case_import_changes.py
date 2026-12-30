@@ -36,7 +36,7 @@ def edited(raw: Mapping[str, str], columns: set[str], exported: Mapping[str, str
     same = {
         column for column, text in exported.items()
         # Excel hides the ' an export puts before a formula character, and some programs drop it on saving.
-        if column in columns and _plain(raw.get(column, "")) in (_plain(text), _plain(text.removeprefix("'")))
+        if _plain(raw.get(column, "")) in (_plain(text), _plain(text.removeprefix("'")))
     }
     return {column: text for column, text in raw.items() if column not in same}, columns - same
 

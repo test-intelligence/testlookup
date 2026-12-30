@@ -172,6 +172,13 @@ def test_an_answer_shows_changes_until_its_allowance_is_used():
     assert allowance.take(small) is small
 
 
+def test_a_reference_is_as_long_as_its_column():
+    longest = "testrail:" + "C" * (V.EXTERNAL_REF_MAX - len("testrail:"))
+    assert V.normalize_external_ref(longest) == longest
+    with pytest.raises(ValueError):
+        V.normalize_external_ref(longest + "C")
+
+
 @pytest.mark.parametrize(("ref", "constraint", "told"), [
     ("testrail:C1", "uq_mtc_external_ref", True),
     ("testrail:C1", "fk_managed_test_cases_folder", False),

@@ -39,8 +39,10 @@ from app.models.postgres import (
     User,
     UserRole,
 )
+from app.models.schemas import ManagedTestCaseUpdate
 from app.services import feature_flags, test_case_lifecycle_service
 from app.services.test_case_lifecycle_service import import_status
+from app.services.test_management_service import update_managed_test_case
 from tests.integration.plan_run_world import STEPS, call, case, client, plan_run_world, user
 
 pytest.importorskip("asyncpg")
@@ -213,7 +215,7 @@ async def test_the_json_carries_the_owner_the_reference_and_the_requirements(wor
 async def test_the_dry_run_shows_both_sides_and_the_apply_is_one_version(world):
     formula, *_ = await awkward(world)
     before = await stored(world, formula)
-    trail = len(await audits(world, formula))
+    trail, told = len(await audits(world, formula)), await feed(world)
 
     def edit(rows):
         row = rows["'=SUM(A1) formula"]
@@ -263,11 +265,12 @@ async def test_the_dry_run_shows_both_sides_and_the_apply_is_one_version(world):
     assert newest.change_summary == f"Imported from cases.csv (row {row['row']})"
     assert [(one["requirement_key"], one["link_type"]) for one in newest.requirement_links] == wanted
     assert newest.external_ref == "testrail:C99"
+    (entry,) = await rows_of(world, AuditRow, AuditRow.entity_id == formula, AuditRow.action == "updated")
+    assert entry.details == newest.change_summary
     # the edit is one row in the trail, the move and each link have their own, and the feed has one for the file
     trail_now = (await audits(world, formula))[trail:]
     assert sorted(trail_now) == ["moved"] + ["requirement_linked"] * 2 + ["requirement_unlinked"] * 3 + ["updated"]
-    assert (await feed(world)).count("test_case.imported") == 1
-    assert "test_case.requirement_unlinked" not in await feed(world)
+    assert sorted(await feed(world)) == sorted([*told, "test_case.imported"])
 
 
 async def test_a_conflict_says_who_changed_the_case_and_the_file_wins_nothing(world):
@@ -513,9 +516,46 @@ async def test_a_review_or_a_signature_still_decides(world):
     # The change itself refuses too: a setting that is turned on while a file is imported still counts.
     async with world.factory() as session:
         row = await session.get(ManagedTestCase, uuid.UUID(answer["rows"][0]["case_id"]))
+        by = await session.get(User, world.admin.id)
         with pytest.raises(HTTPException) as refused:
-            await import_status(session, row, "approved", await session.get(User, world.admin.id), reason="x", announce=False)
+            await import_status(session, row, "approved", by, reason="x", announce=False)
         assert refused.value.status_code == 403 and row.status == "draft"
+        # So does a review that began, and a case can never be put into one.
+        started = await session.get(ManagedTestCase, reviewed)
+        with pytest.raises(HTTPException) as refused:
+            await import_status(session, started, "deprecated", by, reason="x", announce=False)
+        assert (refused.value.status_code, refused.value.detail) == (409, v.IMPORT_WARN_STATUS_IN_REVIEW)
+        assert started.status == "review_requested"
+        with pytest.raises(ValueError):
+            await import_status(session, row, "under_review", by, reason="x", announce=False)
+
+
+async def test_a_pull_requests_review_decides_too(world):
+    drafted = await case(world, "Drafted for a pull request")
+    async with world.factory() as session:
+        (await session.get(ManagedTestCase, drafted)).pr_draft_decision = "accepted"
+        await session.commit()
+    content = edited(await exported(world), lambda rows: rows["Drafted for a pull request"].update({"Status": "approved"}))
+    answer = await upload(world, content, by=world.admin, apply_status=True, dry_run=False)
+    assert (answer["rows"][0]["outcome"], answer["rows"][0]["warnings"]) == ("unchanged", [v.IMPORT_WARN_STATUS_IN_REVIEW])
+    assert (await stored(world, drafted)).status == "draft"
+
+
+async def test_each_imported_status_brings_its_own_facts_and_clears_the_others(world):
+    one = await case(world, "Moved about")
+    facts = ("needs_update_reason", "deprecation_reason", "deprecated_by_id", "archived_by_id")
+    async with world.factory() as session:
+        row, by = await session.get(ManagedTestCase, one), await session.get(User, world.admin.id)
+        found = {}
+        for status in ("needs_update", "deprecated", "active", "archived", "draft"):
+            await import_status(session, row, status, by, reason="from the file", announce=False)
+            found[status] = {fact: getattr(row, fact) for fact in facts if getattr(row, fact) is not None}
+            assert (row.deprecated_at is not None, row.archived_at is not None) == (status == "deprecated", status == "archived")
+    assert found == {
+        "needs_update": {"needs_update_reason": "from the file"},
+        "deprecated": {"deprecation_reason": "from the file", "deprecated_by_id": world.admin.id},
+        "active": {}, "archived": {"archived_by_id": world.admin.id}, "draft": {},
+    }
 
 
 # ── one case has a reference ─────────────────────────────────────────────────
@@ -561,6 +601,26 @@ async def test_two_requests_at_the_same_moment_get_one_reference_and_one_refusal
 
     answers = sorted(await asyncio.gather(_create("One of two"), _create("Two of two")), key=lambda one: one[0])
     assert answers == [(201, None), (409, v.EXTERNAL_REF_TAKEN_RACE.format(ref="jira:QA-1"))]
+
+    async def _edit(case_id):
+        async with client(world, world.tess) as http:
+            answer = await http.patch(f"/api/v1/test-management/cases/{case_id}", json={
+                "expected_version": 1, "external_ref": "jira:QA-2"})
+        return answer.status_code, answer.json().get("detail")
+
+    both = [await case(world, title) for title in ("One to edit", "Two to edit")]
+    answers = sorted(await asyncio.gather(*map(_edit, both)), key=lambda one: one[0])
+    assert answers == [(200, None), (409, v.EXTERNAL_REF_TAKEN_RACE.format(ref="jira:QA-2"))]
+
+
+async def test_an_edit_from_a_file_keeps_the_rules_of_an_edit_on_the_page(world):
+    one = await case(world, "Ruled")
+    async with world.factory() as session:
+        with pytest.raises(HTTPException) as refused:
+            await update_managed_test_case(
+                session, uuid.UUID(str(one)), ManagedTestCaseUpdate(expected_version=1, priority="whatever"),
+                await session.get(User, world.tess.id), change_type="imported")
+    assert refused.value.status_code == 422 and "priority must be" in refused.value.detail
 
 
 async def test_a_copy_and_an_old_version_leave_the_reference_where_it_is(world):
