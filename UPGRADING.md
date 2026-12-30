@@ -378,6 +378,13 @@ Migration `0318` adds two tables, `test_case_imports` and `test_case_import_rows
 - **The upload may be up to 50 MB.** The routes and proxies in this repository allow it. If you run your own reverse proxy in front of the API, its limit on the request body must allow it too.
 - **`POST /api/v1/test-management/cases/import` says why a file is too large in a new form**: `413` and `422` carry `{"code": "import_too_large", "message"}` in `detail`. It was a sentence before.
 
+### A mapping for files with other column names
+
+Migration `0319` adds the empty column `mapping` to `test_case_imports`. No row is rewritten, and the downgrade drops the column.
+
+- **A file without a title column is refused in a new form**: `POST /api/v1/test-management/cases/import` answers `422` with `{"code": "import_no_title_column", "message", "mapping_report"}` in `detail`. It was a sentence before. The message is the same.
+- **Update the CLI with the server.** `cases import --map`, `--map-value` and `--mapping` need this version of the server. An older server ignores a mapping and reads the file by its own column names.
+
 ### Scripts in the backend image start by path
 
 `python scripts/verify_audit_seal.py`, `python scripts/scrub_stored_names.py` and `python scripts/lock_out_restored_accounts.py` ended with `No module named 'app'` in the published images. They now start. In an image of 0.1.1, use `python -m scripts.verify_audit_seal`.

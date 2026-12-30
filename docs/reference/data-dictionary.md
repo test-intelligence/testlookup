@@ -181,7 +181,7 @@ Current SQLAlchemy metadata, without a database connection. All columns, server/
 | [test_case_folders](#test_case_folders) | TestCaseFolder | 10 |
 | [test_case_history](#test_case_history) | TestCaseHistory | 8 |
 | [test_case_import_rows](#test_case_import_rows) | TestCaseImportRow | 11 |
-| [test_case_imports](#test_case_imports) | TestCaseImport | 30 |
+| [test_case_imports](#test_case_imports) | TestCaseImport | 31 |
 | [test_case_requirement_links](#test_case_requirement_links) | TestCaseRequirementLink | 10 |
 | [test_case_reviews](#test_case_reviews) | TestCaseReview | 13 |
 | [test_case_templates](#test_case_templates) | TestCaseTemplate | 15 |
@@ -6709,7 +6709,7 @@ test_case: Mapped['TestCase'] = relationship('TestCase', back_populates='history
 
 ## test_case_import_rows
 
-[backend/app/models/postgres.py:10640](../../backend/app/models/postgres.py#L10640)
+[backend/app/models/postgres.py:10642](../../backend/app/models/postgres.py#L10642)
 
 What became of one row of an imported file (TM-1 I3, I7; migration 0318).
 
@@ -6745,7 +6745,7 @@ Constraints and indexes:
 
 [backend/app/models/postgres.py:10555](../../backend/app/models/postgres.py#L10555)
 
-One import of test cases (TM-1 I3, I7; migration 0318), or the undo of one.
+One import of test cases (TM-1 I3, I7; migrations 0318 and 0319), or the undo of one.
 
 Every import that changed a case is recorded, whether it ran in the request
 or in a worker (``background``). A background import starts as a ``check``,
@@ -6771,6 +6771,7 @@ for it, a recorded import by every member of the project.
 | `format` | `VARCHAR(10)` | False | False | `—` |  |
 | `mode` | `VARCHAR(10)` | False | False | `server='create'; application=create` |  |
 | `apply_status` | `BOOLEAN` | False | False | `server=false; application=False` |  |
+| `mapping` | `JSONB` | True | False | `—` |  |
 | `total_rows` | `INTEGER` | True | False | `—` |  |
 | `done_rows` | `INTEGER` | False | False | `server=0; application=0` |  |
 | `last_row` | `INTEGER` | False | False | `server=0; application=0` |  |

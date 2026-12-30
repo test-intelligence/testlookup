@@ -29,6 +29,11 @@ describe('caseImportService', () => {
     })
     await caseImportService.start('p-1', file, 'create', false)
     expect(apiPost.mock.calls[1][2].params).toEqual({ project_id: 'p-1', mode: 'create' })
+    expect([...(apiPost.mock.calls[1][1] as FormData).keys()]).toEqual(['file'])
+    // TM-1 I4: the mapping of the file goes with it.
+    const mapping = { columns: { 'Case name': 'Title' }, values: {} }
+    await caseImportService.start('p-1', file, 'create', false, mapping)
+    expect(JSON.parse((apiPost.mock.calls[2][1] as FormData).get('mapping') as string)).toEqual(mapping)
   })
 
   it('reads the list, one import, its rows and its report', async () => {

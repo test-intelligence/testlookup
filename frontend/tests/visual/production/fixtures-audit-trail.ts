@@ -12,7 +12,7 @@
 import { respond, type ApiHandlers } from '../../lib/production-pages'
 import { isoAgo, PROJECT_ID } from './fixtures'
 import {
-  EXPORT_JOBS_API, IMPORT_FILE_NAME, importWorld, tmCaseId, tmCaseTitle, type LibraryRole, type LibraryWrite,
+  EXPORT_JOBS_API, IMPORT_FILE_NAME, importMappingReport, importWorld, tmCaseId, tmCaseTitle, type LibraryRole, type LibraryWrite,
 } from './fixtures-test-library'
 
 export const AUDIT_API = '/api/v1/test-management/audit'
@@ -141,7 +141,7 @@ const updateRows = (applied: boolean) => [
 const importUpdate = (applied: boolean) => ({
   project_id: PROJECT_ID, dry_run: !applied, mode: 'upsert', apply_status: true, file_name: IMPORT_FILE_NAME, format: 'csv', headers,
   summary: { rows: 5, create: 1, update: 2, unchanged: 1, conflict: 1, duplicate: 0, invalid: 0, created: applied ? 1 : 0, updated: applied ? 2 : 0 },
-  rows: updateRows(applied),
+  rows: updateRows(applied), mapping_report: importMappingReport(headers, [['Priority', 'high', 2, 'high'], ['Priority', 'medium', 3, 'medium']]),
 })
 export const importUpdateDryRun = () => importUpdate(false)
 export const importUpdateApplied = () => importUpdate(true)

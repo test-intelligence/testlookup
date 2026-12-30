@@ -32,11 +32,12 @@ from typing import Any, Callable, Optional
 import structlog
 from fastapi import HTTPException
 
+from app.core.case_import_mapping import NO_TITLE_COLUMN_CODE
 from app.core.credential_context import REQUEST_CREDENTIAL_CTX
 from app.services import test_case_import_job_service as jobs
 from app.services import test_case_import_job_vocab as vocab
 from app.services import test_case_import_record as record
-from app.services.test_case_import_file import Limits, ParsedImport, read_rows
+from app.services.test_case_import_file import Limits, NoTitleColumn, ParsedImport, read_rows
 
 logger = structlog.get_logger(__name__)
 
@@ -118,7 +119,7 @@ class _Turn:
         work = self.work
         user = await jobs.acting_user(db, work)
         options = imports.Options(
-            mode=work.mode, apply_status=work.apply_status,
+            mode=work.mode, apply_status=work.apply_status, mapping=work.mapping,
             folders=await folders_enabled(db, project_id=work.project_id, user=user),
             custom=await active_fields(db, work.project_id, user),
             shared=await shared_steps_enabled(db, project_id=work.project_id, user=user),
@@ -251,6 +252,8 @@ async def _one_turn(work: jobs.Work, factory: Callable[[], Any], storage: Any, c
         outcome, failure = vocab.FAILED, ("requester_gone", {})
     except ImportFailed as exc:
         outcome, failure = vocab.FAILED, (exc.code, exc.params)
+    except NoTitleColumn as exc:
+        outcome, failure = vocab.FAILED, (NO_TITLE_COLUMN_CODE, {"report": {"mapping_report": exc.report}})
     except HTTPException as exc:                           # what the direct import answers for such a file
         outcome, failure = vocab.FAILED, ("file_refused", {"detail": exc.detail})
     except Exception as exc:  # noqa: BLE001 -- recorded on the job, which may go on

@@ -473,11 +473,28 @@ function importRows(applied: boolean) {
 
 const importHeaders = { recognised: ['Title', 'Type', 'Priority', 'Automated', 'Tags'], ignored: ['Status', 'Version'], unknown: ['Reviewer'] }
 
+/** The columns an import of new cases reads, the project's own field included (`test_case_import_file.targets_of`). */
+export const IMPORT_TARGETS = [
+  'Title', 'Type', 'Priority', 'Severity', 'Feature Area', 'Objective', 'Preconditions', 'Steps', 'Expected Result', 'Automated',
+  'Automation Status', 'Tags', 'Suite', 'Description', 'Test Data', 'Steps JSON', 'Parameters JSON', 'Owner', 'External Ref', 'Field: Browser',
+]
+
+/** TM-1 I4: what the server says about the columns of a file that is read by its own names; `values`: [column, value, rows, read as]. */
+export function importMappingReport(headers: Record<'recognised' | 'ignored' | 'unknown', string[]>, values: [string, string, number, string | null][]) {
+  const columns = (names: string[], state: string) => names.map((name) => ({ name, state, reads_as: state === 'read' ? name : null }))
+  return {
+    columns: [...columns(headers.recognised, 'read'), ...columns(headers.ignored, 'ignored'), ...columns(headers.unknown, 'unknown')],
+    targets: IMPORT_TARGETS,
+    values: values.map(([column, value, rows, reads_as]) => ({ column, value, rows, mapped: false, reads_as })),
+  }
+}
+const importReport = importMappingReport(importHeaders, [['Priority', 'high', 19, 'high'], ['Priority', 'urgent', 1, null], ['Type', 'functional', 20, 'functional']])
+
 /** The dry run's answer: `20 rows: 17 to create · 0 duplicates · 3 invalid`. */
 export function importDryRun(fileName = IMPORT_FILE_NAME) {
   return {
     project_id: PROJECT_ID, dry_run: true, file_name: fileName, format: 'csv', headers: importHeaders,
-    summary: { rows: 20, create: 17, duplicate: 0, invalid: 3, created: 0 }, rows: importRows(false),
+    summary: { rows: 20, create: 17, duplicate: 0, invalid: 3, created: 0 }, rows: importRows(false), mapping_report: importReport,
   }
 }
 
@@ -485,7 +502,7 @@ export function importDryRun(fileName = IMPORT_FILE_NAME) {
 export function importApplied(fileName = IMPORT_FILE_NAME) {
   return {
     project_id: PROJECT_ID, dry_run: false, file_name: fileName, format: 'csv', headers: importHeaders,
-    summary: { rows: 20, create: 17, duplicate: 0, invalid: 3, created: 17 }, rows: importRows(true),
+    summary: { rows: 20, create: 17, duplicate: 0, invalid: 3, created: 17 }, rows: importRows(true), mapping_report: importReport,
   }
 }
 

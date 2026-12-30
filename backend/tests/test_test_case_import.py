@@ -256,9 +256,11 @@ def test_a_workbook_expanding_past_50_mb_is_refused_before_load_workbook(monkeyp
 def test_the_format_and_header_sentences():
     _refused(lambda: svc.parse_upload("cases.txt", b"Title\nx"), 400, v.IMPORT_NOT_A_FILE)
     _refused(lambda: svc.parse_upload("fake.xlsx", b"Title\nnot a zip"), 400, v.IMPORT_NOT_A_FILE)
-    _refused(lambda: svc.parse_upload("cases.csv", b"Name,Steps\nx,y\n"), 422, v.IMPORT_NO_TITLE_COLUMN)
+    for content in (b"Name,Steps\nx,y\n", b""):                 # what else the refusal says: test_case_import_mapping.py
+        with pytest.raises(reader.NoTitleColumn) as refused:
+            svc.parse_upload("cases.csv", content)
+        assert (refused.value.status_code, refused.value.detail["message"]) == (422, v.IMPORT_NO_TITLE_COLUMN)
     _refused(lambda: svc.parse_upload("cases.csv", b"\xff\xfe\x00bad"), 422, v.IMPORT_UNREADABLE)
-    _refused(lambda: svc.parse_upload("empty.csv", b""), 422, v.IMPORT_NO_TITLE_COLUMN)
 
 
 def test_an_xlsx_reads_numbers_dates_and_the_first_sheet():

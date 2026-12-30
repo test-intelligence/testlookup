@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.case_import_mapping import MAPPING_KIND, MappingError, read_saved
 from app.core.deps import get_current_active_user
 from app.db.postgres import get_db
 from app.models.postgres import SavedView, User
@@ -359,6 +360,11 @@ async def update_saved_view(
         # any other null is removed below.
         merged = {**(view.filters or {}), **updates["filters"]}
         merged = {key: value for key, value in merged.items() if value is not None or key == "release_id"}
+        if merged.get("kind") == MAPPING_KIND:             # TM-1 I4: its parts are checked together, whichever was sent
+            try:
+                merged = read_saved(merged)
+            except MappingError as exc:
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from None
         # Same canonicalisation as create. Without it the two paths store the
         # release differently and a view edited once stops carrying it — the
         # producer/consumer drift RELEASE_KEY exists to prevent.

@@ -124,4 +124,12 @@ describe('testLibraryService writes', () => {
     expect(config.params).toEqual({ project_id: P, dry_run: true, apply_status: true })
     expect(wire([url, config])).toContain('apply_status=true')
   })
+  it('TM-1 I4: sends the mapping of the file as a field of the form, and none without one', () => {
+    const file = new File(['Case name\nLogin works\n'], 'cases.csv', { type: 'text/csv' })
+    const mapping = { columns: { 'Case name': 'Title', Reviewer: null }, values: { Priority: { 'Must have': 'high' } } }
+    testLibraryService.importCases(P, file, true, 'create', false, mapping)
+    const form = (lastCall(postData) as [string, FormData])[1]
+    expect([...form.keys()]).toEqual(['file', 'mapping'])
+    expect(JSON.parse(form.get('mapping') as string)).toEqual(mapping)
+  })
 })

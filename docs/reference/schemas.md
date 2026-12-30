@@ -9359,6 +9359,17 @@ These are the full generated JSON Schema definitions, including required fields,
       "contentMediaType": "application/octet-stream",
       "title": "File",
       "type": "string"
+    },
+    "mapping": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Mapping"
     }
   },
   "required": [
@@ -9720,6 +9731,17 @@ These are the full generated JSON Schema definitions, including required fields,
       "contentMediaType": "application/octet-stream",
       "title": "File",
       "type": "string"
+    },
+    "mapping": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Mapping"
     }
   },
   "required": [
@@ -11548,6 +11570,16 @@ These are the full generated JSON Schema definitions, including required fields,
     "kind": {
       "title": "Kind",
       "type": "string"
+    },
+    "mapping_report": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/ImportMappingReport"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "mode": {
       "title": "Mode",
@@ -26721,6 +26753,86 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## ImportFileColumn
+
+```json
+{
+  "description": "What became of one column of an imported file (TM-1 I4).",
+  "properties": {
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "reads_as": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reads As"
+    },
+    "state": {
+      "title": "State",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "state"
+  ],
+  "title": "ImportFileColumn",
+  "type": "object"
+}
+```
+
+## ImportFileValue
+
+```json
+{
+  "description": "One of the different values in the file's Priority or Type column (TM-1 I4).",
+  "properties": {
+    "column": {
+      "title": "Column",
+      "type": "string"
+    },
+    "mapped": {
+      "title": "Mapped",
+      "type": "boolean"
+    },
+    "reads_as": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reads As"
+    },
+    "rows": {
+      "title": "Rows",
+      "type": "integer"
+    },
+    "value": {
+      "title": "Value",
+      "type": "string"
+    }
+  },
+  "required": [
+    "column",
+    "value",
+    "rows",
+    "mapped"
+  ],
+  "title": "ImportFileValue",
+  "type": "object"
+}
+```
+
 ## ImportHeaderReport
 
 ```json
@@ -26754,6 +26866,44 @@ These are the full generated JSON Schema definitions, including required fields,
     "unknown"
   ],
   "title": "ImportHeaderReport",
+  "type": "object"
+}
+```
+
+## ImportMappingReport
+
+```json
+{
+  "description": "What a mapping of the file can change (TM-1 I4): its columns, its priorities and types, and the columns on offer.",
+  "properties": {
+    "columns": {
+      "items": {
+        "$ref": "#/components/schemas/ImportFileColumn"
+      },
+      "title": "Columns",
+      "type": "array"
+    },
+    "targets": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Targets",
+      "type": "array"
+    },
+    "values": {
+      "items": {
+        "$ref": "#/components/schemas/ImportFileValue"
+      },
+      "title": "Values",
+      "type": "array"
+    }
+  },
+  "required": [
+    "columns",
+    "targets",
+    "values"
+  ],
+  "title": "ImportMappingReport",
   "type": "object"
 }
 ```
@@ -63319,6 +63469,16 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Import Id"
+    },
+    "mapping_report": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/ImportMappingReport"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "mode": {
       "default": "create",

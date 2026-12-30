@@ -37,6 +37,7 @@ vi.mock('@/services/testLibraryService', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/services/testLibraryService')>()
   return { ...real, testLibraryService: { ...real.testLibraryService, importCases: vi.fn() } }
 })
+vi.mock('@/services/savedViewsService', () => ({ listSavedViews: vi.fn(async () => []) }))
 vi.mock('@/services/caseImportService', () => ({
   caseImportService: { list: vi.fn(async () => ({ items: [], total: 0, check: null })) },
 }))

@@ -28,6 +28,7 @@ import TestManagementPage from './TestManagementPage'
 import { EXPORT_FAILED } from './test-management/exportCasesModel'
 
 const flags = vi.hoisted(() => ({ lifecycleV2: true }))
+vi.mock('@/services/savedViewsService', () => ({ listSavedViews: vi.fn(async () => []) }))
 vi.mock('@/services/caseImportService', () => ({
   caseImportService: { list: vi.fn(async () => ({ items: [], total: 0, check: null })) },
 }))

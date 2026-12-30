@@ -4,7 +4,7 @@
  * rows page by page), and the import itself. The section's footer holds the
  * buttons that move it on.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Download } from 'lucide-react'
 import { caseImportService } from '@/services/caseImportService'
 import type { CaseImport, ImportRowResult } from '@/types/test-library'
@@ -27,19 +27,22 @@ import {
   summaryChips,
 } from './caseImportModel'
 import { newFoldersLine } from './folderModel'
+import { mappedLines } from './importMappingModel'
 import { resultLine, serverSentence, summaryLine, type ImportOutcomeFilter } from './importCasesModel'
 import ImportProgress from './ImportProgress'
 import ImportRows from './ImportRows'
 
 export interface BackgroundImportProps {
   job: CaseImport
+  /** TM-1 I4: under the unknown columns, the button that opens their mapping. */
+  mapping?: ReactNode
   onCancel: () => void
   onOpenCase: (caseId: string) => void
   onError: (message: string) => void
 }
 
 /** The rows of a finished check or import, one page at a time. */
-function JobRows({ job, onOpenCase, onError }: Omit<BackgroundImportProps, 'onCancel'>) {
+function JobRows({ job, mapping, onOpenCase, onError }: Omit<BackgroundImportProps, 'onCancel'>) {
   const applied = job.kind === 'import'
   const [rows, setRows] = useState<ImportRowResult[]>([])
   const [next, setNext] = useState<number | null>(null)
@@ -69,6 +72,8 @@ function JobRows({ job, onOpenCase, onError }: Omit<BackgroundImportProps, 'onCa
   return (
     <ImportRows
       headers={job.headers}
+      mapped={mappedLines(job.mapping_report)}
+      mapping={mapping}
       newFolders={newFoldersLine(job.new_folders, applied, job.new_folders_count)}
       chips={summaryChips(job, applied)}
       filter={asked.outcome}
@@ -82,7 +87,7 @@ function JobRows({ job, onOpenCase, onError }: Omit<BackgroundImportProps, 'onCa
   )
 }
 
-export default function BackgroundImport({ job, onCancel, onOpenCase, onError }: BackgroundImportProps) {
+export default function BackgroundImport({ job, mapping, onCancel, onOpenCase, onError }: BackgroundImportProps) {
   const check = job.kind === 'check'
   if (isLiveStatus(job.status)) {
     return (
@@ -118,7 +123,7 @@ export default function BackgroundImport({ job, onCancel, onOpenCase, onError }:
           <p data-import-summary="" className="m-0 text-sm font-medium text-[var(--color-text)]">
             {check ? summaryLine(job.summary, modeOf(job)) : resultLine(job.summary, modeOf(job), job.apply_status)}
           </p>
-          <JobRows key={`${job.kind}-${job.status}`} job={job} onOpenCase={onOpenCase} onError={onError} />
+          <JobRows key={`${job.kind}-${job.status}`} job={job} mapping={mapping} onOpenCase={onOpenCase} onError={onError} />
           <button
             type="button" data-import-report="" className="btn-ghost btn-sm inline-flex items-center gap-1.5"
             onClick={() => {

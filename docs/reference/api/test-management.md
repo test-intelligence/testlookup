@@ -2818,7 +2818,7 @@ The imports that changed a test case of the project, newest first, each with its
 ``check`` is the caller's own check that is in progress or waits to be applied, so a page that was closed
 can go on with it.
 
-Source: [backend/app/routers/test_case_imports.py:234](../../../backend/app/routers/test_case_imports.py#L234).
+Source: [backend/app/routers/test_case_imports.py:238](../../../backend/app/routers/test_case_imports.py#L238).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -2922,18 +2922,19 @@ Start Case Import
 
 Check a file of up to 50 MB and 50,000 rows in the background; no test case is written.
 
-The columns, ``mode`` and ``apply_status`` are those of ``POST /cases/import``.
+The columns, ``mode``, ``apply_status`` and ``mapping`` are those of ``POST /cases/import``;
+the import that follows the check uses the same mapping.
 The answer is the check. Read it until ``status`` is ``checked``, look at its
 rows, then apply it. A check that nobody applies is removed after 24 hours.
 
-Source: [backend/app/routers/test_case_imports.py:164](../../../backend/app/routers/test_case_imports.py#L164).
+Source: [backend/app/routers/test_case_imports.py:165](../../../backend/app/routers/test_case_imports.py#L165).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: uuid.UUID=Query(...), mode: str=Query('create'), apply_status: bool=Query(False), file: UploadFile=File(...), db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER))
+project_id: uuid.UUID=Query(...), mode: str=Query('create'), apply_status: bool=Query(False), file: UploadFile=File(...), mapping: Optional[str]=Form(None), db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER))
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -3044,7 +3045,7 @@ Get Case Import
 
 One import or the caller's own check: how far it is, and what came of it.
 
-Source: [backend/app/routers/test_case_imports.py:253](../../../backend/app/routers/test_case_imports.py#L253).
+Source: [backend/app/routers/test_case_imports.py:257](../../../backend/app/routers/test_case_imports.py#L257).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_import`.
 
@@ -3125,7 +3126,7 @@ Apply Case Import
 
 Import the checked file. Each row is judged again as its turn comes, against the library as it is then.
 
-Source: [backend/app/routers/test_case_imports.py:299](../../../backend/app/routers/test_case_imports.py#L299).
+Source: [backend/app/routers/test_case_imports.py:303](../../../backend/app/routers/test_case_imports.py#L303).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_import`, `require_role.<locals>._check`.
 
@@ -3206,7 +3207,7 @@ Cancel Case Import
 
 Stop a check, an import or the undo of one. A running one stops after the rows it is on; what it did stays.
 
-Source: [backend/app/routers/test_case_imports.py:318](../../../backend/app/routers/test_case_imports.py#L318).
+Source: [backend/app/routers/test_case_imports.py:322](../../../backend/app/routers/test_case_imports.py#L322).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_import`, `require_role.<locals>._check`.
 
@@ -3287,7 +3288,7 @@ Download Case Import Report
 
 The import's report as CSV: one line per row of the file, with why a row was left out.
 
-Source: [backend/app/routers/test_case_imports.py:278](../../../backend/app/routers/test_case_imports.py#L278).
+Source: [backend/app/routers/test_case_imports.py:282](../../../backend/app/routers/test_case_imports.py#L282).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_import`.
 
@@ -3374,7 +3375,7 @@ Get Case Import Rows
 
 What became of each row of the file, in its order; ``after`` is the last row number of the page before.
 
-Source: [backend/app/routers/test_case_imports.py:262](../../../backend/app/routers/test_case_imports.py#L262).
+Source: [backend/app/routers/test_case_imports.py:266](../../../backend/app/routers/test_case_imports.py#L266).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_import`.
 
@@ -3498,7 +3499,7 @@ Take an import back: the cases it created are deprecated and the cases it change
 A case that was changed after the import stays as it is; the report says which. An undo that was
 cancelled can be started again and goes on with the cases that are left.
 
-Source: [backend/app/routers/test_case_imports.py:339](../../../backend/app/routers/test_case_imports.py#L339).
+Source: [backend/app/routers/test_case_imports.py:343](../../../backend/app/routers/test_case_imports.py#L343).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_import`, `require_role.<locals>._check`.
 
@@ -6018,6 +6019,14 @@ that custom field, and a new case needs a value for the required ones.
 Steps that ``Steps JSON`` says are shared stay so where they read as the
 project's shared steps do, and become the case's own elsewhere.
 
+``mapping`` (TM-1 I4), a JSON object in the form, says what the file's own
+names are read as: ``{"columns": {"Case name": "Title", "Reviewer": null},
+"values": {"Priority": {"Must have": "high"}, "Type": {"Automated check":
+"regression"}}}``. ``null`` leaves a column out. ``mapping_report`` in the
+answer lists the file's columns, its priorities and types, and the columns
+one can be read as. A file without a Title column is a 422
+``import_no_title_column`` with that report, so that one can be chosen.
+
 Source: [backend/app/routers/test_management_library.py:131](../../../backend/app/routers/test_management_library.py#L131).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
@@ -6025,7 +6034,7 @@ Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_curren
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: uuid.UUID=Query(...), dry_run: bool=Query(True), mode: str=Query('create'), apply_status: bool=Query(False), file: UploadFile=File(...), db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER))
+project_id: uuid.UUID=Query(...), dry_run: bool=Query(True), mode: str=Query('create'), apply_status: bool=Query(False), file: UploadFile=File(...), mapping: Optional[str]=Form(None), db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER))
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -7998,7 +8007,7 @@ List Case Requirements
 
 The case's manual requirement links, oldest first.
 
-Source: [backend/app/routers/test_management_library.py:195](../../../backend/app/routers/test_management_library.py#L195).
+Source: [backend/app/routers/test_management_library.py:205](../../../backend/app/routers/test_management_library.py#L205).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -8079,7 +8088,7 @@ Add Case Requirement
 
 Link a requirement key to the case (TESTER+); records ``test_case.requirement_linked``.
 
-Source: [backend/app/routers/test_management_library.py:208](../../../backend/app/routers/test_management_library.py#L208).
+Source: [backend/app/routers/test_management_library.py:218](../../../backend/app/routers/test_management_library.py#L218).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -8170,7 +8179,7 @@ Remove Case Requirement
 
 Unlink one of THIS case's requirement links (TESTER+); records ``test_case.requirement_unlinked``.
 
-Source: [backend/app/routers/test_management_library.py:229](../../../backend/app/routers/test_management_library.py#L229).
+Source: [backend/app/routers/test_management_library.py:239](../../../backend/app/routers/test_management_library.py#L239).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -17530,7 +17539,7 @@ Get Traceability Gaps
 
 The project's uncovered requirements, paged, and the cases linking none.
 
-Source: [backend/app/routers/test_management_library.py:246](../../../backend/app/routers/test_management_library.py#L246).
+Source: [backend/app/routers/test_management_library.py:256](../../../backend/app/routers/test_management_library.py#L256).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
