@@ -503,6 +503,7 @@ NON_PRODUCTION_COMPOSE = (
     "docker-compose.infrastructure-metrics.yml",  # site-owned exporter scrapes
     "docker-compose.alerting.yml",  # optional notification transport
     "docker-compose.telemetry.yml",  # optional telemetry transport/storage
+    "docker-compose.probes.yml",  # optional blackbox exporter, no app services
 )
 
 
