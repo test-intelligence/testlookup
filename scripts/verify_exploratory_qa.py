@@ -205,6 +205,8 @@ def main() -> int:
                     with urlopen(env["PLAYWRIGHT_BASE_URL"] + "/login", timeout=1) as response:
                         ready = response.status == 200
                 except OSError:
+                    # Preview may not be listening yet; retry only within this
+                    # bounded readiness window, then report a startup failure.
                     pass
                 if ready:
                     break
