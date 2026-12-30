@@ -227,11 +227,12 @@ ACCEPTED: set[str] = set()
 
 # Findings accepted inside the Cypress binary of the e2e-runner image, each scoped to that binary's
 # directory and never accepted repo-wide. The unsuppressed scan of Cypress 16.7.0 on
-# 2026-12-26 (job 160825816994) reported exactly these five IDs. The ws and plist
+# 2026-12-26 (job 160825816994) reported exactly the first five IDs; the two node-forge ones
+# were published later and first reported on 2026-12-30 (job 162979536362). The ws and plist
 # acceptances are no longer needed. A finding for either must fail the image scan.
 CYPRESS_BUNDLE = {
     "CVE-2026-104852", "CVE-2026-59892", "CVE-2026-145164", "CVE-2026-145165",
-    "CVE-2026-76844",
+    "CVE-2026-76844", "CVE-2026-159117", "CVE-2026-161164",
 }
 CYPRESS_LOCK = ROOT / "e2e-runner" / "reporters" / "js" / "package-lock.json"
 
