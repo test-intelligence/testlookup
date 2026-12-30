@@ -1,0 +1,66 @@
+name: QA visual capture for PR 922
+on:
+  push:
+    branches: [qa/exploratory-visual-capture-20261229-922]
+permissions:
+  contents: read
+jobs:
+  capture:
+    name: Capture QA baselines (${{ matrix.shard }}/8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: bd851afe7ace6af1b000657dfc1d7ba40498d662
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "26.15.1"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Capture Linux images without changing application code
+        run: npm run test:visual:update -- --shard=${{ matrix.shard }}/8 --retries=0
+      - name: Package changed images and source attribution
+        shell: python
+        run: |
+          import hashlib, json, pathlib, shutil, subprocess
+          root = pathlib.Path.cwd().parent
+          target = root / "qa-visual-capture"
+          target.mkdir()
+          source = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+          assert source == "bd851afe7ace6af1b000657dfc1d7ba40498d662"
+          prefix = "frontend/tests/visual/__screenshots__/linux/"
+          paths = subprocess.check_output(["git", "diff", "--name-only", "--", prefix], cwd=root, text=True).splitlines()
+          paths += subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard", "--", prefix], cwd=root, text=True).splitlines()
+          paths = sorted(set(paths))
+          entries = []
+          for name in paths:
+              assert name.startswith(prefix) and name.endswith(".png")
+              original = root / name
+              destination = target / name[len(prefix):]
+              destination.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copyfile(original, destination)
+              entries.append({"path": name, "sha256": hashlib.sha256(original.read_bytes()).hexdigest()})
+          (target / "manifest.json").write_text(json.dumps({"source_sha": source, "shard": "${{ matrix.shard }}", "images": entries}, indent=2))
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-visual-capture-${{ matrix.shard }}
+          path: qa-visual-capture/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          name: qa-visual-capture-failure-${{ matrix.shard }}
+          path: frontend/test-results/
+          retention-days: 7
