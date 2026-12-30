@@ -12,7 +12,7 @@ Stream the export the ticket opens, as the credentialed download does, plus ``Re
 no-referrer``. Every refusal is the 404 ``LINK_GONE`` text; a storage fault before the first byte is a 502
 text. Writes one audit row (the account the ticket was issued to) before the first byte.
 
-Source: [backend/app/routers/test_case_export_jobs.py:464](../../../backend/app/routers/test_case_export_jobs.py#L464).
+Source: [backend/app/routers/test_case_export_jobs.py:463](../../../backend/app/routers/test_case_export_jobs.py#L463).
 
 Dependency chain: `get_db`, `require_case_export_ticket.<locals>._check`.
 
@@ -1485,7 +1485,7 @@ List Case Exports
 
 This account's ten newest background exports of the project, newest first.
 
-Source: [backend/app/routers/test_case_export_jobs.py:269](../../../backend/app/routers/test_case_export_jobs.py#L269).
+Source: [backend/app/routers/test_case_export_jobs.py:268](../../../backend/app/routers/test_case_export_jobs.py#L268).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1575,7 +1575,7 @@ Export the audit entries the filters of ``GET /audit`` select, in the background
 ``csv`` or ``json``). The file is the one ``GET /audit/export`` writes, for up to 100,000 entries, and the
 finished export answers its ``manifest``. The refusals of ``POST /case-exports/cases``.
 
-Source: [backend/app/routers/test_case_export_jobs.py:231](../../../backend/app/routers/test_case_export_jobs.py#L231).
+Source: [backend/app/routers/test_case_export_jobs.py:230](../../../backend/app/routers/test_case_export_jobs.py#L230).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1677,7 +1677,7 @@ Open to every member of the project, like the direct export (the role is stated,
 is: ``VIEWER``, the lowest). 409 ``export_running`` while this account
 has another export of the project in progress; 422 ``job_too_large`` above 100,000 cases.
 
-Source: [backend/app/routers/test_case_export_jobs.py:197](../../../backend/app/routers/test_case_export_jobs.py#L197).
+Source: [backend/app/routers/test_case_export_jobs.py:196](../../../backend/app/routers/test_case_export_jobs.py#L196).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1776,7 +1776,7 @@ Start Case History Export
 Export every saved version of the cases the list's filters select, in the background (``QA_LEAD`` or
 higher; ``csv``, ``xlsx`` or ``json``). The refusals of ``POST /case-exports/cases``, counted in versions.
 
-Source: [backend/app/routers/test_case_export_jobs.py:216](../../../backend/app/routers/test_case_export_jobs.py#L216).
+Source: [backend/app/routers/test_case_export_jobs.py:215](../../../backend/app/routers/test_case_export_jobs.py#L215).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1874,7 +1874,7 @@ Get Case Export
 
 One background export: its status, and its size and file name once it has succeeded.
 
-Source: [backend/app/routers/test_case_export_jobs.py:283](../../../backend/app/routers/test_case_export_jobs.py#L283).
+Source: [backend/app/routers/test_case_export_jobs.py:282](../../../backend/app/routers/test_case_export_jobs.py#L282).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_export_job.<locals>._check`.
 
@@ -1956,7 +1956,7 @@ Download Case Export
 The export's file, for a client that sends its credential. 409 while it is not ready or after it failed,
 410 once it has expired, 502 when the stored file cannot be read.
 
-Source: [backend/app/routers/test_case_export_jobs.py:340](../../../backend/app/routers/test_case_export_jobs.py#L340).
+Source: [backend/app/routers/test_case_export_jobs.py:339](../../../backend/app/routers/test_case_export_jobs.py#L339).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_export_job.<locals>._check`.
 
@@ -2044,7 +2044,7 @@ Issue Case Export Download Ticket
 A single-use ticket for ``GET /api/v1/test-management-downloads/{job_id}``. Refuses exactly as the
 download does; 503 ``ticket_unavailable`` when the ticket store cannot be reached.
 
-Source: [backend/app/routers/test_case_export_jobs.py:362](../../../backend/app/routers/test_case_export_jobs.py#L362).
+Source: [backend/app/routers/test_case_export_jobs.py:361](../../../backend/app/routers/test_case_export_jobs.py#L361).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_export_job.<locals>._check`, `require_role.<locals>._check`.
 
