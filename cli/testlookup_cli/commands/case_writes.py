@@ -26,6 +26,7 @@ from typing import Any, Optional
 import typer
 
 from testlookup_cli import client, output, release_resolver
+from testlookup_cli.commands import case_import_mapping as mappings
 from testlookup_cli.commands.case_import_job import DIRECT_MAX_BYTES, TIMEOUT_SECONDS, background_import
 from testlookup_cli.commands.cases import _check_format, _detail, _fail, cases_app, resolve_case, short_id
 from testlookup_cli.errors import EXIT_VALIDATION, CLIError
@@ -329,6 +330,18 @@ def import_cases(
         help="Also give each case the status in the file's Status column, without a review. Administrators only; "
              "for a move from another tool. The audit trail records it for each case.",
     ),
+    columns: Optional[list[str]] = typer.Option(
+        None, "--map", metavar="COLUMN=NAME",
+        help="Read a column of the file as a TestLookup column: --map \"Case name=Title\". Leave the name empty to leave "
+             "the column out. Repeat it for each column.",
+    ),
+    values: Optional[list[str]] = typer.Option(
+        None, "--map-value", metavar="COLUMN:VALUE=VALUE",
+        help="Read a priority or a type of the file as one of TestLookup's: --map-value \"Priority:Must have=high\". Repeatable.",
+    ),
+    mapping: Optional[str] = typer.Option(
+        None, "--mapping", help="Start from the import mapping that the project saved under this name. --map and --map-value win over it.",
+    ),
     dry_run: bool = typer.Option(False, "--dry-run", help="Check the file and say what would happen; save nothing."),
     partial: bool = typer.Option(
         False, "--partial", help="Import the rows that can be saved even when others cannot. Default: all or nothing.",
@@ -345,35 +358,41 @@ def import_cases(
     """Import test cases from a CSV or Excel file. New cases are drafts unless --apply-status is given; a row whose case the project already has is skipped."""
     _check_format(output_format)
 
-    async def send(pid: str, *, check_only: bool) -> dict:
+    async def send(pid: str, read_by: dict[str, str], *, check_only: bool) -> dict:
         report = await client.upload_file(
-            IMPORT, file, {}, profile_name=profile_name, content_type="application/octet-stream",
+            IMPORT, file, read_by, profile_name=profile_name, content_type="application/octet-stream",
             params={"project_id": pid, "dry_run": "true" if check_only else "false", "mode": "upsert" if update else "create",
                     **({"apply_status": "true"} if apply_status else {})},
         )
         return report if isinstance(report, dict) else {}
 
     async def go() -> dict:
+        given = mappings.parse(columns, values)
         pid = await release_resolver.resolve_project(project, profile_name=profile_name)
+        read_by = await mappings.form_of(given, mapping, project_id=pid, profile_name=profile_name)
         if not background and file.stat().st_size <= DIRECT_MAX_BYTES:
             try:
-                return await direct(pid)
+                return await direct(pid, read_by)
             except CLIError as error:
-                if _detail(error).get("code") != "import_too_large":
+                detail = _detail(error)
+                hint = mappings.missing_title(detail) if detail.get("code") == mappings.NO_TITLE else None
+                if hint:
+                    raise CLIError(f"{error.args[0]} {hint}", error.exit_code, error.status_code, request_id=error.request_id) from error
+                if detail.get("code") != "import_too_large":
                     raise
         if not background:
             output.print_warning("The file is too large for a direct import: importing it in the background.")
         return await background_import(
             file, project_id=pid, mode="upsert" if update else "create", apply_status=apply_status, dry_run=dry_run,
             partial=partial, every_row=output_format != "table", shown=MAX_ROWS_SHOWN + 1, timeout=timeout,
-            profile_name=profile_name,
+            profile_name=profile_name, fields=read_by,
         )
 
-    async def direct(pid: str) -> dict:
-        report = await send(pid, check_only=True)
+    async def direct(pid: str, read_by: dict[str, str]) -> dict:
+        report = await send(pid, read_by, check_only=True)
         if dry_run or (_import_problems(report) and not partial):
             return report
-        return await send(pid, check_only=False)
+        return await send(pid, read_by, check_only=False)
 
     try:
         report = asyncio.run(go())
@@ -385,6 +404,8 @@ def import_cases(
     problem_count = max(len(problems), sum(int(summary.get(one) or 0) for one in NOT_IMPORTED))
     if output_format != "table":
         output.render(report, output_format)
+    elif unread := mappings.unread_columns(report):
+        output.print_warning(unread)
     for line in problems[:MAX_ROWS_SHOWN]:
         output.print_warning(line)
     if problem_count > MAX_ROWS_SHOWN:
