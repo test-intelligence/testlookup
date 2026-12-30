@@ -10,14 +10,14 @@ already has, and a link back can be looked up.
 * ``test_case_versions.external_ref``: what the case had when the version was
   saved. Empty on every version there is, and no row is rewritten.
 
-Revision ID: 0316
-Revises: 0315
+Revision ID: 0317
+Revises: 0316
 """
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0316"
-down_revision = "0315"
+revision = "0317"
+down_revision = "0316"
 branch_labels = None
 depends_on = None
 

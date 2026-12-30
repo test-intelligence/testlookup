@@ -19,7 +19,7 @@ from app.services.test_management_data_export import DATA_EXPORT_FORMATS, DATA_E
 VERSIONS = Path(__file__).resolve().parents[1] / "migrations" / "versions"
 MIGRATION = VERSIONS / "0283_test_case_export_jobs.py"
 #: Replaces the kind constraint: the audit trail became a kind of export.
-AUDIT_MIGRATION = VERSIONS / "0315_audit_trail_export_jobs.py"
+AUDIT_MIGRATION = VERSIONS / "0316_audit_trail_export_jobs.py"
 EXPECTED = {
     "ck_tcej_kind": ("kind", vocab.JOB_KINDS),
     "ck_tcej_format": ("format", vocab.ALL_FORMATS),

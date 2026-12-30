@@ -9,7 +9,7 @@ Each section says what the rule measures, what usually causes it, and what to lo
 These are the same for most alerts.
 
 - **Health:** `GET /health/ready` answers for the critical dependencies and `GET /health/details` lists every dependency with its own status.
-- **Metrics:** the Grafana dashboard **TestLookup — Overview** has a row per area named below.
+- **Metrics:** the Grafana dashboard **TestLookup — Overview** has a row per area named below. **TestLookup — Alert signals** graphs every other signal an alert reads; each of its panels names the alert it explains.
 - **Logs:** application logs are JSON and carry `request_id`. [Persistent application logs and trace correlation](log-storage.md) explains the labels and safe queries.
 - **One request:** a server-error message in the app ends with a Reference ID. That is the request's `X-Request-ID`, and it is the `request_id` in the logs.
 - **Traces:** see [Persistent Jaeger reference](persistent-jaeger.md).

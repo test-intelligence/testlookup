@@ -30,9 +30,11 @@ vulnerabilities:
   #     2.42.3-r1, and the frontend image (nginx 1.31.8-alpine3.24) runs apk upgrade.
   # ── e2e-runner image: packages bundled INSIDE the Cypress 16.7.0 binary (its Electron app's
   #    resources/app tree). The image scan of Cypress 16.7.0 on 2026-12-26, with no entry matching
-  #    its path (PR #870, run 52014935123, job 160825816994), reported exactly the first five IDs.
+  #    its path (PR #870, run 52014935123, job 160825816994), reported exactly these five IDs.
   #    CVE-2026-140009 (ws), accepted for 16.6.0, was not among them, so that exception is removed
   #    and a regression fails the scan. Those five entries keep their original expiry.
+  #    Two node-forge advisories published on 2026-12-28 were added on 2026-12-30 (PR #929, job
+  #    163028794941), with the same expiry, so that all seven are reviewed together.
   #    Every entry is scoped to that one directory: the same id anywhere else (another image, a
   #    lockfile, a later Cypress) still fails the scan. scripts/test_ci_security.py ties the path to
   #    the Cypress version e2e-runner/reporters/js/package-lock.json installs, so a Cypress bump
@@ -59,9 +61,17 @@ vulnerabilities:
   # webpack-dev-middleware
   - {id: CVE-2026-76844, statement: *cypress-bundle, expired_at: 2027-01-07,
       paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
-  # node-forge 1.4.3, reported from 2026-12-30 (job 162979536362). The fixes are in 1.4.6 and 1.5.0; no newer
-  # Cypress release exists. They end with the entries above, so that all seven are reviewed together.
-  - {id: CVE-2026-159117, statement: *cypress-bundle, expired_at: 2027-01-07,
-      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
-  - {id: CVE-2026-161164, statement: *cypress-bundle, expired_at: 2027-01-07,
+  # node-forge 1.4.3: forge.http checks a host against the certificate's common name only
+  - id: CVE-2026-159117
+    statement: &cypress-forge >-
+      NOT REACHABLE. Bundled inside the Cypress 16.7.0 binary, the newest release, in the CI-only
+      e2e-runner image, which CI never publishes. Cypress uses node-forge in one file
+      (packages/https-proxy/lib/ca.ts), to make the certificates of its own local proxy. It never
+      calls forge.http, forge.xhr or pki.verifyCertificateChain, and the only certificates it reads
+      are the ones it wrote. Re-review when a Cypress release updates node-forge, and at the latest
+      by the expiry.
+    expired_at: 2027-01-07
+    paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]
+  # node-forge 1.4.3: a misplaced "=" in PEM data changes a certificate, not its signature
+  - {id: CVE-2026-161164, statement: *cypress-forge, expired_at: 2027-01-07,
       paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}

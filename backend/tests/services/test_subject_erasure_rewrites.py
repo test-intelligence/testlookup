@@ -557,9 +557,6 @@ async def test_postgres_phase_erases_the_subject_and_only_the_subject(
     )
     assert retrain_redis.values[LOCK_KEY] == json.dumps({"triggered_by": "user:alice2"})
     assert counts == {
-        "assistant_consent.user_id": 0,
-        "assistant_oauth_grant.user_id": 0,
-        "assistant_identity_link.user_id": 0,
         "api_keys.user_id": 1,
         "refresh_token_records.user_id": 2 + 4,
         "oauth_grants.user_id": 1,

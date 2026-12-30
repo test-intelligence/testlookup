@@ -3451,7 +3451,7 @@ class ManagedTestCase(Base):
         # migration 0311
         Index("ix_mtc_folder", "folder_id", postgresql_where=text("folder_id IS NOT NULL")),
         Index("ix_mtc_cloned_from", "cloned_from_id", postgresql_where=text("cloned_from_id IS NOT NULL")),
-        # migration 0316
+        # migration 0317
         Index("uq_mtc_external_ref", "project_id", "external_ref", unique=True,
               postgresql_where=text("external_ref IS NOT NULL")),
         Index("ix_mtc_fingerprint", "test_fingerprint"),
@@ -3507,7 +3507,7 @@ class ManagedTestCase(Base):
     custom_fields: Mapped[Optional[dict]] = mapped_column(NULLABLE_JSONB, nullable=True)
     #: TM-6 L4 (migration 0313): the ids of its files, in order; the rows are ``test_case_files``
     file_ids: Mapped[Optional[list]] = mapped_column(NULLABLE_JSONB, nullable=True)
-    # TM-2 E1 (migration 0316): the case in another system, ``testrail:C1234``; one case of a project has it.
+    # TM-2 E1 (migration 0317): the case in another system, ``testrail:C1234``; one case of a project has it.
     external_ref: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     tags: Mapped[Optional[list]] = mapped_column(JSON)              # list[str]
     # Optional authored parameter definitions. Values are masked at the rich
@@ -3644,7 +3644,7 @@ class TestCaseVersion(Base):
     custom_fields: Mapped[Optional[dict]] = mapped_column(NULLABLE_JSONB, nullable=True)
     #: TM-6 L4 (migration 0313): the ids of its files, in order; the rows are ``test_case_files``
     file_ids: Mapped[Optional[list]] = mapped_column(NULLABLE_JSONB, nullable=True)
-    #: TM-2 E1 (migration 0316): the case in another system when this version was saved
+    #: TM-2 E1 (migration 0317): the case in another system when this version was saved
     external_ref: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     tags: Mapped[Optional[list]] = mapped_column(JSON)
     estimated_duration_minutes: Mapped[Optional[int]] = mapped_column(Integer)
@@ -10489,7 +10489,7 @@ class ReleaseOverrideApproval(Base):
 
 class TestCaseExportJob(Base):
     """One background export of a project's test cases, their version history (TM-2 E4; migration 0283) or the
-    audit trail of test management (TM-4 A2; migration 0315).
+    audit trail of test management (TM-4 A2; migration 0316).
 
     A NEW table, as ``subject_rights_jobs`` is: the janitors of
     ``project_data_jobs`` and ``subject_rights_jobs`` read their tables without
@@ -10556,8 +10556,3 @@ class TestCaseExportJob(Base):
 from app.models import audit_credential as _audit_credential  # noqa: E402
 
 _audit_credential.register(__import__("sys").modules[__name__])
-
-# Register the assistant tables for schema comparisons. No routes are installed.
-from importlib import import_module  # noqa: E402
-
-import_module("app.models.assistant_storage")

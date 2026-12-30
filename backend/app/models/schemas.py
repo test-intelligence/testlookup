@@ -4784,7 +4784,7 @@ class ManagedTestCaseResponse(BaseModel):
     shared_steps: Optional[List[SharedStepUse]] = None
     file_ids: Optional[List[uuid.UUID]] = None
     files: Optional[List[TestCaseFileResponse]] = None
-    external_ref: Optional[str] = None                      # TM-2 E1 (migration 0316): "testrail:C1234"
+    external_ref: Optional[str] = None                      # TM-2 E1 (migration 0317): "testrail:C1234"
     tags: Optional[List[Any]] = None
     status: str
     version: int
@@ -4914,7 +4914,7 @@ class TestCaseVersionResponse(BaseModel):
     # TM-6 L1 (migration 0311): the folder the case was in when this version was saved
     folder_id: Optional[uuid.UUID] = None
     folder_path: Optional[str] = None
-    external_ref: Optional[str] = None      # TM-2 E1 (migration 0316)
+    external_ref: Optional[str] = None      # TM-2 E1 (migration 0317)
     # TM-6 L3 (migration 0312): {field key: value} as the case had it, and the names of the people in it
     custom_fields: Optional[Dict[str, Any]] = None
     custom_field_people: Optional[Dict[str, str]] = None

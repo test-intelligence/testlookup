@@ -203,7 +203,7 @@ def case_facts(version: Any) -> dict[str, Any]:
     over a short secret value could be tried against guesses.
 
     The custom fields, the files and the external ref count only where the version
-    has some: what was signed before they existed (0312, 0313, 0316) keeps the
+    has some: what was signed before they existed (0312, 0313, 0317) keeps the
     digest it was signed with."""
     facts = {**_fields(version, CASE_FIELDS), "parameters": mask_parameters(version.parameters)}
     later = ("custom_fields", "file_ids", "external_ref")

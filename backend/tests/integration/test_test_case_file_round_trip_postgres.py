@@ -1,4 +1,4 @@
-"""TM-1 I1 / I2, TM-2 E1 against PostgreSQL at head (migration 0316): a case file out and back in.
+"""TM-1 I1 / I2, TM-2 E1 against PostgreSQL at head (migration 0317): a case file out and back in.
 
 Real routes, real rows:
 

@@ -11,15 +11,15 @@ next to nothing.
 Downgrade removes the audit exports' rows: the older application does not know
 their kind. Their files stay in the storage until they are deleted there.
 
-Revision ID: 0315
-Revises: 0314
+Revision ID: 0316
+Revises: 0315
 """
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-revision = "0315"
-down_revision = "0314"
+revision = "0316"
+down_revision = "0315"
 branch_labels = None
 depends_on = None
 

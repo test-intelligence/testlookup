@@ -2,7 +2,7 @@
 
 One place for every value the route, the job service, the runner, the janitor,
 the download ticket, the clients and the tests share. The CHECK constraints of
-migrations 0283 and 0315 spell the same lists (``tests/test_test_case_export_job_vocab.py``
+migrations 0283 and 0316 spell the same lists (``tests/test_test_case_export_job_vocab.py``
 pins them together).
 """
 from __future__ import annotations
