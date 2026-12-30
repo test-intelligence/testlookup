@@ -8,8 +8,8 @@ Source for the TestLookup launch content: getting started guides by role, use-ca
 
 | Folder | Contents | Status |
 |---|---|---|
-| [inventory/](inventory/README.md) | The feature inventory every piece is checked against, the core use cases, and the claims checklist | Done for `main` at `ff9f251` |
-| [getting-started/](getting-started/README.md) | Four getting started guides: developer or SDET, QA engineer, QA lead or release manager, platform administrator | Drafted and reviewed |
+| [inventory/](inventory/README.md) | The feature inventory every piece is checked against, the core use cases, and the claims checklist | Done for `main` at `efda6699e` |
+| [getting-started/](getting-started/README.md) | Eleven getting started guides by role. Four were walked on a running instance (developer or SDET, QA engineer, QA lead or release manager, platform administrator). Seven are checked in code only and have no screenshots yet (tester, developer, release manager, project and product manager, QA manager, security reviewer, viewer) | Drafted and reviewed |
 | [diagrams/](diagrams/README.md) | The diagrams, made with Gemini, and the prompts they were made from | One per guide and per blog post, plus the index diagram |
 | [guides/](guides/README.md) | Eight use-case guides: failure analysis, flaky tests, release tracking and Go or No-Go, test case management, quality metrics and execution coverage, reports and sharing, AI and LLM setup, agents and assistants | Drafted and reviewed |
 | [blog/](blog/README.md) | Five technical blog posts: how the release gate decides, how flaky tests are scored, a failed test from upload to root cause, a local model and offline mode, connecting an AI assistant through the MCP server | Drafted and reviewed |
@@ -38,4 +38,4 @@ Each item is a separate working session with its own review.
 
 ## Keeping it current
 
-The inventory names the commit it was checked against. Before a later session writes from it, compare that commit with the current `main` (`git log --oneline ff9f251..HEAD -- backend frontend cli mcp client`) and re-check the sections that changed. Documentation rules for the whole repository are in [documentation maintenance](../../maintainers/maintenance.md).
+The inventory names the commit it was checked against. Before a later session writes from it, compare that commit with the current `main` (`git log --oneline efda6699e..HEAD -- backend frontend cli mcp client`) and re-check the sections that changed. Documentation rules for the whole repository are in [documentation maintenance](../../maintainers/maintenance.md).
