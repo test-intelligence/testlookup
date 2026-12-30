@@ -1,0 +1,10 @@
+{
+  "image": "docker.io/prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e",
+  "upstream_source": "https://github.com/prometheus/blackbox_exporter/tree/v0.30.0",
+  "upstream_release": "https://github.com/prometheus/blackbox_exporter/releases/tag/v0.30.0",
+  "digest_source": "https://registry-1.docker.io/v2/prom/blackbox-exporter/manifests/v0.30.0",
+  "digest_kind": "multi-platform manifest index",
+  "verified_at": "2026-12-30",
+  "bundle": "excluded",
+  "reason": "Opt-in monitoring sidecar; excluded from application image manifest and offline application bundle under existing image-drift policy."
+}

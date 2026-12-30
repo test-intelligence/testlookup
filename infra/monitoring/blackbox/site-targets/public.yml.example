@@ -1,0 +1,8 @@
+# Copy to public.yml in this directory (or in the directory PROBE_SITE_TARGETS_DIR
+# names) and replace the URLs with the addresses your users open. HTTPS only:
+# the module fails a plain-HTTP target. Keep `probe` short and stable; it is
+# the name alerts and panels show.
+- targets: ['https://testlookup.example.com/']
+  labels: {probe: public-ui}
+- targets: ['https://testlookup.example.com/health/version']
+  labels: {probe: public-api}

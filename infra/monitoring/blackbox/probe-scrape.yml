@@ -1,0 +1,40 @@
+# Mounted by docker-compose.probes.yml as telemetry-scrape-probes.yml, which
+# prometheus.yml's scrape_config_files include picks up.
+#
+# Each target is a URL the exporter requests; Prometheus itself only talks to
+# the exporter. `probe` names what the URL stands for and is the label alerts
+# and panels group by.
+scrape_configs:
+  - job_name: testlookup-probe
+    metrics_path: /probe
+    scrape_interval: 30s
+    scrape_timeout: 10s
+    params:
+      module: [http_internal_200]
+    static_configs:
+      - targets: ['http://backend:8000/health/ready']
+        labels: {probe: api-ready, telemetry_profile: compose}
+      - targets: ['http://backend:8000/health/version']
+        labels: {probe: api-version, telemetry_profile: compose}
+      - targets: ['http://frontend:3000/']
+        labels: {probe: ui, telemetry_profile: compose}
+    relabel_configs: &through_exporter
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # The addresses people use, one file per site. Empty until a site adds one:
+  # see site-targets/public.yml.example.
+  - job_name: testlookup-probe-public
+    metrics_path: /probe
+    scrape_interval: 60s
+    scrape_timeout: 15s
+    params:
+      module: [http_public_200]
+    file_sd_configs:
+      - files: ['/etc/prometheus/probe-targets/*.yml']
+        refresh_interval: 5m
+    relabel_configs: *through_exporter
