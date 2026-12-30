@@ -18,6 +18,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import Runnable
 
 from app.core.config import settings
+from app.services.llm_call_span import LLMCallSpan
 
 if TYPE_CHECKING:
     from app.services.agent_config_resolver import ResolvedEndpoint
@@ -356,6 +357,7 @@ class BudgetedLLM:
             # wrapper has none, the slot's own default applies).
             async with cluster_llm_slot(self._provider, **self._slot_kwargs(None)):
                 started = time.perf_counter()
+                call_span = LLMCallSpan(self._provider, self._model)
                 try:
                     # AIC-02: the call itself, after admission, is bounded by
                     # the configured timeout. Expiry raises TimeoutError, which
@@ -363,8 +365,10 @@ class BudgetedLLM:
                     # breaker and kept at its reserved worst case (the request
                     # was sent), like any read timeout.
                     async with asyncio.timeout(self._default_timeout_seconds):
-                        result = await self._call_async(args, kwargs)
+                        with call_span.active():
+                            result = await self._call_async(args, kwargs)
                 except BaseException as exc:
+                    call_span.fail(exc)
                     self._observe(self._status_for(exc), time.perf_counter() - started)
                     await LLMCircuitBreaker.record_failure(
                         self._provider, self._base_url, exc
@@ -383,6 +387,7 @@ class BudgetedLLM:
                         actual_usd = reservation.estimated_usd
                         record_meter = True
                     raise
+                call_span.succeed(result)
                 self._observe("success", time.perf_counter() - started)
                 await LLMCircuitBreaker.record_success(self._provider, self._base_url)
                 metered_by_stage = self._record_usage(result)
@@ -501,6 +506,8 @@ class BudgetedLLM:
         try:
             async with cluster_llm_slot(self._provider, timeout=slot_timeout):
                 started = time.perf_counter()
+                # Not made current: a context token must not cross a ``yield``.
+                call_span = LLMCallSpan(self._provider, self._model)
                 aggregate = None
                 yielded = False
                 attempt = 0
@@ -538,11 +545,13 @@ class BudgetedLLM:
                     # The caller stopped reading. The request was sent, so the
                     # worst case stays reserved and is metered; the provider
                     # did nothing wrong.
+                    call_span.stop_early()
                     if reservation is not None:
                         actual_usd = reservation.estimated_usd
                         record_meter = True
                     raise
                 except BaseException as exc:
+                    call_span.fail(exc)
                     self._observe(self._status_for(exc), time.perf_counter() - started)
                     if not tools_unsupported_error(exc):
                         await LLMCircuitBreaker.record_failure(
@@ -554,6 +563,7 @@ class BudgetedLLM:
                         actual_usd = reservation.estimated_usd
                         record_meter = True
                     raise
+                call_span.succeed(aggregate)
                 self._observe("success", time.perf_counter() - started)
                 await LLMCircuitBreaker.record_success(self._provider, self._base_url)
                 metered_by_stage = self._record_usage(aggregate) if aggregate is not None else False
@@ -605,11 +615,15 @@ class BudgetedLLM:
                 "synchronous invoke cannot reserve against the LLM cost cap; use ainvoke"
             )
         started = time.perf_counter()
+        call_span = LLMCallSpan(self._provider, self._model)
         try:
-            result = self._call_sync(args, kwargs)
+            with call_span.active():
+                result = self._call_sync(args, kwargs)
         except BaseException as exc:
+            call_span.fail(exc)
             self._observe(self._status_for(exc), time.perf_counter() - started)
             raise
+        call_span.succeed(result)
         self._observe("success", time.perf_counter() - started)
         self._record_usage(result)
         return result
