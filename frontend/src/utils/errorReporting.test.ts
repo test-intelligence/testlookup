@@ -52,6 +52,7 @@ import {
   flush,
   reportBoundaryError,
   reportWebVital,
+  setReportContext,
   setTelemetrySuppressed,
 } from "./errorReporting";
 
@@ -400,6 +401,55 @@ describe("the public read-only demo", () => {
 
   it("still sends from an ordinary session", () => {
     useAuthStore.setState({ demoSession: false });
+    pushBoundaryError(1);
+    flush();
+    expect(deliveredErrorCount()).toBe(1);
+  });
+});
+
+describe("report context", () => {
+  // main.tsx registers the ids of the last failed API requests, so a crash
+  // that follows a failed request can be joined to that request's server logs.
+  afterEach(() => {
+    setReportContext(() => ({}));
+  });
+
+  const firstError = () => JSON.parse(sent[0].body).errors[0];
+
+  it("is wired up by the app entry point", () => {
+    expect(mainSource).toMatch(/^setReportContext\(\(\) => \{$/m);
+    expect(mainSource).toContain("recent_request_ids: ids");
+  });
+
+  it("rides on every captured error", () => {
+    setReportContext(() => ({ recent_request_ids: ["req-1", "req-2"] }));
+    pushBoundaryError(1);
+    flush();
+    expect(firstError().context).toEqual({
+      recent_request_ids: ["req-1", "req-2"],
+    });
+  });
+
+  it("is read when the error is captured, not when it is sent", () => {
+    let ids = ["req-before"];
+    setReportContext(() => ({ recent_request_ids: ids }));
+    pushBoundaryError(1);
+    ids = ["req-after"];
+    flush();
+    expect(firstError().context.recent_request_ids).toEqual(["req-before"]);
+  });
+
+  it("adds no context field when there is nothing to add", () => {
+    setReportContext(() => ({}));
+    pushBoundaryError(1);
+    flush();
+    expect(firstError().context).toBeUndefined();
+  });
+
+  it("still reports the error when the provider throws", () => {
+    setReportContext(() => {
+      throw new Error("provider broke");
+    });
     pushBoundaryError(1);
     flush();
     expect(deliveredErrorCount()).toBe(1);
