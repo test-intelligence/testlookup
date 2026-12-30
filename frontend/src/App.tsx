@@ -73,6 +73,7 @@ const IntegrationsSettingsPage = lazy(() => import('@/pages/settings/Integration
 const StoragePage = lazy(() => import('@/pages/settings/StoragePage'))
 const DigestsPage = lazy(() => import('@/pages/settings/DigestsPage'))
 const IntegrationHealthPage = lazy(() => import('@/pages/settings/IntegrationHealthPage'))
+const SystemHealthPage = lazy(() => import('@/pages/settings/SystemHealthPage'))
 const AuditDashboardPage = lazy(() => import('@/pages/settings/AuditDashboardPage'))
 const AIEvalDashboardPage = lazy(() => import('@/pages/settings/AIEvalDashboardPage'))
 const PerformancePage = lazy(() => import('@/pages/settings/PerformancePage'))
@@ -241,6 +242,9 @@ const managementRoutes: AppRoute[] = [
   { path: 'settings/sso', component: SSOSettingsPage },
   { path: 'settings/digests', component: DigestsPage },
   { path: 'settings/integration-health', component: IntegrationHealthPage },
+  // Admin-only content (its admin reads answer anyone else 403); a QA lead who opens the URL is told who can
+  // open it, and the page reads nothing for them.
+  { path: 'settings/system-health', component: SystemHealthPage },
   { path: 'settings/audit', component: AuditDashboardPage },
   { path: 'settings/ai-eval', component: AIEvalDashboardPage },
   { path: 'settings/performance', component: PerformancePage },

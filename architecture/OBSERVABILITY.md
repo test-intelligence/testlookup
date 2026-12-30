@@ -183,6 +183,12 @@ this":
   The MCP `health_check` tool renders the same payload for agents.
 - **Integration Health** (`/settings/integration-health`) — the user-facing
   status board for outbound integrations.
+- **System health** (`/settings/system-health`, administrators) — one page over
+  `/health/details`, `/health/ingestion`, the log levels and
+  `GET /api/v1/admin/system-health/signals`: the alerts `PROMETHEUS_URL` reports
+  as firing or pending, and links to the operator's dashboards, alerts, logs and
+  traces (`OBSERVABILITY_*_URL`). A list that was not read carries its reason
+  and null counts, never zero. See `docs/operations/system-health.md`.
 
 ## Related docs
 

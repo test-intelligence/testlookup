@@ -17,7 +17,7 @@ export const ROUTE_TEMPLATES: readonly string[] = [
   'reports/summary', 'settings/profile', 'settings/my-notifications', 'settings/my-api-keys', 'projects',
   'releases', 'releases/:releaseId', 'activity', 'users', 'settings', 'settings/notifications',
   'settings/team-channels', 'settings/ai', 'settings/review-gate', 'settings/integrations', 'settings/storage', 'settings/sso',
-  'settings/digests', 'settings/integration-health', 'settings/audit', 'settings/ai-eval',
+  'settings/digests', 'settings/integration-health', 'settings/system-health', 'settings/audit', 'settings/ai-eval',
   'settings/performance', 'settings/seed-data', 'settings/feature-flags', 'settings/billing',
   'settings/github', 'settings/gitlab', 'settings/webhooks', 'settings/api-keys', 'settings/project-data',
   'settings/retention', 'settings/mfa-policy', 'settings/assistants', 'settings/ai-agents', 'settings/agent-activity', 'policies',

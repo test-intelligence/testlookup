@@ -3438,6 +3438,145 @@
         "title": "ActionTransitionRequest",
         "type": "object"
       },
+      "ActiveAlert": {
+        "properties": {
+          "active_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "runbook_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runbook Url"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "state": {
+            "enum": [
+              "firing",
+              "pending"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          }
+        },
+        "required": [
+          "name",
+          "state",
+          "severity",
+          "active_at",
+          "summary",
+          "runbook_url"
+        ],
+        "title": "ActiveAlert",
+        "type": "object"
+      },
+      "ActiveAlerts": {
+        "properties": {
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/ActiveAlert"
+            },
+            "title": "Alerts",
+            "type": "array"
+          },
+          "firing": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firing"
+          },
+          "max_listed": {
+            "title": "Max Listed",
+            "type": "integer"
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending"
+          },
+          "source": {
+            "enum": [
+              "prometheus",
+              "not_configured",
+              "offline_mode",
+              "refused",
+              "unavailable"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "required": [
+          "source",
+          "total",
+          "firing",
+          "pending",
+          "max_listed",
+          "alerts"
+        ],
+        "title": "ActiveAlerts",
+        "type": "object"
+      },
       "ActiveSessionsResponse": {
         "properties": {
           "count": {
@@ -55473,6 +55612,31 @@
         "title": "SuppliedCommitRange",
         "type": "object"
       },
+      "SystemSignals": {
+        "properties": {
+          "alerts": {
+            "$ref": "#/components/schemas/ActiveAlerts"
+          },
+          "checked_at": {
+            "title": "Checked At",
+            "type": "string"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/ToolLink"
+            },
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tools",
+          "alerts",
+          "checked_at"
+        ],
+        "title": "SystemSignals",
+        "type": "object"
+      },
       "TaskBudgetV1": {
         "additionalProperties": false,
         "properties": {
@@ -67778,6 +67942,42 @@
         "title": "TokenResponse",
         "type": "object"
       },
+      "ToolLink": {
+        "properties": {
+          "id": {
+            "enum": [
+              "dashboards",
+              "alerts",
+              "logs",
+              "traces"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "setting": {
+            "title": "Setting",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "id",
+          "setting",
+          "url"
+        ],
+        "title": "ToolLink",
+        "type": "object"
+      },
       "ToolsConfig": {
         "additionalProperties": false,
         "properties": {
@@ -72122,6 +72322,61 @@
         "summary": "Get Deleted Project Storage",
         "tags": [
           "Admin Storage"
+        ]
+      }
+    },
+    "/api/v1/admin/system-health/signals": {
+      "get": {
+        "description": "The operator's tool addresses and the alerts their Prometheus holds now.\n\nReads nothing from a project. The alert list comes from ``PROMETHEUS_URL``;\nwhen it is unset, switched off or unanswered, ``alerts.source`` says which\nand the counts are null, never zero.",
+        "operationId": "read_system_signals_api_v1_admin_system_health_signals_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemSignals"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Read System Signals",
+        "tags": [
+          "Admin system health"
         ]
       }
     },
