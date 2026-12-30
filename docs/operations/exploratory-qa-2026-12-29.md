@@ -207,3 +207,41 @@ merge or publication is claimed by the local test results.
 Before release, reconcile the website branch with its remote, run pinned CI
 and the required disposable release lane, then repeat the reported historical
 data, role and public-demo comparisons on the deployed candidate.
+
+
+## Merged revision and browser-readiness follow-up
+
+PR #922 was merged by the repository owner as
+`22c27d3d91100b07394b2032a09bf7ac75fdf65a`. Its tree
+`92b0621ee0a47c2336d0b84f97ec4b8ebea657c6` is identical to the reviewed
+`32395da1` head and CI composition. Full PR CI `52674517401` succeeded:
+36,360 backend tests passed with 3,362 recorded skips; integration passed
+3,335 with five recorded skips and 40 deselections; all 875 visual cases
+passed. Hermetic browser results were 2,107 passed plus one flaky case that
+passed on retry. That retry is preserved, not counted as a first-attempt pass.
+
+The first Similar failures test read its six-tab inventory before the
+asynchronous run/project-role permissions exposed Triage evidence. Its
+heading and selected History tab do not establish permission readiness.
+The follow-up waits for that already-required tab to be visible before
+reading the unchanged inventory assertion. It does not change application
+behavior, fixtures, timeouts, retries or the bounded loop's 24-case scope.
+
+Hosted proof `52681274426` checked out immutable candidate
+`04a23ce23a8c71f48234b64b54ca52967a0c25cc` (tree `668ab840`).
+A controlled 1,500 ms project-permission delay reproduced exactly the
+missing-tab assertion with the original read. The same delayed fixture passed
+with the visibility wait. All 12 existing Similar failures cases then passed
+five repetitions (60 executions), with zero retries, failures, flaky results
+or executed skips. Collection-only listing is separate from execution.
+Targeted ESLint passed, and HEAD/tree/tracked and untracked source stayed clean.
+Artifact `18211826800` retains the negative trace, reports and positive results;
+its recorded ZIP SHA-256 is
+`915dca4f40da8dead82382d6c42072accbe64b030f99e9409e24203dfe706033`.
+
+The Windows executor became unavailable after clean local `76369afc`.
+This follow-up was prepared through the connected GitHub object API, with
+its exact test content round-trip verified. No later local execution is
+claimed. Main push CI `52680743712` and the additional hosted exact-merge
+retest are distinct from the candidate proof. The latter uses an isolated
+fresh runner and database; it does not deploy to or certify the homelab.
