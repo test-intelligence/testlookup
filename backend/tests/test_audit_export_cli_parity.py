@@ -81,12 +81,14 @@ async def test_every_change_to_that_file_is_seen(written) -> None:
         change(copy)
         return _verified(copy)
 
-    assert changed(lambda d: d["entries"][0]["new_values"].update(title="x"))["entries_match"] is False
-    assert changed(lambda d: d["entries"].pop())["entries_match"] is False
+    edited = changed(lambda d: d["entries"][0]["new_values"].update(title="x"))
+    removed = changed(lambda d: d["entries"].pop())
+    assert (edited["entries_match"], removed["entries_match"]) == (False, False)
     # A digest forged to fit the changed entries is caught by the signature over the manifest.
     def forge(document: dict) -> None:
         document["entries"].pop()
         document["manifest"].update(row_count=1, sha256=export.entries_digest(document["entries"]))
     forged = changed(forge)
     assert (forged["entries_match"], forged["signature"]) == (True, "invalid")
-    assert changed(lambda d: d["manifest"].update(project_id=str(uuid.uuid4())))["signature"] == "invalid"
+    renamed = changed(lambda d: d["manifest"].update(project_id=str(uuid.uuid4())))
+    assert renamed["signature"] == "invalid"
