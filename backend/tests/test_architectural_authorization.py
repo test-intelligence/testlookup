@@ -77,6 +77,8 @@ UNGUARDED_SCOPED_PARAMS: frozenset[str] = frozenset({
     # TM-6 L2, L4: shared steps of a project and a file of its test cases, the same.
     "block_id",
     "file_id",
+    # TM-1 I3, I7: an import of test cases, reached by id alone.
+    "import_id",
     "session_id",
     "link_id",
     "release_id",
@@ -380,6 +382,9 @@ def _route_is_protected(route: APIRoute) -> bool:
         return any("require_shared_steps_access" in n for n in dep_names)
     if "/case-files/{file_id}" in path:
         return any("require_case_file_access" in n for n in dep_names)
+    # TM-1 I3, I7: import -> project, and a check only for the person who started it (test_case_imports).
+    if "/case-imports/{import_id}" in path:
+        return any("require_case_import" in n for n in dep_names)
     # Canonical automation case -> project. Existing suite routes perform the
     # check inline through ``_enforce_project_access``; newer lifecycle routes
     # may use a dependency named ``require_canonical_case_access``. Inspect the

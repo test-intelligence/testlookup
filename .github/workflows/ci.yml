@@ -158,6 +158,7 @@ jobs:
         postgres-integration,
         frontend-test,
         visual-regression,
+        e2e-regression,
         security-deps,
       ]
     if: ${{ always() }}
@@ -485,6 +486,45 @@ jobs:
   # (the config is not fullyParallel), so each shard still starts its own vite
   # server and runs its files serially exactly as before.
   # ─────────────────────────────────────────────────────────────
+  e2e-regression:
+    name: Frontend — Exploratory defect regressions
+    runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.full != 'false' }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ./frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.15.1"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Run defect regressions without retries
+        run: |
+          node --test scripts/verify-exploratory-results.test.mjs
+          npm run test:e2e:regression
+      - name: Record the tested checkout
+        if: always()
+        run: |
+          mkdir -p test-results/exploratory-regression
+          git rev-parse HEAD > test-results/exploratory-regression/source-sha.txt
+          git rev-parse 'HEAD^{tree}' > test-results/exploratory-regression/source-tree.txt
+      - name: Retain first-attempt reports and failure traces
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: exploratory-regression-${{ github.run_id }}-${{ github.run_attempt }}
+          path: frontend/test-results/exploratory-regression/
+          if-no-files-found: error
+          retention-days: 14
+
   e2e-hermetic:
     name: Frontend — Hermetic journeys (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
@@ -832,7 +872,7 @@ jobs:
       # These paths depend on PostgreSQL row locks, constraints and transaction
       # boundaries. Count their real coverage without setting a DSN for every
       # test or reusing the database of the protected integration job.
-      - name: Measure PR draft flows on PostgreSQL
+      - name: Measure PR draft and case import flows on PostgreSQL
         env:
           DATABASE_URL: postgresql+asyncpg://testlookup_user:test_password@localhost:5432/pr_draft_coverage
           COVERAGE_FILE: ${{ runner.temp }}/backend.coverage
@@ -867,13 +907,15 @@ jobs:
             tests/integration/test_change_requests_api_postgres.py \
             tests/integration/test_pr_draft_review_postgres.py \
             tests/integration/test_pr_draft_policy_postgres.py \
-            tests/integration/test_generated_test_files_postgres.py
+            tests/integration/test_generated_test_files_postgres.py \
+            tests/integration/test_test_case_import_jobs_postgres.py \
+            tests/integration/test_test_case_import_undo_postgres.py
           test -s "$COVERAGE_FILE"
           python - <<'PY'
           import xml.etree.ElementTree as ET
           cases = ET.parse("pr-draft-results.xml").findall(".//testcase")
           if not cases or any(case.find("skipped") is not None for case in cases):
-              raise SystemExit("The PR draft PostgreSQL coverage suite must run without skips.")
+              raise SystemExit("The PostgreSQL coverage suite must run without skips.")
           PY
 
       - name: Run tests
@@ -1422,6 +1464,8 @@ jobs:
           tests/integration/test_test_management_data_export_postgres.py
           tests/integration/test_test_management_audit_coverage_postgres.py
           tests/integration/test_test_case_export_jobs_postgres.py
+          tests/integration/test_test_case_import_jobs_postgres.py
+          tests/integration/test_test_case_import_undo_postgres.py
           tests/integration/test_audit_trail_detail_and_check_postgres.py
           tests/integration/test_case_export_suite_and_ai_filters_postgres.py
           tests/integration/test_test_plan_history_postgres.py
@@ -2414,6 +2458,7 @@ jobs:
         mermaid-check,
         docs-diagram-render,
         e2e-hermetic,
+        e2e-regression,
         visual-regression,
         security-deps,
         verify-secret-scan,

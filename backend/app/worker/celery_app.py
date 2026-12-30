@@ -420,6 +420,14 @@ celery_app.conf.update(
             "schedule": crontab(minute=5),
             "options": {"queue": "default"},
         },
+        # TM-1 I3: the test-case import janitor. Every five minutes: a person is
+        # watching the progress of an import whose worker died. It also re-sends
+        # a lost enqueue, removes files no import needs and unapplied checks.
+        "sweep-test-case-import-jobs": {
+            "task": "app.worker.tasks.sweep_test_case_import_jobs",
+            "schedule": crontab(minute="2-59/5"),
+            "options": {"queue": "default"},
+        },
         "recover-waiting-run-finalizations": {
             "task": "app.worker.tasks.recover_waiting_run_finalizations",
             "schedule": crontab(minute="*"),

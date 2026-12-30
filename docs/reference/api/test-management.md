@@ -2809,6 +2809,770 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## GET `/api/v1/test-management/case-imports`
+
+List Case Imports
+
+The imports that changed a test case of the project, newest first, each with its latest undo.
+
+``check`` is the caller's own check that is in progress or waits to be applied, so a page that was closed
+can go on with it.
+
+Source: [backend/app/routers/test_case_imports.py:234](../../../backend/app/routers/test_case_imports.py#L234).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: uuid.UUID=Query(...), limit: int=Query(vocab.LIST_LIMIT_DEFAULT, ge=1, le=vocab.LIST_LIMIT_MAX), offset: int=Query(0, ge=0), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "list_case_imports_api_v1_test_management_case_imports_get",
+  "parameters": [
+    {
+      "in": "query",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Project Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+        "default": 20,
+        "maximum": 100,
+        "minimum": 1,
+        "title": "Limit",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+        "default": 0,
+        "minimum": 0,
+        "title": "Offset",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/CaseImportList"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/case-imports`
+
+Start Case Import
+
+Check a file of up to 50 MB and 50,000 rows in the background; no test case is written.
+
+The columns, ``mode`` and ``apply_status`` are those of ``POST /cases/import``.
+The answer is the check. Read it until ``status`` is ``checked``, look at its
+rows, then apply it. A check that nobody applies is removed after 24 hours.
+
+Source: [backend/app/routers/test_case_imports.py:164](../../../backend/app/routers/test_case_imports.py#L164).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: uuid.UUID=Query(...), mode: str=Query('create'), apply_status: bool=Query(False), file: UploadFile=File(...), db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER))
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=400, detail=IMPORT_NOT_A_FILE)
+HTTPException(status_code=422, detail=IMPORT_MODE_INVALID)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "start_case_import_api_v1_test_management_case_imports_post",
+  "parameters": [
+    {
+      "in": "query",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Project Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "mode",
+      "required": false,
+      "schema": {
+        "default": "create",
+        "title": "Mode",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "apply_status",
+      "required": false,
+      "schema": {
+        "default": false,
+        "title": "Apply Status",
+        "type": "boolean"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "multipart/form-data": {
+        "schema": {
+          "$ref": "#/components/schemas/Body_start_case_import_api_v1_test_management_case_imports_post"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "202": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/CaseImportRead"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## GET `/api/v1/test-management/case-imports/{import_id}`
+
+Get Case Import
+
+One import or the caller's own check: how far it is, and what came of it.
+
+Source: [backend/app/routers/test_case_imports.py:253](../../../backend/app/routers/test_case_imports.py#L253).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_import`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+db: AsyncSession=Depends(get_db), job: TestCaseImport=Depends(require_case_import)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "get_case_import_api_v1_test_management_case_imports__import_id__get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "import_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Import Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/CaseImportRead"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/case-imports/{import_id}/apply`
+
+Apply Case Import
+
+Import the checked file. Each row is judged again as its turn comes, against the library as it is then.
+
+Source: [backend/app/routers/test_case_imports.py:299](../../../backend/app/routers/test_case_imports.py#L299).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_import`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER)), job: TestCaseImport=Depends(require_case_import)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "apply_case_import_api_v1_test_management_case_imports__import_id__apply_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "import_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Import Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "202": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/CaseImportRead"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/case-imports/{import_id}/cancel`
+
+Cancel Case Import
+
+Stop a check, an import or the undo of one. A running one stops after the rows it is on; what it did stays.
+
+Source: [backend/app/routers/test_case_imports.py:318](../../../backend/app/routers/test_case_imports.py#L318).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_import`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER)), job: TestCaseImport=Depends(require_case_import)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "cancel_case_import_api_v1_test_management_case_imports__import_id__cancel_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "import_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Import Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/CaseImportRead"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## GET `/api/v1/test-management/case-imports/{import_id}/report`
+
+Download Case Import Report
+
+The import's report as CSV: one line per row of the file, with why a row was left out.
+
+Source: [backend/app/routers/test_case_imports.py:278](../../../backend/app/routers/test_case_imports.py#L278).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_import`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), job: TestCaseImport=Depends(require_case_import)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "download_case_import_report_api_v1_test_management_case_imports__import_id__report_get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "import_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Import Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {}
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+Handler return expressions (source excerpts, not an inferred wire schema):
+
+```python
+Response(content=text.encode('utf-8'), media_type='text/csv; charset=utf-8', headers={'Content-Disposition': f'attachment; filename="import-report-{stem}.csv"'})
+```
+
+Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
+
+## GET `/api/v1/test-management/case-imports/{import_id}/rows`
+
+Get Case Import Rows
+
+What became of each row of the file, in its order; ``after`` is the last row number of the page before.
+
+Source: [backend/app/routers/test_case_imports.py:262](../../../backend/app/routers/test_case_imports.py#L262).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_import`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+outcome: Optional[str]=Query(None, max_length=20), after: int=Query(0, ge=0), limit: int=Query(vocab.ROWS_LIMIT_DEFAULT, ge=1, le=vocab.ROWS_LIMIT_MAX), db: AsyncSession=Depends(get_db), job: TestCaseImport=Depends(require_case_import)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "get_case_import_rows_api_v1_test_management_case_imports__import_id__rows_get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "import_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Import Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "outcome",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "maxLength": 20,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Outcome"
+      }
+    },
+    {
+      "in": "query",
+      "name": "after",
+      "required": false,
+      "schema": {
+        "default": 0,
+        "minimum": 0,
+        "title": "After",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+        "default": 100,
+        "maximum": 500,
+        "minimum": 1,
+        "title": "Limit",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/CaseImportRows"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/case-imports/{import_id}/undo`
+
+Undo Case Import
+
+Take an import back: the cases it created are deprecated and the cases it changed get their earlier version.
+
+A case that was changed after the import stays as it is; the report says which. An undo that was
+cancelled can be started again and goes on with the cases that are left.
+
+Source: [backend/app/routers/test_case_imports.py:339](../../../backend/app/routers/test_case_imports.py#L339).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_import`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_LEAD)), job: TestCaseImport=Depends(require_case_import)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "undo_case_import_api_v1_test_management_case_imports__import_id__undo_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "import_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Import Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "202": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/CaseImportRead"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## GET `/api/v1/test-management/case-templates`
 
 List Case Templates
@@ -5254,7 +6018,7 @@ that custom field, and a new case needs a value for the required ones.
 Steps that ``Steps JSON`` says are shared stay so where they read as the
 project's shared steps do, and become the case's own elsewhere.
 
-Source: [backend/app/routers/test_management_library.py:130](../../../backend/app/routers/test_management_library.py#L130).
+Source: [backend/app/routers/test_management_library.py:131](../../../backend/app/routers/test_management_library.py#L131).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -7234,7 +7998,7 @@ List Case Requirements
 
 The case's manual requirement links, oldest first.
 
-Source: [backend/app/routers/test_management_library.py:194](../../../backend/app/routers/test_management_library.py#L194).
+Source: [backend/app/routers/test_management_library.py:195](../../../backend/app/routers/test_management_library.py#L195).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -7315,7 +8079,7 @@ Add Case Requirement
 
 Link a requirement key to the case (TESTER+); records ``test_case.requirement_linked``.
 
-Source: [backend/app/routers/test_management_library.py:207](../../../backend/app/routers/test_management_library.py#L207).
+Source: [backend/app/routers/test_management_library.py:208](../../../backend/app/routers/test_management_library.py#L208).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -7406,7 +8170,7 @@ Remove Case Requirement
 
 Unlink one of THIS case's requirement links (TESTER+); records ``test_case.requirement_unlinked``.
 
-Source: [backend/app/routers/test_management_library.py:228](../../../backend/app/routers/test_management_library.py#L228).
+Source: [backend/app/routers/test_management_library.py:229](../../../backend/app/routers/test_management_library.py#L229).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -7857,7 +8621,7 @@ Get Test Case Timeline
 
 The case's timeline (TCL-05): newest first, keyset-paged by ``cursor``.
 
-Source: [backend/app/routers/test_management_library.py:96](../../../backend/app/routers/test_management_library.py#L96).
+Source: [backend/app/routers/test_management_library.py:97](../../../backend/app/routers/test_management_library.py#L97).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -8851,7 +9615,7 @@ Get Library Health
 
 Library health for ONE project (All Projects has none: 422 with the sentence).
 
-Source: [backend/app/routers/test_management_library.py:77](../../../backend/app/routers/test_management_library.py#L77).
+Source: [backend/app/routers/test_management_library.py:78](../../../backend/app/routers/test_management_library.py#L78).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -16766,7 +17530,7 @@ Get Traceability Gaps
 
 The project's uncovered requirements, paged, and the cases linking none.
 
-Source: [backend/app/routers/test_management_library.py:245](../../../backend/app/routers/test_management_library.py#L245).
+Source: [backend/app/routers/test_management_library.py:246](../../../backend/app/routers/test_management_library.py#L246).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

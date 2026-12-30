@@ -13,6 +13,7 @@ The repository combines behavior tests, architecture/contract guards, browser te
 | Frontend unit | Colocated Vitest tests under `frontend/src` | `npm test` from frontend |
 | Frontend type/build | TypeScript and Vite | `npm run type-check`, `npm run build` |
 | Browser E2E | `frontend/tests`, Playwright configs | `npm run test:e2e:ci` or explicitly configured live target |
+| Exploratory bug regressions | [45-case required browser lane](exploratory-e2e-regressions.md) | `npm run test:e2e:regression`; no retries or skipped cases |
 | CLI | `cli/tests` | `python -m pytest cli/tests` with CLI installed |
 | Client SDK | `client/tests` and language-specific packages | Python pytest plus each language's build/test instructions |
 | MCP | `mcp/tests` | `python -m pytest mcp/tests` with MCP dependencies |
@@ -23,7 +24,7 @@ The repository combines behavior tests, architecture/contract guards, browser te
 
 Backend pytest sets `TESTING=true`, disables OTel and supplies a non-routable placeholder DB URL when unset. This allows imports; it does not create a real database or prove every test is service-free. Integration/live markers are assigned by config/hooks. Inspect fixtures before running large suites against any external infrastructure. Separate SDK/MCP/CLI test runs can avoid Python import-path collisions.
 
-The backend CI job measures PR drafting on a fresh PostgreSQL database, then appends coverage from the full backend suite on the same checkout. Both runs must pass, the PostgreSQL subset must run without skips, and combined coverage must reach 94%. The protected PostgreSQL suite and migration rollback checks run independently.
+The backend CI job measures PR drafting and background test case imports on a fresh PostgreSQL database, then appends coverage from the full backend suite on the same checkout. Both runs must pass, the PostgreSQL subset must run without skips, and combined coverage must reach 94%. The protected PostgreSQL suite and migration rollback checks run independently.
 
 ## High-value regression scenarios
 
@@ -146,7 +147,7 @@ The CI workflow starts for every pull request to `main`. Its first job, **CI —
 
 The Docs, secret scan and DCO workflows are separate and run as before. A renamed file counts under both its old and its new path. The list is read from the base branch, so a pull request cannot widen the rule that judges it. A classifier that fails skips nothing: the jobs run and the policy result fails.
 
-**CI — Policy result** checks the classifier, the individual jobs listed in `REQUIRED_JOBS` and the combined Linux visual regression result. The visual shards keep their own check names. A failed or cancelled shard blocks the policy result. Full runs require success for every policy check. Documentation and QA changes may skip the checks after a successful classification. A missing result always fails the policy. Other jobs, such as the JS SDK build, report separately. Check the full workflow before approving a release.
+**CI — Policy result** checks the classifier, the individual jobs listed in `REQUIRED_JOBS`, the combined Linux visual regression result and the exploratory defect regression lane. The visual shards keep their own check names. A failed or cancelled shard or regression lane blocks the policy result. Full runs require success for every policy check. Documentation and QA changes may skip the checks after a successful classification. A missing result always fails the policy. Other jobs, such as the JS SDK build, report separately. Check the full workflow before approving a release.
 
 The classifier and verdict live in `scripts/ci_policy.py`. Run `python -m pytest scripts/test_ci_policy.py` to exercise the trigger matrix against the workflow file.
 

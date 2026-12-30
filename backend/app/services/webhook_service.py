@@ -25,7 +25,8 @@ Supported event types (the authoritative list — keep in sync with the
                                   commit by ``release_decision_webhook``; obeys
                                   the E8.4 review gate)
 * ``test_case.approved``, ``test_case.status_changed``, ``test_case.imported``,
-  ``test_plan.completed``, ``test_plan_run.closed``, ``baseline.created``
+  ``test_case.import_undone``, ``test_plan.completed``, ``test_plan_run.closed``,
+  ``baseline.created``
                                 — test management (``test_management_webhooks``;
                                   saved with the change by ``webhook_outbox``)
 * ``flaky.quarantined``         — a QA Lead approved a quarantine request
@@ -124,6 +125,11 @@ SUPPORTED_EVENTS: dict[str, str] = {
         "Fired when a file import creates or updates test cases. data: import_id, "
         "project_id, created, updated, duplicate and invalid (numbers of rows), "
         "deep_link, imported_at."
+    ),
+    "test_case.import_undone": (
+        "Fired when a file import is undone. data: import_id (the import's), project_id, "
+        "deprecated (cases the import had created), restored (cases it had changed) and "
+        "skipped (cases left as they are), deep_link, undone_at."
     ),
     "test_plan.completed": (
         "Fired when a test plan's status becomes Completed. data: plan_id, "

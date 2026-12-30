@@ -9711,6 +9711,25 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## Body_start_case_import_api_v1_test_management_case_imports_post
+
+```json
+{
+  "properties": {
+    "file": {
+      "contentMediaType": "application/octet-stream",
+      "title": "File",
+      "type": "string"
+    }
+  },
+  "required": [
+    "file"
+  ],
+  "title": "Body_start_case_import_api_v1_test_management_case_imports_post",
+  "type": "object"
+}
+```
+
 ## Body_start_project_import_api_v1_projects_import_post
 
 ```json
@@ -11407,6 +11426,542 @@ These are the full generated JSON Schema definitions, including required fields,
     "batch_id"
   ],
   "title": "CaseGapReviewRequest",
+  "type": "object"
+}
+```
+
+## CaseImportList
+
+```json
+{
+  "properties": {
+    "check": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/CaseImportRead"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "items": {
+      "items": {
+        "$ref": "#/components/schemas/CaseImportRead"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "total": {
+      "title": "Total",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "items",
+    "total"
+  ],
+  "title": "CaseImportList",
+  "type": "object"
+}
+```
+
+## CaseImportRead
+
+```json
+{
+  "description": "One import, or its check. The stored file's key is never part of it.",
+  "properties": {
+    "apply_status": {
+      "title": "Apply Status",
+      "type": "boolean"
+    },
+    "background": {
+      "title": "Background",
+      "type": "boolean"
+    },
+    "can_undo": {
+      "default": false,
+      "title": "Can Undo",
+      "type": "boolean"
+    },
+    "cancelling": {
+      "default": false,
+      "title": "Cancelling",
+      "type": "boolean"
+    },
+    "done_rows": {
+      "default": 0,
+      "title": "Done Rows",
+      "type": "integer"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Error"
+    },
+    "error_code": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Error Code"
+    },
+    "file_name": {
+      "title": "File Name",
+      "type": "string"
+    },
+    "finished_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Finished At"
+    },
+    "format": {
+      "title": "Format",
+      "type": "string"
+    },
+    "headers": {
+      "$ref": "#/components/schemas/ImportHeaderReport"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "kind": {
+      "title": "Kind",
+      "type": "string"
+    },
+    "mode": {
+      "title": "Mode",
+      "type": "string"
+    },
+    "new_folders": {
+      "items": {
+        "type": "string"
+      },
+      "title": "New Folders",
+      "type": "array"
+    },
+    "new_folders_count": {
+      "default": 0,
+      "title": "New Folders Count",
+      "type": "integer"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "requested_at": {
+      "format": "date-time",
+      "title": "Requested At",
+      "type": "string"
+    },
+    "requested_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Requested By"
+    },
+    "requested_by_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Requested By Id"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "summary": {
+      "$ref": "#/components/schemas/CaseImportSummary"
+    },
+    "total_rows": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Total Rows"
+    },
+    "undo": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/CaseImportUndo"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "project_id",
+    "kind",
+    "background",
+    "status",
+    "file_name",
+    "format",
+    "mode",
+    "apply_status",
+    "requested_at",
+    "headers",
+    "summary"
+  ],
+  "title": "CaseImportRead",
+  "type": "object"
+}
+```
+
+## CaseImportRow
+
+```json
+{
+  "properties": {
+    "case_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Case Id"
+    },
+    "changed_fields": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Changed Fields",
+      "type": "array"
+    },
+    "changes": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/TestCaseFieldChange"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Changes"
+    },
+    "duplicate_of": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/ImportDuplicateOf"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "new_status": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "New Status"
+    },
+    "outcome": {
+      "title": "Outcome",
+      "type": "string"
+    },
+    "reasons": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Reasons",
+      "type": "array"
+    },
+    "row": {
+      "title": "Row",
+      "type": "integer"
+    },
+    "title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Title"
+    },
+    "undo_note": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Undo Note"
+    },
+    "undo_outcome": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Undo Outcome"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "row",
+    "outcome"
+  ],
+  "title": "CaseImportRow",
+  "type": "object"
+}
+```
+
+## CaseImportRows
+
+```json
+{
+  "properties": {
+    "next_after": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Next After"
+    },
+    "rows": {
+      "items": {
+        "$ref": "#/components/schemas/CaseImportRow"
+      },
+      "title": "Rows",
+      "type": "array"
+    }
+  },
+  "required": [
+    "rows"
+  ],
+  "title": "CaseImportRows",
+  "type": "object"
+}
+```
+
+## CaseImportSummary
+
+```json
+{
+  "properties": {
+    "conflict": {
+      "default": 0,
+      "title": "Conflict",
+      "type": "integer"
+    },
+    "create": {
+      "title": "Create",
+      "type": "integer"
+    },
+    "created": {
+      "default": 0,
+      "title": "Created",
+      "type": "integer"
+    },
+    "duplicate": {
+      "title": "Duplicate",
+      "type": "integer"
+    },
+    "invalid": {
+      "title": "Invalid",
+      "type": "integer"
+    },
+    "rows": {
+      "title": "Rows",
+      "type": "integer"
+    },
+    "skipped": {
+      "default": 0,
+      "title": "Skipped",
+      "type": "integer"
+    },
+    "unchanged": {
+      "default": 0,
+      "title": "Unchanged",
+      "type": "integer"
+    },
+    "update": {
+      "default": 0,
+      "title": "Update",
+      "type": "integer"
+    },
+    "updated": {
+      "default": 0,
+      "title": "Updated",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "rows",
+    "create",
+    "duplicate",
+    "invalid"
+  ],
+  "title": "CaseImportSummary",
+  "type": "object"
+}
+```
+
+## CaseImportUndo
+
+```json
+{
+  "description": "The latest undo of an import. The three counts are over every undo it had.",
+  "properties": {
+    "cancelling": {
+      "default": false,
+      "title": "Cancelling",
+      "type": "boolean"
+    },
+    "deprecated": {
+      "default": 0,
+      "title": "Deprecated",
+      "type": "integer"
+    },
+    "done_rows": {
+      "default": 0,
+      "title": "Done Rows",
+      "type": "integer"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Error"
+    },
+    "finished_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Finished At"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "requested_at": {
+      "format": "date-time",
+      "title": "Requested At",
+      "type": "string"
+    },
+    "requested_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Requested By"
+    },
+    "restored": {
+      "default": 0,
+      "title": "Restored",
+      "type": "integer"
+    },
+    "skipped": {
+      "default": 0,
+      "title": "Skipped",
+      "type": "integer"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "total_rows": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Total Rows"
+    }
+  },
+  "required": [
+    "id",
+    "status",
+    "requested_at"
+  ],
+  "title": "CaseImportUndo",
   "type": "object"
 }
 ```
@@ -62752,6 +63307,18 @@ These are the full generated JSON Schema definitions, including required fields,
     },
     "headers": {
       "$ref": "#/components/schemas/ImportHeaderReport"
+    },
+    "import_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Import Id"
     },
     "mode": {
       "default": "create",

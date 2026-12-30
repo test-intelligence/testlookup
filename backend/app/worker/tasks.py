@@ -10102,6 +10102,35 @@ def sweep_test_case_export_jobs() -> dict:
     return cast(dict, _run_async(_run()))
 
 
+# ── TM-1 I3 / I7: background imports of test cases, and their undo ───────────
+
+
+@celery_app.task(name="app.worker.tasks.import_test_cases_job", queue="default", max_retries=0)
+def import_test_cases_job(job_id: str) -> str:
+    """One turn at a background import, or the undo of one (``test_case_imports`` row ``job_id``).
+
+    One argument: everything else is read from the row; the runner's claim makes a redelivery a no-op. No
+    Celery retry: the runner puts the job back in the queue itself, after its last committed batch. A worker
+    killed by the hard limit leaves the row ``running`` for the janitor, which does the same."""
+    from app.worker import test_case_import_runner
+
+    return cast(str, _run_async(test_case_import_runner.run_import_job(uuid.UUID(job_id))))
+
+
+@celery_app.task(name="app.worker.tasks.sweep_test_case_import_jobs", queue="default", max_retries=0)
+def sweep_test_case_import_jobs() -> dict:
+    """The import janitor (every five minutes): go on with an import a dead worker left ``running``, send a
+    queued one whose message was lost again, remove files no import needs and checks nobody applied for a day.
+    Never raises out."""
+    async def _run() -> dict:
+        from app.worker import test_case_import_runner
+
+        with _beat_span("sweep_test_case_import_jobs"):
+            return await test_case_import_runner.run_sweep()
+
+    return cast(dict, _run_async(_run()))
+
+
 # ── TM-3 V1 / TM-9 B2: the first history version of plans from before plan history ──
 
 

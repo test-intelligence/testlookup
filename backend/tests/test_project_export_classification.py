@@ -608,7 +608,8 @@ def test_8_pinned_counts():
     # TM-6 L2, L4 (deliberate): + shared_step_blocks and shared_step_versions under EXPORTED (62 → 64), and
     # test_case_files under EXCLUDED, as the files themselves stay (112 → 113)
     # Assistants (deliberate): - the six tables of the unused second sign-in design, dropped by 0315 (113 → 110, 36 → 33)
-    assert counts == (64, 110, 33), (
+    # TM-1 I3, I7 (deliberate): + test_case_imports, test_case_import_rows under EXCLUDED, job_or_outbox (110 → 112)
+    assert counts == (64, 112, 33), (
         f"EXPORTED / EXCLUDED / NOT_PROJECT_SCOPED = {counts}: a table was added or moved — "
         "classify it in project_export_entities.py and update this pin deliberately"
     )

@@ -180,6 +180,8 @@ Current SQLAlchemy metadata, without a database connection. All columns, server/
 | [test_case_files](#test_case_files) | TestCaseFile | 10 |
 | [test_case_folders](#test_case_folders) | TestCaseFolder | 10 |
 | [test_case_history](#test_case_history) | TestCaseHistory | 8 |
+| [test_case_import_rows](#test_case_import_rows) | TestCaseImportRow | 11 |
+| [test_case_imports](#test_case_imports) | TestCaseImport | 30 |
 | [test_case_requirement_links](#test_case_requirement_links) | TestCaseRequirementLink | 10 |
 | [test_case_reviews](#test_case_reviews) | TestCaseReview | 13 |
 | [test_case_templates](#test_case_templates) | TestCaseTemplate | 15 |
@@ -6704,6 +6706,106 @@ ORM navigation and cascade declarations:
 ```python
 test_case: Mapped['TestCase'] = relationship('TestCase', back_populates='history')
 ```
+
+## test_case_import_rows
+
+[backend/app/models/postgres.py:10640](../../backend/app/models/postgres.py#L10640)
+
+What became of one row of an imported file (TM-1 I3, I7; migration 0318).
+
+``version_before`` / ``version_after`` and ``facts`` are what an undo needs:
+the version the import found and the one it left, and ``field -> [old, new]``
+for what the import changed that restoring a version does not cover (status,
+owner, folder, external ref, requirement links). ``case_id`` has no foreign
+key, so the report still names a case that was deleted since.
+
+| Column | SQL type | Nullable | PK | Default | Foreign key / on delete |
+|---|---|---|---|---|---|
+| `import_id` | `UUID` | False | True | `—` | test_case_imports.id / CASCADE |
+| `row_number` | `INTEGER` | False | True | `—` |  |
+| `outcome` | `VARCHAR(12)` | False | False | `—` |  |
+| `title` | `VARCHAR(500)` | True | False | `—` |  |
+| `case_id` | `UUID` | True | False | `—` |  |
+| `details` | `JSONB` | False | False | `server='{}'::jsonb; application=dict` |  |
+| `version_before` | `INTEGER` | True | False | `—` |  |
+| `version_after` | `INTEGER` | True | False | `—` |  |
+| `facts` | `JSONB` | False | False | `server='{}'::jsonb; application=dict` |  |
+| `undo_outcome` | `VARCHAR(12)` | True | False | `—` |  |
+| `undo_note` | `TEXT` | True | False | `—` |  |
+
+Constraints and indexes:
+
+- `CheckConstraint` `ck_tcir_outcome`: `outcome IN ('create', 'duplicate', 'invalid', 'created', 'update', 'unchanged', 'conflict', 'updated', 'skipped')`
+- `CheckConstraint` `ck_tcir_undo_outcome`: `undo_outcome IN ('deprecated', 'restored', 'skipped')`
+- `ForeignKeyConstraint` `unnamed`: `import_id`
+- `PrimaryKeyConstraint` `unnamed`: `import_id, row_number`
+- Index `ix_tcir_outcome` (unique=False): `test_case_import_rows.import_id, test_case_import_rows.outcome, test_case_import_rows.row_number`; options `{}`
+
+## test_case_imports
+
+[backend/app/models/postgres.py:10555](../../backend/app/models/postgres.py#L10555)
+
+One import of test cases (TM-1 I3, I7; migration 0318), or the undo of one.
+
+Every import that changed a case is recorded, whether it ran in the request
+or in a worker (``background``). A background import starts as a ``check``,
+which writes no case, and becomes an ``import`` when its requester applies
+it. The worker keeps its place here: ``last_row`` is the last row of the
+file whose transaction is committed, ``run_token`` the worker that holds
+the job and ``heartbeat_at`` when it last reported.
+
+``storage_key`` (the uploaded file, removed when the job is over) is NEVER
+returned and never logged. A check is readable by the account that asked
+for it, a recorded import by every member of the project.
+
+| Column | SQL type | Nullable | PK | Default | Foreign key / on delete |
+|---|---|---|---|---|---|
+| `id` | `UUID` | False | True | `application=uuid4` |  |
+| `project_id` | `UUID` | False | False | `—` | projects.id / CASCADE |
+| `requested_by_id` | `UUID` | True | False | `—` | users.id / SET NULL |
+| `kind` | `VARCHAR(10)` | False | False | `—` |  |
+| `background` | `BOOLEAN` | False | False | `server=false; application=False` |  |
+| `undoes_id` | `UUID` | True | False | `—` | test_case_imports.id / CASCADE |
+| `status` | `VARCHAR(12)` | False | False | `server='queued'; application=queued` |  |
+| `file_name` | `VARCHAR(200)` | False | False | `—` |  |
+| `format` | `VARCHAR(10)` | False | False | `—` |  |
+| `mode` | `VARCHAR(10)` | False | False | `server='create'; application=create` |  |
+| `apply_status` | `BOOLEAN` | False | False | `server=false; application=False` |  |
+| `total_rows` | `INTEGER` | True | False | `—` |  |
+| `done_rows` | `INTEGER` | False | False | `server=0; application=0` |  |
+| `last_row` | `INTEGER` | False | False | `server=0; application=0` |  |
+| `counts` | `JSONB` | False | False | `server='{}'::jsonb; application=dict` |  |
+| `report` | `JSONB` | False | False | `server='{}'::jsonb; application=dict` |  |
+| `storage_key` | `TEXT` | True | False | `—` |  |
+| `file_bytes` | `BIGINT` | True | False | `—` |  |
+| `error_code` | `VARCHAR(40)` | True | False | `—` |  |
+| `error` | `TEXT` | True | False | `—` |  |
+| `attempts` | `INTEGER` | False | False | `server=0; application=0` |  |
+| `run_token` | `UUID` | True | False | `—` |  |
+| `heartbeat_at` | `DATETIME` | True | False | `—` |  |
+| `cancel_requested_at` | `DATETIME` | True | False | `—` |  |
+| `credential_kind` | `VARCHAR(20)` | True | False | `—` |  |
+| `credential_id` | `UUID` | True | False | `—` |  |
+| `requested_at` | `DATETIME` | False | False | `server=now()` |  |
+| `queued_at` | `DATETIME` | True | False | `—` |  |
+| `started_at` | `DATETIME` | True | False | `—` |  |
+| `finished_at` | `DATETIME` | True | False | `—` |  |
+
+Constraints and indexes:
+
+- `CheckConstraint` `ck_tci_format`: `format IN ('csv', 'xlsx')`
+- `CheckConstraint` `ck_tci_kind`: `kind IN ('check', 'import', 'undo')`
+- `CheckConstraint` `ck_tci_mode`: `mode IN ('create', 'upsert')`
+- `CheckConstraint` `ck_tci_status`: `status IN ('queued', 'running', 'checked', 'succeeded', 'cancelled', 'failed')`
+- `CheckConstraint` `ck_tci_undoes`: `(kind = 'undo') = (undoes_id IS NOT NULL)`
+- `ForeignKeyConstraint` `unnamed`: `project_id`
+- `ForeignKeyConstraint` `unnamed`: `requested_by_id`
+- `ForeignKeyConstraint` `unnamed`: `undoes_id`
+- `PrimaryKeyConstraint` `unnamed`: `id`
+- Index `ix_tci_project_requested` (unique=False): `test_case_imports.project_id, requested_at DESC`; options `{}`
+- Index `ix_tci_status_requested` (unique=False): `test_case_imports.status, test_case_imports.requested_at`; options `{}`
+- Index `ix_tci_undoes` (unique=False): `test_case_imports.undoes_id`; options `{"postgresql_where": "undoes_id IS NOT NULL"}`
+- Index `uq_tci_one_live` (unique=True): `test_case_imports.project_id`; options `{"postgresql_where": "status IN ('queued', 'running')"}`
 
 ## test_case_requirement_links
 

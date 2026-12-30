@@ -43,6 +43,7 @@ def _payloads():
         "test_case.status_changed": change,
         "test_case.approved": {**change, "approved_at": change["changed_at"]},
         "test_case.imported": hooks.import_payload(uuid.uuid4(), uuid.uuid4(), {"created": 2}, imported_at=NOW),
+        "test_case.import_undone": hooks.undo_payload(uuid.uuid4(), uuid.uuid4(), {"deprecated": 2}, undone_at=NOW),
         "test_plan.completed": hooks.plan_payload(plan, completed_at=NOW),
         "test_plan_run.closed": hooks.plan_run_payload(plan, run, {"total": 2, "not_run": 1, "passed": 1}),
         "baseline.created": hooks.baseline_payload(baseline, created_at=NOW),
@@ -65,7 +66,8 @@ async def test_offline_no_session_is_touched():
     case = _row(title="Pay by card", version=2, status="approved")
     run = _row(name="Run 1", number=1, release_id=None, environment_name=None, closed_at=NOW)
     await hooks.case_status_changed(nothing, case, previous_status="draft", action="approve", changed_at=NOW)
-    await hooks.cases_imported(nothing, uuid.uuid4(), {})
+    await hooks.cases_imported(nothing, uuid.uuid4(), {}, import_id=uuid.uuid4())
+    await hooks.import_undone(nothing, uuid.uuid4(), {}, import_id=uuid.uuid4(), undo_id=uuid.uuid4())
     await hooks.plan_completed(nothing, case)
     await hooks.plan_run_closed(nothing, case, run, {})
     await hooks.baseline_created(nothing, case)
@@ -112,7 +114,8 @@ def test_every_writer_of_a_case_status_raises_its_webhook():
     ("services/test_baseline_service.py", "create_baseline", "baseline_created"),
     ("services/test_plan_run_service.py", "close_run", "plan_run_closed"),
     ("services/test_management_service.py", "update_test_plan", "plan_completed"),
-    ("services/test_case_import_service.py", "_apply", "cases_imported"),
+    ("services/test_case_import_service.py", "announce", "cases_imported"),
+    ("services/test_case_import_undo_service.py", "announce", "import_undone"),
 ])
 def test_each_other_event_is_raised_where_the_change_is_made(path, function, raises):
     tree = ast.parse((APP / path).read_text(encoding="utf-8"))
