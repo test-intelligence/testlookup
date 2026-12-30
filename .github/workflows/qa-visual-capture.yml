@@ -33,7 +33,7 @@ jobs:
           printf '%s\n' "$EXPECTED_SOURCE" "$EXPECTED_TREE" "$GITHUB_SHA" "$GITHUB_RUN_ID" > .qa-validation/hosted/source-before.txt
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
-          python-version: "3.14.2"
+          python-version: "3.14"
           cache: pip
           cache-dependency-path: backend/requirements-lock.txt
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
@@ -171,7 +171,7 @@ jobs:
           printf '%s\n' "$EXPECTED_SOURCE" "$EXPECTED_TREE" "$GITHUB_SHA" "$GITHUB_RUN_ID" > .qa-validation/db/source-before.txt
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
-          python-version: "3.14.2"
+          python-version: "3.14"
           cache: pip
           cache-dependency-path: backend/requirements-lock.txt
       - name: Install locked backend dependencies
