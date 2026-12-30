@@ -3,6 +3,18 @@ import { describe, expect, it } from 'vitest'
 import WorkflowTimeline from './WorkflowTimeline'
 
 describe('WorkflowTimeline', () => {
+  it('TL-17 counts completed stages independently of the selected stage', () => {
+    const { container } = render(<WorkflowTimeline title="Quick-look flow" stages={[
+      { stage_name: 'policy', label: 'Policy', status: 'completed' },
+      { stage_name: 'clusters', label: 'Clusters', status: 'skipped' },
+      { stage_name: 'evidence', label: 'Evidence', status: 'completed' },
+      { stage_name: 'release', label: 'Release', status: 'pending' },
+    ]} />)
+    const progress = container.querySelector('[data-workflow-progress]')
+    expect(progress).toHaveTextContent('2 of 4 stages completed · 1 skipped')
+    fireEvent.click(screen.getByRole('button', { name: /Release/i }))
+    expect(progress).toHaveTextContent('2 of 4 stages completed · 1 skipped')
+  })
   it('renders stages and lets the user inspect a selected stage', () => {
     render(
       <WorkflowTimeline

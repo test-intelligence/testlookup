@@ -391,7 +391,7 @@ describe('SummaryReportPage', () => {
     // "Pass %" appears twice (KPI label + table header) — both are real and
     // both must be present, so assert on the multiple match instead of
     // single-element retrieval.
-    expect(screen.getAllByText('Pass %').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText('Pass % · all tests').length).toBeGreaterThanOrEqual(2)
     // Per-suite row labels appear in the suite table; ``checkout-api``
     // also appears in the "Top failing tests" Suite column so use
     // getAllByText. Two matches = one per section.
@@ -852,10 +852,10 @@ describe('SummaryReportPage — the page template (P3)', () => {
     const tiles = Array.from(row.querySelectorAll('[data-metric-card]'), (tile) => tile.textContent)
     expect(tiles).toEqual([
       'Total tests200197 evaluated · 3 skipped (1.5%)',
-      'Pass %90.0%weighted 91.4%180 passed · per unique test',
+      'Pass % · all tests90.0%evaluated 91.4%180 passed · per unique test',
       'Fail %7.5%15 failed',
       'Broken %1.0%2 broken',
-      'Flaky31.5% of total',
+      'Flaky3Project history, all releases; not limited to this window',
     ])
     // The counts strip is gone.
     expect(screen.queryByText('Evaluated')).toBeNull()

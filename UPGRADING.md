@@ -38,6 +38,16 @@ backup taken in step 2 together with the previous version's images.
 
 ## Unreleased
 
+### Summary report flaky percentage
+
+The Summary report response still includes the required `flaky_rate_pct` field,
+but its value is now `null` to mean unavailable. The history-based flaky count
+and the selected report window have different populations, so their ratio was
+not a valid percentage. External API consumers and generated clients must accept
+`null` and show an unavailable value rather than treating it as zero. Regenerate
+clients from the updated OpenAPI schema or update their nullable field type.
+`flaky_test_count` remains available. No database migration is required.
+
 ### Deployment scripts and manifests
 
 Changes to the deployment scripts and manifests. No application behaviour

@@ -128,7 +128,7 @@ describe('MyNotificationsPage', () => {
     expect(grid.className).toContain('xl:grid-cols-2')
     // The webhook and the threshold are the grid's two cells; the event list keeps the full width.
     expect(within(grid).getByLabelText('Webhook URL')).toHaveValue('')
-    expect(within(grid).getByLabelText(/High failure rate threshold/)).toBeInTheDocument()
+    expect(within(grid).getByLabelText(/Minimum pass rate/)).toBeInTheDocument()
     expect(within(grid).queryByText('Notify me when')).toBeNull()
     expect(within(card).getByText('Notify me when')).toBeInTheDocument()
   })

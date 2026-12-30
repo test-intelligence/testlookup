@@ -166,6 +166,12 @@ const dated = (options: Intl.DateTimeFormatOptions) =>
 /** `'Sep 2, 2026'`; `'—'` when missing or invalid. */
 export const formatDay = dated({ month: 'short', day: 'numeric', year: 'numeric' })
 
+/** Full UTC instant for retention cutoffs, where year and timezone affect the action. */
+export const formatRetentionCutoff = (d?: string | number | Date | null): string => {
+  const date = toDate(d)
+  return date ? `${date.toISOString().slice(0, 19).replace('T', ' ')} UTC` : NO_VALUE
+}
+
 /** `'Sep 2'`; `'—'` when missing or invalid. */
 export const formatMonthDay = dated({ month: 'short', day: 'numeric' })
 

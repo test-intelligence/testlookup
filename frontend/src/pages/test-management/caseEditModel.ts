@@ -221,13 +221,13 @@ export function parseTags(value: string): string[] {
   return tagList(value.split(','))
 }
 
-/** Rounded, at least 1; empty (or not a number) = none. */
+/** Rounded, nonnegative; empty (or not a number) = none. Form validation rejects negative input. */
 export function parseDuration(value: string): number | null {
   const trimmed = value.trim()
   if (!trimmed) return null
   const number = Number(trimmed)
   if (!Number.isFinite(number)) return null
-  return Math.max(1, Math.round(number))
+  return Math.max(0, Math.round(number))
 }
 
 function same(a: unknown, b: unknown): boolean {

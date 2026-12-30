@@ -94,17 +94,22 @@ async def test_an_unscoped_report_passes_no_release_or_suite():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["window", "latest"])
-async def test_the_report_flaky_count_takes_the_suite_but_not_the_release(mode):
+@pytest.mark.parametrize("release", [None, "unattributed", "11111111-1111-4111-8111-111111111111"])
+async def test_the_report_flaky_count_takes_the_suite_but_not_the_release(mode, release):
     mocks = _patched(mode)
-    release = str(uuid.uuid4())
+    mocks["_count_flaky_tests"].return_value = 7
+    project = uuid.uuid4()
     with patch.multiple(svc, **mocks):
-        await svc.build_summary_report(
-            AsyncMock(), uuid.uuid4(), 30, mode, release_id=release, suite_name=("payments",),
+        result = await svc.build_summary_report(
+            AsyncMock(), project, 30, mode, release_id=release, suite_name=("payments",),
         )
     args = mocks["_count_flaky_tests"].await_args.args
     # (db, project_id, suite): the suite is applied, no release is passed.
     assert args[2] == ("payments",), "flaky_test_count ignored the report's suite filter"
+    assert args[1] == str(project)
     assert release not in map(str, args) and not mocks["_count_flaky_tests"].await_args.kwargs
+    assert result["flaky_test_count"] == 7
+    assert result["flaky_rate_pct"] is None
 
 
 def test_the_report_flaky_count_declares_its_release_exception():

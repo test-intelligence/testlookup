@@ -18,6 +18,9 @@ Project P, suite names ``api`` and ``ui``:
   live persister writes them.)
 * ``R4`` (ten days ago) -- an ``api`` upload outside a three-day window.
 
+Windows contain exactly the requested number of UTC calendar days, including
+today. A three-day window starts at midnight two days ago.
+
 Project Q has an ``api`` upload yesterday with five PASSED rows: never counted
 for P.
 
@@ -258,7 +261,6 @@ def _by_date(points: list[dict]) -> dict[str, dict]:
 def _expected(two_days_ago: dict, yesterday: dict) -> dict[str, dict]:
     today = datetime.now(timezone.utc).date()
     return {
-        (today - timedelta(days=3)).isoformat(): ZERO,
         (today - timedelta(days=2)).isoformat(): {**ZERO, **two_days_ago},
         (today - timedelta(days=1)).isoformat(): {**ZERO, **yesterday},
         today.isoformat(): ZERO,
@@ -325,9 +327,12 @@ async def test_another_projects_run_is_never_counted(world):
 async def test_a_longer_window_reaches_the_older_run(world):
     sessions, p, _q = world
     points = _by_date(await _trend(sessions, p, "api", days=12))
-    ten_days_ago = (datetime.now(timezone.utc).date() - timedelta(days=10)).isoformat()
+    today = datetime.now(timezone.utc).date()
+    ten_days_ago = (today - timedelta(days=10)).isoformat()
 
-    assert len(points) == 13
+    assert len(points) == 12
+    assert min(points) == (today - timedelta(days=11)).isoformat()
+    assert max(points) == today.isoformat()
     assert points[ten_days_ago] == {
         **ZERO,
         "run_count": 1,
@@ -335,3 +340,24 @@ async def test_a_longer_window_reaches_the_older_run(world):
         "failed_count": 1,
     }
     assert sum(point["run_count"] for point in points.values()) == 3
+
+
+async def test_a_two_day_window_excludes_the_preceding_days_run(world):
+    sessions, p, _q = world
+    points = await _trend(sessions, p, "api", days=2)
+    today = datetime.now(timezone.utc).date()
+    yesterday = (today - timedelta(days=1)).isoformat()
+
+    assert [point["date"] for point in points] == [yesterday, today.isoformat()]
+    assert _by_date(points) == {
+        # R2's three unlabelled rows and explicit api row; neither R1 nor R4.
+        yesterday: {
+            **ZERO,
+            "run_count": 1,
+            "total_tests": 4,
+            "passed_count": 2,
+            "failed_count": 1,
+            "skipped_count": 1,
+        },
+        today.isoformat(): ZERO,
+    }

@@ -852,10 +852,13 @@ function CreatePlanModal({ projectId, onClose, onCreated }: CreatePlanModalProps
   const [objective, setObjective] = useState('')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
+  const endDateInput = useRef<HTMLInputElement>(null)
+  const invalidDates = Boolean(startDate && endDate && endDate < startDate)
   const [saving, setSaving] = useState(false)
 
   const handleSubmit = async () => {
     if (!name.trim()) { toast.error('Name is required'); return }
+    if (invalidDates) { endDateInput.current?.focus(); return }
     setSaving(true)
     try {
       await testManagementService.createPlan({
@@ -905,7 +908,8 @@ function CreatePlanModal({ projectId, onClose, onCreated }: CreatePlanModalProps
           </div>
           <div>
             <label htmlFor="tm-field-15" className="block text-xs text-[var(--color-text-muted)] mb-1">Planned End</label>
-            <input id="tm-field-15" type="date" className="input w-full" value={endDate} onChange={e => setEndDate(e.target.value)} />
+            <input id="tm-field-15" ref={endDateInput} type="date" min={startDate || undefined} className="input w-full" value={endDate} onChange={e => setEndDate(e.target.value)} aria-invalid={invalidDates || undefined} aria-describedby={invalidDates ? 'tm-plan-date-error' : undefined} />
+            {invalidDates && <p id="tm-plan-date-error" role="alert" className="mt-1 text-sm text-[var(--ui-danger-ink)]">Planned end must be on or after planned start.</p>}
           </div>
         </div>
         <div className="flex justify-end gap-3 pt-2 border-t border-[var(--color-border)]">

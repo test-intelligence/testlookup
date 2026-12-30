@@ -188,6 +188,14 @@ export default function CanonicalDetailPage() {
         subtitle={canonical.class_name ?? 'No class name'}
         actions={
           <div className="flex flex-wrap items-center justify-end gap-2">
+            {hasManagedLink && canonical.managed_test_case_id && (
+              <Link
+                to={`/test-management?case=${encodeURIComponent(canonical.managed_test_case_id)}`}
+                className="btn-secondary inline-flex items-center gap-2 text-sm"
+              >
+                <ExternalLink className="h-4 w-4" /> Open managed case
+              </Link>
+            )}
             {isQaEngineer && !unlinkedLocally && (hasManagedLink ? (
               <button
                 type="button"

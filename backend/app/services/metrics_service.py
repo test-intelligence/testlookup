@@ -244,7 +244,7 @@ def _suite_match_clause(suite_name: SuiteArg):
 #: TRND-05: the dashboard summary's payload shape, part of the cache key of the
 #: routes that carry ``meta`` (``get_dashboard_summary``). Bump it when a field
 #: those pages read is added, so an entry cached before it is never served.
-SUMMARY_SHAPE_VERSION = 2
+SUMMARY_SHAPE_VERSION = 3
 
 
 def pass_rate_delta_pp(cur: dict, prev: dict) -> Optional[float]:
@@ -411,8 +411,14 @@ async def get_dashboard_summary(
         return cached
 
     now = datetime.now(timezone.utc)
-    period_start = now - timedelta(days=days)
-    prev_period_start = now - timedelta(days=days * 2)
+    # Multi-day charts count exactly N UTC dates including today. Use that
+    # same boundary for their headline, rather than an extra partial day.
+    period_start = (
+        now - timedelta(days=1)
+        if days == 1
+        else now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=days - 1)
+    )
+    prev_period_start = period_start - timedelta(days=days)
 
     # ── Current period stats ──────────────────────────────
     cur = await _period_stats(

@@ -25,6 +25,7 @@ import { ADMIN_ONLY_GRANTS, type JobRole } from '@/types/permissions'
 import { ExtraRolesPicker } from '@/components/roles/ExtraRolesPicker'
 import { jobRolesIn } from '@/lib/roles'
 import { PERSON_ROLE_OPTIONS, ROLE_INFO } from '@/content/roles'
+import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 
 /** Project roles a person may hold (enterprise roles E00): the five ranks, then the four job roles. */
 const ROLES: UserRole[] = PERSON_ROLE_OPTIONS.map((option) => option.value)
@@ -56,9 +57,12 @@ function extrasText(extras: readonly string[] | undefined): string {
 }
 
 export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolean; canManageUsers: boolean }) {
+  const activeProjectId = useProjectStore(s => s.activeProjectId)
   const [projects, setProjects] = useState<Project[]>([])
   const [projectsError, setProjectsError] = useState<unknown>(null)
-  const [selectedProjectId, setSelectedProjectId] = useState<string>('')
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(() =>
+    activeProjectId && activeProjectId !== ALL_PROJECTS_ID ? activeProjectId : '',
+  )
   // W27b: Add Member opens under the top row (one form there); a member's Remove and the QA lead reset ask
   // in a strip at their control; the reset's new password is shown once in the Default QA Lead card.
   const addSlot = useInlineSlot<'add'>()

@@ -182,6 +182,11 @@ function ReviewRow({
           <div className="text-2xs font-mono text-[var(--color-text-muted)]">{review.subject_type.replace(/_/g, ' ')}</div>
         </td>
         <td className="px-3 py-2 text-xs">
+          {review.test_run_id && (
+            <div className="mb-1 text-[var(--color-text)]" title={review.test_run_id}>
+              Run {review.test_run_id.slice(0, 8)}
+            </div>
+          )}
           {invocation && review.test_run_id ? (
             // The run's Analysis tab does not show an inline invocation's output: the invocation itself does.
             <Link to={invocationHref(review.test_run_id, review.subject_id)} className="text-[var(--color-accent)] hover:underline">
