@@ -19,7 +19,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sys
+import tempfile
+import zipfile
 from pathlib import Path
 from typing import Any, Optional
 
@@ -55,6 +58,14 @@ READ_ONLY = (
 EXPECTED = "=>"
 #: The ``format`` a report has for a Gherkin feature file.
 GHERKIN = "gherkin"
+#: Folders whose feature files are not the project's own; the server leaves them out of a ``.zip`` too.
+NOT_OWN_FOLDERS = ("node_modules", "__MACOSX")
+NO_FEATURE_IN_FOLDER = "The folder has no .feature file."
+#: = the server's limits for the feature files of one import.
+FEATURES_MAX_BYTES = 20 * 1024 * 1024
+FEATURES_MAX_FILES = 20_000
+FEATURES_TOO_LARGE = "The feature files come to more than 20 MB together. Import them in parts."
+FEATURES_TOO_MANY = "There are more than 20,000 feature files. Import them in parts."
 #: Rows named on the terminal; ``-o json`` has every row.
 MAX_ROWS_SHOWN = 50
 #: A longer value is not shown beside the name of its field.
@@ -278,12 +289,50 @@ def update_case(
 
 
 def _where(report: dict, row: dict) -> str:
-    """``Row 7``; ``Line 7`` of a Gherkin feature file, whose rows are scenarios."""
+    """``Row 7``; ``Line 7`` of a Gherkin feature file, whose rows are scenarios; file and line of several of them."""
+    if row.get("source_file"):
+        return f"{row['source_file']}, line {row['source_line']}" if row.get("source_line") else str(row["source_file"])
     return f"{'Line' if report.get('format') == GHERKIN else 'Row'} {row.get('row')}"
 
 
+def feature_files_in(folder: Path) -> list[Path]:
+    """The folder's own feature files, wherever they are under it.
+
+    Not the ones in ``node_modules`` or in a folder that starts with a dot: those
+    folders are not looked into. A link is not followed, to a folder or to a file:
+    what is sent is what the folder holds, not what it points at."""
+    found = []
+    for at, folders, names in os.walk(folder, followlinks=False):
+        folders[:] = [name for name in folders if not name.startswith(".") and name not in NOT_OWN_FOLDERS]
+        for name in names:
+            path = Path(at) / name
+            if name.lower().endswith(".feature") and not name.startswith(".") and path.is_file() and not path.is_symlink():
+                found.append(path)
+    return sorted(found, key=lambda path: path.relative_to(folder).as_posix())
+
+
+def pack_folder(folder: Path, into: Path) -> Path:
+    """The folder's feature files as ``<folder>.zip`` in ``into``, each under its path in the folder: one upload."""
+    files = feature_files_in(folder)
+    if not files:
+        raise CLIError(NO_FEATURE_IN_FOLDER, EXIT_VALIDATION)
+    if len(files) > FEATURES_MAX_FILES:
+        raise CLIError(FEATURES_TOO_MANY, EXIT_VALIDATION)
+    if sum(path.stat().st_size for path in files) > FEATURES_MAX_BYTES:
+        raise CLIError(FEATURES_TOO_LARGE, EXIT_VALIDATION)
+    archive = into / f"{folder.resolve().name or 'features'}.zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as packed:
+        for path in files:
+            packed.write(path, path.relative_to(folder).as_posix())
+    return archive
+
+
 def _row_count(report: dict, number: int) -> str:
-    return _count(number, "scenario", "scenarios") if report.get("format") == GHERKIN else _count(number, "row", "rows")
+    """``2 rows``; ``2 scenarios`` of one feature file. Of several files a row can be a whole file that was not read."""
+    several = any(row.get("source_file") for row in report.get("rows") or [])
+    if report.get("format") == GHERKIN and not several:
+        return _count(number, "scenario", "scenarios")
+    return _count(number, "row", "rows")
 
 
 def _import_problems(report: dict) -> list[str]:
@@ -329,11 +378,15 @@ def _count(number: Any, one: str, many: str) -> str:
 
 @cases_app.command("import")
 def import_cases(
-    file: Path = typer.Argument(..., exists=True, dir_okay=False, readable=True, help="A .csv, .xlsx or Gherkin .feature file, as the page's Import takes it."),
+    file: Path = typer.Argument(
+        ..., exists=True, readable=True,
+        help="A .csv, .xlsx or Gherkin .feature file, as the page's Import takes it; or a folder of feature files, or a .zip of them.",
+    ),
     project: str = typer.Option(..., "--project", "-p", help="Project id or name (required)."),
     update: bool = typer.Option(
         False, "--update",
         help="Also update the case that a row's ID column names, when its Version column is the case's version. "
+             "A scenario of a feature file updates the case that an earlier import made of it. "
              "Without it every row is a new case.",
     ),
     apply_status: bool = typer.Option(
@@ -360,18 +413,19 @@ def import_cases(
     background: bool = typer.Option(
         False, "--background",
         help="Import through a server job and wait for it: up to 50,000 rows and 50 MB. "
-             "Used by itself for a file above 2,000 rows or 5 MB (a feature file: 1 MB).",
+             "Used by itself for a file above 2,000 rows or 5 MB (feature files: 1 MB).",
     ),
     timeout: float = typer.Option(TIMEOUT_SECONDS, "--timeout", help="Seconds to wait for a background import (default 1800)."),
     output_format: str = _FORMAT,
     profile_name: str = _PROFILE,
 ):
-    """Import test cases from a CSV, Excel or Gherkin feature file. New cases are drafts unless --apply-status is given; a row whose case the project already has is skipped."""
+    """Import test cases from a CSV or Excel file, or from Gherkin feature files (one, a folder or a .zip). New cases are drafts unless --apply-status is given; a row whose case the project already has is skipped."""
     _check_format(output_format)
+    upload = file                                          # a folder is sent as one .zip of its feature files
 
     async def send(pid: str, read_by: dict[str, str], *, check_only: bool) -> dict:
         report = await client.upload_file(
-            IMPORT, file, read_by, profile_name=profile_name, content_type="application/octet-stream",
+            IMPORT, upload, read_by, profile_name=profile_name, content_type="application/octet-stream",
             params={"project_id": pid, "dry_run": "true" if check_only else "false", "mode": "upsert" if update else "create",
                     **({"apply_status": "true"} if apply_status else {})},
         )
@@ -381,7 +435,7 @@ def import_cases(
         given = mappings.parse(columns, values)
         pid = await release_resolver.resolve_project(project, profile_name=profile_name)
         read_by = await mappings.form_of(given, mapping, project_id=pid, profile_name=profile_name)
-        if not background and file.stat().st_size <= DIRECT_MAX_BYTES:
+        if not background and upload.stat().st_size <= DIRECT_MAX_BYTES:
             try:
                 return await direct(pid, read_by)
             except CLIError as error:
@@ -394,7 +448,7 @@ def import_cases(
         if not background:
             output.print_warning("The file is too large for a direct import: importing it in the background.")
         return await background_import(
-            file, project_id=pid, mode="upsert" if update else "create", apply_status=apply_status, dry_run=dry_run,
+            upload, project_id=pid, mode="upsert" if update else "create", apply_status=apply_status, dry_run=dry_run,
             partial=partial, every_row=output_format != "table", shown=MAX_ROWS_SHOWN + 1, timeout=timeout,
             profile_name=profile_name, fields=read_by,
         )
@@ -406,7 +460,10 @@ def import_cases(
         return await send(pid, read_by, check_only=False)
 
     try:
-        report = asyncio.run(go())
+        with tempfile.TemporaryDirectory() as scratch:
+            if file.is_dir():
+                upload = pack_folder(file, Path(scratch))
+            report = asyncio.run(go())
     except Exception as e:
         _fail(e)
     summary, problems = report.get("summary") or {}, _import_problems(report)
