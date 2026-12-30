@@ -9,6 +9,8 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ### Added
 
+- Added 13 browser regressions for the December 29 QA fixes and a required 45-case CI lane with no retries, complete-inventory checks and retained first-attempt evidence.
+
 - New Grafana dashboard **TestLookup — Alert signals** (`infra/monitoring/grafana/dashboards/testlookup-alert-signals.json`). 38 of the 54 metrics that alert rules read were on no dashboard, so an alert could not be looked at over time. The dashboard graphs them in six rows (alert delivery and telemetry, durable work after ingestion, analysis and background tasks, schedules, sign-in and access, backup and infrastructure targets), and each panel names the alert it explains and links to the runbooks. The monitoring Compose file mounts the whole dashboards folder, so it appears after a Grafana restart; with another Grafana, import the JSON file. Test: `backend/tests/regression/test_alerted_signals_are_on_a_dashboard.py`.
 - Added a bounded exploratory QA regression loop with retained first-attempt logs for the December 29 defect fixes.
 

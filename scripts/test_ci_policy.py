@@ -526,6 +526,19 @@ class TestCiYmlIsWiredToThePolicy:
         steps = [s for s in job["steps"] if "npm run test:visual" in s.get("run", "")]
         assert len(steps) == 1 and "continue-on-error" not in steps[0]
 
+    def test_exploratory_regressions_run_the_candidate_and_retain_evidence(self):
+        job = JOBS["e2e-regression"]
+        assert "continue-on-error" not in job
+        checkout = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/checkout@"))
+        assert "ref" not in checkout.get("with", {})
+        run = next(s for s in job["steps"] if "npm run test:e2e:regression" in s.get("run", ""))
+        assert "if" not in run and "continue-on-error" not in run
+        assert "node --test scripts/verify-exploratory-results.test.mjs" in run["run"]
+        artifact = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/upload-artifact@"))
+        assert artifact["if"] == "always()"
+        assert "github.run_attempt" in artifact["with"]["name"]
+        assert "e2e-regression" in _needs_of("build-images")
+
     @pytest.mark.parametrize("job", REQUIRED)
     def test_each_required_job_is_gated_by_exactly_the_policy_condition(self, job):
         assert _needs_of(job) == [ci_policy.CLASSIFIER_JOB]
@@ -740,6 +753,12 @@ class TestTheTriggerMatrix:
         for event, ref in (PR, MAIN):
             results = _simulate(event, ref, "true", failing=("visual-regression",))
             assert results["visual-regression"] == results[ci_policy.RESULT_JOB] == "failure"
+            assert results["build-images"] == results["deploy-dev"] == "skipped"
+
+    def test_exploratory_regression_failure_blocks_policy_and_publication(self):
+        for event, ref in (PR, MAIN, ("push", "refs/heads/develop"), ("workflow_dispatch", "refs/heads/main")):
+            results = _simulate(event, ref, "true", failing=("e2e-regression",))
+            assert results["e2e-regression"] == results[ci_policy.RESULT_JOB] == "failure"
             assert results["build-images"] == results["deploy-dev"] == "skipped"
 
     def test_an_unrelated_job_outside_policy_keeps_its_own_verdict(self):

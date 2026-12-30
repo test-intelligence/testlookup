@@ -58,3 +58,35 @@ test('TL-12 negative duration is explained and correction saves the intended min
   await networkQuiet(page, api)
   assertHermetic(api, errors)
 })
+
+test('TL-12 fractional duration is rejected while zero and clearing survive a reload', async ({ page }) => {
+  const world = testCaseEditingWorld({ lifecycleV2: true })
+  const { api, errors } = await openRollout(page, '/test-management', {
+    handlers: world.handlers, user: QA_ENGINEER, flags: { test_case_lifecycle_v2: true },
+    ready: p => p.getByRole('heading', { name: 'Test Case Management', level: 1 }),
+  })
+  const openEdit = async () => {
+    await page.locator(`[data-primary] tbody tr[data-case-row="${tmCaseId(EDIT_CASE)}"]:not([data-in-page-row])`).click()
+    await page.locator('[data-case-panel]').getByRole('group', { name: 'Case actions' }).getByRole('button', { name: 'Edit', exact: true }).click()
+    return opened(page, 'Edit test case')
+  }
+  let form = await openEdit()
+  await form.getByLabel('Estimated duration (min)').fill('1.5')
+  await form.getByRole('button', { name: 'Save changes' }).click()
+  await expect(form.getByRole('alert')).toContainText('nonnegative whole number')
+  await expect(form.getByLabel('Estimated duration (min)')).toBeFocused()
+  expect(world.writes).toEqual([])
+  for (const value of ['0', '']) {
+    await form.getByLabel('Estimated duration (min)').fill(value)
+    await form.getByRole('button', { name: 'Save changes' }).click()
+    await expect(form).toHaveCount(0)
+    expect(world.writes.at(-1)?.body).toMatchObject({ estimated_duration_minutes: value === '' ? null : 0 })
+    await page.goto('/test-management')
+    await page.reload()
+    form = await openEdit()
+    await expect(form.getByLabel('Estimated duration (min)')).toHaveValue(value)
+  }
+  expect(world.writes).toHaveLength(2)
+  await networkQuiet(page, api)
+  assertHermetic(api, errors)
+})
