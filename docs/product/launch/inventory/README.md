@@ -4,8 +4,8 @@
 
 The fact base for the launch content. Every guide, blog post and piece of marketing copy in this folder is checked against these five files, and the files were checked against the code, not against the website or the older narrative pages.
 
-- **Checked against:** `main` at commit `ff9f251` (`VERSION` 0.1.1 plus the Unreleased section of the changelog), on 24 December 2026.
-- **How:** each file was written by reading source code, with a repository path and line for each claim. Nothing in these five files was run. The getting started guides were then walked on a running instance of the same commit.
+- **Checked against:** `main` at commit `efda6699e` (`VERSION` 0.1.1 plus the Unreleased section of the changelog), on 30 December 2026. The files were first written at `ff9f251` on 24 December 2026. In the re-check, every statement about code that changed between the two commits was read again; statements about files with no change were kept. Each file's first lines say which of its sections were read in full.
+- **How:** each file was written by reading source code, with a repository path and line for each claim. Nothing in these five files was run. The getting started guides were walked on a running instance of `ff9f251`, not of the later commit.
 - **Each file ends with** "Doc/code disagreements and things not to claim". Read that section before writing about its subject.
 
 | File | Covers |

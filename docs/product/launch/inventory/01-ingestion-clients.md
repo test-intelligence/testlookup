@@ -2,7 +2,7 @@
 
 Scope: report ingestion (formats, REST, upload receipts, UI upload, drop folder), live streaming and reporter SDKs, the `testlookup` CLI, CI integration, REST API basics, the MCP server, and first-run install paths.
 
-Verified against the code of `main` at commit `ff9f251` (`VERSION` = 0.1.1, plus the Unreleased CHANGELOG section). Paths are repo-relative. "Guide" means a narrative doc; every claim below was checked in source unless it is marked **not verified**.
+Verified against the code of `main` at commit `efda6699e` on 30 December 2026 (`VERSION` = 0.1.1, plus the Unreleased CHANGELOG section); every section was re-checked. Paths are repo-relative. "Guide" means a narrative doc; every claim below was checked in source unless it is marked **not verified**.
 
 Component versions in the tree today:
 
@@ -51,7 +51,7 @@ Component versions in the tree today:
 
 **Samples in the repo.** Only four formats have sample files: `samples/junit/auth-suite.xml`, `samples/junit/payment-suite.xml`, `samples/allure/allure-results.json`, `samples/cypress/cypress-results.json`, `samples/playwright/playwright-results.json`.
 
-**Evidence.** `backend/app/routers/ingest.py:44` (50 MB), `:94-107` (empty), `:503-506` (format set), `:605-612`, `:669-708` (zip and flag gate), `:959-1066` (detection); parsers `backend/app/services/{allure,cucumber,cypress,nunit,playwright,pytest,robot,testng,trx,xunit}_parser.py`; `backend/app/core/config.py:181,360-363,390`; `backend/app/services/safe_archive.py:33-36`; `backend/migrations/versions/0063_seed_cypress_playwright_flags.py`, `0099_enable_cypress_playwright_ingest_by_default.py`; `samples/README.md`.
+**Evidence.** `backend/app/routers/ingest.py:46` (50 MB), `:96-109` (empty), `:505-508` (format set), `:607-614`, `:671-710` (zip and flag gate), `:961-1068` (detection); parsers `backend/app/services/{allure,cucumber,cypress,nunit,playwright,pytest,robot,testng,trx,xunit}_parser.py`; `backend/app/core/config.py:181,360-363,390`; `backend/app/services/safe_archive.py:33-36`; `backend/migrations/versions/0063_seed_cypress_playwright_flags.py`, `0099_enable_cypress_playwright_ingest_by_default.py`; `samples/README.md`.
 
 ---
 
@@ -81,12 +81,12 @@ curl -X POST "http://localhost:8000/api/v1/ingest/file" \
 **Who.** `QA_ENGINEER` or above, as an instance role and in the target project (the lower of the two decides). The caller must be a member of the project. A project-bound key can only target its own project. A scoped API key needs `stream:write`, `project:write` or `project:admin`.
 
 **Behaviour to know.**
-- Each file upload creates a new run. (The guide says a repeated build number gets a suffix such as `ci-1234-2`; the suffix logic is in the worker and was **not verified** here. The router mints a fresh run id per request: `ingest.py:710-713`.)
+- Each file upload creates a new run. (The guide says a repeated build number gets a suffix such as `ci-1234-2`; the suffix logic is in the worker and was **not verified** here. The router mints a fresh run id per request: `ingest.py:712-715`.)
 - `ci_run_url` is kept only when it is an http(s) URL.
 - A `commit_range` that is not a JSON list or object is `422`; more than 100 commits are cut.
 - Admission: per-project rate limit of 200 batches per minute (`INGEST_RATE_LIMIT_PER_MINUTE`, `429`), and Redis memory backpressure at 75% of `maxmemory` (`503`).
 
-**Evidence.** `backend/app/routers/ingest.py:509-796`; role checks `backend/app/core/deps.py:1555-1596,1606-1613`; `backend/app/core/config.py:349,399`.
+**Evidence.** `backend/app/routers/ingest.py:511-798`; role checks `backend/app/core/deps.py:1745-1812`; `backend/app/core/config.py:349,417`.
 
 ---
 
@@ -104,7 +104,7 @@ curl -X POST "http://localhost:8000/api/v1/ingest/file" \
 
 **Who.** Same as file ingest.
 
-**Evidence.** `backend/app/routers/ingest.py:248-360` (route), `:363-380` (409 for a deleted build), `:392-461` (run identity); `backend/app/models/schemas.py:6304-6334`.
+**Evidence.** `backend/app/routers/ingest.py:250-362` (route), `:365-382` (409 for a deleted build), `:394-463` (run identity); `backend/app/models/schemas.py:8008-8012`.
 
 ---
 
@@ -127,7 +127,7 @@ curl -X POST "http://localhost:8000/api/v1/ingest/file" \
 
 **Status.** The receipt work is recent; journeys for it are in the Unreleased CHANGELOG (TL-CLI-007, TL-CLI-008).
 
-**Evidence.** `backend/app/routers/ingest.py:50-66,121-139,157-245,257-264,799-949`; `backend/app/services/upload_receipts.py:17,21`; `backend/app/worker/upload_receipts.py:29`.
+**Evidence.** `backend/app/routers/ingest.py:52-68,123-141,159-247,259-266,801-951`; `backend/app/services/upload_receipts.py:17,21`; `backend/app/worker/upload_receipts.py:29`.
 
 ---
 
@@ -145,7 +145,7 @@ curl -X POST "http://localhost:8000/api/v1/ingest/file" \
 
 **Gaps.** A UI upload carries no run context and no commit range (those come from the CLI or the Python SDK).
 
-**Evidence.** `frontend/src/pages/RunsPage.tsx:1448-1470`; `frontend/src/components/runs/UploadReportModal.tsx:59,460,494,552-555`; `frontend/src/services/reportUploadService.ts:57`; `frontend/src/App.tsx:161`; `backend/migrations/versions/0092_manual_upload_feature_flag.py`, `0201_manual_upload_on_for_new_installs.py`.
+**Evidence.** `frontend/src/pages/RunsPage.tsx:1448-1477`; `frontend/src/components/runs/UploadReportModal.tsx:454-455,478,512,570-573`; `frontend/src/services/reportUploadService.ts:70`; `frontend/src/App.tsx:164`; `backend/migrations/versions/0092_manual_upload_feature_flag.py`, `0201_manual_upload_on_for_new_installs.py`.
 
 ---
 
@@ -159,7 +159,7 @@ curl -X POST "http://localhost:8000/api/v1/ingest/file" \
 
 **Limits.** Per sweep: 300 new folders checked, 300 pending folders re-checked, 100 ingestions queued. A folder with no sentinel is abandoned after 24 hours. One object may be at most 50 MB (`INGEST_DROP_MAX_OBJECT_BYTES`). Sentinels already present at the first sweep are not ingested. Only Allure and TestNG layouts are documented for this path. `POST /webhooks/minio` exists for an immediate pick-up from an external MinIO.
 
-**Evidence.** `backend/app/services/drop_folder_watcher.py:1-23,72-79`; `backend/app/worker/celery_app.py:644-648` (`crontab(minute="*")`); `backend/app/core/config.py:261,395`; `backend/app/routers/webhooks.py:115`; migrations `0254_drop_folder_watcher.py`, `0269_drop_folder_watcher_off.py`.
+**Evidence.** `backend/app/services/drop_folder_watcher.py:1-23,72-79`; `backend/app/worker/celery_app.py:707-711` (`crontab(minute="*")`); `backend/app/core/config.py:261,395`; `backend/app/routers/webhooks.py:115`; migrations `0254_drop_folder_watcher.py`, `0269_drop_folder_watcher_off.py`.
 
 ---
 
@@ -180,7 +180,7 @@ curl -X POST "http://localhost:8000/api/v1/ingest/file" \
 | `GET /api/v1/stream/active` | Sessions shown on the Live page | signed-in user |
 | `GET /api/v1/stream/sse/{project_id}` | Server-sent events feed | bearer token |
 | `WS /ws/live/{project_id}` | WebSocket push to the Live page | |
-| `POST /ws/events/{run_id}` | Single-event ingest (one event per call) | project `X-API-Key`, or legacy `X-Webhook-Secret` |
+| `POST /ws/events/{run_id}` | Single-event ingest (one event per call) | project `X-API-Key`; the legacy `X-Webhook-Secret` is refused with `403` unless `LIVE_EVENTS_REQUIRE_PROJECT_KEY=false` (default `True`) |
 
 **Live page.** Route `/live` (**Runs → Live**). Shows a status strip (current sessions, tests, pass rate), a sessions table (sortable, filterable, paginated), a pipeline events feed (last 200 events) and a collapsed "Connect a test runner" section with SDK snippets and download buttons for Python (.zip), Java (.jar), JavaScript/TS (.zip) and Go (.zip). It polls `GET /api/v1/stream/active` and listens on the WebSocket. Completed-sessions window: 24h / 7d / 14d / 30d.
 
@@ -188,7 +188,7 @@ curl -X POST "http://localhost:8000/api/v1/ingest/file" \
 
 **Limits.** 200 batches per project per minute; 20,000 single events per project per minute on `/ws/events`; live buffer capped at 50,000 events per run; session TTL 86,400 seconds.
 
-**Evidence.** `backend/app/routers/stream.py:58,112-116,150,173,215-219,238-242,283,341,446`; `backend/app/routers/live.py:742,969-1000`; `backend/app/core/deps.py:1220-1249`; `backend/app/core/config.py:349,354,407`; `backend/app/services/stream_service.py:61`; `frontend/src/pages/LiveExecutionPage.tsx:1-30,275-294`; `frontend/src/App.tsx:198`.
+**Evidence.** `backend/app/routers/stream.py:115-119,154,177,219,242-246,287,345,450`; `backend/app/routers/live.py:763,997-1002,1076-1084`; `backend/app/core/deps.py:1398-1433`; `backend/app/core/config.py:349,354,425,1174`; `backend/app/services/stream_service.py:61`; `frontend/src/pages/LiveExecutionPage.tsx:1-30,185,282-300`; `frontend/src/App.tsx:201`.
 
 ---
 
@@ -210,9 +210,9 @@ None is published to PyPI, npm or Maven Central. All install from a clone; a run
 - **Hooks:** a **TestNG listener** (`io.testlookup.testng.TestLookupListener`, auto-registered through `META-INF/services/org.testng.ITestNGListener`) and a **JUnit 5 extension** (`io.testlookup.junit5.TestLookupExtension`, with a `META-INF/services` entry). Programmatic `io.testlookup.TestLookupReporter`.
 - **HTTP capture:** RestAssured filter `io.testlookup.restassured.TestLookupRestAssuredFilter` (RestAssured is a `provided` dependency; the user adds it).
 - **Install:** `mvn -f client/java/pom.xml install`, then depend on `io.testlookup:testlookup-reporter:1.0.0`. `make build-java-sdk` / `make build-java-sdk-docker` build the fat jar.
-- **Built against:** Java 11, TestNG 7.12.0, JUnit 6.1.3 by default in the pom (README says Jupiter 5.x or 6.x), RestAssured 5.5.7, all `provided`.
+- **Built against:** Java 11, TestNG 7.13.0, JUnit 6.1.3 by default in the pom (README says Jupiter 5.x or 6.x), RestAssured 5.5.7, all `provided`.
 - **Gaps:** sends CI context; does not send commit range or run context.
-- **Evidence:** `client/java/pom.xml:8-10,26,44-49,88-109`; `client/java/src/main/java/io/testlookup/{testng/TestLookupListener,junit5/TestLookupExtension,restassured/TestLookupRestAssuredFilter,ConfigLoader,CiContext}.java`; `client/java/src/main/resources/META-INF/services/*`; `Makefile:472-476`; examples `client/examples/java/testng_smoke`, `testng_realistic`.
+- **Evidence:** `client/java/pom.xml:8-10,26,44-49,88-109`; `client/java/src/main/java/io/testlookup/{testng/TestLookupListener,junit5/TestLookupExtension,restassured/TestLookupRestAssuredFilter,ConfigLoader,CiContext}.java`; `client/java/src/main/resources/META-INF/services/*`; `Makefile:456-462`; examples `client/examples/java/testng_smoke`, `testng_realistic`.
 
 ### 8.3 JavaScript / TypeScript (`client/js`, 1.0.0)
 
@@ -238,7 +238,7 @@ Six framework adapters plus a programmatic client (package exports):
 - **Env vars read by `New(Config{})` / `NewFromEnv()`:** `TESTLOOKUP_URL`, `TESTLOOKUP_TOKEN`, `TESTLOOKUP_PROJECT_ID`, `TESTLOOKUP_SUITE` (else `TESTLOOKUP_LAUNCH`), `TESTLOOKUP_RELEASE`. `SessionOptionsFromEnv()` reads `CI_BUILD_NUMBER`/`BUILD_NUMBER`/`GITHUB_RUN_NUMBER`, `CI_COMMIT_BRANCH`/`GIT_BRANCH`/`GITHUB_REF_NAME`, `CI_COMMIT_SHA`/`GIT_COMMIT`/`GITHUB_SHA`.
 - **Defaults:** batch size 50 (max 1000), flush every 100 ms.
 - **Gaps:** no config file is read automatically (`LoadConfig()` is a helper the caller must apply); no commit range, run context or HTTP capture.
-- **Evidence:** `client/go/testlookup/client.go:100-131,362,379`; `client/go/testlookup/testing_helper.go:66-176`; `client/go/testlookup/config_loader.go:46`; `client/go/go.mod`.
+- **Evidence:** `client/go/testlookup/client.go:68-69,111-132,379`; `client/go/testlookup/testing_helper.go:66-189`; `client/go/testlookup/config_loader.go:46`; `client/go/go.mod`.
 
 ### 8.5 Shared configuration (Python, Java, JS)
 
@@ -263,7 +263,7 @@ Console script: `testlookup`. `testlookup --version` / `-V` prints the version.
 
 **Configuration.** Saved profiles in `profiles.json` in the per-user config directory (`testlookup auth login`). If the selected profile (`--profile`, else `TESTLOOKUP_PROFILE`, else the active one, else `default`) is not saved, it falls back to `TESTLOOKUP_URL` (default `http://localhost:8000`) and `TESTLOOKUP_API_KEY` (sent as `X-API-Key`). A saved profile wins over the variables. The CLI does not read `testlookup.properties`.
 
-**Command groups: 21 groups and 3 top-level commands.**
+**Command groups: 24 groups and 3 top-level commands.**
 
 | Group | Subcommands |
 |---|---|
@@ -273,7 +273,7 @@ Console script: `testlookup`. `testlookup --version` / `-V` prints the version.
 | `projects` | `list`, `get`, `export`, `import` |
 | `runs` | `list`, `get`, `timing` |
 | `tests` | `list`, `get` |
-| `cases` | `list`, `get`, `history`, `export` |
+| `cases` | `list`, `get`, `history`, `export`, `create`, `update`, `import` |
 | `search` | (single command) |
 | `intelligence` | `show`, `refresh`, `history` |
 | `deep` | `start`, `status`, `clusters`, `findings` |
@@ -281,21 +281,26 @@ Console script: `testlookup`. `testlookup --version` / `-V` prints the version.
 | `reviews` | `list`, `accept`, `reject` |
 | `analytics` | `trends`, `execution`, `chart` |
 | `keys` | `create`, `list`, `revoke` |
-| `upload` | `file`, `dir` |
+| `upload` | `file`, `dir`, `change` |
 | `compliance-pack` | `verify`, `list`, `generate`, `download` |
+| `audit` | `verify`, `verify-export` |
 | `release` | `gate`, `evidence`, `list` |
 | `quarantine` | `list`, `approve`, `reject`, `release` |
 | `defects` | `jira preview`, `jira create` |
 | `investigations` | `start`, `list`, `show` |
 | `activity` | `list`, `show`, `types`, `export` |
+| `plans` | `list`, `export`, `run create` |
+| `results` | `record` |
 | top-level | `ci-verdict`, `ai-history`, `compare-ai` |
 
-**`upload file <path>`** options: `--project/-p` (UUID, required), `--build/-b` (required), `--branch`, `--commit`, `--release`, `--ci-provider`, `--repo`, `--pr-number`, `--ci-actor`, `--ci-run-url`, `--commit-range-base`, `--no-commit-range`, `--environment`, `--executed-at`, `--run-context-root`, `--no-run-context`, `--runtime KEY=VERSION`, `--image-digest NAME=sha256:...`, `--no-ai`, `--format` (default `auto`), `--wait`, `--wait-timeout` (default 600 s), `--idempotency-key`, `--profile`, `--output/-o`.
+**`upload file <path>`** options: `--project/-p` (UUID, required), `--build/-b` (required), `--branch`, `--commit`, `--release`, `--ci-provider`, `--repo`, `--pr-number`, `--ci-actor`, `--ci-run-url`, `--commit-range-base`, `--no-commit-range`, `--environment`, `--executed-at`, `--run-context-root`, `--no-run-context`, `--runtime KEY=VERSION`, `--image-digest NAME=sha256:...`, `--no-ai`, `--format/-f` (default `auto`), `--wait`, `--wait-timeout` (default 600 s), `--idempotency-key`, `--profile`, `--output/-o`.
 - Always sends an `Idempotency-Key`.
 - Retries `429` and `503` admission answers for up to 300 seconds.
 - `--wait` polls the receipt and fails the step when the server refuses the report.
 
 **`upload dir <directory>`** uploads every `*.xml`, `*.json` and `*.trx` file directly in the folder (same options, no `--idempotency-key`).
+
+**`upload change`** reports a pull request snapshot from the local git checkout to `POST /api/v1/projects/{id}/change-requests/upload`. It is not a report upload. Options: `--project/-p` (required), `--repo`, `--pr`, `--base`, `--head`, `--title`, `--exclude` (repeatable), `--root`, `--profile`. It needs API-key authentication (a saved API-key profile, or `TESTLOOKUP_API_KEY`), and a failure prints "Change upload skipped" and still exits 0.
 
 ```bash
 testlookup upload file results.xml --project "$PROJECT_ID" --build "$BUILD_ID"
@@ -313,7 +318,7 @@ testlookup upload file results.xml -p <project-id> -b build-42 --runtime java=21
 | Scope | Code | Meaning |
 |---|---|---|
 | General | 0 | success |
-| | 1 | error (including server 5xx, unreachable server) |
+| | 1 | error (including server 5xx, a `409` refusal, unreachable server) |
 | | 2 | validation (HTTP 400/422) |
 | | 3 | authentication (401) |
 | | 4 | permission (403) |
@@ -328,11 +333,11 @@ testlookup upload file results.xml -p <project-id> -b build-42 --runtime java=21
 | `ci-verdict` | 0 | no real (non-quarantined) failures |
 | | 1 | a real failure; with `--strict`, any failure |
 | | 2 | API/network error, run still in progress, zero tests, or not gradable |
-| `compliance-pack verify` | 0 / 1 / 2 | verified / tampered or wrong key / unreadable file (per the guide; **not re-verified** in code here) |
+| `compliance-pack verify` | 0 / 1 / 2 | verified / tampered, signed by a different key than `--public-key`, or unsigned when a signature is required / unreadable file (`EXIT_VERIFIED`, `EXIT_TAMPERED`, `EXIT_UNREADABLE`; the paths to each code were not read line by line) |
 
 Note that code 3 means "authentication failed" for most commands and "no verdict" for `release gate`, and `release gate` reports an auth failure as 2.
 
-**Evidence.** `cli/pyproject.toml`; `cli/testlookup_cli/app.py:64-98`; `cli/testlookup_cli/errors.py:27-40,72-84`; `cli/testlookup_cli/config.py:12,70,85-122`; `cli/testlookup_cli/commands/upload.py:29,45-47,283-339,432-506,708`; `cli/testlookup_cli/commands/release.py:1-18,31-48,90-155`; `cli/testlookup_cli/commands/ci_verdict.py:1-28`; `cli/testlookup_cli/commands/doctor.py:1-27`; `cli/testlookup_cli/commands/parity.py:19-23`; `backend/app/routers/sdk.py:153-159,245-282`.
+**Evidence.** `cli/pyproject.toml`; `cli/testlookup_cli/app.py:67-105`; `cli/testlookup_cli/errors.py:28-40,72-86`; `cli/testlookup_cli/config.py:12,70,85-122`; `cli/testlookup_cli/commands/upload.py:29,45-47,283-312,318-374,467-541,742-743`; `cli/testlookup_cli/commands/release.py:1-19,32-51,91-156`; `cli/testlookup_cli/commands/ci_verdict.py:1-28`; `cli/testlookup_cli/commands/doctor.py:1-27`; `cli/testlookup_cli/commands/parity.py:19-23`; `cli/testlookup_cli/commands/case_writes.py:155,203,319`; `cli/testlookup_cli/commands/plans.py:90,121`; `cli/testlookup_cli/commands/plan_runs.py:24-25,56,162`; `cli/testlookup_cli/commands/audit.py:84,112`; `cli/testlookup_cli/commands/compliance_pack.py:32-34`; `backend/app/routers/sdk.py:153-159,245-282`.
 
 ---
 
@@ -342,11 +347,11 @@ Note that code 3 means "authentication failed" for most commands and "no verdict
 
 **What it does.** The CLI and every SDK detect the CI provider, repository, pull/merge request number, triggering user and job URL from standard environment variables and attach them to the run.
 
-**Providers detected (5):** GitHub Actions (`GITHUB_ACTIONS`), GitLab CI (`GITLAB_CI`), Jenkins (`JENKINS_URL`; PR number from `CHANGE_ID` on multibranch builds; job link from `BUILD_URL`), Azure DevOps (`TF_BUILD`), CircleCI (`CIRCLECI`).
+**Providers detected (6):** GitHub Actions (`GITHUB_ACTIONS`), GitLab CI (`GITLAB_CI`), Jenkins (`JENKINS_URL`; PR number from `CHANGE_ID` on multibranch builds; job link from `BUILD_URL`), Azure DevOps (`TF_BUILD`), CircleCI (`CIRCLECI`), Bitbucket Pipelines (`BITBUCKET_BUILD_NUMBER`; PR number from `BITBUCKET_PR_ID`).
 
 **Overrides.** CLI flags `--ci-provider`, `--repo`, `--pr-number`, `--ci-actor`, `--ci-run-url`; environment variables `TESTLOOKUP_CI_PROVIDER`, `TESTLOOKUP_CI_REPO`, `TESTLOOKUP_PR_NUMBER`, `TESTLOOKUP_CI_ACTOR`, `TESTLOOKUP_CI_RUN_URL`; REST fields `ci_provider`, `ci_repo`, `pr_number`, `ci_actor`, `ci_run_url`.
 
-**Evidence.** `cli/testlookup_cli/ci_context.py:15-19,101-175,193`; `client/ci_context.py`; `client/js/src/ci-context.ts`; `client/java/src/main/java/io/testlookup/CiContext.java`; `client/go/testlookup/cicontext.go`; `backend/app/routers/ingest.py:532-539`.
+**Evidence.** `cli/testlookup_cli/ci_context.py:15-20,128-182`; `client/ci_context.py:172-178`; `client/js/src/ci-context.ts:160-165`; `client/java/src/main/java/io/testlookup/CiContext.java:157-162`; `client/go/testlookup/cicontext.go:124-130`; `backend/app/routers/ingest.py:534-541`.
 
 ### 10.2 GitHub checks and PR comments; GitLab MR notes and commit status
 
@@ -356,14 +361,14 @@ Note that code 3 means "authentication failed" for most commands and "no verdict
 
 **Other conditions that must all hold.** A per-project integration must be configured and enabled (repository and token), and **`AI_OFFLINE_MODE` must be false**. `AI_OFFLINE_MODE` defaults to `True` and is a hard switch for every outbound call, so on a default install nothing is posted to GitHub or GitLab.
 
-**Evidence.** `backend/app/services/github_checks_service.py:1-30,102-124,927-942`; `backend/app/services/github_pr_comment_service.py:14-17,546`; `backend/app/services/gitlab_integration_service.py:1-27,131-144`; `backend/app/core/config.py:568`; `backend/migrations/versions/0234_github_app_auth.py:31-40`.
+**Evidence.** `backend/app/services/github_checks_service.py:1-30,102-124,975-990`; `backend/app/services/github_pr_comment_service.py:14-17,548-551`; `backend/app/services/gitlab_integration_service.py:1-27,125-144`; `backend/app/core/config.py:584`; `backend/migrations/versions/0234_github_app_auth.py:31-40`.
 
 ### 10.3 Commit range and run context (CLI and Python SDK only)
 
 - **Commit range:** read from the local git checkout, no token or network. At most 100 commits. Opt out with `--no-commit-range`, `TESTLOOKUP_COMMIT_RANGE=0`. Base override: `--commit-range-base`, `TESTLOOKUP_COMMIT_RANGE_BASE`.
 - **Run context:** runtime versions, lockfile SHA-256 hashes, image digests, an allowlist of environment variables. CLI flags `--no-run-context`, `--run-context-root`, `--runtime`, `--image-digest`.
 - The Java, JS and Go SDKs send neither.
-- **Evidence:** `cli/testlookup_cli/commit_range.py`, `cli/testlookup_cli/run_context.py`, `client/commit_range.py`, `client/run_context.py`; `backend/app/routers/ingest.py:464-500,554-561,613-629`. (The per-variable base-selection rules in the guide were not re-verified line by line.)
+- **Evidence:** `cli/testlookup_cli/commit_range.py`, `cli/testlookup_cli/run_context.py`, `client/commit_range.py`, `client/run_context.py`; `backend/app/routers/ingest.py:466-502,556-563,615-631`. (The per-variable base-selection rules in the guide were not re-verified line by line.)
 
 ### 10.4 Sample CI files in the repo
 
@@ -378,7 +383,7 @@ There is **no** general-purpose "upload to TestLookup" GitHub Action, no Jenkins
 
 ### 10.5 Jenkins
 
-Jenkins support is: CI-context detection (`JENKINS_URL`, `CHANGE_ID`, `BUILD_URL`), the `jenkins_job` field on both ingest endpoints (part of a run's identity), and `jenkins_job` in the drop-folder sentinel. There is no Jenkins plugin. Evidence: `cli/testlookup_cli/ci_context.py:144-149`; `backend/app/routers/ingest.py:314,539`.
+Jenkins support is: CI-context detection (`JENKINS_URL`, `CHANGE_ID`, `BUILD_URL`), the `jenkins_job` field on both ingest endpoints (part of a run's identity), and `jenkins_job` in the drop-folder sentinel. There is no Jenkins plugin. Evidence: `cli/testlookup_cli/ci_context.py:145-150`; `backend/app/routers/ingest.py:316,541`.
 
 ---
 
@@ -400,11 +405,11 @@ Jenkins support is: CI-context detection (`JENKINS_URL`, `CHANGE_ID`, `BUILD_URL
 
 **Key endpoints.** `POST /api/v1/keys`, `GET /api/v1/keys`, `DELETE /api/v1/keys/{key_id}` (all `QA_ENGINEER`+). CLI: `testlookup keys create|list|revoke`.
 
-**Scopes (5).** `project:read`, `stream:write`, `project:write`, `project:admin` (implies read and write), `ai`. An empty scope list is a legacy full-access key. Optional deployment settings: `API_KEY_REQUIRE_SCOPES` (default `False`), `API_KEY_MAX_LIFETIME_DAYS` (default 0 = no limit).
+**Scopes (7).** `project:read`, `stream:write`, `project:write`, `project:admin` (implies read and write), `ai`, and two narrow write scopes: `testcase:write` (create, import and edit test cases) and `testplan:execute` (start test plan runs and record results). An empty scope list is a legacy full-access key. Optional deployment settings: `API_KEY_REQUIRE_SCOPES` (default `False`), `API_KEY_MAX_LIFETIME_DAYS` (default 0 = no limit).
 
 **API reference.** Swagger UI at `/api-docs`, ReDoc at `/api-docs/redoc`, OpenAPI JSON at `/api-docs/openapi.json`. Assets are served locally (no CDN). Controlled by `API_DOCS_ENABLED` (default `True`). FastAPI's default `/docs` and `/redoc` are disabled; in the web app `/docs` is the in-app user guide.
 
-**Evidence.** `backend/app/core/deps.py:151-229,1343-1384`; `backend/app/routers/api_keys.py:32,66-71,243-248,269,335,375`; `backend/app/core/config.py:785-786,1136,1139,1202`; `backend/app/main.py:283-304`; `backend/app/routers/api_docs.py:26-27,103,116`; `frontend/src/components/layout/settingsNav.ts:55,66`; `frontend/src/App.tsx:209,248`.
+**Evidence.** `backend/app/core/deps.py:152-246,1398-1433`; `backend/app/routers/api_keys.py:32,66-71,243-248,269,335,375`; `backend/app/core/config.py:805-806,1195,1198,1261`; `backend/app/main.py:298-315`; `backend/app/routers/api_docs.py:26-27,103,116`; `frontend/src/components/layout/settingsNav.ts:55,66`; `frontend/src/App.tsx:212,253`.
 
 ---
 
@@ -423,7 +428,7 @@ Jenkins support is: CI-context detection (`JENKINS_URL`, `CHANGE_ID`, `BUILD_URL
 
 **Limits.** `503` when SDK files are not present in the image/mount; the CLI wheel exists only in images that staged it.
 
-**Evidence.** `backend/app/routers/sdk.py:21,110-157,202-384`; `frontend/src/pages/LiveExecutionPage.tsx:275-294`; `frontend/src/hooks/useCliWheel.ts:12-16`; `frontend/src/components/onboarding/firstRunSteps.ts:74-94`; `docker-compose.yml` (mount `./client:/app/client_sdks:ro`).
+**Evidence.** `backend/app/routers/sdk.py:21,110-157,202-384`; `frontend/src/pages/LiveExecutionPage.tsx:282-300`; `frontend/src/hooks/useCliWheel.ts:12-16`; `frontend/src/components/onboarding/firstRunSteps.ts:74-94`; `docker-compose.yml` (mount `./client:/app/client_sdks:ro`).
 
 ---
 
@@ -431,9 +436,9 @@ Jenkins support is: CI-context detection (`JENKINS_URL`, `CHANGE_ID`, `BUILD_URL
 
 **What it does.** A Model Context Protocol server that lets an AI assistant or agent query TestLookup and propose changes. Every tool call becomes a REST call as a TestLookup user, so role and project checks are the API's own.
 
-**Counts (verified by counting decorators): 80 tools, 11 resources, 7 prompts.**
+**Counts (verified by counting decorators): 90 tools, 11 resources, 7 prompts.**
 
-**How it is run.** Not published to a registry; run from a clone with Python 3.11.
+**How it is run.** Not published to a registry; run from a clone. The container image and CI use Python 3.14.
 ```bash
 pip install -r mcp/requirements.txt      # or: make mcp-install
 python mcp/server.py                     # stdio (default); or: make mcp-start
@@ -445,11 +450,11 @@ The `mcp` Compose service is part of the default stack, so `make quickstart` sta
 
 **Authentication.** A TestLookup user with a JWT, or a TestLookup API key: `TESTLOOKUP_API_KEY` on stdio, and a network caller's bearer value only when `TESTLOOKUP_MCP_API_KEY_AUTH=true` (off by default).
 - stdio: `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD`; the server logs in on the first call. The `login` tool can sign in for the session.
-- SSE: every request carries `Authorization: Bearer <access token>`, validated against the API on each request.
+- Network transports (Streamable HTTP and SSE): every request carries `Authorization: Bearer <access token>`, validated against the API on each request. With `TESTLOOKUP_MCP_OAUTH=true` (off by default) a token from the OAuth sign-in is accepted too.
 
-**Settings (`TESTLOOKUP_` prefix).** `TESTLOOKUP_API_URL` (default `http://localhost:8000`), `TESTLOOKUP_USERNAME`, `TESTLOOKUP_PASSWORD`, `TESTLOOKUP_REQUEST_TIMEOUT` (120 s), `TESTLOOKUP_AUTH_TIMEOUT` (5 s), `TESTLOOKUP_AUTH_MAX_CONNECTIONS` (50), `TESTLOOKUP_MCP_ALLOWED_HOSTS` (default loopback only: `127.0.0.1:*,localhost:*,[::1]:*`), `TESTLOOKUP_MCP_ALLOWED_ORIGINS`, `TESTLOOKUP_MCP_READ_ONLY` (default `false`), `TESTLOOKUP_MCP_MAX_RESULT_CHARS` (default `50000`; a longer tool result is cut and says so), `TESTLOOKUP_MCP_DISABLED_TOOLS`, `TESTLOOKUP_ENV_FILE`. The server reads `.env` only from next to `server.py` (or the file `TESTLOOKUP_ENV_FILE` names), never from the working directory.
+**Settings (`TESTLOOKUP_` prefix).** `TESTLOOKUP_API_URL` (default `http://localhost:8000`), `TESTLOOKUP_USERNAME`, `TESTLOOKUP_PASSWORD`, `TESTLOOKUP_REQUEST_TIMEOUT` (120 s), `TESTLOOKUP_AUTH_TIMEOUT` (5 s), `TESTLOOKUP_AUTH_MAX_CONNECTIONS` (50), `TESTLOOKUP_MCP_ALLOWED_HOSTS` (default loopback only: `127.0.0.1:*,localhost:*,[::1]:*`), `TESTLOOKUP_MCP_ALLOWED_ORIGINS`, `TESTLOOKUP_MCP_READ_ONLY` (default `false`), `TESTLOOKUP_MCP_MAX_RESULT_CHARS` (default `50000`; a longer tool result or resource is cut and says so; `0` turns the limit off), `TESTLOOKUP_MCP_DISABLED_TOOLS`, `TESTLOOKUP_WEB_URL` (the browser address used for links in `search` and `fetch` results), `TESTLOOKUP_MCP_OAUTH` (default `false`; needs `TESTLOOKUP_MCP_RESOURCE_URL`, `TESTLOOKUP_MCP_OAUTH_ISSUER` and `TESTLOOKUP_MCP_RESOURCE_SECRET`), `TESTLOOKUP_ENV_FILE`. The server reads `.env` only from next to `server.py` (or the file `TESTLOOKUP_ENV_FILE` names), never from the working directory.
 
-**The 80 tools by module.**
+**The 90 tools by module.**
 
 | Module | Tools |
 |---|---|
@@ -466,10 +471,14 @@ The `mcp` Compose service is part of the default stack, so `make quickstart` sta
 | agent_actions (1) | `list_agent_actions` |
 | reviews (1) | `list_pending_reviews` |
 | search (2) | `search_test_cases`, `global_search` |
+| search_fetch (2) | `search`, `fetch` |
 | release (2) | `get_release_gate`, `check_release_readiness` |
 | reports (2) | `check_run_release_readiness`, `create_share_link` |
 | activity (2) | `list_project_activity`, `get_activity_event` |
 | test_management (2) | `list_managed_test_cases`, `get_managed_test_case` |
+| test_management_writes (3) | `create_draft_test_case`, `propose_test_case_edit`, `record_test_result` |
+| test_plan_runs (2) | `list_test_plans`, `get_test_plan_run` |
+| pr_drafts (3) | `list_pull_requests`, `get_pr_draft_status`, `request_pr_drafts` |
 | decision_trail (1) | `get_decision_trail` |
 | compliance_pack (3) | `list_compliance_packs`, `generate_compliance_pack`, `verify_compliance_pack` |
 | quarantine (7) | `list_quarantine_requests`, `get_quarantine_stats`, `approve_quarantine`, `reject_quarantine`, `propose_quarantine`, `release_quarantine`, `promote_ready_quarantines` |
@@ -481,7 +490,7 @@ The `mcp` Compose service is part of the default stack, so `make quickstart` sta
 | notifications (2) | `get_transition_policy`, `set_transition_policy` |
 
 **Read vs write.**
-- **Browser-approved writes (12 tools take `approval_id`):** `invoke_agent`, `assign_failure`, `generate_compliance_pack`, `correct_classification`, `record_fix_outcome`, `set_transition_policy`, `approve_quarantine`, `reject_quarantine`, `release_quarantine`, `promote_ready_quarantines` (when `dry_run=false`), `get_release_gate` (only with `evaluate=true`), `create_share_link`.
+- **Browser-approved writes (16 tools take `approval_id`):** `invoke_agent`, `assign_failure`, `generate_compliance_pack`, `correct_classification`, `record_fix_outcome`, `set_transition_policy`, `approve_quarantine`, `reject_quarantine`, `release_quarantine`, `promote_ready_quarantines` (when `dry_run=false`), `get_release_gate` (only with `evaluate=true`), `create_share_link`, `create_draft_test_case`, `propose_test_case_edit`, `record_test_result`, `request_pr_drafts`.
 - **Writes sent directly, with no approval handoff (6):** `create_project`, `trigger_ai_analysis`, `trigger_deep_analysis`, `refresh_intelligence`, `start_investigation`, `propose_quarantine` (a proposal that still needs a QA lead's approval in TestLookup).
 - **`create_defect` is preview-only:** it returns the server's preview and a TestLookup link with status `pending_human_review`; MCP never files the Jira issue. A signed-in person submits it in the app.
 - `verify_compliance_pack` uses POST but writes nothing. Everything else is a read.
@@ -491,7 +500,7 @@ The `mcp` Compose service is part of the default stack, so `make quickstart` sta
 2. A person opens the review page (`/mcp-approvals/:approvalId`) in a **different signed-in browser session**, sees the exact action and arguments, and approves with a **fresh MFA code** (TOTP or a recovery code), or rejects. An account without MFA cannot approve (`approval_mfa_required`).
 3. The agent repeats the same call with the same arguments and `approval_id`. The backend consumes a single-use receipt bound to the proposer, credential, project, action, arguments and target state, then performs the write.
 4. Approvals expire after **5 minutes** (`APPROVAL_TTL`). Arguments are capped at 384 KB. Expired, changed or replayed proposals do nothing.
-5. Backend routes need `QA_ENGINEER`+ to propose; the underlying REST route's own role check still applies to the write (for example QA lead for quarantine approval).
+5. Backend routes need `QA_ENGINEER`+ to propose, or, for a caller below that rank such as an agent identity, the `testcase.request_drafts` permission (`backend/app/routers/mcp_write_approvals.py:21,104`); the underlying REST route's own role check still applies to the write (for example QA lead for quarantine approval).
 
 **Other safety controls.** `TESTLOOKUP_MCP_READ_ONLY=true` refuses every POST/PUT/PATCH/DELETE that would change data (answer `code: read_only`). `TESTLOOKUP_MCP_DISABLED_TOOLS` removes named tools. Id arguments must be UUIDs. Text copied from test reports is wrapped as untrusted data in results. SSE has DNS-rebinding protection (Host allowlist). The server itself does not rate-limit.
 
@@ -499,7 +508,7 @@ The `mcp` Compose service is part of the default stack, so `make quickstart` sta
 
 **Prompts (7).** `investigate_failure`, `release_readiness_report`, `weekly_quality_digest`, `flakiness_investigation`, `defect_triage_session`, `suite_health_check`, `fix_this_flaky_test`.
 
-**Evidence.** `mcp/server.py:215-259,268-325`; `mcp/config.py:36-56`; `mcp/tools/*.py` (decorator count per file sums to 80); `mcp/resources/registry.py`; `mcp/prompts/templates.py`; `mcp/write_approval.py:1-8,59-70`; `mcp/client.py:457-463,582`; `backend/app/routers/mcp_write_approvals.py:19,51,93-202`; `backend/app/services/mcp_write_approval_service.py:1-8,46,50,563-564`; `backend/migrations/versions/0280_mcp_write_approvals.py`; `frontend/src/App.tsx:202`; `docker-compose.yml:606-620`; `Makefile:482-491`.
+**Evidence.** `mcp/server.py:112-114,315-394,400-422`; `mcp/config.py:44-102`; `mcp/tools/*.py` (decorator count per file sums to 90; `mcp/tests/snapshots/tool_catalogue.json` lists the same 90, 16 with `approval_id`); `mcp/tool_annotations.py`; `mcp/token_verifier.py:1-10,110-172`; `mcp/resources/registry.py`; `mcp/prompts/templates.py`; `mcp/write_approval.py:1-8,59-103`; `mcp/client.py:583-589,717`; `mcp/Dockerfile:2,86`; `.github/workflows/ci.yml:1824-1827`; `backend/app/routers/mcp_write_approvals.py:20-21,51-55,100-221`; `backend/app/services/mcp_write_approval_service.py:1-8,52,56,77-164,630-655`; `backend/migrations/versions/0280_mcp_write_approvals.py`; `frontend/src/App.tsx:205`; `docker-compose.yml:607-635`; `Makefile:466-483`.
 
 ---
 
@@ -513,13 +522,13 @@ cd testlookup
 make quickstart
 ```
 
-`quickstart` is an alias for `demo`. It: creates `.env` with random secrets in development mode if none exists (`scripts/gen-dev-env.sh`, which also sets `DEV_AUTO_LOGIN_ENABLED=true`); runs `docker compose up -d --build`; waits for `http://localhost:8000/health/ready`; uploads `samples/junit/*.xml` into the first project through `POST /api/v1/ingest/file` using a dev-login admin token. The `seed-init` container seeds demo data automatically.
+`quickstart` is an alias for `demo`. It: creates `.env` with random secrets in development mode if none exists (`scripts/gen-dev-env.sh`, which also sets `DEV_AUTO_LOGIN_ENABLED=true`); runs `docker compose up -d --build`; waits for `http://localhost:8000/health/ready`; uploads `samples/junit/*.xml` into the first project through `POST /api/v1/ingest/file` using a dev-login admin token (`scripts/demo/upload-samples.sh`; each wait is limited to 300 seconds and a failed upload fails the target). The `seed-init` container seeds demo data automatically.
 
 **Prerequisites (from the Makefile recipe and guide):** Docker with Compose v2, Bash, Git, GNU Make, and `curl` and `python3` on the host for the sample upload. The guide states about 8 GB of free memory (**not verified**).
 
 **Related targets.** `make dev` (same stack, no sample upload), `make dev-llm` (adds Ollama and ChromaDB via the `local-llm` profile and pulls models), `make dev-lite` (`docker-compose.dev-lite.yml`, minimal stack; it has no beat process), `make smoke`, `make stop`, `make clean`, `make seed-data`, `make seed-data-reset`, `make create-admin`.
 
-**Evidence.** `Makefile:46-47,50-85,434-465`; `scripts/gen-dev-env.sh:164`.
+**Evidence.** `Makefile:47-48,50-85,427-449`; `scripts/demo/upload-samples.sh`; `scripts/gen-dev-env.sh:166`.
 
 ### 14.2 Release installer: `install.sh`
 
@@ -529,9 +538,9 @@ Installs published images without a clone: downloads `docker-compose.release.yml
 
 **Sign-in.** User `admin` with `INITIAL_ADMIN_PASSWORD` from `testlookup/.env` (per the guide; the installer does not print it). No Quick Login in this mode.
 
-**Caveats.** Needs `gh` with `gh release verify-asset` and `gh attestation verify`. The guide says release 0.1.0 has no signed installer, so this path needs release 0.1.1 or later. Whether a 0.1.1 release is published was **not verified** (no network check, no tags in this clone).
+**Caveats.** Needs `gh` with `gh release verify-asset` and `gh attestation verify`. The guide says release 0.1.0 has no signed installer, so this path needs release 0.1.1 or later. The clone has a `v0.1.1` tag; whether the 0.1.1 release and its signed assets are published was **not verified** (no network check).
 
-**Evidence.** `install.sh:1-75`; `docker-compose.release.yml:31-32,542-550`; `GETTING_STARTED.md:16-24,45-48`.
+**Evidence.** `install.sh:1-56,110-111`; `docker-compose.release.yml:31-32,543-548`; `GETTING_STARTED.md:16-24,47-50`.
 
 ### 14.3 Compose files
 
@@ -551,7 +560,7 @@ Installs published images without a clone: downloads `docker-compose.release.yml
 |---|---|
 | 3000 | Web app (frontend) |
 | 8000 | API (`/api-docs`, `/health/ready`) |
-| 8002 | MCP server (SSE) |
+| 8002 | MCP server (Streamable HTTP at `/mcp`, SSE at `/sse`) |
 | 5433 | PostgreSQL (host port; 5432 in the container) |
 | 27017 | MongoDB |
 | 6379 | Redis-compatible cache |
@@ -560,34 +569,34 @@ Installs published images without a clone: downloads `docker-compose.release.yml
 | 11434 | Ollama (`local-llm` profile only) |
 | 8001 | ChromaDB (`local-llm` profile only) |
 
-`<SERVICE>_PUBLISH_ADDR=0.0.0.0` in `.env` exposes a port on purpose (`BACKEND_PUBLISH_ADDR`, `FRONTEND_PUBLISH_ADDR`, `POSTGRES_PUBLISH_ADDR`, `MINIO_PUBLISH_ADDR`, `OLLAMA_PUBLISH_ADDR`). Evidence: `docker-compose.yml:38-44,97,139,183,240,270,330,542,556,613`.
+`<SERVICE>_PUBLISH_ADDR=0.0.0.0` in `.env` exposes a port on purpose (`BACKEND_PUBLISH_ADDR`, `FRONTEND_PUBLISH_ADDR`, `POSTGRES_PUBLISH_ADDR`, `MINIO_PUBLISH_ADDR`, `OLLAMA_PUBLISH_ADDR`). Evidence: `docker-compose.yml:42-44,97,139,183,240,270,330,542,556,614`.
 
 ### 14.5 Demo data
 
-`backend/scripts/seed_dev_data.py` creates **three projects**: "E-Commerce Platform" (`ecommerce-platform`), "Mobile Banking App" (`mobile-banking`), "API Gateway Service" (`api-gateway`); six suites (AuthSuite, PaymentSuite, PerformanceSuite, SecuritySuite, SearchSuite, SmokeSuite); environments dev/staging/prod; releases "v1.0.0 — Initial Release" and "v1.1.0 — Performance Improvements"; a test plan and test strategy per project; and **nine users**: `admin`, `qa_lead`, `qa_engineer`, `tester`, `viewer`, `release_manager`, `project_manager`, `product_manager`, `developer` (emails `@testlookup.dev`, random passwords). The release compose comment says "30 days of history". Evidence: `backend/scripts/seed_dev_data.py:88-106,136-141,270-299`; `docker-compose.yml:579-600`; `docker-compose.release.yml:542-550`.
+`backend/scripts/seed_dev_data.py` creates **three projects**: "E-Commerce Platform" (`ecommerce-platform`), "Mobile Banking App" (`mobile-banking`), "API Gateway Service" (`api-gateway`); six suites (AuthSuite, PaymentSuite, PerformanceSuite, SecuritySuite, SearchSuite, SmokeSuite); environments dev/staging/prod; releases "v1.0.0 — Initial Release" and "v1.1.0 — Performance Improvements"; a test plan and test strategy per project; and **nine users**: `admin`, `qa_lead`, `qa_engineer`, `tester`, `viewer`, `release_manager`, `project_manager`, `product_manager`, `developer` (emails `@testlookup.dev`, random passwords). The release compose comment says "30 days of history". Evidence: `backend/scripts/seed_dev_data.py:88-106,136-141,270-299`; `docker-compose.yml:579-600`; `docker-compose.release.yml:543-548`.
 
 ### 14.6 Dev quick login
 
-In development mode the login page shows a panel titled "Dev environment — quick login (no password required)" with one button per role. It calls `POST /api/v1/auth/dev-login?role=<role>`. The endpoint works only when `APP_ENV=development` **and** `DEV_AUTO_LOGIN_ENABLED=true`; otherwise it answers 404. Accepted roles: `admin`, `qa_lead`, `qa_engineer`, `tester`, `viewer`, `release_manager`, `project_manager`, `product_manager`, `developer`. `.env.example` ships `APP_ENV=production` and `DEV_AUTO_LOGIN_ENABLED=false`; only `gen-dev-env.sh` (the clone path) turns it on. Evidence: `backend/app/routers/auth.py:698-710,805-831`; `frontend/src/pages/LoginPage.tsx:267,306-311`; `.env.example:12,37`; `backend/app/core/config.py:759`.
+In development mode the login page shows a panel titled "Dev environment — quick login (no password required)" with one button per role. It calls `POST /api/v1/auth/dev-login?role=<role>`. The endpoint works only when `APP_ENV=development` **and** `DEV_AUTO_LOGIN_ENABLED=true`; otherwise it answers 404. Accepted roles: `admin`, `qa_lead`, `qa_engineer`, `tester`, `viewer`, `release_manager`, `project_manager`, `product_manager`, `developer`. `.env.example` ships `APP_ENV=production` and `DEV_AUTO_LOGIN_ENABLED=false`; only `gen-dev-env.sh` (the clone path) turns it on. Evidence: `backend/app/routers/auth.py:700-711,807-835`; `frontend/src/pages/LoginPage.tsx:35,269-273,316-319`; `.env.example:12,50`; `backend/app/core/config.py:779`.
 
 ---
 
 ## Doc/code disagreements and things not to claim
 
-**Docs understate or contradict the code**
+**Docs understate or contradict the code** (re-checked on 30 December 2026; items marked "Corrected" no longer disagree)
 
-1. **JS/TS frameworks.** `user-guide/getting-results-in.md:131`, `user-guide/cli-sdk-mcp.md:74` and the table in `client/README.md` say the JS SDK has "Jest and Mocha reporters". The code and package exports also ship **Playwright, Vitest, Cypress and Cucumber JS** adapters (`client/js/src/*.ts`, `client/js/package.json`; `client/js/README.md:69-97` does document them). Content may claim all six. Qualify Cypress: results arrive per spec, not per test.
-2. **Python Robot Framework listener.** The user guides' SDK summaries omit it; it exists (`client/testlookup_robot_listener.py`).
-3. **MCP and Jira.** `user-guide/cli-sdk-mcp.md:138` says MCP write tools "file deduplicated Jira defects". In code `create_defect` is preview-only and never files the issue (`mcp/tools/defects.py`, `mcp/README.md:220-232`). Do not claim an agent can file Jira tickets through MCP. (The CLI's `defects jira create` is a separate path.)
-4. **MCP write approval.** `user-guide/cli-sdk-mcp.md` does not describe the browser plus MFA approval step that 12 write tools now require. Do not describe MCP writes as running unattended; an approver needs MFA enrolled.
-5. **JWT lifetime.** `client/js/README.md` and `client/go/README.md` say access tokens "last 12 hours by default". The default is **30 minutes** (`backend/app/core/config.py:785`; the comment says "It was 720"). This matters for the Go SDK, which is JWT-only: a suite longer than 30 minutes needs a fresh token or a server-side setting change.
-6. **Python module count.** `client/README.md` says the package installs three modules; `client/pyproject.toml:36` lists six (`testlookup_reporter`, `ci_context`, `commit_range`, `testlookup_robot_listener`, `run_context`, `http_capture`).
-7. **"Everything else installs from a clone".** `user-guide/cli-sdk-mcp.md:11` says only the CLI is served by a deployment. The deployment also serves SDK downloads at `GET /api/v1/sdk/{python,java,js,go}` and the Live page has download buttons.
-8. **Version strings in docs.** `user-guide/getting-results-in.md` says "Python SDK 1.2.0" and "CLI 0.2.0" for run context; the tree is Python reporter 1.3.0 and CLI 0.4.0 (those are "since" versions, not current ones).
-9. **`dev-login` docstring** lists five roles; the code accepts nine (`backend/app/routers/auth.py:698-710,818`).
-10. **`ingest.py` module docstring** (lines 1-8) still lists only "JUnit XML, TestNG XML, or Allure JSON"; the route supports 11 formats.
+1. **JS/TS frameworks.** Corrected: `user-guide/getting-results-in.md:131`, `user-guide/cli-sdk-mcp.md:77` and the table in `client/README.md:9` now name all six adapters (Jest, Mocha, Playwright, Vitest, Cypress, Cucumber JS), as the code and package exports do (`client/js/src/*.ts`, `client/js/package.json`). Content may claim all six. Qualify Cypress: results arrive per spec, not per test.
+2. **Python Robot Framework listener.** Corrected: the user guides' SDK summaries now name it (`user-guide/getting-results-in.md:131`, `user-guide/cli-sdk-mcp.md:77`); it exists (`client/testlookup_robot_listener.py`).
+3. **MCP and Jira.** Corrected: `user-guide/cli-sdk-mcp.md:145` now says `create_defect` only previews. In code `create_defect` is preview-only and never files the issue (`mcp/tools/defects.py`). Do not claim an agent can file Jira tickets through MCP. (The CLI's `defects jira create` is a separate path.)
+4. **MCP write approval.** Corrected: `user-guide/cli-sdk-mcp.md:137,145` now describes the browser plus MFA approval step that 16 write tools require. Do not describe MCP writes as running unattended; an approver needs MFA enrolled.
+5. **JWT lifetime.** Corrected: `client/js/README.md:30` and `client/go/README.md:29` now say 30 minutes. The default is **30 minutes** (`backend/app/core/config.py:805`). The lifetime matters for the Go SDK, which is JWT-only: a suite longer than 30 minutes needs a fresh token or a server-side setting change.
+6. **Python module count.** Corrected: `client/README.md:37` now says six modules; `client/pyproject.toml:36` lists six (`testlookup_reporter`, `ci_context`, `commit_range`, `testlookup_robot_listener`, `run_context`, `http_capture`).
+7. **"Everything else installs from a clone".** Corrected: `user-guide/cli-sdk-mcp.md:11` now says the deployment serves the CLI wheel and the SDK downloads at `GET /api/v1/sdk/{python,java,js,go}`, and the Live page has download buttons.
+8. **Version strings in docs.** `user-guide/getting-results-in.md:257-258` says "Python SDK 1.2.0 or later" and "CLI 0.2.0 or later" for run context; the tree is Python reporter 1.3.0 and CLI 0.4.0 (those are "since" versions, not current ones).
+9. **`dev-login` docstring.** Corrected: it now lists the nine roles the code accepts (`backend/app/routers/auth.py:700-711,820-822`).
+10. **`ingest.py` module docstring.** Corrected: lines 1-10 now name all 11 formats the route supports.
 11. **"Quick Login" label.** Docs and Makefile output say "Quick Login buttons"; the on-screen heading is "Dev environment — quick login (no password required)".
-12. **`upload dir` error text** says "No .xml or .json files found" though it also globs `.trx` (`cli/testlookup_cli/commands/upload.py:502-505`). Cosmetic.
+12. **`upload dir` error text.** Corrected: it now says "No .xml, .json or .trx files found" (`cli/testlookup_cli/commands/upload.py:540`).
 
 **Off by default, conditional, or narrower than it sounds**
 
@@ -606,10 +615,10 @@ In development mode the login page shows a panel titled "Dev environment — qui
 
 **Not verified**
 
-- Whether release 0.1.1 and the Go tag `client/go/v0.1.1` are published (the clone has no tags; `client/go/README.md` uses `go get ...@v0.1.1`).
+- Whether release 0.1.1 and the Go tag `client/go/v0.1.1` are published. The clone has the tags `v0.1.1` and `client/go/v0.1.1`, and `client/go/README.md` uses `go get ...@v0.1.1`; the remote and the release page were not checked.
 - The repeated-build-number suffix for file uploads (`ci-1234-2`), which lives in the worker.
 - The "about 8 GB memory", "about 1 GB images" and "10 minutes" figures in `GETTING_STARTED.md`.
 - The per-format timing table and the detailed redaction lists in `user-guide/getting-results-in.md` (parsers and redaction code were not read line by line).
-- `compliance-pack verify` exit codes and the `doctor` exit code (read from docs/docstrings only).
+- Which conditions lead to each `compliance-pack verify` exit code (the three constants were read, `cli/testlookup_cli/commands/compliance_pack.py:32-34`; the paths were not), and the `doctor` exit code (read from docs/docstrings only).
 - The per-provider commit-range base rules.
 - Nothing was run: no stack was started and no command was executed against a server. All findings are from reading source.
