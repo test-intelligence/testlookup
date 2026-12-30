@@ -130,7 +130,8 @@ async def test_only_an_instance_admin_may_read_or_change_levels(client, sessions
 
     assert (await client.get(URL, headers=headers)).status_code == 403
     assert (await client.put(f"{URL}/{TARGET}", json={"level": "DEBUG"}, headers=headers)).status_code == 403
-    assert (await client.delete(f"{URL}/{TARGET}", headers=headers)).status_code == 403
+    refused = await client.delete(f"{URL}/{TARGET}", headers=headers)
+    assert refused.status_code == 403
     assert (await client.get(URL)).status_code == 401
     assert store.data == {} and await _audit(sessions) == []
 
@@ -184,11 +185,13 @@ async def test_the_eleventh_override_is_refused_and_replacing_one_is_not(client,
 
 
 async def test_clearing_ends_it_and_clearing_nothing_is_a_404_without_an_audit_row(client, sessions, store, admin):
-    assert (await client.delete(f"{URL}/{TARGET}", headers=admin)).status_code == 404
+    nothing_to_clear = await client.delete(f"{URL}/{TARGET}", headers=admin)
+    assert nothing_to_clear.status_code == 404
     assert await _audit(sessions) == []
 
     await client.put(f"{URL}/{TARGET}", json={"level": "DEBUG"}, headers=admin)
-    assert (await client.delete(f"{URL}/{TARGET}", headers=admin)).status_code == 204
+    cleared = await client.delete(f"{URL}/{TARGET}", headers=admin)
+    assert cleared.status_code == 204
 
     assert (await client.get(URL, headers=admin)).json()["overrides"] == []
     assert [row[1] for row in await _audit(sessions)] == ["updated", "deleted"]
