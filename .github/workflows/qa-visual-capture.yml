@@ -1,228 +1,91 @@
-name: QA exact-merge retest for PR 922
+name: QA merged tab readiness retest
 on:
   push:
     branches: [qa/exploratory-visual-capture-20261229-922]
 permissions:
   contents: read
-env:
-  EXPECTED_SOURCE: 22c27d3d91100b07394b2032a09bf7ac75fdf65a
-  EXPECTED_TREE: 92b0621ee0a47c2336d0b84f97ec4b8ebea657c6
-  PYTHONUNBUFFERED: "1"
-  PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
-  OTEL_ENABLED: "false"
 jobs:
-  bounded-loop:
-    name: Exact merge bounded loop (two iterations)
+  readiness:
+    name: Repeat merged Similar failures and HTTP exchanges without retries
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 22c27d3d91100b07394b2032a09bf7ac75fdf65a
-          fetch-depth: 0
+          ref: 269336bed655144bda257ceaea6dbb7a69580756
           persist-credentials: false
-      - name: Guard source before execution
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
-          test -z "$(git status --porcelain=v1 --untracked-files=all)"
-          git merge-base --is-ancestor "$EXPECTED_SOURCE" origin/main
-          mkdir -p .qa-validation/hosted
-          printf '%s\n' "$EXPECTED_SOURCE" "$EXPECTED_TREE" "$GITHUB_SHA" "$GITHUB_RUN_ID" > .qa-validation/hosted/source-before.txt
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
-        with:
-          python-version: "3.14"
-          cache: pip
-          cache-dependency-path: backend/requirements-lock.txt
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: "26.15.1"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Install locked backend dependencies
-        run: |
-          python -m pip install --require-hashes -r backend/requirements-lock.txt
-          python -m pip check
-      - name: Install locked frontend and Chromium
+      - run: npm ci
         working-directory: frontend
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
-      - name: Record runtime
-        run: |
-          python --version > .qa-validation/hosted/versions.txt
-          node --version >> .qa-validation/hosted/versions.txt
-          npm --version >> .qa-validation/hosted/versions.txt
-      - name: Run two iterations without retries
-        shell: bash
-        run: |
-          set -euo pipefail
-          python scripts/verify_exploratory_qa.py --iterations 2 --browser --build 2>&1 | tee .qa-validation/hosted/loop.log
-      - name: Require exact counts and first-attempt passes
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - name: Repeat both committed specs five times
         shell: python
         run: |
-          import json, os, pathlib, re, xml.etree.ElementTree as ET
-          root = pathlib.Path('.qa-validation')
-          paths = list(root.glob('*/results.json'))
-          assert len(paths) == 1, paths
-          path = paths[0]
-          result = json.loads(path.read_text())
-          assert result['status'] == 'passed', result
-          assert result['base_sha'] == os.environ['EXPECTED_SOURCE']
-          assert result['browser_server'] == 'owned-fresh-build'
-          assert result['browser_channel'] == 'chromium'
-          names = ['browser-build-types', 'browser-build', 'type-check']
-          for n in (1, 2):
-              names += [f'{n}-{suffix}' for suffix in ('backend', 'frontend', 'browser', 'notifications-browser', 'fold-browser')]
-          names += ['build-types', 'build', 'licenses', 'bundle-budget', 'theme']
-          assert [step['name'] for step in result['steps']] == names
-          assert all(step['exit_code'] == 0 for step in result['steps'])
-          ansi = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
-          counts = {}
-          for n in (1, 2):
-              counts[str(n)] = {}
-              for lane, expected in (('backend', 85), ('frontend', 631)):
-                  report = ET.parse(path.parent / f'{n}-{lane}.xml')
-                  cases = list(report.getroot().iter('testcase'))
-                  assert len(cases) == expected, (n, lane, len(cases))
-                  assert not any(list(case.iter(tag)) for case in cases for tag in ('failure', 'error', 'skipped'))
-                  for suite in report.getroot().iter('testsuite'):
-                      assert all(int(suite.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
-                  counts[str(n)][lane] = expected
-              for lane, expected in (('browser', 19), ('notifications-browser', 1), ('fold-browser', 4)):
-                  text = ansi.sub('', (path.parent / f'{n}-{lane}.log').read_text())
-                  passed = re.findall(r'(?m)^\s*(\d+) passed(?:\s|$)', text)
-                  assert passed == [str(expected)], (n, lane, passed)
-                  assert not re.search(r'\b[1-9]\d*\s+(?:failed|skipped|flaky|interrupted|did not run)\b', text)
-                  assert not re.search(r'\bretry\s*#\s*[1-9]', text, re.I)
-                  counts[str(n)][lane] = expected
-          summary = {'source_sha': os.environ['EXPECTED_SOURCE'], 'counts': counts, 'failures': 0, 'skips': 0, 'retries': 0}
-          (root / 'hosted/counts.json').write_text(json.dumps(summary, indent=2))
-          print(json.dumps(summary, indent=2))
+          import json, pathlib, subprocess
+          root = pathlib.Path.cwd()
+          front = root / "frontend"
+          out = root / ".qa-validation" / "merged-tab-readiness"
+          out.mkdir(parents=True, exist_ok=True)
+          source = "269336bed655144bda257ceaea6dbb7a69580756"
+          tree = "ce59d0868a78d3a1dde6a65035fddd99d2e47621"
+          summary = {"source_sha": source, "tree": tree, "checks": {}, "passed": False}
+          def git(*args):
+              return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+          def clean():
+              assert git("rev-parse", "HEAD") == source
+              assert git("rev-parse", "HEAD^{tree}") == tree
+              assert git("status", "--porcelain", "--untracked-files=all") == ""
+          def tests(report):
+              def visit(suite):
+                  for spec in suite.get("specs", []):
+                      yield from spec.get("tests", [])
+                  for child in suite.get("suites", []):
+                      yield from visit(child)
+              return list(visit(report))
+          def run(label, args):
+              cmd = ["node", "node_modules/@playwright/test/cli.js", "test", "--config=playwright.ci.config.ts", "test-case-similar.spec.ts", "test-case-http-exchanges.spec.ts", "--reporter=json", *args]
+              with (out / (label + ".json")).open("w") as stdout, (out / (label + ".stderr.log")).open("w") as stderr:
+                  result = subprocess.run(cmd, cwd=front, stdout=stdout, stderr=stderr)
+              report = json.loads((out / (label + ".json")).read_text())
+              items = tests(report)
+              summary["checks"][label] = {"returncode": result.returncode, "tests": len(items), "stats": report.get("stats"), "collection_only": label == "collection"}
+              assert result.returncode == 0 and not report.get("errors")
+              return report, items
+          try:
+              clean()
+              report, items = run("collection", ["--list"])
+              assert len(items) == 19
+              report, items = run("repeat", ["--retries=0", "--repeat-each=5", "--workers=1", "--trace=retain-on-failure", "--output=../.qa-validation/merged-tab-readiness/test-results"])
+              assert len(items) == 95
+              assert report["stats"]["expected"] == 95 and all(report["stats"][k] == 0 for k in ["unexpected", "flaky", "skipped"])
+              for item in items:
+                  assert item["status"] == "expected" and len(item["results"]) == 1
+                  assert item["results"][0]["status"] == "passed" and item["results"][0]["retry"] == 0
+              with (out / "eslint.log").open("w") as log:
+                  lint = subprocess.run(["node", "node_modules/eslint/bin/eslint.js", "tests/ci-e2e/test-case-similar.spec.ts", "tests/ci-e2e/test-case-http-exchanges.spec.ts"], cwd=front, stdout=log, stderr=subprocess.STDOUT)
+              summary["checks"]["eslint"] = {"returncode": lint.returncode}
+              assert lint.returncode == 0
+              clean()
+              summary["passed"] = True
+          finally:
+              summary["actual_head"] = git("rev-parse", "HEAD")
+              summary["actual_tree"] = git("rev-parse", "HEAD^{tree}")
+              summary["status"] = git("status", "--porcelain", "--untracked-files=all")
+              summary["source_unchanged"] = summary["actual_head"] == source and summary["actual_tree"] == tree and summary["status"] == ""
+              (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+              print(json.dumps(summary, indent=2), flush=True)
+              assert summary["source_unchanged"]
           
-      - name: Guard source after execution
-        if: always()
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
-          test -z "$(git status --porcelain=v1 --untracked-files=all)"
-          git merge-base --is-ancestor "$EXPECTED_SOURCE" origin/main
-          mkdir -p .qa-validation/hosted
-          printf '%s\n' "$EXPECTED_SOURCE" "$EXPECTED_TREE" "$GITHUB_SHA" "$GITHUB_RUN_ID" > .qa-validation/hosted/source-after.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: qa-exact-merge-22c27d3-bounded
-          path: .qa-validation/
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 14
-  analytics-db:
-    name: Exact merge analytics replay (fresh hosted database)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    services:
-      postgres:
-        image: mirror.gcr.io/library/postgres:16-alpine
-        env:
-          POSTGRES_DB: testlookup_test
-          POSTGRES_USER: testlookup_user
-          POSTGRES_PASSWORD: test_password
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-      redis:
-        image: mirror.gcr.io/valkey/valkey:8.1-alpine
-        ports: ["6379:6379"]
-        options: >-
-          --health-cmd "valkey-cli ping"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
-    env:
-      DATABASE_URL: postgresql+asyncpg://testlookup_user:test_password@127.0.0.1:5432/testlookup_test
-      TESTLOOKUP_POSTGRES_TEST_DSN: postgresql+asyncpg://testlookup_user:test_password@127.0.0.1:5432/testlookup_test
-      REDIS_URL: redis://127.0.0.1:6379/0
-      APP_SECRET_KEY: test-secret-key-for-ci
-      JWT_SECRET_KEY: test-jwt-key-for-ci
-      AI_OFFLINE_MODE: "true"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: 22c27d3d91100b07394b2032a09bf7ac75fdf65a
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Guard source before execution
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
-          test -z "$(git status --porcelain=v1 --untracked-files=all)"
-          git merge-base --is-ancestor "$EXPECTED_SOURCE" origin/main
-          mkdir -p .qa-validation/db
-          printf '%s\n' "$EXPECTED_SOURCE" "$EXPECTED_TREE" "$GITHUB_SHA" "$GITHUB_RUN_ID" > .qa-validation/db/source-before.txt
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
-        with:
-          python-version: "3.14"
-          cache: pip
-          cache-dependency-path: backend/requirements-lock.txt
-      - name: Install locked backend dependencies
-        run: |
-          python -m pip install --require-hashes -r backend/requirements-lock.txt
-          python -m pip check
-      - name: Migrate only the fresh hosted service
-        working-directory: backend
-        shell: bash
-        run: |
-          set -euo pipefail
-          alembic upgrade head 2>&1 | tee ../.qa-validation/db/migrations.log
-          alembic current >> ../.qa-validation/db/migrations.log
-          python --version > ../.qa-validation/db/versions.txt
-      - name: Run the same 62 analytics regressions
-        working-directory: backend
-        shell: bash
-        run: |
-          set -euo pipefail
-          python -m pytest -p pytest_asyncio.plugin -m integration -q --tb=short tests/integration/test_suite_trend_postgres.py tests/integration/test_analytics_envelope_postgres.py tests/integration/test_analytics_scope_postgres.py --junitxml=../.qa-validation/db/integration.xml 2>&1 | tee ../.qa-validation/db/integration.log
-      - name: Require all 62 cases without skips
-        shell: python
-        run: |
-          import json, os, pathlib, xml.etree.ElementTree as ET
-          path = pathlib.Path('.qa-validation/db')
-          report = ET.parse(path / 'integration.xml')
-          cases = list(report.getroot().iter('testcase'))
-          assert len(cases) == 62, len(cases)
-          assert not any(list(case.iter(tag)) for case in cases for tag in ('failure', 'error', 'skipped'))
-          for suite in report.getroot().iter('testsuite'):
-              assert all(int(suite.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
-          summary = {'source_sha': os.environ['EXPECTED_SOURCE'], 'passed': 62, 'failed': 0, 'skipped': 0, 'runtime': 'fresh GitHub-hosted PostgreSQL/Valkey services; not the unavailable Windows Podman runtime'}
-          (path / 'counts.json').write_text(json.dumps(summary, indent=2))
-          print(json.dumps(summary, indent=2))
-          
-      - name: Guard source after execution
-        if: always()
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
-          test -z "$(git status --porcelain=v1 --untracked-files=all)"
-          git merge-base --is-ancestor "$EXPECTED_SOURCE" origin/main
-          mkdir -p .qa-validation/db
-          printf '%s\n' "$EXPECTED_SOURCE" "$EXPECTED_TREE" "$GITHUB_SHA" "$GITHUB_RUN_ID" > .qa-validation/db/source-after.txt
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: qa-exact-merge-22c27d3-db
-          path: .qa-validation/db/
+          name: qa-merged-tab-readiness
+          path: .qa-validation/merged-tab-readiness/
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
