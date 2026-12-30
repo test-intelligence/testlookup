@@ -7,6 +7,11 @@ rows while they are read. Cells are kept as typed. Rows are read one at a time
 them all; :func:`parse_upload` reads the small file of a direct import whole. A Gherkin
 file has no columns: ``test_case_import_gherkin`` makes a row of each scenario.
 
+Several feature files come as one ``.zip`` (:func:`_archive_scenarios`). Its rows
+are numbered 1, 2, 3 ... over all the files, and ``ParsedImport.places`` says
+which file and line each is from. A file of it that cannot be read is a row too,
+so that the others are still imported and the report names it.
+
 Pure: nothing here reads or writes the database, and no log line is written.
 """
 
@@ -16,6 +21,7 @@ import csv
 import io
 import json
 import re
+import struct
 import zipfile
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -43,6 +49,16 @@ from app.core.case_import_mapping import (
 from app.core.test_library_vocab import (
     FORMULA_PREFIXES,
     GHERKIN,
+    IMPORT_ARCHIVE_DIRECTORY_BYTES,
+    IMPORT_ARCHIVE_EMPTY_FILES,
+    IMPORT_ARCHIVE_MAX_ENTRIES,
+    IMPORT_ARCHIVE_MEMBER,
+    IMPORT_ARCHIVE_NO_FEATURE,
+    IMPORT_ARCHIVE_NO_SCENARIO,
+    IMPORT_ARCHIVE_OTHER_FILES,
+    IMPORT_ARCHIVE_TOO_LARGE,
+    IMPORT_ARCHIVE_TOO_MANY,
+    IMPORT_ARCHIVE_UNREADABLE,
     IMPORT_FEATURE_TOO_LARGE,
     IMPORT_FEATURE_TOO_MUCH_TEXT,
     IMPORT_FOLDER_HEADERS,
@@ -55,6 +71,7 @@ from app.core.test_library_vocab import (
     IMPORT_NO_TITLE_COLUMN,
     IMPORT_NOT_A_FILE,
     IMPORT_REQUIREMENT_HEADERS,
+    IMPORT_SOURCE_FILE_CHARS,
     IMPORT_TOO_LARGE,
     IMPORT_TOO_LARGE_CODE,
     IMPORT_TOO_MANY_ROWS,
@@ -64,7 +81,8 @@ from app.core.test_library_vocab import (
     IMPORT_XLSX_TOO_BIG,
 )
 from app.services.test_case_field_vocab import Field
-from app.services.test_case_import_gherkin import FeatureError, read_feature, size_of
+from app.services import test_case_import_gherkin as gherkin
+from app.services.test_case_import_gherkin import FeatureError, Names, NoScenario, read_feature, size_of
 
 _READ_CHUNK = 64 * 1024
 _SNIFFED_CHARS = 8192
@@ -93,6 +111,8 @@ class Limits:
     feature_text: int                                      # and its scenarios, each with the background and the tags
     feature_too_large: Any
     feature_too_much_text: Any
+    archive_bytes: int                                     # the feature files of a .zip together, unpacked
+    archive_too_large: Any
 
 
 #: The import that runs in the request.
@@ -102,7 +122,16 @@ DIRECT = Limits(
     feature_bytes=IMPORT_MAX_FEATURE_BYTES, feature_text=IMPORT_MAX_BYTES,
     feature_too_large=too_large(IMPORT_FEATURE_TOO_LARGE),
     feature_too_much_text=too_large(IMPORT_FEATURE_TOO_MUCH_TEXT),
+    archive_bytes=IMPORT_MAX_FEATURE_BYTES, archive_too_large=too_large(IMPORT_ARCHIVE_TOO_LARGE),
 )
+
+
+@dataclass(frozen=True)
+class Place:
+    """Where a row of an archive is from: the file, and the line its scenario starts on (``None``: the whole file)."""
+
+    file: str
+    line: Optional[int] = None
 
 
 @dataclass
@@ -121,6 +150,12 @@ class ParsedImport:
     columns: list[dict[str, Any]] = field(default_factory=list)
     targets: list[str] = field(default_factory=list)
     values: "list[_Values]" = field(default_factory=list)
+    #: the file is a ``.zip`` of feature files: its rows are numbered over all of them, not by their lines
+    archive: bool = False
+    #: of the rows read so far. A batch of a background import shares them with the whole file.
+    places: dict[int, Place] = field(default_factory=dict)        # row -> where it is from (an archive)
+    notes: dict[int, list[str]] = field(default_factory=dict)     # row -> what the reader has to say about it
+    unread: dict[int, str] = field(default_factory=dict)          # row -> why this file of an archive is not imported
 
     def headers(self) -> dict[str, list[str]]:
         return {"recognised": self.recognised, "ignored": self.ignored, "unknown": self.unknown}
@@ -283,9 +318,19 @@ def format_of(file_name: str) -> str:
         return "csv"
     if lowered.endswith(".xlsx"):
         return "xlsx"
-    if lowered.endswith(".feature"):
+    if lowered.endswith(".feature") or is_archive(lowered):
         return GHERKIN
     raise HTTPException(status_code=400, detail=IMPORT_NOT_A_FILE)
+
+
+def is_archive(file_name: str) -> bool:
+    """A ``.zip``: feature files, imported together."""
+    return (file_name or "").lower().endswith(".zip")
+
+
+def starts_as_zip(file_name: str) -> bool:
+    """The file has to begin as a zip does: a workbook, or an archive of feature files."""
+    return (file_name or "").lower().endswith((".xlsx", ".zip"))
 
 
 #: A column of one of the project's own fields: this and the field's key.
@@ -397,6 +442,10 @@ def read_rows(parsed: ParsedImport, content: bytes, *, limits: Limits = DIRECT, 
 
 
 def _scenarios(parsed: ParsedImport, content: bytes, limits: Limits) -> Generator[Row, None, None]:
+    parsed.fields = set(gherkin.COLUMNS)
+    if parsed.archive:
+        yield from _archive_scenarios(parsed, content, limits)
+        return
     if len(content) > limits.feature_bytes:
         raise HTTPException(status_code=422, detail=limits.feature_too_large)
     try:
@@ -408,8 +457,154 @@ def _scenarios(parsed: ParsedImport, content: bytes, limits: Limits) -> Generato
     if sum(size_of(row) for _line, row in feature.rows) > limits.feature_text:
         raise HTTPException(status_code=422, detail=limits.feature_too_much_text)
     parsed.recognised, parsed.ignored = feature.read, feature.left_out
-    parsed.fields = {column for _line, row in feature.rows for column in row}
+    parsed.notes.update(feature.notes)
     yield from feature.rows
+
+
+# ── several feature files in one .zip ────────────────────────────────────────
+
+_END_RECORD = b"PK\x05\x06"
+_END_RECORD_BYTES = 22
+_END_RECORD_REACH = _END_RECORD_BYTES + 0xFFFF             # the record, and the longest comment after it
+_LOCATOR_64 = b"PK\x06\x07"                                # sits before the end record of the 64-bit format
+_LOCATOR_64_BYTES = 20
+#: ``zipfile`` unpacks these two no further than it is asked to; of the other methods it unpacks all it is given.
+_BOUNDED_METHODS = (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+#: Folders whose feature files are not the project's own: what a package manager or a tool keeps.
+_NOT_OWN_FOLDERS = ("node_modules", "__MACOSX")
+
+
+def _directory_bytes(content: bytes) -> Optional[int]:
+    """How long the archive says its list of files is, before ``zipfile`` reads that list; ``None`` for no archive.
+
+    ``zipfile`` makes an object of every name listed, however many there are. The
+    64-bit format keeps a second length, which ``zipfile`` believes over this one:
+    such an archive is not taken (feature files never need it)."""
+    at = content.rfind(_END_RECORD, max(0, len(content) - _END_RECORD_REACH))
+    if at < 0 or at + _END_RECORD_BYTES > len(content):
+        return None
+    if content[max(0, at - _LOCATOR_64_BYTES):at].startswith(_LOCATOR_64):
+        return None
+    size: int = struct.unpack_from("<L", content, at + 12)[0]
+    return size
+
+
+def _member_bytes(archive: zipfile.ZipFile, member: zipfile.ZipInfo) -> bytes:
+    """One file of the archive, unpacked no further than the size it was counted as.
+
+    The size is what the archive says of the file, and the limits were checked on
+    it. A file that unpacks to more than it says ends there, and fails its checksum."""
+    if member.compress_type not in _BOUNDED_METHODS:
+        raise ValueError(member.compress_type)
+    with archive.open(member) as packed:
+        return packed.read(member.file_size + 1)
+
+
+def feature_path(name: str) -> Optional[str]:
+    """The path of a feature file in an archive as a row shows it; ``None`` for anything that is not imported.
+
+    Not imported: a folder, another kind of file, a file in a folder whose name
+    starts with a dot or in ``node_modules``, and the ``._`` copy macOS puts beside a file."""
+    parts = [part for part in name.replace("\\", "/").split("/") if part not in ("", ".")]
+    if not parts or not parts[-1].lower().endswith(".feature"):
+        return None
+    if any(part.startswith(".") or part in _NOT_OWN_FOLDERS for part in parts):
+        return None
+    path = _FILE_NAME_UNSAFE.sub("", "/".join(parts))
+    cut = len(path) - IMPORT_SOURCE_FILE_CHARS
+    return path if cut <= 0 else "…" + path[cut + 1:]
+
+
+def _feature_members(content: bytes, limits: Limits) -> tuple[zipfile.ZipFile, list[tuple[str, zipfile.ZipInfo]], int]:
+    """The open archive, its feature files by path, and how many other files it has. 400 / 422 for one not taken."""
+    if not content.startswith(XLSX_MAGIC):
+        raise HTTPException(status_code=400, detail=IMPORT_NOT_A_FILE)
+    listed = _directory_bytes(content)
+    if listed is None:
+        raise HTTPException(status_code=422, detail=IMPORT_ARCHIVE_UNREADABLE)
+    if listed > IMPORT_ARCHIVE_DIRECTORY_BYTES:
+        raise HTTPException(status_code=422, detail=IMPORT_ARCHIVE_TOO_MANY)
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(content))
+    except (zipfile.BadZipFile, ValueError, OSError, NotImplementedError):
+        raise HTTPException(status_code=422, detail=IMPORT_ARCHIVE_UNREADABLE) from None
+    files = [member for member in archive.infolist() if not member.is_dir()]
+    if len(files) > IMPORT_ARCHIVE_MAX_ENTRIES:
+        raise HTTPException(status_code=422, detail=IMPORT_ARCHIVE_TOO_MANY)
+    features = [(path, member) for member in files if (path := feature_path(member.filename)) is not None]
+    if not features:
+        raise HTTPException(status_code=422, detail=IMPORT_ARCHIVE_NO_FEATURE)
+    if any(member.file_size > limits.feature_bytes for _path, member in features):
+        raise HTTPException(status_code=422, detail=limits.feature_too_large)
+    if sum(member.file_size for _path, member in features) > limits.archive_bytes:
+        raise HTTPException(status_code=422, detail=limits.archive_too_large)
+    # One order whatever wrote the archive: a scenario keeps its row from one import to the next.
+    features.sort(key=lambda found: (found[0].lower(), found[0]))
+    return archive, features, len(files) - len(features)
+
+
+_PARTS_READ = (gherkin.FEATURE, gherkin.RULE, gherkin.BACKGROUND, gherkin.SCENARIO, gherkin.STEPS, gherkin.EXAMPLES,
+               gherkin.TAGS)
+_PARTS_LEFT_OUT = (gherkin.FEATURE_DESCRIPTION, gherkin.COMMENTS)
+
+
+def _counted(count: int, texts: tuple[str, str]) -> list[str]:
+    """``[]`` for none, else the sentence for one or for many."""
+    return [] if count == 0 else [texts[0] if count == 1 else texts[1].format(count=f"{count:,}")]
+
+
+def _archive_scenarios(parsed: ParsedImport, content: bytes, limits: Limits) -> Generator[Row, None, None]:
+    """The scenarios of every feature file in the archive, by the files' paths, numbered 1, 2, 3 ... over them all."""
+    archive, features, others = _feature_members(content, limits)
+    names, read, left_out = Names(), set[str](), set[str]()
+    number = text = empty = 0
+
+    def report() -> None:
+        parsed.recognised = [part for part in _PARTS_READ if part in read]
+        parsed.ignored = [
+            *(part for part in _PARTS_LEFT_OUT if part in left_out),
+            *_counted(others, IMPORT_ARCHIVE_OTHER_FILES),
+            *_counted(empty, IMPORT_ARCHIVE_EMPTY_FILES),
+        ]
+
+    def next_row() -> int:
+        """The number of the next row. A file that is not read is a row as well, and counts to the limit."""
+        if number >= limits.rows:
+            raise HTTPException(status_code=422, detail=limits.too_many_rows)
+        return number + 1
+
+    with archive:
+        report()
+        for path, member in features:
+            try:
+                feature, problem = read_feature(_CONTROL_BYTES.sub(b"", _member_bytes(archive, member)), names), None
+            except NoScenario:
+                empty += 1
+                report()
+                continue
+            except FeatureError as exc:
+                feature, problem = None, str(exc)
+            except Exception:  # noqa: BLE001 -- a damaged or password-protected member is this file's row
+                feature, problem = None, IMPORT_ARCHIVE_MEMBER
+            if feature is None:
+                number = next_row()
+                parsed.places[number], parsed.unread[number] = Place(path), problem or IMPORT_ARCHIVE_MEMBER
+                yield number, {}
+                continue
+            read.update(feature.read)
+            left_out.update(feature.left_out)
+            report()
+            for line, row in feature.rows:
+                number = next_row()
+                text += size_of(row)
+                if text > limits.feature_text:
+                    raise HTTPException(status_code=422, detail=limits.feature_too_much_text)
+                parsed.places[number] = Place(path, line)
+                if line in feature.notes:
+                    parsed.notes[number] = feature.notes[line]
+                yield number, row
+    if number == 0:
+        raise HTTPException(status_code=422, detail=IMPORT_ARCHIVE_NO_SCENARIO)
 
 
 def parse_upload(file_name: str, content: bytes, *, upsert: bool = False, folders: bool = False,
@@ -417,10 +612,10 @@ def parse_upload(file_name: str, content: bytes, *, upsert: bool = False, folder
                  mapping: ImportMapping = ImportMapping()) -> ParsedImport:
     """The format, the header report and every row of a file the direct import takes (at most ``IMPORT_MAX_ROWS``).
 
-    400 not a .csv / .xlsx / .feature (or an .xlsx that is no zip); 422 unreadable, a
+    400 not a .csv / .xlsx / .feature / .zip (or an .xlsx or .zip that is no zip); 422 unreadable, a
     workbook expanding past 50 MB, no Title column, no scenario, more than 2,000 rows.
     """
-    parsed = ParsedImport(format=format_of(file_name))
+    parsed = ParsedImport(format=format_of(file_name), archive=is_archive(file_name))
     parsed.rows.extend(read_rows(
         parsed, content, upsert=upsert, folders=folders, custom=custom, requirements=requirements,
         apply_status=apply_status, mapping=mapping,

@@ -177,6 +177,19 @@ async def import_test_cases(
     ``Background`` the preconditions, tags the tags, the examples of a scenario
     outline parameters and test data, the feature the suite and a rule the
     objective. ``mapping`` and ``apply_status`` have nothing to act on in it.
+
+    Several feature files come as one ``.zip``: every ``.feature`` file in it is
+    read, whatever folder it is in (not those in ``node_modules`` or in a folder
+    whose name starts with a dot). Rows are then numbered over all the files,
+    and ``source_file`` and ``source_line`` say where each is from. A file that
+    cannot be read is a row of its own (``invalid``); the others are imported.
+
+    A scenario is found again by the names of its feature, rule and scenario,
+    kept as the case's External Ref (``gherkin:Checkout / Pay by card``). With
+    ``mode=create`` a scenario that has a case is a ``duplicate``. With
+    ``mode=upsert`` its case is updated: title, suite, objective, preconditions,
+    description, steps, parameters, test data and tags are what the file says
+    now, and everything else on the case stays.
     """
     await resolve_project_scope(db, current_user, str(project_id))   # FIRST: before the body is read
     mode = mode.strip().lower() if isinstance(mode, str) else "create"

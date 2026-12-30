@@ -16,15 +16,21 @@ The feature's own description and the comments are not imported; the header
 report says so. A row of the import is a scenario, and its number is the line
 the scenario starts on.
 
+A scenario is found again by its names (:class:`Names`): the reference
+``gherkin:<feature> / <rule> / <scenario>`` goes with its case, so that the
+same file, imported again, can update the case.
+
 Pure: text in, rows of text by column out (the columns of ``check_row``).
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import textwrap
+from collections import Counter
 from dataclasses import dataclass, field
-from typing import Any, Iterator
+from typing import Any, Iterator, Optional
 
 from gherkin.errors import (
     AstBuilderException,
@@ -46,6 +52,18 @@ ENDS_EARLY = "The file ends before it is complete."
 MORE_PROBLEMS = "And {count} more."
 #: What a refusal lists, and how much of a line it shows.
 PROBLEMS_LISTED, LINE_SHOWN = 3, 80
+#: The system of a scenario's reference, and how long a reference can be (= ``managed_test_cases.external_ref``).
+REF_SYSTEM, REF_MAX = "gherkin", 255
+_REF_HASH_CHARS = 12
+SAME_NAME = (
+    "Another scenario of this feature has the same name. An update tells them apart by their order, "
+    "so give each a name of its own."
+)
+#: The columns a scenario is read into. An update sets each of them: one the file no longer has is emptied.
+COLUMNS: frozenset[str] = frozenset({
+    "title", "suite_name", "objective", "preconditions", "description", "steps_json", "parameters_json", "test_data",
+    "tags", "external_ref",
+})
 
 #: What the parts of a file are called in the header report.
 FEATURE, RULE, BACKGROUND, SCENARIO, STEPS, EXAMPLES, TAGS = (
@@ -60,6 +78,50 @@ class FeatureError(ValueError):
     """The file cannot be read; the text says where and why."""
 
 
+class NoScenario(FeatureError):
+    """The file is a feature file, and there is nothing in it to import."""
+
+    def __init__(self) -> None:
+        super().__init__(NO_SCENARIO)
+
+
+def _one_line(text: str) -> str:
+    """A name as a reference holds it: its words with one space between, and nothing that does not print."""
+    return " ".join("".join(ch for ch in text if ch.isprintable() or ch.isspace()).split())
+
+
+class Names:
+    """The scenarios an import has read so far, by their names. Each gets a reference that no other has.
+
+    One for a whole import: two files of an archive can have a feature of the same name."""
+
+    def __init__(self) -> None:
+        self._count: Counter[str] = Counter()
+        self._given: set[str] = set()
+
+    def ref(self, feature: str, rule: str, scenario: str) -> tuple[Optional[str], bool]:
+        """The reference of a scenario, and whether an earlier one has the same names.
+
+        The second of a name gets ``(2)`` after it, and so on. A reference past
+        :data:`REF_MAX` ends in a hash of all of it. ``None`` without a scenario name."""
+        if not _one_line(scenario):
+            return None, False
+        key = " / ".join(filter(None, map(_one_line, (feature, rule, scenario))))
+        self._count[key] += 1
+        number = self._count[key]
+        again = number > 1
+        text = key if number == 1 else f"{key} ({number})"
+        while text in self._given:                         # a scenario that is itself called "… (2)"
+            number += 1
+            text = f"{key} ({number})"
+        self._given.add(text)
+        room = REF_MAX - len(REF_SYSTEM) - 1
+        if len(text) > room:
+            digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:_REF_HASH_CHARS]
+            text = f"{text[: room - _REF_HASH_CHARS - 1].rstrip()}~{digest}"
+        return f"{REF_SYSTEM}:{text}", again
+
+
 @dataclass
 class FeatureFile:
     """The scenarios of a file as rows, and which parts of the file they were read from."""
@@ -67,6 +129,8 @@ class FeatureFile:
     rows: list[Row] = field(default_factory=list)
     read: list[str] = field(default_factory=list)
     left_out: list[str] = field(default_factory=list)
+    #: line of a scenario -> what its row is told (:data:`SAME_NAME`)
+    notes: dict[int, list[str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -77,10 +141,14 @@ class _Around:
     objective: str = ""
     background: tuple[str, ...] = ()
     tags: tuple[str, ...] = ()
+    rule: str = ""
 
 
-def read_feature(content: bytes) -> FeatureFile:
-    """Every scenario of the file, in its order. :class:`FeatureError` when it is no feature file or has none."""
+def read_feature(content: bytes, names: Optional[Names] = None) -> FeatureFile:
+    """Every scenario of the file, in its order. :class:`FeatureError` when it is no feature file or has none.
+
+    ``names``: the scenarios the import read from its earlier files."""
+    names = Names() if names is None else names
     try:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -91,15 +159,22 @@ def read_feature(content: bytes) -> FeatureFile:
     feature = document.get("feature")
     rows = list(_scenarios(feature, _Around(suite=feature["name"]), lines)) if feature else []
     if not feature or not rows:
-        raise FeatureError(NO_SCENARIO)
-    filled = {column for _line, row in rows for column in row}
+        raise NoScenario()
+    notes: dict[int, list[str]] = {}
+    for line, row, rule in rows:
+        ref, again = names.ref(feature["name"], rule, row.get("title", ""))
+        if ref is not None:
+            row["external_ref"] = ref
+        if again:
+            notes[line] = [SAME_NAME]
+    filled = {column for _line, row, _rule in rows for column in row}
     read = {
         FEATURE: "suite_name" in filled, RULE: "objective" in filled, BACKGROUND: "preconditions" in filled,
         SCENARIO: True, STEPS: "steps_json" in filled, EXAMPLES: "test_data" in filled, TAGS: "tags" in filled,
     }
     left_out = {FEATURE_DESCRIPTION: feature["description"].strip(), COMMENTS: document["comments"]}
-    return FeatureFile(rows, [name for name, there in read.items() if there],
-                       [name for name, there in left_out.items() if there])
+    return FeatureFile([(line, row) for line, row, _rule in rows], [name for name, there in read.items() if there],
+                       [name for name, there in left_out.items() if there], notes)
 
 
 def _parsed(text: str, lines: list[str]) -> Any:
@@ -126,8 +201,8 @@ def _problem(exc: ParserError, lines: list[str]) -> str:
     return UNEXPECTED.format(line=line, text=text)
 
 
-def _scenarios(container: Any, around: _Around, lines: list[str]) -> Iterator[Row]:
-    """The scenarios of a feature or a rule, those of its rules included."""
+def _scenarios(container: Any, around: _Around, lines: list[str]) -> Iterator[tuple[int, dict[str, str], str]]:
+    """The scenarios of a feature or a rule, those of its rules included: line, row and the name of its rule."""
     tags = (*around.tags, *_tags(container))
     background = around.background
     for child in container["children"]:
@@ -135,11 +210,11 @@ def _scenarios(container: Any, around: _Around, lines: list[str]) -> Iterator[Ro
             background = (*background, *_background(child["background"], lines))
         elif "rule" in child:
             rule = child["rule"]
-            yield from _scenarios(rule, _Around(around.suite, _about(rule), background, tags), lines)
+            yield from _scenarios(rule, _Around(around.suite, _about(rule), background, tags, rule["name"]), lines)
         else:
             scenario = child["scenario"]
             yield scenario["location"]["line"], _row(
-                scenario, _Around(around.suite, around.objective, background, tags), lines)
+                scenario, _Around(around.suite, around.objective, background, tags), lines), around.rule
 
 
 def _row(scenario: Any, around: _Around, lines: list[str]) -> dict[str, str]:

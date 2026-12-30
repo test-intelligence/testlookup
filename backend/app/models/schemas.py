@@ -6851,6 +6851,10 @@ class ImportRowResult(BaseModel):
     # A masked parameter's value is never in it. None: past what one answer shows, changed_fields says what.
     changes: Optional[List[TestCaseFieldChange]] = None
     new_status: Optional[str] = None           # apply_status: the status the row gives its case
+    # A .zip of feature files: the file in it that the row's scenario is from, and the line it starts on.
+    # Without a line, the row is that file, which could not be read. ``row`` then counts over all the files.
+    source_file: Optional[str] = None
+    source_line: Optional[int] = None
 
 
 class ImportSummary(BaseModel):

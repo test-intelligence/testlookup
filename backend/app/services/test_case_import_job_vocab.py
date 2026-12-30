@@ -53,6 +53,8 @@ JOB_MAX_ROWS = 50_000
 JOB_MAX_XLSX_UNCOMPRESSED = 200 * 1024 * 1024
 #: A feature file is parsed whole: 5 MB of one is more than 20,000 scenarios.
 JOB_MAX_FEATURE_BYTES = 5 * 1024 * 1024
+#: The feature files of a ``.zip`` together, unpacked. A worker reads about 2 MB of them a second.
+JOB_MAX_ARCHIVE_BYTES = 20 * 1024 * 1024
 
 #: Rows per transaction. A cancel is seen after each.
 APPLY_BATCH_ROWS = 200
@@ -82,6 +84,8 @@ MEDIA_TYPES: dict[str, str] = {
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     GHERKIN: "text/plain; charset=utf-8",
 }
+#: A ``.zip`` of feature files is stored as what it is.
+ARCHIVE_MEDIA_TYPE = "application/zip"
 
 LIST_LIMIT_DEFAULT, LIST_LIMIT_MAX = 20, 100
 ROWS_LIMIT_DEFAULT, ROWS_LIMIT_MAX = 100, 500
@@ -95,6 +99,7 @@ SENTENCES: dict[str, str] = {
     "feature_too_large": "A feature file can be at most 5 MB. Split it and import each part.",
     "feature_too_much_text": "With its background and tags in each scenario, the file comes to more than 50 MB of text. "
                              "Split it and import each part.",
+    "archive_too_large": "The feature files come to more than 20 MB together. Import them in parts.",
     "import_running": "An import of this project is in progress. Wait for it to finish, or cancel it.",
     "import_not_found": "Import not found.",
     "import_not_checked": "This import cannot be applied: its check is not finished, or it was applied already.",
