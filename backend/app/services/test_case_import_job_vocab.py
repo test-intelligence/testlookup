@@ -1,14 +1,15 @@
 """Vocabulary of the recorded test-case imports (TM-1 I3, I7): kinds, statuses, limits, sentences.
 
 One place for every value that the route, the job service, the runner, the
-janitor, the undo and the tests share. The CHECK constraints of migration 0318
-spell the same lists (``tests/test_test_case_import_job_vocab.py`` pins them
+janitor, the undo and the tests share. The CHECK constraints of migrations 0318 and
+0320 spell the same lists (``tests/test_test_case_import_job_vocab.py`` pins them
 together).
 """
 from __future__ import annotations
 
 from app.core.case_import_mapping import NO_TITLE_COLUMN_CODE
 from app.core.test_library_vocab import (
+    GHERKIN,
     IMPORT_FORMATS,
     IMPORT_MODES,
     IMPORT_NO_TITLE_COLUMN,
@@ -50,6 +51,8 @@ JOB_MAX_BYTES = 50 * 1024 * 1024
 JOB_MAX_ROWS = 50_000
 #: The sum of a workbook's members, checked before it is opened.
 JOB_MAX_XLSX_UNCOMPRESSED = 200 * 1024 * 1024
+#: A feature file is parsed whole: 5 MB of one is more than 20,000 scenarios.
+JOB_MAX_FEATURE_BYTES = 5 * 1024 * 1024
 
 #: Rows per transaction. A cancel is seen after each.
 APPLY_BATCH_ROWS = 200
@@ -77,6 +80,7 @@ STORAGE_PREFIX = "test-case-imports"
 MEDIA_TYPES: dict[str, str] = {
     "csv": "text/csv; charset=utf-8",
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    GHERKIN: "text/plain; charset=utf-8",
 }
 
 LIST_LIMIT_DEFAULT, LIST_LIMIT_MAX = 20, 100
@@ -88,6 +92,9 @@ SENTENCES: dict[str, str] = {
     "file_too_large": "The file is larger than 50 MB. Split it and import each part.",
     "too_many_rows": "The file has more than 50,000 rows. Split it and import each part.",
     "workbook_too_large": "The workbook expands to more than 200 MB. Save it as CSV, or split it.",
+    "feature_too_large": "A feature file can be at most 5 MB. Split it and import each part.",
+    "feature_too_much_text": "With its background and tags in each scenario, the file comes to more than 50 MB of text. "
+                             "Split it and import each part.",
     "import_running": "An import of this project is in progress. Wait for it to finish, or cancel it.",
     "import_not_found": "Import not found.",
     "import_not_checked": "This import cannot be applied: its check is not finished, or it was applied already.",

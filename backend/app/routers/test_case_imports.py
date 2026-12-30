@@ -176,7 +176,7 @@ async def start_case_import(
     """Check a file of up to 50 MB and 50,000 rows in the background; no test case is written.
 
     The columns, ``mode``, ``apply_status`` and ``mapping`` are those of ``POST /cases/import``;
-    the import that follows the check uses the same mapping.
+    the import that follows the check uses the same mapping. A Gherkin file can be at most 5 MB.
     The answer is the check. Read it until ``status`` is ``checked``, look at its
     rows, then apply it. A check that nobody applies is removed after 24 hours.
     """

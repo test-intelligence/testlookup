@@ -1,10 +1,11 @@
-"""Read a file of test cases: CSV or Excel to rows of text by column (W13 TCL-04, TM-1 I3).
+"""Read a file of test cases: CSV, Excel or Gherkin to rows of text by column (W13 TCL-04, TM-1 I3, I6).
 
 Imported text is untrusted, so the caps come before the parsing: bytes while
 the upload is read, an archive's expanded size before the workbook is opened,
 rows while they are read. Cells are kept as typed. Rows are read one at a time
 (:func:`read_rows`), so that a background import of 50,000 rows never holds
-them all; :func:`parse_upload` reads the small file of a direct import whole.
+them all; :func:`parse_upload` reads the small file of a direct import whole. A Gherkin
+file has no columns: ``test_case_import_gherkin`` makes a row of each scenario.
 
 Pure: nothing here reads or writes the database, and no log line is written.
 """
@@ -41,10 +42,14 @@ from app.core.case_import_mapping import (
 )
 from app.core.test_library_vocab import (
     FORMULA_PREFIXES,
+    GHERKIN,
+    IMPORT_FEATURE_TOO_LARGE,
+    IMPORT_FEATURE_TOO_MUCH_TEXT,
     IMPORT_FOLDER_HEADERS,
     IMPORT_HEADERS,
     IMPORT_IGNORED_HEADERS,
     IMPORT_MAX_BYTES,
+    IMPORT_MAX_FEATURE_BYTES,
     IMPORT_MAX_ROWS,
     IMPORT_MAX_XLSX_UNCOMPRESSED,
     IMPORT_NO_TITLE_COLUMN,
@@ -59,10 +64,12 @@ from app.core.test_library_vocab import (
     IMPORT_XLSX_TOO_BIG,
 )
 from app.services.test_case_field_vocab import Field
+from app.services.test_case_import_gherkin import FeatureError, read_feature, size_of
 
 _READ_CHUNK = 64 * 1024
 _SNIFFED_CHARS = 8192
 _XML_INVALID = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")      # = test_management_exports._strip_control_chars
+_CONTROL_BYTES = re.compile(rb"[\x00-\x08\x0b\x0c\x0e-\x1f]")       # the same in UTF-8, before it is parsed
 _FILE_NAME_UNSAFE = re.compile(r"[\x00-\x1f\x7f]")
 XLSX_MAGIC = b"PK\x03\x04"
 
@@ -82,12 +89,19 @@ class Limits:
     expanded: int                                          # the sum of a workbook's members, in bytes
     too_many_rows: Any
     workbook_too_large: Any
+    feature_bytes: int                                     # a feature file, which is parsed whole
+    feature_text: int                                      # and its scenarios, each with the background and the tags
+    feature_too_large: Any
+    feature_too_much_text: Any
 
 
 #: The import that runs in the request.
 DIRECT = Limits(
     rows=IMPORT_MAX_ROWS, expanded=IMPORT_MAX_XLSX_UNCOMPRESSED,
     too_many_rows=too_large(IMPORT_TOO_MANY_ROWS), workbook_too_large=too_large(IMPORT_XLSX_TOO_BIG),
+    feature_bytes=IMPORT_MAX_FEATURE_BYTES, feature_text=IMPORT_MAX_BYTES,
+    feature_too_large=too_large(IMPORT_FEATURE_TOO_LARGE),
+    feature_too_much_text=too_large(IMPORT_FEATURE_TOO_MUCH_TEXT),
 )
 
 
@@ -101,7 +115,7 @@ class ParsedImport:
     unknown: list[str] = field(default_factory=list)
     #: every field (or ``status`` / ``case_id`` / ``version``) the file has a column for
     fields: set[str] = field(default_factory=set)
-    #: (spreadsheet row number, {field or "status": raw cell text})
+    #: (spreadsheet row number, or the line of a scenario; {field or "status": raw cell text})
     rows: list[Row] = field(default_factory=list)
     #: TM-1 I4, what a mapping needs: what became of each column of the file, and the names one can be read by here
     columns: list[dict[str, Any]] = field(default_factory=list)
@@ -111,8 +125,12 @@ class ParsedImport:
     def headers(self) -> dict[str, list[str]]:
         return {"recognised": self.recognised, "ignored": self.ignored, "unknown": self.unknown}
 
-    def mapping_report(self) -> dict[str, Any]:
-        """The columns of the file, what they can be read as, and the priorities and types found in the rows read so far."""
+    def mapping_report(self) -> Optional[dict[str, Any]]:
+        """The columns of the file, what they can be read as, and the priorities and types found in the rows read so far.
+
+        ``None`` for a feature file, which has no columns to map."""
+        if self.format == GHERKIN:
+            return None
         return {
             "columns": self.columns[:MAX_COLUMNS],
             "targets": self.targets,
@@ -265,6 +283,8 @@ def format_of(file_name: str) -> str:
         return "csv"
     if lowered.endswith(".xlsx"):
         return "xlsx"
+    if lowered.endswith(".feature"):
+        return GHERKIN
     raise HTTPException(status_code=400, detail=IMPORT_NOT_A_FILE)
 
 
@@ -339,7 +359,11 @@ def read_rows(parsed: ParsedImport, content: bytes, *, limits: Limits = DIRECT, 
     row comes. ``parsed.rows`` is not touched. 422 for a file that is not
     readable, has no Title column, or is over ``limits``. ``mapping``: what the
     file's own columns and values are read as; a row comes with the new values.
+    A feature file has none, and nothing else to choose either.
     """
+    if parsed.format == GHERKIN:
+        yield from _scenarios(parsed, content, limits)
+        return
     cells_of = _csv_rows(content) if parsed.format == "csv" else _xlsx_rows(content, limits)
     columns: Optional[dict[int, str]] = None
     values: dict[str, _Values] = {}
@@ -372,13 +396,29 @@ def read_rows(parsed: ParsedImport, content: bytes, *, limits: Limits = DIRECT, 
         raise NoTitleColumn(parsed)
 
 
+def _scenarios(parsed: ParsedImport, content: bytes, limits: Limits) -> Generator[Row, None, None]:
+    if len(content) > limits.feature_bytes:
+        raise HTTPException(status_code=422, detail=limits.feature_too_large)
+    try:
+        feature = read_feature(_CONTROL_BYTES.sub(b"", content))
+    except FeatureError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    if len(feature.rows) > limits.rows:
+        raise HTTPException(status_code=422, detail=limits.too_many_rows)
+    if sum(size_of(row) for _line, row in feature.rows) > limits.feature_text:
+        raise HTTPException(status_code=422, detail=limits.feature_too_much_text)
+    parsed.recognised, parsed.ignored = feature.read, feature.left_out
+    parsed.fields = {column for _line, row in feature.rows for column in row}
+    yield from feature.rows
+
+
 def parse_upload(file_name: str, content: bytes, *, upsert: bool = False, folders: bool = False,
                  custom: Sequence[Field] = (), requirements: bool = False, apply_status: bool = False,
                  mapping: ImportMapping = ImportMapping()) -> ParsedImport:
     """The format, the header report and every row of a file the direct import takes (at most ``IMPORT_MAX_ROWS``).
 
-    400 not a .csv / .xlsx (or an .xlsx that is no zip); 422 unreadable, a
-    workbook expanding past 50 MB, no Title column, more than 2,000 rows.
+    400 not a .csv / .xlsx / .feature (or an .xlsx that is no zip); 422 unreadable, a
+    workbook expanding past 50 MB, no Title column, no scenario, more than 2,000 rows.
     """
     parsed = ParsedImport(format=format_of(file_name))
     parsed.rows.extend(read_rows(

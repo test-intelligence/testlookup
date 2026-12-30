@@ -1,4 +1,4 @@
-"""Import authored test cases from CSV or Excel (W13 TCL-04).
+"""Import authored test cases from CSV, Excel or a Gherkin feature file (W13 TCL-04, TM-1 I6).
 
 A dry run first (nothing added, nothing flushed), then the apply re-reads the
 same file. Every case lands as a Draft through the ONE create path
@@ -20,6 +20,7 @@ changed), and the runner after each batch.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from dataclasses import dataclass, field
@@ -29,7 +30,7 @@ import structlog
 from fastapi import HTTPException
 
 from app.core.case_import_mapping import ImportMapping, header_key, read_priority, read_type
-from app.core.test_library_vocab import normalize_external_ref
+from app.core.test_library_vocab import GHERKIN, normalize_external_ref
 from app.services import test_case_export_service as export_service
 from app.services import test_case_external_ref as external_refs
 from app.services import test_case_field_service as field_service
@@ -67,6 +68,9 @@ _COLUMN_LABELS = {
     "case_id": "ID", "version": "Version", "folder_path": "Folder path",
     "owner": "Owner", "external_ref": "External Ref", "requirements": "Requirements",
 }
+#: What the reasons of a scenario call the columns its parts are read into.
+_SCENARIO_LABELS = {**_COLUMN_LABELS, "steps_json": "Steps", "parameters_json": "Examples", "test_data": "Examples",
+                    "suite_name": "Feature", "objective": "Rule", "preconditions": "Background"}
 _YES = {"yes", "true", "1", "y"}
 _NO = {"no", "false", "0", "n", ""}
 _STEP_SPLIT = re.compile(r";\s*(?=step\s+\d+\s*:)", re.IGNORECASE)
@@ -157,20 +161,22 @@ def parse_parameters_json(text: str) -> Optional[list[dict]]:
 
 
 def check_row(row: int, raw: dict[str, str], custom: Sequence[Field] = (), *,
-              title_now: Optional[str] = None) -> RowCheck:
+              title_now: Optional[str] = None, scenario: bool = False) -> RowCheck:
     """Validate one data row (vocabularies, lengths, the export's ``'``); never raises.
 
     The project's own fields (``custom``) are only read here: what their text
     may be depends on the case (:meth:`CustomColumns.judge`).
 
-    ``title_now``: the title of the case the row names, when the row does not change it."""
+    ``title_now``: the title of the case the row names, when the row does not change it.
+
+    ``scenario``: the row is one of a feature file. No export wrote it, so a leading ``'`` is its own."""
     from app.core import test_library_vocab as v
 
-    labels = {**_COLUMN_LABELS, **{CUSTOM + own.key: own.name for own in custom}}
+    labels = {**(_SCENARIO_LABELS if scenario else _COLUMN_LABELS), **{CUSTOM + own.key: own.name for own in custom}}
     check = RowCheck(row=row, fields={}, reasons=[], warnings=[])
     cells: dict[str, str] = {}
     for key, text in raw.items():
-        text, unquoted = unquote_export_cell(text)
+        text, unquoted = (text, False) if scenario else unquote_export_cell(text)
         if unquoted:
             check.warnings.append(v.IMPORT_WARN_QUOTE.format(column=labels[key]))
         if len(text) > v.IMPORT_MAX_CELL_CHARS:
@@ -181,7 +187,7 @@ def check_row(row: int, raw: dict[str, str], custom: Sequence[Field] = (), *,
             check.custom[key.removeprefix(CUSTOM)] = text
     title = cells.get("title", "").strip() if title_now is None else title_now
     if title_now is None and not 3 <= len(title) <= 500:
-        check.reasons.append(v.IMPORT_ROW_TITLE)
+        check.reasons.append(v.IMPORT_ROW_SCENARIO_NAME if scenario else v.IMPORT_ROW_TITLE)
     check.fields["title"] = title
     priority = cells.get("priority", "").strip() or "medium"
     if read_priority(priority) is None:
@@ -383,6 +389,7 @@ class Known:
     apply_status: bool = False                                   # the row's Status is given to its case
     signatures: bool = False                                     # an approval or a rejection needs a signature here
     allowance: import_changes.Allowance = field(default_factory=import_changes.Allowance)
+    scenarios: bool = False                                      # the rows are those of a feature file
 
 
 @dataclass(frozen=True)
@@ -491,7 +498,8 @@ async def import_cases(db: Any, *, project_id: Any, actor: Any, file_name: str, 
 
     options = Options(**asked)
     name = safe_file_name(file_name)
-    parsed = parse_upload(name, content, **options.reading())
+    # In a thread: a feature file near its limit takes seconds to parse, and other requests go on meanwhile.
+    parsed = await asyncio.to_thread(parse_upload, name, content, **options.reading())
     run = await start_run(db, project_id=project_id, file_name=name, options=options)
     judged = await judge_rows(db, run, parsed)
     response = _response(run, dry_run, parsed, judged)
@@ -509,7 +517,9 @@ async def import_cases(db: Any, *, project_id: Any, actor: Any, file_name: str, 
 async def judge_rows(db: Any, run: Run, parsed: ParsedImport) -> Judged:
     """Judge ``parsed.rows`` (a whole file, or one batch of it) and remember in ``run`` what a later row needs."""
     options, upsert = run.options, run.options.upsert
-    known = Known(apply_status=options.apply_status, signatures=run.signatures, allowance=run.allowance)
+    scenarios = parsed.format == GHERKIN
+    known = Known(apply_status=options.apply_status, signatures=run.signatures, allowance=run.allowance,
+                  scenarios=scenarios)
     if upsert:
         await _read_stored(db, run.project_id, parsed, known, folders=options.folders, custom=options.custom,
                            requirements=options.requirements)
@@ -521,7 +531,7 @@ async def judge_rows(db: Any, run: Run, parsed: ParsedImport) -> Judged:
         if stored is not None:
             raw, columns = import_changes.edited(raw, columns, known.exported[stored.id])
         title_now = stored.title if stored is not None and "title" not in columns else None
-        rows.append((check_row(row, raw, options.custom, title_now=title_now), raw, columns))
+        rows.append((check_row(row, raw, options.custom, title_now=title_now, scenario=scenarios), raw, columns))
     checks = [check for check, _raw, _columns in rows]
     known.owners = await field_service.people_by_text(db, run.project_id, {check.owner for check in checks})
     known.refs = await external_refs.cases_with(
@@ -614,7 +624,7 @@ def _duplicate_of(run: Run, known: Known, ref: Optional[str], fp: str) -> Option
         return v.IMPORT_DUPLICATE_EXISTING, {"case_id": case_id, "title": title}
     row = run.own[run.fingerprints[fp][0]] if fp in run.fingerprints else run.seen_rows.get(fp)
     if row is not None:
-        return v.IMPORT_DUPLICATE_ROW.format(row=row), {"row": row}
+        return (v.IMPORT_DUPLICATE_LINE if known.scenarios else v.IMPORT_DUPLICATE_ROW).format(row=row), {"row": row}
     return None
 
 

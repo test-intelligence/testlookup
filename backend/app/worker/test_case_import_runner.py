@@ -51,6 +51,9 @@ DISCARDED = "discarded"
 LIMITS = Limits(
     rows=vocab.JOB_MAX_ROWS, expanded=vocab.JOB_MAX_XLSX_UNCOMPRESSED,
     too_many_rows=vocab.sentence("too_many_rows"), workbook_too_large=vocab.sentence("workbook_too_large"),
+    feature_bytes=vocab.JOB_MAX_FEATURE_BYTES, feature_text=vocab.JOB_MAX_BYTES,
+    feature_too_large=vocab.sentence("feature_too_large"),
+    feature_too_much_text=vocab.sentence("feature_too_much_text"),
 )
 
 

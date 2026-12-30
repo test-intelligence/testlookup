@@ -5,7 +5,7 @@ route here is under ``/api/v1/test-management``:
 
 - ``GET /health`` — library health over the whole library (TCL-03); writes nothing.
 - ``GET /cases/{case_id}/timeline`` — one timeline per authored case (TCL-05).
-- ``POST /cases/import`` — CSV / XLSX import, a dry run by default (TCL-04).
+- ``POST /cases/import`` — CSV / XLSX / Gherkin import, a dry run by default (TCL-04).
 - ``GET`` / ``POST /cases/{case_id}/requirements``, ``DELETE /cases/{case_id}/requirements/{requirement_link_id}``,
   ``GET /traceability/gaps`` — requirement links behind their flag (TCL-06); the records and the matrix are in
   ``test_management_requirements``.
@@ -171,6 +171,12 @@ async def import_test_cases(
     answer lists the file's columns, its priorities and types, and the columns
     one can be read as. A file without a Title column is a 422
     ``import_no_title_column`` with that report, so that one can be chosen.
+
+    A Gherkin file (``.feature``, TM-1 I6) has no columns: each scenario is a
+    row, and its number is the line it starts on. Its lines become steps, a
+    ``Background`` the preconditions, tags the tags, the examples of a scenario
+    outline parameters and test data, the feature the suite and a rule the
+    objective. ``mapping`` and ``apply_status`` have nothing to act on in it.
     """
     await resolve_project_scope(db, current_user, str(project_id))   # FIRST: before the body is read
     mode = mode.strip().lower() if isinstance(mode, str) else "create"
