@@ -26,6 +26,18 @@ export function setTelemetrySuppressed(check: () => boolean): void {
   _telemetrySuppressed = check;
 }
 
+/**
+ * Extra `context` fields for every error report, read when the error is
+ * captured. `main.tsx` registers the ids of the most recent failed API
+ * requests here, so a crash that follows a failed request can be joined to
+ * that request's server logs. Registered, not imported, for the reason above.
+ */
+let _reportContext: () => Record<string, unknown> = () => ({});
+
+export function setReportContext(provider: () => Record<string, unknown>): void {
+  _reportContext = provider;
+}
+
 // When VITE_API_BASE_URL is unset, use a same-origin relative URL so the
 // reporter follows the page through any ingress (k8s, gcp, aws, reference K3s install).
 // VITE_API_URL is also accepted as a legacy alias.
@@ -380,6 +392,12 @@ function _capture(error: FrontendError): void {
       _sanitizeStack(error.component_stack) ?? "",
       MAX_COMPONENT_STACK_CHARS,
     );
+  }
+  try {
+    const extra = _reportContext();
+    if (Object.keys(extra).length) error.context = { ...error.context, ...extra };
+  } catch {
+    /* never throw from error reporting */
   }
   _batch.errors.push(error);
   _enforceBufferBounds();

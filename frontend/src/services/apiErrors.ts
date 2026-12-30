@@ -115,6 +115,53 @@ export function extractErrorMessage(detail: unknown, fallback: string): string {
 }
 
 /**
+ * The server's name for a response's request: the `X-Request-ID` header, else `request_id` in an error body.
+ *
+ * The same rule as `requestIdOf` in `chartHeaders.ts`, restated here because this module is in the bundle every route
+ * loads first and that one is not; `api.referenceId.test.ts` holds the two to the same answers. Only an id made of
+ * `A-Z a-z 0-9 . _ : -` (at most 128) is one: the text is shown to the reader and pasted into a ticket, and a proxy
+ * in front of the API controls it.
+ */
+export function referenceIdOf(
+  response: { headers?: unknown; data?: unknown } | undefined | null,
+): string | null {
+  const clean = (value: unknown): string | null => {
+    const id = typeof value === 'string' ? value.trim() : ''
+    return /^[A-Za-z0-9._:-]{1,128}$/.test(id) ? id : null
+  }
+  return (
+    clean((response?.headers as Record<string, unknown> | undefined)?.['x-request-id']) ??
+    clean((response?.data as { request_id?: unknown } | null | undefined)?.request_id)
+  )
+}
+
+/**
+ * The toast text for a failed request, with the server's request id when the failure is the server's (5xx).
+ *
+ * The id is what a person quotes to whoever runs the deployment: it finds the request's log lines and trace. A 4xx
+ * is the request's own fault and its message already says what to change, so it stays as it was.
+ */
+export function withReferenceId(message: string, status: number | undefined, requestId: string | null): string {
+  return requestId && status !== undefined && status >= 500 ? `${message} (Reference ID: ${requestId})` : message
+}
+
+/** How many failed requests' ids are kept for the next error report. */
+const MAX_RECENT_FAILURES = 5
+const recentFailures: string[] = []
+
+/** Remember a failed request's id, oldest dropped first. `null` (no id on the response) is ignored. */
+export function noteFailedRequest(requestId: string | null): void {
+  if (!requestId) return
+  recentFailures.push(requestId)
+  if (recentFailures.length > MAX_RECENT_FAILURES) recentFailures.shift()
+}
+
+/** The ids of the most recent failed requests, oldest first. `main.tsx` hands them to the error reporter. */
+export function recentFailedRequestIds(): string[] {
+  return [...recentFailures]
+}
+
+/**
  * What the server said about a failed request, as one text; undefined when it said nothing.
  *
  * Read a refusal with this, not with ``err.response.data.detail``: a 422 sends a LIST there, and showing a list of

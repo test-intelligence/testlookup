@@ -1,0 +1,88 @@
+# Findings of the weekly full-history scan (secret-scan-history.yml) that were read
+# one by one and are not credentials. gitleaks reads this file in every scan.
+#
+# One fingerprint per line: <full commit sha>:<path>:<rule>:<line>. The commit makes
+# it match that one old line only, so the same value in a new commit still fails.
+# Never add an entry without the commit: it would also silence the pull request scan.
+#
+# A real credential does not belong here until it has been revoked.
+
+# Not a value: an advisory id, a type annotation, log event and column names, chart
+# series keys, a keyword argument, and shell variables passed to curl.
+0fc8a5fb5656534c0ea8d7ad22486730f06e0d3b:CHANGELOG.md:generic-api-key:302
+6e95ab7c409918e626ef6706a94992cd022f9582:backend/app/services/compliance_signing.py:generic-api-key:77
+e91b53dd6808230de7deafe8ba99f2c92a0a7d03:backend/app/services/password_reset_service.py:generic-api-key:117
+03f74db01102f4cd24f056e10c97eafb8d2b0e50:backend/app/services/password_reset_service.py:generic-api-key:120
+0fc8a5fb5656534c0ea8d7ad22486730f06e0d3b:backend/requirements.txt:generic-api-key:53
+81aea32398f99d69d531c834dc428915e4e67af8:backend/tests/test_global_search.py:generic-api-key:145
+fa38afbf16bb1f12d899cac035447013e17b2344:docs/architecture/codebase-map.md:generic-api-key:53
+e73e9b20a6f39d0830ca635c3d560415a3382934:frontend/src/components/charts/__fixtures__/wave2Fixtures.ts:generic-api-key:151
+e73e9b20a6f39d0830ca635c3d560415a3382934:frontend/src/components/charts/__fixtures__/wave2Fixtures.ts:generic-api-key:170
+806cdd7e34e373c4036dec1c8dca6d04ef959d42:openshiftsetup/deploy-openshift-artifactory.sh:curl-auth-user:169
+
+# Documentation samples: an example Idempotency-Key UUID, and example output cut to
+# 12 of 64 characters.
+1bdb27cd028ceb58d53e04525fff059b85b5491c:architecture/AGENTIC_OPENAPI_ARCHITECTURE.md:generic-api-key:267
+58a54c0689fb215089311325172575cc4c020f89:deploymentsteps.md:generic-api-key:387
+58a54c0689fb215089311325172575cc4c020f89:deploymentsteps.md:generic-api-key:388
+
+# Made-up input of redaction and sanitizer tests and of the HTTP capture example.
+5a57d02f2933ec44c3e33ef2d1fd09296068ccee:backend/tests/integration/test_http_exchanges_postgres_mongo.py:jwt:58
+809ac0a723fc4c47f3a8cc6cd584cc646b7493e0:backend/tests/integration/test_shadow_pairs_postgres.py:generic-api-key:196
+e77fef6deecb5de8fe431079f3bcc6c95ac3a9a6:backend/tests/regression/test_live_ingestion_sanitization.py:stripe-access-token:18
+e77fef6deecb5de8fe431079f3bcc6c95ac3a9a6:backend/tests/regression/test_live_ingestion_sanitization.py:stripe-access-token:42
+6afff4a20f052f16a75267bd134543f59639d0e7:backend/tests/regression/test_prompt_sanitizer_authorization.py:generic-api-key:15
+809ac0a723fc4c47f3a8cc6cd584cc646b7493e0:backend/tests/services/test_shadow_pair_service.py:generic-api-key:156
+809ac0a723fc4c47f3a8cc6cd584cc646b7493e0:backend/tests/services/test_shadow_pair_service.py:generic-api-key:307
+809ac0a723fc4c47f3a8cc6cd584cc646b7493e0:backend/tests/services/test_tier_comparison_service.py:generic-api-key:438
+58a54c0689fb215089311325172575cc4c020f89:backend/tests/test_agent_reliability.py:jwt:192
+58a54c0689fb215089311325172575cc4c020f89:backend/tests/test_agent_reliability.py:stripe-access-token:198
+58a54c0689fb215089311325172575cc4c020f89:backend/tests/test_agent_reliability.py:jwt:214
+58a54c0689fb215089311325172575cc4c020f89:backend/tests/test_agent_reliability.py:stripe-access-token:421
+eef600d48db544cbfdfdd41559cf4cae8c0f8718:backend/tests/test_embedding_generation_task.py:generic-api-key:323
+f013d4877ffcd30fc19f8a7fb2ab26b7aa095bb8:backend/tests/test_evidence_confidence.py:generic-api-key:134
+7500f7e167be6c55ec056682a563704dadf849ab:backend/tests/test_http_exchange_redaction.py:generic-api-key:29
+5a57d02f2933ec44c3e33ef2d1fd09296068ccee:backend/tests/test_http_exchange_store.py:jwt:23
+58a54c0689fb215089311325172575cc4c020f89:backend/tests/test_phase4_safety.py:jwt:85
+58a54c0689fb215089311325172575cc4c020f89:backend/tests/test_phase4_safety.py:stripe-access-token:97
+58a54c0689fb215089311325172575cc4c020f89:backend/tests/test_phase4_safety.py:stripe-access-token:99
+58a54c0689fb215089311325172575cc4c020f89:backend/tests/test_phase4_safety.py:jwt:151
+086f1932f34c6452758d36e917009ebdb67ae858:backend/tests/test_privacy_redaction.py:stripe-access-token:108
+9aff64fcd92ff197733ad7a31f50544f2550a1b3:backend/tests/test_rag_services.py:jwt:817
+aef73c022552b95d62146f48dee62ae7538e5c8b:client/examples/python/http_capture_demo/test_products.py:jwt:32
+9f46491ab27dfc5dc495ba4a6456049f4ca1d3fe:client/java/src/test/java/io/testlookup/restassured/TestLookupRestAssuredFilterTest.java:generic-api-key:56
+ad65d1da76e1ad608b1f047e9a89523bda280507:client/java/src/test/java/io/testlookup/restassured/TestLookupRestAssuredFilterTest.java:generic-api-key:56
+aef73c022552b95d62146f48dee62ae7538e5c8b:client/tests/test_http_capture.py:jwt:30
+
+# Fake tokens, API keys and signing secrets that a test passes to the code under test.
+aab63639e97ea3764548bcb0ea9c95e1660fb797:backend/tests/integration/test_compose_queue_delivery_redis.py:generic-api-key:81
+aab63639e97ea3764548bcb0ea9c95e1660fb797:backend/tests/integration/test_compose_queue_delivery_redis.py:generic-api-key:95
+aab63639e97ea3764548bcb0ea9c95e1660fb797:backend/tests/integration/test_compose_queue_delivery_redis.py:generic-api-key:149
+0b1b6f8e0a33d1d4c7fb2097744082f481aa7d2c:backend/tests/regression/test_demo_compose.py:generic-api-key:237
+0fc8a5fb5656534c0ea8d7ad22486730f06e0d3b:backend/tests/regression/test_jwt_is_pyjwt_not_jose.py:generic-api-key:57
+0fc8a5fb5656534c0ea8d7ad22486730f06e0d3b:backend/tests/regression/test_jwt_is_pyjwt_not_jose.py:generic-api-key:76
+4830c54c105c309b42735f1d9f56f792a6038b7e:backend/tests/test_api_key_auth.py:generic-api-key:69
+aef73c022552b95d62146f48dee62ae7538e5c8b:backend/tests/test_prometheus_settings.py:generic-api-key:247
+4828a91435fb2a42d5c62ec93add7e8b4f5811df:client/js/tests/auth-and-config.test.mjs:generic-api-key:53
+4828a91435fb2a42d5c62ec93add7e8b4f5811df:client/js/tests/auth-and-config.test.mjs:generic-api-key:58
+d0c37008b7a6381ca05ac04b9566a79a301e809b:client/js/tests/auth-and-config.test.mjs:generic-api-key:165
+d0c37008b7a6381ca05ac04b9566a79a301e809b:client/js/tests/auth-and-config.test.mjs:generic-api-key:181
+
+# Idempotency keys, cluster keys, key ids and client tokens in tests: identifiers.
+e7ce275ec9a99c93624603bab39101fbfe375b40:backend/tests/test_agent_invocation_idempotency.py:generic-api-key:42
+e7ce275ec9a99c93624603bab39101fbfe375b40:backend/tests/test_agent_invocation_idempotency.py:generic-api-key:116
+e424fb2d8ace897c4e8fca12c2620e2fa2020a71:backend/tests/test_bulk_trigger_job.py:generic-api-key:233
+ce2c00c0f8254290203f109dda90749c5f3eba48:backend/tests/test_cluster_epic_routes.py:generic-api-key:29
+ce2c00c0f8254290203f109dda90749c5f3eba48:backend/tests/test_cluster_epic_routes.py:generic-api-key:158
+ce2c00c0f8254290203f109dda90749c5f3eba48:backend/tests/test_cluster_epic_service.py:generic-api-key:28
+6e95ab7c409918e626ef6706a94992cd022f9582:backend/tests/test_compliance_pack_routes_w11.py:generic-api-key:242
+0ac70c2dc6a549ddf1ef37bd58f7580c66d491a6:frontend/src/services/agentService.test.ts:generic-api-key:57
+
+# Fixture strings that UI tests show as one-time passwords and keys.
+4fae288193876170c33b7603e1a029509a3a4567:frontend/src/components/agents/TryAgentPanel.test.tsx:github-pat:254
+ca5633c382df72ce80acf3d05ccf9c761e67d76b:frontend/src/pages/settings/apiKeysCurl.test.ts:generic-api-key:9
+dbebd56477c390d84ab56f32606a86a32e7b9dad:frontend/src/pages/settings/oneTimeValues.test.tsx:generic-api-key:175
+91a3666a2afe51f56606e0352cd200f670152025:frontend/tests/visual/production/fixtures-in-page-b.ts:generic-api-key:709
+91a3666a2afe51f56606e0352cd200f670152025:frontend/tests/visual/production/fixtures-in-page-b.ts:testlookup-ingest-key:711
+91a3666a2afe51f56606e0352cd200f670152025:frontend/tests/visual/production/fixtures-in-page-b.ts:testlookup-ingest-key:712
+91a3666a2afe51f56606e0352cd200f670152025:frontend/tests/visual/production/fixtures-in-page-b.ts:generic-api-key:713

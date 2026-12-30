@@ -108,10 +108,41 @@ the Coverage charts. The six Overview/Summary images also match the first CI
 failure and retry images exactly. Capture mode establishes baseline provenance;
 the next normal CI run must still compare against these committed images.
 
+That normal run, `52657813724` at `07bc5e5`, passed all 875 visual cases,
+both backend lanes, frontend coverage/build and the other quality checks.
+Hermetic browser checks passed 2,106 cases but failed two unchanged page-height
+limits on both attempts: Coverage measured 1,404 px against 1,400 and Flaky
+Tests 916 px against 900. The successful CI policy summary did not override
+these failures. PR #923 was opened from the temporary screenshot helper branch
+and closed without merging; application fixes remain in PR #922.
+
+The follow-up keeps font sizes and copy, tightens execution-count line height,
+and groups the Flaky freshness and quarantine notices with compact line height.
+Coverage now measures 1,388 px and Flaky Tests 899 px in both development and a
+fresh production preview. The final local checks passed 115 component tests,
+25 existing browser cases and five readability inspections, with no failures,
+skips or retries. Preview separately passed six page journeys and four unchanged
+height/overflow checks. Changed-file lint had no errors and two existing export
+warnings. Desktop, mobile and presentation screenshots were reviewed for readable
+text and overlap. An earlier 901 px Flaky attempt remains recorded as a failure.
+
+The bounded loop now selects 24 browser cases: 19 page journeys, one personal
+notification case and four Coverage/Flaky height and overflow controls. The
+expanded full loop and new Linux screenshots still require validation after
+this follow-up is committed. No thresholds or snapshot tolerances were relaxed.
+Current main `2f0a046e27e64bdaa746ddc45e7848ac1e182ba3` was reconciled before
+the follow-up; its request-reference changes also passed 75 local focused tests.
+
 Website browser checks passed 24/24 twice. The same checks against its baseline
-failed 18 times across all four finding IDs. Six Node tests, targeted lint and
-normal Astro diagnostics also passed. Full website generation remains pending:
-pinned-document preparation stalled on this host.
+failed 18 times across all four finding IDs. Full local validation of signed
+website commit `a44b522c513bdc76b265b783b115ab4023388bab` subsequently passed:
+190 Node tests, Astro diagnostics with zero errors or warnings, 24 generated
+documentation outputs, 1,723 generated API pages and a 1,795-page preview build.
+The 11 output checks verified 84,076 internal links, 24,435 fragment links and
+1,137 distinct pinned-source links. The apparent preparation stall was resolved
+using the supported local source checkout at the exact documentation pin.
+Remote website access, reconciliation, CI, publication and deployment remain
+unverified; these local results do not claim them.
 
 The application changes `flaky_rate_pct` to a required nullable response field;
 clients must accept null. No direct CLI, SDK or MCP consumer was found. The two

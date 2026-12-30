@@ -1,7 +1,15 @@
 import axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
 import toast from 'react-hot-toast'
 import { useAuthStore } from '../store/authStore'
-import { extractErrorMessage, isDemoReadOnly, isPasswordChangeRequired, shouldToastError } from './apiErrors'
+import {
+  extractErrorMessage,
+  isDemoReadOnly,
+  isPasswordChangeRequired,
+  noteFailedRequest,
+  referenceIdOf,
+  shouldToastError,
+  withReferenceId,
+} from './apiErrors'
 
 /** Toast id for the public demo's write refusal: a second refusal replaces the first. */
 export const DEMO_READ_ONLY_TOAST_ID = 'demo-read-only'
@@ -208,6 +216,13 @@ api.interceptors.response.use(
       }
     }
 
+    // The server names every request (`X-Request-ID`, and `request_id` in an error body). Keep the id of a failed
+    // one for the next error report, toast or no toast; 401 (a routine expiry) and 404 (often "no data yet") are
+    // not failures worth carrying.
+    const status = error.response?.status
+    const requestId = referenceIdOf(error.response)
+    if (status !== 401 && status !== 404) noteFailedRequest(requestId)
+
     // A session on a temporary password: the API refuses it until the
     // password is changed. Send the reader to the change form rather than
     // toasting a refusal on every call the page makes.
@@ -232,8 +247,8 @@ api.interceptors.response.use(
     // For non-401 errors or exhausted retries, surface a toast. 422 is now
     // surfaced (was silently swallowed — the "empty page, no error" footgun);
     // 401/404 stay quiet. See services/apiErrors.
-    if (shouldToastError(error.response?.status, originalRequest)) {
-      toast.error(extractErrorMessage(error.response?.data?.detail, error.message))
+    if (shouldToastError(status, originalRequest)) {
+      toast.error(withReferenceId(extractErrorMessage(error.response?.data?.detail, error.message), status, requestId))
     }
     return Promise.reject(error)
   }

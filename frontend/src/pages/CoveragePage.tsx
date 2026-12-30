@@ -923,7 +923,7 @@ function SuiteRow({
 
       {/* Total (only in the full layout: under 400 px the bar needs the room, F-18) */}
       {layout === 'full' && (
-        <div role="cell" className="text-xs tabular-nums text-right" style={{ color: 'var(--color-text-secondary)' }}>
+        <div role="cell" className="text-xs leading-tight tabular-nums text-right" style={{ color: 'var(--color-text-secondary)' }}>
           {total} execution{total === 1 ? '' : 's'}
         </div>
       )}

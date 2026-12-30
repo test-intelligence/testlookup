@@ -44,7 +44,8 @@ describe('suppressToast request opt-out', () => {
     stubStatus(status)
     await expect(api.get('/api/v1/analytics/x')).rejects.toBeInstanceOf(AxiosError)
     expect(toastError).toHaveBeenCalledTimes(1)
-    expect(toastError).toHaveBeenCalledWith('Server exploded')
+    // A 5xx also names the request (api.referenceId.test.ts); a 4xx reads as before.
+    expect(toastError).toHaveBeenCalledWith(status >= 500 ? 'Server exploded (Reference ID: req-1)' : 'Server exploded')
   })
 
   it('an ordinary request with suppressToast: false still toasts', async () => {

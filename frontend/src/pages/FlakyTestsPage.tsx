@@ -256,24 +256,26 @@ function FlakyTests({ projectId }: { projectId: string }) {
           <div className="flex justify-center py-16"><LoadingSpinner size="lg" /></div>
         ) : (
           <>
-            <p data-flaky-freshness="" className="text-xs text-[var(--color-text-muted)]" role="status">
-              {refreshedAt?.projectId === projectId
-                ? `Analysis refreshed at ${refreshedAt.at}.`
-                : coach?.analysis_as_of
-                  ? `Cached analysis as of ${coach.analysis_as_of}. Newer results may change this list.`
-                  : 'Analysis timestamp unavailable. These results may be cached.'}
-              {' '}{canRefresh ? 'Refresh re-evaluates the last 30 days.' : 'Ask a QA engineer to refresh the analysis.'}
-            </p>
-            {quarantineOn === false && canPropose && (
-              // One line at 1280 and 1440 (11 px: the longer W09 copy measured
-              // ~1010 px at 12 px in a Verdana-wide face, over the 976 px box
-              // at 1280; the page has no height to spare for a second line).
-              <p data-quarantine-off="" className="text-2xs text-[var(--color-text-muted)]">
-                Quarantine is off for this project, so no test can be proposed for it. Its flag,{' '}
-                <code className="font-mono">flaky_auto_quarantine</code> in Settings › Feature flags, is switched off
-                or limited to other projects.
+            <div>
+              <p data-flaky-freshness="" className="text-xs leading-tight text-[var(--color-text-muted)]" role="status">
+                {refreshedAt?.projectId === projectId
+                  ? `Analysis refreshed at ${refreshedAt.at}.`
+                  : coach?.analysis_as_of
+                    ? `Cached analysis as of ${coach.analysis_as_of}. Newer results may change this list.`
+                    : 'Analysis timestamp unavailable. These results may be cached.'}
+                {' '}{canRefresh ? 'Refresh re-evaluates the last 30 days.' : 'Ask a QA engineer to refresh the analysis.'}
               </p>
-            )}
+              {quarantineOn === false && canPropose && (
+                // One line at 1280 and 1440 (11 px: the longer W09 copy measured
+                // ~1010 px at 12 px in a Verdana-wide face, over the 976 px box
+                // at 1280; the page has no height to spare for a second line).
+                <p data-quarantine-off="" className="text-2xs text-[var(--color-text-muted)]">
+                  Quarantine is off for this project, so no test can be proposed for it. Its flag,{' '}
+                  <code className="font-mono">flaky_auto_quarantine</code> in Settings › Feature flags, is switched off
+                  or limited to other projects.
+                </p>
+              )}
+            </div>
             <FlakyCoachBody
               entries={coach?.entries ?? []}
               renderAction={rowAction}
