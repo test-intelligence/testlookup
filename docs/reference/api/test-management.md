@@ -12,7 +12,7 @@ Stream the export the ticket opens, as the credentialed download does, plus ``Re
 no-referrer``. Every refusal is the 404 ``LINK_GONE`` text; a storage fault before the first byte is a 502
 text. Writes one audit row (the account the ticket was issued to) before the first byte.
 
-Source: [backend/app/routers/test_case_export_jobs.py:410](../../../backend/app/routers/test_case_export_jobs.py#L410).
+Source: [backend/app/routers/test_case_export_jobs.py:463](../../../backend/app/routers/test_case_export_jobs.py#L463).
 
 Dependency chain: `get_db`, `require_case_export_ticket.<locals>._check`.
 
@@ -88,16 +88,22 @@ Contract limit: at least one response has an unstructured schema. Read the linke
 
 Get Audit Log
 
+The audit trail, newest first, with the old and new values of every change.
 
+Read it by page (``page`` and ``size``) or from one answer's
+``next_cursor`` to the next, which never repeats or skips a row while new
+ones are written. ``subject_name`` is what the row is about today, and
+``link_kind`` / ``link_id`` where the Test cases page opens it; all three
+are empty for something that no longer exists.
 
-Source: [backend/app/routers/test_management_audit.py:47](../../../backend/app/routers/test_management_audit.py#L47).
+Source: [backend/app/routers/test_management_audit.py:54](../../../backend/app/routers/test_management_audit.py#L54).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: Optional[uuid.UUID]=None, entity_type: str | None=None, action: Optional[List[str]]=Query(None), actor_id: Optional[uuid.UUID]=None, entity_id: Optional[uuid.UUID]=None, created_from: Optional[datetime]=Query(None, alias='from'), created_to: Optional[datetime]=Query(None, alias='to'), page: int=Query(1, ge=1), size: int=Query(50, ge=1, le=200), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+project_id: Optional[uuid.UUID]=None, entity_type: str | None=None, action: Optional[List[str]]=Query(None), actor_id: Optional[uuid.UUID]=None, entity_id: Optional[uuid.UUID]=None, created_from: Optional[datetime]=Query(None, alias='from'), created_to: Optional[datetime]=Query(None, alias='to'), page: int=Query(1, ge=1), size: int=Query(50, ge=1, le=200), cursor: Optional[str]=Query(None, max_length=300, description='`next_cursor` of the answer before: the rows that follow it. `page` is not read with it.'), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
 ```
 
 ### Declared wire contract
@@ -252,6 +258,25 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       }
     },
     {
+      "description": "`next_cursor` of the answer before: the rows that follow it. `page` is not read with it.",
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "maxLength": 300,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "`next_cursor` of the answer before: the rows that follow it. `page` is not read with it.",
+        "title": "Cursor"
+      }
+    },
+    {
       "in": "header",
       "name": "X-API-Key",
       "required": false,
@@ -305,11 +330,13 @@ Export Audit Log
 The filtered audit trail of ONE project as ``csv`` or ``json`` (``QA_LEAD`` or higher).
 
 The file's manifest (row count, SHA-256 of the entries, the newest signed
-checkpoint) is in the JSON document, and in ``X-Audit-Export-*`` headers
-for either format. More than 50,000 matching entries is a 422 with the
-count, never a shortened file. The download is recorded before it is sent.
+checkpoint) is in the JSON document, with the deployment's signature over
+it, and in ``X-Audit-Export-*`` headers for either format. More than 50,000
+matching entries is a 422 ``export_too_large`` with the count, never a
+shortened file: ``POST /case-exports/audit`` writes it in the background.
+The download is recorded before it is sent.
 
-Source: [backend/app/routers/test_management_audit.py:99](../../../backend/app/routers/test_management_audit.py#L99).
+Source: [backend/app/routers/test_management_audit.py:124](../../../backend/app/routers/test_management_audit.py#L124).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -512,7 +539,7 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 Handler return expressions (source excerpts, not an inferred wire schema):
 
 ```python
-Response(content=body, media_type=export.MEDIA_TYPES[fmt], headers={'Content-Disposition': f'attachment; filename=test-management-audit.{fmt}', 'X-Audit-Export-Rows': str(manifest['row_count']), 'X-Audit-Export-SHA256': manifest['sha256'], 'X-Audit-Export-Seal-Seq': str(seal.get('seq', '')), 'X-Audit-Export-Seal-Hash': str(seal.get('hash', ''))})
+Response(content=body, media_type=export.MEDIA_TYPES[fmt], headers={'Content-Disposition': f'attachment; filename=test-management-audit.{fmt}', **export.headers(file.manifest)})
 ```
 
 Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
@@ -1458,7 +1485,7 @@ List Case Exports
 
 This account's ten newest background exports of the project, newest first.
 
-Source: [backend/app/routers/test_case_export_jobs.py:222](../../../backend/app/routers/test_case_export_jobs.py#L222).
+Source: [backend/app/routers/test_case_export_jobs.py:268](../../../backend/app/routers/test_case_export_jobs.py#L268).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1540,6 +1567,106 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## POST `/api/v1/test-management/case-exports/audit`
+
+Start Audit Trail Export
+
+Export the audit entries the filters of ``GET /audit`` select, in the background (``QA_LEAD`` or higher;
+``csv`` or ``json``). The file is the one ``GET /audit/export`` writes, for up to 100,000 entries, and the
+finished export answers its ``manifest``. The refusals of ``POST /case-exports/cases``.
+
+Source: [backend/app/routers/test_case_export_jobs.py:230](../../../backend/app/routers/test_case_export_jobs.py#L230).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+payload: AuditTrailExportRequest, project_id: Optional[uuid.UUID]=None, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_LEAD))
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "start_audit_trail_export_api_v1_test_management_case_exports_audit_post",
+  "parameters": [
+    {
+      "in": "query",
+      "name": "project_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Project Id"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/AuditTrailExportRequest"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "202": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/CaseExportJobRead"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## POST `/api/v1/test-management/case-exports/cases`
 
 Start Case Export
@@ -1550,7 +1677,7 @@ Open to every member of the project, like the direct export (the role is stated,
 is: ``VIEWER``, the lowest). 409 ``export_running`` while this account
 has another export of the project in progress; 422 ``job_too_large`` above 100,000 cases.
 
-Source: [backend/app/routers/test_case_export_jobs.py:177](../../../backend/app/routers/test_case_export_jobs.py#L177).
+Source: [backend/app/routers/test_case_export_jobs.py:196](../../../backend/app/routers/test_case_export_jobs.py#L196).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1649,7 +1776,7 @@ Start Case History Export
 Export every saved version of the cases the list's filters select, in the background (``QA_LEAD`` or
 higher; ``csv``, ``xlsx`` or ``json``). The refusals of ``POST /case-exports/cases``, counted in versions.
 
-Source: [backend/app/routers/test_case_export_jobs.py:194](../../../backend/app/routers/test_case_export_jobs.py#L194).
+Source: [backend/app/routers/test_case_export_jobs.py:215](../../../backend/app/routers/test_case_export_jobs.py#L215).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1747,7 +1874,7 @@ Get Case Export
 
 One background export: its status, and its size and file name once it has succeeded.
 
-Source: [backend/app/routers/test_case_export_jobs.py:236](../../../backend/app/routers/test_case_export_jobs.py#L236).
+Source: [backend/app/routers/test_case_export_jobs.py:282](../../../backend/app/routers/test_case_export_jobs.py#L282).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_export_job.<locals>._check`.
 
@@ -1829,7 +1956,7 @@ Download Case Export
 The export's file, for a client that sends its credential. 409 while it is not ready or after it failed,
 410 once it has expired, 502 when the stored file cannot be read.
 
-Source: [backend/app/routers/test_case_export_jobs.py:286](../../../backend/app/routers/test_case_export_jobs.py#L286).
+Source: [backend/app/routers/test_case_export_jobs.py:339](../../../backend/app/routers/test_case_export_jobs.py#L339).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_export_job.<locals>._check`.
 
@@ -1917,7 +2044,7 @@ Issue Case Export Download Ticket
 A single-use ticket for ``GET /api/v1/test-management-downloads/{job_id}``. Refuses exactly as the
 download does; 503 ``ticket_unavailable`` when the ticket store cannot be reached.
 
-Source: [backend/app/routers/test_case_export_jobs.py:308](../../../backend/app/routers/test_case_export_jobs.py#L308).
+Source: [backend/app/routers/test_case_export_jobs.py:361](../../../backend/app/routers/test_case_export_jobs.py#L361).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_export_job.<locals>._check`, `require_role.<locals>._check`.
 
@@ -4474,9 +4601,11 @@ Export test cases without losing step detail: ``format`` is ``xlsx-v2``, ``csv``
 
 The same rows and filters as ``/cases/export/excel``. Columns 1-21 are that
 workbook's; ``Test Data``, ``Steps JSON`` (every step's action AND expected
-result) and ``Parameters JSON`` (a masked value is never written) follow.
-The import reads all three back. The folder and the project's own fields
-come last, while the project has them on.
+result), ``Parameters JSON`` (a masked value is never written), ``Owner``
+(a username) and ``External Ref`` follow. The import reads them all back.
+The requirements, the folder and the project's own fields come last, while
+the project has them on. The workbook has a second sheet with one step per
+row, to read.
 
 Holds at most 10,000 cases: more is ``422`` ``export_too_large`` (TM-2 E4;
 ``POST /case-exports/cases`` exports them in the background).
@@ -5106,7 +5235,17 @@ A dry run by default (nothing written); ``dry_run=false`` creates every valid ro
 ``mode=upsert`` (TM-1 I1) also updates the case of THIS project that a row's
 ``ID`` names, when the row's ``Version`` is the case's current version; a
 row without an ``ID`` is created as before. The default ``mode=create``
-ignores ``ID`` and ``Version``.
+ignores ``ID`` and ``Version``. A row that reads as an export would write its
+case now is ``unchanged``; every other one lists both sides of each change.
+
+``Status`` is reported and not applied. ``apply_status=true`` applies it
+too, for a move from another tool: an administrator only, one version and
+one audit row per case, and nobody becomes the approver. A status that a
+review or a signature decides stays as it is, and the row says so.
+
+``Owner`` (a username or an email address) and ``External Ref``
+(``testrail:C1234``, one case of a project has it) are set in both modes,
+and ``Requirements`` (``REQ-1; REQ-2 (related)``) while requirement links are on.
 
 With folders on, the ``Folder path`` column (``Checkout/Payments``) puts each
 case in its folder. The dry run lists the folders the project does not have
@@ -5115,14 +5254,14 @@ that custom field, and a new case needs a value for the required ones.
 Steps that ``Steps JSON`` says are shared stay so where they read as the
 project's shared steps do, and become the case's own elsewhere.
 
-Source: [backend/app/routers/test_management_library.py:116](../../../backend/app/routers/test_management_library.py#L116).
+Source: [backend/app/routers/test_management_library.py:130](../../../backend/app/routers/test_management_library.py#L130).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: uuid.UUID=Query(...), dry_run: bool=Query(True), mode: str=Query('create'), file: UploadFile=File(...), db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER))
+project_id: uuid.UUID=Query(...), dry_run: bool=Query(True), mode: str=Query('create'), apply_status: bool=Query(False), file: UploadFile=File(...), db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER))
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -5167,6 +5306,16 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "default": "create",
         "title": "Mode",
         "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "apply_status",
+      "required": false,
+      "schema": {
+        "default": false,
+        "title": "Apply Status",
+        "type": "boolean"
       }
     },
     {
@@ -7085,7 +7234,7 @@ List Case Requirements
 
 The case's manual requirement links, oldest first.
 
-Source: [backend/app/routers/test_management_library.py:166](../../../backend/app/routers/test_management_library.py#L166).
+Source: [backend/app/routers/test_management_library.py:194](../../../backend/app/routers/test_management_library.py#L194).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -7166,7 +7315,7 @@ Add Case Requirement
 
 Link a requirement key to the case (TESTER+); records ``test_case.requirement_linked``.
 
-Source: [backend/app/routers/test_management_library.py:179](../../../backend/app/routers/test_management_library.py#L179).
+Source: [backend/app/routers/test_management_library.py:207](../../../backend/app/routers/test_management_library.py#L207).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -7257,7 +7406,7 @@ Remove Case Requirement
 
 Unlink one of THIS case's requirement links (TESTER+); records ``test_case.requirement_unlinked``.
 
-Source: [backend/app/routers/test_management_library.py:200](../../../backend/app/routers/test_management_library.py#L200).
+Source: [backend/app/routers/test_management_library.py:228](../../../backend/app/routers/test_management_library.py#L228).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -7708,7 +7857,7 @@ Get Test Case Timeline
 
 The case's timeline (TCL-05): newest first, keyset-paged by ``cursor``.
 
-Source: [backend/app/routers/test_management_library.py:93](../../../backend/app/routers/test_management_library.py#L93).
+Source: [backend/app/routers/test_management_library.py:96](../../../backend/app/routers/test_management_library.py#L96).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -8702,7 +8851,7 @@ Get Library Health
 
 Library health for ONE project (All Projects has none: 422 with the sentence).
 
-Source: [backend/app/routers/test_management_library.py:74](../../../backend/app/routers/test_management_library.py#L74).
+Source: [backend/app/routers/test_management_library.py:77](../../../backend/app/routers/test_management_library.py#L77).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -11862,7 +12011,7 @@ Export Test Plan Pdf
 
 Export a test plan to a PDF document.
 
-Source: [backend/app/routers/test_management_exports.py:537](../../../backend/app/routers/test_management_exports.py#L537).
+Source: [backend/app/routers/test_management_exports.py:541](../../../backend/app/routers/test_management_exports.py#L541).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -11955,7 +12104,7 @@ Export Test Plan Word
 
 Export a test plan to a Word (.docx) document.
 
-Source: [backend/app/routers/test_management_exports.py:442](../../../backend/app/routers/test_management_exports.py#L442).
+Source: [backend/app/routers/test_management_exports.py:446](../../../backend/app/routers/test_management_exports.py#L446).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -14620,7 +14769,7 @@ Export Test Strategy Pdf
 
 Export a test strategy to a PDF document.
 
-Source: [backend/app/routers/test_management_exports.py:779](../../../backend/app/routers/test_management_exports.py#L779).
+Source: [backend/app/routers/test_management_exports.py:783](../../../backend/app/routers/test_management_exports.py#L783).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -14713,7 +14862,7 @@ Export Test Strategy Word
 
 Export a test strategy to a Word (.docx) document.
 
-Source: [backend/app/routers/test_management_exports.py:662](../../../backend/app/routers/test_management_exports.py#L662).
+Source: [backend/app/routers/test_management_exports.py:666](../../../backend/app/routers/test_management_exports.py#L666).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -15675,7 +15824,7 @@ summary of the analytics envelope (ids and counts, no names, <= 2 KB;
 ``analytics_meta.header_summary``) travels in the ``X-Analytics-Meta``
 header (VIZ-204).
 
-Source: [backend/app/routers/test_management_exports.py:908](../../../backend/app/routers/test_management_exports.py#L908).
+Source: [backend/app/routers/test_management_exports.py:912](../../../backend/app/routers/test_management_exports.py#L912).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -15818,7 +15967,7 @@ Suite-match semantics: per-row ``tc.suite_name`` OR run-level
 the Java class as the per-row name but ``testlookup.suite`` at the
 run level still surfaces the case under the run-level suite.
 
-Source: [backend/app/routers/test_management_exports.py:1413](../../../backend/app/routers/test_management_exports.py#L1413).
+Source: [backend/app/routers/test_management_exports.py:1417](../../../backend/app/routers/test_management_exports.py#L1417).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -15963,7 +16112,7 @@ Get Suite Changes
 
 Return suite membership change events, optionally filtered by run.
 
-Source: [backend/app/routers/test_management_exports.py:1673](../../../backend/app/routers/test_management_exports.py#L1673).
+Source: [backend/app/routers/test_management_exports.py:1677](../../../backend/app/routers/test_management_exports.py#L1677).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -16097,7 +16246,7 @@ Get Suite Deleted
 
 Return deleted/needs_review members from the <suite>-deleted bucket.
 
-Source: [backend/app/routers/test_management_exports.py:1724](../../../backend/app/routers/test_management_exports.py#L1724).
+Source: [backend/app/routers/test_management_exports.py:1728](../../../backend/app/routers/test_management_exports.py#L1728).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -16202,7 +16351,7 @@ Get Suite Membership
 
 Return current suite membership records from the traceability model.
 
-Source: [backend/app/routers/test_management_exports.py:1619](../../../backend/app/routers/test_management_exports.py#L1619).
+Source: [backend/app/routers/test_management_exports.py:1623](../../../backend/app/routers/test_management_exports.py#L1623).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -16328,7 +16477,7 @@ Per-day trend points for one suite over the time window.
 suite is the path segment; a ``suite_name`` query parameter cannot widen
 or narrow it and is reported in ``meta.ignored_filters``.
 
-Source: [backend/app/routers/test_management_exports.py:1320](../../../backend/app/routers/test_management_exports.py#L1320).
+Source: [backend/app/routers/test_management_exports.py:1324](../../../backend/app/routers/test_management_exports.py#L1324).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -16617,7 +16766,7 @@ Get Traceability Gaps
 
 The project's uncovered requirements, paged, and the cases linking none.
 
-Source: [backend/app/routers/test_management_library.py:217](../../../backend/app/routers/test_management_library.py#L217).
+Source: [backend/app/routers/test_management_library.py:245](../../../backend/app/routers/test_management_library.py#L245).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

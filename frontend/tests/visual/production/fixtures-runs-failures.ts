@@ -25,6 +25,7 @@
  * Not a spec file.
  */
 import { respond, type ApiHandlers, type ApiRequest } from '../../lib/production-pages'
+import { AUDIT_INTEGRITY_API, INTEGRITY_NEVER } from '../../../src/test/auditIntegrityMocks'
 import {
   failureSignaturesOf,
   FAILURES_ON,
@@ -329,9 +330,10 @@ export const ACTIVITY_PAGE: ApiHandlers = [
   ],
 ]
 
-/** `/settings/audit`: the categories and an empty event list. */
+/** `/settings/audit`: the categories, an empty event list, and audit records nobody has checked yet. */
 export const AUDIT_PAGE: ApiHandlers = [
   ...LAYOUT,
+  [AUDIT_INTEGRITY_API, () => INTEGRITY_NEVER],
   ['/api/v1/audit-dashboard/categories', () => [{ key: 'security', description: 'Sign-ins and keys' }]],
   ['/api/v1/audit-dashboard/events', () => ({ total: 0, items: [] })],
 ]

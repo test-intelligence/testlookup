@@ -357,6 +357,17 @@ Migration `0314` adds two triggers to ten tables: the audit tables, the signatur
 - **Repairs by hand** in those tables need it turned off first, with a reason.
 - **Before you start an older version on the same database**, turn it off: an older retention purge and project reset would be refused.
 
+### Case files have more columns, and a case can have an ID from another system
+
+Migration `0316` adds the column `manifest` to `test_case_export_jobs` and lets a job export the audit trail. Migration `0317` adds the empty column `external_ref` to `managed_test_cases` and `test_case_versions`, with a unique index that is built without blocking writes. No row is rewritten. The downgrades drop the columns, and with them the IDs from other systems and the jobs that exported the audit trail.
+
+- **Excel, all fields**, **CSV, all fields** and **JSON** have new columns after **Parameters JSON**: **Owner**, **External Ref** and, while a project has requirement links on, **Requirements**. **Folder path** and the **Field:** columns come after them, so they moved. A script that reads these files should find a column by its name. The first 21 columns and the plain **Excel** workbook are as before.
+- **The Excel file with all fields has a second sheet**, **Steps (to read)**. The first sheet is still the one with the cases.
+- **An import now reads Owner, External Ref and Requirements.** They were reported as unknown columns before, so a file of your own with a column of that name sets them now.
+- **A file that nobody edited is reported as unchanged**, also when a case was saved after the export. Such a row used to be a conflict.
+- **An audit export that is too large** answers `422` with `{"code": "export_too_large", "message", "limit", "rows"}` in `detail`, as the other exports do. It was a sentence before. Such an export can now be written in the background.
+- **Signatures stay valid.** A signature on a case covers its external ref when it has one; the signatures you have are checked as before.
+
 ### Scripts in the backend image start by path
 
 `python scripts/verify_audit_seal.py`, `python scripts/scrub_stored_names.py` and `python scripts/lock_out_restored_accounts.py` ended with `No module named 'app'` in the published images. They now start. In an image of 0.1.1, use `python -m scripts.verify_audit_seal`.

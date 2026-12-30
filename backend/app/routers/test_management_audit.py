@@ -13,14 +13,21 @@ from app.db.postgres import get_db
 from app.models.postgres import User, UserRole
 from app.models.schemas import AuditLogListResponse, AuditLogResponse
 from app.routers.test_management_shared import row
-from app.services.test_management_query_service import audit_log_query, list_audit_logs
+from app.services.test_management_audit_subjects import NO_SUBJECT, subjects_of
+from app.services.test_management_query_service import (
+    audit_log_query,
+    audit_logs_after,
+    decode_audit_cursor,
+    encode_audit_cursor,
+    list_audit_logs,
+)
 
 router = APIRouter()
 
 _MAX_ACTIONS = 20
 
 
-def _filters(action, actor_id, entity_id, created_from, created_to):
+def audit_filters(action, actor_id, entity_id, created_from, created_to):
     """The filters as the service takes them. A direct Python call leaves ``Query`` defaults: no filter.
 
     422 for more than 20 actions, or a ``from`` that is not earlier than ``to``.
@@ -56,9 +63,21 @@ async def get_audit_log(
     created_to: Optional[datetime] = Query(None, alias="to"),
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=200),
+    cursor: Optional[str] = Query(
+        None, max_length=300,
+        description="`next_cursor` of the answer before: the rows that follow it. `page` is not read with it.",
+    ),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
+    """The audit trail, newest first, with the old and new values of every change.
+
+    Read it by page (``page`` and ``size``) or from one answer's
+    ``next_cursor`` to the next, which never repeats or skips a row while new
+    ones are written. ``subject_name`` is what the row is about today, and
+    ``link_kind`` / ``link_id`` where the Test cases page opens it; all three
+    are empty for something that no longer exists.
+    """
     # F-042: this check ran ONLY in the ``not project_id`` branch, so naming a
     # project skipped it entirely — the guard fired only where there was
     # nothing to guard. Third recurrence of the class (F-033 digests, F-040
@@ -70,29 +89,35 @@ async def get_audit_log(
     scoped_project_id, allowed = await resolve_project_scope(
         db, current_user, str(project_id) if project_id else None
     )
-    actions, actor_id, entity_id, created_from, created_to = _filters(
+    actions, actor_id, entity_id, created_from, created_to = audit_filters(
         action, actor_id, entity_id, created_from, created_to
     )
+    after = decode_audit_cursor(cursor) if isinstance(cursor, str) and cursor else None
     if scoped_project_id is None and allowed is not None:
-        return {"items": [], "total": 0, "page": page, "size": size, "pages": 0}
-    items, total, pages = await list_audit_logs(
-        db,
-        project_id=project_id,
-        page=page,
-        size=size,
-        entity_type=entity_type,
-        actions=actions,
-        actor_id=actor_id,
-        entity_id=entity_id,
-        created_from=created_from,
-        created_to=created_to,
-    )
+        return {"items": [], "total": 0, "page": page, "size": size, "pages": 0, "next_cursor": None}
+    filters = {
+        "entity_type": entity_type, "actions": actions, "actor_id": actor_id, "entity_id": entity_id,
+        "created_from": created_from, "created_to": created_to,
+    }
+    if after is not None:
+        items, total, more = await audit_logs_after(db, audit_log_query(project_id, **filters), after=after, size=size)
+        pages = -(-total // size)
+    else:
+        items, total, pages = await list_audit_logs(db, project_id=project_id, page=page, size=size, **filters)
+        more = page < pages
+    subjects = await subjects_of(db, items)
     return {
-        "items": [row(entry, AuditLogResponse) for entry in items],
+        "items": [
+            row(entry, AuditLogResponse).model_copy(
+                update=subjects.get((entry.entity_type, entry.entity_id), NO_SUBJECT)._asdict()
+            )
+            for entry in items
+        ],
         "total": total,
         "page": page,
         "size": size,
         "pages": pages,
+        "next_cursor": encode_audit_cursor(items[-1]) if more and items else None,
     }
 
 
@@ -112,9 +137,11 @@ async def export_audit_log(
     """The filtered audit trail of ONE project as ``csv`` or ``json`` (``QA_LEAD`` or higher).
 
     The file's manifest (row count, SHA-256 of the entries, the newest signed
-    checkpoint) is in the JSON document, and in ``X-Audit-Export-*`` headers
-    for either format. More than 50,000 matching entries is a 422 with the
-    count, never a shortened file. The download is recorded before it is sent.
+    checkpoint) is in the JSON document, with the deployment's signature over
+    it, and in ``X-Audit-Export-*`` headers for either format. More than 50,000
+    matching entries is a 422 ``export_too_large`` with the count, never a
+    shortened file: ``POST /case-exports/audit`` writes it in the background.
+    The download is recorded before it is sent.
     """
     from app.core.deps import resolve_project_scope  # noqa: PLC0415
     from app.services import test_management_audit_export as export  # noqa: PLC0415
@@ -126,40 +153,24 @@ async def export_audit_log(
     fmt = format.strip().lower() if isinstance(format, str) else "csv"
     if fmt not in export.AUDIT_EXPORT_FORMATS:
         raise HTTPException(status_code=422, detail=export.AUDIT_EXPORT_FORMAT_INVALID)
-    actions, actor_id, entity_id, created_from, created_to = _filters(
+    actions, actor_id, entity_id, created_from, created_to = audit_filters(
         action, actor_id, entity_id, created_from, created_to
     )
-    entity_type = entity_type if isinstance(entity_type, str) and entity_type else None
-    statement = audit_log_query(
-        project_id, entity_type=entity_type, actions=actions, actor_id=actor_id, entity_id=entity_id,
-        created_from=created_from, created_to=created_to,
-    )
-    entries = await export.load_entries(db, statement)
-    manifest = export.manifest(
-        entries,
-        project_id=project_id,
-        filters={
-            "entity_type": entity_type, "action": actions,
-            "actor_id": str(actor_id) if actor_id else None,
-            "entity_id": str(entity_id) if entity_id else None,
-            "from": created_from.isoformat() if created_from else None,
-            "to": created_to.isoformat() if created_to else None,
-        },
-        seal=await export.seal_head(db),
-    )
-    body = export.to_json(entries, manifest) if fmt == "json" else export.to_csv(entries)
+    filters = export.clean_filters({
+        "entity_type": entity_type if isinstance(entity_type, str) else None, "action": actions,
+        "actor_id": actor_id, "entity_id": entity_id, "from": created_from, "to": created_to,
+    })
+    await export.refuse_too_many(db, export.selection(project_id, filters))
+    file = await export.read_file(db, project_id=project_id, filters=filters, limit=export.AUDIT_EXPORT_MAX_ROWS)
+    body = file.render(fmt)
     # Recorded and committed BEFORE the first byte: a download that cannot be recorded is not served.
-    db.add(export.download_row(project_id=project_id, actor=current_user, manifest_doc=manifest, fmt=fmt))
+    db.add(export.download_row(project_id=project_id, actor=current_user, manifest_doc=file.manifest, fmt=fmt))
     await db.commit()
-    seal = manifest["seal"] or {}
     return Response(
         content=body,
         media_type=export.MEDIA_TYPES[fmt],
         headers={
             "Content-Disposition": f"attachment; filename=test-management-audit.{fmt}",
-            "X-Audit-Export-Rows": str(manifest["row_count"]),
-            "X-Audit-Export-SHA256": manifest["sha256"],
-            "X-Audit-Export-Seal-Seq": str(seal.get("seq", "")),
-            "X-Audit-Export-Seal-Hash": str(seal.get("hash", "")),
+            **export.headers(file.manifest),
         },
     )

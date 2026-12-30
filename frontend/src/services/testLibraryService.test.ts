@@ -117,4 +117,11 @@ describe('testLibraryService writes', () => {
     testLibraryService.importCases(P, file, false, 'create')
     expect((lastCall(postData) as [string, FormData, { params: Record<string, unknown> }])[2].params).toEqual({ project_id: P, dry_run: false })
   })
+  it('TM-1 I1: asks for the status of the file only when an administrator chose it', () => {
+    const file = new File(['Title\nLogin works\n'], 'cases.csv', { type: 'text/csv' })
+    testLibraryService.importCases(P, file, true, 'create', true)
+    const [url, , config] = lastCall(postData) as [string, FormData, { params: Record<string, unknown> }]
+    expect(config.params).toEqual({ project_id: P, dry_run: true, apply_status: true })
+    expect(wire([url, config])).toContain('apply_status=true')
+  })
 })

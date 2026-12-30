@@ -1,4 +1,4 @@
-"""Background exports of test cases and their version history (TM-2 E4).
+"""Background exports of test cases, their version history (TM-2 E4) and the audit trail (TM-4 A2).
 
 A direct export is built inside the request and holds at most
 ``DIRECT_MAX_ROWS`` rows of its kind. Above that the direct routes refuse with
@@ -10,7 +10,8 @@ Protected (under ``/api/v1/test-management``):
 
 * ``POST /case-exports/cases`` (any member of the project) and
   ``POST /case-exports/history`` (``QA_LEAD`` or higher): the list's filters in
-  the body, one project per export. The route counts first (more than
+  the body, one project per export. ``POST /case-exports/audit`` (``QA_LEAD`` or
+  higher) takes the audit trail's filters. The route counts first (more than
   ``JOB_MAX_ROWS`` is refused with the count), stages the job, commits, THEN
   sends it to a worker. One queued / running export per person and project.
 * ``GET /case-exports?project_id=``, ``GET /case-exports/{job_id}``: the
@@ -41,25 +42,27 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_active_user, require_role, resolve_project_scope
 from app.db.postgres import get_db
 from app.models.postgres import TestCaseExportJob, User, UserRole
+from app.routers.test_management_audit import audit_filters
 from app.services import download_audit
 from app.services import project_data_download_ticket as tickets
 from app.services import test_case_export_job_service as jobs
 from app.services import test_case_export_job_vocab as vocab
+from app.services import test_management_audit_export as audit_export
 
 _slog = structlog.get_logger(__name__)
 
 #: The public download; the ticket POST answers it with ``?ticket=<ticket>``.
 DOWNLOAD_URL = "/api/v1/test-management-downloads/{job_id}"
 #: Every refusal of the public download (unknown / spent / expired / foreign ticket, failed re-check).
-LINK_GONE = "This download link has expired or was already used. Go back to Test cases and click Download again."
+LINK_GONE = "This download link has expired or was already used. Go back to Test management and click Download again."
 TICKET_MIN_LENGTH, TICKET_MAX_LENGTH = 16, 128
-#: The download record's action of each kind.
+#: The download record's action of the case exports. The audit trail's has a record of its own (:func:`_download_row`).
 DOWNLOAD_ACTIONS = {
     vocab.KIND_CASES: download_audit.TEST_CASES_DOWNLOADED,
     vocab.KIND_HISTORY: download_audit.TEST_HISTORY_DOWNLOADED,
@@ -86,6 +89,20 @@ class CaseExportRequest(BaseModel):
     ai_generated: Optional[bool] = None
 
 
+class AuditTrailExportRequest(BaseModel):
+    """What to export: ``csv`` or ``json``, and the filters of ``GET /audit`` (all optional)."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    format: str = Field(..., max_length=20)
+    entity_type: Optional[str] = Field(None, max_length=50)
+    action: Optional[List[str]] = Field(None, max_length=20)
+    actor_id: Optional[uuid.UUID] = None
+    entity_id: Optional[uuid.UUID] = None
+    created_from: Optional[datetime] = Field(None, alias="from")
+    created_to: Optional[datetime] = Field(None, alias="to")
+
+
 class CaseExportJobRead(BaseModel):
     """One background export as its requester reads it. The stored file's key is never part of it."""
 
@@ -98,6 +115,8 @@ class CaseExportJobRead(BaseModel):
     row_count: Optional[int] = None
     bytes: Optional[int] = None
     file_name: Optional[str] = None
+    #: An audit export's manifest: its row count, the digest of its entries and the newest signed checkpoint.
+    manifest: Optional[dict] = None
     error_code: Optional[str] = None
     error: Optional[str] = None
     requested_at: Optional[datetime] = None
@@ -138,7 +157,7 @@ def _read(job: TestCaseExportJob) -> CaseExportJobRead:
 
 
 async def _start(
-    db: AsyncSession, user: User, *, kind: str, project_id: Optional[uuid.UUID], payload: CaseExportRequest,
+    db: AsyncSession, user: User, *, kind: str, project_id: Optional[uuid.UUID], fmt: str, given: Callable[[], dict],
 ) -> CaseExportJobRead:
     """Count, stage, commit, THEN send: the worker is never handed a job it cannot see."""
     from app.worker import test_case_export_runner as runner  # noqa: PLC0415
@@ -147,12 +166,12 @@ async def _start(
     await resolve_project_scope(db, user, str(project_id) if project_id else None)
     if project_id is None:
         raise _refusal("project_required", status.HTTP_422_UNPROCESSABLE_ENTITY)
-    fmt = payload.format.strip().lower()
+    fmt = fmt.strip().lower()
     if fmt not in vocab.JOB_FORMATS[kind]:
-        raise _refusal("format_invalid", status.HTTP_422_UNPROCESSABLE_ENTITY, kind=kind,
+        raise _refusal("format_invalid", status.HTTP_422_UNPROCESSABLE_ENTITY, noun=vocab.ROW_NOUNS[kind],
                        formats=", ".join(vocab.JOB_FORMATS[kind]))
-    filters = jobs.clean_filters(payload.model_dump(exclude={"format"}))
     # The list route's own 422 for a filter value it does not know: nothing is queued for it.
+    filters = jobs.clean_filters(given(), kind=kind)
     statement = await jobs.filtered_statement(db, user, kind=kind, project_id=project_id, filters=filters)
     total = await jobs.count_rows(db, statement)
     if total > vocab.JOB_MAX_ROWS:
@@ -187,7 +206,9 @@ async def start_case_export(
     is: ``VIEWER``, the lowest). 409 ``export_running`` while this account
     has another export of the project in progress; 422 ``job_too_large`` above 100,000 cases.
     """
-    return await _start(db, current_user, kind=vocab.KIND_CASES, project_id=project_id, payload=payload)
+    return await _start(
+        db, current_user, kind=vocab.KIND_CASES, project_id=project_id, fmt=payload.format, given=payload.model_dump,
+    )
 
 
 # activity: none - starts a read-only export; the download writes its own settings audit row
@@ -200,7 +221,32 @@ async def start_case_history_export(
 ) -> CaseExportJobRead:
     """Export every saved version of the cases the list's filters select, in the background (``QA_LEAD`` or
     higher; ``csv``, ``xlsx`` or ``json``). The refusals of ``POST /case-exports/cases``, counted in versions."""
-    return await _start(db, current_user, kind=vocab.KIND_HISTORY, project_id=project_id, payload=payload)
+    return await _start(
+        db, current_user, kind=vocab.KIND_HISTORY, project_id=project_id, fmt=payload.format, given=payload.model_dump,
+    )
+
+
+# activity: none - starts a read-only export; the download writes its own settings audit row
+@router.post("/case-exports/audit", response_model=CaseExportJobRead, status_code=status.HTTP_202_ACCEPTED)
+async def start_audit_trail_export(
+    payload: AuditTrailExportRequest,
+    project_id: Optional[uuid.UUID] = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.QA_LEAD)),
+) -> CaseExportJobRead:
+    """Export the audit entries the filters of ``GET /audit`` select, in the background (``QA_LEAD`` or higher;
+    ``csv`` or ``json``). The file is the one ``GET /audit/export`` writes, for up to 100,000 entries, and the
+    finished export answers its ``manifest``. The refusals of ``POST /case-exports/cases``."""
+    def given() -> dict:
+        actions, actor_id, entity_id, created_from, created_to = audit_filters(
+            payload.action, payload.actor_id, payload.entity_id, payload.created_from, payload.created_to,
+        )
+        return {"entity_type": payload.entity_type, "action": actions, "actor_id": actor_id, "entity_id": entity_id,
+                "from": created_from, "to": created_to}
+
+    return await _start(
+        db, current_user, kind=vocab.KIND_AUDIT, project_id=project_id, fmt=payload.format, given=given,
+    )
 
 
 # ── read ─────────────────────────────────────────────────────────────────────
@@ -270,6 +316,8 @@ async def stream_file(
         "Content-Disposition": f'attachment; filename="{jobs.file_name(job)}"',
         "Cache-Control": "no-store",
     }
+    if job.manifest:
+        headers.update(audit_export.headers(job.manifest))
     if job.bytes is not None:
         headers["Content-Length"] = str(int(job.bytes))
     headers.update(extra_headers or {})
@@ -277,6 +325,11 @@ async def stream_file(
 
 
 def _download_row(job: TestCaseExportJob, actor: Any, via: str) -> Any:
+    if job.kind == vocab.KIND_AUDIT:
+        return download_audit.audit_trail_download_row(
+            project_id=job.project_id, actor=actor, fmt=job.format, rows=int(job.row_count or 0),
+            sha256=(job.manifest or {}).get("sha256", ""), subject=f"job:{job.id}", via=via,
+        )
     return download_audit.test_data_download_row(
         action=DOWNLOAD_ACTIONS[job.kind], project_id=job.project_id, actor=actor, fmt=job.format,
         rows=int(job.row_count or 0), subject=f"job:{job.id}", via=via,

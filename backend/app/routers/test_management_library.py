@@ -33,6 +33,9 @@ from app.core.deps import (
 )
 from app.core.test_library_vocab import (
     HEALTH_NEEDS_PROJECT_SENTENCE,
+    IMPORT_MODE_INVALID,
+    IMPORT_MODES,
+    IMPORT_STATUS_ADMIN,
     TIMELINE_KIND_INVALID,
     TIMELINE_KINDS,
     TIMELINE_LIMIT_DEFAULT,
@@ -113,12 +116,24 @@ async def get_test_case_timeline(
 # ── TCL-04: import from CSV / Excel ──────────────────────────────────────────
 
 
+_instance_admin = require_role(UserRole.ADMIN)
+
+
+async def _require_status_import(user: User) -> None:
+    """What an administrator's route asks, for the one option of a TESTER's route that needs it."""
+    try:
+        await _instance_admin(user)
+    except HTTPException:
+        raise HTTPException(status_code=403, detail=IMPORT_STATUS_ADMIN) from None
+
+
 @router.post("/cases/import", response_model=TestCaseImportResponse)
 @takes_narrow_scope(TESTCASE_WRITE_SCOPE)
 async def import_test_cases(
     project_id: uuid.UUID = Query(...),
     dry_run: bool = Query(True),
     mode: str = Query("create"),
+    apply_status: bool = Query(False),
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.TESTER)),
@@ -128,7 +143,17 @@ async def import_test_cases(
     ``mode=upsert`` (TM-1 I1) also updates the case of THIS project that a row's
     ``ID`` names, when the row's ``Version`` is the case's current version; a
     row without an ``ID`` is created as before. The default ``mode=create``
-    ignores ``ID`` and ``Version``.
+    ignores ``ID`` and ``Version``. A row that reads as an export would write its
+    case now is ``unchanged``; every other one lists both sides of each change.
+
+    ``Status`` is reported and not applied. ``apply_status=true`` applies it
+    too, for a move from another tool: an administrator only, one version and
+    one audit row per case, and nobody becomes the approver. A status that a
+    review or a signature decides stays as it is, and the row says so.
+
+    ``Owner`` (a username or an email address) and ``External Ref``
+    (``testrail:C1234``, one case of a project has it) are set in both modes,
+    and ``Requirements`` (``REQ-1; REQ-2 (related)``) while requirement links are on.
 
     With folders on, the ``Folder path`` column (``Checkout/Payments``) puts each
     case in its folder. The dry run lists the folders the project does not have
@@ -137,18 +162,21 @@ async def import_test_cases(
     Steps that ``Steps JSON`` says are shared stay so where they read as the
     project's shared steps do, and become the case's own elsewhere.
     """
-    from app.core.test_library_vocab import IMPORT_MODE_INVALID, IMPORT_MODES  # noqa: PLC0415
-
     await resolve_project_scope(db, current_user, str(project_id))   # FIRST: before the body is read
     mode = mode.strip().lower() if isinstance(mode, str) else "create"
     if mode not in IMPORT_MODES:
         raise HTTPException(status_code=422, detail=IMPORT_MODE_INVALID)
+    apply_status = apply_status is True
+    if apply_status:
+        await _require_status_import(current_user)
     content = await read_bounded(file)
     result = await import_cases(db, project_id=project_id, actor=current_user,
                                 file_name=file.filename or "upload", content=content, dry_run=dry_run,
                                 mode=mode, folders=await folders_enabled(db, project_id=project_id, user=current_user),
                                 custom=await active_fields(db, project_id, current_user),
-                                shared=await shared_steps_enabled(db, project_id=project_id, user=current_user))
+                                shared=await shared_steps_enabled(db, project_id=project_id, user=current_user),
+                                requirements=await traceability_enabled(db, project_id=project_id, user=current_user),
+                                apply_status=apply_status)
     if not dry_run and result["summary"]["created"] + result["summary"].get("updated", 0) > 0:
         await db.commit()
         await emit_staged_test_management_metrics(db)

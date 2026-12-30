@@ -89,6 +89,18 @@ _RUNTIME_FIELDS = {
 _OUTCOMES = {"failure": "FAILED", "error": "BROKEN", "skipped": "SKIPPED"}
 
 
+# Why the API refuses an upload with 409. The CLI prints the reason alone; a CLI
+# older than December 2026 put "Server error (409)" before it.
+# cli/tests/test_upload_conflict_reasons.py holds these to the API and the CLI.
+CHANGED_UPLOAD = "Idempotency-Key already identifies different upload content or metadata"
+UPLOAD_CONFLICTS = (
+    CHANGED_UPLOAD,
+    "was deleted from this project and is not accepted again",
+    "Upload project is unavailable",
+    "Server error (409)",
+)
+
+
 class UploadUnconfirmed(InputError):
     """The request may have arrived and can be replayed under its original key."""
 
@@ -425,7 +437,7 @@ def receipt_from_cli(
     if result.returncode:
         # Rich can wrap a diagnostic at the terminal width, even over a pipe.
         diagnostic = b" ".join(result.stderr.split())
-        if b"Server error (409)" in diagnostic:
+        if any(reason.encode() in diagnostic for reason in UPLOAD_CONFLICTS):
             raise InputError("UPLOAD_CONFLICT")
         if result.returncode in (3, 4):
             raise InputError("UPLOAD_AUTHORIZATION_REFUSED")

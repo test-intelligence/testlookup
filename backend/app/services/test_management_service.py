@@ -64,6 +64,7 @@ from app.services.test_case_lifecycle_service import (
 from app.services.shared_step_vocab import without_links
 from app.services.test_case_field_vocab import FieldTest
 from app.services.test_case_parameters import mask_parameters, merge_masked_parameters
+from app.services import test_case_external_ref as external_refs
 from app.services import test_management_webhooks as webhooks
 from app.services import test_plan_history_vocab as plan_history_vocab
 from app.services.test_plan_history_service import (
@@ -132,14 +133,15 @@ def managed_case_search_clause(search: str, *, requirements: bool = False):
     The placeholder said "ID, title, tags, owner, or requirement" while this
     matched the title alone. It now matches the title, the description, any
     tag (the JSON list cast to text; the list holds strings, so a key name
-    cannot match by accident), and the case id by PREFIX, with or without the
+    cannot match by accident), the external ref (``C1234`` finds
+    ``testrail:C1234``), and the case id by PREFIX, with or without the
     ``TC-`` the page prints before the id's first six characters. Owner is
     not searched. A full scan per project, which is acceptable at library sizes.
 
     ``requirements=True`` (W13 TCL-06: the list and export routes ask for it)
     adds one more term, a requirement key on the case containing the search
     (``requirement_search_clause``). Off by default, so a direct caller builds
-    exactly the four terms it always did.
+    exactly the terms every case has.
     """
     from sqlalchemy import Text
 
@@ -150,6 +152,7 @@ def managed_case_search_clause(search: str, *, requirements: bool = False):
         ManagedTestCase.title.ilike(pattern, escape="\\"),
         ManagedTestCase.description.ilike(pattern, escape="\\"),
         ManagedTestCase.tags.cast(Text).ilike(pattern, escape="\\"),
+        ManagedTestCase.external_ref.ilike(pattern, escape="\\"),
     ]
     id_term = search.strip().lower()
     if id_term.startswith("tc-"):
@@ -1009,6 +1012,9 @@ async def create_managed_test_case(
         from app.services.test_case_file_service import checked_files
         values["file_ids"] = await checked_files(db, payload.project_id, values["file_ids"] or [], None, current_user)
 
+    if values.get("external_ref"):
+        await external_refs.require_free(db, payload.project_id, values["external_ref"])
+
     test_case = await _stage_new_case(
         db, current_user, payload.project_id,
         {**values, "custom_fields": custom_fields, **({"ai_generated": True} if from_assistant else {})},
@@ -1058,7 +1064,7 @@ async def _stage_new_case(
         test_fingerprint=make_test_fingerprint(values["title"], None),
     )
     db.add(test_case)
-    await db.flush()
+    await external_refs.save(db, values.get("external_ref"))
 
     stage_test_case_snapshot(
         db,
@@ -1073,7 +1079,7 @@ async def _stage_new_case(
             "priority", "severity", "feature_area", "suite_name", "tags",
             "estimated_duration_minutes", "is_automated", "automation_status",
             "test_fingerprint", "status",
-            *(field for field in ("custom_fields", "file_ids") if values.get(field)),
+            *(field for field in ("custom_fields", "file_ids", "external_ref") if values.get(field)),
         ],
         requirement_links=[],
     )
@@ -1081,8 +1087,8 @@ async def _stage_new_case(
 
 
 #: What a clone takes from its original (TM-6 L5). Not its status, people,
-#: automation, requirement links or results: it is a new Draft that nobody has
-#: reviewed, linked or run.
+#: automation, requirement links, external ref or results: it is a new Draft that
+#: nobody has reviewed, linked or run.
 CLONED_FIELDS: tuple[str, ...] = (
     "description", "objective", "preconditions", "steps", "parameters", "expected_result", "test_data",
     "test_type", "priority", "severity", "feature_area", "suite_name", "tags", "estimated_duration_minutes",
@@ -1145,8 +1151,8 @@ async def update_managed_test_case(
     active case to Needs update. With the project requiring review, a real
     change of steps / expected result / preconditions on an approved or active
     case sets ``edited_since_approval_version`` (the lifecycle clears it).
-    ``change_type`` names the version (``updated``; ``bulk_updated`` and
-    ``restored`` for the bulk and restore services). ``from_assistant``: an
+    ``change_type`` names the version (``updated``; ``bulk_updated``,
+    ``restored`` and ``imported`` for the bulk, restore and import services). ``from_assistant``: an
     assistant proposed the edit and a person approved it (TM-8 W2).
     """
     if is_draft_author(current_user):
@@ -1213,7 +1219,7 @@ async def update_managed_test_case(
     if not update_data:
         return test_case
 
-    if change_type == "updated":
+    if change_type in ("updated", "imported"):
         # The import's vocabulary rules, for the values THIS edit changes. A
         # field sent back with its stored value passes untouched, so a case
         # holding a value from before the rules can still be edited; a version
@@ -1230,6 +1236,8 @@ async def update_managed_test_case(
     # explicit null unassigns; an omitted field reads nothing).
     if update_data.get("assignee_id") is not None:
         await _require_assignable(db, test_case.project_id, update_data["assignee_id"])
+    if update_data.get("external_ref") is not None and update_data["external_ref"] != test_case.external_ref:
+        await external_refs.require_free(db, test_case.project_id, update_data["external_ref"])
     # A masked row sent back with ``value: null`` keeps its stored secret: the
     # edit form never received it (services/test_case_parameters.py).
     if isinstance(update_data.get("parameters"), list):
@@ -1258,6 +1266,8 @@ async def update_managed_test_case(
     definition_changed = _definition_changed(test_case, update_data)
     apply_model_updates(test_case, update_data)
     changed_fields = sorted(update_data)
+    if "external_ref" in update_data:
+        await external_refs.save(db, update_data["external_ref"])
     # Editing never changes the status (W28 TCM-01): no FLAG_STALE any more.
     test_case.version += 1
     if (
@@ -1280,6 +1290,7 @@ async def update_managed_test_case(
     await audit_event(
         db, "test_case", test_case.id, test_case.project_id, "updated", current_user,
         old_values=old, new_values=_audit_values(update_data, file_names),
+        details=payload.change_summary if change_type == "imported" else None,
     )
     return test_case
 

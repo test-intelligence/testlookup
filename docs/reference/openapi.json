@@ -7432,6 +7432,192 @@
         "title": "AttributionRuleUpdate",
         "type": "object"
       },
+      "AuditIntegrityProblem": {
+        "description": "One stretch of an audit table that no longer matches its signed checkpoint (TM-4 A4).",
+        "properties": {
+          "from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "problem": {
+            "title": "Problem",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
+          }
+        },
+        "required": [
+          "seq",
+          "problem",
+          "message"
+        ],
+        "title": "AuditIntegrityProblem",
+        "type": "object"
+      },
+      "AuditIntegrityRead": {
+        "description": "The newest check of the audit records against their signed checkpoints.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditIntegrityReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          },
+          "sealing": {
+            "title": "Sealing",
+            "type": "boolean"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          }
+        },
+        "required": [
+          "sealing",
+          "running"
+        ],
+        "title": "AuditIntegrityRead",
+        "type": "object"
+      },
+      "AuditIntegrityReport": {
+        "properties": {
+          "checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "intact": {
+            "title": "Intact",
+            "type": "boolean"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/AuditIntegrityTable"
+            },
+            "title": "Tables",
+            "type": "array"
+          }
+        },
+        "required": [
+          "intact",
+          "tables"
+        ],
+        "title": "AuditIntegrityReport",
+        "type": "object"
+      },
+      "AuditIntegrityTable": {
+        "properties": {
+          "checkpoints": {
+            "title": "Checkpoints",
+            "type": "integer"
+          },
+          "covered_through": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Covered Through"
+          },
+          "entries_covered": {
+            "title": "Entries Covered",
+            "type": "integer"
+          },
+          "entries_not_yet_covered": {
+            "title": "Entries Not Yet Covered",
+            "type": "integer"
+          },
+          "problem_count": {
+            "title": "Problem Count",
+            "type": "integer"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/AuditIntegrityProblem"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "table": {
+            "title": "Table",
+            "type": "string"
+          }
+        },
+        "required": [
+          "table",
+          "checkpoints",
+          "entries_covered",
+          "entries_not_yet_covered",
+          "problem_count",
+          "problems"
+        ],
+        "title": "AuditIntegrityTable",
+        "type": "object"
+      },
       "AuditLogListResponse": {
         "properties": {
           "items": {
@@ -7440,6 +7626,17 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
           },
           "page": {
             "title": "Page",
@@ -7473,6 +7670,17 @@
           "action": {
             "title": "Action",
             "type": "string"
+          },
+          "actor_credential_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Credential Kind"
           },
           "actor_id": {
             "anyOf": [
@@ -7526,6 +7734,28 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "link_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Id"
+          },
+          "link_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Kind"
           },
           "new_values": {
             "anyOf": [
@@ -7585,6 +7815,17 @@
               }
             ],
             "title": "Reason"
+          },
+          "subject_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Name"
           },
           "transition_from": {
             "anyOf": [
@@ -7710,6 +7951,96 @@
           "enabled"
         ],
         "title": "AuditProtectionWrite",
+        "type": "object"
+      },
+      "AuditTrailExportRequest": {
+        "description": "What to export: ``csv`` or ``json``, and the filters of ``GET /audit`` (all optional).",
+        "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
+          "actor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "entity_type": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Type"
+          },
+          "format": {
+            "maxLength": 20,
+            "title": "Format",
+            "type": "string"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
+          }
+        },
+        "required": [
+          "format"
+        ],
+        "title": "AuditTrailExportRequest",
         "type": "object"
       },
       "BaselineDiff": {
@@ -10107,6 +10438,18 @@
           "kind": {
             "title": "Kind",
             "type": "string"
+          },
+          "manifest": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manifest"
           },
           "project_id": {
             "format": "uuid",
@@ -16694,6 +17037,18 @@
             "minimum": 1.0,
             "title": "Expected Version",
             "type": "integer"
+          },
+          "external_ref": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Ref"
           },
           "feature_area": {
             "anyOf": [
@@ -23994,6 +24349,20 @@
             "title": "Changed Fields",
             "type": "array"
           },
+          "changes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TestCaseFieldChange"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changes"
+          },
           "duplicate_of": {
             "anyOf": [
               {
@@ -24003,6 +24372,17 @@
                 "type": "null"
               }
             ]
+          },
+          "new_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Status"
           },
           "outcome": {
             "title": "Outcome",
@@ -29879,6 +30259,18 @@
             ],
             "title": "Expected Result"
           },
+          "external_ref": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Ref"
+          },
           "feature_area": {
             "anyOf": [
               {
@@ -30373,6 +30765,17 @@
             ],
             "title": "Expected Result"
           },
+          "external_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Ref"
+          },
           "feature_area": {
             "anyOf": [
               {
@@ -30829,6 +31232,18 @@
             "minimum": 1.0,
             "title": "Expected Version",
             "type": "integer"
+          },
+          "external_ref": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Ref"
           },
           "feature_area": {
             "anyOf": [
@@ -57935,6 +58350,11 @@
       },
       "TestCaseImportResponse": {
         "properties": {
+          "apply_status": {
+            "default": false,
+            "title": "Apply Status",
+            "type": "boolean"
+          },
           "dry_run": {
             "title": "Dry Run",
             "type": "boolean"
@@ -59745,6 +60165,17 @@
               }
             ],
             "title": "Expected Result"
+          },
+          "external_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Ref"
           },
           "feature_area": {
             "anyOf": [
@@ -69846,6 +70277,116 @@
           }
         ],
         "summary": "Read Ai Cache Stats",
+        "tags": [
+          "Admin Maintenance"
+        ]
+      }
+    },
+    "/api/v1/admin/maintenance/audit-integrity": {
+      "get": {
+        "description": "What the last check of the audit records against their signed checkpoints found (TM-4 A4).\n\n``running``: a check is at work now. ``last``: the newest finished one, with every stretch of each audit\ntable that no longer matches. Reads only; ``POST /audit-integrity/check`` starts a new one.",
+        "operationId": "get_audit_integrity_api_v1_admin_maintenance_audit_integrity_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditIntegrityRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Get Audit Integrity",
+        "tags": [
+          "Admin Maintenance"
+        ]
+      }
+    },
+    "/api/v1/admin/maintenance/audit-integrity/check": {
+      "post": {
+        "description": "Check every audit record against the signed checkpoints, in the worker. Reads the records only.\n\nWhile a check is at work the answer describes that one and no second one starts.",
+        "operationId": "trigger_audit_integrity_check_api_v1_admin_maintenance_audit_integrity_check_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditIntegrityRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Trigger Audit Integrity Check",
         "tags": [
           "Admin Maintenance"
         ]
@@ -122942,6 +123483,7 @@
     },
     "/api/v1/test-management/audit": {
       "get": {
+        "description": "The audit trail, newest first, with the old and new values of every change.\n\nRead it by page (``page`` and ``size``) or from one answer's\n``next_cursor`` to the next, which never repeats or skips a row while new\nones are written. ``subject_name`` is what the row is about today, and\n``link_kind`` / ``link_id`` where the Test cases page opens it; all three\nare empty for something that no longer exists.",
         "operationId": "get_audit_log_api_v1_test_management_audit_get",
         "parameters": [
           {
@@ -123088,6 +123630,25 @@
             }
           },
           {
+            "description": "`next_cursor` of the answer before: the rows that follow it. `page` is not read with it.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 300,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next_cursor` of the answer before: the rows that follow it. `page` is not read with it.",
+              "title": "Cursor"
+            }
+          },
+          {
             "in": "header",
             "name": "X-API-Key",
             "required": false,
@@ -123139,7 +123700,7 @@
     },
     "/api/v1/test-management/audit/export": {
       "get": {
-        "description": "The filtered audit trail of ONE project as ``csv`` or ``json`` (``QA_LEAD`` or higher).\n\nThe file's manifest (row count, SHA-256 of the entries, the newest signed\ncheckpoint) is in the JSON document, and in ``X-Audit-Export-*`` headers\nfor either format. More than 50,000 matching entries is a 422 with the\ncount, never a shortened file. The download is recorded before it is sent.",
+        "description": "The filtered audit trail of ONE project as ``csv`` or ``json`` (``QA_LEAD`` or higher).\n\nThe file's manifest (row count, SHA-256 of the entries, the newest signed\ncheckpoint) is in the JSON document, with the deployment's signature over\nit, and in ``X-Audit-Export-*`` headers for either format. More than 50,000\nmatching entries is a 422 ``export_too_large`` with the count, never a\nshortened file: ``POST /case-exports/audit`` writes it in the background.\nThe download is recorded before it is sent.",
         "operationId": "export_audit_log_api_v1_test_management_audit_export_get",
         "parameters": [
           {
@@ -124664,6 +125225,88 @@
           }
         ],
         "summary": "List Case Exports",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/case-exports/audit": {
+      "post": {
+        "description": "Export the audit entries the filters of ``GET /audit`` select, in the background (``QA_LEAD`` or higher;\n``csv`` or ``json``). The file is the one ``GET /audit/export`` writes, for up to 100,000 entries, and the\nfinished export answers its ``manifest``. The refusals of ``POST /case-exports/cases``.",
+        "operationId": "start_audit_trail_export_api_v1_test_management_case_exports_audit_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuditTrailExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseExportJobRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Start Audit Trail Export",
         "tags": [
           "Test Management"
         ]
@@ -127078,7 +127721,7 @@
     },
     "/api/v1/test-management/cases/export/v2": {
       "get": {
-        "description": "Export test cases without losing step detail: ``format`` is ``xlsx-v2``, ``csv`` or ``json``.\n\nThe same rows and filters as ``/cases/export/excel``. Columns 1-21 are that\nworkbook's; ``Test Data``, ``Steps JSON`` (every step's action AND expected\nresult) and ``Parameters JSON`` (a masked value is never written) follow.\nThe import reads all three back. The folder and the project's own fields\ncome last, while the project has them on.\n\nHolds at most 10,000 cases: more is ``422`` ``export_too_large`` (TM-2 E4;\n``POST /case-exports/cases`` exports them in the background).",
+        "description": "Export test cases without losing step detail: ``format`` is ``xlsx-v2``, ``csv`` or ``json``.\n\nThe same rows and filters as ``/cases/export/excel``. Columns 1-21 are that\nworkbook's; ``Test Data``, ``Steps JSON`` (every step's action AND expected\nresult), ``Parameters JSON`` (a masked value is never written), ``Owner``\n(a username) and ``External Ref`` follow. The import reads them all back.\nThe requirements, the folder and the project's own fields come last, while\nthe project has them on. The workbook has a second sheet with one step per\nrow, to read.\n\nHolds at most 10,000 cases: more is ``422`` ``export_too_large`` (TM-2 E4;\n``POST /case-exports/cases`` exports them in the background).",
         "operationId": "export_test_cases_v2_api_v1_test_management_cases_export_v2_get",
         "parameters": [
           {
@@ -127634,7 +128277,7 @@
     },
     "/api/v1/test-management/cases/import": {
       "post": {
-        "description": "A dry run by default (nothing written); ``dry_run=false`` creates every valid row as a Draft.\n\n``mode=upsert`` (TM-1 I1) also updates the case of THIS project that a row's\n``ID`` names, when the row's ``Version`` is the case's current version; a\nrow without an ``ID`` is created as before. The default ``mode=create``\nignores ``ID`` and ``Version``.\n\nWith folders on, the ``Folder path`` column (``Checkout/Payments``) puts each\ncase in its folder. The dry run lists the folders the project does not have\nas ``new_folders``; the import adds them. A ``Field: <name>`` column sets\nthat custom field, and a new case needs a value for the required ones.\nSteps that ``Steps JSON`` says are shared stay so where they read as the\nproject's shared steps do, and become the case's own elsewhere.",
+        "description": "A dry run by default (nothing written); ``dry_run=false`` creates every valid row as a Draft.\n\n``mode=upsert`` (TM-1 I1) also updates the case of THIS project that a row's\n``ID`` names, when the row's ``Version`` is the case's current version; a\nrow without an ``ID`` is created as before. The default ``mode=create``\nignores ``ID`` and ``Version``. A row that reads as an export would write its\ncase now is ``unchanged``; every other one lists both sides of each change.\n\n``Status`` is reported and not applied. ``apply_status=true`` applies it\ntoo, for a move from another tool: an administrator only, one version and\none audit row per case, and nobody becomes the approver. A status that a\nreview or a signature decides stays as it is, and the row says so.\n\n``Owner`` (a username or an email address) and ``External Ref``\n(``testrail:C1234``, one case of a project has it) are set in both modes,\nand ``Requirements`` (``REQ-1; REQ-2 (related)``) while requirement links are on.\n\nWith folders on, the ``Folder path`` column (``Checkout/Payments``) puts each\ncase in its folder. The dry run lists the folders the project does not have\nas ``new_folders``; the import adds them. A ``Field: <name>`` column sets\nthat custom field, and a new case needs a value for the required ones.\nSteps that ``Steps JSON`` says are shared stay so where they read as the\nproject's shared steps do, and become the case's own elsewhere.",
         "operationId": "import_test_cases_api_v1_test_management_cases_import_post",
         "parameters": [
           {
@@ -127665,6 +128308,16 @@
               "default": "create",
               "title": "Mode",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "apply_status",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Apply Status",
+              "type": "boolean"
             }
           },
           {

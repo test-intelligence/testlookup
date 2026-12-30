@@ -132,7 +132,7 @@ export function versionsText(item: { from_version?: number | null; to_version?: 
 const LONG_TEXT = 60
 
 function valueText(field: string, value: unknown): string {
-  if (value === null || value === undefined || value === '') return field === 'assignee_id' ? 'Unassigned' : EMPTY
+  if (value === null || value === undefined || value === '') return field === 'assignee_id' || field === 'owner' ? 'Unassigned' : EMPTY
   if (Array.isArray(value)) return value.length ? value.join(', ') : EMPTY
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
   if (field === 'status') return statusLabel(String(value))
@@ -142,7 +142,7 @@ function valueText(field: string, value: unknown): string {
 }
 const side = (value: string | null | undefined): string => (value?.trim() ? value : EMPTY)
 
-/** `GET /cases/{id}/diff` as the rows `CaseChangeList` draws. */
+/** `GET /cases/{id}/diff`, or an import row's changes, as the rows `CaseChangeList` draws. */
 export function toFieldChanges(changes: readonly TestCaseFieldDiff[]): FieldChange[] {
   return changes.map((change) => {
     const base = { key: change.field as HistoryFieldKey, label: change.label }

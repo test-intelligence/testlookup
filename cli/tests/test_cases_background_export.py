@@ -169,7 +169,7 @@ def test_background_with_the_plain_workbook_is_refused_before_any_request(api, t
 
 
 def test_another_refusal_of_the_direct_export_is_not_retried_in_the_background(api, tmp_path):
-    api["direct"] = _refusal(422, "cell_too_long", "A test case's steps are longer than one Excel cell holds.")
+    api["direct"] = _refusal(422, "cell_too_long", "A test case has text that is longer than one Excel cell holds.")
     result, plain = _run("-o", str(tmp_path / "cases.csv"))
     assert result.exit_code == 2 and "longer than one Excel cell" in plain
     assert _posts(api) == []

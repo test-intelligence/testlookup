@@ -72,6 +72,8 @@ vi.mock('../../services/auditDashboardService', () => ({ exportAuditCSV: vi.fn()
 
 // Its own requests and words: AuditProtectionCard.test.tsx.
 vi.mock('./AuditProtectionCard', () => ({ default: () => <div data-testid="protection-card" /> }))
+// Its own requests and words: AuditIntegrityCard.test.tsx.
+vi.mock('./AuditIntegrityCard', () => ({ default: () => <div data-testid="integrity-card" /> }))
 
 const roleHere = vi.fn()
 vi.mock('@/services/permissionsService', () => ({ permissionsService: { getMine: (id: string) => roleHere(id) } }))
@@ -295,11 +297,12 @@ describe('a ws_session row reads as one sentence', () => {
   })
 })
 
-describe('the protection in the database is ADMIN on the API (/settings/audit-protection)', () => {
-  it.each([['QA_LEAD', 0], ['ADMIN', 1]])('for a person who is %s the page shows %i card', (role, cards) => {
+describe('the protection in the database and the check of the records are ADMIN on the API', () => {
+  it.each([['QA_LEAD', 0], ['ADMIN', 1]])('for a person who is %s the page shows %i card of each', (role, cards) => {
     useAuthStore.setState({ user: { id: role, role } as never })
     renderPage()
     expect(screen.queryAllByTestId('protection-card')).toHaveLength(cards)
+    expect(screen.queryAllByTestId('integrity-card')).toHaveLength(cards)
     useAuthStore.setState({ user: null })
   })
 })

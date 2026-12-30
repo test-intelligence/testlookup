@@ -396,10 +396,10 @@ async def test_the_exports_carry_the_folder_and_its_filter(world):
     assert table((await exported(world, "csv", folder=shop["id"], subfolders="false")).content) == []
     document = json.loads((await exported(world, "json")).content)
     assert {one["title"]: one["folder_path"] for one in document["cases"]} == {"Pay by card": "Shop/=Cards", "Loose": None}
-    # Without folders the files are what they were.
+    # Without folders the files have no column for them.
     world.folders.on = False
     rows = table((await exported(world, "csv")).content)
-    assert "Folder path" not in rows[0] and list(rows[0])[-1] == "Parameters JSON"
+    assert "Folder path" not in rows[0] and list(rows[0])[-3:] == ["Owner", "External Ref", "Requirements"]
     assert "folder_path" not in json.loads((await exported(world, "json")).content)["cases"][0]
 
 

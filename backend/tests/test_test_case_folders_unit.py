@@ -18,7 +18,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
 from app.core.deps import get_current_active_user, get_db
-from app.core.test_library_vocab import FOLDER_HEADER
+from app.core.test_library_vocab import FOLDER_HEADER, REQUIREMENTS_HEADER
 from app.models.postgres import (
     ManagedTestCase, ProjectMember, TestCaseFolder, TestCaseVersion, TestPlan, TestPlanItem, User, UserRole,
 )
@@ -346,7 +346,7 @@ async def test_the_exports_end_with_the_folder(world):
     await case(world, "Pay by card", folder_id=uuid.UUID(cards["id"]))
     await case(world, "Loose")
     lines = list(csv.DictReader(io.StringIO((await _file(world, "csv")).decode("utf-8-sig"))))
-    assert list(lines[0])[-1] == FOLDER_HEADER and tuple(list(lines[0])[:-1]) == export_service.V2_HEADERS
+    assert tuple(lines[0]) == (*export_service.V2_HEADERS, REQUIREMENTS_HEADER, FOLDER_HEADER)
     assert {line["Title"]: line[FOLDER_HEADER] for line in lines} == {"Pay by card": "Shop/Cards", "Loose": ""}
     assert b"Loose" not in await _file(world, "csv", folder=shop["id"])
 

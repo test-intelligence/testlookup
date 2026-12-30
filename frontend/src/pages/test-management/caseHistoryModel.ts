@@ -20,7 +20,7 @@ import { FIELDS_LABEL, shownValue } from './customFieldModel'
 export type HistoryFieldKey =
   | 'title' | 'status' | 'assignee_id' | 'description' | 'objective' | 'preconditions' | 'steps' | 'expected_result'
   | 'parameters' | 'test_data' | 'requirement_links' | 'test_type' | 'priority' | 'severity' | 'feature_area' | 'suite_name' | 'tags'
-  | 'estimated_duration_minutes' | 'is_automated' | 'automation_status' | 'custom_fields' | 'file_ids'
+  | 'estimated_duration_minutes' | 'is_automated' | 'automation_status' | 'custom_fields' | 'file_ids' | 'external_ref'
 
 /** The restorable fields + status + owner, labelled, in reading order. */
 export const HISTORY_FIELDS: Array<{ key: HistoryFieldKey; label: string }> = [
@@ -46,6 +46,7 @@ export const HISTORY_FIELDS: Array<{ key: HistoryFieldKey; label: string }> = [
   { key: 'automation_status', label: 'Automation status' },
   { key: 'custom_fields', label: FIELDS_LABEL },
   { key: 'file_ids', label: 'Files' },
+  { key: 'external_ref', label: 'External ref' },
 ]
 
 const LABELS = new Map<string, string>(HISTORY_FIELDS.map((f) => [f.key, f.label]))

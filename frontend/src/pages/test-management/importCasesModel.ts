@@ -18,6 +18,11 @@ export const IMPORT_ACCEPT = '.csv,.xlsx'
 export const IMPORT_LIMITS_TEXT = 'CSV (UTF-8) or Excel, up to 5 MB and 2,000 rows. Every case is imported as a Draft.'
 /** In `upsert` mode the last sentence differs: an updated case is not made a Draft again. */
 export const IMPORT_LIMITS_TEXT_UPSERT = 'CSV (UTF-8) or Excel, up to 5 MB and 2,000 rows. A new case is imported as a Draft; an updated case keeps its status.'
+/** TM-1 I1: an administrator's choice, for a move from another tool. */
+export const IMPORT_STATUS_LABEL = 'Set the status from the file'
+export const IMPORT_STATUS_HINT =
+  'For a move from another tool. Each case takes the status in the Status column without a review, and the audit trail records it for each case. Nobody is recorded as the approver.'
+export const IMPORT_LIMITS_TEXT_STATUS = 'CSV (UTF-8) or Excel, up to 5 MB and 2,000 rows. A new case without a status in the file is a Draft.'
 export const IMPORT_CHECKING_TEXT = 'Checking the file…'
 export const IMPORT_APPLYING_TEXT = 'Importing…'
 export const TEMPLATE_LINK_TEXT = 'Download the CSV template'
@@ -32,8 +37,8 @@ export const IMPORT_APPLY_FAILED = 'The cases could not be imported. Try again.'
  */
 export const IMPORT_MODE_LEGEND = 'What the file does'
 export const IMPORT_MODE_OPTIONS: readonly { id: ImportMode; label: string; hint: string }[] = [
-  { id: 'create', label: 'Add new cases', hint: 'Every row becomes a new Draft.' },
-  { id: 'upsert', label: 'Update existing cases', hint: 'A row with an ID updates that case. A row without one is added as a Draft.' },
+  { id: 'create', label: 'Add new cases', hint: 'Every row becomes a new case.' },
+  { id: 'upsert', label: 'Update existing cases', hint: 'A row with an ID updates that case. A row without one is added as a new case.' },
 ]
 export const IMPORT_UPSERT_TEXT =
   'To update cases, export them with all fields (Excel or CSV), edit that file and choose it here. Keep the ID and Version columns as exported: a case that changed after the export is reported as a conflict and is not overwritten.'
@@ -92,10 +97,11 @@ export function summaryLine(summary: ImportSummary, mode: ImportMode = 'create')
  * After the apply: "17 cases imported as Draft. 3 rows were not imported."
  * (the second sentence only when some were not). In `upsert` mode:
  * "3 cases imported as Draft. 12 cases updated. 2 rows had no changes. 3 rows were not applied."
+ * `applyStatus`: the cases have the file's status, so "as Draft" is left out.
  */
-export function resultLine(summary: ImportSummary, mode: ImportMode = 'create'): string {
+export function resultLine(summary: ImportSummary, mode: ImportMode = 'create', applyStatus = false): string {
   const created = summary.created ?? 0
-  const head = `${plural(created, 'case', 'cases')} imported as Draft.`
+  const head = `${plural(created, 'case', 'cases')} imported${applyStatus ? '' : ' as Draft'}.`
   if (mode !== 'upsert') {
     const notImported = Math.max(0, summary.rows - created)
     if (notImported === 0) return head
@@ -145,6 +151,10 @@ const FIELD_LABELS: Record<string, string> = {
   folder_id: 'Folder',
   folder_path: 'Folder',
   custom_fields: 'Custom fields',
+  owner: 'Owner',
+  external_ref: 'External ref',
+  requirement_links: 'Requirements',
+  status: 'Status',
 }
 
 /** An update row's fields: "Changes: Title, Steps" (null when the row names none). */
@@ -153,7 +163,7 @@ export function changedFieldsLine(fields: readonly string[] | null | undefined):
   return `Changes: ${fields.map((field) => FIELD_LABELS[field] ?? field).join(', ')}`
 }
 
-/** The header report: "Ignored columns: Status, Version" / "Unknown columns: Owner" (null when there are none). */
+/** The header report: "Ignored columns: Status, Version" / "Unknown columns: Reviewer" (null when there are none). */
 export function headerReportLines(headers: ImportHeaderReport | undefined): { ignored: string | null; unknown: string | null } {
   const ignored = headers?.ignored ?? []
   const unknown = headers?.unknown ?? []

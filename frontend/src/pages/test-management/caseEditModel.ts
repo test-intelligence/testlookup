@@ -50,6 +50,8 @@ export interface CaseForm {
   severity: string
   feature_area: string
   suite_name: string
+  /** What the case is called in another system, `<system>:<id>` as typed; '' = nothing. */
+  external_ref: string
   /** '' = no folder (TM-6 L1). A move is saved with the rest and makes no version of its own. */
   folder_id: string
   /** Comma-separated as typed. */
@@ -74,7 +76,7 @@ export type CaseField = keyof CaseChanges
 /** Every field the form edits, in the form's order (the PATCH body's key names). */
 export const CASE_FIELDS: readonly CaseField[] = [
   'title', 'objective', 'description', 'preconditions', 'steps', 'expected_result', 'test_data', 'parameters',
-  'test_type', 'priority', 'severity', 'feature_area', 'suite_name', 'folder_id', 'tags', 'assignee_id',
+  'test_type', 'priority', 'severity', 'feature_area', 'suite_name', 'external_ref', 'folder_id', 'tags', 'assignee_id',
   'estimated_duration_minutes', 'is_automated', 'automation_status', 'custom_fields', 'file_ids',
 ]
 
@@ -92,6 +94,7 @@ export const FIELD_LABELS: Record<CaseField | 'status', string> = {
   severity: 'Severity',
   feature_area: 'Feature area',
   suite_name: 'Suite',
+  external_ref: 'External ref',
   folder_id: 'Folder',
   tags: 'Tags',
   assignee_id: 'Owner',
@@ -159,6 +162,7 @@ export function formFromCase(caseItem: ManagedTestCase): CaseForm {
     severity: text(caseItem.severity),
     feature_area: text(caseItem.feature_area),
     suite_name: text(caseItem.suite_name),
+    external_ref: text(caseItem.external_ref),
     folder_id: text(caseItem.folder_id),
     tags: (caseItem.tags ?? []).join(', '),
     assignee_id: text(caseItem.assignee_id),
@@ -246,7 +250,7 @@ export function payloadFrom(base: ManagedTestCase, form: CaseForm, fields: reado
   const title = form.title.trim()
   if (title !== text(base.title).trim()) changes.title = title
 
-  for (const field of ['objective', 'description', 'preconditions', 'expected_result', 'test_data', 'feature_area', 'suite_name'] as const) {
+  for (const field of ['objective', 'description', 'preconditions', 'expected_result', 'test_data', 'feature_area', 'suite_name', 'external_ref'] as const) {
     const mine = normText(form[field])
     if (mine !== normText(base[field])) changes[field] = mine
   }

@@ -44,6 +44,7 @@ function managedCase(overrides: Partial<ManagedTestCase> = {}): ManagedTestCase 
     severity: 'major',
     feature_area: 'Auth',
     suite_name: 'Login',
+    external_ref: 'testrail:C1234',
     test_suite_id: null,
     tags: ['smoke', 'sso'],
     status: 'active',
@@ -88,6 +89,7 @@ describe('formFromCase', () => {
         severity: 'major',
         feature_area: 'Auth',
         suite_name: 'Login',
+        external_ref: 'testrail:C1234',
         folder_id: '',
         custom_fields: {},
         files: [],
@@ -123,8 +125,11 @@ describe('payloadFrom', () => {
 
   it('sends only the changed fields', () => {
     const base = managedCase()
-    const form = edit(base, (f) => ({ ...f, title: '  Sign in with SAML  ', priority: 'critical', feature_area: '' }))
-    expect(payloadFrom(base, form)).toEqual({ title: 'Sign in with SAML', priority: 'critical', feature_area: null })
+    const form = edit(base, (f) => ({ ...f, title: '  Sign in with SAML  ', priority: 'critical', feature_area: '', external_ref: ' testrail:C99 ' }))
+    expect(payloadFrom(base, form)).toEqual({
+      title: 'Sign in with SAML', priority: 'critical', feature_area: null, external_ref: 'testrail:C99',
+    })
+    expect(payloadFrom(base, edit(base, (f) => ({ ...f, external_ref: '' })))).toEqual({ external_ref: null })
   })
 
   it('renumbers steps and drops the ones with a blank action', () => {

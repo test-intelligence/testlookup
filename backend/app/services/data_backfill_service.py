@@ -74,14 +74,17 @@ async def advance(db: AsyncSession, run_id: uuid.UUID, *, cursor: Optional[str] 
 
 async def finish(
     db: AsyncSession, run_id: uuid.UUID, *, add: Optional[dict[str, Any]] = None, failed_when: Optional[str] = None,
+    report: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """Close the run and answer its report; it failed when the report's count ``failed_when`` is not zero.
+
+    ``report`` is the whole answer of a check that counted nothing on the way.
 
     A run that another task closed stays as it is: two tasks on one run count what is left once."""
     run = await _load(db, run_id)
     if run.state != RUNNING:
         return dict(run.report)
-    report = added_up(run.report, add or {})
+    report = added_up(run.report, add or {}) if report is None else report
     failed = int(report.get(failed_when, 0)) if failed_when else 0
     run.state = FAILED if failed else FINISHED
     run.error = f"{failed} could not be processed; the next run tries them again." if failed else None

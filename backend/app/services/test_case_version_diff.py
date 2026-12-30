@@ -32,7 +32,7 @@ DIFF_FIELDS: tuple[tuple[str, str], ...] = (
     ("feature_area", "Feature area"), ("suite_name", "Suite"), ("tags", "Tags"),
     ("estimated_duration_minutes", "Estimated duration"), ("is_automated", "Automated"),
     ("automation_status", "Automation status"), ("custom_fields", "Custom fields"),
-    ("file_ids", "Files"),
+    ("file_ids", "Files"), ("external_ref", "External ref"),
 )
 
 

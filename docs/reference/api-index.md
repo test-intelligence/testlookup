@@ -18,6 +18,8 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | DELETE | `/api/v1/admin/log-levels/{logger_name}` | Clear Log Level Override | [Admin log levels](api/admin-log-levels.md) |
 | PUT | `/api/v1/admin/log-levels/{logger_name}` | Set Log Level Override | [Admin log levels](api/admin-log-levels.md) |
 | GET | `/api/v1/admin/maintenance/ai-cache` | Read Ai Cache Stats | [Admin Maintenance](api/admin-maintenance.md) |
+| GET | `/api/v1/admin/maintenance/audit-integrity` | Get Audit Integrity | [Admin Maintenance](api/admin-maintenance.md) |
+| POST | `/api/v1/admin/maintenance/audit-integrity/check` | Trigger Audit Integrity Check | [Admin Maintenance](api/admin-maintenance.md) |
 | POST | `/api/v1/admin/maintenance/backfill-placeholder-test-cases` | Trigger Placeholder Backfill | [Admin Maintenance](api/admin-maintenance.md) |
 | POST | `/api/v1/admin/maintenance/backfill-requirements` | Trigger Requirement Backfill | [Admin Maintenance](api/admin-maintenance.md) |
 | POST | `/api/v1/admin/maintenance/backfill-test-plan-baselines` | Trigger Test Plan Baseline Backfill | [Admin Maintenance](api/admin-maintenance.md) |
@@ -740,6 +742,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/test-management/batches/{batch_id}/eval` | Batch Eval | [RAG Generation](api/rag-generation.md) |
 | GET | `/api/v1/test-management/batches/{batch_id}/preview` | Review a saved pull request attempt | [RAG Generation](api/rag-generation.md) |
 | GET | `/api/v1/test-management/case-exports` | List Case Exports | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/case-exports/audit` | Start Audit Trail Export | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/case-exports/cases` | Start Case Export | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/case-exports/history` | Start Case History Export | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/case-exports/{job_id}` | Get Case Export | [Test Management](api/test-management.md) |
@@ -951,4 +954,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **942 HTTP operations**, **790 paths**, **99 domain pages**.
+Total: **945 HTTP operations**, **793 paths**, **99 domain pages**.

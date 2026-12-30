@@ -222,6 +222,8 @@ export interface ManagedTestCase {
   edited_since_approval_version?: number | null
   /** W28: review required, approved / active, and the marker set. */
   edited_after_approval?: boolean
+  /** TM-2 E1: the case in another system, `<system>:<id>`; one case of a project has it. */
+  external_ref?: string | null
   /** TM-6 L1: the folder the case is in and its full path (`Checkout/Payments`); null = none. */
   folder_id?: string | null
   folder_path?: string | null
@@ -303,6 +305,7 @@ export interface TestCaseVersion {
   /** TM-6 L3: as the case had them, with the names of the people in them. */
   custom_fields?: CustomFieldValues | null
   custom_field_people?: Record<string, string> | null
+  external_ref?: string | null
   /** TM-6 L2 / L4: the shared steps and the files it had. */
   shared_steps?: SharedStepUse[] | null
   files?: TestCaseFile[] | null
@@ -504,6 +507,8 @@ export interface ManagedTestCaseUpdateBody {
   severity?: string
   feature_area?: string | null
   suite_name?: string | null
+  /** TM-2 E1: null or '' = none. */
+  external_ref?: string | null
   /** TM-6 L1: null = out of every folder. */
   folder_id?: string | null
   tags?: string[]
@@ -662,11 +667,23 @@ export interface AuditLogEntry {
   action: string
   actor_id?: string
   actor_name?: string
-  old_values?: Record<string, unknown>
-  new_values?: Record<string, unknown>
-  details?: string
+  old_values?: Record<string, unknown> | null
+  new_values?: Record<string, unknown> | null
+  details?: string | null
+  reason?: string | null
+  transition_from?: string | null
+  transition_to?: string | null
+  /** `session` or `api_key`; null for a change the worker made and for an old entry. */
+  actor_credential_kind?: string | null
   created_at: string
+  /** What the entry is about today, and where this page opens it; null for something that is gone. */
+  subject_name?: string | null
+  link_kind?: AuditLinkKind | null
+  link_id?: string | null
 }
+
+export type AuditLinkKind =
+  'case' | 'plan' | 'run' | 'requirement' | 'shared_steps' | 'baseline' | 'folder' | 'suite' | 'strategy'
 
 export interface AIGenerateResponse {
   test_cases: Partial<ManagedTestCase>[]

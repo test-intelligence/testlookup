@@ -92,6 +92,28 @@
         "parameters": { "type": "array", "items": { "$ref": "#/$defs/parameter" } },
         "tags": { "type": "array", "items": { "type": "string" } },
         "suite": { "$ref": "#/$defs/nullableText" },
+        "owner": {
+          "description": "The username of the assignee, or of the author of a case without one.",
+          "$ref": "#/$defs/nullableText"
+        },
+        "external_ref": {
+          "description": "The case in another system, as system:id (testrail:C1234); null for none. One case of a project has it.",
+          "$ref": "#/$defs/nullableText"
+        },
+        "requirements": {
+          "description": "The case's requirement links. Only written while they are on for the project.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key", "title", "link_type"],
+            "properties": {
+              "key": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "title": { "$ref": "#/$defs/nullableText" },
+              "link_type": { "enum": ["verifies", "partially_verifies", "related"] }
+            }
+          }
+        },
         "folder_path": {
           "description": "The folder the case is in, as Checkout/Payments; null for none. Only written while folders are on for the project.",
           "$ref": "#/$defs/nullableText"

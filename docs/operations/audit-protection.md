@@ -55,7 +55,7 @@ It stops mistakes, faulty code and statements typed into the wrong window. It do
 
 Switching it off does not go unnoticed. The hourly maintenance task compares the database with what an administrator chose. If the protection was switched off in the database, the card says so, and the settings audit log gets one record `found_off` that names the tables. It cannot say who did it.
 
-To show afterwards that a record was changed or removed, turn on `AUDIT_SEAL_ENABLED` as well: signed checkpoints over the audit tables, checked with `scripts/verify_audit_seal.py`. To keep a copy that nobody with access to this database can reach, send the records elsewhere with `AUDIT_STREAM_URL`. Both are in [Configuration](configuration.md).
+To show afterwards that a record was changed or removed, turn on `AUDIT_SEAL_ENABLED` as well: signed checkpoints over the audit tables, checked under **Settings › Audit › Check of the audit records**, with `testlookup audit verify` or with `scripts/verify_audit_seal.py`. To keep a copy that nobody with access to this database can reach, send the records elsewhere with `AUDIT_STREAM_URL`. Both are in [Configuration](configuration.md).
 
 ## Look at it in the database
 

@@ -32,7 +32,8 @@ APP = Path(__file__).resolve().parents[1] / "app"
 
 
 def _version(**changed):
-    row = SimpleNamespace(**{name: None for name in signatures.CASE_FIELDS}, parameters=[], label=None, custom_fields=None, file_ids=None)
+    row = SimpleNamespace(**{name: None for name in signatures.CASE_FIELDS}, parameters=[], label=None, custom_fields=None, file_ids=None,
+                          external_ref=None)
     values = {"test_case_id": uuid.UUID(int=1), "version": 3, "title": "Pay by card", "status": "approved",
               "tags": ["pay"], "steps": [{"step_number": 1, "action": "Pay"}], **changed}
     for name, value in values.items():
@@ -78,6 +79,14 @@ def test_files_are_signed_where_there_are_some():
     assert len({signatures.digest_of("case", facts) for facts in (plain, one, other)}) == 3
 
 
+def test_the_name_in_another_system_is_signed_where_there_is_one():
+    """As with the custom fields (TM-2 E1)."""
+    plain = signatures.case_facts(_version())
+    assert "external_ref" not in plain
+    one, other = (signatures.case_facts(_version(external_ref=ref)) for ref in ("testrail:C1", "testrail:C2"))
+    assert len({signatures.digest_of("case", facts) for facts in (plain, one, other)}) == 3
+
+
 def test_the_digest_does_not_depend_on_the_time_zone_or_the_order_of_the_keys():
     moment = datetime(2026, 12, 27, 12, 0, tzinfo=timezone.utc)
     other = moment.astimezone(timezone(timedelta(hours=5)))
@@ -86,7 +95,7 @@ def test_the_digest_does_not_depend_on_the_time_zone_or_the_order_of_the_keys():
 
 
 @pytest.mark.parametrize("model, covered, left_out", [
-    (CaseVersionRow, (*signatures.CASE_FIELDS, "parameters", "custom_fields", "file_ids"),
+    (CaseVersionRow, (*signatures.CASE_FIELDS, "parameters", "custom_fields", "file_ids", "external_ref"),
      # who saved it and when, how it came about, what is set on it later, ids beside a name that is signed, and the
      # folder it was in (TM-6: a move to another folder is no change of the case)
      {"id", "changed_by_id", "created_at", "change_type", "changed_fields", "change_summary", "source", "label",
@@ -213,8 +222,11 @@ def test_every_function_that_makes_a_signed_decision_asks_for_the_signature_and_
                     # Writes the change its caller names: every caller that can name one of these is found above.
                     assert {WRITERS[one] for one in made} == {where}
                     continue
-                called = {_name(node.func) for node in ast.walk(scope) if isinstance(node, ast.Call)}
-                missing = {"require_signature", "sign"} - called
+                calls = [node for node in ast.walk(scope) if isinstance(node, ast.Call)]
+                asked = [ast.unparse(node.args[2]) for node in calls if _name(node.func) == "require_signature"]
+                # Without a signature to hand on, the call refuses wherever one is required: there is none to record.
+                needed = {"require_signature"} if asked == ["None"] else {"require_signature", "sign"}
+                missing = needed - {_name(node.func) for node in calls}
                 assert not missing, f"{where} makes a {made} decision without {missing}"
     found = set().union(*deciders.values())
     assert found == {"baseline", "strategy", "run", "case", *WRITERS}, f"the scan no longer sees them: {deciders}"

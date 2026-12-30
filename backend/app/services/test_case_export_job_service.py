@@ -30,6 +30,7 @@ from app.services import test_case_export_job_vocab as vocab
 from app.services.test_case_export_job_vocab import (
     EXPIRED,
     FAILED,
+    KIND_AUDIT,
     KIND_CASES,
     KIND_HISTORY,
     LIVE_STATUSES,
@@ -61,8 +62,13 @@ def job_not_found() -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=vocab.error_detail("job_not_found"))
 
 
-def clean_filters(given: Mapping[str, Any]) -> dict:
-    """The list's filters as a job row keeps them: only the known names, no empty value."""
+def clean_filters(given: Mapping[str, Any], *, kind: str = KIND_CASES) -> dict:
+    """The filters of the case list (or of the audit trail) as a job row keeps them: only the known names, no
+    empty value."""
+    if kind == KIND_AUDIT:
+        from app.services import test_management_audit_export as audit_export  # noqa: PLC0415
+
+        return audit_export.clean_filters(given)
     kept: dict[str, Any] = {}
     for name in LIST_FILTERS:
         values = [str(value) for value in (given.get(name) or []) if str(value).strip()]
@@ -82,7 +88,7 @@ def clean_filters(given: Mapping[str, Any]) -> dict:
 async def filtered_statement(
     db: AsyncSession, user: User, *, kind: str, project_id: uuid.UUID, filters: Mapping[str, Any],
 ) -> Any:
-    """The rows a job of ``kind`` writes: the direct exports' own statements under the list's filters.
+    """The rows a job of ``kind`` writes: the direct exports' own statements under the given filters.
 
     ``user`` decides what ``owner=me`` means; an unknown filter value is the
     list route's own 422. Used by the route (to count before it queues) and by
@@ -96,6 +102,13 @@ async def filtered_statement(
         parse_case_list_filters,
     )
 
+    if kind == KIND_AUDIT:
+        from app.core.agent_principals import is_agent
+        from app.services import test_management_audit_export as audit_export  # noqa: PLC0415
+        if is_agent(user):
+            from app.services.agent_case_visibility import require_safe_access
+            await require_safe_access(db, project_id)
+        return audit_export.selection(project_id, filters)
     parsed, _single = await parse_case_list_filters(
         db, user, project_id=project_id, status=filters.get("status"), test_type=filters.get("test_type"),
         priority=filters.get("priority"), owner=filters.get("owner"), automation=filters.get("automation"),
@@ -150,7 +163,7 @@ async def create_job(
     if running is not None:
         raise ExportRunning(running)
     job = TestCaseExportJob(
-        project_id=project_id, requested_by_id=actor.id, kind=kind, format=fmt, filters=clean_filters(filters),
+        project_id=project_id, requested_by_id=actor.id, kind=kind, format=fmt, filters=clean_filters(filters, kind=kind),
         status=QUEUED, attempts=0, requested_at=_now(),
     )
     try:
@@ -185,13 +198,14 @@ async def claim(db: AsyncSession, job_id: uuid.UUID) -> Optional[TestCaseExportJ
 
 async def finish(
     db: AsyncSession, job_id: uuid.UUID, *, key: str, size: int, rows: int, now: datetime,
+    manifest: Optional[dict] = None,
 ) -> None:
     """``succeeded`` with the stored file's facts; downloadable until ``now + EXPORT_TTL_HOURS``."""
     await db.execute(
         update(TestCaseExportJob)
         .where(TestCaseExportJob.id == job_id, TestCaseExportJob.status == RUNNING)
         .values(
-            status=SUCCEEDED, storage_key=key, bytes=size, row_count=rows, finished_at=now,
+            status=SUCCEEDED, storage_key=key, bytes=size, row_count=rows, manifest=manifest, finished_at=now,
             expires_at=now + timedelta(hours=vocab.EXPORT_TTL_HOURS), error_code=None, error=None,
         )
         .execution_options(synchronize_session=False)
@@ -280,6 +294,7 @@ def to_read(job: TestCaseExportJob, *, now: Optional[datetime] = None) -> dict:
         "row_count": job.row_count,
         "bytes": job.bytes,
         "file_name": file_name(job) if job.status == SUCCEEDED and not expired else None,
+        "manifest": job.manifest,
         "error_code": job.error_code,
         "error": job.error,
         "requested_at": job.requested_at,
@@ -340,7 +355,7 @@ async def sweep(db: AsyncSession, storage: Any, *, now: datetime, limit: int = 2
 
 
 __all__ = [
-    "EXPIRED", "FAILED", "KIND_CASES", "KIND_HISTORY", "LIVE_STATUSES", "QUEUED", "RUNNING", "SUCCEEDED",
+    "EXPIRED", "FAILED", "KIND_AUDIT", "KIND_CASES", "KIND_HISTORY", "LIVE_STATUSES", "QUEUED", "RUNNING", "SUCCEEDED",
     "ExportRunning", "claim", "clean_filters", "count_rows", "create_job", "download_refusal", "file_name",
     "filtered_statement", "finish", "job_not_found", "list_mine", "load_job_for", "mark_failed", "sweep", "to_read",
 ]

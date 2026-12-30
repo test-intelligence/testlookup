@@ -298,6 +298,46 @@ def test_dry_run_saves_nothing_and_says_what_would_happen(server, sheet):
     assert {params["dry_run"] for params in _imports(server)} == {"true"}
 
 
+def test_a_dry_run_says_what_each_row_would_change(server, sheet):
+    rows = [
+        {"row": 2, "outcome": "update", "title": "Refund", "changed_fields": ["external_ref", "objective", "priority", "steps", "tags"], "changes": [
+            {"field": "priority", "label": "Priority", "before": "medium", "after": "high"},
+            {"field": "steps", "label": "Steps", "steps": [{"position": 1, "kind": "added", "after": "Pay"}]},
+            {"field": "tags", "label": "Tags", "before": ["smoke"], "after": ["smoke", "card"]},
+            {"field": "external_ref", "label": "External ref", "before": None, "after": "testrail:C9"},
+            {"field": "objective", "label": "Objective", "before": "x" * 61, "after": "y"},
+        ]},
+        {"row": 3, "outcome": "update", "title": "Pay", "changed_fields": ["feature_area"], "changes": None},
+        {"row": 4, "outcome": "unchanged", "title": "Log in"},
+    ]
+    server["imports"] = [_report(True, rows, update=2, unchanged=1)]
+    result, said = _run("import", sheet, "-p", P1, "--update", "--dry-run")
+    assert result.exit_code == 0, said
+    assert (
+        "Row 2 (Refund): Priority: medium -> high; Steps; Tags: smoke -> smoke, card; External ref: nothing -> testrail:C9; Objective"
+    ) in result.stdout.splitlines()
+    assert "Row 3 (Pay): feature_area" in result.stdout.splitlines()
+    assert "Log in" not in said and "0 cases to add, 2 to update, 1 unchanged." in said
+
+
+def test_a_long_dry_run_names_the_first_rows_and_counts_the_rest(server, sheet):
+    rows = [{"row": n, "outcome": "update", "title": f"Case {n}", "changed_fields": ["title"]} for n in range(2, 55)]
+    server["imports"] = [_report(True, rows, update=53)]
+    _result, said = _run("import", sheet, "-p", P1, "--update", "--dry-run")
+    assert "Row 51 (Case 51)" in said and "Row 52 (" not in said
+    assert "and 3 more rows with changes" in said
+
+
+def test_apply_status_is_sent_and_shown_only_when_asked_for(server, sheet):
+    rows = [{"row": 2, "outcome": "create", "title": "Refund", "new_status": "active"}, {"row": 3, "outcome": "create", "title": "Pay"}]
+    server["imports"] = [_report(True, rows, create=2)] * 2 + [_report(False, create=2, created=2)]
+    _result, said = _run("import", sheet, "-p", P1, "--apply-status", "--dry-run")
+    assert "Row 2 (Refund): added as active" in said and "(Pay)" not in said
+    result, said = _run("import", sheet, "-p", P1, "--apply-status")
+    assert result.exit_code == 0, said
+    assert [(params["dry_run"], params["apply_status"]) for params in _imports(server)] == [("true", "true"), ("true", "true"), ("false", "true")]
+
+
 # ── refusals ──────────────────────────────────────────────────────────────────
 
 

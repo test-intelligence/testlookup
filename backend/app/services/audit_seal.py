@@ -44,7 +44,7 @@ import json
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any, Optional, Sequence
+from typing import Any, AsyncIterator, Optional, Sequence
 
 import structlog
 from cryptography.exceptions import InvalidSignature
@@ -195,12 +195,11 @@ def _signature_holds(public_pem: Optional[str], signature: Optional[str], messag
 # ── Reading rows ─────────────────────────────────────────────────────────────
 
 
-async def _sum_rows(
+async def _digests(
     db: AsyncSession, table: SealedTable, *conditions: Any,
-) -> list[tuple[datetime, int]]:
+) -> AsyncIterator[tuple[datetime, int]]:
     """``(created_at, digest)`` of every matching row, read in keyset pages."""
     model = table.model
-    out: list[tuple[datetime, int]] = []
     after: Optional[tuple[datetime, uuid.UUID]] = None
     while True:
         query = select(model).where(*conditions)
@@ -213,12 +212,18 @@ async def _sum_rows(
             query.order_by(model.created_at, model.id).limit(_PAGE)
         )).scalars().all()
         for row in rows:
-            out.append((_utc(row.created_at), row_digest(table, row)))
+            yield _utc(row.created_at), row_digest(table, row)
         if len(rows) < _PAGE:
-            return out
+            return
         after = (rows[-1].created_at, rows[-1].id)
-        # The digests are kept; the rows themselves need not stay in the session.
+        # The digests are used; the rows themselves need not stay in the session.
         db.expunge_all()
+
+
+async def _sum_rows(
+    db: AsyncSession, table: SealedTable, *conditions: Any,
+) -> list[tuple[datetime, int]]:
+    return [found async for found in _digests(db, table, *conditions)]
 
 
 async def _checkpoints(db: AsyncSession, table_name: str) -> list[AuditCheckpoint]:
@@ -399,7 +404,8 @@ async def _verify_table(
 
     ends = [_utc(checkpoint.window_end) for checkpoint in checkpoints]
     found: dict[int, list[int]] = {checkpoint.seq: [0, 0] for checkpoint in checkpoints}
-    for created_at, digest in await _sum_rows(db, table, table.model.created_at <= ends[-1]):
+    # Added up as they are read: a whole table's digests are never held at once.
+    async for created_at, digest in _digests(db, table, table.model.created_at <= ends[-1]):
         entry = found[checkpoints[bisect.bisect_left(ends, created_at)].seq]
         entry[0] += 1
         entry[1] = (entry[1] + digest) % _MODULUS

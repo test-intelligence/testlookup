@@ -18,6 +18,8 @@ export interface CreateCaseDraft {
   assigneeId: string
   featureArea: string
   suiteName: string
+  /** TM-2 E1: the case in another system. */
+  externalRef: string
   folderId: string
   objective: string
   preconditions: string
@@ -54,7 +56,7 @@ function filledIn(template: CaseTemplate | null, fields: readonly CaseField[]): 
 
 export function emptyDraft(folderId = ''): CreateCaseDraft {
   return {
-    title: '', assigneeId: '', featureArea: '', suiteName: '', folderId, objective: '', testData: '', estimatedDuration: '', files: [],
+    title: '', assigneeId: '', featureArea: '', suiteName: '', externalRef: '', folderId, objective: '', testData: '', estimatedDuration: '', files: [],
     ...filledIn(null, []),
   }
 }
@@ -91,6 +93,7 @@ export function createBody(projectId: string, draft: CreateCaseDraft, fields: re
     assignee_id: draft.assigneeId || undefined,
     feature_area: draft.featureArea || undefined,
     suite_name: draft.suiteName || undefined,
+    external_ref: draft.externalRef.trim() || undefined,
     folder_id: draft.folderId || undefined,
     objective: draft.objective || undefined,
     preconditions: draft.preconditions || undefined,

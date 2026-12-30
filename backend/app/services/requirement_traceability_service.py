@@ -61,7 +61,7 @@ _M = ManagedTestCase
 _R = Requirement
 
 
-async def traceability_enabled(db: AsyncSession, *, project_id: uuid.UUID, user: Any) -> bool:
+async def traceability_enabled(db: AsyncSession, *, project_id: Optional[uuid.UUID], user: Any) -> bool:
     """``test_case_requirement_traceability`` for this project and caller (passes ``db``: no second session)."""
     from app.services import feature_flags
 
@@ -120,12 +120,15 @@ async def _existing_link_id(db: AsyncSession, case_id: uuid.UUID, normalized: st
     return (await db.execute(stmt)).scalar()
 
 
-async def add_link(db: AsyncSession, case: ManagedTestCase, payload: Any, actor: Any) -> TestCaseRequirementLink:
+async def add_link(
+    db: AsyncSession, case: ManagedTestCase, payload: Any, actor: Any, *, in_feed: bool = True,
+) -> TestCaseRequirementLink:
     """Stage one manual link (and its ``test_case.requirement_linked`` row); the router commits.
 
     422 key / link type; 409 a retired case; 409 the normalised key already on
     the case (checked first, and the unique index answers the same under a
     race); 409 a retired requirement. A key the project has no record of gets one.
+    ``in_feed=False``: no row of its own in the feed (an import has one for the file).
     """
     key, normalized = validated_key(payload.requirement_key)
     link_type = (payload.link_type or "verifies").strip()
@@ -150,15 +153,16 @@ async def add_link(db: AsyncSession, case: ManagedTestCase, payload: Any, actor:
             await db.flush()
     except IntegrityError:
         raise HTTPException(status_code=409, detail=already) from None
-    await record_activity(
-        db,
-        project_id=case.project_id,
-        event_type="test_case.requirement_linked",
-        actor=ActorRef.from_user(actor),
-        entity_id=case.id,
-        entity_label=case.title,
-        context={"requirement_key": key, "link_type": link_type},
-    )
+    if in_feed:
+        await record_activity(
+            db,
+            project_id=case.project_id,
+            event_type="test_case.requirement_linked",
+            actor=ActorRef.from_user(actor),
+            entity_id=case.id,
+            entity_label=case.title,
+            context={"requirement_key": key, "link_type": link_type},
+        )
     # TM-4 A3: a link changes what the case is evidence for, so the sealed trail records it too.
     await audit_event(
         db, "test_case", case.id, case.project_id, "requirement_linked", actor,
@@ -167,9 +171,12 @@ async def add_link(db: AsyncSession, case: ManagedTestCase, payload: Any, actor:
     return link
 
 
-async def remove_link(db: AsyncSession, case: ManagedTestCase, link_id: uuid.UUID, actor: Any) -> None:
+async def remove_link(
+    db: AsyncSession, case: ManagedTestCase, link_id: uuid.UUID, actor: Any, *, in_feed: bool = True,
+) -> None:
     """Stage the removal of one of THIS case's links (another case's, another project's
-    and an unknown id are one 404, no oracle) and its ``test_case.requirement_unlinked`` row."""
+    and an unknown id are one 404, no oracle) and its ``test_case.requirement_unlinked`` row
+    (``in_feed``: as :func:`add_link`)."""
     link = (
         await db.execute(select(_L).where(_L.id == link_id, _L.test_case_id == case.id))
     ).scalar_one_or_none()
@@ -181,15 +188,16 @@ async def remove_link(db: AsyncSession, case: ManagedTestCase, link_id: uuid.UUI
     await db.delete(link)
     await db.flush()
     await records.drop_unused(db, case.project_id, normalized)
-    await record_activity(
-        db,
-        project_id=case.project_id,
-        event_type="test_case.requirement_unlinked",
-        actor=ActorRef.from_user(actor),
-        entity_id=case.id,
-        entity_label=case.title,
-        context={"requirement_key": key, "link_type": link_type},
-    )
+    if in_feed:
+        await record_activity(
+            db,
+            project_id=case.project_id,
+            event_type="test_case.requirement_unlinked",
+            actor=ActorRef.from_user(actor),
+            entity_id=case.id,
+            entity_label=case.title,
+            context={"requirement_key": key, "link_type": link_type},
+        )
     await audit_event(
         db, "test_case", case.id, case.project_id, "requirement_unlinked", actor,
         old_values={"requirement_key": key, "link_type": link_type, "requirement_title": title},

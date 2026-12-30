@@ -71,7 +71,7 @@ function current(over: Partial<ManagedTestCase> = {}): ManagedTestCase {
 describe('HISTORY_FIELDS', () => {
   it('lists the restorable fields plus status and owner, labelled', () => {
     expect(HISTORY_FIELDS.map((f) => f.key).sort()).toEqual([
-      'assignee_id', 'automation_status', 'custom_fields', 'description', 'estimated_duration_minutes', 'expected_result', 'feature_area',
+      'assignee_id', 'automation_status', 'custom_fields', 'description', 'estimated_duration_minutes', 'expected_result', 'external_ref', 'feature_area',
       'file_ids', 'is_automated', 'objective', 'parameters', 'preconditions', 'priority', 'requirement_links', 'severity', 'status', 'steps', 'suite_name',
       'tags', 'test_data', 'test_type', 'title',
     ])

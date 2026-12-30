@@ -397,6 +397,8 @@ Everyone sees and ends their own connections under **Profile › Connected assis
 
 **Protection in the database**, the card at the top (administrators): **Turn on** has the database refuse every change to audit records, signatures and saved versions of test cases, test plans and test strategies, also when the change comes from outside TestLookup. It is off until you turn it on. Records that reach their retention period are still removed, and a full project reset still works. A repair by hand in the database needs the protection off first: **Turn off** asks for a reason and keeps it in the audit log. Turn it on again when the work is done. The card shows what the database does at this moment, so it also says when the protection was switched off in the database itself.
 
+**Check of the audit records**, the card below it (administrators): **Check now** compares all audit records with their signed checkpoints and names each period in which a record was changed, removed or added since. It runs in the background, and the result stays on the page. The checkpoints are off until `AUDIT_SEAL_ENABLED=true` is set for the API and the worker; until then the card says that there is nothing to compare. `testlookup audit verify` does the same from a terminal.
+
 ### Activity log
 
 **Activity log** (`/activity`, one project): everything that happened in the project, in order — runs, analysis, releases, quality, configuration, membership, test management, integrations and agent actions. Search it (three characters or more), filter by category, by who did it (a user, an API key, a service account, the system or an agent) and by window, and open an event to see what changed. **Export CSV** needs `QA_LEAD` on the project.
