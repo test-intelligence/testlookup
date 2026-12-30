@@ -38,6 +38,22 @@ backup taken in step 2 together with the previous version's images.
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.2.0
+
+0.2.0 is a minor release and contains breaking changes. Take a backup and read
+this whole section before you upgrade from 0.1.1.
+
+The migration step applies `0283` through `0319`. Database migrations only move
+forward in production: to go back, restore the backup together with the 0.1.1
+images. An install that has test plans from 0.1.1 can try the upgrade on a copy
+first with `make rehearse-upgrade`
+([upgrade test management](docs/operations/upgrade-test-management.md)).
+
+Most new features are behind a flag that is on for a new install and off after
+an upgrade. Nothing in this list turns itself on when you upgrade.
+
 ### Summary report flaky percentage
 
 The Summary report response still includes the required `flaky_rate_pct` field,

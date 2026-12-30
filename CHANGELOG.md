@@ -7,6 +7,12 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
+The first minor release after 0.1.1. It contains breaking changes, and [UPGRADING.md](UPGRADING.md#020) lists each one. The ones most installs will meet: more reads now need the role in the project as well as on the instance; the Summary report's `flaky_rate_pct` is now `null`; evidence bundles wait for the report review where the review gate is enforced; and direct exports of test cases have a size limit.
+
+The largest additions are in test management (test plan runs with a result for each step, requirements with a coverage matrix, folders, custom fields, shared steps, baselines, electronic signatures, large imports with column mapping and undo), draft test cases from pull and merge requests, assistant connections (streamable HTTP, API key or OAuth sign-in, a Claude Desktop extension), and optional protection of audit records in the database. Most of these are behind a flag that is on for a new install and off after an upgrade, or off everywhere until an administrator turns it on.
+
 ### Added
 
 - An instance administrator can change one logger's level in every API and worker process for a limited time, without a restart: `PUT /api/v1/admin/log-levels/{logger}` with `level` and `ttl_seconds` (60 to 3600, default 900), `GET /api/v1/admin/log-levels` to list, `DELETE` to end one early. Only the application's own loggers can be named (the `logger` field of a log line); library loggers are refused because at `DEBUG` they print statement parameters. The override ends by itself, also when Redis/Valkey cannot be reached, and each change writes a settings audit row. Processes apply a change within 15 seconds. See `docs/operations/log-storage.md`. Tests: `backend/tests/routers/test_admin_log_level_routes.py`.
