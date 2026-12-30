@@ -104,7 +104,8 @@ opens in-namespace datastores to the backend, workers and beat; `k3s` and
   image manifest. Dispatch inputs: `source_sha`, `tier` (`smoke`,
   `regression`, `full`), `repeat` (`1` to `3` independent campaigns) and
   `verify_signals`. `release-e2e-nightly.yml` runs it daily at the `full`
-  tier. See [release checks](../e2e-runner/README.md).
+  tier on the newest `main` commit whose CI has passed, with that commit's own
+  journeys. See [release checks](../e2e-runner/README.md).
 - **`require-verified-sha.yml`** — the reusable gate `release.yml` calls:
   exactly one successful `ci.yml` push run on `main` for the commit, with its
   digest manifest. No workflow deploys to a managed cloud (`ci.yml` can deploy the `dev`
