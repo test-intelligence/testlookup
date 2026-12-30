@@ -5,6 +5,7 @@
 | ``test_case.approved`` | an approval, from the case, the bulk bar or a review queue |
 | ``test_case.status_changed`` | every status change, an approval included |
 | ``test_case.imported`` | an import that created or updated at least one case |
+| ``test_case.import_undone`` | an undo of an import that retired or restored at least one case |
 | ``test_plan.completed`` | a plan whose status becomes Completed |
 | ``test_plan_run.closed`` | a test plan run whose results became final |
 | ``baseline.created`` | a new baseline |
@@ -122,6 +123,21 @@ def import_payload(
     }
 
 
+def undo_payload(
+    project_id: uuid.UUID, import_id: uuid.UUID, counts: Mapping[str, int], *, undone_at: datetime,
+) -> dict[str, Any]:
+    """``import_id`` is the import that was undone, the one ``test_case.imported`` named."""
+    return {
+        "import_id": str(import_id),
+        "project_id": str(project_id),
+        "deprecated": int(counts.get("deprecated", 0)),
+        "restored": int(counts.get("restored", 0)),
+        "skipped": int(counts.get("skipped", 0)),
+        "deep_link": _link("tab=cases"),
+        "undone_at": _iso(undone_at),
+    }
+
+
 # ── staging ──────────────────────────────────────────────────────────────────
 
 
@@ -145,13 +161,25 @@ async def case_status_changed(
         )
 
 
-async def cases_imported(db: AsyncSession, project_id: uuid.UUID, counts: Mapping[str, int]) -> None:
+async def cases_imported(db: AsyncSession, project_id: uuid.UUID, counts: Mapping[str, int], *,
+                         import_id: uuid.UUID) -> None:
+    """``import_id`` is the import's own id, the one its page and its report have."""
     if settings.AI_OFFLINE_MODE:
         return
-    import_id = uuid.uuid4()
     await stage_event(
         "test_case.imported", db, project_id=project_id, scope=f"test-case-import:{import_id}",
         payload=import_payload(project_id, import_id, counts, imported_at=datetime.now(timezone.utc)),
+    )
+
+
+async def import_undone(db: AsyncSession, project_id: uuid.UUID, counts: Mapping[str, int], *,
+                        import_id: uuid.UUID, undo_id: uuid.UUID) -> None:
+    """An undo that was cancelled and started again is a new occurrence, with the counts of both."""
+    if settings.AI_OFFLINE_MODE:
+        return
+    await stage_event(
+        "test_case.import_undone", db, project_id=project_id, scope=f"test-case-import-undo:{undo_id}",
+        payload=undo_payload(project_id, import_id, counts, undone_at=datetime.now(timezone.utc)),
     )
 
 

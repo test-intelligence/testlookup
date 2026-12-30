@@ -10,42 +10,25 @@ as typed (a leading ``=`` is data; every export escapes it again) and only the
 one ``'`` an export adds before a formula character is removed. Log lines carry
 counts and ids only, never a cell, a title or the file's content.
 
-Stage-only: the router commits (once, when at least one case was created).
+Reading the file is ``test_case_import_file``. The steps here are shared: the
+direct import (:func:`import_cases`) judges and applies a small file at once, a
+background import (``app/worker/test_case_import_runner.py``) a batch at a time.
+
+Stage-only: the router commits (once, when at least one case was created or
+changed), and the runner after each batch.
 """
 
 from __future__ import annotations
 
-import csv
-import io
 import json
 import re
-import zipfile
 from dataclasses import dataclass, field
-from datetime import date, datetime
-from typing import Any, Generator, Optional, Sequence
+from typing import Any, Optional, Sequence
 
 import structlog
-from fastapi import HTTPException, UploadFile
+from fastapi import HTTPException
 
-from app.core.test_library_vocab import (
-    FORMULA_PREFIXES,
-    IMPORT_FOLDER_HEADERS,
-    IMPORT_HEADERS,
-    IMPORT_IGNORED_HEADERS,
-    IMPORT_MAX_BYTES,
-    IMPORT_MAX_ROWS,
-    IMPORT_MAX_XLSX_UNCOMPRESSED,
-    IMPORT_NO_TITLE_COLUMN,
-    IMPORT_NOT_A_FILE,
-    IMPORT_REQUIREMENT_HEADERS,
-    IMPORT_TOO_LARGE,
-    IMPORT_TOO_MANY_ROWS,
-    IMPORT_UNREADABLE,
-    IMPORT_UPSERT_HEADERS,
-    IMPORT_V2_HEADERS,
-    IMPORT_XLSX_TOO_BIG,
-    normalize_external_ref,
-)
+from app.core.test_library_vocab import normalize_external_ref
 from app.services import test_case_export_service as export_service
 from app.services import test_case_external_ref as external_refs
 from app.services import test_case_field_service as field_service
@@ -58,212 +41,19 @@ from app.services.shared_step_service import kept_links
 from app.services.shared_step_vocab import link_keys, link_of, links_in, read_link
 from app.services.test_case_field_vocab import Field, FieldError
 from app.services.test_case_folder_vocab import FolderNameError, key_of, key_of_names, split_path
+from app.services.test_case_import_file import (
+    CUSTOM,
+    ParsedImport,
+    cell_text,
+    header_key,
+    parse_upload,
+    safe_file_name,
+    targets_of,
+    unquote_export_cell,
+)
 from app.services.test_management_audit_service import activity_summarised_elsewhere
 
 logger = structlog.get_logger(__name__)
-
-_READ_CHUNK = 64 * 1024
-_XML_INVALID = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")      # = test_management_exports._strip_control_chars
-_FILE_NAME_UNSAFE = re.compile(r"[\x00-\x1f\x7f]")
-_XLSX_MAGIC = b"PK\x03\x04"
-
-
-@dataclass
-class ParsedImport:
-    """A parsed upload: the format, the header report, and the data rows by column key."""
-
-    format: str
-    recognised: list[str] = field(default_factory=list)
-    ignored: list[str] = field(default_factory=list)
-    unknown: list[str] = field(default_factory=list)
-    #: every field (or ``status`` / ``case_id`` / ``version``) the file has a column for
-    fields: set[str] = field(default_factory=set)
-    #: (spreadsheet row number, {field or "status": raw cell text})
-    rows: list[tuple[int, dict[str, str]]] = field(default_factory=list)
-
-
-async def read_bounded(upload: UploadFile, max_bytes: int = IMPORT_MAX_BYTES) -> bytes:
-    """The upload's bytes; 413 ``IMPORT_TOO_LARGE`` as soon as it is over the cap (never read past it)."""
-    chunks: list[bytes] = []
-    total = 0
-    while True:
-        chunk = await upload.read(_READ_CHUNK)
-        if not chunk:
-            break
-        total += len(chunk)
-        if total > max_bytes:
-            raise HTTPException(status_code=413, detail=IMPORT_TOO_LARGE)
-        chunks.append(chunk)
-    return b"".join(chunks)
-
-
-def safe_file_name(raw: Optional[str]) -> str:
-    """The upload's base name, control characters dropped, at most 200 characters."""
-    name = re.split(r"[\\/]", raw or "")[-1]
-    name = _FILE_NAME_UNSAFE.sub("", name).strip()
-    return (name or "upload")[:200]
-
-
-def _cell_text(value: Any) -> str:
-    """One cell as text: a number as its digits, a date as an ISO date, a boolean as Yes / No."""
-    if value is None:
-        return ""
-    if isinstance(value, bool):
-        return "Yes" if value else "No"
-    if isinstance(value, datetime):
-        return value.date().isoformat()
-    if isinstance(value, date):
-        return value.isoformat()
-    if isinstance(value, float):
-        return str(int(value)) if value.is_integer() else repr(value)
-    return str(value)
-
-
-def _csv_rows(content: bytes) -> Generator[list[str], None, None]:
-    try:
-        text = content.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        raise HTTPException(status_code=422, detail=IMPORT_UNREADABLE) from None
-    try:
-        delimiter = csv.Sniffer().sniff(text[:8192], delimiters=",;\t").delimiter
-    except csv.Error:
-        delimiter = ","
-    reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
-    try:
-        for row in reader:
-            yield list(row)
-    except csv.Error:                       # a cell over csv.field_size_limit (untouched), a NUL ...
-        raise HTTPException(status_code=422, detail=IMPORT_UNREADABLE) from None
-
-
-def _xlsx_rows(content: bytes) -> Generator[list[str], None, None]:
-    if not content.startswith(_XLSX_MAGIC):
-        raise HTTPException(status_code=400, detail=IMPORT_NOT_A_FILE)
-    try:
-        with zipfile.ZipFile(io.BytesIO(content)) as archive:
-            expanded = sum(member.file_size for member in archive.infolist())
-    except (zipfile.BadZipFile, ValueError, OSError):
-        raise HTTPException(status_code=422, detail=IMPORT_UNREADABLE) from None
-    if expanded > IMPORT_MAX_XLSX_UNCOMPRESSED:
-        raise HTTPException(status_code=422, detail=IMPORT_XLSX_TOO_BIG)
-    from openpyxl import load_workbook      # defusedxml is installed: openpyxl parses through it
-
-    try:
-        workbook = load_workbook(io.BytesIO(content), read_only=True, data_only=True, keep_links=False)
-    except Exception:  # noqa: BLE001 -- any malformed workbook is the one sentence
-        raise HTTPException(status_code=422, detail=IMPORT_UNREADABLE) from None
-    try:
-        sheet = workbook.worksheets[0] if workbook.worksheets else None
-        if sheet is None:
-            return
-        for values in sheet.iter_rows(values_only=True):
-            yield [_cell_text(v) for v in values]
-    except HTTPException:
-        raise
-    except Exception:  # noqa: BLE001
-        raise HTTPException(status_code=422, detail=IMPORT_UNREADABLE) from None
-    finally:
-        workbook.close()
-
-
-def _header_key(text: str) -> str:
-    return " ".join(text.split()).lower()
-
-
-def unquote_export_cell(text: str) -> tuple[str, bool]:
-    """The exact inverse of ``_excel_text``: ONE leading ``'`` before a formula character is removed."""
-    if text.startswith("'") and text[1:].lstrip().startswith(FORMULA_PREFIXES):
-        return text[1:], True
-    return text, False
-
-
-def _format_of(file_name: str) -> str:
-    lowered = (file_name or "").lower()
-    if lowered.endswith(".csv"):
-        return "csv"
-    if lowered.endswith(".xlsx"):
-        return "xlsx"
-    raise HTTPException(status_code=400, detail=IMPORT_NOT_A_FILE)
-
-
-#: A column of one of the project's own fields: this and the field's key.
-_CUSTOM = "custom:"
-
-
-def _targets(*, upsert: bool = False, folders: bool = False, requirements: bool = False,
-             custom: Sequence[Field] = ()) -> dict[str, str]:
-    """Header (lower case) -> what it fills: a field, ``status``, or what the row does with it.
-
-    ``upsert`` also reads ``ID`` and ``Version`` (ignored otherwise), ``folders``
-    ``Folder path`` and ``requirements`` ``Requirements`` (unknown columns while
-    the project has them off) and ``custom`` a ``Field: <name>`` column for each
-    of these fields."""
-    return {
-        **{_header_key(field_vocab.HEADER_PREFIX + own.name): _CUSTOM + own.key for own in custom},
-        **(IMPORT_FOLDER_HEADERS if folders else {}),
-        **(IMPORT_REQUIREMENT_HEADERS if requirements else {}),
-        **(IMPORT_UPSERT_HEADERS if upsert else {}),
-        "status": "status",
-        **IMPORT_V2_HEADERS,
-        **IMPORT_HEADERS,
-    }
-
-
-def _columns(header: list[str], parsed: ParsedImport, targets: dict[str, str], *,
-             apply_status: bool = False) -> dict[int, str]:
-    """Column index -> what it fills (:func:`_targets`); fills the header report. The first of a repeated header wins."""
-    columns: dict[int, str] = {}
-    taken: set[str] = set()
-    for index, raw in enumerate(header):
-        written = raw.strip()
-        if not written:
-            continue
-        key = _header_key(written)
-        target = targets.get(key)
-        if target is not None and target not in taken:
-            columns[index] = target
-            taken.add(target)
-            (parsed.ignored if target == "status" and not apply_status else parsed.recognised).append(written)
-        elif key in IMPORT_IGNORED_HEADERS and target is None:
-            parsed.ignored.append(written)
-        else:
-            parsed.unknown.append(written)
-    if "title" not in taken:
-        raise HTTPException(status_code=422, detail=IMPORT_NO_TITLE_COLUMN)
-    parsed.fields = taken
-    return columns
-
-
-def parse_upload(file_name: str, content: bytes, *, upsert: bool = False, folders: bool = False,
-                 custom: Sequence[Field] = (), requirements: bool = False, apply_status: bool = False) -> ParsedImport:
-    """Pure: the format, the header report and every non-empty data row (at most ``IMPORT_MAX_ROWS``).
-
-    400 not a .csv / .xlsx (or an .xlsx that is no zip); 422 unreadable, a
-    workbook expanding past 50 MB, no Title column, more than 2,000 rows.
-    """
-    fmt = _format_of(file_name)
-    parsed = ParsedImport(format=fmt)
-    rows = _csv_rows(content) if fmt == "csv" else _xlsx_rows(content)
-    columns: Optional[dict[int, str]] = None
-    try:
-        for number, cells in enumerate(rows, start=1):
-            if not any((c or "").strip() for c in cells):
-                continue                                   # a fully empty row is skipped, not counted
-            if columns is None:
-                targets = _targets(upsert=upsert, folders=folders, requirements=requirements, custom=custom)
-                columns = _columns(cells, parsed, targets, apply_status=apply_status)
-                continue
-            if len(parsed.rows) >= IMPORT_MAX_ROWS:
-                raise HTTPException(status_code=422, detail=IMPORT_TOO_MANY_ROWS)
-            values = {target: _XML_INVALID.sub("", cells[index]) for index, target in columns.items()
-                      if index < len(cells) and cells[index]}
-            parsed.rows.append((number, values))
-    finally:
-        rows.close()                                       # the workbook closes with its generator
-    if columns is None:
-        raise HTTPException(status_code=422, detail=IMPORT_NO_TITLE_COLUMN)
-    return parsed
-
 
 # ── one row -> the create payload's fields, or why not ───────────────────────
 
@@ -377,7 +167,7 @@ def check_row(row: int, raw: dict[str, str], custom: Sequence[Field] = (), *,
     ``title_now``: the title of the case the row names, when the row does not change it."""
     from app.core import test_library_vocab as v
 
-    labels = {**_COLUMN_LABELS, **{_CUSTOM + own.key: own.name for own in custom}}
+    labels = {**_COLUMN_LABELS, **{CUSTOM + own.key: own.name for own in custom}}
     check = RowCheck(row=row, fields={}, reasons=[], warnings=[])
     cells: dict[str, str] = {}
     for key, text in raw.items():
@@ -388,8 +178,8 @@ def check_row(row: int, raw: dict[str, str], custom: Sequence[Field] = (), *,
             check.reasons.append(v.IMPORT_ROW_CELL_TOO_LONG.format(column=labels[key]))
             continue
         cells[key] = text
-        if key.startswith(_CUSTOM):
-            check.custom[key.removeprefix(_CUSTOM)] = text
+        if key.startswith(CUSTOM):
+            check.custom[key.removeprefix(CUSTOM)] = text
     title = cells.get("title", "").strip() if title_now is None else title_now
     if title_now is None and not 3 <= len(title) <= 500:
         check.reasons.append(v.IMPORT_ROW_TITLE)
@@ -518,9 +308,9 @@ async def _custom_columns(db: Any, project_id: Any, parsed: ParsedImport, custom
     """The fields with the people the file's cells and the stored cases name: at most three reads."""
     if not custom:
         return CustomColumns()
-    in_file = frozenset(name.removeprefix(_CUSTOM) for name in parsed.fields if name.startswith(_CUSTOM))
+    in_file = frozenset(name.removeprefix(CUSTOM) for name in parsed.fields if name.startswith(CUSTOM))
     persons = [own.key for own in custom if own.type == field_vocab.USER and own.key in in_file]
-    written = {unquote_export_cell(raw.get(_CUSTOM + key, ""))[0] for _row, raw in parsed.rows for key in persons}
+    written = {unquote_export_cell(raw.get(CUSTOM + key, ""))[0] for _row, raw in parsed.rows for key in persons}
     named = {str(row.custom_fields[key]) for row in stored.values() for key in persons if (row.custom_fields or {}).get(key)}
     return CustomColumns(
         fields=custom, in_file=in_file,
@@ -597,15 +387,12 @@ class Known:
     allowance: import_changes.Allowance = field(default_factory=import_changes.Allowance)
 
 
-async def import_cases(db: Any, *, project_id: Any, actor: Any, file_name: str, content: bytes,
-                       dry_run: bool, mode: str = "create", folders: bool = False,
-                       custom: Sequence[Field] = (), shared: bool = False, requirements: bool = False,
-                       apply_status: bool = False) -> dict:
-    """A ``TestCaseImportResponse`` body. A dry run writes nothing (no add, no flush); an apply
-    creates each valid row in its own SAVEPOINT and stages ONE ``test_case.imported`` row.
+@dataclass(frozen=True)
+class Options:
+    """What an import was asked for, and what the project has on.
 
     ``mode="upsert"``: a row whose ``ID`` cell is filled updates that case
-    (``plan_update``); every other row is created as in ``mode="create"``.
+    (:func:`plan_update`); every other row is created as in ``mode="create"``.
 
     ``folders`` (they are on for the project): the ``Folder path`` column puts
     each case in its folder. A folder the project does not have is named by the
@@ -620,26 +407,112 @@ async def import_cases(db: Any, *, project_id: Any, actor: Any, file_name: str, 
 
     ``apply_status``: the ``Status`` column is applied too, past the rules a
     person's change follows. The route lets only an administrator ask for it."""
-    from app.core.test_library_vocab import (
-        IMPORT_DUPLICATE_EXISTING,
-        IMPORT_DUPLICATE_REF,
-        IMPORT_DUPLICATE_REF_ROW,
-        IMPORT_DUPLICATE_ROW,
-        IMPORT_SAVE_FAILED,
-    )
-    from app.models.schemas import ManagedTestCaseCreate
+
+    mode: str = "create"
+    folders: bool = False
+    custom: Sequence[Field] = ()
+    shared: bool = False
+    requirements: bool = False
+    apply_status: bool = False
+
+    @property
+    def upsert(self) -> bool:
+        return self.mode == "upsert"
+
+    def reading(self) -> dict[str, Any]:
+        """The arguments of ``parse_upload`` / ``read_rows``."""
+        return {"upsert": self.upsert, "folders": self.folders, "custom": self.custom,
+                "requirements": self.requirements, "apply_status": self.apply_status}
+
+
+@dataclass
+class Run:
+    """One pass over a file: what the project had when it began, and what its earlier rows did.
+
+    A direct import judges the whole file at once. A background import judges it
+    in batches and hands the same ``Run`` to each, so a row is told apart from
+    every earlier row of the file, not only from those of its own batch."""
+
+    project_id: Any
+    file_name: str
+    options: Options
+    fingerprints: dict[str, tuple[Any, str]] = field(default_factory=dict)   # what the library has -> (id, title)
+    signatures: bool = False                                     # an approval or a rejection needs a signature here
+    allowance: import_changes.Allowance = field(default_factory=import_changes.Allowance)
+    seen_ids: dict[Any, int] = field(default_factory=dict)       # case id -> the row whose ID cell named it
+    seen_rows: dict[str, int] = field(default_factory=dict)      # fingerprint -> the row that creates it
+    seen_refs: dict[str, int] = field(default_factory=dict)      # external ref -> the row that has it
+    own: dict[Any, int] = field(default_factory=dict)            # case id -> the row of an earlier batch that wrote it
+    new_folders: list[str] = field(default_factory=list)         # the folders its rows need and the project lacks
+
+
+@dataclass
+class Judged:
+    """The rows of one batch as they were judged: a result each, and what an apply writes."""
+
+    results: list[dict] = field(default_factory=list)
+    updates: list[tuple[RowCheck, Any, Any]] = field(default_factory=list)      # row, case id, ManagedTestCaseUpdate
+    creates: list[tuple[RowCheck, Any, str]] = field(default_factory=list)      # row, ManagedTestCaseCreate, fingerprint
+    new_folders: list[str] = field(default_factory=list)                        # of this batch and those before it
+
+
+@dataclass
+class Written:
+    """What an apply did to one case, as an undo needs it."""
+
+    case_id: Any
+    version_before: Optional[int]                                # None: the import created the case
+    version_after: int
+    facts: dict[str, list[Any]] = field(default_factory=dict)    # field -> [before, after], for what no version restores
+
+
+async def start_run(db: Any, *, project_id: Any, file_name: str, options: Options,
+                    changes_chars: int = import_changes.ANSWER_CHARS) -> Run:
     from app.services.test_signature_service import signatures_required
 
+    return Run(
+        project_id=project_id, file_name=safe_file_name(file_name), options=options,
+        fingerprints=await _existing_fingerprints(db, project_id),
+        signatures=options.apply_status and await signatures_required(db, project_id),
+        allowance=import_changes.Allowance(changes_chars),
+    )
+
+
+async def import_cases(db: Any, *, project_id: Any, actor: Any, file_name: str, content: bytes,
+                       dry_run: bool, **asked: Any) -> dict:
+    """A ``TestCaseImportResponse`` body: the direct import, a whole small file in one transaction.
+
+    A dry run writes nothing (no add, no flush); an apply creates each valid row
+    in its own SAVEPOINT, stages ONE ``test_case.imported`` row and records the
+    import (``import_id``), so that it can be undone. ``asked``: :class:`Options`.
+    """
+    from app.services import test_case_import_record as record
+
+    options = Options(**asked)
     name = safe_file_name(file_name)
-    upsert = mode == "upsert"
-    parsed = parse_upload(name, content, upsert=upsert, folders=folders, custom=custom, requirements=requirements,
-                          apply_status=apply_status)
-    fingerprints = await _existing_fingerprints(db, project_id)
-    known = Known(apply_status=apply_status)
+    parsed = parse_upload(name, content, **options.reading())
+    run = await start_run(db, project_id=project_id, file_name=name, options=options)
+    judged = await judge_rows(db, run, parsed)
+    response = _response(run, dry_run, parsed, judged)
+    if dry_run:
+        return response
+    written = await apply_rows(db, run, judged, actor)
+    response["summary"] = _summary(judged, dry_run=False, mode=options.mode)
+    if written:
+        response["import_id"] = await record.record_direct(
+            db, run, parsed, judged, written, actor=actor, file_bytes=len(content),
+        )
+    return response
+
+
+async def judge_rows(db: Any, run: Run, parsed: ParsedImport) -> Judged:
+    """Judge ``parsed.rows`` (a whole file, or one batch of it) and remember in ``run`` what a later row needs."""
+    options, upsert = run.options, run.options.upsert
+    known = Known(apply_status=options.apply_status, signatures=run.signatures, allowance=run.allowance)
     if upsert:
-        await _read_stored(db, project_id, parsed, known, folders=folders, custom=custom, requirements=requirements)
-    known.columns = await _custom_columns(db, project_id, parsed, custom, known.cases)
-    known.signatures = apply_status and await signatures_required(db, project_id)
+        await _read_stored(db, run.project_id, parsed, known, folders=options.folders, custom=options.custom,
+                           requirements=options.requirements)
+    known.columns = await _custom_columns(db, run.project_id, parsed, options.custom, known.cases)
     rows: list[tuple[RowCheck, dict[str, str], set[str]]] = []
     for row, raw in parsed.rows:
         stored = known.cases.get(_stored_id(raw)) if upsert else None
@@ -647,80 +520,101 @@ async def import_cases(db: Any, *, project_id: Any, actor: Any, file_name: str, 
         if stored is not None:
             raw, columns = import_changes.edited(raw, columns, known.exported[stored.id])
         title_now = stored.title if stored is not None and "title" not in columns else None
-        rows.append((check_row(row, raw, custom, title_now=title_now), raw, columns))
+        rows.append((check_row(row, raw, options.custom, title_now=title_now), raw, columns))
     checks = [check for check, _raw, _columns in rows]
-    known.owners = await field_service.people_by_text(db, project_id, {check.owner for check in checks})
+    known.owners = await field_service.people_by_text(db, run.project_id, {check.owner for check in checks})
     known.refs = await external_refs.cases_with(
-        db, project_id, {check.fields["external_ref"] for check in checks if check.fields.get("external_ref")},
+        db, run.project_id,
+        {check.fields["external_ref"] for check in checks if check.fields.get("external_ref")},
     )
     if any(check.requirements for check in checks):
-        known.retired = await retired_facts(db, project_id)
-    await _with_shared_steps(db, project_id, checks, [raw for _check, raw, _columns in rows], known.cases,
-                             enabled=shared)
-    seen_ids: dict[Any, int] = {}
-    seen_rows: dict[str, int] = {}
-    seen_refs: dict[str, int] = {}
-    results: list[dict] = []
-    to_update: list[tuple[RowCheck, Any, Any]] = []
-    to_create: list[tuple[RowCheck, ManagedTestCaseCreate, str]] = []
+        known.retired = await retired_facts(db, run.project_id)
+    await _with_shared_steps(db, run.project_id, checks, [raw for _check, raw, _columns in rows], known.cases,
+                             enabled=options.shared)
+    judged = Judged()
     for check, raw, columns in rows:
-        ref = check.fields.get("external_ref")
         if upsert and raw.get("case_id", "").strip():
-            if ref in seen_refs:
-                check.reasons.append(IMPORT_DUPLICATE_REF_ROW.format(ref=ref, row=seen_refs[ref]))
-            planned = plan_update(check, raw, columns, known, seen_ids, name)
-            results.append(planned.result)
-            if planned.payload is not None:
-                to_update.append((check, planned.case_id, planned.payload))
-                if ref is not None:
-                    seen_refs.setdefault(ref, check.row)
-            continue
-        own_values = known.columns.judge(check, None)
-        check.reasons += file_columns.refused_links(check.requirements or [], [], known.retired)
-        if apply_status:
-            _judge_status(check, raw, known, now="draft")
-        if check.reasons:
-            results.append(_row_result(check, "invalid"))
-            continue
-        try:
-            payload = ManagedTestCaseCreate(
-                project_id=project_id, custom_fields=own_values or None, assignee_id=_owner_id(check, known),
-                **check.fields,
-            )
-        except Exception as exc:  # noqa: BLE001 -- a schema limit is this row's reason
-            check.reasons.append(IMPORT_SAVE_FAILED.format(detail=_validation_detail(exc)))
-            results.append(_row_result(check, "invalid"))
-            continue
-        fp = _fingerprint(payload.title, payload.objective, check.fields["steps"], payload.expected_result)
-        if ref in known.refs:
-            case_id, title = known.refs[ref]
-            check.reasons.append(IMPORT_DUPLICATE_REF.format(ref=ref))
-            results.append(_row_result(check, "duplicate", duplicate_of={"case_id": case_id, "title": title}))
-        elif ref in seen_refs:
-            check.reasons.append(IMPORT_DUPLICATE_REF_ROW.format(ref=ref, row=seen_refs[ref]))
-            results.append(_row_result(check, "duplicate", duplicate_of={"row": seen_refs[ref]}))
-        elif fp in fingerprints:
-            case_id, title = fingerprints[fp]
-            check.reasons.append(IMPORT_DUPLICATE_EXISTING)
-            results.append(_row_result(check, "duplicate", duplicate_of={"case_id": case_id, "title": title}))
-        elif fp in seen_rows:
-            check.reasons.append(IMPORT_DUPLICATE_ROW.format(row=seen_rows[fp]))
-            results.append(_row_result(check, "duplicate", duplicate_of={"row": seen_rows[fp]}))
+            _judge_update(run, known, judged, check, raw, columns)
         else:
-            seen_rows[fp] = check.row
-            if ref is not None:
-                seen_refs[ref] = check.row
-            results.append(_row_result(check, "create"))
-            to_create.append((check, payload, fp))
-    new_folders = await folder_service.missing_paths(
-        db, project_id, [entry[0].folder for entry in (*to_update, *to_create) if entry[0].moves],
+            _judge_create(run, known, judged, check, raw)
+    run.new_folders = judged.new_folders = await folder_service.missing_paths(
+        db, run.project_id,
+        [*map(split_path, run.new_folders),
+         *(entry[0].folder for entry in (*judged.updates, *judged.creates) if entry[0].moves)],
     )
-    if not dry_run:
-        await _apply(db, project_id=project_id, actor=actor, file_name=name, rows=to_create, results=results,
-                     updates=to_update)
-    return _response(project_id, dry_run, name, parsed, results, attempted=len(to_create),
-                     mode=mode, update_attempted=len(to_update), new_folders=new_folders,
-                     apply_status=apply_status)
+    return judged
+
+
+def _judge_update(run: Run, known: Known, judged: Judged, check: RowCheck, raw: dict[str, str],
+                  columns: set[str]) -> None:
+    from app.core.test_library_vocab import IMPORT_DUPLICATE_REF_ROW
+
+    ref = check.fields.get("external_ref")
+    if ref in run.seen_refs:
+        check.reasons.append(IMPORT_DUPLICATE_REF_ROW.format(ref=ref, row=run.seen_refs[ref]))
+    planned = plan_update(check, raw, columns, known, run.seen_ids, run.file_name)
+    judged.results.append(planned.result)
+    if planned.payload is not None:
+        judged.updates.append((check, planned.case_id, planned.payload))
+        if ref is not None:
+            run.seen_refs.setdefault(ref, check.row)
+
+
+def _judge_create(run: Run, known: Known, judged: Judged, check: RowCheck, raw: dict[str, str]) -> None:
+    from app.core.test_library_vocab import IMPORT_SAVE_FAILED
+    from app.models.schemas import ManagedTestCaseCreate
+
+    own_values = known.columns.judge(check, None)
+    check.reasons += file_columns.refused_links(check.requirements or [], [], known.retired)
+    if known.apply_status:
+        _judge_status(check, raw, known, now="draft")
+    if check.reasons:
+        judged.results.append(_row_result(check, "invalid"))
+        return
+    try:
+        payload = ManagedTestCaseCreate(
+            project_id=run.project_id, custom_fields=own_values or None, assignee_id=_owner_id(check, known),
+            **check.fields,
+        )
+    except Exception as exc:  # noqa: BLE001 -- a schema limit is this row's reason
+        check.reasons.append(IMPORT_SAVE_FAILED.format(detail=_validation_detail(exc)))
+        judged.results.append(_row_result(check, "invalid"))
+        return
+    fp = _fingerprint(payload.title, payload.objective, check.fields["steps"], payload.expected_result)
+    ref = check.fields.get("external_ref")
+    duplicate = _duplicate_of(run, known, ref, fp)
+    if duplicate is not None:
+        reason, of = duplicate
+        check.reasons.append(reason)
+        judged.results.append(_row_result(check, "duplicate", duplicate_of=of))
+        return
+    run.seen_rows[fp] = check.row
+    if ref is not None:
+        run.seen_refs[ref] = check.row
+    judged.results.append(_row_result(check, "create"))
+    judged.creates.append((check, payload, fp))
+
+
+def _duplicate_of(run: Run, known: Known, ref: Optional[str], fp: str) -> Optional[tuple[str, dict[str, Any]]]:
+    """Why a new case is one the library or an earlier row has already, and which; ``None`` when it is neither.
+
+    A case that an earlier batch of this import wrote is in the library by now.
+    It is still named as the row it came from."""
+    from app.core import test_library_vocab as v
+
+    if ref in known.refs and known.refs[ref][0] not in run.own:
+        case_id, title = known.refs[ref]
+        return v.IMPORT_DUPLICATE_REF.format(ref=ref), {"case_id": case_id, "title": title}
+    ref_row = run.own[known.refs[ref][0]] if ref in known.refs else run.seen_refs.get(ref) if ref else None
+    if ref_row is not None:
+        return v.IMPORT_DUPLICATE_REF_ROW.format(ref=ref, row=ref_row), {"row": ref_row}
+    if fp in run.fingerprints and run.fingerprints[fp][0] not in run.own:
+        case_id, title = run.fingerprints[fp]
+        return v.IMPORT_DUPLICATE_EXISTING, {"case_id": case_id, "title": title}
+    row = run.own[run.fingerprints[fp][0]] if fp in run.fingerprints else run.seen_rows.get(fp)
+    if row is not None:
+        return v.IMPORT_DUPLICATE_ROW.format(row=row), {"row": row}
+    return None
 
 
 def _owner_id(check: RowCheck, known: Known) -> Any:
@@ -803,12 +697,12 @@ async def _read_stored(db: Any, project_id: Any, parsed: ParsedImport, known: Kn
         return
     rows = list(known.cases.values())
     records = await export_service.case_records(db, rows, folders=folders, requirements=requirements, last_run=False)
-    targets = _targets(folders=folders, requirements=requirements)
+    targets = targets_of(folders=folders, requirements=requirements)
     for row, record in zip(rows, records):
         known.records[row.id] = record
         known.exported[row.id] = {
-            targets[_header_key(header)]: _cell_text(value)
-            for header, value in export_service.file_cells(record).items() if _header_key(header) in targets
+            targets[header_key(header)]: cell_text(value)
+            for header, value in export_service.file_cells(record).items() if header_key(header) in targets
         }
         known.folder_keys[row.id] = key_of(record.get("folder_path") or "")
     behind = {
@@ -1017,21 +911,47 @@ def plan_update(check: RowCheck, raw: dict[str, str], columns: set[str], known: 
     )
 
 
-async def _written(db: Any, case_id: Any, payload: Any, check: RowCheck, actor: Any) -> Any:
-    """The case with the row's requirement links and then its edit, saved through the editor's own path: the
-    version it makes has the links as the row says. A row without an edit makes no version."""
+async def _facts(db: Any, case: Any, *, links: bool) -> dict[str, Any]:
+    """What an import can change on a case that restoring a version does not put back."""
+    from app.services.test_case_lifecycle_service import requirement_links_of
+
+    found: dict[str, Any] = {
+        "status": str(getattr(case.status, "value", case.status)),
+        "assignee_id": str(case.assignee_id) if case.assignee_id else None,
+        "folder_id": str(case.folder_id) if case.folder_id else None,
+        "external_ref": case.external_ref,
+    }
+    if links:
+        found["requirement_links"] = await requirement_links_of(db, case.id)
+    return found
+
+
+async def _edited(db: Any, run: Run, case_id: Any, payload: Any, check: RowCheck, actor: Any) -> Written:
+    """The case with the row's requirement links, then its edit, then its status, saved through the editor's
+    own path: the version the edit makes has the links as the row says. A row without an edit makes no version."""
+    from app.core.test_library_vocab import IMPORT_ROW_ID
     from app.services import test_management_service as cases
+    from app.services.duplicate_detection_service import compute_dup_fingerprint
 
     case = await cases.get_test_case_or_404(db, case_id, for_update=True)
     if case.version != payload.expected_version:
         raise HTTPException(status_code=409, detail={
             "current_version": case.version, "expected_version": payload.expected_version,
         })
+    links = check.requirements is not None
+    before, version_before = await _facts(db, case, links=links), case.version
     if check.requirements is not None:
         await file_columns.set_requirements(db, case, check.requirements, actor)
     if payload.model_fields_set - {"expected_version", "change_summary"}:
         case = await cases.update_managed_test_case(db, case_id, payload, actor, change_type="imported")
-    return case
+    if case.project_id != run.project_id:                  # moved between the read and the lock
+        raise HTTPException(status_code=404, detail=IMPORT_ROW_ID)
+    await _set_status(db, case, check, actor, run.file_name, new=False)
+    case.dup_fingerprint = compute_dup_fingerprint(case)
+    await db.flush()
+    after = await _facts(db, case, links=links)
+    return Written(case_id, version_before, case.version,
+                   {name: [before[name], after[name]] for name in before if before[name] != after[name]})
 
 
 async def _set_status(db: Any, case: Any, check: RowCheck, actor: Any, file_name: str, *, new: bool) -> None:
@@ -1044,24 +964,18 @@ async def _set_status(db: Any, case: Any, check: RowCheck, actor: Any, file_name
                             reason=IMPORT_STATUS_REASON.format(file=file_name, row=check.row))
 
 
-async def _apply_updates(db: Any, *, project_id: Any, actor: Any, updates: Sequence[tuple[RowCheck, Any, Any]],
-                         by_row: dict[int, dict], file_name: str) -> int:
+async def _apply_updates(db: Any, run: Run, updates: Sequence[tuple[RowCheck, Any, Any]], actor: Any,
+                         by_row: dict[int, dict]) -> dict[int, Written]:
     """Each update through the editor's own path, in its own SAVEPOINT: a new version and an audit
     row per case. A case edited since the dry run is a ``conflict``, never overwritten."""
-    from app.core.test_library_vocab import IMPORT_ROW_ID, IMPORT_SAVE_FAILED
-    from app.services.duplicate_detection_service import compute_dup_fingerprint
+    from app.core.test_library_vocab import IMPORT_SAVE_FAILED
 
-    updated = 0
+    written: dict[int, Written] = {}
     for check, case_id, payload in updates:
         result = by_row[check.row]
         try:
             async with db.begin_nested():
-                case = await _written(db, case_id, payload, check, actor)
-                if case.project_id != project_id:          # moved between the read and the lock
-                    raise HTTPException(status_code=404, detail=IMPORT_ROW_ID)
-                await _set_status(db, case, check, actor, file_name, new=False)
-                case.dup_fingerprint = compute_dup_fingerprint(case)
-                await db.flush()
+                edited = await _edited(db, run, case_id, payload, check, actor)
         except HTTPException as exc:
             detail = exc.detail
             result.update(changed_fields=[], changes=None, new_status=None)
@@ -1077,9 +991,9 @@ async def _apply_updates(db: Any, *, project_id: Any, actor: Any, updates: Seque
             result.update(outcome="invalid", changed_fields=[], changes=None, new_status=None,
                           reasons=[IMPORT_SAVE_FAILED.format(detail=_validation_detail(exc))])
             continue
-        updated += 1
+        written[check.row] = edited
         result.update(outcome="updated")
-    return updated
+    return written
 
 
 def _placed(payload: Any, places: dict[int, Any], check: RowCheck) -> Any:
@@ -1088,37 +1002,30 @@ def _placed(payload: Any, places: dict[int, Any], check: RowCheck) -> Any:
 
 
 @activity_summarised_elsewhere
-async def _apply(db: Any, *, project_id: Any, actor: Any, file_name: str,
-                 rows: list[tuple[RowCheck, Any, str]], results: list[dict],
-                 updates: Sequence[tuple[RowCheck, Any, Any]] = ()) -> None:
-    """Create (and, for an upsert, update) each row in its own SAVEPOINT (a failure leaves the
-    others), then ONE activity row."""
+async def apply_rows(db: Any, run: Run, judged: Judged, actor: Any) -> dict[int, Written]:
+    """Write a judged batch: each row in its own SAVEPOINT (a failure leaves the others) and its outcome in its
+    result. Answers what was written, by row. The import's one row in the feed is :func:`announce`'s."""
     from app.core.test_library_vocab import IMPORT_SAVE_FAILED
-    from app.services import test_management_webhooks as webhooks
-    from app.services.activity.service import ActorRef, record as record_activity
     from app.services.test_management_audit_service import audit_event
     from app.services.test_management_service import create_managed_test_case
 
-    by_row = {r["row"]: r for r in results}
-    created = 0
-    places = await _in_folders(db, project_id, actor, [entry[0] for entry in (*updates, *rows)])
-    updates = [(check, case_id, _placed(payload, places, check)) for check, case_id, payload in updates]
-    rows = [(check, _placed(payload, places, check), fp) for check, payload, fp in rows]
-    updated = await _apply_updates(db, project_id=project_id, actor=actor, updates=updates, by_row=by_row,
-                                   file_name=file_name)
-    for check, payload, fp in rows:
+    by_row = {r["row"]: r for r in judged.results}
+    places = await _in_folders(db, run.project_id, actor, [entry[0] for entry in (*judged.updates, *judged.creates)])
+    updates = [(check, case_id, _placed(payload, places, check)) for check, case_id, payload in judged.updates]
+    written = await _apply_updates(db, run, updates, actor, by_row)
+    for check, payload, fp in judged.creates:
         result = by_row[check.row]
         try:
             async with db.begin_nested():
-                case = await create_managed_test_case(db, payload, actor)
+                case = await create_managed_test_case(db, _placed(payload, places, check), actor)
                 case.dup_fingerprint = fp
                 if check.requirements:
                     await file_columns.set_requirements(db, case, check.requirements, actor)
-                await _set_status(db, case, check, actor, file_name, new=True)
+                await _set_status(db, case, check, actor, run.file_name, new=True)
                 if check.status is not None and check.new_status is None:
                     await audit_event(
-                        db, "test_case", case.id, project_id, "imported", actor,
-                        details=f"Imported from {file_name} (row {check.row}): its Status "
+                        db, "test_case", case.id, run.project_id, "imported", actor,
+                        details=f"Imported from {run.file_name} (row {check.row}): its Status "
                                 f"'{check.status}' was not applied",
                     )
                 await db.flush()
@@ -1127,48 +1034,67 @@ async def _apply(db: Any, *, project_id: Any, actor: Any, file_name: str,
             result.update(outcome="invalid", new_status=None,
                           reasons=[IMPORT_SAVE_FAILED.format(detail=_validation_detail(exc))])
             continue
-        created += 1
+        written[check.row] = Written(case.id, None, case.version)
         result.update(outcome="created", case_id=case.id)
-    if created or updated:
-        invalid = sum(1 for r in results if r["outcome"] == "invalid")
-        duplicate = sum(1 for r in results if r["outcome"] == "duplicate")
-        await record_activity(
-            db,
-            project_id=project_id,
-            event_type="test_case.imported",
-            actor=ActorRef.from_user(actor),
-            entity_id=project_id,
-            entity_type="test_library",
-            entity_label=file_name[:200],
-            context=({"count": created, "duplicate": duplicate, "invalid": invalid} if not updates else
-                     {"count": created + updated, "created": created, "updated": updated,
-                      "duplicate": duplicate, "invalid": invalid}),
-        )
-        await webhooks.cases_imported(db, project_id, {
-            "created": created, "updated": updated, "duplicate": duplicate, "invalid": invalid,
-        })
+    run.own.update({done.case_id: row for row, done in written.items()})
+    return written
 
 
-def _response(project_id: Any, dry_run: bool, file_name: str, parsed: ParsedImport, results: list[dict],
-              *, attempted: int, mode: str = "create", update_attempted: int = 0,
-              new_folders: Sequence[str] = (), apply_status: bool = False) -> dict:
-    counts = {outcome: sum(1 for r in results if r["outcome"] == outcome)
-              for outcome in ("create", "duplicate", "invalid", "created", "update", "unchanged", "conflict",
-                              "updated")}
-    summary = {"rows": len(results), "create": attempted if not dry_run else counts["create"],
-               "duplicate": counts["duplicate"], "invalid": counts["invalid"], "created": counts["created"]}
+async def announce(db: Any, *, project_id: Any, actor: Any, file_name: str, import_id: Any, counts: dict[str, int],
+                   updating: bool) -> None:
+    """ONE row in the feed and one webhook for an import that changed a case (``counts``: rows by outcome)."""
+    from app.services import test_management_webhooks as webhooks
+    from app.services.activity.service import ActorRef, record as record_activity
+
+    created, updated, duplicate, invalid = (
+        int(counts.get(outcome, 0)) for outcome in ("created", "updated", "duplicate", "invalid")
+    )
+    await record_activity(
+        db,
+        project_id=project_id,
+        event_type="test_case.imported",
+        actor=ActorRef.from_user(actor),
+        entity_id=project_id,
+        entity_type="test_library",
+        entity_label=file_name[:200],
+        context=({"count": created, "duplicate": duplicate, "invalid": invalid} if not updating else
+                 {"count": created + updated, "created": created, "updated": updated,
+                  "duplicate": duplicate, "invalid": invalid}),
+    )
+    await webhooks.cases_imported(db, project_id, {
+        "created": created, "updated": updated, "duplicate": duplicate, "invalid": invalid,
+    }, import_id=import_id)
+
+
+def outcome_counts(results: Sequence[dict]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for result in results:
+        counts[result["outcome"]] = counts.get(result["outcome"], 0) + 1
+    return counts
+
+
+def _summary(judged: Judged, *, dry_run: bool, mode: str) -> dict[str, int]:
+    counts = outcome_counts(judged.results)
+    summary = {"rows": len(judged.results), "create": counts.get("create", 0) if dry_run else len(judged.creates),
+               "duplicate": counts.get("duplicate", 0), "invalid": counts.get("invalid", 0),
+               "created": counts.get("created", 0)}
     if mode == "upsert":
-        summary.update(update=update_attempted if not dry_run else counts["update"],
-                       unchanged=counts["unchanged"], conflict=counts["conflict"], updated=counts["updated"])
+        summary.update(update=counts.get("update", 0) if dry_run else len(judged.updates),
+                       unchanged=counts.get("unchanged", 0), conflict=counts.get("conflict", 0),
+                       updated=counts.get("updated", 0))
+    return summary
+
+
+def _response(run: Run, dry_run: bool, parsed: ParsedImport, judged: Judged) -> dict:
     return {
-        "project_id": project_id,
+        "project_id": run.project_id,
         "dry_run": dry_run,
-        "file_name": file_name,
+        "file_name": run.file_name,
         "format": parsed.format,
-        "mode": mode,
-        "apply_status": apply_status,
-        "headers": {"recognised": parsed.recognised, "ignored": parsed.ignored, "unknown": parsed.unknown},
-        "summary": summary,
-        "rows": results,
-        "new_folders": list(new_folders),
+        "mode": run.options.mode,
+        "apply_status": run.options.apply_status,
+        "headers": parsed.headers(),
+        "summary": _summary(judged, dry_run=dry_run, mode=run.options.mode),
+        "rows": judged.results,
+        "new_folders": list(judged.new_folders),
     }

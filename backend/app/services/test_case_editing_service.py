@@ -448,6 +448,18 @@ def _first_error(exc: ValidationError) -> str:
     return f"{where}: {message}" if where else message
 
 
+def fields_of_version(snapshot: TestCaseVersion, test_case: ManagedTestCase) -> dict[str, Any]:
+    """Field -> the version's value, for every restorable field in which the case differs from it."""
+    differing: dict[str, Any] = {}
+    for field in RESTORABLE_FIELDS:
+        old_value = getattr(snapshot, field, None)
+        if old_value is None and field in _NOT_NULL_FIELDS:
+            continue
+        if _normalised(old_value) != _normalised(getattr(test_case, field, None)):
+            differing[field] = old_value
+    return differing
+
+
 @activity_summarised_elsewhere  # its own test_case.restored row; the edit's audit row is not mirrored as well
 async def restore_case_version(
     db: AsyncSession,
@@ -478,13 +490,7 @@ async def restore_case_version(
             status_code=409, detail=f"Cannot edit a {test_case.status} test case"
         )
 
-    differing: dict[str, Any] = {}
-    for field in RESTORABLE_FIELDS:
-        old_value = getattr(snapshot, field, None)
-        if old_value is None and field in _NOT_NULL_FIELDS:
-            continue
-        if _normalised(old_value) != _normalised(getattr(test_case, field, None)):
-            differing[field] = old_value
+    differing = fields_of_version(snapshot, test_case)
     if not differing:
         return test_case
 

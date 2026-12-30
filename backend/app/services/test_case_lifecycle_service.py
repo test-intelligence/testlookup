@@ -765,13 +765,15 @@ async def transition(
     expected_version: Optional[int] = None,
     review_required: bool = True,
     signing: Optional[signatures.Signing] = None,
+    announce: bool = True,
     _rejecting_pr_draft: bool = False,
 ) -> LifecycleTransitionResult:
     """Stage one validated lifecycle transition under a row lock.
 
     ``signing`` (TM-4 A5) is the electronic signature an approval or a
     rejection carries. A project that requires signatures refuses one
-    without it.
+    without it. ``announce=False``: no ``test_case.status_changed`` webhook, for
+    the cases that the undo of an import retires (it sends one of its own).
 
     ``review_required`` is the project's setting (W28 TCM-02); the default is
     the governed table every caller had before W28. The order of the checks is
@@ -925,6 +927,7 @@ async def transition(
         db, test_case, actor, action, new_status, role, now, normalized_reason,
         notes=notes, changed_fields=changed_fields, source=version_source(actor),
         policy=_policy_snapshot(review_required=bool(review_required), self_approval=self_approval),
+        announce=announce,
     )
     if signed:
         await signatures.sign(

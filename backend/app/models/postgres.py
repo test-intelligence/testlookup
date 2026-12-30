@@ -10552,6 +10552,131 @@ class TestCaseExportJob(Base):
     expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class TestCaseImport(Base):
+    """One import of test cases (TM-1 I3, I7; migration 0318), or the undo of one.
+
+    Every import that changed a case is recorded, whether it ran in the request
+    or in a worker (``background``). A background import starts as a ``check``,
+    which writes no case, and becomes an ``import`` when its requester applies
+    it. The worker keeps its place here: ``last_row`` is the last row of the
+    file whose transaction is committed, ``run_token`` the worker that holds
+    the job and ``heartbeat_at`` when it last reported.
+
+    ``storage_key`` (the uploaded file, removed when the job is over) is NEVER
+    returned and never logged. A check is readable by the account that asked
+    for it, a recorded import by every member of the project.
+    """
+
+    __tablename__ = "test_case_imports"
+    __table_args__ = (
+        CheckConstraint("kind IN ('check', 'import', 'undo')", name="ck_tci_kind"),
+        CheckConstraint(
+            "status IN ('queued', 'running', 'checked', 'succeeded', 'cancelled', 'failed')",
+            name="ck_tci_status",
+        ),
+        CheckConstraint("format IN ('csv', 'xlsx')", name="ck_tci_format"),
+        CheckConstraint("mode IN ('create', 'upsert')", name="ck_tci_mode"),
+        CheckConstraint("(kind = 'undo') = (undoes_id IS NOT NULL)", name="ck_tci_undoes"),
+        # one queued / running import per project (409 import_running)
+        Index(
+            "uq_tci_one_live", "project_id", unique=True,
+            postgresql_where=text("status IN ('queued', 'running')"),
+        ),
+        Index("ix_tci_project_requested", "project_id", text("requested_at DESC")),      # the Imports list
+        Index("ix_tci_status_requested", "status", "requested_at"),                      # the janitor
+        Index("ix_tci_undoes", "undoes_id", postgresql_where=text("undoes_id IS NOT NULL")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    requested_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    #: test_case_import_job_vocab.KINDS
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    background: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    #: the import that an ``undo`` takes back
+    undoes_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("test_case_imports.id", ondelete="CASCADE"), nullable=True
+    )
+    #: test_case_import_job_vocab.STATUSES
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="queued", server_default=text("'queued'"))
+    file_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    format: Mapped[str] = mapped_column(String(10), nullable=False)
+    mode: Mapped[str] = mapped_column(String(10), nullable=False, default="create", server_default=text("'create'"))
+    #: the file's statuses are applied too (an administrator asked for it)
+    apply_status: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    #: rows of the file with something in them; NULL until they are counted
+    total_rows: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    done_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    #: the number, in the file, of the last row whose transaction is committed
+    last_row: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    #: rows by outcome (an undo: cases by undo outcome)
+    counts: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
+    #: the header report and the folders the file adds
+    report: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
+    #: the uploaded file (NULL once removed). NEVER in a response or a log line.
+    storage_key: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    file_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    #: a test_case_import_job_vocab.SENTENCES code, and its sentence as the person reads it
+    error_code: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    #: how many times the job was taken up again without getting further
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    run_token: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
+    heartbeat_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancel_requested_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: which credential asked for it: the audit rows the worker writes name the same one
+    credential_kind: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    credential_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
+    requested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    queued_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TestCaseImportRow(Base):
+    """What became of one row of an imported file (TM-1 I3, I7; migration 0318).
+
+    ``version_before`` / ``version_after`` and ``facts`` are what an undo needs:
+    the version the import found and the one it left, and ``field -> [old, new]``
+    for what the import changed that restoring a version does not cover (status,
+    owner, folder, external ref, requirement links). ``case_id`` has no foreign
+    key, so the report still names a case that was deleted since.
+    """
+
+    __tablename__ = "test_case_import_rows"
+    __table_args__ = (
+        CheckConstraint(
+            "outcome IN ('create', 'duplicate', 'invalid', 'created', 'update', 'unchanged', 'conflict', "
+            "'updated', 'skipped')",
+            name="ck_tcir_outcome",
+        ),
+        CheckConstraint("undo_outcome IN ('deprecated', 'restored', 'skipped')", name="ck_tcir_undo_outcome"),
+        Index("ix_tcir_outcome", "import_id", "outcome", "row_number"),
+    )
+
+    import_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("test_case_imports.id", ondelete="CASCADE"), primary_key=True
+    )
+    #: the row's number in the file (the header is row 1)
+    row_number: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    #: test_case_import_job_vocab.ROW_OUTCOMES
+    outcome: Mapped[str] = mapped_column(String(12), nullable=False)
+    title: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    case_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
+    #: reasons, warnings, duplicate_of, changed_fields, changes, new_status
+    details: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
+    version_before: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    version_after: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    facts: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
+    #: test_case_import_job_vocab.UNDO_OUTCOMES; NULL until an undo came to this row
+    undo_outcome: Mapped[Optional[str]] = mapped_column(String(12), nullable=True)
+    undo_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+
 # Each new audit row records which credential made the request (see the module).
 from app.models import audit_credential as _audit_credential  # noqa: E402
 
