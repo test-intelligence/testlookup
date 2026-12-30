@@ -97,29 +97,3 @@ describe('auditRowNote', () => {
     expect(auditRowNote({ source: 'settings', action: 'ws_session', detail })).toBeNull()
   })
 })
-
-describe('assistant audit attribution', () => {
-  const row = { source: 'access', action: 'assistant.search', credential_kind: 'assistant_delegated' }
-  it.each(['authorized', 'denied', 'cancelled', 'unavailable'])('states the %s decision without claiming delivery', (outcome) => {
-    for (const action of ['assistant.search', 'assistant.fetch']) {
-      expect(auditRowNote({ ...row, action, detail: { outcome, grant_id: 'private reference' } }))
-        .toBe(`Delegated assistant read ${outcome}`)
-    }
-  })
-  it('does not reflect unknown outcome text', () => {
-    for (const detail of [null, {}, { outcome: 'synthetic private error' }]) {
-      expect(auditRowNote({ ...row, detail })).toBe('Delegated assistant read')
-    }
-  })
-  it.each([['granted', 'created'], ['revoked', 'revoked']])('labels a %s grant', (action, label) => {
-    expect(auditRowNote({ ...row, credential_kind: 'oauth_grant', action: `assistant.${action}`, detail: null }))
-      .toBe(`Assistant OAuth grant ${label}`)
-  })
-  it('does not invent credentials for unrelated, legacy or mismatched events', () => {
-    for (const credential_kind of ['session', 'api_key', 'unrecognized', 'oauth_grant', undefined, null]) {
-      expect(auditRowNote({ ...row, credential_kind, detail: { outcome: 'authorized' } })).toBeNull()
-    }
-    expect(auditRowNote({ ...row, source: 'settings', detail: null })).toBeNull()
-    expect(auditRowNote({ ...row, action: 'unrelated', detail: null })).toBeNull()
-  })
-})

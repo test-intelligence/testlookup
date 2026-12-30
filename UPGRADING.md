@@ -230,14 +230,15 @@ If the schema disagrees, stop and back up the database. Restore the pre-branch
 backup or rebuild a disposable database. Do not stamp a different revision
 or edit `alembic_version`. Either action can skip migrations.
 
-### Rolling back assistant storage
+### Six unused assistant tables come and go
 
-Migration `0307` adds separate assistant tables and lifecycle triggers even
-when assistant access is disabled. It preserves native OAuth and run assignments.
-A downgrade to `0306` refuses to discard link, consent replay, protocol or
-disconnect history. Keep access disabled and retain that history if reverting
-the application. See the [assistant lab](backend/labs/assistant/README.md)
-for restore checks. Downgrading below `0288` drops all four native OAuth tables.
+Migration `0307` made six tables (`assistant_*`) and triggers for a second way to sign assistants in, which nothing ever used. Migration `0315` drops them. Assistants keep signing in through the four `oauth_*` tables of `0288`; no connection ends, and there is nothing to set.
+
+- **From 0.1.1 or earlier** you never had them. One upgrade makes and drops them.
+- **An install that follows `main`** loses the empty tables, and the triggers on `users`, `projects`, `project_members`, `sso_configurations`, `federated_identities`, `settings_audit_log` and `auth_token_revocations`. Each is dropped in a short transaction of its own. Until the last old API and worker process has stopped, erasing a person's data or exporting it can fail, because the old code still looks for the tables; start it again afterwards.
+- **If the upgrade stops with "these tables hold rows"**, somebody ran the design's test lab against that database. Nothing was dropped. Copy what you want to keep, drop the tables yourself (`DROP TABLE … CASCADE`) and upgrade again.
+
+The downgrade makes the tables and triggers again, empty. Downgrading below `0288` drops all four `oauth_*` tables, and with them every connection.
 
 ### Test plan runs can be assigned, and can count for a release
 

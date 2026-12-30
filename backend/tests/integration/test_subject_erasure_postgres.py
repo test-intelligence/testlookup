@@ -18,8 +18,7 @@ pseudonym; (9) every delete / rewrite location's job count equals the rows seede
 Fixture rules: a fresh database migrated to head, created from ``TESTLOOKUP_POSTGRES_TEST_DSN``;
 ``dispose_engine_for_loop()`` before and after; ``reset_mongo_client()`` before and after; the local storage
 provider in ``tmp_path``; every row / document / key / object this module seeded or caused is deleted by id
-and mutable tables are back to their pre-test counts. Append-only assistant replay/disconnect
-keys must remain exactly as seeded; the disposable database is then dropped with its history.
+and the touched tables are back to their pre-test counts. The disposable database is dropped afterwards.
 """
 from __future__ import annotations
 
@@ -41,13 +40,7 @@ from sqlalchemy import types as sqltypes
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from tests.integration._subject_assistant_fixtures import (
-    HISTORY_KEYS,
-    assert_preserved_history,
-    assistant_values,
-    disposable_privacy_database,
-    history_keys,
-)
+from tests.integration._disposable_database import disposable_database
 
 pytest.importorskip("asyncpg")
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio(loop_scope="module")]
@@ -74,7 +67,7 @@ async def sessions() -> Any:
     dsn = _dsn()
     await app_postgres.dispose_engine_for_loop()
     reset_mongo_client()
-    async with disposable_privacy_database(dsn) as isolated_dsn:
+    async with disposable_database(dsn) as isolated_dsn:
         engine = create_async_engine(isolated_dsn, pool_size=3, max_overflow=0)
         try:
             yield async_sessionmaker(engine, expire_on_commit=False)
@@ -145,7 +138,6 @@ class Seeder:
         self.created: list[tuple[str, dict[str, Any]]] = []
         self.restores: list[tuple[str, dict[str, Any], dict[str, Any]]] = []
         self._parents: dict[str, dict[str, Any]] = {}
-        self.assistant_links: dict[uuid.UUID, dict[str, Any]] = {}
 
     def _filler(self, column: Any, text_value: str) -> Any:
         kind = column.type
@@ -187,14 +179,7 @@ class Seeder:
 
         table = Base.metadata.tables[table_name]
         literals = _check_literals(table)
-        data = {**_TABLE_DEFAULTS.get(table_name, {}), **assistant_values(table_name, self.now), **(values or {})}
-        if table_name.startswith("assistant_") and "user_id" in table.c:
-            owner = data.setdefault("user_id", self.fallback_user)
-            if table_name == "assistant_identity_link" and owner in self.assistant_links:
-                return self.assistant_links[owner]
-            if table_name in {"assistant_consent", "assistant_oauth_grant"}:
-                link = await self.row("assistant_identity_link", {"user_id": owner}, text=text)
-                data["link_id"] = link["id"]
+        data = {**_TABLE_DEFAULTS.get(table_name, {}), **(values or {})}
         for column in table.columns:
             if column.name in data:
                 continue
@@ -225,8 +210,6 @@ class Seeder:
             raise AssertionError(f"could not seed {table_name}: {type(exc).__name__}: {str(exc)[:400]}") from exc
         mapping = dict(inserted._mapping)
         self.created.append((table_name, {c.name: mapping[c.name] for c in table.primary_key.columns}))
-        if table_name == "assistant_identity_link":
-            self.assistant_links[mapping["user_id"]] = mapping
         return mapping
 
     async def patch_singleton(self, table_name: str, values: dict[str, Any]) -> dict:
@@ -430,8 +413,7 @@ async def _seed_postgres(seeder: Seeder, ids: SimpleNamespace, P: SimpleNamespac
     # the bystander's own rows beside the subject's (each must survive untouched)
     bystander_rows = [
         (table, await seeder.row(table, {"user_id": ids.bystander}, text=B.full_name))
-        for table in ("api_keys", "saved_views", "user_ui_dismissals", "notification_preferences", "chat_sessions",
-                      "assistant_consent", "assistant_oauth_grant", "assistant_identity_link")
+        for table in ("api_keys", "saved_views", "user_ui_dismissals", "notification_preferences", "chat_sessions")
     ]
     return SimpleNamespace(expected=expected, reference_rows=reference_rows, mention=mention, shared=shared,
                            bystander_rows=bystander_rows, grant=grant)
@@ -664,7 +646,6 @@ async def test_nothing_of_the_person_remains_outside_the_kept_audit_rows(
             await db.commit()
             world.mongo = await _seed_mongo(ids, probe)
             world.redis = await _seed_redis(redis, ids, P)
-            world.assistant_history = seeded.assistant_history = await history_keys(db)
             expected = dict(seeded.expected)
             expected["refresh_token_records.user_id"] += 1     # the issued refresh token's record
             expected["api_keys.user_id"] += 1                   # the minted key
@@ -702,14 +683,6 @@ async def _prove(sessions: Any, storage: Any, redis: Any, P: SimpleNamespace, id
     assert response.status_code == 202, response.text
     job_id = uuid.UUID(response.json()["id"])
     assert dispatched == [str(job_id)] and response.json()["phase"] == "lockout"
-    async with sessions() as db:
-        pending = await db.scalar(text("SELECT count(*) FROM assistant_consent WHERE user_id = :u"),
-                                  {"u": ids.subject})
-        assert pending == 0, "the lockout must retire pending assistant consent before the worker"
-        await assert_preserved_history(db, seeded.assistant_history)
-    # The consent row was removed by the lockout trigger, not by the worker's
-    # Postgres phase; its replay receipt remains permanently allocated.
-    expected["assistant_consent.user_id"] = 0
     pseudonym = svc.pseudonym_for(ids.subject)
     assert preview.json()["pseudonym"] == pseudonym
     # The lock-out drops any legacy membership cache after its commit. Seed a residual value, as an older worker
@@ -913,8 +886,6 @@ async def _cleanup(db: Any, world: SimpleNamespace, P: SimpleNamespace, probe: s
         await db.execute(text("DELETE FROM identity_events WHERE event_type = 'OAUTH_CONNECTION_ENDED' "
                               "AND user_id = :s"), {"s": ids.subject})
         await db.execute(text("DELETE FROM refresh_token_records WHERE user_id = ANY(:p)"), {"p": people})
-        await db.execute(text("DELETE FROM access_audit_logs WHERE action LIKE 'assistant.%' "
-                              "AND target_user_id = ANY(:p)"), {"p": people})
         await db.commit()
     failures = await world.seeder.cleanup()
     if world.mongo:
@@ -931,9 +902,7 @@ async def _cleanup(db: Any, world: SimpleNamespace, P: SimpleNamespace, probe: s
         else:
             await redis.set(keys.last, world.redis.previous_last, ex=600)
     after = await _counts(db)
-    moved = {name: (before[name], after[name]) for name in before
-             if name not in HISTORY_KEYS and before[name] != after.get(name)}
+    moved = {name: (before[name], after[name]) for name in before if before[name] != after.get(name)}
     if strict:
-        await assert_preserved_history(db, world.assistant_history)
         assert not failures, f"teardown could not delete: {failures}"
         assert not moved, f"tables not back to their pre-test counts: {moved}"

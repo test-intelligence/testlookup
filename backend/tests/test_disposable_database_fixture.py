@@ -1,16 +1,16 @@
-"""Database isolation survives both migration failure and a failing privacy proof."""
+"""Database isolation survives both a failing migration and a failing test."""
 import subprocess
 from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy.engine import make_url
 
-from tests.integration import _subject_assistant_fixtures as fixtures
+from tests.integration import _disposable_database as fixtures
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("failure", [None, "migration", "proof"])
-async def test_disposable_privacy_database_restores_settings_and_drops_only_its_database(monkeypatch, failure):
+async def test_a_disposable_database_restores_settings_and_drops_only_itself(monkeypatch, failure):
     import asyncpg
 
     from app.db import postgres
@@ -32,7 +32,7 @@ async def test_disposable_privacy_database_restores_settings_and_drops_only_its_
     monkeypatch.setattr(fixtures.subprocess, "run", migrate)
 
     async def run():
-        async with fixtures.disposable_privacy_database(source) as dsn:
+        async with fixtures.disposable_database(source) as dsn:
             assert dsn != source
             assert postgres.settings.DATABASE_URL == dsn
             assert {key: fixtures.os.environ[key] for key in expected_environment} == dict.fromkeys(
@@ -51,7 +51,7 @@ async def test_disposable_privacy_database_restores_settings_and_drops_only_its_
     assert postgres.settings.DATABASE_URL == source
     assert {key: fixtures.os.environ[key] for key in expected_environment} == expected_environment
     migrated_name = make_url(migrations[0][1]["env"]["DATABASE_URL"]).database
-    assert migrated_name.startswith("privacy_assistant_")
+    assert migrated_name.startswith("disposable_")
     statements = [call.args[0] for call in connection.execute.await_args_list]
     assert statements[0] == f'CREATE DATABASE "{migrated_name}" TEMPLATE template0'
     assert statements[-1] == f'DROP DATABASE "{migrated_name}"'
