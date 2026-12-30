@@ -32,6 +32,7 @@ from __future__ import annotations
 import ast
 import importlib
 import inspect
+import operator
 import re
 import textwrap
 import types
@@ -54,7 +55,7 @@ MAX_DEPTH = 8
 
 @dataclass(frozen=True)
 class Via:
-    """The row is written by a worker task the route queues: ``module:attribute``."""
+    """The row is written by a worker task the route queues: ``module:attribute`` (``Class.method`` too)."""
 
     task: str
 
@@ -96,6 +97,14 @@ NOT_IN_THE_HANDLER: dict[str, Any] = {
     f"POST {PREFIX}/case-exports/{{job_id}}/download-ticket": Exempt(
         "issues a 60-second, single-use download credential; the download it opens is recorded in the "
         "settings audit log"
+    ),
+    f"POST {PREFIX}/case-imports": Exempt(
+        "stores a file and queues its check, which writes no test case; the import it becomes is audited case by case"
+    ),
+    f"POST {PREFIX}/case-imports/{{import_id}}/apply": Via("app.worker.test_case_import_runner:_Turn.apply"),
+    f"POST {PREFIX}/case-imports/{{import_id}}/undo": Via("app.worker.test_case_import_runner:_Turn.undo"),
+    f"POST {PREFIX}/case-imports/{{import_id}}/cancel": Exempt(
+        "stops the worker; each test case it had changed by then has its own row, written with the change"
     ),
     f"POST {PREFIX}/traceability/look-up": Exempt(
         "reads the project's tracker again in the background; the title and status it brings are the tracker's, not "
@@ -223,7 +232,7 @@ def catalogue_write_routes() -> dict[str, Callable[..., Any]]:
 
 def _task(reference: str) -> Any:
     module, attribute = reference.split(":")
-    return getattr(importlib.import_module(module), attribute)
+    return operator.attrgetter(attribute)(importlib.import_module(module))
 
 
 # ── the tests ────────────────────────────────────────────────────────────────

@@ -217,7 +217,10 @@ async def acting_user(db: AsyncSession, work: Work) -> User:
     if rank_index(user.role) < rank_index(UserRole.ADMIN):
         held = await db.execute(select(ProjectMember.role).where(
             ProjectMember.user_id == user.id, ProjectMember.project_id == work.project_id))
-        roles.append(held.scalar_one())
+        in_project = held.scalar_one_or_none()
+        if in_project is None:
+            raise NoAccess
+        roles.append(in_project)
     if any(rank_index(role) < rank_index(needed) for role in roles):
         raise NoAccess
     if work.credential_kind == KIND_API_KEY:

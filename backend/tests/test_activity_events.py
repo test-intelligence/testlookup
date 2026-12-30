@@ -93,6 +93,7 @@ def test_names_shared_with_webhook_catalog_are_identical() -> None:
         "test_case.approved",
         "test_case.status_changed",
         "test_case.imported",
+        "test_case.import_undone",
         "test_plan_run.closed",
         "baseline.created",
     }

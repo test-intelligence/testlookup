@@ -394,6 +394,7 @@ _D_RECORDS: tuple[Location, ...] = (
     _ref("project_insights", "dismissed_by_id", "Insights they dismissed"),
     _ref("project_data_jobs", "requested_by_id", "Project exports and imports they ran"),
     _ref("test_case_export_jobs", "requested_by_id", "Background test case exports they ran"),
+    _ref("test_case_imports", "requested_by_id", "Imports of test cases they ran or undid"),
     _ref("suite_membership_parity_runs", "requested_by_id", "Membership parity runs they requested"),
     _ref("suite_run_reviews", "reviewer_user_id", "Suite runs they reviewed"),
     _ref("test_execution_reviews", "reviewed_by_user_id", "Test executions they reviewed"),
@@ -437,6 +438,9 @@ _NOT_ACCOUNT = ("Out of scope: a CI- or admin-supplied handle / contact, not Tes
                 "(a GitHub handle is not a username; the guide says so — D-W31-13)")
 
 # ── E. The other stores, the one non-ORM table, and what is out of scope ──────────────────────────────────
+_IN_IMPORTS = (
+    "The report of an import keeps the owner a test case had before and after it, as the history of the test case does."
+)
 _IN_FIELDS = ("An account id (no name) in the project's own test case fields; it reads as whatever name the account has, "
               "so an erasure shows the replacement name")
 _E_POSTGRES: tuple[Location, ...] = (
@@ -460,6 +464,11 @@ _E_POSTGRES: tuple[Location, ...] = (
          erase="keep_record", label="People named in custom fields of saved versions", reason=_IN_FIELDS),
     _row("test_case_templates", "custom_fields", match="none", export_as="none", category=None,
          erase="keep_record", label="People named in custom fields of templates", reason=_IN_FIELDS),
+    # TM-1 I7: the report of an import says what it changed, the Owner column included; an undo reads the ids.
+    _row("test_case_import_rows", "details", match="none", export_as="none", category=None,
+         erase="keep_record", label="Owners named in import reports", reason=_IN_IMPORTS),
+    _row("test_case_import_rows", "facts", match="none", export_as="none", category=None,
+         erase="keep_record", label="Owners a test case had before an import", reason=_IN_IMPORTS),
     _row("pipeline_event_outbox", "payload", match="none", export_as="none", category=None,
          erase="keep_record", label="Pending pipeline timeline evidence",
          reason="Pending redacted delivery data follows the source project and run retention."),
@@ -669,6 +678,7 @@ NOT_A_PERSON: dict[str, str] = {
     "test_baselines.release_name": "a release name — not a person",
     "test_case_versions.suite_name": _TEST,
     "test_case_files.file_name": "the name of a file attached to a test case — not a person's name",
+    "test_case_imports.file_name": "the name of an imported file of test cases — not a person's name",
     "test_cases.test_name": _TEST,
     "test_cases.full_name": f"{_TEST} (the test's fully qualified name)",
     "test_cases.suite_name": _TEST,
