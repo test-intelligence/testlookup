@@ -1,0 +1,91 @@
+name: QA merged tab readiness retest
+on:
+  push:
+    branches: [qa/exploratory-visual-capture-20261229-922]
+permissions:
+  contents: read
+jobs:
+  readiness:
+    name: Repeat merged Similar failures and HTTP exchanges without retries
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 269336bed655144bda257ceaea6dbb7a69580756
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.15.1"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - name: Repeat both committed specs five times
+        shell: python
+        run: |
+          import json, pathlib, subprocess
+          root = pathlib.Path.cwd()
+          front = root / "frontend"
+          out = root / ".qa-validation" / "merged-tab-readiness"
+          out.mkdir(parents=True, exist_ok=True)
+          source = "269336bed655144bda257ceaea6dbb7a69580756"
+          tree = "ce59d0868a78d3a1dde6a65035fddd99d2e47621"
+          summary = {"source_sha": source, "tree": tree, "checks": {}, "passed": False}
+          def git(*args):
+              return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+          def clean():
+              assert git("rev-parse", "HEAD") == source
+              assert git("rev-parse", "HEAD^{tree}") == tree
+              assert git("status", "--porcelain", "--untracked-files=all") == ""
+          def tests(report):
+              def visit(suite):
+                  for spec in suite.get("specs", []):
+                      yield from spec.get("tests", [])
+                  for child in suite.get("suites", []):
+                      yield from visit(child)
+              return list(visit(report))
+          def run(label, args):
+              cmd = ["node", "node_modules/@playwright/test/cli.js", "test", "--config=playwright.ci.config.ts", "test-case-similar.spec.ts", "test-case-http-exchanges.spec.ts", "--reporter=json", *args]
+              with (out / (label + ".json")).open("w") as stdout, (out / (label + ".stderr.log")).open("w") as stderr:
+                  result = subprocess.run(cmd, cwd=front, stdout=stdout, stderr=stderr)
+              report = json.loads((out / (label + ".json")).read_text())
+              items = tests(report)
+              summary["checks"][label] = {"returncode": result.returncode, "tests": len(items), "stats": report.get("stats"), "collection_only": label == "collection"}
+              assert result.returncode == 0 and not report.get("errors")
+              return report, items
+          try:
+              clean()
+              report, items = run("collection", ["--list"])
+              assert len(items) == 19
+              report, items = run("repeat", ["--retries=0", "--repeat-each=5", "--workers=1", "--trace=retain-on-failure", "--output=../.qa-validation/merged-tab-readiness/test-results"])
+              assert len(items) == 95
+              assert report["stats"]["expected"] == 95 and all(report["stats"][k] == 0 for k in ["unexpected", "flaky", "skipped"])
+              for item in items:
+                  assert item["status"] == "expected" and len(item["results"]) == 1
+                  assert item["results"][0]["status"] == "passed" and item["results"][0]["retry"] == 0
+              with (out / "eslint.log").open("w") as log:
+                  lint = subprocess.run(["node", "node_modules/eslint/bin/eslint.js", "tests/ci-e2e/test-case-similar.spec.ts", "tests/ci-e2e/test-case-http-exchanges.spec.ts"], cwd=front, stdout=log, stderr=subprocess.STDOUT)
+              summary["checks"]["eslint"] = {"returncode": lint.returncode}
+              assert lint.returncode == 0
+              clean()
+              summary["passed"] = True
+          finally:
+              summary["actual_head"] = git("rev-parse", "HEAD")
+              summary["actual_tree"] = git("rev-parse", "HEAD^{tree}")
+              summary["status"] = git("status", "--porcelain", "--untracked-files=all")
+              summary["source_unchanged"] = summary["actual_head"] == source and summary["actual_tree"] == tree and summary["status"] == ""
+              (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+              print(json.dumps(summary, indent=2), flush=True)
+              assert summary["source_unchanged"]
+          
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: qa-merged-tab-readiness
+          path: .qa-validation/merged-tab-readiness/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
