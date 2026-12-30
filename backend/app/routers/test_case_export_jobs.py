@@ -62,11 +62,10 @@ DOWNLOAD_URL = "/api/v1/test-management-downloads/{job_id}"
 #: Every refusal of the public download (unknown / spent / expired / foreign ticket, failed re-check).
 LINK_GONE = "This download link has expired or was already used. Go back to Test management and click Download again."
 TICKET_MIN_LENGTH, TICKET_MAX_LENGTH = 16, 128
-#: The download record's action of each kind.
+#: The download record's action of the case exports. The audit trail's has a record of its own (:func:`_download_row`).
 DOWNLOAD_ACTIONS = {
     vocab.KIND_CASES: download_audit.TEST_CASES_DOWNLOADED,
     vocab.KIND_HISTORY: download_audit.TEST_HISTORY_DOWNLOADED,
-    vocab.KIND_AUDIT: download_audit.TEST_AUDIT_EXPORT_DOWNLOADED,
 }
 
 router = APIRouter()
@@ -169,7 +168,7 @@ async def _start(
         raise _refusal("project_required", status.HTTP_422_UNPROCESSABLE_ENTITY)
     fmt = fmt.strip().lower()
     if fmt not in vocab.JOB_FORMATS[kind]:
-        raise _refusal("format_invalid", status.HTTP_422_UNPROCESSABLE_ENTITY, kind=kind,
+        raise _refusal("format_invalid", status.HTTP_422_UNPROCESSABLE_ENTITY, noun=vocab.ROW_NOUNS[kind],
                        formats=", ".join(vocab.JOB_FORMATS[kind]))
     # The list route's own 422 for a filter value it does not know: nothing is queued for it.
     filters = jobs.clean_filters(given(), kind=kind)

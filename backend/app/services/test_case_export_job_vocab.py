@@ -63,7 +63,7 @@ ROW_NOUNS: dict[str, str] = {KIND_CASES: "cases", KIND_HISTORY: "versions", KIND
 
 ERROR_SENTENCES: dict[str, str] = {
     "kind_invalid": "kind must be one of: " + ", ".join(JOB_KINDS) + ".",
-    "format_invalid": "A {kind} export is written as one of: {formats}.",
+    "format_invalid": "An export of {noun} is written as one of: {formats}.",
     "project_required": "Choose one project: a background export holds one project.",
     "export_too_large": (
         "{count} {noun} match: a direct export holds at most {limit}. Export them in the background "

@@ -102,8 +102,8 @@ def test_a_refusal_carries_a_code_a_sentence_and_the_numbers_a_client_acts_on() 
     uncounted = vocab.too_large("export_too_large", "cases", None, 10_000)
     assert "rows" not in uncounted and uncounted["limit"] == 10_000
     assert uncounted["message"].startswith("More than 10,000 cases match: a direct export holds at most 10,000.")
-    assert vocab.error_detail("format_invalid", kind="cases", formats="xlsx-v2, csv, json") == {
-        "code": "format_invalid", "message": "A cases export is written as one of: xlsx-v2, csv, json."}
+    assert vocab.error_detail("format_invalid", noun="cases", formats="xlsx-v2, csv, json") == {
+        "code": "format_invalid", "message": "An export of cases is written as one of: xlsx-v2, csv, json."}
     # Every sentence is filled by the values its callers pass: none is left with a brace.
     for code, template in vocab.ERROR_SENTENCES.items():
         fields = set(re.findall(r"{(\w+)}", template))

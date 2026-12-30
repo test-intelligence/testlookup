@@ -39,7 +39,7 @@ from app.models.postgres import (
     User,
     UserRole,
 )
-from app.services import feature_flags
+from app.services import feature_flags, test_case_lifecycle_service
 from app.services.test_case_lifecycle_service import import_status
 from tests.integration.plan_run_world import STEPS, call, case, client, plan_run_world, user
 
@@ -276,8 +276,9 @@ async def test_a_conflict_says_who_changed_the_case_and_the_file_wins_nothing(wo
     for one in (changed, vanished):
         await call(world, "PATCH", f"/cases/{one}", user=world.enzo, json={"expected_version": 1, "priority": "critical"})
     async with world.factory() as session:
-        await session.execute(VersionRow.__table__.update().where(VersionRow.test_case_id == vanished)
-                              .values(changed_by_id=None))
+        # Only the account of the change is gone: who saved the version before it is not the one to name.
+        await session.execute(VersionRow.__table__.update().where(
+            VersionRow.test_case_id == vanished, VersionRow.version == 2).values(changed_by_id=None))
         await session.commit()
     for dry_run in (True, False):
         answer = await upload(world, content, dry_run=dry_run)
@@ -293,19 +294,28 @@ async def test_a_change_between_the_dry_run_and_the_lock_is_a_conflict_too(world
     from app.services import test_case_import_service as service
 
     one = await case(world, "Raced")
-    content = edited(await exported(world), lambda rows: rows["Raced"].update({"Priority": "high"}))
+    links_only, status_only = await case(world, "Links only"), await case(world, "Status only")
+
+    def edit(rows):
+        rows["Raced"]["Priority"] = "high"
+        rows["Links only"]["Requirements"], rows["Status only"]["Status"] = "REQ-1", "approved"
+
+    content = edited(await exported(world), edit)
     real = service._apply_updates
 
     async def _after_another_edit(db, **kwargs):
-        await call(world, "PATCH", f"/cases/{one}", user=world.enzo, json={"expected_version": 1, "priority": "low"})
+        for raced in (one, links_only, status_only):
+            await call(world, "PATCH", f"/cases/{raced}", user=world.enzo, json={"expected_version": 1, "priority": "low"})
         return await real(db, **kwargs)
 
     monkeypatch.setattr(service, "_apply_updates", _after_another_edit)
-    answer = await upload(world, content, dry_run=False)
-    row = answer["rows"][0]
-    assert (row["outcome"], row["changed_fields"], row["changes"]) == ("conflict", [], None)
-    assert row["reasons"] == [v.IMPORT_ROW_CONFLICT_BY.format(name="TM5 Engineer", current=2, expected=1)]
+    answer = await upload(world, content, by=world.admin, apply_status=True, dry_run=False)
+    assert {row["case_id"] for row in answer["rows"]} == {str(one), str(links_only), str(status_only)}
+    for row in answer["rows"]:
+        assert (row["outcome"], row["changed_fields"], row["changes"]) == ("conflict", [], None), row["title"]
+        assert row["reasons"] == [v.IMPORT_ROW_CONFLICT_BY.format(name="TM5 Engineer", current=2, expected=1)]
     assert (await stored(world, one)).priority == "low"
+    assert await links(world, links_only) == [] and (await stored(world, status_only)).status == "draft"
 
 
 async def test_an_owner_cell_can_be_emptied_and_a_stranger_owns_nothing(world):
@@ -422,7 +432,13 @@ async def test_only_an_administrator_imports_a_status(world):
         "unchanged", [v.IMPORT_WARN_STATUS_UPDATE.format(value="Approved")], False)
 
 
-async def test_the_migration_gives_each_case_its_status_and_records_it(world):
+async def test_the_migration_gives_each_case_its_status_and_records_it(world, monkeypatch):
+    announced = []
+
+    async def _announce(_db, changed, *, previous_status, action, changed_at):
+        announced.append((changed.title, previous_status, changed.status, action))
+
+    monkeypatch.setattr(test_case_lifecycle_service.webhooks, "case_status_changed", _announce)
     approve, retire, wake = [await case(world, title) for title in ("Approve", "Retire", "Wake")]
     async with world.factory() as session:
         (await session.get(ManagedTestCase, wake)).status = "archived"
@@ -450,6 +466,10 @@ async def test_the_migration_gives_each_case_its_status_and_records_it(world):
 
     applied = await upload(world, content, by=world.admin, apply_status=True, dry_run=False)
     assert (applied["summary"]["updated"], applied["summary"]["created"]) == (3, 4), applied["rows"]
+    # A new case is announced by the import's own event, with the others it created.
+    assert sorted(announced) == [("Approve", "draft", "approved", "status_imported"),
+                                 ("Retire", "draft", "deprecated", "status_imported"),
+                                 ("Wake", "archived", "draft", "status_imported")]
     first = await stored(world, approve)
     assert (first.status, first.priority, first.version, first.approved_by_id, first.approved_at) == (
         "approved", "high", 3, None, None)

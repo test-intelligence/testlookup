@@ -11,8 +11,8 @@ Exit codes of both (stable, for a scheduled job):
 * ``0`` — everything matches.
 * ``1`` — something was changed, removed or added.
 * ``2`` — there is no answer: the file cannot be read, the check did not
-  finish, or there are no signed checkpoints yet (they are off by default). A refused sign-in keeps ``3``, a missing permission ``4`` and a
-  time-out ``6``.
+  finish, or there are no signed checkpoints yet (they are off by default). A
+  refused sign-in keeps ``3``, a missing permission ``4`` and a time-out ``6``.
 """
 from __future__ import annotations
 
@@ -72,7 +72,8 @@ def _table_lines(table: dict[str, Any]) -> list[str]:
     covered = f"{table['entries_covered']:,} entries in {table['checkpoints']:,} checkpoints"
     if not table["problem_count"]:
         return [f"OK: {words}: {covered} match, {table['entries_not_yet_covered']:,} newer entries are not covered yet"]
-    lines = [f"CHANGED: {words}: {table['problem_count']:,} problems in {covered}"]
+    problems = "1 problem" if table["problem_count"] == 1 else f"{table['problem_count']:,} problems"
+    lines = [f"CHANGED: {words}: {problems} in {covered}"]
     for item in table["problems"]:
         lines.append(f"  {item.get('from') or 'the start'} to {item.get('to') or '?'} (checkpoint {item['seq']}): {item['message']}")
     if table["problem_count"] > len(table["problems"]):
@@ -129,7 +130,7 @@ def verify_export(
     problems: list[str] = []
     signature = result["signature"]
     if not result["entries_match"]:
-        problems.append(f"the {result['entries']:,} entries are not the {result['entries_listed']:,} that were exported"
+        problems.append(f"the export had {result['entries_listed']:,} entries and the file holds {result['entries']:,}"
                         if isinstance(result["entries_listed"], int) and result["entries"] != result["entries_listed"]
                         else "an entry was changed after the export")
     if signature == "invalid":

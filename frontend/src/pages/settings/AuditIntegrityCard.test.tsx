@@ -23,7 +23,7 @@ vi.mock('@/services/http', () => ({ getData: http.getData, postData: http.postDa
 
 import { AUDIT_INTEGRITY_POLL_MS } from '@/hooks/useAuditIntegrity'
 import AuditIntegrityCard from './AuditIntegrityCard'
-import { INTEGRITY_TEXT, runningText } from './auditIntegrityModel'
+import { INTEGRITY_TEXT, integrityLine, problemPeriod, runningText } from './auditIntegrityModel'
 
 const AT = '2026-09-18T10:12:00Z'
 let now: AuditIntegrity = INTEGRITY_NEVER
@@ -85,6 +85,7 @@ describe('what it says', () => {
     expect(line()).toHaveAttribute('data-integrity-state', 'warning')
     expect(table('test_case_audit_logs')).toHaveTextContent(/18,240 records checked, 1 problem/)
     expect(table('test_case_audit_logs')).toHaveTextContent(/Sep 17, \d\d:00 to Sep 17, \d\d:00: 2 of 418 entries are missing\./)
+    expect(table('test_case_audit_logs')).not.toHaveTextContent('more')
     expect(table('settings_audit_log')).toHaveTextContent('1,204 records match')
   })
 
@@ -94,6 +95,12 @@ describe('what it says', () => {
     await waitFor(() => expect(line()).toHaveTextContent('240 problems found'))
     expect(table('identity_events')).toHaveTextContent('And 239 more.')
     expect(table('identity_events')).toHaveTextContent(/Until Sep 17, \d\d:00: /)
+  })
+
+  it('names a period without a date by its checkpoint, and never hides a problem behind a missing checkpoint', () => {
+    expect(problemPeriod({ ...MISSING, from: null, to: null })).toBe('Checkpoint 7')
+    const lost = integrityChecked(AT, [integrityTable('identity_events', { checkpoints: 0, problems: [MISSING] })])
+    expect(integrityLine(lost)).toMatchObject({ tone: 'warning', text: expect.stringContaining('1 problem found') })
   })
 
   it('that a check is taking long, with the worker as the thing to look at', () => {
@@ -136,7 +143,17 @@ describe('Check now', () => {
     }))
     renderCard()
     fireEvent.click(await screen.findByRole('button', { name: INTEGRITY_TEXT.check }))
+    const reads = http.getData.mock.calls.length
     expect(await screen.findByRole('alert')).toHaveTextContent(detail)
+    // The server may know more than the refusal says, such as a check that somebody else started.
+    await waitFor(() => expect(http.getData.mock.calls.length).toBe(reads + 1))
+  })
+
+  it('leaves out why an earlier check has no answer while another one runs', async () => {
+    now = { ...integrityGood(AT), running: true, started_at: new Date().toISOString(), error: 'The check stopped with an error (OSError).' }
+    renderCard()
+    expect(await screen.findByText(INTEGRITY_TEXT.running)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('says why the newest check has no answer, beside the one before', async () => {

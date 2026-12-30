@@ -198,6 +198,15 @@ describe('AuditTab export (TM-4 A2)', () => {
     await waitFor(() => expect(exportButton('json')).toBeEnabled())
   })
 
+  it('goes on in the background only for a selection that is too large', async () => {
+    const detail = { code: 'project_required', message: 'Choose one project.' }
+    exportAuditLog.mockRejectedValueOnce({ response: { status: 422, data: new Blob([JSON.stringify({ detail })]) } })
+    render(<AuditTab projectId="project-1" />)
+    fireEvent.click(exportButton('csv') as HTMLButtonElement)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Choose one project.')
+    expect(jobs.start).not.toHaveBeenCalled()
+  })
+
   it('says only that the file was written when the manifest headers were not readable', async () => {
     exportAuditLog.mockResolvedValueOnce({
       blob: new Blob(['{}']), fileName: 'test-management-audit.json',
@@ -219,7 +228,7 @@ const JOB: CaseExportJob = {
 }
 const DONE: CaseExportJob = {
   ...JOB, status: 'succeeded', row_count: 61210, bytes: 9, file_name: 'test-management-audit-20261224.json',
-  manifest: { row_count: 61210, sha256: 'ef'.repeat(32), seal: { seq: 21, hash: '12'.repeat(32) } },
+  manifest: { sha256: 'ef'.repeat(32), seal: { seq: 21, hash: '12'.repeat(32) } },
 }
 const TOO_LARGE = {
   response: { status: 422, data: new Blob([JSON.stringify({ detail: { code: 'export_too_large', message: 'Too many.', rows: 61210, limit: 50000 } })]) },
@@ -280,7 +289,7 @@ describe('AuditTab entry (TM-4 A1)', () => {
   const EDIT: AuditLogEntry = {
     ...ENTRY, subject_name: 'Pay by debit card', link_kind: 'case', link_id: 'c-1', actor_credential_kind: 'api_key',
     old_values: { title: 'Pay by card', priority: 'high' }, new_values: { title: 'Pay by debit card', priority: 'high', tags: ['smoke'] },
-    reason: 'The card changed', details: 'Edited the case',
+    reason: 'The card changed', details: 'Edited the case', transition_from: 'draft', transition_to: 'active',
   }
 
   it('opens the old and new values under the row, and closes them', () => {
@@ -293,11 +302,20 @@ describe('AuditTab entry (TM-4 A1)', () => {
     expect(changes).toHaveTextContent(/Title.*Pay by card.*Pay by debit card/)
     expect(changes).toHaveTextContent(/Tags.*smoke/)
     expect(changes).not.toHaveTextContent('Priority')
+    expect(detail()).toHaveTextContent(/Status\s*Draft to Active/)
     expect(detail()).toHaveTextContent('The card changed')
     expect(detail()).toHaveTextContent('Edited the case')
     expect(detail()).toHaveTextContent('An API key')
     fireEvent.click(document.querySelector('[data-audit-entry="a-1"]') as HTMLElement)
     expect(detail()).toBeNull()
+  })
+
+  it('shows a value that only one side keeps as removed or as added', () => {
+    useAuditLog.mockReturnValue(page([{ ...EDIT, old_values: { suite_name: 'Checkout' }, new_values: { tags: ['smoke'] } }]))
+    render(<AuditTab projectId="project-1" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Show old and new values' }))
+    expect(screen.getByText('Checkout')).toHaveClass('line-through')
+    expect(screen.getByText('smoke')).not.toHaveClass('line-through')
   })
 
   it('names what the entry is about and opens it without opening the row', () => {

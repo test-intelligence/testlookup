@@ -10,17 +10,24 @@ The check covers the audit tables of the whole database, which other modules sha
 """
 from __future__ import annotations
 
+import asyncio
 import inspect
+import math
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from app.core.deps import get_current_active_user, get_db
+from app.models import postgres as models
 from app.models.postgres import (
     AccessAuditLog,
     AuditCheckpoint,
@@ -32,15 +39,18 @@ from app.models.postgres import (
 from app.routers import admin_maintenance
 from app.services import audit_integrity_service as integrity
 from app.services import audit_seal
+from app.services.test_management_query_service import encode_audit_cursor
 from app.worker import tasks
 from app.worker.audit_integrity_runner import run_check
-from tests.integration.plan_run_world import call, case, edit, plan, plan_run_world, start, user
+from tests.integration.plan_run_world import call, case, dsn, edit, plan, plan_run_world, start, user
 
 pytest.importorskip("asyncpg")
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 CHECK = "/api/v1/admin/maintenance/audit-integrity"
 OURS = "test_case_audit_logs"
+#: Before everything else in the database, so the checkpoints of a test cover its own entries only.
+EARLY = datetime(2020, 1, 1, 9, 0, tzinfo=timezone.utc)
 
 
 @pytest.fixture
@@ -51,12 +61,13 @@ async def world(monkeypatch):
             session.add(ada)
             await session.commit()
         made.ada = ada
-        made.sent = []
+        made.sent, made.seen_by_the_worker = [], []
 
         def _send(**kwargs):
             """The broker: it refuses what the real task could not be called with, as Celery does."""
             inspect.signature(tasks.check_audit_integrity.run).bind(**kwargs["kwargs"])
             made.sent.append(kwargs["kwargs"]["run_id"])
+            made.seen_by_the_worker.append(committed(kwargs["kwargs"]["run_id"]))
             return type("Sent", (), {"id": "task-1"})()
 
         monkeypatch.setattr(tasks.check_audit_integrity, "apply_async", _send)
@@ -69,6 +80,21 @@ async def world(monkeypatch):
                 await session.execute(delete(AccessAuditLog).where(AccessAuditLog.actor_user_id == ada.id))
                 await session.execute(delete(type(ada)).where(type(ada).id == ada.id))
                 await session.commit()
+
+
+def committed(run_id: str) -> int:
+    """How many checks with this id another connection sees now. ``apply_async`` is not a coroutine: a thread reads."""
+    async def read() -> int:
+        engine = create_async_engine(dsn(), poolclass=NullPool)
+        try:
+            async with engine.connect() as connection:
+                return (await connection.execute(
+                    select(func.count()).select_from(DataBackfill).where(DataBackfill.id == uuid.UUID(run_id)))).scalar_one()
+        finally:
+            await engine.dispose()
+
+    with ThreadPoolExecutor(1) as pool:
+        return pool.submit(asyncio.run, read()).result()
 
 
 async def audit(world, **params):
@@ -107,6 +133,8 @@ async def test_the_cursor_reads_every_entry_once_while_new_ones_are_written(worl
     while True:
         answer = await audit(world, size=2, **({"cursor": cursor} if cursor else {}))
         seen += [item["id"] for item in answer["items"]]
+        assert answer["total"] == 7 + answers, "all of them, not what is left"
+        assert answer["pages"] == math.ceil(answer["total"] / 2)
         cursor, answers = answer["next_cursor"], answers + 1
         if cursor is None:
             break
@@ -117,7 +145,14 @@ async def test_the_cursor_reads_every_entry_once_while_new_ones_are_written(worl
     # The pages an existing client reads are unchanged: page 2 is counted from the newest, whatever was written.
     second = await audit(world, page=2, size=2)
     assert (second["page"], second["size"], second["total"], second["pages"]) == (2, 2, 10, 5)
-    await call(world, "GET", f"/audit?project_id={world.project.id}&cursor=nonsense", user=world.vera, expect=422)
+    # A last page that is full has nothing after it.
+    first = await audit(world, size=5)
+    last = await audit(world, size=5, cursor=first["next_cursor"])
+    assert (len(last["items"]), last["total"], last["next_cursor"]) == (5, 10, None)
+
+    without_zone = SimpleNamespace(created_at=datetime(2026, 12, 1), id=uuid.uuid4())
+    for cursor in ("nonsense", encode_audit_cursor(without_zone)):
+        await call(world, "GET", f"/audit?project_id={world.project.id}&cursor={cursor}", user=world.vera, expect=422)
 
 
 async def test_an_entry_names_what_it_is_about_and_what_the_page_opens(world):
@@ -142,6 +177,51 @@ async def test_an_entry_names_what_it_is_about_and_what_the_page_opens(world):
     assert (title["old_values"]["title"], title["new_values"]["title"]) == ("Pay by card", "Pay by debit card")
 
 
+async def test_each_kind_of_entry_opens_where_that_thing_is(world):
+    sprint, _cases = await plan(world, "Pay by card", name="Sprint 42")
+    run = await start(world, sprint)
+    at = world.project.id
+    things = {
+        "requirement": models.Requirement(project_id=at, key="REQ-7", key_norm="req-7", title="Take cards", source="manual"),
+        "test_case_folder": models.TestCaseFolder(project_id=at, name="Cards", path="Checkout/Cards",
+                                                  path_key="checkout/cards", depth=2),
+        "test_suite": models.TestSuite(project_id=at, name="Checkout"),
+        "shared_steps": models.SharedStepBlock(project_id=at, name="Sign in", name_key="sign in"),
+        "test_strategy": models.TestStrategy(project_id=at, name="Risk first"),
+        "test_environment": models.TestEnvironment(project_id=at, name="Staging", type="staging"),
+        "test_case_field": models.TestCaseFieldDefinition(project_id=at, key="browser", name="Browser", name_key="browser",
+                                                          type="text"),
+        "test_case_template": models.TestCaseTemplate(project_id=at, name="Smoke", name_key="smoke"),
+    }
+    async with world.factory() as session:
+        session.add_all(things.values())
+        await session.flush()
+        plan_item = await session.scalar(select(models.TestPlanItem.id).where(models.TestPlanItem.plan_id == sprint))
+        run_item = await session.scalar(select(models.TestPlanRunItem.id).where(models.TestPlanRunItem.run_id == uuid.UUID(run["id"])))
+        ids = {**{kind: thing.id for kind, thing in things.items()},
+               "test_plan_item": plan_item, "test_plan_run_item": run_item}
+        session.add_all([
+            AuditRow(project_id=at, entity_type=kind, entity_id=entity_id, action="updated", details="opens")
+            for kind, entity_id in ids.items()
+        ])
+        await session.commit()
+
+    entries = [e for e in (await audit(world, size=100))["items"] if e["details"] == "opens"]
+    assert {e["entity_type"]: (e["subject_name"], e["link_kind"], e["link_id"]) for e in entries} == {
+        "requirement": ("REQ-7 Take cards", "requirement", "req-7"),
+        "test_case_folder": ("Checkout/Cards", "folder", str(ids["test_case_folder"])),
+        "test_suite": ("Checkout", "suite", "Checkout"),
+        "shared_steps": ("Sign in", "shared_steps", str(ids["shared_steps"])),
+        "test_strategy": ("Risk first", "strategy", str(ids["test_strategy"])),
+        "test_plan_item": ("Pay by card", "plan", str(sprint)),
+        "test_plan_run_item": ("Pay by card", "run", run["id"]),
+        # Named, and nothing on the page to open.
+        "test_environment": ("Staging", None, None),
+        "test_case_field": ("Browser", None, None),
+        "test_case_template": ("Smoke", None, None),
+    }
+
+
 # ── A4 ───────────────────────────────────────────────────────────────────────
 
 
@@ -162,10 +242,10 @@ async def admin(world, method="GET", path="", *, by=None, expect=200):
     return answer.json()
 
 
-async def sealed(world):
-    """The hourly checkpoint over everything written until now (the worker's own run leaves out the last minutes)."""
+async def sealed(world, now=None):
+    """The hourly checkpoint over everything written until ``now`` (the worker's own run leaves out the last minutes)."""
     async with world.factory() as session:
-        until = datetime.now(timezone.utc) + audit_seal.SEAL_LAG
+        until = (now or datetime.now(timezone.utc)) + audit_seal.SEAL_LAG
         for _ in range(50):                             # a long history takes several runs of the hourly task
             if not await audit_seal.seal(session, now=until):
                 break
@@ -196,6 +276,9 @@ async def test_the_check_names_the_period_in_which_an_entry_was_changed_removed_
     assert first["intact"] is True and [table["table"] for table in first["tables"]] == [
         table.name for table in audit_seal.SEALED_TABLES]
     assert ours["problem_count"] == 0 and ours["entries_covered"] >= 4 and ours["covered_through"]
+    await write_one(world, "after the checkpoint")
+    newer = next(table for table in (await checked(world))["tables"] if table["table"] == OURS)
+    assert newer["entries_not_yet_covered"] == ours["entries_not_yet_covered"] + 1
 
     mine = select(AuditRow.id).where(AuditRow.project_id == world.project.id, AuditRow.details == "change 0")
     await by_hand(world, update(AuditRow).where(AuditRow.id.in_(mine)).values(details="nothing happened"))
@@ -220,6 +303,29 @@ async def test_the_check_names_the_period_in_which_an_entry_was_changed_removed_
     assert problem["message"] == f"1 more than the {covering.row_count:,} entries that were there at the time."
 
 
+async def test_the_answer_lists_a_part_of_many_problems_and_counts_them_all(world, monkeypatch):
+    monkeypatch.setattr(integrity, "PROBLEMS_SHOWN", 2)
+    for hour in range(3):                               # a checkpoint for each of three hours
+        async with world.factory() as session:
+            session.add(AuditRow(project_id=world.project.id, entity_type="test_case", entity_id=uuid.uuid4(),
+                                 action="updated", details="counted", created_at=EARLY + timedelta(hours=hour)))
+            await session.commit()
+        await sealed(world, now=EARLY + timedelta(hours=hour, minutes=30))
+    await by_hand(world, update(AuditRow).where(AuditRow.project_id == world.project.id, AuditRow.details == "counted")
+                  .values(details="changed"))
+    ours = next(table for table in (await checked(world))["tables"] if table["table"] == OURS)
+    assert (ours["problem_count"], len(ours["problems"])) == (3, 2)
+
+
+async def test_the_answers_kept_are_the_newest(world, monkeypatch):
+    monkeypatch.setattr(integrity, "KEEP", 2)
+    for _ in range(3):
+        await checked(world)
+    async with world.factory() as session:
+        kept = (await session.execute(select(DataBackfill.id).where(DataBackfill.name == integrity.NAME))).scalars().all()
+    assert {str(one) for one in kept} == set(world.sent[1:])
+
+
 @pytest.mark.parametrize("sealing", [True, False])
 async def test_the_answer_says_whether_new_records_get_checkpoints(world, monkeypatch, sealing):
     monkeypatch.setattr(settings, "AUDIT_SEAL_ENABLED", sealing)
@@ -233,6 +339,7 @@ async def test_one_check_at_a_time_for_an_administrator_and_a_lost_one_can_be_st
     first = await admin(world, "POST", "/check", expect=202)
     again = await admin(world, "POST", "/check", expect=202)
     assert len(world.sent) == 1 and again["started_at"] == first["started_at"]
+    assert world.seen_by_the_worker == [1], "the worker is never handed a check that is not saved yet"
     # Who started it is recorded, once.
     async with world.factory() as session:
         rows = (await session.execute(select(AccessAuditLog).where(AccessAuditLog.actor_user_id == world.ada.id))).scalars().all()

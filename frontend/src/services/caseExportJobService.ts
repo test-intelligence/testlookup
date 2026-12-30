@@ -29,7 +29,7 @@ export interface CaseExportJob {
   /** Set once the file can be downloaded; null before that and after it expired. */
   file_name: string | null
   /** An audit export's manifest, once it is ready. */
-  manifest?: { row_count?: number; sha256?: string; seal?: { seq?: number; hash?: string } | null } | null
+  manifest?: { sha256?: string; seal?: { seq?: number; hash?: string } | null } | null
   error_code: string | null
   error: string | null
   requested_at: string | null

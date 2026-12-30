@@ -433,7 +433,7 @@ async def test_starting_an_export_is_refused_before_anything_is_queued(world):
     assert not_a_member.status_code == 403
     assert (no_project.status_code, no_project.json()["detail"]["code"]) == (422, "project_required")
     assert (plain_excel.status_code, plain_excel.json()["detail"]) == (422, {
-        "code": "format_invalid", "message": "A cases export is written as one of: xlsx-v2, csv, json."})
+        "code": "format_invalid", "message": "An export of cases is written as one of: xlsx-v2, csv, json."})
     assert unknown_filter.status_code == 422
     assert (listed_without.status_code, listed_without.json()["detail"]["code"]) == (422, "project_required")
     async with world.factory() as s:
@@ -752,5 +752,5 @@ async def test_an_audit_export_is_refused_as_the_audit_tab_refuses_the_same_filt
     workbook = await _start(world, world.lead, "audit", format="xlsx")
     assert (backwards.status_code, backwards.json()["detail"]) == (422, audit_export.AUDIT_RANGE_INVALID)
     assert (workbook.status_code, workbook.json()["detail"]["message"]) == (
-        422, "A audit export is written as one of: csv, json.")
+        422, "An export of audit entries is written as one of: csv, json.")
     assert _sent(world) == []

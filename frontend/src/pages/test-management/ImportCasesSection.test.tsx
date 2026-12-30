@@ -347,6 +347,7 @@ describe('ImportCasesSection', () => {
         ],
       })
       answer.rows[1] = row(3, 'update', { case_id: CASE_B, changed_fields: ['feature_area'], changes: null })
+      answer.rows[4] = row(6, 'update', { case_id: CASE_B, changed_fields: ['status'], changes: [], new_status: 'active' })
       importCases.mockResolvedValueOnce(answer)
       render(<Harness />)
       pick('Update existing cases')
@@ -371,6 +372,10 @@ describe('ImportCasesSection', () => {
       // Past what one answer shows, a row names its fields and opens to nothing.
       expect(screen.getByText('Changes: Feature area')).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Changes: Feature area' })).toBeNull()
+      expect(screen.getByText('Changes: Status')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Changes: Status' })).toBeNull()
+      // An update says its status among its changes, not a second time.
+      expect(document.querySelector('[data-import-status]')).toBeNull()
     })
   })
 

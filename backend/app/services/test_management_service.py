@@ -1237,7 +1237,7 @@ async def update_managed_test_case(
     if update_data.get("assignee_id") is not None:
         await _require_assignable(db, test_case.project_id, update_data["assignee_id"])
     if update_data.get("external_ref") is not None and update_data["external_ref"] != test_case.external_ref:
-        await external_refs.require_free(db, test_case.project_id, update_data["external_ref"], case_id=test_case.id)
+        await external_refs.require_free(db, test_case.project_id, update_data["external_ref"])
     # A masked row sent back with ``value: null`` keeps its stored secret: the
     # edit form never received it (services/test_case_parameters.py).
     if isinstance(update_data.get("parameters"), list):

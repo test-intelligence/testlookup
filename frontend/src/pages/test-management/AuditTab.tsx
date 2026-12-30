@@ -262,7 +262,7 @@ export default function AuditTab({ projectId }: AuditTabProps) {
               </button>
             )}
           </p>
-          {job && isReady(job) && <ManifestLines manifest={jobManifest(job)} />}
+          {job && <ManifestLines manifest={jobManifest(job)} />}
         </div>
       )}
       {exported && (

@@ -10,8 +10,11 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
+from sqlalchemy.exc import IntegrityError
 
 from app.core import test_library_vocab as V
+from app.services import test_case_external_ref as external_refs
 from app.services import test_case_file_columns as columns
 from app.services import test_case_import_changes as changes
 
@@ -167,3 +170,20 @@ def test_an_answer_shows_changes_until_its_allowance_is_used():
     assert allowance.take([{"field": "objective", "before": "x" * 80, "after": "y"}]) is None
     # A row that does not fit takes nothing from the rows after it.
     assert allowance.take(small) is small
+
+
+@pytest.mark.parametrize(("ref", "constraint", "told"), [
+    ("testrail:C1", "uq_mtc_external_ref", True),
+    ("testrail:C1", "fk_managed_test_cases_folder", False),
+    (None, "uq_mtc_external_ref", False),
+])
+async def test_only_a_reference_taken_at_the_same_moment_is_told_as_one(ref, constraint, told):
+    """Any other refusal of the database keeps its own cause: a person who changes the reference would not get past it."""
+    class Session:
+        async def flush(self):
+            raise IntegrityError("INSERT", {}, Exception(f'violates constraint "{constraint}"'))
+
+    with pytest.raises(HTTPException if told else IntegrityError) as refused:
+        await external_refs.save(Session(), ref)
+    if told:
+        assert (refused.value.status_code, refused.value.detail) == (409, V.EXTERNAL_REF_TAKEN_RACE.format(ref=ref))

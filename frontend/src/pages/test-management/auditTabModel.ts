@@ -123,7 +123,7 @@ export const AUDIT_KINDS: readonly CaseExportKind[] = ['audit']
 export function jobManifest(job: CaseExportJob): AuditExportManifest {
   const seal = job.manifest?.seal
   return {
-    rows: job.manifest?.row_count ?? job.row_count,
+    rows: job.row_count,
     sha256: job.manifest?.sha256 ?? null,
     sealSeq: seal?.seq != null ? String(seal.seq) : null,
     sealHash: seal?.hash ?? null,

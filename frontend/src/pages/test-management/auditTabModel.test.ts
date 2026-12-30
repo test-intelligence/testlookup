@@ -1,5 +1,6 @@
 /** TM-4 A1 / A2: the Audit tab's filters, what an entry says changed and opens, and the export copy. */
 import { describe, expect, it } from 'vitest'
+import type { CaseExportJob } from '@/services/caseExportJobService'
 import type { AuditLogEntry } from '@/types/test-management'
 import {
   AUDIT_ACTION_OPTIONS,
@@ -15,6 +16,7 @@ import {
   checkpointLine,
   exportedLine,
   hasAuditFilters,
+  jobManifest,
   rangeIsInvalid,
 } from './auditTabModel'
 
@@ -67,6 +69,12 @@ describe('auditTabModel', () => {
     expect(exportedLine(unread, 'a.csv')).toBe('The audit trail was exported to a.csv.')
     // No digest was readable, so "no checkpoint" would be a guess: say nothing.
     expect(checkpointLine(unread)).toBeNull()
+  })
+
+  it('says the same of a file that was written in the background', () => {
+    const job = { row_count: 61210, manifest: { sha256: 'ab12', seal: { seq: 17, hash: 'cd34' } } } as CaseExportJob
+    expect(jobManifest(job)).toEqual({ rows: 61210, sha256: 'ab12', sealSeq: '17', sealHash: 'cd34' })
+    expect(checkpointLine(jobManifest({ ...job, manifest: { sha256: 'ab12', seal: null } }))).toBe('No signed checkpoint covers the audit table yet.')
   })
 })
 

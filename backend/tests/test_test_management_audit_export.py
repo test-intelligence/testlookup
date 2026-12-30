@@ -256,6 +256,30 @@ async def test_export_refuses_a_selection_it_cannot_write_whole_and_records_noth
     assert detail["message"].startswith("50,001 audit entries match: a direct export holds at most 50,000.")
     assert session.added == [] and session.events == []
 
+    # Exactly the limit is one it can.
+    at_the_limit = _Session([_log()], total=export.AUDIT_EXPORT_MAX_ROWS)
+    await call(at_the_limit)
+    assert at_the_limit.events == ["add", "commit"]
+
+
+@pytest.mark.asyncio
+async def test_an_agent_exports_no_trail_of_a_project_that_hides_cases_from_agents(monkeypatch):
+    """The worker has no request, so the job reads the rule itself, as the case exports do."""
+    from app.core import agent_principals
+    from app.services import test_case_export_job_service as jobs
+
+    class _Hides:
+        async def scalar(self, _statement):
+            return True
+
+    project_id = uuid.uuid4()
+    monkeypatch.setattr(agent_principals, "is_agent", lambda user: user == "agent")
+    with pytest.raises(HTTPException) as refused:
+        await jobs.filtered_statement(_Hides(), "agent", kind="audit", project_id=project_id, filters={})
+    assert refused.value.status_code == 403
+    person = await jobs.filtered_statement(_Hides(), "person", kind="audit", project_id=project_id, filters={})
+    assert f"project_id = '{project_id}'" in _sql(person)
+
 
 @pytest.mark.asyncio
 async def test_export_needs_a_project_and_a_known_format(route):

@@ -33,12 +33,12 @@ async def cases_with(db: AsyncSession, project_id: Any, refs: Iterable[str]) -> 
     return {row.external_ref: (row.id, row.title) for row in rows.all()}
 
 
-async def require_free(db: AsyncSession, project_id: Any, ref: Optional[str], *, case_id: Any = None) -> None:
-    """409 when another case of the project has this reference."""
+async def require_free(db: AsyncSession, project_id: Any, ref: Optional[str]) -> None:
+    """409 when a case of the project has this reference: asked before a case that does not have it takes it."""
     if ref is None:
         return
     other = (await cases_with(db, project_id, [ref])).get(ref)
-    if other is not None and other[0] != case_id:
+    if other is not None:
         raise HTTPException(status_code=409, detail=EXTERNAL_REF_TAKEN.format(ref=ref, title=other[1]))
 
 
