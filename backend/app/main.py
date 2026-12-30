@@ -250,6 +250,13 @@ async def lifespan(app: fastapi.FastAPI):
     # of large analytics responses). Once per worker; see app/core/startup_gc.py.
     freeze_startup_heap()
 
+    # Temporary per-logger levels an administrator sets (admin/log-levels) reach
+    # this process through a polling thread; one per process, started here so
+    # each server worker has its own.
+    from app.services.log_level_override import start_watcher as start_log_level_watcher
+
+    start_log_level_watcher()
+
     yield  # Application runs here
 
     # Shutdown consumer

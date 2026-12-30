@@ -801,8 +801,19 @@ def _configure_structured_logging(**_kwargs: object) -> None:
     masking) and no JSON (found writing W32's log-store guidance, 2026-11-05). A receiver on this signal also tells
     Celery not to replace the root logger's handlers with its own."""
     from app.core.logging_config import configure_logging
+    from app.services.log_level_override import start_watcher
 
     configure_logging()
+    # Worker main and beat: pick up temporary levels set through admin/log-levels.
+    start_watcher()
+
+
+@worker_process_init.connect
+def _watch_log_levels_in_child(**_kwargs: object) -> None:
+    """A prefork child inherits the parent's loggers but not its polling thread."""
+    from app.services.log_level_override import start_watcher
+
+    start_watcher()
 
 
 @worker_process_init.connect
