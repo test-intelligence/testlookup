@@ -368,6 +368,16 @@ Migration `0316` adds the column `manifest` to `test_case_export_jobs` and lets 
 - **An audit export that is too large** answers `422` with `{"code": "export_too_large", "message", "limit", "rows"}` in `detail`, as the other exports do. It was a sentence before. Such an export can now be written in the background.
 - **Signatures stay valid.** A signature on a case covers its external ref when it has one; the signatures you have are checked as before.
 
+### Large imports of test cases, and undo
+
+Migration `0318` adds two tables, `test_case_imports` and `test_case_import_rows`. Nothing existing changes, and the downgrade drops both tables.
+
+- **Every import is recorded from now on**, small ones included, with one row for each row of the file. That is what the list of imports, the report and undo read. Imports made before the upgrade are not in the list and cannot be undone.
+- **Restart the workers and Celery beat with the API.** Files above 5 MB or 2,000 rows are imported by a worker on the default queue, and `app.worker.tasks.sweep_test_case_import_jobs` runs every five minutes: it picks up an import whose worker stopped and removes checks that nobody applied.
+- **The uploaded file is kept in the compliance bucket** under `test-case-imports/` until its import is over. Nothing has to be created for it.
+- **The upload may be up to 50 MB.** The routes and proxies in this repository allow it. If you run your own reverse proxy in front of the API, its limit on the request body must allow it too.
+- **`POST /api/v1/test-management/cases/import` says why a file is too large in a new form**: `413` and `422` carry `{"code": "import_too_large", "message"}` in `detail`. It was a sentence before.
+
 ### Scripts in the backend image start by path
 
 `python scripts/verify_audit_seal.py`, `python scripts/scrub_stored_names.py` and `python scripts/lock_out_restored_accounts.py` ended with `No module named 'app'` in the published images. They now start. In an image of 0.1.1, use `python -m scripts.verify_audit_seal`.

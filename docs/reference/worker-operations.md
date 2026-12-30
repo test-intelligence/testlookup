@@ -21,7 +21,7 @@ Static declarations, not observations of running consumers. Deployment profiles 
 ## beat_schedule
 
 ```python
-{'github-pr-poll': {'task': 'app.worker.tasks.poll_github_pull_requests', 'schedule': 30.0, 'options': {'queue': 'default', 'expires': 30}}, 'github-pr-refresh': {'task': 'app.worker.tasks.refresh_github_pull_requests', 'schedule': 10.0, 'options': {'queue': AI_ANALYSIS_QUEUE, 'expires': 10}}, 'generate-pr-drafts': {'task': 'app.worker.tasks.generate_pr_drafts', 'schedule': 10.0, 'options': {'queue': AI_ANALYSIS_QUEUE, 'expires': 10}}, 'update-pr-draft-comment': {'task': 'app.worker.tasks.update_pr_draft_comment', 'schedule': 10.0, 'options': {'queue': AI_ANALYSIS_QUEUE, 'expires': 10}}, 'daily-coverage-snapshot': {'task': 'app.worker.tasks.take_coverage_snapshot', 'schedule': crontab(hour=0, minute=5)}, 'daily-agent-eval': {'task': 'app.worker.tasks.run_scheduled_agent_eval', 'schedule': crontab(hour=4, minute=0), 'options': {'queue': 'default'}}, 'weekly-agent-quality-drift': {'task': 'app.worker.tasks.run_weekly_agent_quality_drift', 'schedule': crontab(hour=6, minute=0, day_of_week='monday'), 'options': {'queue': 'default'}}, 'hourly-retention-purge': {'task': 'app.worker.tasks.run_retention_purges', 'schedule': crontab(minute=0)}, 'nightly-search-usage-purge': {'task': 'app.worker.tasks.purge_search_usage_events', 'schedule': crontab(hour=2, minute=40), 'options': {'queue': 'default'}}, 'expire-unlabelled-shadow-pairs': {'task': 'app.worker.tasks.expire_unlabelled_shadow_pairs', 'schedule': crontab(hour=2, minute=50), 'options': {'queue': 'default'}}, 'golden-match-shadow-pairs': {'task': 'app.worker.tasks.golden_match_shadow_pairs', 'schedule': crontab(hour=3, minute=50), 'options': {'queue': 'default'}}, 'reconcile-stale-eval-runs': {'task': 'app.worker.tasks.reconcile_stale_eval_runs', 'schedule': crontab(minute='*/10'), 'options': {'queue': 'default'}}, 'nightly-report-export-sweep': {'task': 'app.worker.tasks.sweep_report_exports', 'schedule': crontab(hour=1, minute=15)}, 'weekly-training-export': {'task': 'app.worker.training_tasks.export_training_data', 'schedule': crontab(hour=2, minute=0, day_of_week='sunday')}, 'daily-finetune-trigger-check': {'task': 'app.worker.training_tasks.check_finetune_trigger', 'schedule': crontab(hour=3, minute=0)}, 'nightly-ml-classifier-training': {'task': 'app.worker.tasks.train_ml_classifier', 'schedule': crontab(hour=3, minute=10), 'kwargs': {'triggered_by': 'beat'}}, 'hourly-search-reindex': {'task': 'app.worker.tasks.reindex_search', 'schedule': crontab(minute=30)}, 'daily-digest-dispatch': {'task': 'app.worker.tasks.dispatch_scheduled_digests', 'schedule': crontab(hour=7, minute=0)}, 'integration-health-probes': {'task': 'app.worker.tasks.run_integration_health_probes', 'schedule': crontab(minute='*/15')}, 'jira-defect-status-sync': {'task': 'app.worker.tasks.sync_jira_defect_statuses', 'schedule': crontab(minute='5-59/15')}, 'knowledge-source-resync': {'task': 'app.worker.tasks.resync_stale_knowledge_sources', 'schedule': crontab(minute=0, hour='*/4')}, 'reconcile-active-releases': {'task': 'app.worker.tasks.reconcile_active_releases', 'schedule': crontab(minute=20)}, 'reconcile-primary-releases': {'task': 'app.worker.tasks.reconcile_primary_releases', 'schedule': crontab(minute=50)}, 'reconcile-release-sort-keys': {'task': 'app.worker.tasks.reconcile_release_sort_keys', 'schedule': crontab(minute=35)}, 'nightly-flaky-confidence-training': {'task': 'app.worker.tasks.train_flaky_confidence_model', 'schedule': crontab(hour=3, minute=30)}, 'close-stale-live-sessions': {'task': 'app.worker.tasks.close_stale_live_sessions', 'schedule': crontab(minute='*/2'), 'kwargs': {'idle_minutes': 5}}, 'reap-stuck-agent-pipelines': {'task': 'app.worker.tasks.reap_stuck_agent_pipelines', 'schedule': crontab(minute='*/10')}, 'relay-agent-child-dispatch-outbox': {'task': 'app.worker.tasks.relay_agent_child_dispatch_outbox', 'schedule': crontab(minute='*')}, 'process-decision-report-supersessions': {'task': 'app.worker.tasks.process_decision_report_supersessions', 'schedule': crontab(minute='*')}, 'relay-agent-action-dispatch-outbox': {'task': 'app.worker.tasks.relay_agent_action_dispatch_outbox', 'schedule': crontab(minute='*')}, 'reap-stuck-agent-actions': {'task': 'app.worker.tasks.reap_stuck_agent_actions', 'schedule': crontab(minute='*/5')}, 'relay-run-downstream-outbox': {'task': 'app.worker.tasks.relay_run_downstream_outbox', 'schedule': crontab(minute='*')}, 'relay-pipeline-event-outbox': {'task': 'app.worker.tasks.relay_pipeline_event_outbox', 'schedule': crontab(minute='*'), 'options': {'expires': 55}}, 'relay-queued-criteria-deletions': {'task': 'app.worker.tasks.relay_queued_criteria_deletions', 'schedule': crontab(minute='*')}, 'sweep-deletion-exports': {'task': 'app.worker.tasks.sweep_deletion_exports', 'schedule': crontab(minute='*/15'), 'options': {'queue': 'default'}}, 'sweep-project-data-jobs': {'task': 'app.worker.tasks.sweep_project_data_jobs', 'schedule': crontab(minute=35), 'options': {'queue': 'default'}}, 'sweep-subject-rights-jobs': {'task': 'app.worker.tasks.sweep_subject_rights_jobs', 'schedule': crontab(minute=50), 'options': {'queue': 'default'}}, 'sweep-test-case-export-jobs': {'task': 'app.worker.tasks.sweep_test_case_export_jobs', 'schedule': crontab(minute=5), 'options': {'queue': 'default'}}, 'recover-waiting-run-finalizations': {'task': 'app.worker.tasks.recover_waiting_run_finalizations', 'schedule': crontab(minute='*')}, 'relay-pending-webhook-deliveries': {'task': 'app.worker.tasks.relay_pending_webhook_deliveries', 'schedule': crontab(minute='*')}, 'relay-pending-notification-deliveries': {'task': 'app.worker.tasks.relay_pending_notification_deliveries', 'schedule': crontab(minute='*')}, 'nightly-flaky-quarantine-maintenance': {'task': 'app.worker.tasks.run_flaky_quarantine_maintenance', 'schedule': crontab(hour=QUARANTINE_MAINTENANCE.hour, minute=QUARANTINE_MAINTENANCE.minute), 'options': {'headers': {SCHEDULE_HEADER: QUARANTINE_MAINTENANCE.key}}}, 'nightly-perf-baseline-refresh': {'task': 'app.worker.tasks.refresh_perf_baselines', 'schedule': crontab(hour=PERF_BASELINE_REFRESH.hour, minute=PERF_BASELINE_REFRESH.minute), 'options': {'headers': {SCHEDULE_HEADER: PERF_BASELINE_REFRESH.key}}}, 'monday-weekly-retro-digests': {'task': 'app.worker.tasks.dispatch_scheduled_digests', 'schedule': crontab(hour=7, minute=5, day_of_week='monday')}, 'monday-weekly-flaky-debt-reviews': {'task': 'app.worker.tasks.dispatch_weekly_flaky_debt_reviews', 'schedule': crontab(hour=7, minute=10, day_of_week='monday')}, 'daily-fixer-runs': {'task': 'app.worker.tasks.dispatch_scheduled_fixer_runs', 'schedule': crontab(hour=6, minute=0), 'args': ('daily',)}, 'weekly-fixer-runs': {'task': 'app.worker.tasks.dispatch_scheduled_fixer_runs', 'schedule': crontab(hour=6, minute=15, day_of_week='monday'), 'args': ('weekly',)}, 'poll-fixer-pr-outcomes': {'task': 'app.worker.tasks.poll_fixer_pr_outcomes', 'schedule': crontab(minute='*/30')}, 'nightly-orphan-test-suite-flag': {'task': 'app.worker.tasks.flag_orphan_test_suites', 'schedule': crontab(hour=5, minute=0)}, 'nightly-test-management-data-check': {'task': 'app.worker.tasks.check_test_management_data', 'schedule': crontab(hour=4, minute=40)}, 'nightly-test-evidence-sweep': {'task': 'app.worker.tasks.sweep_test_evidence', 'schedule': crontab(hour=4, minute=50)}, 'nightly-canonical-deletion-reconcile': {'task': 'app.worker.tasks.reconcile_canonical_deletions', 'schedule': crontab(hour=5, minute=30)}, 'daily-suite-membership-parity': {'task': 'app.worker.tasks.run_suite_membership_parity', 'schedule': crontab(hour=6, minute=15), 'kwargs': {'trigger': 'beat'}, 'options': {'queue': 'default', 'ignore_result': True}}, 'nightly-flaky-classifier-calibration': {'task': 'app.worker.tasks.calibrate_flaky_classifiers', 'schedule': crontab(hour=5, minute=45)}, 'nightly-flaky-score-recompute': {'task': 'app.worker.tasks.recompute_flaky_scores', 'schedule': crontab(hour=6, minute=10)}, 'nightly-systemic-cluster-recompute': {'task': 'app.worker.tasks.recompute_systemic_clusters', 'schedule': crontab(hour=6, minute=40)}, 'screen-new-test-fingerprints': {'task': 'app.worker.tasks.screen_new_test_fingerprints', 'schedule': crontab(minute='*/30')}, 'nightly-flaky-detection-sweep': {'task': 'app.worker.tasks.sweep_flaky_detection', 'schedule': crontab(hour=6, minute=55)}, 'backfill-unassigned-failures': {'task': 'app.worker.tasks.backfill_unassigned_failures', 'schedule': crontab(minute='*/15')}, 'drain-active-live-sessions': {'task': 'app.worker.tasks.drain_active_live_sessions', 'schedule': timedelta(seconds=30)}, 'backfill-placeholder-test-cases': {'task': 'app.worker.tasks.backfill_placeholder_test_cases', 'schedule': crontab(minute=10)}, 'backfill-suite-executions': {'task': 'app.worker.tasks.backfill_suite_executions', 'schedule': crontab(minute='*/10')}, 'backfill-ai-run-versions': {'task': 'app.worker.tasks.backfill_ai_run_versions', 'schedule': crontab(minute='5,15,25,35,45,55')}, 'auto-recover-completed-live-runs': {'task': 'app.worker.tasks.auto_recover_completed_live_runs', 'schedule': timedelta(minutes=2)}, 'nightly-duplicate-detection': {'task': 'app.worker.tasks.run_duplicate_detection', 'schedule': crontab(hour=6, minute=0)}, 'hourly-cross-run-insights': {'task': 'app.worker.tasks.detect_cross_run_insights', 'schedule': crontab(minute=40), 'options': {'queue': 'default'}}, 'quarter-hourly-run-cadence-check': {'task': 'app.worker.tasks.check_run_cadences', 'schedule': crontab(minute='7-59/15'), 'options': {'queue': 'default'}}, 'hourly-requirement-look-up': {'task': 'app.worker.tasks.look_up_requirements', 'schedule': crontab(minute=25), 'options': {'queue': 'default'}}, 'watch-drop-folders': {'task': 'app.worker.tasks.watch_drop_folders', 'schedule': crontab(minute='*'), 'options': {'queue': 'default'}}}
+{'github-pr-poll': {'task': 'app.worker.tasks.poll_github_pull_requests', 'schedule': 30.0, 'options': {'queue': 'default', 'expires': 30}}, 'github-pr-refresh': {'task': 'app.worker.tasks.refresh_github_pull_requests', 'schedule': 10.0, 'options': {'queue': AI_ANALYSIS_QUEUE, 'expires': 10}}, 'generate-pr-drafts': {'task': 'app.worker.tasks.generate_pr_drafts', 'schedule': 10.0, 'options': {'queue': AI_ANALYSIS_QUEUE, 'expires': 10}}, 'update-pr-draft-comment': {'task': 'app.worker.tasks.update_pr_draft_comment', 'schedule': 10.0, 'options': {'queue': AI_ANALYSIS_QUEUE, 'expires': 10}}, 'daily-coverage-snapshot': {'task': 'app.worker.tasks.take_coverage_snapshot', 'schedule': crontab(hour=0, minute=5)}, 'daily-agent-eval': {'task': 'app.worker.tasks.run_scheduled_agent_eval', 'schedule': crontab(hour=4, minute=0), 'options': {'queue': 'default'}}, 'weekly-agent-quality-drift': {'task': 'app.worker.tasks.run_weekly_agent_quality_drift', 'schedule': crontab(hour=6, minute=0, day_of_week='monday'), 'options': {'queue': 'default'}}, 'hourly-retention-purge': {'task': 'app.worker.tasks.run_retention_purges', 'schedule': crontab(minute=0)}, 'nightly-search-usage-purge': {'task': 'app.worker.tasks.purge_search_usage_events', 'schedule': crontab(hour=2, minute=40), 'options': {'queue': 'default'}}, 'expire-unlabelled-shadow-pairs': {'task': 'app.worker.tasks.expire_unlabelled_shadow_pairs', 'schedule': crontab(hour=2, minute=50), 'options': {'queue': 'default'}}, 'golden-match-shadow-pairs': {'task': 'app.worker.tasks.golden_match_shadow_pairs', 'schedule': crontab(hour=3, minute=50), 'options': {'queue': 'default'}}, 'reconcile-stale-eval-runs': {'task': 'app.worker.tasks.reconcile_stale_eval_runs', 'schedule': crontab(minute='*/10'), 'options': {'queue': 'default'}}, 'nightly-report-export-sweep': {'task': 'app.worker.tasks.sweep_report_exports', 'schedule': crontab(hour=1, minute=15)}, 'weekly-training-export': {'task': 'app.worker.training_tasks.export_training_data', 'schedule': crontab(hour=2, minute=0, day_of_week='sunday')}, 'daily-finetune-trigger-check': {'task': 'app.worker.training_tasks.check_finetune_trigger', 'schedule': crontab(hour=3, minute=0)}, 'nightly-ml-classifier-training': {'task': 'app.worker.tasks.train_ml_classifier', 'schedule': crontab(hour=3, minute=10), 'kwargs': {'triggered_by': 'beat'}}, 'hourly-search-reindex': {'task': 'app.worker.tasks.reindex_search', 'schedule': crontab(minute=30)}, 'daily-digest-dispatch': {'task': 'app.worker.tasks.dispatch_scheduled_digests', 'schedule': crontab(hour=7, minute=0)}, 'integration-health-probes': {'task': 'app.worker.tasks.run_integration_health_probes', 'schedule': crontab(minute='*/15')}, 'jira-defect-status-sync': {'task': 'app.worker.tasks.sync_jira_defect_statuses', 'schedule': crontab(minute='5-59/15')}, 'knowledge-source-resync': {'task': 'app.worker.tasks.resync_stale_knowledge_sources', 'schedule': crontab(minute=0, hour='*/4')}, 'reconcile-active-releases': {'task': 'app.worker.tasks.reconcile_active_releases', 'schedule': crontab(minute=20)}, 'reconcile-primary-releases': {'task': 'app.worker.tasks.reconcile_primary_releases', 'schedule': crontab(minute=50)}, 'reconcile-release-sort-keys': {'task': 'app.worker.tasks.reconcile_release_sort_keys', 'schedule': crontab(minute=35)}, 'nightly-flaky-confidence-training': {'task': 'app.worker.tasks.train_flaky_confidence_model', 'schedule': crontab(hour=3, minute=30)}, 'close-stale-live-sessions': {'task': 'app.worker.tasks.close_stale_live_sessions', 'schedule': crontab(minute='*/2'), 'kwargs': {'idle_minutes': 5}}, 'reap-stuck-agent-pipelines': {'task': 'app.worker.tasks.reap_stuck_agent_pipelines', 'schedule': crontab(minute='*/10')}, 'relay-agent-child-dispatch-outbox': {'task': 'app.worker.tasks.relay_agent_child_dispatch_outbox', 'schedule': crontab(minute='*')}, 'process-decision-report-supersessions': {'task': 'app.worker.tasks.process_decision_report_supersessions', 'schedule': crontab(minute='*')}, 'relay-agent-action-dispatch-outbox': {'task': 'app.worker.tasks.relay_agent_action_dispatch_outbox', 'schedule': crontab(minute='*')}, 'reap-stuck-agent-actions': {'task': 'app.worker.tasks.reap_stuck_agent_actions', 'schedule': crontab(minute='*/5')}, 'relay-run-downstream-outbox': {'task': 'app.worker.tasks.relay_run_downstream_outbox', 'schedule': crontab(minute='*')}, 'relay-pipeline-event-outbox': {'task': 'app.worker.tasks.relay_pipeline_event_outbox', 'schedule': crontab(minute='*'), 'options': {'expires': 55}}, 'relay-queued-criteria-deletions': {'task': 'app.worker.tasks.relay_queued_criteria_deletions', 'schedule': crontab(minute='*')}, 'sweep-deletion-exports': {'task': 'app.worker.tasks.sweep_deletion_exports', 'schedule': crontab(minute='*/15'), 'options': {'queue': 'default'}}, 'sweep-project-data-jobs': {'task': 'app.worker.tasks.sweep_project_data_jobs', 'schedule': crontab(minute=35), 'options': {'queue': 'default'}}, 'sweep-subject-rights-jobs': {'task': 'app.worker.tasks.sweep_subject_rights_jobs', 'schedule': crontab(minute=50), 'options': {'queue': 'default'}}, 'sweep-test-case-export-jobs': {'task': 'app.worker.tasks.sweep_test_case_export_jobs', 'schedule': crontab(minute=5), 'options': {'queue': 'default'}}, 'sweep-test-case-import-jobs': {'task': 'app.worker.tasks.sweep_test_case_import_jobs', 'schedule': crontab(minute='2-59/5'), 'options': {'queue': 'default'}}, 'recover-waiting-run-finalizations': {'task': 'app.worker.tasks.recover_waiting_run_finalizations', 'schedule': crontab(minute='*')}, 'relay-pending-webhook-deliveries': {'task': 'app.worker.tasks.relay_pending_webhook_deliveries', 'schedule': crontab(minute='*')}, 'relay-pending-notification-deliveries': {'task': 'app.worker.tasks.relay_pending_notification_deliveries', 'schedule': crontab(minute='*')}, 'nightly-flaky-quarantine-maintenance': {'task': 'app.worker.tasks.run_flaky_quarantine_maintenance', 'schedule': crontab(hour=QUARANTINE_MAINTENANCE.hour, minute=QUARANTINE_MAINTENANCE.minute), 'options': {'headers': {SCHEDULE_HEADER: QUARANTINE_MAINTENANCE.key}}}, 'nightly-perf-baseline-refresh': {'task': 'app.worker.tasks.refresh_perf_baselines', 'schedule': crontab(hour=PERF_BASELINE_REFRESH.hour, minute=PERF_BASELINE_REFRESH.minute), 'options': {'headers': {SCHEDULE_HEADER: PERF_BASELINE_REFRESH.key}}}, 'monday-weekly-retro-digests': {'task': 'app.worker.tasks.dispatch_scheduled_digests', 'schedule': crontab(hour=7, minute=5, day_of_week='monday')}, 'monday-weekly-flaky-debt-reviews': {'task': 'app.worker.tasks.dispatch_weekly_flaky_debt_reviews', 'schedule': crontab(hour=7, minute=10, day_of_week='monday')}, 'daily-fixer-runs': {'task': 'app.worker.tasks.dispatch_scheduled_fixer_runs', 'schedule': crontab(hour=6, minute=0), 'args': ('daily',)}, 'weekly-fixer-runs': {'task': 'app.worker.tasks.dispatch_scheduled_fixer_runs', 'schedule': crontab(hour=6, minute=15, day_of_week='monday'), 'args': ('weekly',)}, 'poll-fixer-pr-outcomes': {'task': 'app.worker.tasks.poll_fixer_pr_outcomes', 'schedule': crontab(minute='*/30')}, 'nightly-orphan-test-suite-flag': {'task': 'app.worker.tasks.flag_orphan_test_suites', 'schedule': crontab(hour=5, minute=0)}, 'nightly-test-management-data-check': {'task': 'app.worker.tasks.check_test_management_data', 'schedule': crontab(hour=4, minute=40)}, 'nightly-test-evidence-sweep': {'task': 'app.worker.tasks.sweep_test_evidence', 'schedule': crontab(hour=4, minute=50)}, 'nightly-canonical-deletion-reconcile': {'task': 'app.worker.tasks.reconcile_canonical_deletions', 'schedule': crontab(hour=5, minute=30)}, 'daily-suite-membership-parity': {'task': 'app.worker.tasks.run_suite_membership_parity', 'schedule': crontab(hour=6, minute=15), 'kwargs': {'trigger': 'beat'}, 'options': {'queue': 'default', 'ignore_result': True}}, 'nightly-flaky-classifier-calibration': {'task': 'app.worker.tasks.calibrate_flaky_classifiers', 'schedule': crontab(hour=5, minute=45)}, 'nightly-flaky-score-recompute': {'task': 'app.worker.tasks.recompute_flaky_scores', 'schedule': crontab(hour=6, minute=10)}, 'nightly-systemic-cluster-recompute': {'task': 'app.worker.tasks.recompute_systemic_clusters', 'schedule': crontab(hour=6, minute=40)}, 'screen-new-test-fingerprints': {'task': 'app.worker.tasks.screen_new_test_fingerprints', 'schedule': crontab(minute='*/30')}, 'nightly-flaky-detection-sweep': {'task': 'app.worker.tasks.sweep_flaky_detection', 'schedule': crontab(hour=6, minute=55)}, 'backfill-unassigned-failures': {'task': 'app.worker.tasks.backfill_unassigned_failures', 'schedule': crontab(minute='*/15')}, 'drain-active-live-sessions': {'task': 'app.worker.tasks.drain_active_live_sessions', 'schedule': timedelta(seconds=30)}, 'backfill-placeholder-test-cases': {'task': 'app.worker.tasks.backfill_placeholder_test_cases', 'schedule': crontab(minute=10)}, 'backfill-suite-executions': {'task': 'app.worker.tasks.backfill_suite_executions', 'schedule': crontab(minute='*/10')}, 'backfill-ai-run-versions': {'task': 'app.worker.tasks.backfill_ai_run_versions', 'schedule': crontab(minute='5,15,25,35,45,55')}, 'auto-recover-completed-live-runs': {'task': 'app.worker.tasks.auto_recover_completed_live_runs', 'schedule': timedelta(minutes=2)}, 'nightly-duplicate-detection': {'task': 'app.worker.tasks.run_duplicate_detection', 'schedule': crontab(hour=6, minute=0)}, 'hourly-cross-run-insights': {'task': 'app.worker.tasks.detect_cross_run_insights', 'schedule': crontab(minute=40), 'options': {'queue': 'default'}}, 'quarter-hourly-run-cadence-check': {'task': 'app.worker.tasks.check_run_cadences', 'schedule': crontab(minute='7-59/15'), 'options': {'queue': 'default'}}, 'hourly-requirement-look-up': {'task': 'app.worker.tasks.look_up_requirements', 'schedule': crontab(minute=25), 'options': {'queue': 'default'}}, 'watch-drop-folders': {'task': 'app.worker.tasks.watch_drop_folders', 'schedule': crontab(minute='*'), 'options': {'queue': 'default'}}}
 ```
 
 ## worker_prefetch_multiplier
@@ -1795,9 +1795,37 @@ celery_app.task(name='app.worker.tasks.sweep_test_case_export_jobs', queue='defa
 sweep_test_case_export_jobs()
 ```
 
-## backfill_test_plan_baselines
+## import_test_cases_job
 
 [backend/app/worker/tasks.py:10109](../../backend/app/worker/tasks.py#L10109)
+
+One turn at a background import, or the undo of one (``test_case_imports`` row ``job_id``).
+
+One argument: everything else is read from the row; the runner's claim makes a redelivery a no-op. No
+Celery retry: the runner puts the job back in the queue itself, after its last committed batch. A worker
+killed by the hard limit leaves the row ``running`` for the janitor, which does the same.
+
+```python
+celery_app.task(name='app.worker.tasks.import_test_cases_job', queue='default', max_retries=0)
+import_test_cases_job(job_id: str)
+```
+
+## sweep_test_case_import_jobs
+
+[backend/app/worker/tasks.py:10121](../../backend/app/worker/tasks.py#L10121)
+
+The import janitor (every five minutes): go on with an import a dead worker left ``running``, send a
+queued one whose message was lost again, remove files no import needs and checks nobody applied for a day.
+Never raises out.
+
+```python
+celery_app.task(name='app.worker.tasks.sweep_test_case_import_jobs', queue='default', max_retries=0)
+sweep_test_case_import_jobs()
+```
+
+## backfill_test_plan_baselines
+
+[backend/app/worker/tasks.py:10138](../../backend/app/worker/tasks.py#L10138)
 
 Write the first history version of every test plan that has none (``change_type`` ``baseline``).
 
@@ -1813,7 +1841,7 @@ backfill_test_plan_baselines(max_plans: int=50000)
 
 ## backfill_test_strategy_baselines
 
-[backend/app/worker/tasks.py:10133](../../backend/app/worker/tasks.py#L10133)
+[backend/app/worker/tasks.py:10162](../../backend/app/worker/tasks.py#L10162)
 
 Write the first history version of every test strategy that has none (``change_type`` ``baseline``).
 
@@ -1829,7 +1857,7 @@ backfill_test_strategy_baselines(max_strategies: int=50000)
 
 ## backfill_requirements
 
-[backend/app/worker/tasks.py:10155](../../backend/app/worker/tasks.py#L10155)
+[backend/app/worker/tasks.py:10184](../../backend/app/worker/tasks.py#L10184)
 
 Point every requirement link from before requirement records to a record, making the missing ones.
 
@@ -1844,7 +1872,7 @@ backfill_requirements(max_links: int=200000)
 
 ## look_up_requirements
 
-[backend/app/worker/tasks.py:10224](../../backend/app/worker/tasks.py#L10224)
+[backend/app/worker/tasks.py:10253](../../backend/app/worker/tasks.py#L10253)
 
 Read the title and status of requirements from the tracker each project chose (TM-7 R3).
 
@@ -1859,7 +1887,7 @@ look_up_requirements(self, project_id: str | None=None)
 
 ## backfill_test_plan_runs
 
-[backend/app/worker/tasks.py:10246](../../backend/app/worker/tasks.py#L10246)
+[backend/app/worker/tasks.py:10275](../../backend/app/worker/tasks.py#L10275)
 
 Put the plan results recorded before test plan runs into a run named "Imported results", per plan.
 
@@ -1875,7 +1903,7 @@ backfill_test_plan_runs(seconds: int=600)
 
 ## check_test_management_data
 
-[backend/app/worker/tasks.py:10267](../../backend/app/worker/tasks.py#L10267)
+[backend/app/worker/tasks.py:10296](../../backend/app/worker/tasks.py#L10296)
 
 Compare the older test management data with the newer tables (nightly at 04:40), and keep the answers.
 
@@ -1890,7 +1918,7 @@ check_test_management_data()
 
 ## check_audit_integrity
 
-[backend/app/worker/tasks.py:10285](../../backend/app/worker/tasks.py#L10285)
+[backend/app/worker/tasks.py:10314](../../backend/app/worker/tasks.py#L10314)
 
 Read every audit record again and compare it with the signed checkpoints (TM-4 A4).
 
@@ -1904,7 +1932,7 @@ check_audit_integrity(run_id: str)
 
 ## sweep_test_evidence
 
-[backend/app/worker/tasks.py:10300](../../backend/app/worker/tasks.py#L10300)
+[backend/app/worker/tasks.py:10329](../../backend/app/worker/tasks.py#L10329)
 
 Remove the stored files of test plan results and test cases that nothing has any more (nightly at 04:50).
 
@@ -1919,7 +1947,7 @@ sweep_test_evidence()
 
 ## sweep_subject_rights_jobs
 
-[backend/app/worker/tasks.py:10317](../../backend/app/worker/tasks.py#L10317)
+[backend/app/worker/tasks.py:10346](../../backend/app/worker/tasks.py#L10346)
 
 The subject-rights janitor (hourly at :50): expire exports past 72 hours (the ONLY expiry path), remove
 the objects of failed / expired exports, fail an export a dead worker left ``running``, re-send a queued
@@ -1932,7 +1960,7 @@ sweep_subject_rights_jobs()
 
 ## poll_github_pull_requests
 
-[backend/app/worker/tasks.py:10485](../../backend/app/worker/tasks.py#L10485)
+[backend/app/worker/tasks.py:10514](../../backend/app/worker/tasks.py#L10514)
 
 List one page per due GitHub project and durably request PR refreshes.
 
@@ -1943,7 +1971,7 @@ poll_github_pull_requests()
 
 ## refresh_github_pull_requests
 
-[backend/app/worker/tasks.py:10504](../../backend/app/worker/tasks.py#L10504)
+[backend/app/worker/tasks.py:10533](../../backend/app/worker/tasks.py#L10533)
 
 Consume committed GitHub refresh requests. Expired claims can be retried.
 
@@ -1954,7 +1982,7 @@ refresh_github_pull_requests()
 
 ## generate_pr_drafts
 
-[backend/app/worker/tasks.py:10523](../../backend/app/worker/tasks.py#L10523)
+[backend/app/worker/tasks.py:10552](../../backend/app/worker/tasks.py#L10552)
 
 Claim one project in PostgreSQL. Redelivery never replays a paid call.
 
@@ -1965,7 +1993,7 @@ generate_pr_drafts()
 
 ## update_pr_draft_comment
 
-[backend/app/worker/tasks.py:10542](../../backend/app/worker/tasks.py#L10542)
+[backend/app/worker/tasks.py:10571](../../backend/app/worker/tasks.py#L10571)
 
 Deliver one opted-in GitHub comment independently of PR generation.
 
@@ -1976,7 +2004,7 @@ update_pr_draft_comment()
 
 ## watch_drop_folders
 
-[backend/app/worker/tasks.py:10562](../../backend/app/worker/tasks.py#L10562)
+[backend/app/worker/tasks.py:10591](../../backend/app/worker/tasks.py#L10591)
 
 Scheduled task (beat, every minute): the drop-folder polling watcher (W34 STRAT-13).
 

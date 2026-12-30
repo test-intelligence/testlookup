@@ -25,7 +25,8 @@ from sqlalchemy import func, select
 
 from app.core import test_library_vocab as v
 from app.core.credential_context import REQUEST_CREDENTIAL_CTX
-from app.models.postgres import ManagedTestCase, ProjectActivityEvent, SettingsAuditLog, TestCaseAuditLog as AuditRow, User
+from app.models.postgres import ManagedTestCase, ProjectActivityEvent, ProjectMember, SettingsAuditLog, User
+from app.models.postgres import TestCaseAuditLog as AuditRow
 from app.services import test_case_import_job_service as jobs
 from app.services import test_case_import_job_vocab as vocab
 from app.services import test_case_import_service as service
@@ -164,6 +165,13 @@ async def test_a_workbook_and_the_report_of_an_import(world):
     async with world.factory() as db:
         [row] = (await db.execute(select(SettingsAuditLog).where(SettingsAuditLog.actor_id == world.vera.id))).scalars()
     assert row.action == "test_import_report_downloaded"
+
+
+async def test_rows_are_read_by_a_known_outcome_only(world):
+    done = await direct(world, csv_file([*cases(2), ("", "Open", "high")]), expected=["created", "created", "invalid"])
+    assert [row["row"] for row in await rows(world, done["import_id"], outcome="invalid")] == [4]
+    refused = await call(world, "GET", f"/case-imports/{done['import_id']}/rows", params={"outcome": "lost"}, expect=422)
+    assert refused["detail"] == {"code": "outcome_invalid", "message": vocab.SENTENCES["outcome_invalid"]}
 
 
 async def test_the_direct_import_is_in_the_same_list(world):
@@ -332,6 +340,18 @@ async def test_one_import_at_a_time_and_who_may_stop_it(world):
     await read(world, second["id"], by=world.outsider, expect=404)
 
 
+async def test_two_requests_at_once_start_one_import(world, monkeypatch):
+    await start(world, csv_file(cases(1)))
+
+    async def _none_seen(*_args):
+        return None
+
+    monkeypatch.setattr(jobs, "live_job", _none_seen)      # what the second of two requests sees
+    refused = await start(world, csv_file(cases(1)), expect=409)
+    assert refused["detail"]["code"] == "import_running"
+    assert await work(world) == ["checked"]
+
+
 async def test_what_the_route_refuses(world, monkeypatch):
     good = csv_file(cases(1))
     assert (await start(world, good, name="cases.txt", expect=400))["detail"] == v.IMPORT_NOT_A_FILE
@@ -407,17 +427,41 @@ async def test_an_import_stops_when_its_requester_loses_access(world, small, mon
     assert done["error"].startswith(vocab.SENTENCES["requester_gone"])
 
 
-async def test_a_project_role_below_tester_stops_it_too(world):
-    from app.models.postgres import ProjectMember
-
+@pytest.mark.parametrize("now", ["VIEWER", None])
+async def test_a_project_role_below_tester_stops_it_too(world, now):
     check = await start(world, csv_file(cases(1)))
     async with world.factory() as db:
         member = (await db.execute(select(ProjectMember).where(
             ProjectMember.project_id == world.project.id, ProjectMember.user_id == world.tess.id))).scalar_one()
-        member.role = "VIEWER"
+        if now is None:
+            await db.delete(member)
+        else:
+            member.role = now
         await db.commit()
     assert await work(world) == ["failed"]
     assert (await job(world, check["id"])).error_code == "requester_gone"
+
+
+async def test_statuses_need_an_administrator_at_every_step(world):
+    async def role(now):
+        async with world.factory() as db:
+            (await db.get(User, world.admin.id)).role = world.admin.role = now
+            await db.commit()
+
+    async with world.factory() as db:
+        db.add(ProjectMember(project_id=world.project.id, user_id=world.admin.id, role="QA_LEAD"))
+        await db.commit()
+    first = (await start(world, csv_file(cases(1)), by=world.admin, apply_status="true"))["id"]
+    assert await work(world) == ["checked"]
+    await role("QA_LEAD")
+    refused = await call(world, "POST", f"/case-imports/{first}/apply", user=world.admin, expect=403)
+    assert refused["detail"] == v.IMPORT_STATUS_ADMIN
+    await role("ADMIN")
+    await call(world, "POST", f"/case-imports/{first}/apply", user=world.admin, expect=202)
+    await role("QA_LEAD")
+    assert await work(world) == ["failed"]
+    assert (await job(world, first)).error_code == "requester_gone"
+    assert await count(world) == 0
 
 
 async def test_the_trail_names_the_key_that_started_the_import(world):

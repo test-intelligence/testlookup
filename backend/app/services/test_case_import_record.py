@@ -11,9 +11,9 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any, Iterable, Mapping, Optional, Sequence
+from typing import TYPE_CHECKING, Any, Iterable, Mapping, Optional, Sequence, cast
 
-from sqlalchemy import func, select, update
+from sqlalchemy import Table, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -60,7 +60,7 @@ async def save_rows(db: AsyncSession, import_id: uuid.UUID, results: Sequence[Ma
     """The rows as they are now; a row that the check wrote before is replaced."""
     if not results:
         return
-    table = _ROW.__table__
+    table = cast(Table, _ROW.__table__)
     stmt = insert(table)
     kept = ("outcome", "title", "case_id", "details", "version_before", "version_after", "facts")
     await db.execute(

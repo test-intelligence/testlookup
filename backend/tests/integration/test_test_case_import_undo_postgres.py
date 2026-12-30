@@ -20,6 +20,7 @@ from app.services import feature_flags
 from app.services import test_case_import_job_vocab as vocab
 from app.services import test_case_import_undo_service as undoing
 from tests.integration.import_job_world import (
+    ImportRecord,
     cases,
     count,
     csv_file,
@@ -199,6 +200,31 @@ async def test_what_was_changed_after_the_import_stays(world):
     assert (await stored(world, "New")).status == "draft"
 
 
+async def test_a_folder_and_links_that_were_changed_since_stay(world):
+    """Neither saves a version of the case, so the version alone does not tell that somebody changed them."""
+    header = ("Title", "Steps", "Priority", "Folder path", "Requirements")
+    await direct(world, csv_file([("Pay", "Open", "high", "Shop", "REQ-1"), ("Other", "Open", "high", "Elsewhere", "")],
+                                 header=header))
+    file = await exported(world)
+    for row in file:
+        if row["Title"] == "Pay":
+            row |= {"Priority": "low", "Folder path": "Checkout", "Requirements": "REQ-2"}
+    done = await direct(world, edited(file), mode="upsert")
+    case, elsewhere = await stored(world, "Pay"), (await stored(world, "Other")).folder_id
+    await edit(world, case.id, folder_id=str(elsewhere))
+    await call(world, "POST", f"/cases/{case.id}/requirements", json={"requirement_key": "REQ-3"}, expect=201)
+    assert (await stored(world, "Pay")).version == 2
+    answer = await undone(world, done["import_id"])
+    assert (answer["undo"]["restored"], answer["undo"]["skipped"]) == (1, 0)
+    [note] = [row["undo_note"] for row in await rows(world, done["import_id"], outcome="updated")]
+    for name in ("folder_id", "requirement_links"):
+        assert vocab.UNDO_KEPT_FACT.format(label=vocab.FACT_LABELS[name], why=vocab.UNDO_FACT_CHANGED) in note
+    now = await stored(world, "Pay")
+    assert (now.priority, now.folder_id) == ("high", elsewhere)
+    links = str(await call(world, "GET", f"/cases/{case.id}/requirements"))
+    assert "REQ-2" in links and "REQ-3" in links and "REQ-1" not in links
+
+
 async def test_one_fact_that_cannot_go_back_does_not_stop_the_rest(world):
     header = ("Title", "Steps", "Priority", "External Ref", "Owner")
     await direct(world, csv_file([("Pay", "Open", "high", "testrail:C1", world.enzo.username)], header=header))
@@ -241,6 +267,11 @@ async def test_who_may_undo_and_when(world):
     assert await work(world) == ["succeeded"]
     again = await undo(world, import_id, expect=409)
     assert again["detail"] == {"code": "undo_done", "message": vocab.SENTENCES["undo_done"]}
+    async with world.factory() as db:
+        [undo_id] = (await db.execute(select(ImportRecord.id).where(
+            ImportRecord.project_id == world.project.id, ImportRecord.kind == "undo"))).scalars().all()
+    hidden = await read(world, undo_id, by=world.lena, expect=404)        # it is read with its import
+    assert hidden["detail"]["code"] == "import_not_found"
 
 
 async def test_an_import_that_is_not_over_or_changed_nothing_has_nothing_to_undo(world):
@@ -280,6 +311,30 @@ async def test_a_cancelled_undo_goes_on_where_it_stopped(world, small, monkeypat
     answer = await undone(world, import_id)
     assert (answer["undo"]["deprecated"], answer["undo"]["total_rows"], answer["can_undo"]) == (12, 2, False)
     assert await count(world, ManagedTestCase.status == "deprecated") == 12
+
+
+async def test_an_undo_stops_when_its_requester_is_no_lead_any_more(world, small, monkeypatch):
+    from app.models.postgres import ProjectMember
+
+    done = await direct(world, csv_file(cases(12)))
+    real, seen = undoing.undo_changes, []
+
+    async def _undo(db, **kwargs):
+        await real(db, **kwargs)
+        seen.append(1)
+        async with world.factory() as other:
+            (await other.execute(select(ProjectMember).where(
+                ProjectMember.project_id == world.project.id, ProjectMember.user_id == world.lena.id,
+            ))).scalar_one().role = "TESTER"
+            await other.commit()
+
+    monkeypatch.setattr(undoing, "undo_changes", _undo)
+    await undo(world, done["import_id"])
+    assert await work(world) == ["failed"] and seen == [1]
+    answer = await read(world, done["import_id"], by=world.admin)
+    assert (answer["undo"]["status"], answer["undo"]["deprecated"], answer["can_undo"]) == ("failed", 5, True)
+    assert answer["undo"]["error"] == vocab.SENTENCES["requester_gone"]
+    assert await count(world, ManagedTestCase.status == "deprecated") == 5
 
 
 async def test_one_case_that_fails_does_not_stop_the_others(world, monkeypatch):

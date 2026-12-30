@@ -168,7 +168,7 @@ A QA lead can delete a plan nobody has recorded a result in: **Delete** on the p
 
 `POST /api/v1/test-management/cases/import?project_id=&dry_run=` (`TESTER`; multipart `file`) reads CSV (UTF-8, `,` `;` or tab) or `.xlsx` (the first sheet; formulas are read as their cached values, external links are not followed). `dry_run` defaults to `true` and writes nothing. The caps are checked before parsing goes further: 5 MB while reading (`413`), a workbook expanding past 50 MB (`422`, checked before the workbook is opened), 2,000 rows (`422`). Every case is created as a Draft through the normal create path (membership, suite resolution, version 1, audit entry), one savepoint per row, and the request commits once; the `Status` column is not applied unless an administrator asks for it ([below](#moving-from-another-tool-with-the-status-of-each-case)). Duplicates (the same title, objective, steps and expected result as an eligible case of the project, or an earlier row) are not created. One `test_case.imported` activity entry records the file name and the counts.
 
-Imported text is untrusted and stored as typed: a cell starting `=`, `+`, `-`, `@`, tab or CR stays text; the Excel export escapes it with a leading `'` and the import removes exactly that one `'`, so export → import round-trips. A 2,000-row apply takes about 12 seconds on a local PostgreSQL (about 8 statements per row); if it ever exceeds 30 seconds on your hardware, split the file.
+Imported text is untrusted and stored as typed: a cell starting `=`, `+`, `-`, `@`, tab or CR stays text; the Excel export escapes it with a leading `'` and the import removes exactly that one `'`, so export → import round-trips. A 2,000-row apply takes about 12 seconds on a local PostgreSQL (about 8 statements per row). A larger file is imported [in the background](#large-imports-in-the-background): above the size or the row limit the route answers `413` or `422` with `{"code": "import_too_large", "message"}`. An import that changed a case answers its `import_id`, where it can be [undone](#undoing-an-import).
 
 ### Lossless export and import (v2 columns)
 
@@ -218,6 +218,46 @@ An import starts new cases as Drafts and never changes the status of a case, bec
 - A project that asks for [electronic signatures](#electronic-signatures) does not take `approved`, `active` or `rejected` from a file, because a file cannot sign.
 
 Use it once, for the move, and leave it off afterwards.
+
+### Large imports in the background
+
+A file above 5 MB or 2,000 rows is imported by a job on a worker, up to 50 MB and 50,000 rows (and 200 MB for the contents of a workbook). The two steps are the same as for a small file. First the check, which writes no test case. Then the import, once somebody has read the check and applied it. The page and `testlookup cases import` change to it by themselves.
+
+| Call | Who | What it does |
+| --- | --- | --- |
+| `POST /api/v1/test-management/case-imports?project_id=&mode=&apply_status=` | `TESTER` (`ADMIN` for `apply_status=true`) | Multipart `file`. Stores the file and starts its check; answers `202` with the import. A check of yours that was waiting in the project is replaced. |
+| `GET /api/v1/test-management/case-imports?project_id=&limit=&offset=` | any member | The project's imports, newest first, small ones included, and in `check` your own check that is in progress or waits. |
+| `GET /api/v1/test-management/case-imports/{id}` | any member; a check only for the person who started it | How far it is: `status` (`queued`, `running`, `checked`, `succeeded`, `cancelled`, `failed`), `done_rows` of `total_rows`, the counts in `summary`, `error`, and the latest `undo`. |
+| `GET /api/v1/test-management/case-imports/{id}/rows?outcome=&after=&limit=` | the same | What became of each row, up to 500 at a time; `next_after` is the `after` of the next page. |
+| `GET /api/v1/test-management/case-imports/{id}/report` | the same | The same for every row, as a CSV file. The download is recorded in the settings audit log. |
+| `POST /api/v1/test-management/case-imports/{id}/apply` | the person who checked it | Imports what was checked (`202`). |
+| `POST /api/v1/test-management/case-imports/{id}/cancel` | the person who started it, or a QA lead | Stops it. |
+| `POST /api/v1/test-management/case-imports/{id}/undo` | `QA_LEAD` (`ADMIN` when the import set statuses) | [Undoes it](#undoing-an-import) (`202`). |
+
+What to expect:
+
+- **One at a time.** A project has one import, check or undo in progress. A second one answers `409 import_running`.
+- **200 rows at a time.** Each 200 rows are saved together, so other work in the project is not held up, and a row that fails does not stop the others. If the worker is stopped, another one goes on after the last saved row. No row is imported twice.
+- **Cancelling keeps what is there.** The cases that were already imported stay, the import says how many, and the other rows are listed as not imported. An import that stops because of an error does the same. You can undo it, or import the same file again: cases that are already there are duplicates.
+- **Checked again.** The project can change between the check and the import, so each row is judged again when it is imported.
+- **As the person who started it.** The import runs with their role. If they lose access to the project, it stops.
+- **How long it takes.** 50,000 new cases took about 4 minutes with their check on a small server, on one database connection.
+- **What is kept.** The uploaded file is in the object store's compliance bucket under `test-case-imports/` and is removed when the import is over. A check that nobody applied is removed after 24 hours. The import and its rows stay with the project, for the report and for undo.
+
+### Undoing an import
+
+**Import** lists the project's earlier imports with the file, the person, the time, the counts and a report. A QA lead can undo one with **Undo**, or with `POST /api/v1/test-management/case-imports/{id}/undo`:
+
+- A case the import **added** becomes deprecated. It is not deleted: its history stays, and **Reinstate** makes it a Draft again. Its **External Ref** is removed, so that the same file can be imported again.
+- A case the import **updated** gets a new version with the content it had before, and its folder, owner, external ref, requirements and, for an import that set statuses, its status.
+- A case that somebody **changed after the import** is left as it is, and the report says so. The same goes for a case that was deleted or is already deprecated.
+- Folders and suites that the import added stay.
+
+Each case has its own version and audit entry, with the reason `Undo of the import of <file>`. The project's activity and the webhook event `test_case.import_undone` have the counts. An undo that was cancelled or stopped can be started again and does the rest.
+
+If two imports changed the same case, undo the newest one first. The older one then finds that case changed by the first undo and leaves it as it is; put it back with **Restore** on the case's **History** tab.
+
+Imports made before the upgrade to this version are not in the list.
 
 ### A case's ID in another system
 

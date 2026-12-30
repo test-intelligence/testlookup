@@ -15,12 +15,12 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from typing import Any, Optional, Sequence
+from typing import Any, Optional, Sequence, cast
 
 import structlog
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import bindparam, select, update
+from sqlalchemy import Table, bindparam, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import ManagedTestCase, TestCaseFolder, TestCaseImport, TestCaseImportRow, TestCaseVersion
@@ -83,7 +83,7 @@ async def undo_changes(db: AsyncSession, *, import_id: uuid.UUID, project_id: uu
             outcome, notes = vocab.UNDO_SKIPPED, ["The database refused the change."]
         done.append({"b_row": change.row, "b_outcome": outcome, "b_note": " ".join(notes) or None})
     if done:
-        table = _ROW.__table__
+        table = cast(Table, _ROW.__table__)
         await db.execute(
             update(table).where(table.c.import_id == import_id, table.c.row_number == bindparam("b_row"))
             .values(undo_outcome=bindparam("b_outcome"), undo_note=bindparam("b_note")),

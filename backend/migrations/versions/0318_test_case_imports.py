@@ -20,8 +20,6 @@ down_revision = "0317"
 branch_labels = None
 depends_on = None
 
-IMPORTS, ROWS = "test_case_imports", "test_case_import_rows"
-
 
 def _uuid(name: str, *args: object, **kwargs: object) -> sa.Column:
     return sa.Column(name, postgresql.UUID(as_uuid=True), *args, **kwargs)
@@ -45,13 +43,13 @@ def _flag(name: str) -> sa.Column:
 
 def upgrade() -> None:
     op.create_table(
-        IMPORTS,
+        "test_case_imports",
         _uuid("id", primary_key=True),
         _uuid("project_id", sa.ForeignKey("projects.id", ondelete="CASCADE"), nullable=False),
         _uuid("requested_by_id", sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
         sa.Column("kind", sa.String(10), nullable=False),
         _flag("background"),
-        _uuid("undoes_id", sa.ForeignKey(f"{IMPORTS}.id", ondelete="CASCADE"), nullable=True),
+        _uuid("undoes_id", sa.ForeignKey("test_case_imports.id", ondelete="CASCADE"), nullable=True),
         sa.Column("status", sa.String(12), nullable=False, server_default="queued"),
         sa.Column("file_name", sa.String(200), nullable=False),
         sa.Column("format", sa.String(10), nullable=False),
@@ -86,8 +84,8 @@ def upgrade() -> None:
         sa.CheckConstraint("(kind = 'undo') = (undoes_id IS NOT NULL)", name="ck_tci_undoes"),
     )
     op.create_table(
-        ROWS,
-        _uuid("import_id", sa.ForeignKey(f"{IMPORTS}.id", ondelete="CASCADE"), primary_key=True),
+        "test_case_import_rows",
+        _uuid("import_id", sa.ForeignKey("test_case_imports.id", ondelete="CASCADE"), primary_key=True),
         sa.Column("row_number", sa.Integer(), primary_key=True, autoincrement=False),
         sa.Column("outcome", sa.String(12), nullable=False),
         sa.Column("title", sa.String(500), nullable=True),
@@ -108,15 +106,15 @@ def upgrade() -> None:
     )
     # New tables: these builds lock nothing a reader or a writer is waiting on.
     op.create_index(
-        "uq_tci_one_live", IMPORTS, ["project_id"], unique=True,
+        "uq_tci_one_live", "test_case_imports", ["project_id"], unique=True,
         postgresql_where=sa.text("status IN ('queued', 'running')"),
     )
-    op.create_index("ix_tci_project_requested", IMPORTS, ["project_id", sa.text("requested_at DESC")])
-    op.create_index("ix_tci_status_requested", IMPORTS, ["status", "requested_at"])
-    op.create_index("ix_tci_undoes", IMPORTS, ["undoes_id"], postgresql_where=sa.text("undoes_id IS NOT NULL"))
-    op.create_index("ix_tcir_outcome", ROWS, ["import_id", "outcome", "row_number"])
+    op.create_index("ix_tci_project_requested", "test_case_imports", ["project_id", sa.text("requested_at DESC")])
+    op.create_index("ix_tci_status_requested", "test_case_imports", ["status", "requested_at"])
+    op.create_index("ix_tci_undoes", "test_case_imports", ["undoes_id"], postgresql_where=sa.text("undoes_id IS NOT NULL"))
+    op.create_index("ix_tcir_outcome", "test_case_import_rows", ["import_id", "outcome", "row_number"])
 
 
 def downgrade() -> None:
-    op.drop_table(ROWS)
-    op.drop_table(IMPORTS)
+    op.drop_table("test_case_import_rows")
+    op.drop_table("test_case_imports")

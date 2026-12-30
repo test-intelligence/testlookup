@@ -85,7 +85,7 @@ export default function EarlierImports({ items, total, onCancel, onUndo, onMore 
               const undoing = job.undo && isLiveStatus(job.undo.status) ? job.undo : null
               const undone = undoneLine(job.undo)
               const stopped = stoppedLine(job)
-              const mayCancel = isQaLead || job.requested_by_id === me
+              const mayCancel = isQaLead || (live && job.requested_by_id === me)
               return (
                 <Tr key={job.id} interactive={false} data-import-item={job.id} data-status={job.status}>
                   <Td className="min-w-0 align-top font-medium [overflow-wrap:anywhere]">{job.file_name}</Td>
@@ -95,22 +95,12 @@ export default function EarlierImports({ items, total, onCancel, onUndo, onMore 
                   </Td>
                   <Td className="min-w-0 space-y-1 align-top [overflow-wrap:anywhere]">
                     {live ? (
-                      <ImportProgress
-                        text={progressText(job)} percent={percentDone(job)} cancelling={job.cancelling || busy}
-                        cancelLabel={CANCEL_IMPORT_LABEL}
-                        onCancel={mayCancel ? () => void run(job.id, () => onCancel(job.id)) : undefined}
-                      />
+                      <ImportProgress text={progressText(job)} percent={percentDone(job)} />
                     ) : (
                       <p className="m-0 tabular-nums" data-import-result="">{importResult(job)}</p>
                     )}
                     {stopped && <p className="m-0 text-xs text-[var(--color-text-muted)]" data-import-stopped="">{stopped}</p>}
-                    {undoing && (
-                      <ImportProgress
-                        text={undoProgressText(undoing)} percent={percentDone(undoing)} cancelling={undoing.cancelling || busy}
-                        cancelLabel={CANCEL_UNDO_LABEL}
-                        onCancel={isQaLead ? () => void run(job.id, () => onCancel(job.id)) : undefined}
-                      />
-                    )}
+                    {undoing && <ImportProgress text={undoProgressText(undoing)} percent={percentDone(undoing)} />}
                     {undone && <p className="m-0 text-xs text-[var(--color-text-secondary)]" data-import-undone="">{undone}</p>}
                     {asking === job.id && (
                       <InlineConfirm
@@ -127,6 +117,14 @@ export default function EarlierImports({ items, total, onCancel, onUndo, onMore 
                   </Td>
                   <Td className="align-top">
                     <span className="flex flex-wrap justify-end gap-1">
+                      {(live || undoing) && mayCancel && (
+                        <button
+                          type="button" className="btn-ghost btn-sm" disabled={busy || (undoing ?? job).cancelling}
+                          onClick={() => void run(job.id, () => onCancel(job.id))}
+                        >
+                          {live ? CANCEL_IMPORT_LABEL : CANCEL_UNDO_LABEL}
+                        </button>
+                      )}
                       {!live && (
                         <button type="button" className="btn-ghost btn-sm inline-flex items-center gap-1.5" disabled={busy} onClick={() => void report(job)}>
                           <Download aria-hidden="true" className="h-3.5 w-3.5" />

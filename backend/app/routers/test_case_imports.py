@@ -160,9 +160,9 @@ async def _read(db: AsyncSession, job_id: uuid.UUID) -> Dict[str, Any]:
     return (await record.to_read(db, [job]))[0]
 
 
+# activity: none - a check writes no test case; the import it becomes has its own row in the feed
 @router.post("/case-imports", response_model=CaseImportRead, status_code=status.HTTP_202_ACCEPTED)
 @takes_narrow_scope(TESTCASE_WRITE_SCOPE)
-# activity: none - a check writes no test case; the import it becomes has its own row in the feed
 async def start_case_import(
     project_id: uuid.UUID = Query(...),
     mode: str = Query("create"),
@@ -295,10 +295,10 @@ async def download_case_import_report(
     )
 
 
+# activity: none - the worker writes the import's one row in the feed when it is over
 @router.post("/case-imports/{import_id}/apply", response_model=CaseImportRead,
              status_code=status.HTTP_202_ACCEPTED)
 @takes_narrow_scope(TESTCASE_WRITE_SCOPE)
-# activity: none - the worker writes the import's one row in the feed when it is over
 async def apply_case_import(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.TESTER)),
@@ -314,9 +314,9 @@ async def apply_case_import(
     return await _read(db, job.id)
 
 
+# activity: none - an import that changed a case has its row in the feed, cancelled or not
 @router.post("/case-imports/{import_id}/cancel", response_model=CaseImportRead)
 @takes_narrow_scope(TESTCASE_WRITE_SCOPE)
-# activity: none - an import that changed a case has its row in the feed, cancelled or not
 async def cancel_case_import(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.TESTER)),
@@ -335,8 +335,8 @@ async def cancel_case_import(
     return await _read(db, job.id)
 
 
-@router.post("/case-imports/{import_id}/undo", response_model=CaseImportRead, status_code=status.HTTP_202_ACCEPTED)
 # activity: none - the worker writes the undo's one row in the feed when it is over
+@router.post("/case-imports/{import_id}/undo", response_model=CaseImportRead, status_code=status.HTTP_202_ACCEPTED)
 async def undo_case_import(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.QA_LEAD)),
