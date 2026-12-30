@@ -128,6 +128,7 @@ function FlakyTests({ projectId }: { projectId: string }) {
   }, [live])
 
   const [refreshing, setRefreshing] = useState(false)
+  const [refreshedAt, setRefreshedAt] = useState<{ projectId: string; at: string } | null>(null)
   // W27 PAN-04: the proposal opens under its Detected row (`${fingerprint}:propose`), one per table;
   // opening another row's while a reason is typed asks first.
   const proposeSlot = useInlineSlot<string>()
@@ -145,6 +146,7 @@ function FlakyTests({ projectId }: { projectId: string }) {
       const found = result.flaky_tests_found
       toast.success(`Found ${found} flaky test${found === 1 ? '' : 's'}`)
       await refreshCoach()
+      setRefreshedAt({ projectId, at: new Date().toISOString() })
     } catch {
       // The API client already toasted the server's reason; the old text here
       // blamed the role for every failure, a 500 included.
@@ -254,6 +256,14 @@ function FlakyTests({ projectId }: { projectId: string }) {
           <div className="flex justify-center py-16"><LoadingSpinner size="lg" /></div>
         ) : (
           <>
+            <p data-flaky-freshness="" className="text-xs text-[var(--color-text-muted)]" role="status">
+              {refreshedAt?.projectId === projectId
+                ? `Analysis refreshed at ${refreshedAt.at}.`
+                : coach?.analysis_as_of
+                  ? `Cached analysis as of ${coach.analysis_as_of}. Newer results may change this list.`
+                  : 'Analysis timestamp unavailable. These results may be cached.'}
+              {' '}{canRefresh ? 'Refresh re-evaluates the last 30 days.' : 'Ask a QA engineer to refresh the analysis.'}
+            </p>
             {quarantineOn === false && canPropose && (
               // One line at 1280 and 1440 (11 px: the longer W09 copy measured
               // ~1010 px at 12 px in a Verdana-wide face, over the 976 px box

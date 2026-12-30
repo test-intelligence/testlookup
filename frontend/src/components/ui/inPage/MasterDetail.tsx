@@ -17,7 +17,8 @@
  * as given (a host's `className` is used as is), so a host moving onto this
  * keeps its exact DOM.
  */
-import type { HTMLAttributes, ReactNode } from 'react'
+import { useLayoutEffect, useRef, type HTMLAttributes, type ReactNode } from 'react'
+import './MasterDetail.css'
 
 export type MasterDetailState = 'list' | 'split' | 'expanded'
 
@@ -62,6 +63,13 @@ export function MasterDetail({
   const open = detail !== null && detail !== undefined && detail !== false
   const state: MasterDetailState = open ? (expanded ? 'expanded' : 'split') : 'list'
   const showRail = !open && rail !== undefined && rail !== null && rail !== false
+  const rowRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (open) {
+      const main = rowRef.current?.closest('main')
+      if (main) main.scrollLeft = 0
+    }
+  }, [open, expanded])
 
   let className: string | undefined
   let gridTemplateColumns: string | undefined
@@ -75,6 +83,7 @@ export function MasterDetail({
 
   return (
     <div
+      ref={rowRef}
       data-master-detail={state}
       {...rowProps}
       className={className}

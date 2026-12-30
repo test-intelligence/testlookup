@@ -3,6 +3,12 @@
 .env.local
 .env.production
 
+# Local exploratory QA inputs, runtime overrides and first-attempt logs.
+/.qa-source-findings.txt
+/.qa-validation/
+/frontend/.qa-*.config.ts
+/frontend/test-results-*/
+
 # Local backup archives (make backup) — contain real data, never commit
 backups/
 

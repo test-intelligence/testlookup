@@ -142,7 +142,7 @@ export function DetailPane({
         <div className="px-5 py-3.5 border-b border-[var(--color-border)] flex-shrink-0">
           <div className="flex items-start justify-between gap-3">
             <div className="flex-1 min-w-0">
-              <h2 id={headingId} className="text-base font-semibold text-[var(--color-text)] leading-snug">{title}</h2>
+              <h2 id={headingId} className="text-base font-semibold text-[var(--color-text)] leading-snug break-words">{title}</h2>
               {subtitle && <div className="flex items-center gap-2 mt-1.5 flex-wrap">{subtitle}</div>}
             </div>
             <div className="flex items-center gap-0.5 flex-shrink-0" data-testid={testIds?.actions}>

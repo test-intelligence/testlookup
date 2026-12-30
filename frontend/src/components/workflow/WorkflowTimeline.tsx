@@ -666,12 +666,10 @@ export default function WorkflowTimeline({
             {subtitle && <p className="text-xs text-[var(--color-text-muted)] mt-0.5">{subtitle}</p>}
           </div>
           <div className="flex items-center gap-2 text-xs">
-            <span className="text-[var(--color-text-muted)]">{orderedStages.length} stages</span>
-            {selectedStage && (
-              <span className="text-[var(--color-text-muted)]">
-                {selectedStage.status.replace(/_/g, ' ')}
-              </span>
-            )}
+            <span className="text-[var(--color-text-muted)]" data-workflow-progress="">
+              {orderedStages.filter(stage => stage.status === 'completed').length} of {orderedStages.length} stages completed
+              {orderedStages.some(stage => stage.status === 'skipped') && ` · ${orderedStages.filter(stage => stage.status === 'skipped').length} skipped`}
+            </span>
             <button
               type="button"
               onClick={() => setPipelineCollapsed(v => !v)}

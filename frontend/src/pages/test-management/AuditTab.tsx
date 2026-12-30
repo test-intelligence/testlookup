@@ -20,6 +20,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import MultiSelect from '@/components/ui/MultiSelect'
 import Pagination from '@/components/ui/Pagination'
+import { Table, Th } from '@/components/ui/Table'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useRoleInProject } from '@/hooks/useRoleInProject'
 import { useAuditLog } from '@/hooks/useTestManagement'
@@ -246,14 +247,15 @@ export default function AuditTab({ projectId }: AuditTabProps) {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <Table>
                 <thead>
                   <tr>
-                    <th className="th text-left">Timestamp</th>
-                    <th className="th text-left">Entity Type</th>
-                    <th className="th text-left">Action</th>
-                    <th className="th text-left">Actor</th>
-                    <th className="th text-left">Details</th>
+                    <Th className="text-left">Timestamp</Th>
+                    <Th className="text-left">Entity Type</Th>
+                    <Th className="text-left">Record</Th>
+                    <Th className="text-left">Action</Th>
+                    <Th className="text-left">Actor</Th>
+                    <Th className="text-left">Details</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -262,6 +264,9 @@ export default function AuditTab({ projectId }: AuditTabProps) {
                       <td className="td text-[var(--color-text-muted)] whitespace-nowrap text-xs">{fmtDateTime(entry.created_at)}</td>
                       <td className="td">
                         <span className="text-xs text-[var(--color-text-muted)] capitalize">{entry.entity_type.replace(/_/g, ' ')}</span>
+                      </td>
+                      <td className="td text-xs [overflow-wrap:anywhere]">
+                        <code>{entry.entity_id}</code>
                       </td>
                       <td className="td">
                         <span className={clsx('text-xs font-medium capitalize', ACTION_COLORS[entry.action] ?? 'text-[var(--color-text-muted)]')}>
@@ -274,11 +279,16 @@ export default function AuditTab({ projectId }: AuditTabProps) {
                           {entry.actor_name ?? entry.actor_id?.slice(0, 8) ?? 'System'}
                         </div>
                       </td>
-                      <td className="td text-xs text-[var(--color-text-muted)] max-w-xs truncate">{entry.details ?? '—'}</td>
+                      <td className="td text-xs text-[var(--color-text-muted)] max-w-xs [overflow-wrap:anywhere]">
+                        {entry.details || (() => {
+                          const fields = [...new Set([...Object.keys(entry.old_values ?? {}), ...Object.keys(entry.new_values ?? {})])]
+                          return fields.length ? `Changed fields: ${fields.map(field => field.replace(/_/g, ' ')).join(', ')}` : 'No change details recorded'
+                        })()}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </div>
             {data && <Pagination page={data.page} pages={data.pages} total={data.total} onChange={setPage} />}
           </>

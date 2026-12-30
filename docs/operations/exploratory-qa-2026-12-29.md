@@ -1,0 +1,101 @@
+# December 29 exploratory QA remediation
+
+Application baseline: `3b7108e9654214cfb9d2c7b42c67db9a8faabed4`.
+Feature branch: `feat/exploratory-qa-fixes-2026-12-29`.
+The source report observed an older deployment; these fixes were reviewed
+against current source. A passing local check does not certify a deployment.
+
+## Defect ledger
+
+| ID | Correction and acceptance check |
+| --- | --- |
+| TL-01 | Keep the project-selection hint inside the Flaky tests metric card; assert card containment. |
+| TL-02 | Align multi-day dashboard summaries and charts to the same UTC calendar window. Current main already accounts for unknown statuses; preserve that reconciliation. The original difference cannot be attributed to one cause from screenshots alone. |
+| TL-03 | Derive both latest-run ages from the received-run timestamp and use consistent wording. |
+| TL-04 | Display an unavailable average for an empty sample, distinct from a measured zero percent. |
+| TL-05 | Show a distinct run identifier in each approval row and retain the exact report destination. The queue API does not currently supply build labels. |
+| TL-06 | Render historic escaped final-decision paragraphs correctly while preserving literal backslashes elsewhere. The current producer already writes real newlines. |
+| TL-07 | Mark explicitly empty intelligence as having no AI draft or applicable review state. Preserve review requirements for actual content and uncertain reads. |
+| TL-08 | Expose cached analysis timestamps, unknown freshness and the receipt of a requested refresh. |
+| TL-09 | Label suite status totals as test executions, not pipeline runs. |
+| TL-10 | Generate exactly N UTC daily buckets for an N-day suite chart. |
+| TL-11 | Add an Open managed case link to the canonical test's linked state, available to readers. |
+| TL-12 | Reject negative or fractional estimated minutes with field feedback and focus; preserve valid zero and blank values. Tests verify correction and saved values. |
+| TL-13 | Reject reversed planned dates in the form and API. Partial API edits are checked against the stored other boundary; equal dates and explicit clearing remain valid. |
+| TL-14 | Show each audit record ID and available changed-field names; distinguish absent details from a blank dash. Do not invent historical values. |
+| TL-15 | Remove the percentage that divided a history-based flaky count by an unrelated window count. Label the history scope and return null for the unavailable percentage. |
+| TL-16 | Explicitly label all-test and evaluated-only denominators while retaining their established calculations. |
+| TL-17 | Count completed and skipped stages from their actual states, independently of the selected stage. |
+| TL-18 | Gate onboarding integration links by the existing settings permission and give other roles a role/handoff explanation. |
+| TL-19 | Rename the notification threshold to Minimum pass rate, matching its behavior. |
+| TL-20 | Include year, time and UTC in destructive-operation cutoff previews. |
+| TL-21 | Initialize membership scope from the active concrete project; never use the All Projects sentinel as a project ID. |
+| TL-22 | Fit detail panes to phone widths, reset horizontal scrolling on open/expand, and wrap phone tabs and long titles. Preserve desktop split views. |
+| TL-23 | Website: render highlighted snippet text using text and attribute-free mark nodes. |
+| TL-24 | Website: use the same version manifest as documentation for selector and result labels. |
+| TL-25 | Website: keep each search label and control in one field group. |
+| TL-26 | Website: constrain search fields and wrap long results at 390px and 320px. |
+| TL-27 | Detect a zero dashboard summary beside populated trends and show an explicit inconsistency with refresh controls. The public demo's precise backend cause and deployed build remain unverified. |
+
+The four website changes belong to the companion repository
+`test-intelligence/testlookup-website`, on the same branch name. Its verified
+local baseline is `b56284f8da228a6de1da083a325eb64192858d1e`; remote access was
+unavailable, so reconciliation with live main is required before publication.
+
+## Repeatable fix and verification loop
+
+1. Select the failing obligation above and inspect its first-attempt evidence.
+2. Correct the implementation and add a regression plus a nearby valid control.
+3. Run the bounded command below. It stops at the first failed step and preserves logs; it does not automatically modify source or retry failures.
+4. Review the failure, fix its cause, and start a new invocation. Keep previous result directories so a retry is never presented as a first-attempt pass.
+
+```powershell
+python scripts/verify_exploratory_qa.py --iterations 2 --browser --browser-channel chrome --build
+```
+
+Use the repository-supported Python and installed frontend dependencies.
+Omit `--browser-channel chrome` to use Playwright's installed Chromium. The
+browser lane builds a fresh bundle and serves it on loopback port 4185. Its
+synthetic, fail-closed fixtures do not contact the homelab or integrations.
+An existing verified local candidate can be supplied with `--base-url`.
+`--iterations` accepts 1-5. No browser retries are allowed; source changes
+during a pass invalidate it. Results, failure traces and individual logs are retained under
+ignored `.qa-validation/<UTC timestamp>/`, with baseline and candidate-change
+checksums. Each browser iteration has its own artifact directory. External
+servers are explicitly marked as having unverified runtime identity.
+
+For the companion website, `npm run search:regression` rebuilds and checks
+both hosting profiles at desktop, 390px and 320px. It covers all four website
+findings with 24 browser assertions and writes machine-readable results.
+
+## Evidence and remaining gates
+
+The application uses service/API tests, React component tests and hermetic
+browser journeys. Plan-date regressions fail on the baseline: invalid create
+returns 201 and partial updates accept reversed ranges. The fixed candidate
+rejects them with 422. UI baseline checks also detect the original form and
+audit defects. Independent review caught an initial zero-minute compatibility
+regression; the final correction preserves zero.
+
+The bounded application loop passed twice: each pass ran 85 backend tests,
+592 frontend tests and 10 browser journeys, without skipped tests or browser
+retries. Type checking, production builds, licenses, bundle budgets and theme
+checks passed. Pre-PR review additionally corrected the PostgreSQL suite-trend
+expectations and its parity golden to enforce exactly N daily buckets.
+
+Website browser checks passed 24/24 twice. The same checks against its baseline
+failed 18 times across all four finding IDs. Six Node tests, targeted lint and
+normal Astro diagnostics also passed. Full website generation remains pending:
+pinned-document preparation stalled on this host.
+
+The application changes `flaky_rate_pct` to a required nullable response field;
+clients must accept null. No direct CLI, SDK or MCP consumer was found. The two
+changed OpenAPI/schema properties and affected API source links were regenerated
+using an isolated Python 3.14.2 environment with the hash-locked backend
+dependencies. UPGRADING.md describes the nullable-field compatibility change.
+Full backend CI and release qualification remain separate gates. No deployment,
+merge or publication is claimed by the local test results.
+
+Before release, reconcile the website branch with its remote, run pinned CI
+and the required disposable release lane, then repeat the reported historical
+data, role and public-demo comparisons on the deployed candidate.

@@ -79,7 +79,7 @@ describe('a channel', () => {
     expect(slack.getByText('Not configured')).toBeInTheDocument()
     expect(slack.queryByRole('button', { name: 'Send test' })).not.toBeInTheDocument()
     type(slack, 'Webhook URL', 'https://hooks.example.com/a')
-    type(slack, /^High failure rate threshold/, '50')
+    type(slack, /^Minimum pass rate/, '50')
     for (const name of [/^Test /, /^Run failed/]) for (const box of slack.getAllByRole('checkbox', { name }).filter((b) => (b as HTMLInputElement).checked)) fireEvent.click(box)
     fireEvent.click(slack.getByRole('checkbox', { name: 'Quality gate failed' }))
     click('Save', slack)
