@@ -6745,7 +6745,7 @@ Constraints and indexes:
 
 [backend/app/models/postgres.py:10555](../../backend/app/models/postgres.py#L10555)
 
-One import of test cases (TM-1 I3, I7; migrations 0318 and 0319), or the undo of one.
+One import of test cases (TM-1 I3, I7; migrations 0318 to 0320), or the undo of one.
 
 Every import that changed a case is recorded, whether it ran in the request
 or in a worker (``background``). A background import starts as a ``check``,
@@ -6794,7 +6794,7 @@ for it, a recorded import by every member of the project.
 
 Constraints and indexes:
 
-- `CheckConstraint` `ck_tci_format`: `format IN ('csv', 'xlsx')`
+- `CheckConstraint` `ck_tci_format`: `format IN ('csv', 'xlsx', 'gherkin')`
 - `CheckConstraint` `ck_tci_kind`: `kind IN ('check', 'import', 'undo')`
 - `CheckConstraint` `ck_tci_mode`: `mode IN ('create', 'upsert')`
 - `CheckConstraint` `ck_tci_status`: `status IN ('queued', 'running', 'checked', 'succeeded', 'cancelled', 'failed')`

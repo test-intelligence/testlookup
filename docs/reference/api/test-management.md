@@ -2923,7 +2923,7 @@ Start Case Import
 Check a file of up to 50 MB and 50,000 rows in the background; no test case is written.
 
 The columns, ``mode``, ``apply_status`` and ``mapping`` are those of ``POST /cases/import``;
-the import that follows the check uses the same mapping.
+the import that follows the check uses the same mapping. A Gherkin file can be at most 5 MB.
 The answer is the check. Read it until ``status`` is ``checked``, look at its
 rows, then apply it. A check that nobody applies is removed after 24 hours.
 
@@ -6027,6 +6027,12 @@ answer lists the file's columns, its priorities and types, and the columns
 one can be read as. A file without a Title column is a 422
 ``import_no_title_column`` with that report, so that one can be chosen.
 
+A Gherkin file (``.feature``, TM-1 I6) has no columns: each scenario is a
+row, and its number is the line it starts on. Its lines become steps, a
+``Background`` the preconditions, tags the tags, the examples of a scenario
+outline parameters and test data, the feature the suite and a rule the
+objective. ``mapping`` and ``apply_status`` have nothing to act on in it.
+
 Source: [backend/app/routers/test_management_library.py:131](../../../backend/app/routers/test_management_library.py#L131).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
@@ -8007,7 +8013,7 @@ List Case Requirements
 
 The case's manual requirement links, oldest first.
 
-Source: [backend/app/routers/test_management_library.py:205](../../../backend/app/routers/test_management_library.py#L205).
+Source: [backend/app/routers/test_management_library.py:211](../../../backend/app/routers/test_management_library.py#L211).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -8088,7 +8094,7 @@ Add Case Requirement
 
 Link a requirement key to the case (TESTER+); records ``test_case.requirement_linked``.
 
-Source: [backend/app/routers/test_management_library.py:218](../../../backend/app/routers/test_management_library.py#L218).
+Source: [backend/app/routers/test_management_library.py:224](../../../backend/app/routers/test_management_library.py#L224).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -8179,7 +8185,7 @@ Remove Case Requirement
 
 Unlink one of THIS case's requirement links (TESTER+); records ``test_case.requirement_unlinked``.
 
-Source: [backend/app/routers/test_management_library.py:239](../../../backend/app/routers/test_management_library.py#L239).
+Source: [backend/app/routers/test_management_library.py:245](../../../backend/app/routers/test_management_library.py#L245).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -17539,7 +17545,7 @@ Get Traceability Gaps
 
 The project's uncovered requirements, paged, and the cases linking none.
 
-Source: [backend/app/routers/test_management_library.py:256](../../../backend/app/routers/test_management_library.py#L256).
+Source: [backend/app/routers/test_management_library.py:262](../../../backend/app/routers/test_management_library.py#L262).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
