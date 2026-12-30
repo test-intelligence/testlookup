@@ -196,7 +196,6 @@ async def global_search(
     parsed: ParsedQuery | None = None,
     release_ids: Sequence[uuid.UUID] | None = None,
     release_unresolved: str | None = None,
-    require_complete_samples: bool = False,
 ) -> dict[str, Any]:
     """Execute a global search across multiple entity types.
 
@@ -293,12 +292,7 @@ async def global_search(
         adapter = _ADAPTERS.get(entity_type)
         if adapter:
             try:
-                if require_complete_samples and entity_type == "test_case":
-                    results = await _search_test_cases(
-                        db, match_text, project_id, period_start, allowed_project_ids,
-                        override_limit=adapter_override_limit, filters=filters, require_complete_samples=True,
-                    )
-                elif filters is None:
+                if filters is None:
                     results = await adapter(
                         db, q, project_id, period_start, allowed_project_ids,
                         override_limit=adapter_override_limit,
@@ -417,7 +411,6 @@ async def _search_test_cases(
     override_limit: Optional[int] = None,
     *,
     filters: AdapterFilters | None = None,
-    require_complete_samples: bool = False,
 ) -> list[dict]:
     if filters is not None and filters.nothing_to_find:
         return []
@@ -478,14 +471,6 @@ async def _search_test_cases(
         TestRun.primary_suite_name.ilike(pattern, escape="\\")
     ).subquery("run_suite")
 
-    # For strict consumers, DISTINCT ON must never hide a saturated sample.
-    # The caller supplies a repeatable-read snapshot. Legacy reads are unchanged.
-    if require_complete_samples:
-        for sample in (own_text, run_suite):
-            sample_count = await db.scalar(select(func.count()).select_from(sample))
-            if sample_count is None or sample_count >= limit:
-                raise ValueError("incomplete test sample")
-
     hits = union(
         select(own_text.c.id, own_text.c.created_at),
         select(run_suite.c.id, run_suite.c.created_at),
@@ -501,10 +486,7 @@ async def _search_test_cases(
         .join(TestRun, TestCase.test_run_id == TestRun.id)
         .join(hits, hits.c.id == TestCase.id)
         .distinct(TestRun.project_id, TestCase.test_fingerprint)
-        .order_by(
-            TestRun.project_id, TestCase.test_fingerprint, TestCase.created_at.desc(),
-            *([TestCase.id] if require_complete_samples else []),
-        )
+        .order_by(TestRun.project_id, TestCase.test_fingerprint, TestCase.created_at.desc())
     ).subquery("newest")
 
     stmt = (

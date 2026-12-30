@@ -5,7 +5,6 @@ export interface AuditEvent {
   action: string;
   actor_name: string | null;
   actor_id: string | null;
-  credential_kind?: string | null;
   project_id: string | null;
   detail: Record<string, unknown> | null;
   created_at: string | null;

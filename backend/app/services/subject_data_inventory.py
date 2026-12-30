@@ -98,16 +98,6 @@ _INVITATION_COLUMNS = ("role", "created_at", "used_at", "expires_at", "project_m
 
 # ── A. Rows that exist only for the person — DELETE ─────────────────────────
 _A: tuple[Location, ...] = (
-    # Children first. Their user_id is part of the composite FK to the verified link.
-    _row("assistant_consent", "user_id", export_as="none", category=None, erase="delete",
-         label="Pending assistant consent", reason="Short-lived sign-in state carries no portable authority.",
-         drop=("handle_digest", "session_digest", "transaction_digest")),
-    _row("assistant_oauth_grant", "user_id", export_as="metadata", category="sessions", erase="delete",
-         label="Assistant grants", columns=("scope", "created_at", "expires_at", "revoked_at"),
-         drop=("provider_binding", "assurance_id", "link_id", "client_id", "resource")),
-    _row("assistant_identity_link", "user_id", export_as="metadata", category="sso_identities", erase="delete",
-         label="Assistant identity links", columns=("linked_at", "revoked_at"),
-         drop=("issuer", "subject", "evidence_id")),
     _row("api_keys", "user_id", export_as="metadata", category="api_keys", erase="delete", label="API keys",
          columns=("name", "key_hint", "scopes", "project_id", "is_active", "expires_at", "last_used_at", "created_at"),
          drop=("key_hash", "minted_by_key_id"),

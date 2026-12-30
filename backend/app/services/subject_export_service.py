@@ -287,12 +287,6 @@ def _project_audit(row: dict[str, Any], table_name: str, subject: SubjectContext
     """An audit-trail row: the actor shown as ``{id, display}`` when it is NOT the subject (the subject is the
     person the row is about) — its stored name snapshot replaced by that display; a row the subject acted in
     keeps every other person as an id only; e-mail addresses other than the subject's own → replaced."""
-    if table_name == "access_audit_logs" and str(row.get("action", "")).startswith("assistant."):
-        # Personal archives never carry delegated IDs or internal correlation fields.
-        row.pop("actor_credential_id", None)
-        value = row.get("after_value")
-        if isinstance(value, dict):
-            row["after_value"] = {k: value[k] for k in ("outcome", "reason", "policy_version") if k in value}
     actor_column, name_column = AUDIT_ACTORS[table_name]
     actor = row.get(actor_column)
     if actor is not None and actor != subject.id:
