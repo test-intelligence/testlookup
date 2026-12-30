@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { caseImportService } from '@/services/caseImportService'
-import type { CaseImport, ImportMode } from '@/types/test-library'
+import type { CaseImport, ImportMapping, ImportMode } from '@/types/test-library'
 import { IMPORT_POLL_MS, IMPORTS_PAGE, changedCount, isLive, isLiveStatus, undoToast } from './caseImportModel'
 import { importToast } from './importCasesModel'
 
@@ -22,7 +22,7 @@ export interface CaseImportsState {
   current: CaseImport | null
   items: CaseImport[]
   total: number
-  start: (file: File, mode: ImportMode, applyStatus: boolean) => Promise<void>
+  start: (file: File, mode: ImportMode, applyStatus: boolean, mapping?: ImportMapping) => Promise<void>
   apply: () => Promise<void>
   cancel: (importId: string) => Promise<void>
   undo: (importId: string) => Promise<void>
@@ -100,8 +100,8 @@ export function useCaseImports(projectId: string, onChanged: (count: number) => 
     }
   }, [liveId, undoing, put])
 
-  const start = useCallback(async (file: File, mode: ImportMode, applyStatus: boolean) => {
-    setCurrent(await caseImportService.start(projectId, file, mode, applyStatus))
+  const start = useCallback(async (file: File, mode: ImportMode, applyStatus: boolean, mapping?: ImportMapping) => {
+    setCurrent(await caseImportService.start(projectId, file, mode, applyStatus, ...(mapping ? [mapping] : [])))
   }, [projectId])
 
   const apply = useCallback(async () => {

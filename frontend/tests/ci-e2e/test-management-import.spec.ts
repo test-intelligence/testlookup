@@ -14,7 +14,9 @@
  *    opens to the old and the new value of each field, a case that changed since is a conflict that says who changed
  *    it, and the button updates and adds;
  *  - TM-1 I3: a file the direct import finds too large is checked and imported in the background, with its progress; a
- *    check left behind comes back; TM-1 I7: a QA lead undoes an earlier import, and a refused undo says why.
+ *    check left behind comes back; TM-1 I7: a QA lead undoes an earlier import, and a refused undo says why;
+ *  - TM-1 I4: a file with its own column names and priorities is mapped in the page, checked again and imported with
+ *    that mapping; the mapping is saved for the project, used for the next file, changed and deleted.
  *
  * Harness: `tests/lib/rollout.ts` (fail closed, pinned clock). Fixtures: `importWorld()` (`fixtures-test-library.ts`).
  */
@@ -26,6 +28,7 @@ import { IMPORT_CONFLICT, importUpdateApplied, importUpdateDryRun } from '../vis
 import {
   BIG_FILE, IMPORT_RUNNING, bigCheck, caseImportsWorld, earlierImports, importId, type CaseImportsWorldOptions,
 } from '../visual/production/fixtures-case-imports'
+import { FULL_MAPPING, NO_TITLE, TOOL_FILE, importMappingWorld, savedMappingRow, toolCsv } from '../visual/production/fixtures-import-mapping'
 import {
   CASE_IMPORTS_API,
   CASES_API,
@@ -39,6 +42,8 @@ import {
   importWorld,
   LIBRARY_TEXT,
   LIBRARY_USERS,
+  NEW_CASE_VIEW_ID,
+  SAVED_VIEWS_API,
   type ImportWorldOptions,
   type LibraryRole,
 } from '../visual/production/fixtures-test-library'
@@ -241,5 +246,93 @@ test('TM-1 I7 a refused undo says why at its import', async ({ page }) => {
   await item.getByRole('button', { name: 'Undo the import', exact: true }).click()
   await expect(item.getByRole('alert')).toHaveText(IMPORT_RUNNING)
   await expect(item.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled()
+  assertHermetic(api, errors)
+})
+
+const TOOL = (name = TOOL_FILE) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(toolCsv(), 'utf8') })
+
+async function openMapping(page: Page, options: Parameters<typeof importMappingWorld>[0] = {}) {
+  const world = importMappingWorld(options)
+  const rollout = await openRollout(page, '/test-management', { handlers: world.handlers, ready: tmReady, user: world.user })
+  await expect(page.locator('[data-primary] tbody tr[data-case-row]').first()).toBeVisible()
+  await importButton(page).click()
+  return { world, ...rollout }
+}
+
+test('TM-1 I4 a file with its own columns and words is mapped in the page, checked again, and imported with that mapping', async ({ page }) => {
+  const { world, api, errors } = await openMapping(page)
+  const form = section(page)
+  await form.locator('input[type="file"]').setInputFiles(TOOL())
+  await expect(form.getByRole('alert')).toHaveText(NO_TITLE)
+  const step = form.getByRole('region', { name: 'Map columns and values' })
+  await expect(step).toContainText('Choose the column that holds the titles: a case needs one.')
+  await expect(step.locator('[data-import-column]')).toHaveCount(4)
+  const again = step.getByRole('button', { name: 'Check the file again', exact: true })
+  await expect(again).toBeDisabled()
+  await step.getByLabel('Import the column Case name as').selectOption('Title')
+  await step.getByLabel('Import the column Importance as').selectOption('Priority')
+  await step.getByLabel('Import the column Kind as').selectOption('Type')
+  await step.getByLabel('Import the column Reviewer as').selectOption('')
+  await expect(step).toContainText('The mapping changed. Check the file again before you import it.')
+  await again.click()
+
+  await expect(form.locator('[data-import-summary]')).toHaveText('5 rows: 2 to create · 0 duplicates · 3 invalid')
+  await expect(form.getByRole('alert')).toHaveCount(0)
+  await expect(form).toContainText('Mapped columns: Case name as Title, Importance as Priority, Kind as Type')
+  await expect(step.locator('[data-import-value]')).toHaveCount(2)
+  await expect(step.locator('[data-import-value="Priority:Must have"]')).toContainText('2')
+  await step.getByLabel('Import the priority Must have as').selectOption('critical')
+  await step.getByLabel('Import the priority Nice to have as').selectOption('low')
+  await expect(form.getByRole('button', { name: 'Import 2 cases', exact: true })).toBeDisabled()
+  await again.click()
+  await expect(form.locator('[data-import-summary]')).toHaveText('5 rows: 5 to create · 0 duplicates · 0 invalid')
+  await expect(form).toContainText('Mapped values: Must have as Critical, Nice to have as Low')
+
+  await form.getByRole('button', { name: 'Import 5 cases', exact: true }).click()
+  await expect(form.locator('[data-import-summary]')).toHaveText('5 cases imported as Draft.')
+  await expect(step).toHaveCount(0)
+  await networkQuiet(page, api)
+  const columns = { 'Case name': 'Title', Importance: 'Priority', Kind: 'Type' }
+  const whole = { columns, values: FULL_MAPPING.values }
+  expect(world.sent).toEqual([
+    { dry: true, mapping: null }, { dry: true, mapping: { columns, values: {} } }, { dry: true, mapping: whole }, { dry: false, mapping: whole },
+  ])
+  assertHermetic(api, errors)
+})
+
+test('TM-1 I4 a mapping is saved for the project, used for the next file, changed and deleted', async ({ page }) => {
+  const someone = savedMappingRow(3, 'Spreadsheet of the payments team', { columns: { Name: 'Title' }, values: {} }, { user_id: LIBRARY_USERS.QA_LEAD.id })
+  const { world, api, errors } = await openMapping(page, { saved: [someone] })
+  const form = section(page)
+  const step = form.getByRole('region', { name: 'Map columns and values' })
+  const saved = form.getByLabel('Saved mapping', { exact: true })
+  await expect(saved.locator('option')).toHaveText(['None', 'Spreadsheet of the payments team'])
+  await form.locator('input[type="file"]').setInputFiles(TOOL())
+  await step.getByLabel('Import the column Case name as').selectOption('Title')
+  await step.getByRole('button', { name: 'Save this mapping', exact: true }).click()
+  await step.getByLabel('Name', { exact: true }).fill('Old tool')
+  await step.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByText('Saved the mapping “Old tool”', { exact: true })).toBeVisible()
+  await expect(saved.locator('option:checked')).toHaveText('Old tool')
+
+  await form.locator('input[type="file"]').setInputFiles(TOOL('next-month.csv'))
+  await expect(form.locator('[data-import-summary]')).toHaveText('5 rows: 5 to create · 0 duplicates · 0 invalid')
+  await form.getByRole('button', { name: 'Map columns and values', exact: true }).click()
+  await step.getByLabel('Import the column Kind as').selectOption('Type')
+  await step.getByRole('button', { name: 'Update “Old tool”', exact: true }).click()
+  await expect(page.getByText('Updated the mapping “Old tool”', { exact: true })).toBeVisible()
+  await step.getByRole('button', { name: 'Delete “Old tool”', exact: true }).click()
+  await expect(step).toContainText('Delete the mapping “Old tool” for the whole project?')
+  await step.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(saved.locator('option')).toHaveText(['None', 'Spreadsheet of the payments team'])
+  await networkQuiet(page, api)
+  const first = { columns: { 'Case name': 'Title' }, values: {} }
+  expect(world.sent).toEqual([{ dry: true, mapping: null }, { dry: true, mapping: first }])
+  const row = `${SAVED_VIEWS_API}/${NEW_CASE_VIEW_ID}`
+  expect(world.writes).toEqual([
+    { line: `POST ${SAVED_VIEWS_API}`, body: { project_id: PROJECT_ID, name: 'Old tool', page: 'test_management', filters: { kind: 'case_import_mapping', ...first }, is_shared: true } },
+    { line: `PATCH ${row}`, body: { filters: { kind: 'case_import_mapping', columns: { 'Case name': 'Title', Kind: 'Type' }, values: {} } } },
+    { line: `DELETE ${row}`, body: null },
+  ])
   assertHermetic(api, errors)
 })

@@ -19,6 +19,8 @@ vi.mock('@/services/testLibraryService', () => ({
 vi.mock('@/services/caseImportService', () => ({
   caseImportService: { list: vi.fn().mockResolvedValue({ items: [], total: 0, check: null }) },
 }))
+// No saved mapping: ImportMapping.test.tsx has those.
+vi.mock('@/services/savedViewsService', () => ({ listSavedViews: vi.fn(async () => []) }))
 vi.mock('@/utils/download', () => ({ downloadBlob: (...args: unknown[]) => downloadBlob(...args) }))
 vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: (...a: unknown[]) => toastSuccess(...a), error: vi.fn() }) }))
 

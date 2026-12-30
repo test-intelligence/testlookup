@@ -169,6 +169,40 @@ export interface ImportSummary {
   updated?: number
 }
 
+/** TM-1 I4: what became of one column of the file. */
+export interface ImportFileColumn {
+  name: string
+  /** `read` (by its own name) | `mapped` | `left_out` (by the mapping) | `ignored` (export-only) | `unknown` (not imported) */
+  state: string
+  reads_as: string | null
+}
+
+/** TM-1 I4: one of the different values of the file's Priority or Type column. */
+export interface ImportFileValue {
+  /** `Priority` | `Type` */
+  column: string
+  value: string
+  rows: number
+  mapped: boolean
+  /** What a row with it gets; null: such a row is not imported. */
+  reads_as: string | null
+}
+
+/** TM-1 I4: what a mapping of the file can change. */
+export interface ImportMappingReport {
+  /** The first 200 of the file. */
+  columns: ImportFileColumn[]
+  /** The columns this import reads, the project's own fields included. */
+  targets: string[]
+  values: ImportFileValue[]
+}
+
+/** TM-1 I4: what the file's own columns and words are read as; a column that maps to null is left out. */
+export interface ImportMapping {
+  columns: Record<string, string | null>
+  values: Record<string, Record<string, string>>
+}
+
 /** `create` adds every row as a new Draft; `upsert` also updates the cases a row names by ID (TM-1 I1). */
 export type ImportMode = 'create' | 'upsert'
 
@@ -189,6 +223,7 @@ export interface TestCaseImportResponse {
   new_folders?: string[]
   /** TM-1 I7: the import in the project's list, where it can be undone (null: it changed no case). */
   import_id?: string | null
+  mapping_report?: ImportMappingReport | null
 }
 
 // ── TM-1 I3, I7: large imports, the list of imports and undo (/case-imports) ──
@@ -231,6 +266,8 @@ export interface CaseImport {
   done_rows: number
   cancelling: boolean
   headers: ImportHeaderReport
+  /** Null: an import from before mappings. */
+  mapping_report?: ImportMappingReport | null
   /** The first 200; `new_folders_count` is how many there are. */
   new_folders: string[]
   new_folders_count: number

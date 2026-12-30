@@ -12,15 +12,16 @@
  * says what happened in the server's own sentence.
  */
 import { api } from '@/services/api'
-import type { CaseImport, CaseImportList, CaseImportRows, ImportMode } from '@/types/test-library'
+import type { CaseImport, CaseImportList, CaseImportRows, ImportMapping, ImportMode } from '@/types/test-library'
 
 const QUIET = { suppressToast: true } as const
 
 export const caseImportService = {
   /** Store the file and start its check; the answer is the check. */
-  start: async (projectId: string, file: File, mode: ImportMode, applyStatus: boolean): Promise<CaseImport> => {
+  start: async (projectId: string, file: File, mode: ImportMode, applyStatus: boolean, mapping?: ImportMapping): Promise<CaseImport> => {
     const form = new FormData()
     form.append('file', file)
+    if (mapping) form.append('mapping', JSON.stringify(mapping))
     const response = await api.post<CaseImport>('/api/v1/test-management/case-imports', form, {
       ...QUIET,
       params: { project_id: projectId, mode, ...(applyStatus ? { apply_status: true } : {}) },

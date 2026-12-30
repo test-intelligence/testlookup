@@ -9,6 +9,8 @@
  *  - `/test-management` Insights (a QA lead): `tm-strategy-gap-list` (Strategy gaps with Flaky and active's first
  *    five open);
  *  - `/test-management` Import (a tester): `tm-import-preview` (the dry run: create, duplicate and invalid rows);
+ *  - `/test-management` Import (a tester): `tm-import-mapping` (a file with its own column names and priorities, half
+ *    mapped: a changed choice, a word nobody knows, and the form that saves the mapping);
  *  - `/test-management` Import (a QA lead): `tm-import-list` (a large file checked in the background, and the earlier
  *    imports: with updates and the question before an undo, being undone, undone, cancelled, and one that set statuses);
  *  - a case's Timeline tab: `tm-case-timeline` (six kinds on the first page, Load more under them);
@@ -28,6 +30,7 @@ import { opened } from '../lib/inPage'
 import { assertHermetic, cardByHeading, PINNED_TALL, THEMES_WITH_PAPER, visualRegion, type ApiHandlers, type Theme } from '../lib/production-pages'
 import { networkQuiet, openRollout } from '../lib/rollout'
 import { bigCheck, caseImportsWorld, earlierImports, importId } from './production/fixtures-case-imports'
+import { TOOL_FILE, importMappingWorld, savedMappingRow, toolCsv } from './production/fixtures-import-mapping'
 import {
   caseFiltersWorld,
   EMPTY_SUITE_NAME,
@@ -127,6 +130,26 @@ for (const theme of THEMES_WITH_PAPER) {
     await networkQuiet(page, api)
     await blur(page)
     await visualRegion(page, 'tm-import-preview', theme, section)
+    assertHermetic(api, errors)
+  })
+
+  test(`Import maps the file's own columns and values — ${theme}`, async ({ page }) => {
+    const columns = { 'Case name': 'Title', Importance: 'Priority', Kind: 'Type', Reviewer: null }
+    const world = importMappingWorld({ saved: [savedMappingRow(3, 'Old tool', { columns, values: {} }, { user_id: LIBRARY_USERS.TESTER.id })] })
+    const { api, errors } = await openTm(page, { theme, handlers: world.handlers, role: 'TESTER' })
+    await page.getByRole('button', { name: 'Import', exact: true }).click()
+    const section = page.locator('[data-tm-import]')
+    await section.getByLabel('Saved mapping', { exact: true }).selectOption({ label: 'Old tool' })
+    await section.locator('input[type="file"]').setInputFiles({ name: TOOL_FILE, mimeType: 'text/csv', buffer: Buffer.from(toolCsv(), 'utf8') })
+    await expect(section.locator('[data-import-summary]')).toHaveText('5 rows: 2 to create · 0 duplicates · 3 invalid')
+    const step = section.locator('[data-import-mapping]')
+    await step.getByLabel('Import the priority Must have as').selectOption('critical')
+    await step.getByRole('button', { name: 'Save this mapping', exact: true }).click()
+    await step.getByLabel('Name', { exact: true }).fill('Old tool, new priorities')
+    await expect(step.locator('[data-import-mapping-changed]')).toBeVisible()
+    await networkQuiet(page, api)
+    await blur(page)
+    await visualRegion(page, 'tm-import-mapping', theme, section)
     assertHermetic(api, errors)
   })
 
