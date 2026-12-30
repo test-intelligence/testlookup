@@ -50,7 +50,7 @@ describe('AuditTab reading', () => {
     expect(alice).toHaveTextContent('test case')
     expect(alice).toHaveTextContent('draft to active')
     expect(screen.getByText('12345678')).toBeInTheDocument()
-    expect(screen.getByText('System').closest('tr')).toHaveTextContent('—')
+    expect(screen.getByText('System').closest('tr')).toHaveTextContent('No change details recorded')
   })
 
   it('a changed filter goes back to page 1', async () => {

@@ -85,7 +85,7 @@ describe('CaseEditForm: each control saves its own field and nothing else', () =
     ['Feature area', 'SSO', { feature_area: 'SSO' }],
     ['Suite', 'Checkout', { suite_name: 'Checkout' }],
     ['External ref', ' testrail:C1234 ', { external_ref: 'testrail:C1234' }],
-    ['Estimated duration (min)', '12.6', { estimated_duration_minutes: 13 }],
+    ['Estimated duration (min)', '13', { estimated_duration_minutes: 13 }],
     ['Automation status', 'in_progress', { automation_status: 'in_progress' }],
   ])('%s', async (label, value, changes) => {
     const { onSaved } = setup()

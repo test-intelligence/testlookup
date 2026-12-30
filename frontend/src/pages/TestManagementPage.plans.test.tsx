@@ -244,6 +244,24 @@ describe('Plans: the list', () => {
 })
 
 describe('Plans: New Plan', () => {
+  it('rejects reversed dates, focuses Planned End, then accepts a same-day plan', async () => {
+    service.createPlan.mockResolvedValue(plan())
+    renderPlans()
+    await card()
+    fireEvent.click(screen.getByRole('button', { name: 'New Plan' }))
+    type('Plan Name *', 'Date validation')
+    type('Planned Start', '2026-12-31')
+    type('Planned End', '2026-12-01')
+    createPlan()
+    expect(screen.getByRole('alert')).toHaveTextContent('Planned end must be on or after planned start.')
+    expect(screen.getByLabelText('Planned End')).toHaveFocus()
+    expect(service.createPlan).not.toHaveBeenCalled()
+    type('Planned End', '2026-12-31')
+    createPlan()
+    await waitFor(() => expect(service.createPlan).toHaveBeenCalledTimes(1))
+    expect(service.createPlan.mock.calls[0][0]).toMatchObject({ planned_start_date: '2026-12-31', planned_end_date: '2026-12-31' })
+  })
+
   it('creates the plan as typed in this project, empty of cases, then shows it in the list', async () => {
     service.createPlan.mockResolvedValue(plan({ id: 'plan-2', name: 'Release 9 smoke' }))
     renderPlans()

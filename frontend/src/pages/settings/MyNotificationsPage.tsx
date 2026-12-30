@@ -388,7 +388,7 @@ function ChannelCard({
             {/* Failure rate threshold */}
             <div>
               <label htmlFor={`${fieldId}-threshold`} className={FIELD_LABEL}>
-                High failure rate threshold:{' '}
+                Minimum pass rate:{' '}
                 <span className="text-[var(--color-text)] font-mono">{threshold}%</span>
               </label>
               <input

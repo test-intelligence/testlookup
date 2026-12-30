@@ -6,7 +6,7 @@ Bugs pinned (review/summary-report-service, 2026-06-01):
 1. ``flaky_rate_pct`` = all-time ``flaky_count`` / windowed ``totals.total``.
    ``_count_flaky_tests`` has no time window, so for a short window (fewer
    unique tests in-window than the all-time flaky set) the ratio could read
-   >100% on the report. Fix: clamp to <=100.
+   >100% on the report. Clamping hid the mismatched cohorts; the rate is now unavailable (null).
 
 2. ``_top_failing_tests`` grouped/labelled by raw ``tc.suite_name``, unlike the
    per-suite breakdowns which coalesce ``tr.primary_suite_name`` for
@@ -56,9 +56,8 @@ def _totals_row():
 
 
 @pytest.mark.asyncio
-async def test_flaky_rate_clamped_to_100():
-    """All-time flaky_count (10) over a windowed unique total (2) must clamp
-    to 100% instead of reporting 500%."""
+async def test_flaky_history_count_has_no_window_based_percentage():
+    """History flaky_count (10) is not a fraction of the window's two tests."""
     project_id = uuid.uuid4()
     db = AsyncMock()
     db.execute = AsyncMock(side_effect=[
@@ -75,7 +74,7 @@ async def test_flaky_rate_clamped_to_100():
     result = await svc.build_summary_report(db, project_id, days=1, mode="window")
 
     assert result["flaky_test_count"] == 10           # raw count preserved
-    assert result["flaky_rate_pct"] == 100.0          # clamped, not 500.0
+    assert result["flaky_rate_pct"] is None          # unrelated populations
     assert result["totals"]["total_test_cases"] == 2
 
 

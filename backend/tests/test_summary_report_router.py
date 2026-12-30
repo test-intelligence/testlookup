@@ -209,7 +209,7 @@ async def test_get_summary_report_works_with_no_project_id():
             "skip_rate_pct": 0.0, "broken_rate_pct": 0.0, "weighted_pass_rate_pct": 0.0,
         },
         "run_count": 0, "runs_per_day": 0.0, "avg_duration_ms": 0,
-        "latest_run_at": None, "flaky_test_count": 0, "flaky_rate_pct": 0.0,
+        "latest_run_at": None, "flaky_test_count": 0, "flaky_rate_pct": None,
     }
     with patch(
         "app.services.summary_report_service.build_summary_report",

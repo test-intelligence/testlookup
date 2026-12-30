@@ -171,7 +171,10 @@ describe('payloadFrom', () => {
     expect(payloadFrom(base, edit(base, (f) => ({ ...f, estimated_duration_minutes: '7.6' })))).toEqual({ estimated_duration_minutes: 8 })
     expect(payloadFrom(base, edit(base, (f) => ({ ...f, estimated_duration_minutes: '' })))).toEqual({ estimated_duration_minutes: null })
     expect(payloadFrom(base, edit(base, (f) => ({ ...f, estimated_duration_minutes: '5.2' })))).toEqual({})
-    expect(parseDuration('0.2')).toBe(1)
+    expect(parseDuration('0.2')).toBe(0)
+    expect(parseDuration('0')).toBe(0)
+    const zero = managedCase({ estimated_duration_minutes: 0 })
+    expect(payloadFrom(zero, formFromCase(zero))).toEqual({})
     expect(parseDuration('abc')).toBeNull()
   })
 

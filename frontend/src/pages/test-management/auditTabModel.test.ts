@@ -10,6 +10,7 @@ import {
   auditCredential,
   auditLink,
   auditQuery,
+  auditSummary,
   auditTransition,
   auditValue,
   auditWord,
@@ -126,5 +127,13 @@ describe('an entry opened', () => {
     expect(auditTransition({ ...ENTRY, transition_to: 'draft' })).toBe('Draft')
     expect(auditTransition({ ...ENTRY, transition_from: 'draft', transition_to: 'draft' })).toBeNull()
     expect([auditCredential('api_key'), auditCredential('session'), auditCredential(null)]).toEqual(['An API key', 'A signed-in session', null])
+  })
+
+  it('says in a row why, else what was noted, else which fields changed', () => {
+    const values = { old_values: { title: 'A', is_automated: false }, new_values: { title: 'B', is_automated: false, feature_area: 'SSO' } }
+    expect(auditSummary({ ...ENTRY, ...values, reason: 'Asked for', details: 'Edited' })).toBe('Asked for')
+    expect(auditSummary({ ...ENTRY, ...values, reason: '', details: 'Edited' })).toBe('Edited')
+    expect(auditSummary({ ...ENTRY, ...values, reason: null, details: undefined })).toBe('Changed fields: title, feature area')
+    expect(auditSummary({ ...ENTRY, reason: null, details: undefined, old_values: { title: 'A' }, new_values: { title: 'A' } })).toBe('No change details recorded')
   })
 })

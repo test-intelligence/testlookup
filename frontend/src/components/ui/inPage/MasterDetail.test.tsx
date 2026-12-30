@@ -37,6 +37,16 @@ function Host({ rail }: { rail?: boolean }) {
 }
 
 describe('MasterDetail', () => {
+  it('TL-22 resets the content pane horizontal position when opening or expanding', () => {
+    render(<main><Host /></main>)
+    const main = screen.getByRole('main')
+    main.scrollLeft = 56
+    fireEvent.click(screen.getByRole('button', { name: 'Open item' }))
+    expect(main.scrollLeft).toBe(0)
+    main.scrollLeft = 49
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle expand' }))
+    expect(main.scrollLeft).toBe(0)
+  })
   it('closed: no grid class and no style on the row; the list wrapper is min-w-0', () => {
     render(<Host />)
     expect(row()).toHaveAttribute('data-master-detail', 'list')

@@ -69,7 +69,7 @@ test('TCL-04 as a tester: the dry run on file choice, the preview, Import 17 cas
   await form.locator('input[type="file"]').setInputFiles(FILE())
   await expect(form.locator('[data-import-summary]')).toHaveText('20 rows: 17 to create · 0 duplicates · 3 invalid')
   await expect(form).toContainText('Ignored columns: Status, Version')
-  await expect(form).toContainText('Unknown columns: Owner')
+  await expect(form).toContainText('Unknown columns: Reviewer')
   await expect(form.locator('[data-import-row]')).toHaveCount(20)
   await expect(form.locator('[data-import-row="19"]')).toContainText(LIBRARY_TEXT.importRowTitle)
   await expect(form.locator('[data-import-row="3"]')).toContainText(LIBRARY_TEXT.importWarnStatus)

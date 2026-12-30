@@ -190,6 +190,13 @@ export function auditChanges(entry: AuditLogEntry): AuditChange[] {
   })
 }
 
+/** The Details of a row: why, else what was noted, else which fields changed. An entry without any of them says so. */
+export function auditSummary(entry: AuditLogEntry): string {
+  if (entry.reason || entry.details) return entry.reason || entry.details || ''
+  const fields = auditChanges(entry).map((change) => change.key.replace(/_/g, ' '))
+  return fields.length ? `Changed fields: ${fields.join(', ')}` : 'No change details recorded'
+}
+
 /** "Draft to Active"; null for an entry that changed no status. */
 export function auditTransition(entry: AuditLogEntry): string | null {
   if (!entry.transition_to || entry.transition_from === entry.transition_to) return null

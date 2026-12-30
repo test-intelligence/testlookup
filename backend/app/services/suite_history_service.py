@@ -280,7 +280,8 @@ async def compute_suite_trend(
     """
     if days <= 0:
         return []
-    period_start = datetime.now(timezone.utc) - timedelta(days=days)
+    now = datetime.now(timezone.utc)
+    period_start = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=days - 1)
     params: dict = {
         "suite_name": suite_name,
         "period_start": period_start,
@@ -389,7 +390,7 @@ async def compute_suite_trend(
     # Fill gaps with zero so the chart has a continuous x-axis.
     out: list[dict] = []
     cursor = period_start.date()
-    today = datetime.now(timezone.utc).date()
+    today = now.date()
     while cursor <= today:
         key = cursor.isoformat()
         if key in by_day:

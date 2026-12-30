@@ -21787,6 +21787,18 @@
       "FlakyCoachResponse": {
         "description": "Project-level flaky coach leaderboard.",
         "properties": {
+          "analysis_as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analysis As Of"
+          },
           "entries": {
             "default": [],
             "items": {
@@ -54186,8 +54198,16 @@
             ]
           },
           "flaky_rate_pct": {
-            "title": "Flaky Rate Pct",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Unavailable: the history-based flaky count has no matching cohort denominator in this window-based report.",
+            "title": "Flaky Rate Pct"
           },
           "flaky_test_count": {
             "description": "Not scoped by release_id. A test is flaky by its last N executions across the project's history (flaky_criteria) -- a run-count window, not a set of runs -- and the dashboard's flaky count and the release gate's flaky cap read that same project-wide figure; restricting it to one release's runs would be a different metric. Scoped by suite_name.",

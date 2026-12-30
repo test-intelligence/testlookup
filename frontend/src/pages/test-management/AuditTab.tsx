@@ -3,8 +3,8 @@
  * audit trail, newest first.
  *
  * TM-4 A1: the filters — entity type, action (several), who did it and a day
- * range — narrow the list on the server. Each entry names what it is about
- * and links to it; opened, it shows the old and new values and the reason
+ * range — narrow the list on the server. Each entry names what it is about,
+ * with its id, and links to it; opened, it shows the old and new values and the reason
  * under its row (`AuditEntryDetail`). TM-4 A2: a QA lead (or an admin)
  * with one project chosen can export what the filters select as CSV or JSON;
  * the tab then states what the file holds (the count, the SHA-256 digest and
@@ -52,6 +52,7 @@ import {
   EMPTY_AUDIT_FILTERS,
   auditLink,
   auditQuery,
+  auditSummary,
   auditWord,
   checkpointLine,
   exportedLine,
@@ -294,7 +295,7 @@ export default function AuditTab({ projectId }: AuditTabProps) {
                     <Th className="w-8"><span className="sr-only">Old and new values</span></Th>
                     <Th>Timestamp</Th>
                     <Th>Entity Type</Th>
-                    <Th>Name</Th>
+                    <Th>Record</Th>
                     <Th>Action</Th>
                     <Th>Actor</Th>
                     <Th>Details</Th>
@@ -328,7 +329,8 @@ export default function AuditTab({ projectId }: AuditTabProps) {
                               <Link className="text-[var(--color-accent-ink)] hover:underline" to={link} onClick={(e) => e.stopPropagation()}>
                                 {entry.subject_name ?? 'Open'}
                               </Link>
-                            ) : entry.subject_name ?? '—'}
+                            ) : entry.subject_name}
+                            <code className="block text-[var(--color-text-muted)]">{entry.entity_id}</code>
                           </Td>
                           <Td>
                             <span className={clsx('text-xs font-medium capitalize', ACTION_COLORS[entry.action] ?? 'text-[var(--color-text-muted)]')}>
@@ -341,7 +343,7 @@ export default function AuditTab({ projectId }: AuditTabProps) {
                               {entry.actor_name ?? entry.actor_id?.slice(0, 8) ?? 'System'}
                             </div>
                           </Td>
-                          <Td className="text-xs text-[var(--color-text-muted)] max-w-xs truncate">{entry.reason ?? entry.details ?? '—'}</Td>
+                          <Td className="text-xs text-[var(--color-text-muted)] max-w-xs [overflow-wrap:anywhere]">{auditSummary(entry)}</Td>
                         </Tr>
                         {open && (
                           <tr>

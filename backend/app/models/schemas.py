@@ -2137,7 +2137,9 @@ class SummaryReportResponse(BaseModel):
             "one release's runs would be a different metric. Scoped by suite_name."
         ),
     )
-    flaky_rate_pct: float
+    flaky_rate_pct: Optional[float] = Field(
+        description="Unavailable: the history-based flaky count has no matching cohort denominator in this window-based report.",
+    )
     # The rule behind ``flaky_test_count``, published with it (BUG-007).
     #
     # Without this a reader cannot tell "no flakiness" from "nothing cleared the
@@ -9163,6 +9165,7 @@ class FlakyCoachResponse(BaseModel):
     total_flaky: int = 0
     quarantine_candidates: int = 0
     entries: List[FlakyCoachEntry] = []
+    analysis_as_of: Optional[datetime] = None
     #: Additive: absent-by-default shape is unchanged for existing consumers.
     scope: Optional[FlakyCoachScope] = None
 

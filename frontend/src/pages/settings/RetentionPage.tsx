@@ -93,7 +93,7 @@ import {
   type RetentionPolicyWrite,
   type RetentionPreview,
 } from '@/types/retention'
-import { formatCompactDateTime, formatNumber } from '@/utils/formatters'
+import { formatCompactDateTime, formatNumber, formatRetentionCutoff } from '@/utils/formatters'
 import { helpTopicParam } from '@/components/help/helpTopics'
 
 const HELP_TOPIC = helpTopicParam('/settings/retention')
@@ -907,7 +907,7 @@ export default function RetentionPage() {
                 >
                   <span className="text-[var(--color-text-muted)]">{label}: </span>
                   <span className="font-mono text-[var(--color-text)]">
-                    {formatCompactDateTime(cutoff)}
+                    {formatRetentionCutoff(cutoff)}
                   </span>
                 </div>
               ))}

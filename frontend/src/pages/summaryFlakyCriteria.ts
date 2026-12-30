@@ -27,6 +27,7 @@ export function flakyCriteriaSentence(c?: FlakyCountCriteria): string | undefine
   const lo = Math.round(c.min_failure_ratio * 100)
   const hi = Math.round(c.max_failure_ratio * 100)
   return (
+    `Project history across all releases, limited to selected suites; not limited to this report's time window. ` +
     `Counted over each test's last ${c.window_runs} runs. A test qualifies with ` +
     `at least ${c.min_runs} of them, a failure rate between ${lo}% and ${hi}%, ` +
     `and at least ${c.min_flips} pass/fail flips. Tests with less history are ` +
@@ -36,22 +37,18 @@ export function flakyCriteriaSentence(c?: FlakyCountCriteria): string | undefine
 }
 
 /**
- * Zero is the reading that misleads, so it is the one that gets the words.
+ * This count uses project history, not the selected report window. Never divide it by the window cohort.
  *
- * `fmtPct` is duplicated as a one-line local rather than imported, because
- * importing it from the page would recreate the fast-refresh problem this
- * module exists to avoid.
+ * Ignore the legacy percentage so older cached payloads also state the correct scope.
  */
 export function flakySubtitle(
-  ratePct: number | null | undefined,
+  _ratePct: number | null | undefined,
   criteria: FlakyCountCriteria | undefined,
   count: number | null | undefined,
 ): string {
   if (count === 0 && criteria) {
     // "0% of total" restates the zero; it does not explain it.
-    return `none met the ${criteria.min_runs}-run threshold`
+    return `history, all releases: none met the ${criteria.min_runs}-run threshold`
   }
-  const rate =
-    ratePct == null || Number.isNaN(ratePct) ? '—' : `${ratePct.toFixed(1)}%`
-  return `${rate} of total`
+  return criteria ? `history, all releases: each test's last ${criteria.window_runs} runs` : 'Project history, all releases; not limited to this window'
 }

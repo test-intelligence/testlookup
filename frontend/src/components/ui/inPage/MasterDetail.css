@@ -1,0 +1,12 @@
+/* A fixed 440px detail track cannot fit in the phone's content column. */
+@media (max-width: 767px) {
+  [data-master-detail='split'] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  [data-master-detail='split'] > :last-child {
+    grid-row: 1;
+    min-width: 0;
+    max-width: 100%;
+  }
+}

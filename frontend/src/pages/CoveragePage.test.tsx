@@ -1002,7 +1002,7 @@ describe('CoveragePage — suite breakdown fit (W3 C0 BEFORE notes 1 and 2)', ()
       const grid = container.querySelector('[data-suite-rows]') as HTMLElement
       expect(grid.style.gridTemplateColumns).toBe('fit-content(240px) minmax(0px, 1fr) 64px 76px')
       expect(within(grid).getAllByRole('cell')).toHaveLength(4)
-      expect(within(grid).getByText('660 runs')).toBeInTheDocument()
+      expect(within(grid).getByText('660 executions')).toBeInTheDocument()
       expect(nameCell(within(grid).getByRole('row')).style.minWidth).toBe('160px')
       cleanup()
     }

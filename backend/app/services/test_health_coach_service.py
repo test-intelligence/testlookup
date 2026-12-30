@@ -649,6 +649,12 @@ async def get_flaky_coach(
 
     return FlakyCoachResponse(
         project_id=str(project_id),
+        # Oldest cached row is conservative when a partial refresh produced
+        # mixed generations. Empty/manual-only results have no stored stamp.
+        analysis_as_of=min(
+            (at for row in rows if isinstance(at := getattr(row, "updated_at", None), datetime)),
+            default=None,
+        ),
         total_flaky=sum(
             1 for e in entries if history_is_intermittent(e.status_history)
         ),

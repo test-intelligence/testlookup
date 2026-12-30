@@ -15,7 +15,7 @@
  * names the fresh version).
  */
 import { Plus, Trash2 } from 'lucide-react'
-import { useId, useMemo, useState, type ReactNode } from 'react'
+import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import toast from 'react-hot-toast'
 
 import { InlineFormSection } from '@/components/ui/inPage/InlineFormSection'
@@ -103,6 +103,9 @@ export default function CaseEditForm({
   /** Files are on their way: saved now, the test case would not have them. */
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const durationInput = useRef<HTMLInputElement>(null)
+  const durationInvalid = form.estimated_duration_minutes.trim() !== '' &&
+    (!Number.isSafeInteger(Number(form.estimated_duration_minutes)) || Number(form.estimated_duration_minutes) < 0)
   const [conflict, setConflict] = useState<Conflict | null>(null)
   const [conflictUnreadable, setConflictUnreadable] = useState(false)
 
@@ -141,6 +144,11 @@ export default function CaseEditForm({
 
   async function save() {
     setError(null)
+    if (durationInvalid) {
+      setError('Estimated duration must be a nonnegative whole number of minutes, or left blank.')
+      durationInput.current?.focus()
+      return
+    }
     if (form.title.trim().length < 3) {
       setError(TITLE_TOO_SHORT)
       return
@@ -443,14 +451,22 @@ export default function CaseEditForm({
         {field('duration', 'Estimated duration (min)', (
           <input
             id={fid('duration')}
+            ref={durationInput}
+            aria-invalid={durationInvalid || undefined}
+            aria-describedby={durationInvalid ? fid('duration-error') : undefined}
             type="number"
-            min="1"
+            min="0"
             step="1"
             className="input w-full"
             value={form.estimated_duration_minutes}
             onChange={(e) => set('estimated_duration_minutes', e.target.value)}
           />
         ))}
+        {durationInvalid && (
+          <p id={fid('duration-error')} className="text-sm text-[var(--ui-danger-ink)]">
+            Estimated duration must be a nonnegative whole number of minutes, or left blank.
+          </p>
+        )}
         <label className="inline-flex items-center gap-2 text-sm text-[var(--color-text-secondary)]">
           <input
             type="checkbox"

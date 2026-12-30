@@ -235,6 +235,19 @@ describe('FlakyTestsPage — Refresh is offered only to who can run it', () => {
 })
 
 describe('FlakyTestsPage — the page', () => {
+  it('TL-08 labels cached analysis with its timestamp and refresh semantics', async () => {
+    coachMock.getFlakyCoach.mockResolvedValue({ project_id: 'p1', total_flaky: 0, quarantine_candidates: 0, entries: [], analysis_as_of: '2026-12-28T01:00:00Z' })
+    renderPage()
+    expect(await screen.findByText(/Cached analysis as of 2026-12-28T01:00:00Z/)).toHaveTextContent('Newer results may change this list')
+    coachMock.refreshFlakyCoach.mockResolvedValue({ flaky_tests_found: 0 })
+    fireEvent.click(screen.getByRole('button', { name: /Refresh/ }))
+    expect(await screen.findByText(/Analysis refreshed at/)).toHaveTextContent('last 30 days')
+  })
+
+  it('TL-08 does not invent a timestamp for old or empty responses', async () => {
+    renderPage()
+    expect(await screen.findByText(/Analysis timestamp unavailable/)).toHaveTextContent('may be cached')
+  })
   it('shows the project prompt in All Projects mode and asks for nothing', () => {
     state.projectId = '__ALL__'
     renderPage()
