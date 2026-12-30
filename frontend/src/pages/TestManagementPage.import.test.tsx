@@ -37,6 +37,9 @@ vi.mock('@/services/testLibraryService', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/services/testLibraryService')>()
   return { ...real, testLibraryService: { ...real.testLibraryService, importCases: vi.fn() } }
 })
+vi.mock('@/services/caseImportService', () => ({
+  caseImportService: { list: vi.fn(async () => ({ items: [], total: 0, check: null })) },
+}))
 
 const CASE: ManagedTestCase = {
   id: 'case-1', project_id: 'project-1', title: 'Verify refund email', test_type: 'functional', priority: 'medium',

@@ -137,7 +137,7 @@ export interface ImportDuplicateOf {
 export interface ImportRowResult {
   /** The spreadsheet row number (the header is row 1). */
   row: number
-  /** `create` | `duplicate` | `invalid` | `created`; in `upsert` mode also `update` | `unchanged` | `conflict` | `updated`. */
+  /** `create` | `duplicate` | `invalid` | `created`; in `upsert` mode also `update` | `unchanged` | `conflict` | `updated`; `skipped`: a stopped import did not come to it. */
   outcome: string
   title?: string | null
   reasons?: string[]
@@ -187,6 +187,70 @@ export interface TestCaseImportResponse {
   rows: ImportRowResult[]
   /** TM-6 L1: the folders of the file's Folder path column that the project did not have. */
   new_folders?: string[]
+  /** TM-1 I7: the import in the project's list, where it can be undone (null: it changed no case). */
+  import_id?: string | null
+}
+
+// ── TM-1 I3, I7: large imports, the list of imports and undo (/case-imports) ──
+
+export type CaseImportStatus = 'queued' | 'running' | 'checked' | 'succeeded' | 'cancelled' | 'failed'
+
+/** The latest undo of an import; its three counts are over every undo it had. */
+export interface CaseImportUndo {
+  id: string
+  status: CaseImportStatus
+  requested_by: string | null
+  requested_at: string
+  finished_at: string | null
+  total_rows: number | null
+  done_rows: number
+  cancelling: boolean
+  deprecated: number
+  restored: number
+  skipped: number
+  error: string | null
+}
+
+/** One import of the project, or the caller's own check of a file (`kind` `check`: no test case is written yet). */
+export interface CaseImport {
+  id: string
+  project_id: string
+  kind: 'check' | 'import'
+  background: boolean
+  status: CaseImportStatus
+  file_name: string
+  format: string
+  mode: string
+  apply_status: boolean
+  requested_by_id: string | null
+  requested_by: string | null
+  requested_at: string
+  finished_at: string | null
+  /** Null while a check still counts them. */
+  total_rows: number | null
+  done_rows: number
+  cancelling: boolean
+  headers: ImportHeaderReport
+  /** The first 200; `new_folders_count` is how many there are. */
+  new_folders: string[]
+  new_folders_count: number
+  error_code: string | null
+  error: string | null
+  summary: ImportSummary & { skipped: number }
+  undo: CaseImportUndo | null
+  can_undo: boolean
+}
+
+export interface CaseImportList {
+  items: CaseImport[]
+  total: number
+  /** The caller's own check that is in progress or waits to be applied. */
+  check: CaseImport | null
+}
+
+export interface CaseImportRows {
+  rows: ImportRowResult[]
+  next_after: number | null
 }
 
 // ── TCL-05: the case timeline (GET /cases/{case_id}/timeline) ───────────────

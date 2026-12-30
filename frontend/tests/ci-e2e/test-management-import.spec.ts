@@ -8,11 +8,13 @@
  *    `20 rows: 17 to create · 0 duplicates · 3 invalid`, the header report, the reasons; a formula title is shown as
  *    those characters (never a link); **Import 17 cases** sends the same file with `dry_run=false` → the result line,
  *    the toast, the cases roll AND the health re-read, a created row opens its case;
- *  - a 413 renders the server's sentence in the section (no toast);
+ *  - a refusal renders the server's sentence in the section (no toast);
  *  - a VIEWER has no Import;
  *  - TM-1 I1, as an ADMIN: "Update existing cases" and the status of the file each check the chosen file again; a row
  *    opens to the old and the new value of each field, a case that changed since is a conflict that says who changed
- *    it, and the button updates and adds.
+ *    it, and the button updates and adds;
+ *  - TM-1 I3: a file the direct import finds too large is checked and imported in the background, with its progress; a
+ *    check left behind comes back; TM-1 I7: a QA lead undoes an earlier import, and a refused undo says why.
  *
  * Harness: `tests/lib/rollout.ts` (fail closed, pinned clock). Fixtures: `importWorld()` (`fixtures-test-library.ts`).
  */
@@ -22,6 +24,10 @@ import { assertHermetic, networkQuiet, openRollout, requestsTo } from '../lib/ro
 import { PROJECT_ID } from '../visual/production/fixtures'
 import { IMPORT_CONFLICT, importUpdateApplied, importUpdateDryRun } from '../visual/production/fixtures-audit-trail'
 import {
+  BIG_FILE, IMPORT_RUNNING, bigCheck, caseImportsWorld, earlierImports, importId, type CaseImportsWorldOptions,
+} from '../visual/production/fixtures-case-imports'
+import {
+  CASE_IMPORTS_API,
   CASES_API,
   FORMULA_TITLE,
   HEALTH_API,
@@ -104,12 +110,12 @@ test('TCL-04 as a tester: the dry run on file choice, the preview, Import 17 cas
   assertHermetic(api, errors)
 })
 
-test('TCL-04 a 413 renders the server sentence in the section', async ({ page }) => {
-  const { world, api, errors } = await open(page, 'TESTER', { refuse: { status: 413, detail: LIBRARY_TEXT.importTooLarge } })
+test('TCL-04 a refusal renders the server sentence in the section', async ({ page }) => {
+  const { world, api, errors } = await open(page, 'TESTER', { refuse: { status: 400, detail: LIBRARY_TEXT.importNotAFile } })
   await importButton(page).click()
   const form = section(page)
   await form.locator('input[type="file"]').setInputFiles(FILE())
-  await expect(form.getByRole('alert')).toHaveText(LIBRARY_TEXT.importTooLarge)
+  await expect(form.getByRole('alert')).toHaveText(LIBRARY_TEXT.importNotAFile)
   await expect(form.getByRole('button', { name: /^Import \d/ })).toHaveCount(0)
   expect(importPosts(world)).toHaveLength(1)
   assertHermetic(api, errors)
@@ -147,5 +153,93 @@ test('TM-1 I1 as an administrator: a file updates its cases, with the old and ne
   const posts = importPosts(world)
   expect(posts).toHaveLength(4)
   expect(posts[3].line).toBe(`POST ${IMPORT_API}?project_id=${PROJECT_ID}&dry_run=false&mode=upsert&apply_status=true`)
+  assertHermetic(api, errors)
+})
+
+async function openImports(page: Page, options: CaseImportsWorldOptions = {}) {
+  const world = caseImportsWorld(options)
+  const rollout = await openRollout(page, '/test-management', { handlers: world.handlers, ready: tmReady, user: LIBRARY_USERS[options.role ?? 'TESTER'] })
+  await expect(page.locator('[data-primary] tbody tr[data-case-row]').first()).toBeVisible()
+  await importButton(page).click()
+  return { world, ...rollout }
+}
+
+test('TM-1 I3 a large file is checked and imported in the background, with its progress', async ({ page }) => {
+  const { world, api, errors } = await openImports(page)
+  const form = section(page)
+  await form.locator('input[type="file"]').setInputFiles({ ...FILE(), name: BIG_FILE })
+  await expect(form.getByText('Checking the file: 6,000 rows checked')).toBeVisible()
+  await expect(form).toContainText('You can leave this page')
+  await expect(form.getByRole('alert')).toHaveCount(0)
+  await expect(form.locator('[data-import-summary]')).toHaveText('12,000 rows: 11,990 to create · 0 duplicates · 10 invalid')
+  await expect(form.locator('[data-import-chip="invalid"]')).toHaveText('Invalid 10')
+  await expect(form.locator('[data-import-row]')).toHaveCount(100)
+  await form.locator('[data-import-chip="invalid"]').click()
+  await expect(form.locator('[data-import-row]')).toHaveCount(4)
+
+  const rollBefore = requestsTo(api, CASES_API).length
+  await form.getByRole('button', { name: 'Import 11,990 cases', exact: true }).click()
+  await expect(form.getByText('Importing: 6,000 of 12,000 rows')).toBeVisible()
+  await expect(form.locator('[data-import-summary]')).toHaveText('11,990 cases imported as Draft. 10 rows were not imported.')
+  await expect(page.getByText('11,990 test cases imported', { exact: true })).toBeVisible()
+  await expect(form.locator(`[data-import-item="${importId(1)}"] [data-import-result]`)).toHaveText('11,990 added · 10 not imported')
+  await networkQuiet(page, api)
+  expect(requestsTo(api, CASES_API).length, 'the cases roll is re-read').toBeGreaterThan(rollBefore)
+  expect(world.writes.map((one) => one.line)).toEqual([
+    `POST ${IMPORT_API}?project_id=${PROJECT_ID}&dry_run=true`,
+    `POST ${CASE_IMPORTS_API}?project_id=${PROJECT_ID}&mode=create`,
+    `POST ${CASE_IMPORTS_API}/${importId(1)}/apply`,
+  ])
+  expect(world.writes[1].body).toEqual({ fileName: BIG_FILE })
+  assertHermetic(api, errors)
+})
+
+test('TM-1 I3 a check that was left behind is there on return, and can be discarded', async ({ page }) => {
+  const { world, api, errors } = await openImports(page, { check: bigCheck() })
+  const form = section(page)
+  await expect(form.getByRole('button', { name: 'Import 11,990 cases', exact: true })).toBeEnabled()
+  await expect(form).toContainText(BIG_FILE)
+  await form.getByRole('button', { name: 'Discard', exact: true }).click()
+  await expect(form.locator('[data-import-summary]')).toHaveCount(0)
+  await networkQuiet(page, api)
+  expect(world.writes.map((one) => one.line)).toEqual([`POST ${CASE_IMPORTS_API}/${importId(1)}/cancel`])
+  assertHermetic(api, errors)
+})
+
+test('TM-1 I7 a QA lead undoes an earlier import; one that set statuses is an administrator\'s', async ({ page }) => {
+  const [withUpdates, , , cancelled, withStatus] = earlierImports()
+  const { world, api, errors } = await openImports(page, { role: 'QA_LEAD', items: [withUpdates, cancelled, withStatus] })
+  const form = section(page)
+  const item = (n: number) => form.locator(`[data-import-item="${importId(n)}"]`)
+  await expect(item(1).locator('[data-import-result]')).toHaveText('17 added · 2 updated · 1 unchanged · 10 not imported')
+  await expect(item(4)).toContainText('The import was cancelled. The 4,000 test cases already imported stay as they are.')
+  await expect(item(5)).toContainText('Only an administrator can undo it')
+  await expect(item(5).getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
+
+  const download = page.waitForEvent('download')
+  await item(1).getByRole('button', { name: 'Report', exact: true }).click()
+  expect((await download).suggestedFilename()).toBe('import-report-checkout-cases.csv')
+
+  await item(1).getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(item(1)).toContainText('The 17 test cases it added are deprecated. The 2 test cases it updated go back to the earlier version.')
+  expect(world.writes, 'the question sends nothing').toEqual([])
+  const rollBefore = requestsTo(api, CASES_API).length
+  await item(1).getByRole('button', { name: 'Undo the import', exact: true }).click()
+  await expect(item(1).getByText('Undoing: 10 of 19 test cases')).toBeVisible()
+  await expect(item(1).locator('[data-import-undone]')).toContainText('by Lena Lead: 17 deprecated, 1 restored, 1 left as it is')
+  await expect(item(1).getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
+  await networkQuiet(page, api)
+  expect(world.writes.map((one) => one.line)).toEqual([`POST ${CASE_IMPORTS_API}/${importId(1)}/undo`])
+  expect(requestsTo(api, CASES_API).length, 'the cases roll is re-read').toBeGreaterThan(rollBefore)
+  assertHermetic(api, errors)
+})
+
+test('TM-1 I7 a refused undo says why at its import', async ({ page }) => {
+  const { api, errors } = await openImports(page, { role: 'QA_LEAD', items: [earlierImports()[0]], refuseUndo: IMPORT_RUNNING })
+  const item = section(page).locator(`[data-import-item="${importId(1)}"]`)
+  await item.getByRole('button', { name: 'Undo', exact: true }).click()
+  await item.getByRole('button', { name: 'Undo the import', exact: true }).click()
+  await expect(item.getByRole('alert')).toHaveText(IMPORT_RUNNING)
+  await expect(item.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled()
   assertHermetic(api, errors)
 })

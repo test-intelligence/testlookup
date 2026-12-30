@@ -43,6 +43,7 @@ def _payloads():
         "test_case.status_changed": change,
         "test_case.approved": {**change, "approved_at": change["changed_at"]},
         "test_case.imported": hooks.import_payload(uuid.uuid4(), uuid.uuid4(), {"created": 2}, imported_at=NOW),
+        "test_case.import_undone": hooks.undo_payload(uuid.uuid4(), uuid.uuid4(), {"deprecated": 2}, undone_at=NOW),
         "test_plan.completed": hooks.plan_payload(plan, completed_at=NOW),
         "test_plan_run.closed": hooks.plan_run_payload(plan, run, {"total": 2, "not_run": 1, "passed": 1}),
         "baseline.created": hooks.baseline_payload(baseline, created_at=NOW),

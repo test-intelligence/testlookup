@@ -292,3 +292,33 @@ def test_the_cli_import_sends_the_query_the_route_reads():
     assert sent in dicts and sent <= _query_names("/api/v1/test-management/cases/import", "POST")
     from app.core.test_library_vocab import IMPORT_MODES
     assert set(IMPORT_MODES) == {"create", "upsert"}
+
+
+CLI_IMPORT_JOB = REPO_ROOT / "cli" / "testlookup_cli" / "commands" / "case_import_job.py"
+
+
+def test_the_cli_background_import_calls_routes_the_server_has():
+    """TM-1 I3: ``cases import --background`` starts, reads, applies and cancels a job on routes the server has, reads
+    the statuses, codes and fields the server writes, and switches at the server's own limit."""
+    from app.core.test_library_vocab import IMPORT_MAX_BYTES, IMPORT_TOO_LARGE_CODE
+    from app.main import app
+    from app.routers.test_case_imports import CaseImportRead
+    from app.services import test_case_import_job_vocab as vocab
+
+    jobs = _module_constant(CLI_IMPORT_JOB, "JOBS")
+    served = {(method, route.path) for route in app.routes for method in (getattr(route, "methods", None) or ())}
+    one = f"{jobs}/{{import_id}}"
+    assert {("POST", jobs), ("GET", one), ("GET", f"{one}/rows"), ("POST", f"{one}/apply"), ("POST", f"{one}/cancel")} <= served
+    source = CLI_IMPORT_JOB.read_text(encoding="utf-8")
+    for path in ("/rows", "/apply", "/cancel"):
+        assert f"{path}\"" in source
+    assert {"project_id", "mode", "apply_status"} == _query_names(jobs, "POST")
+    assert {"limit", "after", "outcome"} == _query_names(f"{one}/rows")
+    assert _module_constant(CLI_IMPORT_JOB, "ROWS_PAGE") <= vocab.ROWS_LIMIT_MAX
+    assert set(_module_constant(CLI_IMPORT_JOB, "LIVE")) == set(vocab.LIVE_STATUSES)
+    assert set(_module_constant(CLI_IMPORT_JOB, "FILE_ERRORS")) <= set(vocab.SENTENCES)
+    assert set(_module_constant(CLI_IMPORT_JOB, "_REPORT_FIELDS")) <= set(CaseImportRead.model_fields)
+    assert f'"{IMPORT_TOO_LARGE_CODE}"' in CLI_WRITES.read_text(encoding="utf-8")
+    direct = next(node.value for node in ast.parse(source).body
+                  if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "DIRECT_MAX_BYTES")
+    assert ast.unparse(direct) == "5 * 1024 * 1024" and IMPORT_MAX_BYTES == 5 * 1024 * 1024

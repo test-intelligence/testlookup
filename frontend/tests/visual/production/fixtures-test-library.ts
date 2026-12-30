@@ -52,6 +52,8 @@ export const EXPORT_JOBS_API = '/api/v1/test-management/case-exports'
 export const HEALTH_API = '/api/v1/test-management/health'
 export const EVIDENCE_GAPS_API = '/api/v1/test-management/cases/evidence-gaps'
 export const IMPORT_API = '/api/v1/test-management/cases/import'
+/** TM-1 I3, I7: the project's imports, read when the Import form opens (`fixtures-case-imports.ts` answers more). */
+export const CASE_IMPORTS_API = '/api/v1/test-management/case-imports'
 export const TRACEABILITY_GAPS_API = '/api/v1/test-management/traceability/gaps'
 export const SAVED_VIEWS_API = '/api/v1/saved-views'
 export const PROJECT_API = `/api/v1/projects/${PROJECT_ID}`
@@ -71,8 +73,8 @@ export const LIBRARY_TEXT = {
   authoredOnly: 'Authored cases only: automation-ingested tests are left out under these filters.',
   healthNeedsProject: 'Choose a project: library health is per project.',
   flakyNoScores: 'No flaky scores have been computed for this project yet.',
-  importLimits: 'CSV (UTF-8) or Excel, up to 5 MB and 2,000 rows. Every case is imported as a Draft.',
-  importTooLarge: 'The file is larger than 5 MB.',
+  importLimits: 'CSV (UTF-8) or Excel, up to 50 MB and 50,000 rows. A file above 5 MB or 2,000 rows is imported in the background. Every case is imported as a Draft.',
+  importNotAFile: 'Upload a .csv or .xlsx file.',
   importRowTitle: 'Title is required (3 to 500 characters).',
   importRowPriority: 'Priority must be critical, high, medium or low (or P0 to P3).',
   importRowAutomated: 'Automated must be Yes or No.',
@@ -504,8 +506,8 @@ export interface ImportWorldOptions {
   role?: LibraryRole
   dryRun?: unknown
   apply?: unknown
-  /** Answer the dry run with this status and sentence (413 / 422 / 400). */
-  refuse?: { status: number; detail: string }
+  /** Answer the dry run with this status and detail (a sentence, or `{ code, message }`). */
+  refuse?: { status: number; detail: unknown }
 }
 
 /**
@@ -531,6 +533,7 @@ export function importWorld(options: ImportWorldOptions = {}) {
       if (dry && options.refuse) return respond(options.refuse.status, { detail: options.refuse.detail })
       return dry ? (options.dryRun ?? importDryRun()) : (options.apply ?? importApplied())
     }, 'POST'],
+    [CASE_IMPORTS_API, () => ({ items: [], total: 0, check: null })],
     ...base.handlers,
   ]
   return { ...base, handlers }

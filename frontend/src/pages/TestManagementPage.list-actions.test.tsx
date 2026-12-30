@@ -28,6 +28,9 @@ import TestManagementPage from './TestManagementPage'
 import { EXPORT_FAILED } from './test-management/exportCasesModel'
 
 const flags = vi.hoisted(() => ({ lifecycleV2: true }))
+vi.mock('@/services/caseImportService', () => ({
+  caseImportService: { list: vi.fn(async () => ({ items: [], total: 0, check: null })) },
+}))
 vi.mock('@/hooks/useFeatureFlags', () => ({
   useFeatureEnabled: (flag: string) => flag === 'test_case_lifecycle_v2' && flags.lifecycleV2,
 }))
