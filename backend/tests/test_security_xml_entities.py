@@ -217,7 +217,7 @@ def _rewrite(content: bytes, member: str, edit) -> bytes:
 
 
 def test_a_clean_workbook_imports_its_title():
-    from app.services.test_case_import_service import parse_upload
+    from app.services.test_case_import_file import parse_upload
 
     parsed = parse_upload("cases.xlsx", _workbook(PLAIN_MARKER))
 
@@ -226,7 +226,7 @@ def test_a_clean_workbook_imports_its_title():
 
 @pytest.mark.parametrize("kind", ["external", "internal"])
 def test_an_entity_in_a_workbook_is_refused(kind, marker_url):
-    from app.services.test_case_import_service import IMPORT_UNREADABLE, parse_upload
+    from app.services.test_case_import_file import IMPORT_UNREADABLE, parse_upload
 
     declaration = (
         f'<!ENTITY ent SYSTEM "{marker_url}">'

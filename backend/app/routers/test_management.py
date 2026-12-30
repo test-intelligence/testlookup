@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from app.routers import (
     test_case_export_jobs,
+    test_case_imports,
     generated_test_files,
     test_management_ai,
     test_management_audit,
@@ -53,3 +54,4 @@ router.include_router(test_management_data_exports.router)
 router.include_router(test_management_suite_reviews.router)
 # TM-2 E4: /case-exports (its ticket download is a PUBLIC router, registered in bootstrap).
 router.include_router(test_case_export_jobs.router)
+router.include_router(test_case_imports.router)

@@ -6842,6 +6842,8 @@ class TestCaseImportResponse(BaseModel):
     rows: List[ImportRowResult]                # one per data row, file order (<= IMPORT_MAX_ROWS)
     # TM-6 L1: the folders of the file's Folder path column that the project did not have (added on an apply)
     new_folders: List[str] = Field(default_factory=list)
+    # TM-1 I7: the import in the project's Imports list, where it can be undone; None when it changed no case
+    import_id: Optional[uuid.UUID] = None
 
 
 # ── W13 TCL-05: the case timeline (GET /cases/{case_id}/timeline) ────────────

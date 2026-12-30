@@ -15,14 +15,15 @@ export const IMPORT_TEMPLATE_HEADERS = ['Title', 'Type', 'Priority', 'Severity',
 export const IMPORT_TITLE = 'Import test cases'
 export const IMPORT_TITLE_ID = 'tm-import-title'
 export const IMPORT_ACCEPT = '.csv,.xlsx'
-export const IMPORT_LIMITS_TEXT = 'CSV (UTF-8) or Excel, up to 5 MB and 2,000 rows. Every case is imported as a Draft.'
+const IMPORT_LIMITS = 'CSV (UTF-8) or Excel, up to 50 MB and 50,000 rows. A file above 5 MB or 2,000 rows is imported in the background.'
+export const IMPORT_LIMITS_TEXT = `${IMPORT_LIMITS} Every case is imported as a Draft.`
 /** In `upsert` mode the last sentence differs: an updated case is not made a Draft again. */
-export const IMPORT_LIMITS_TEXT_UPSERT = 'CSV (UTF-8) or Excel, up to 5 MB and 2,000 rows. A new case is imported as a Draft; an updated case keeps its status.'
+export const IMPORT_LIMITS_TEXT_UPSERT = `${IMPORT_LIMITS} A new case is imported as a Draft; an updated case keeps its status.`
 /** TM-1 I1: an administrator's choice, for a move from another tool. */
 export const IMPORT_STATUS_LABEL = 'Set the status from the file'
 export const IMPORT_STATUS_HINT =
   'For a move from another tool. Each case takes the status in the Status column without a review, and the audit trail records it for each case. Nobody is recorded as the approver.'
-export const IMPORT_LIMITS_TEXT_STATUS = 'CSV (UTF-8) or Excel, up to 5 MB and 2,000 rows. A new case without a status in the file is a Draft.'
+export const IMPORT_LIMITS_TEXT_STATUS = `${IMPORT_LIMITS} A new case without a status in the file is a Draft.`
 export const IMPORT_CHECKING_TEXT = 'Checking the file…'
 export const IMPORT_APPLYING_TEXT = 'Importing…'
 export const TEMPLATE_LINK_TEXT = 'Download the CSV template'
@@ -44,7 +45,7 @@ export const IMPORT_UPSERT_TEXT =
   'To update cases, export them with all fields (Excel or CSV), edit that file and choose it here. Keep the ID and Version columns as exported: a case that changed after the export is reported as a conflict and is not overwritten.'
 
 /** The chips over the preview: every row, then one outcome. */
-export type ImportOutcomeFilter = 'all' | 'create' | 'update' | 'unchanged' | 'conflict' | 'duplicate' | 'invalid' | 'created' | 'updated'
+export type ImportOutcomeFilter = 'all' | 'create' | 'update' | 'unchanged' | 'conflict' | 'duplicate' | 'invalid' | 'created' | 'updated' | 'skipped'
 
 const OUTCOME_LABELS: Record<string, string> = {
   create: 'Create',
@@ -55,6 +56,7 @@ const OUTCOME_LABELS: Record<string, string> = {
   unchanged: 'Unchanged',
   conflict: 'Conflict',
   updated: 'Updated',
+  skipped: 'Not imported',
 }
 
 /** "Create" / "Duplicate" / "Invalid" / "Created" (and the update outcomes); an unknown outcome as written. */
@@ -181,20 +183,30 @@ export function duplicateTarget(dup: ImportDuplicateOf | null | undefined): stri
   return null
 }
 
+export interface OutcomeChip {
+  id: ImportOutcomeFilter
+  label: string
+  count: number
+}
+
 /** The chips in order, each with its count: All, then the outcomes this answer can hold (the update outcomes in `upsert` mode only). */
 export function outcomeChips(
   rows: readonly ImportRowResult[],
   applied: boolean,
   mode: ImportMode = 'create',
-): { id: ImportOutcomeFilter; label: string; count: number }[] {
-  const upsert = mode === 'upsert'
-  const outcomes: ImportOutcomeFilter[] = applied
-    ? ['created', ...(upsert ? (['updated', 'unchanged', 'conflict'] as const) : []), 'duplicate', 'invalid']
-    : ['create', ...(upsert ? (['update', 'unchanged', 'conflict'] as const) : []), 'duplicate', 'invalid']
+): OutcomeChip[] {
   return [
     { id: 'all', label: 'All', count: rows.length },
-    ...outcomes.map((id) => ({ id, label: outcomeLabel(id), count: rows.filter((row) => row.outcome === id).length })),
+    ...outcomesOf(applied, mode).map((id) => ({ id, label: outcomeLabel(id), count: rows.filter((row) => row.outcome === id).length })),
   ]
+}
+
+/** The outcomes an answer can hold, in the chips' order. */
+export function outcomesOf(applied: boolean, mode: ImportMode): Exclude<ImportOutcomeFilter, 'all'>[] {
+  const upsert = mode === 'upsert'
+  return applied
+    ? ['created', ...(upsert ? (['updated', 'unchanged', 'conflict'] as const) : []), 'duplicate', 'invalid']
+    : ['create', ...(upsert ? (['update', 'unchanged', 'conflict'] as const) : []), 'duplicate', 'invalid']
 }
 
 export function filterRows(rows: readonly ImportRowResult[], filter: ImportOutcomeFilter): ImportRowResult[] {

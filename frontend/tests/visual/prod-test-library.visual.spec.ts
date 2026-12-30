@@ -9,6 +9,8 @@
  *  - `/test-management` Insights (a QA lead): `tm-strategy-gap-list` (Strategy gaps with Flaky and active's first
  *    five open);
  *  - `/test-management` Import (a tester): `tm-import-preview` (the dry run: create, duplicate and invalid rows);
+ *  - `/test-management` Import (a QA lead): `tm-import-list` (a large file checked in the background, and the earlier
+ *    imports: with updates and the question before an undo, being undone, undone, cancelled, and one that set statuses);
  *  - a case's Timeline tab: `tm-case-timeline` (six kinds on the first page, Load more under them);
  *  - the traceability flag ON: `tm-case-requirements` (a case's three links and the Add form), `tm-requirement-coverage`
  *    (Insights' sixth card);
@@ -25,6 +27,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { opened } from '../lib/inPage'
 import { assertHermetic, cardByHeading, PINNED_TALL, THEMES_WITH_PAPER, visualRegion, type ApiHandlers, type Theme } from '../lib/production-pages'
 import { networkQuiet, openRollout } from '../lib/rollout'
+import { bigCheck, caseImportsWorld, earlierImports, importId } from './production/fixtures-case-imports'
 import {
   caseFiltersWorld,
   EMPTY_SUITE_NAME,
@@ -124,6 +127,22 @@ for (const theme of THEMES_WITH_PAPER) {
     await networkQuiet(page, api)
     await blur(page)
     await visualRegion(page, 'tm-import-preview', theme, section)
+    assertHermetic(api, errors)
+  })
+
+  test(`a large file, and the earlier imports — ${theme}`, async ({ page }) => {
+    const check = { ...bigCheck(), id: importId(7) }
+    const world = caseImportsWorld({ role: 'QA_LEAD', items: earlierImports(), check })
+    const { api, errors } = await openTm(page, { theme, handlers: world.handlers, role: 'QA_LEAD' })
+    await page.getByRole('button', { name: 'Import', exact: true }).click()
+    const section = page.locator('[data-tm-import]')
+    await section.locator('[data-import-chip="invalid"]').click()
+    await expect(section.locator('[data-import-row]')).toHaveCount(4)
+    await section.locator(`[data-import-item="${importId(1)}"]`).getByRole('button', { name: 'Undo', exact: true }).click()
+    await expect(section.locator('[data-inline-confirm]')).toBeVisible()
+    await expect(section.locator('[data-import-item]')).toHaveCount(5)
+    await blur(page)
+    await visualRegion(page, 'tm-import-list', theme, section)
     assertHermetic(api, errors)
   })
 

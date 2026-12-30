@@ -34,6 +34,9 @@ MARKED = {
         ("POST", f"{TM}/cases/{{case_id}}/comments"),
         ("POST", f"{TM}/cases/{{case_id}}/requirements"),
         ("POST", f"{TM}/case-files"),
+        ("POST", f"{TM}/case-imports"),
+        ("POST", f"{TM}/case-imports/{{import_id}}/apply"),
+        ("POST", f"{TM}/case-imports/{{import_id}}/cancel"),
     },
     "testplan:execute": {
         ("POST", f"{TM}/plans/{{plan_id}}/runs"),

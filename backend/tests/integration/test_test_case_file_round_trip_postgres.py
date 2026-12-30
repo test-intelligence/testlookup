@@ -306,10 +306,10 @@ async def test_a_change_between_the_dry_run_and_the_lock_is_a_conflict_too(world
     content = edited(await exported(world), edit)
     real = service._apply_updates
 
-    async def _after_another_edit(db, **kwargs):
+    async def _after_another_edit(db, *args):
         for raced in (one, links_only, status_only):
             await call(world, "PATCH", f"/cases/{raced}", user=world.enzo, json={"expected_version": 1, "priority": "low"})
-        return await real(db, **kwargs)
+        return await real(db, *args)
 
     monkeypatch.setattr(service, "_apply_updates", _after_another_edit)
     answer = await upload(world, content, by=world.admin, apply_status=True, dry_run=False)

@@ -15,6 +15,10 @@ const downloadBlob = vi.fn()
 vi.mock('@/services/testLibraryService', () => ({
   testLibraryService: { importCases: (...args: unknown[]) => importCases(...args) },
 }))
+// Nothing imported yet: the list of imports and large files have their own test (BackgroundImport.test.tsx).
+vi.mock('@/services/caseImportService', () => ({
+  caseImportService: { list: vi.fn().mockResolvedValue({ items: [], total: 0, check: null }) },
+}))
 vi.mock('@/utils/download', () => ({ downloadBlob: (...args: unknown[]) => downloadBlob(...args) }))
 vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: (...a: unknown[]) => toastSuccess(...a), error: vi.fn() }) }))
 
@@ -92,7 +96,7 @@ describe('ImportCasesSection', () => {
     const section = screen.getByRole('region', { name: 'Import test cases' })
     expect(section.querySelector('#tm-import-title')).not.toBeNull()
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.getByText('CSV (UTF-8) or Excel, up to 5 MB and 2,000 rows. Every case is imported as a Draft.')).toBeInTheDocument()
+    expect(screen.getByText('CSV (UTF-8) or Excel, up to 50 MB and 50,000 rows. A file above 5 MB or 2,000 rows is imported in the background. Every case is imported as a Draft.')).toBeInTheDocument()
     expect((document.querySelector('input[type="file"]') as HTMLInputElement).accept).toBe('.csv,.xlsx')
     // Nothing is asked before a file is chosen.
     expect(importCases).not.toHaveBeenCalled()
@@ -140,11 +144,11 @@ describe('ImportCasesSection', () => {
   })
 
   it.each([
-    [413, 'The file is larger than 5 MB.'],
-    [422, 'The file has more than 2,000 rows: split it and import each part.'],
+    [422, { code: 'import_conflict', message: 'The cases changed while the file was being imported: check it again.' }],
     [400, 'Upload a .csv or .xlsx file.'],
-  ])('renders the server sentence of a %i in the section', async (status, sentence) => {
-    importCases.mockRejectedValueOnce(httpError(status, sentence))
+  ])('renders the server sentence of a %i in the section', async (status, detail) => {
+    const sentence = typeof detail === 'string' ? detail : detail.message
+    importCases.mockRejectedValueOnce(httpError(status, detail))
     render(<Harness />)
     chooseFile()
     expect(await screen.findByRole('alert')).toHaveTextContent(sentence)

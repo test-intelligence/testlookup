@@ -753,6 +753,14 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/test-management/case-files` | Upload Case File | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/case-files/rules` | Get Case File Rules | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/case-files/{file_id}` | Download Case File | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/case-imports` | List Case Imports | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/case-imports` | Start Case Import | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/case-imports/{import_id}` | Get Case Import | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/case-imports/{import_id}/apply` | Apply Case Import | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/case-imports/{import_id}/cancel` | Cancel Case Import | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/case-imports/{import_id}/report` | Download Case Import Report | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/case-imports/{import_id}/rows` | Get Case Import Rows | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/case-imports/{import_id}/undo` | Undo Case Import | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/case-templates` | List Case Templates | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/case-templates` | Create Case Template | [Test Management](api/test-management.md) |
 | DELETE | `/api/v1/test-management/case-templates/{template_id}` | Delete Case Template | [Test Management](api/test-management.md) |
@@ -951,4 +959,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **942 HTTP operations**, **791 paths**, **98 domain pages**.
+Total: **950 HTTP operations**, **798 paths**, **98 domain pages**.

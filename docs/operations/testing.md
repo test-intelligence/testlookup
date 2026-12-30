@@ -23,7 +23,7 @@ The repository combines behavior tests, architecture/contract guards, browser te
 
 Backend pytest sets `TESTING=true`, disables OTel and supplies a non-routable placeholder DB URL when unset. This allows imports; it does not create a real database or prove every test is service-free. Integration/live markers are assigned by config/hooks. Inspect fixtures before running large suites against any external infrastructure. Separate SDK/MCP/CLI test runs can avoid Python import-path collisions.
 
-The backend CI job measures PR drafting on a fresh PostgreSQL database, then appends coverage from the full backend suite on the same checkout. Both runs must pass, the PostgreSQL subset must run without skips, and combined coverage must reach 94%. The protected PostgreSQL suite and migration rollback checks run independently.
+The backend CI job measures PR drafting and background test case imports on a fresh PostgreSQL database, then appends coverage from the full backend suite on the same checkout. Both runs must pass, the PostgreSQL subset must run without skips, and combined coverage must reach 94%. The protected PostgreSQL suite and migration rollback checks run independently.
 
 ## High-value regression scenarios
 

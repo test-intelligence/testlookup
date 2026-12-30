@@ -66,7 +66,8 @@ from app.services.requirement_traceability_service import (
 from app.services.shared_step_service import shared_steps_enabled
 from app.services.test_case_field_service import active_fields
 from app.services.test_case_folder_service import folders_enabled
-from app.services.test_case_import_service import import_cases, read_bounded
+from app.services.test_case_import_file import read_bounded
+from app.services.test_case_import_service import import_cases
 from app.services.test_case_timeline_service import case_timeline
 from app.services.test_library_health_service import library_health
 from app.services.test_management_metrics_service import emit_staged_test_management_metrics

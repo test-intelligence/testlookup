@@ -599,6 +599,8 @@ EXCLUDED: Mapping[str, str] = {
     "semantic_reindex_jobs": "job_or_outbox",
     "project_data_jobs": "job_or_outbox",
     "test_case_export_jobs": "job_or_outbox",              # a background case export: its file expires in a day
+    "test_case_imports": "job_or_outbox",                  # imports of test cases; the cases travel, their import does not
+    "test_case_import_rows": "job_or_outbox",
     # an archive never grants access
     "project_members": "access_grant",
     "api_keys": "access_grant",

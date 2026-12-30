@@ -550,6 +550,10 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
     # previous suite names, comma-joined), tests (up to 5 test names).
     _spec("suite.cases_moved", "test_management", "suite", "{count} test(s) moved to suite {entity_label} from {from_suites}"),
     _spec("test_case.imported", "test_management", "test_library", "Imported {count} test cases from {entity_label}"),
+    # test_case_import_undo_service.announce: one row per undo that changed a case (context: count, deprecated,
+    # restored, skipped; entity_label = the imported file's name).
+    _spec("test_case.import_undone", "test_management", "test_library",
+          "Undid the import of {entity_label}: {deprecated} test cases deprecated, {restored} restored"),
     _spec("test_case.requirement_linked", "test_management", "test_case",
           "Test case {entity_label} linked to {requirement_key}"),
     _spec("test_case.requirement_unlinked", "test_management", "test_case",

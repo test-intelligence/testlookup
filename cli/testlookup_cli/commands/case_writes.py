@@ -12,7 +12,8 @@ then the version the edit is checked against. Options win over the file.
 ``update`` reads the case and sends only the fields that differ, so a field the
 file merely repeats is not written again. ``import`` checks the whole file
 first and imports nothing when a row cannot be saved, unless ``--partial``
-says to import the rest.
+says to import the rest. A file too large for a direct import goes through a
+server job (``case_import_job``).
 """
 from __future__ import annotations
 
@@ -25,7 +26,8 @@ from typing import Any, Optional
 import typer
 
 from testlookup_cli import client, output, release_resolver
-from testlookup_cli.commands.cases import _check_format, _fail, cases_app, resolve_case, short_id
+from testlookup_cli.commands.case_import_job import DIRECT_MAX_BYTES, TIMEOUT_SECONDS, background_import
+from testlookup_cli.commands.cases import _check_format, _detail, _fail, cases_app, resolve_case, short_id
 from testlookup_cli.errors import EXIT_VALIDATION, CLIError
 
 CASES = "/api/v1/test-management/cases"
@@ -331,6 +333,12 @@ def import_cases(
     partial: bool = typer.Option(
         False, "--partial", help="Import the rows that can be saved even when others cannot. Default: all or nothing.",
     ),
+    background: bool = typer.Option(
+        False, "--background",
+        help="Import through a server job and wait for it: up to 50,000 rows and 50 MB. "
+             "Used by itself for a file above 2,000 rows or 5 MB.",
+    ),
+    timeout: float = typer.Option(TIMEOUT_SECONDS, "--timeout", help="Seconds to wait for a background import (default 1800)."),
     output_format: str = _FORMAT,
     profile_name: str = _PROFILE,
 ):
@@ -347,6 +355,21 @@ def import_cases(
 
     async def go() -> dict:
         pid = await release_resolver.resolve_project(project, profile_name=profile_name)
+        if not background and file.stat().st_size <= DIRECT_MAX_BYTES:
+            try:
+                return await direct(pid)
+            except CLIError as error:
+                if _detail(error).get("code") != "import_too_large":
+                    raise
+        if not background:
+            output.print_warning("The file is too large for a direct import: importing it in the background.")
+        return await background_import(
+            file, project_id=pid, mode="upsert" if update else "create", apply_status=apply_status, dry_run=dry_run,
+            partial=partial, every_row=output_format != "table", shown=MAX_ROWS_SHOWN + 1, timeout=timeout,
+            profile_name=profile_name,
+        )
+
+    async def direct(pid: str) -> dict:
         report = await send(pid, check_only=True)
         if dry_run or (_import_problems(report) and not partial):
             return report
@@ -358,18 +381,20 @@ def import_cases(
         _fail(e)
     summary, problems = report.get("summary") or {}, _import_problems(report)
     checked = bool(report.get("dry_run"))
+    # A background import reads only the rows that are printed; its summary counts them all.
+    problem_count = max(len(problems), sum(int(summary.get(one) or 0) for one in NOT_IMPORTED))
     if output_format != "table":
         output.render(report, output_format)
     for line in problems[:MAX_ROWS_SHOWN]:
         output.print_warning(line)
-    if len(problems) > MAX_ROWS_SHOWN:
-        output.print_warning(f"and {len(problems) - MAX_ROWS_SHOWN:,} more rows: -o json lists every one.")
+    if problem_count > MAX_ROWS_SHOWN:
+        output.print_warning(f"and {problem_count - MAX_ROWS_SHOWN:,} more rows: -o json lists every one.")
     if output_format == "table" and dry_run:
         changes, clean = _import_changes(report), output.encodable(sys.stdout)
         for line in changes[:MAX_ROWS_SHOWN]:
             typer.echo(clean(line))
         if len(changes) > MAX_ROWS_SHOWN:
-            typer.echo(f"and {len(changes) - MAX_ROWS_SHOWN:,} more rows with changes: -o json lists every one.")
+            typer.echo(f"and {'' if report.get('background') else f'{len(changes) - MAX_ROWS_SHOWN:,} '}more rows with changes: -o json lists every one.")
     if output_format == "table" and (dry_run or not checked):
         added, edited = (summary.get("create"), summary.get("update")) if checked else (summary.get("created"), summary.get("updated"))
         said = [_count(added, "case", "cases") + (" to add" if checked else " added")]
@@ -379,10 +404,10 @@ def import_cases(
             said.append(f"{int(summary['duplicate']):,} already in the project")
         (output.print_warning if problems else output.print_success)(f"{file.name}: {', '.join(said)}.")
     if problems and not (partial and not checked):
-        what = _count(len(problems), "row", "rows")
+        what = _count(problem_count, "row", "rows")
         output.print_error(
             f"{what} cannot be imported." if dry_run
             else f"Nothing was imported: {what} cannot be saved. Correct the file, or pass --partial to import the rest." if checked
-            else f"{what} changed while the file was being imported and {'was' if len(problems) == 1 else 'were'} not saved."
+            else f"{what} changed while the file was being imported and {'was' if problem_count == 1 else 'were'} not saved."
         )
         raise typer.Exit(EXIT_VALIDATION)

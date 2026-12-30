@@ -619,6 +619,10 @@ testlookup cases import cases.csv --project "Checkout Service" --update
   `--partial` imports the others. A case the project already has is skipped. With `--update`, a row whose **ID**
   names a case changes that case if its **Version** is still the current one, and `--dry-run` prints the old and the
   new value of each field that would change.
+- A file above 2,000 rows or 5 MB is **imported in the background**, up to 50,000 rows and 50 MB: the command says so,
+  waits for the check and the import (`--timeout`, 1800 seconds) and prints the same result. `--background` does it for
+  a smaller file. If the time is up during the import, the command exits `6` and the import goes on; **Import** on the
+  Test cases page lists it. A QA lead can undo an import there.
 - **`import --apply-status`** also gives each case the status in the file's **Status** column, for a move from another
   tool. It needs an administrator. Nobody is recorded as the approver. A case that is in review keeps its status.
 - With an API key that has scopes, writing needs `testcase:write` (or `project:write`), and `project:read`

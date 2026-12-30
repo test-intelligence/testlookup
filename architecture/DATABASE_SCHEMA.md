@@ -3046,6 +3046,61 @@ An electronic signature on a test management decision (migration 0309, TM-4). It
 
 One row per background export of a project's test cases, their version history (migration 0283, TM-2 E4) or the test-management audit trail (migration 0316). `kind` is `cases`, `history` or `audit`, `format` one of `xlsx-v2`, `csv`, `json`, `xlsx`, and `status` one of `queued`, `running`, `succeeded`, `failed`, `expired` (`ck_tcej_kind`, `ck_tcej_format`, `ck_tcej_status`). `filters` holds the case list's filters as the request gave them; the worker parses them again as the requester. `uq_tcej_one_live` (partial unique on `requested_by_id`, `project_id` where the status is `queued` or `running`) allows one export in progress per person and project. `storage_key` names the stored file until the hourly janitor removes it, 24 hours after the export finished; it is never returned by the API. `manifest` is the manifest of an audit export: how many entries the file has, their SHA-256, the filters and the newest signed checkpoint; NULL for the other kinds.
 
+#### `test_case_imports`  <sub>(model `TestCaseImport`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `project_id` | `ForeignKey` | FK | NN | `projects.id` |
+| `requested_by_id` | `ForeignKey` | FK |  | `users.id` |
+| `kind` | `String(10)` |  | NN |  |
+| `background` | `Boolean` |  | NN def |  |
+| `undoes_id` | `ForeignKey` | FK |  | `test_case_imports.id` |
+| `status` | `String(12)` |  | NN def |  |
+| `file_name` | `String(200)` |  | NN |  |
+| `format` | `String(10)` |  | NN |  |
+| `mode` | `String(10)` |  | NN def |  |
+| `apply_status` | `Boolean` |  | NN def |  |
+| `total_rows` | `Integer` |  |  |  |
+| `done_rows` | `Integer` |  | NN def |  |
+| `last_row` | `Integer` |  | NN def |  |
+| `counts` | `JSONB` |  | NN def |  |
+| `report` | `JSONB` |  | NN def |  |
+| `storage_key` | `Text` |  |  |  |
+| `file_bytes` | `BigInteger` |  |  |  |
+| `error_code` | `String(40)` |  |  |  |
+| `error` | `Text` |  |  |  |
+| `attempts` | `Integer` |  | NN def |  |
+| `run_token` | `UUID` |  |  |  |
+| `heartbeat_at` | `DateTime` |  |  |  |
+| `cancel_requested_at` | `DateTime` |  |  |  |
+| `credential_kind` | `String(20)` |  |  |  |
+| `credential_id` | `UUID` |  |  |  |
+| `requested_at` | `DateTime` |  | NN def |  |
+| `queued_at` | `DateTime` |  |  |  |
+| `started_at` | `DateTime` |  |  |  |
+| `finished_at` | `DateTime` |  |  |  |
+
+One row per import of test cases from a file, small ones included (migration 0318). `kind` is `check` (a file that was read and changed no case yet), `import`, or `undo`, which names the import it takes back in `undoes_id`; applying a check turns its row into an import. `status` is one of `queued`, `running`, `checked`, `succeeded`, `cancelled`, `failed`. `uq_tci_one_live` (partial unique on `project_id` where the status is `queued` or `running`) allows one in progress per project. `last_row` is the row of the file a worker goes on after; `run_token` and `heartbeat_at` say which worker has the job and when it last reported. `storage_key` names the uploaded file until the import is over; the API never returns it.
+
+#### `test_case_import_rows`  <sub>(model `TestCaseImportRow`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `import_id` | `ForeignKey` | PK, FK | NN | `test_case_imports.id` |
+| `row_number` | `Integer` | PK | NN |  |
+| `outcome` | `String(12)` |  | NN |  |
+| `title` | `String(500)` |  |  |  |
+| `case_id` | `UUID` |  |  |  |
+| `details` | `JSONB` |  | NN def |  |
+| `version_before` | `Integer` |  |  |  |
+| `version_after` | `Integer` |  |  |  |
+| `facts` | `JSONB` |  | NN def |  |
+| `undo_outcome` | `String(12)` |  |  |  |
+| `undo_note` | `Text` |  |  |  |
+
+One row per row of an imported file: its outcome, the case it created or changed, and in `details` the reasons, warnings and changes the report shows. `case_id` has no foreign key, so the report still names a case that was deleted since. `version_before`, `version_after` and `facts` (the folder, owner, external ref, status and requirement links before and after) are what an undo needs; `undo_outcome` is what the undo did (`deprecated`, `restored`, `skipped`) and `undo_note` why it left something as it was.
+
 #### `knowledge_sources`  <sub>(model `KnowledgeSource`)</sub>
 
 | Column | Type | Key | Flags | References |
@@ -3915,6 +3970,8 @@ The older per-domain sections omitted these tables. Their full field definitions
 | `project_data_jobs` | `ProjectDataJob` | [Fields and constraints](../docs/reference/data-dictionary.md#project_data_jobs) |
 | `subject_rights_jobs` | `SubjectRightsJob` | [Fields and constraints](../docs/reference/data-dictionary.md#subject_rights_jobs) |
 | `test_case_export_jobs` | `TestCaseExportJob` | [Fields and constraints](../docs/reference/data-dictionary.md#test_case_export_jobs) |
+| `test_case_imports` | `TestCaseImport` | [Fields and constraints](../docs/reference/data-dictionary.md#test_case_imports) |
+| `test_case_import_rows` | `TestCaseImportRow` | [Fields and constraints](../docs/reference/data-dictionary.md#test_case_import_rows) |
 | `upload_dispatch_receipts` | `UploadDispatchReceipt` | [Fields and constraints](../docs/reference/data-dictionary.md#upload_dispatch_receipts) |
 | `agent_permission_grants` | `AgentPermissionGrant` | [Fields and constraints](../docs/reference/data-dictionary.md#agent_permission_grants) |
 | `suite_membership_parity_runs` | `SuiteMembershipParityRun` | [Fields and constraints](../docs/reference/data-dictionary.md#suite_membership_parity_runs) |

@@ -180,9 +180,9 @@ export function setUpDone(report: FolderSetUpReport): string {
 }
 
 /** The import preview: "2 new folders: Shop, Shop / Payments". */
-export function newFoldersLine(paths: readonly string[] | undefined, applied: boolean): string | null {
+export function newFoldersLine(paths: readonly string[] | undefined, applied: boolean, count = paths?.length ?? 0): string | null {
   if (!paths?.length) return null
   const shown = paths.slice(0, 10).map(shownPath).join(', ')
-  const more = paths.length > 10 ? ` and ${formatNumber(paths.length - 10)} more` : ''
-  return `${plural(paths.length, 'new folder')}${applied ? ' created' : ''}: ${shown}${more}`
+  const more = count > 10 ? ` and ${formatNumber(count - 10)} more` : ''
+  return `${plural(count, 'new folder')}${applied ? ' created' : ''}: ${shown}${more}`
 }

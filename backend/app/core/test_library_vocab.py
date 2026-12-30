@@ -251,11 +251,16 @@ AUTOMATION_STATUSES: tuple[str, ...] = ("not_automated", "in_progress", "automat
 #: = ``test_management_exports._excel_text``'s prefixes (pinned).
 FORMULA_PREFIXES: tuple[str, ...] = ("=", "+", "-", "@", "\t", "\r")
 IMPORT_NOT_A_FILE = "Upload a .csv or .xlsx file."
-IMPORT_TOO_LARGE = "The file is larger than 5 MB."
-IMPORT_TOO_MANY_ROWS = "The file has more than 2,000 rows: split it and import each part."
+#: TM-1 I3: the refusal of a file that only the background import takes: ``{"code": ..., "message": ...}``.
+IMPORT_TOO_LARGE_CODE = "import_too_large"
+IMPORT_IN_BACKGROUND = (
+    "Import it in the background (Import on the Test cases page, or testlookup cases import --background)."
+)
+IMPORT_TOO_LARGE = f"The file is larger than 5 MB. {IMPORT_IN_BACKGROUND}"
+IMPORT_TOO_MANY_ROWS = f"The file has more than 2,000 rows. {IMPORT_IN_BACKGROUND}"
 IMPORT_NO_TITLE_COLUMN = "The first row must name the columns, and one of them must be Title."
 IMPORT_UNREADABLE = "The file could not be read as CSV (UTF-8) or as an Excel workbook."
-IMPORT_XLSX_TOO_BIG = "The workbook expands to more than 50 MB."
+IMPORT_XLSX_TOO_BIG = f"The workbook expands to more than 50 MB. {IMPORT_IN_BACKGROUND}"
 #: Mirrored in ``frontend/src/pages/test-management/importCasesModel.ts`` (G-E),
 #: pinned by ``tests/test_import_template_parity.py``.
 IMPORT_TEMPLATE_HEADERS: tuple[str, ...] = (

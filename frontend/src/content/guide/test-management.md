@@ -168,7 +168,7 @@ The score (0 to 100) weighs four components; each shows both of its numbers on t
 
 ### Importing cases
 
-**Import** (beside **Export**; `TESTER` or higher, one project selected) reads a CSV file (UTF-8) or an Excel workbook (`.xlsx`, its first sheet), up to 5 MB and 2,000 rows. **Download the CSV template** gives the columns it reads: **Title** (required, 3 to 500 characters), **Type**, **Priority**, **Severity**, **Feature Area**, **Objective**, **Preconditions**, **Steps**, **Expected Result**, **Automated**, **Automation Status**, **Tags**, **Suite**, **Description** and **Test Data**. It also reads **Owner** (a username or an email address) and **External Ref**, the case's ID in another system, such as `testrail:C1234`. A project with requirement links also has **Requirements**: `REQ-1; REQ-2 (partially verifies); REQ-3 (related)`. While the project has folders it also reads **Folder path** (`Checkout/Payments`) and adds the folders that are missing; the check lists them first. While the project has its own fields it reads a column for each of them, such as **Field: Browser**; a new test case needs a value for every required field. Headers are matched without regard to case. An **Export** file imports as it is: its other columns (**Status**, **AI Generated**, **AI Quality Score**, **Last Execution Status**, **Version**, **Created At**, **ID**) are listed as ignored, and any column the import does not know is listed as unknown and never imported.
+**Import** (beside **Export**; `TESTER` or higher, one project selected) reads a CSV file (UTF-8) or an Excel workbook (`.xlsx`, its first sheet), up to 50 MB and 50,000 rows. A file above 5 MB or 2,000 rows is imported in the background; see [large files](#large-files). **Download the CSV template** gives the columns it reads: **Title** (required, 3 to 500 characters), **Type**, **Priority**, **Severity**, **Feature Area**, **Objective**, **Preconditions**, **Steps**, **Expected Result**, **Automated**, **Automation Status**, **Tags**, **Suite**, **Description** and **Test Data**. It also reads **Owner** (a username or an email address) and **External Ref**, the case's ID in another system, such as `testrail:C1234`. A project with requirement links also has **Requirements**: `REQ-1; REQ-2 (partially verifies); REQ-3 (related)`. While the project has folders it also reads **Folder path** (`Checkout/Payments`) and adds the folders that are missing; the check lists them first. While the project has its own fields it reads a column for each of them, such as **Field: Browser**; a new test case needs a value for every required field. Headers are matched without regard to case. An **Export** file imports as it is: its other columns (**Status**, **AI Generated**, **AI Quality Score**, **Last Execution Status**, **Version**, **Created At**, **ID**) are listed as ignored, and any column the import does not know is listed as unknown and never imported.
 
 Choosing a file runs a check first and writes nothing: a summary (`20 rows: 17 to create · 0 duplicates · 3 invalid`), then every row with what would happen to it. **Import 17 cases** then creates the valid rows, each as a **Draft** at version 1, owned by you, with its own version and audit entry; one entry in the project's activity log records the import (`Imported 17 test cases from cases.csv`). A row that fails while saving is reported and the others are still created.
 
@@ -181,6 +181,27 @@ Choosing a file runs a check first and writes nothing: a summary (`20 rows: 17 t
 - **Duplicates**: a row with the same title, objective, steps and expected result as a case already in the project, or as an earlier row of the file, is not imported; the preview names the case or the row. A row with the **External Ref** of another case is a duplicate too.
 
 Imported text is kept as it was typed. A cell starting with `=`, `+`, `-` or `@` is stored as text, never as a formula, and every Excel export writes it back with a leading `'` so a spreadsheet does not evaluate it; the import removes that one `'` again, so an export imports unchanged.
+
+### Large files
+
+A file above 5 MB or 2,000 rows is checked and imported in the background. The steps are the same: choose the file, read the check, then import. The section shows how far it is, and you can leave the page. A check waits for you for 24 hours; open **Import** again to go on with it, or choose **Discard**.
+
+**Cancel the import** stops it. The cases that were already imported stay, and the result says how many rows were not imported. You can undo them, or import the same file again: the cases that are already there are skipped.
+
+A project has one import at a time. While one is in progress, **Import** shows it to everybody in the project.
+
+### Earlier imports, and undo
+
+Under the form, **Earlier imports** lists the project's imports: the file, who imported it and when, and what came of it. **Report** downloads a CSV file with every row and what happened to it.
+
+A QA lead can take an import back with **Undo**:
+
+- The test cases it added are **deprecated**, not deleted. Their history stays, and **Reinstate** on a test case makes it a Draft again.
+- The test cases it updated go back to the earlier version, as a new version.
+- A test case that somebody changed after the import stays as it is. The list says how many, and the report names them.
+- Folders and suites that the import added stay.
+
+Only an administrator can undo an import that also set statuses. If two imports changed the same test case, undo the newest one first.
 
 ### Updating cases from a file
 
