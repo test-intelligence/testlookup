@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Optional, Sequence
 
 from testlookup_cli import client
+from testlookup_cli.commands import case_import_mapping as mappings
 from testlookup_cli.commands import cases
 from testlookup_cli.errors import EXIT_ERROR, EXIT_TIMEOUT, EXIT_VALIDATION, CLIError
 
@@ -22,8 +23,9 @@ TIMEOUT_SECONDS = 1800.0
 ROWS_PAGE = 500
 LIVE = ("queued", "running")
 #: A check that ends with one of these found something wrong with the file.
-FILE_ERRORS = ("too_many_rows", "workbook_too_large", "file_refused")
-_REPORT_FIELDS = ("project_id", "file_name", "format", "mode", "apply_status", "headers", "new_folders", "new_folders_count", "summary")
+FILE_ERRORS = ("too_many_rows", "workbook_too_large", "file_refused", "import_no_title_column")
+_REPORT_FIELDS = ("project_id", "file_name", "format", "mode", "apply_status", "headers", "mapping_report", "new_folders",
+                  "new_folders_count", "summary")
 
 
 async def _settled(job: Any, deadline: float, profile_name: Optional[str]) -> dict:
@@ -67,13 +69,13 @@ async def _report(job: dict, outcomes: Optional[Sequence[str]], most: int, profi
 
 async def background_import(
     file: Path, *, project_id: str, mode: str, apply_status: bool, dry_run: bool, partial: bool, every_row: bool,
-    shown: int, timeout: float, profile_name: Optional[str],
+    shown: int, timeout: float, profile_name: Optional[str], fields: Optional[dict[str, str]] = None,
 ) -> dict:
-    """Check ``file`` in the background and, unless ``dry_run`` or a row cannot be saved, import it."""
+    """Check ``file`` in the background and, unless ``dry_run`` or a row cannot be saved, import it. ``fields``: its mapping."""
     deadline = cases._now() + max(0.0, timeout)
     job = await _settled(
         await client.upload_file(
-            JOBS, file, {}, profile_name=profile_name, content_type="application/octet-stream", timeout=TIMEOUT_SECONDS,
+            JOBS, file, fields or {}, profile_name=profile_name, content_type="application/octet-stream", timeout=TIMEOUT_SECONDS,
             params={"project_id": project_id, "mode": mode, **({"apply_status": "true"} if apply_status else {})},
         ), deadline, profile_name,
     )
@@ -89,6 +91,8 @@ async def background_import(
         )
     if job.get("status") != "checked":
         said = str(job.get("error") or "The check of the file did not finish. Run the command again.")
+        if job.get("error_code") == mappings.NO_TITLE:
+            said = " ".join(filter(None, (said, mappings.missing_title(job))))
         raise CLIError(said, EXIT_VALIDATION if job.get("error_code") in FILE_ERRORS else EXIT_ERROR)
 
     problems = ("invalid", "conflict")

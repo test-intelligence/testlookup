@@ -13,6 +13,7 @@ import type {
   TestCaseEvidenceGapResponse,
 } from '@/types/test-management'
 import type {
+  ImportMapping,
   ImportMode,
   LibraryHealth,
   RequirementLink,
@@ -69,11 +70,15 @@ export const testLibraryService = {
    * Multipart; the server reads `file`. `dryRun` true = the preview (nothing
    * written). `mode` `upsert` (TM-1 I1) also updates the cases a row names by
    * ID; `create` (the default) is left off the wire, as before. `applyStatus`:
-   * the Status column too, which only an administrator can ask for.
+   * the Status column too, which only an administrator can ask for. `mapping`
+   * (TM-1 I4): what the file's own columns and words are read as.
    */
-  importCases: (projectId: string, file: File, dryRun: boolean, mode: ImportMode = 'create', applyStatus = false) => {
+  importCases: (
+    projectId: string, file: File, dryRun: boolean, mode: ImportMode = 'create', applyStatus = false, mapping?: ImportMapping,
+  ) => {
     const form = new FormData()
     form.append('file', file)
+    if (mapping) form.append('mapping', JSON.stringify(mapping))
     return postData<TestCaseImportResponse>('/api/v1/test-management/cases/import', form, {
       params: { project_id: projectId, dry_run: dryRun, ...(mode === 'upsert' ? { mode } : {}), ...(applyStatus ? { apply_status: true } : {}) },
       // The shared client defaults Content-Type to JSON (and axios would then

@@ -1,4 +1,5 @@
 {
+ "DELETE /api/v1/admin/log-levels/{logger_name}": ["ADMIN"],
  "DELETE /api/v1/ai-eval/datasets/{dataset_id}": ["ADMIN"],
  "DELETE /api/v1/auth/sessions/{sign_in_id}": ["VIEWER", "TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN", "RELEASE_MANAGER", "PROJECT_MANAGER", "PRODUCT_MANAGER", "DEVELOPER", "AGENT"],
  "DELETE /api/v1/canonical-test-cases/{canonical_id}/managed-link": ["QA_ENGINEER", "QA_LEAD", "ADMIN"],
@@ -47,6 +48,7 @@
  "DELETE /api/v1/test-management/shared-steps/{block_id}": ["QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "DELETE /api/v1/webhooks/{subscription_id}": ["QA_LEAD", "ADMIN"],
  "GET /api/v1/admin/dlq": ["ADMIN"],
+ "GET /api/v1/admin/log-levels": ["ADMIN"],
  "GET /api/v1/admin/maintenance/ai-cache": ["ADMIN"],
  "GET /api/v1/admin/maintenance/audit-integrity": ["ADMIN"],
  "GET /api/v1/admin/maintenance/data-backfills": ["ADMIN"],
@@ -430,6 +432,7 @@
  "POST /api/v1/webhooks": ["QA_LEAD", "ADMIN"],
  "POST /api/v1/webhooks/{subscription_id}/deliveries/{delivery_id}/replay": ["QA_LEAD", "ADMIN"],
  "POST /api/v1/webhooks/{subscription_id}/test": ["QA_LEAD", "ADMIN"],
+ "PUT /api/v1/admin/log-levels/{logger_name}": ["ADMIN"],
  "PUT /api/v1/knowledge-sources/governance/confluence-spaces": ["ADMIN"],
  "PUT /api/v1/knowledge-sources/governance/domain-allowlist": ["ADMIN"],
  "PUT /api/v1/notifications/projects/{project_id}/email-report-content": ["VIEWER", "TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN", "RELEASE_MANAGER", "PROJECT_MANAGER", "PRODUCT_MANAGER", "DEVELOPER", "AGENT"],

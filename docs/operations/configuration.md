@@ -518,7 +518,7 @@ Setup steps for each integration are in [Integrations](integrations.md). Values 
 | `TESTLOOKUP_TELEMETRY_TRACE_SAMPLE_RATIO` | float, 0–1 | `1.0` | MCP root trace sampling ratio. A valid inbound `traceparent` supplies the parent sampling decision. |
 | `TESTLOOKUP_TELEMETRY_ENVIRONMENT` | str | `production` | MCP resource environment. Choose `development`, `staging` or `production`. |
 | `METRICS_ENABLED` | bool | `true` | Exposes Prometheus metrics at `/metrics` on the API. Worker metrics are separate (see `PROMETHEUS_MULTIPROC_DIR` below). |
-| `LOG_LEVEL` | str | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. |
+| `LOG_LEVEL` | str | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. Read at start-up. An instance administrator can change one logger's level for a limited time without a restart: see [log-storage.md](log-storage.md#change-a-log-level-without-a-restart). |
 | `LOG_FORMAT` | `json` \| `text` | `json` | Structured JSON for log shippers; `text` for reading in a terminal. In `text`, control characters in a message are written escaped (`\n`), so one log call is always one line. Logs can name people (proxy query strings; application lines written before the release that added personal-data erasure): see [Scrubbing a person from your log store](../../user-guide/compliance.md#scrubbing-a-person-from-your-log-store). |
 | `ACCESS_LOG_CLIENT_IP` | `full` \| `truncated` \| `off` | `full` | What the access-log line (`http_request`) says about where a request came from. `truncated` logs the network only (IPv4 with the last octet zeroed, IPv6 cut to its /48); `off` logs no address. The account id on the same line is unaffected, and so are audit rows that record an address. |
 

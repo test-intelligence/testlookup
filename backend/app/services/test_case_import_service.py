@@ -28,6 +28,7 @@ from typing import Any, Optional, Sequence
 import structlog
 from fastapi import HTTPException
 
+from app.core.case_import_mapping import ImportMapping, header_key, read_priority, read_type
 from app.core.test_library_vocab import normalize_external_ref
 from app.services import test_case_export_service as export_service
 from app.services import test_case_external_ref as external_refs
@@ -45,7 +46,6 @@ from app.services.test_case_import_file import (
     CUSTOM,
     ParsedImport,
     cell_text,
-    header_key,
     parse_upload,
     safe_file_name,
     targets_of,
@@ -67,7 +67,6 @@ _COLUMN_LABELS = {
     "case_id": "ID", "version": "Version", "folder_path": "Folder path",
     "owner": "Owner", "external_ref": "External Ref", "requirements": "Requirements",
 }
-_TYPE_RE = re.compile(r"^[a-z0-9 _-]{1,50}$")
 _YES = {"yes", "true", "1", "y"}
 _NO = {"no", "false", "0", "n", ""}
 _STEP_SPLIT = re.compile(r";\s*(?=step\s+\d+\s*:)", re.IGNORECASE)
@@ -184,11 +183,10 @@ def check_row(row: int, raw: dict[str, str], custom: Sequence[Field] = (), *,
     if title_now is None and not 3 <= len(title) <= 500:
         check.reasons.append(v.IMPORT_ROW_TITLE)
     check.fields["title"] = title
-    priority = cells.get("priority", "").strip().lower() or "medium"
-    priority = v.PRIORITY_ALIASES.get(priority, priority)
-    if priority not in v.CASE_PRIORITIES:
+    priority = cells.get("priority", "").strip() or "medium"
+    if read_priority(priority) is None:
         check.reasons.append(v.IMPORT_ROW_PRIORITY)
-    check.fields["priority"] = priority
+    check.fields["priority"] = read_priority(priority) or priority
     severity = cells.get("severity", "").strip().lower() or "major"
     if severity not in v.CASE_SEVERITIES:
         if len(severity) > _SEVERITY_MAX:
@@ -196,10 +194,10 @@ def check_row(row: int, raw: dict[str, str], custom: Sequence[Field] = (), *,
         else:
             check.warnings.append(v.IMPORT_WARN_SEVERITY.format(value=cells.get("severity", "").strip()))
     check.fields["severity"] = severity
-    test_type = cells.get("test_type", "").strip().lower() or "functional"
-    if not _TYPE_RE.match(test_type):
+    test_type = cells.get("test_type", "").strip() or "functional"
+    if read_type(test_type) is None:
         check.reasons.append(v.IMPORT_ROW_TYPE)
-    check.fields["test_type"] = test_type
+    check.fields["test_type"] = read_type(test_type) or test_type
     automated = cells.get("is_automated", "").strip().lower()
     if automated not in _YES | _NO:
         check.reasons.append(v.IMPORT_ROW_AUTOMATED)
@@ -406,7 +404,9 @@ class Options:
     ``requirements`` (their links are on): the ``Requirements`` column sets the links of a case.
 
     ``apply_status``: the ``Status`` column is applied too, past the rules a
-    person's change follows. The route lets only an administrator ask for it."""
+    person's change follows. The route lets only an administrator ask for it.
+
+    ``mapping`` (TM-1 I4): what the file's own column names, priorities and types are read as."""
 
     mode: str = "create"
     folders: bool = False
@@ -414,6 +414,7 @@ class Options:
     shared: bool = False
     requirements: bool = False
     apply_status: bool = False
+    mapping: ImportMapping = ImportMapping()
 
     @property
     def upsert(self) -> bool:
@@ -422,7 +423,7 @@ class Options:
     def reading(self) -> dict[str, Any]:
         """The arguments of ``parse_upload`` / ``read_rows``."""
         return {"upsert": self.upsert, "folders": self.folders, "custom": self.custom,
-                "requirements": self.requirements, "apply_status": self.apply_status}
+                "requirements": self.requirements, "apply_status": self.apply_status, "mapping": self.mapping}
 
 
 @dataclass
@@ -1097,4 +1098,5 @@ def _response(run: Run, dry_run: bool, parsed: ParsedImport, judged: Judged) -> 
         "summary": _summary(judged, dry_run=dry_run, mode=run.options.mode),
         "rows": judged.results,
         "new_folders": list(judged.new_folders),
+        "mapping_report": parsed.mapping_report(),
     }

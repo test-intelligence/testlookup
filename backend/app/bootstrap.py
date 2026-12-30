@@ -22,6 +22,7 @@ from app.routers import (
     ai_evaluation,
     ai_history,
     admin_dlq,
+    admin_log_levels,
     admin_maintenance,
     admin_storage,
     analysis_report,
@@ -189,6 +190,7 @@ PUBLIC_ROUTERS: Sequence[APIRouter] = (
 
 PROTECTED_ROUTERS: Sequence[APIRouter] = (
     admin_dlq.router,
+    admin_log_levels.router,
     admin_maintenance.router,
     admin_storage.router,
     # W24 ADM-05: project export / import, BEFORE projects.router so the literal

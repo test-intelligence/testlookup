@@ -1,0 +1,132 @@
+/** TM-1 I4: the pure side of the mapping step: what each select offers and shows, and what is sent and saved. */
+import { describe, expect, it } from 'vitest'
+import type { ImportMapping, ImportMappingReport } from '@/types/test-library'
+import {
+  EMPTY_MAPPING, LEAVE_OUT, columnRows, headerKey, isEmptyMapping, mappedLines, mappingArgument, mappingFilters, needsMapping, refusedReport,
+  sameMapping, savedMapping, valueRows, withColumn, withValue,
+} from './importMappingModel'
+
+const column = (name: string, state: string, reads_as: string | null = null) => ({ name, state, reads_as })
+const value = (name: string, text: string, reads_as: string | null, mapped = false, rows = 1) => ({ column: name, value: text, rows, mapped, reads_as })
+const REPORT: ImportMappingReport = {
+  columns: [column('Title', 'read', 'Title'), column('Summary', 'unknown'), column('priority', 'read', 'Priority'), column('Created By', 'ignored')],
+  targets: ['Title', 'Type', 'Priority', 'Field: Browser'],
+  values: [value('Priority', 'P1', 'high'), value('Priority', 'Must have', null), value('Type', 'E2E', 'e2e')],
+}
+const mapping = (columns: ImportMapping['columns'], values: ImportMapping['values'] = {}): ImportMapping => ({ columns, values })
+const row = (draft: ImportMapping, name: string) => {
+  const found = columnRows(REPORT, draft).find((one) => one.name === name)
+  if (!found) throw new Error(`no row for ${name}`)
+  return found
+}
+const labels = (options: { label: string }[]) => options.map((option) => option.label)
+
+describe('columns', () => {
+  it('a column with a TestLookup name is imported as it, or not at all', () => {
+    expect(row(EMPTY_MAPPING, 'priority')).toMatchObject({ choice: '', attention: false })
+    expect(labels(row(EMPTY_MAPPING, 'priority').options)).toEqual(['Priority', 'Not imported', 'Title', 'Type', 'Field: Browser'])
+    expect(row(mapping({ Priority: null }), 'priority')).toMatchObject({ choice: LEAVE_OUT, attention: true })
+  })
+
+  it('an unknown column needs a choice, an export-only one does not', () => {
+    expect(row(EMPTY_MAPPING, 'Summary')).toMatchObject({ choice: '', attention: true })
+    expect(labels(row(EMPTY_MAPPING, 'Summary').options)).toEqual(['Not imported', 'Title', 'Type', 'Priority', 'Field: Browser'])
+    expect(row(EMPTY_MAPPING, 'Created By').attention).toBe(false)
+    // A saved mapping that leaves it out shows the one "Not imported", not two.
+    const left = row(mapping({ summary: null }), 'Summary')
+    expect(left.choice).toBe(LEAVE_OUT)
+    expect(left.options.filter((option) => option.label === 'Not imported')).toEqual([{ value: LEAVE_OUT, label: 'Not imported' }])
+  })
+
+  it('a column whose name another column took is not imported, and can take it back', () => {
+    const draft = withColumn(EMPTY_MAPPING, 'Summary', 'Title')
+    expect(draft).toEqual(mapping({ Summary: 'Title' }))
+    expect(row(draft, 'Summary').choice).toBe('Title')
+    expect(row(draft, 'Title')).toMatchObject({ choice: '', attention: true })
+    expect(labels(row(draft, 'Title').options)[0]).toBe('Not imported')
+    expect(withColumn(draft, 'Title', 'Title')).toEqual(mapping({ Title: 'Title' }))
+  })
+
+  it('one column of the file fills a column: the last one chosen', () => {
+    const draft = withColumn(mapping({ Summary: 'Type', priority: null }), 'Created By', 'Type')
+    expect(draft).toEqual(mapping({ priority: null, 'Created By': 'Type' }))
+    expect(withColumn(draft, 'PRIORITY', '')).toEqual(mapping({ 'Created By': 'Type' }))
+    expect(withColumn(draft, 'Summary', LEAVE_OUT)).toEqual(mapping({ priority: null, 'Created By': 'Type', Summary: null }))
+  })
+
+  it('shows a repeated column once', () => {
+    const twice = { ...REPORT, columns: [...REPORT.columns, column('title', 'unknown')] }
+    expect(columnRows(twice, EMPTY_MAPPING).map((one) => one.name)).toEqual(['Title', 'Summary', 'priority', 'Created By'])
+  })
+})
+
+describe('values', () => {
+  it('offers what a word is read as first, and the others', () => {
+    const [p1, must, e2e] = valueRows(REPORT, EMPTY_MAPPING)
+    expect([p1.attention, must.attention, e2e.attention]).toEqual([false, true, false])
+    expect(labels(p1.options)).toEqual(['High', 'Critical', 'Medium', 'Low'])
+    expect(labels(must.options)).toEqual(['Choose a value', 'Critical', 'High', 'Medium', 'Low'])
+    expect(labels(e2e.options).slice(0, 3)).toEqual(['E2e', 'Functional', 'Integration'])
+  })
+
+  it('keeps one entry for a word, and none without a choice', () => {
+    const draft = withValue(EMPTY_MAPPING, 'Priority', 'Must have', 'high')
+    expect(draft.values).toEqual({ Priority: { 'Must have': 'high' } })
+    expect(valueRows(REPORT, draft)[1]).toMatchObject({ choice: 'high', attention: true })
+    expect(withValue(draft, 'Priority', 'must  HAVE', 'low').values).toEqual({ Priority: { 'must  HAVE': 'low' } })
+    expect(isEmptyMapping(withValue(draft, 'Priority', 'Must have', ''))).toBe(true)
+  })
+
+  it('shows a type of a saved mapping that is not a common one', () => {
+    const [found] = valueRows({ ...REPORT, values: [value('Type', 'UI', 'visual', true)] }, mapping({}, { Type: { UI: 'visual' } }))
+    expect(found.choice).toBe('visual')
+    expect(labels(found.options)).toContain('Visual')
+    expect(found.options[0].label).toBe('As written')
+    // A mapped word stays in view after its choice was taken back, until the next check.
+    expect(valueRows({ ...REPORT, values: [value('Priority', 'P1', 'high', true)] }, EMPTY_MAPPING)[0].attention).toBe(true)
+  })
+})
+
+it('opens by itself for a file without titles, or with a word nobody knows', () => {
+  expect(needsMapping(REPORT)).toBe(true)
+  expect(needsMapping({ ...REPORT, values: [REPORT.values[0]] })).toBe(false)
+  expect(needsMapping({ ...REPORT, columns: [column('Summary', 'unknown')], values: [] })).toBe(true)
+  expect(needsMapping({ columns: [], targets: [], values: [] })).toBe(false)
+})
+
+it('says what was mapped, up to twelve names', () => {
+  expect(mappedLines(REPORT)).toEqual([])
+  expect(mappedLines(null)).toEqual([])
+  expect(mappedLines({
+    ...REPORT, columns: [column('Summary', 'mapped', 'Title'), column('Old', 'left_out')], values: [value('Priority', 'Must have', 'high', true)],
+  })).toEqual(['Mapped columns: Summary as Title', 'Mapped values: Must have as High'])
+  const many = Array.from({ length: 14 }, (_, n) => value('Type', `T${n}`, 'e2e', true))
+  expect(mappedLines({ ...REPORT, values: many })[0]).toMatch(/T11 as E2e and 2 more$/)
+})
+
+it('compares mappings as the server does', () => {
+  expect(headerKey('  Case   Name ')).toBe('case name')
+  expect(sameMapping(mapping({ 'Case Name': 'Title', B: null }), mapping({ b: null, 'case  name': 'Title' }))).toBe(true)
+  expect(sameMapping(mapping({ A: 'Title' }), mapping({ A: null }))).toBe(false)
+  expect(sameMapping(mapping({}, { Type: { UI: 'e2e' } }), mapping({}, { Priority: { UI: 'e2e' } }))).toBe(false)
+})
+
+it('sends nothing for an empty mapping', () => {
+  expect(mappingArgument(EMPTY_MAPPING)).toEqual([])
+  expect(mappingArgument(mapping({ A: null }))).toEqual([mapping({ A: null })])
+})
+
+it('reads a saved mapping back, and drops what is malformed', () => {
+  const kept = mapping({ A: 'Title', B: null }, { Priority: { Must: 'high' } })
+  expect(savedMapping({ filters: mappingFilters(kept) })).toEqual(kept)
+  expect(savedMapping({ filters: { columns: { A: 1, B: 'Title' }, values: { Priority: 'x', Type: { UI: 4 }, Other: { a: 'b' } } } })).toEqual(mapping({ B: 'Title' }))
+  expect(savedMapping({ filters: { columns: ['Title'] } })).toEqual(EMPTY_MAPPING)
+})
+
+it('finds the columns in a refusal', () => {
+  const refusal = (detail: unknown) => ({ response: { data: { detail } } })
+  expect(refusedReport(refusal({ code: 'import_no_title_column', mapping_report: REPORT }))).toBe(REPORT)
+  for (const none of [refusal('a sentence'), refusal({ code: 'x' }), refusal({ mapping_report: { columns: [] } }), null, new Error('x')]) {
+    expect(refusedReport(none)).toBeNull()
+  }
+})

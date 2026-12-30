@@ -10,7 +10,7 @@ List Saved Views
 
 List saved views: user's personal + shared views for the project.
 
-Source: [backend/app/routers/saved_views.py:151](../../../backend/app/routers/saved_views.py#L151).
+Source: [backend/app/routers/saved_views.py:152](../../../backend/app/routers/saved_views.py#L152).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -129,7 +129,7 @@ Create Saved View
 
 Create a new saved view.
 
-Source: [backend/app/routers/saved_views.py:223](../../../backend/app/routers/saved_views.py#L223).
+Source: [backend/app/routers/saved_views.py:224](../../../backend/app/routers/saved_views.py#L224).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -210,7 +210,7 @@ Delete Saved View
 
 Delete a saved view (owner only).
 
-Source: [backend/app/routers/saved_views.py:391](../../../backend/app/routers/saved_views.py#L391).
+Source: [backend/app/routers/saved_views.py:397](../../../backend/app/routers/saved_views.py#L397).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -291,7 +291,7 @@ Get Saved View
 
 Get a single saved view.
 
-Source: [backend/app/routers/saved_views.py:293](../../../backend/app/routers/saved_views.py#L293).
+Source: [backend/app/routers/saved_views.py:294](../../../backend/app/routers/saved_views.py#L294).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -396,7 +396,7 @@ Update Saved View
 
 Update a saved view (owner only).
 
-Source: [backend/app/routers/saved_views.py:335](../../../backend/app/routers/saved_views.py#L335).
+Source: [backend/app/routers/saved_views.py:336](../../../backend/app/routers/saved_views.py#L336).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -411,6 +411,7 @@ Direct handler error branches (dependency/service errors can add others):
 ```python
 HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Only the owner can edit')
 HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='View not found')
+HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
 ```
 
 ### Declared wire contract

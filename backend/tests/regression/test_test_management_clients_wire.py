@@ -322,3 +322,21 @@ def test_the_cli_background_import_calls_routes_the_server_has():
     direct = next(node.value for node in ast.parse(source).body
                   if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "DIRECT_MAX_BYTES")
     assert ast.unparse(direct) == "5 * 1024 * 1024" and IMPORT_MAX_BYTES == 5 * 1024 * 1024
+
+
+def test_the_cli_mapping_is_the_one_the_server_reads():
+    """TM-1 I4: ``--map``, ``--map-value`` and ``--mapping`` send the form field both import routes have, in the
+    server's words, and know the project's saved mappings by the kind the page saves."""
+    from app.core import case_import_mapping as server
+    from app.main import app
+
+    client = REPO_ROOT / "cli" / "testlookup_cli" / "commands" / "case_import_mapping.py"
+    assert _module_constant(client, "KIND") == server.MAPPING_KIND
+    assert _module_constant(client, "NO_TITLE") == server.NO_TITLE_COLUMN_CODE
+    assert set(_module_constant(client, "VALUE_COLUMNS").values()) == set(server.VALUE_COLUMNS)
+    source = client.read_text(encoding="utf-8")
+    assert '"mapping": json.dumps(' in source
+    for path in ("/api/v1/test-management/cases/import", _module_constant(CLI_IMPORT_JOB, "JOBS")):
+        route = next(route for route in app.routes if getattr(route, "path", "") == path and "POST" in route.methods)
+        assert "mapping" in {param.alias for param in route.dependant.body_params}
+    assert {"project_id", "page"} <= _query_names(_module_constant(client, "SAVED_VIEWS"))

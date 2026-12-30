@@ -29,6 +29,14 @@ from app.core.password_policy import check_new_password
 from app.services import project_export_vocab as _pdv
 from app.services import shared_step_vocab as _shared_step_vocab
 from app.services import test_signature_vocab as _signature_vocab
+# TM-1 I4: one reader for a mapping, sent with an import or saved as a view.
+from app.core.case_import_mapping import (
+    MAPPING_KIND,
+    SAVED_NEEDS_PROJECT,
+    SAVED_PAGE,
+    MappingError,
+    read_saved,
+)
 # W11 (REL-05 / REL-07): the bulk-phase bound lives with the release-planning
 # vocabulary, which the services and the tests import too.
 from app.core.release_planning import MAX_BULK_PHASES
@@ -6797,6 +6805,33 @@ class ImportHeaderReport(BaseModel):
     unknown: List[str]                         # anything else (reported, never imported)
 
 
+class ImportFileColumn(BaseModel):
+    """What became of one column of an imported file (TM-1 I4)."""
+
+    name: str                                  # as the file writes it (<= 200)
+    #: read (by its own name) | mapped | left_out (by the mapping) | ignored (export-only) | unknown (not imported)
+    state: str
+    reads_as: Optional[str] = None             # the TestLookup column it fills; None when it is not imported
+
+
+class ImportFileValue(BaseModel):
+    """One of the different values in the file's Priority or Type column (TM-1 I4)."""
+
+    column: str                                # Priority | Type
+    value: str                                 # as the file first writes it (<= 200)
+    rows: int
+    mapped: bool                               # the mapping names it
+    reads_as: Optional[str] = None             # what a row with it gets; None: a row with it is not imported
+
+
+class ImportMappingReport(BaseModel):
+    """What a mapping of the file can change (TM-1 I4): its columns, its priorities and types, and the columns on offer."""
+
+    columns: List[ImportFileColumn]            # the first 200
+    targets: List[str]                         # the columns that this import reads, the project's own fields included
+    values: List[ImportFileValue]              # the first 200 different ones of each column
+
+
 class ImportDuplicateOf(BaseModel):
     case_id: Optional[uuid.UUID] = None        # an existing case of the project
     title: Optional[str] = None
@@ -6844,6 +6879,7 @@ class TestCaseImportResponse(BaseModel):
     new_folders: List[str] = Field(default_factory=list)
     # TM-1 I7: the import in the project's Imports list, where it can be undone; None when it changed no case
     import_id: Optional[uuid.UUID] = None
+    mapping_report: Optional[ImportMappingReport] = None
 
 
 # ── W13 TCL-05: the case timeline (GET /cases/{case_id}/timeline) ────────────
@@ -10049,8 +10085,10 @@ MAX_SAVED_VIEW_FILTERS_BYTES = 32 * 1024
 #: scope, mode}``). A layout row (``useAnalyticsView``) has no kind. W13 TCL-01:
 #: the saved case view (``page = "test_management"``, ``filters = {kind,
 #: statuses, priorities, types, owner, automation, suite, q, ai_generated,
-#: requirement}``). Append-only.
-SAVED_VIEW_KINDS = ("report_view", SAVED_SEARCH_KIND, TEST_CASE_VIEW_KIND)
+#: requirement}``). TM-1 I4: a saved import mapping (``page =
+#: "test_management"``, ``filters = {kind, columns, values}``, of one project;
+#: ``core/case_import_mapping.py``). Append-only.
+SAVED_VIEW_KINDS = ("report_view", SAVED_SEARCH_KIND, TEST_CASE_VIEW_KIND, MAPPING_KIND)
 
 #: W08 TRND-10: ``filters.charts`` holds the customised charts of a view's page,
 #: one entry per chart key (``trends.suite-series``, ``trends.compare``) and
@@ -10261,6 +10299,11 @@ def _validate_saved_view_filters(filters: dict) -> dict:
         return _validate_saved_search_filters(filters)
     if kind == TEST_CASE_VIEW_KIND:
         return _validate_case_view_filters(filters)
+    if kind == MAPPING_KIND:
+        try:
+            return read_saved(filters)
+        except MappingError as exc:
+            raise PydanticCustomError("saved_import_mapping", "{sentence}", {"sentence": str(exc)}) from None
     _check_string_list(filters, "release_ids")
     _check_string_list(filters, "suites")
     window = filters.get("window")
@@ -10321,7 +10364,15 @@ class SavedViewCreate(BaseModel):
 
         W13 TCL-01: the same two rules for a saved case view
         (``filters.kind == "test_case_view"``): ``page = "test_management"``,
-        and sharing needs a project."""
+        and sharing needs a project.
+
+        TM-1 I4: a saved import mapping is on that page too, and of one project."""
+        if self.filters.get("kind") == MAPPING_KIND:
+            if self.page != TEST_CASE_VIEW_PAGE:
+                raise PydanticCustomError("saved_import_mapping", SAVED_PAGE)
+            if self.project_id is None:
+                raise PydanticCustomError("saved_import_mapping", SAVED_NEEDS_PROJECT)
+            return self
         if self.filters.get("kind") == TEST_CASE_VIEW_KIND:
             if self.page != TEST_CASE_VIEW_PAGE:
                 raise PydanticCustomError("saved_case_view", CASE_VIEW_PAGE_SENTENCE)

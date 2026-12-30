@@ -99,6 +99,27 @@ Do not put the request or trace ID inside the braces: those are not indexed
 stream labels. Use `| json` only when inspecting a field that exists solely
 inside the body, and avoid an unnecessarily broad body scan.
 
+## Change a log level without a restart
+
+`LOG_LEVEL` is read when a process starts. During an incident an instance administrator can set one logger's level in every API and worker process for a limited time:
+
+```sh
+curl -X PUT https://<host>/api/v1/admin/log-levels/app.services.ingestion_pipeline \
+  -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"level": "DEBUG", "ttl_seconds": 900}'
+```
+
+- `GET /api/v1/admin/log-levels` lists the start-up level and every active override with the seconds it has left.
+- `DELETE /api/v1/admin/log-levels/{logger}` ends one early.
+- The logger must be one of the application's own. Use the `logger` field of a log line you already have: most are the Python module (`app.services.ingestion_pipeline`), and some are shorter hand-written names (`services.webhook_outbox`, `routers.ingest`, `agents.triage`). A name covers the loggers under it, so `services` covers every `services.*` logger; `app` does not cover the hand-written names. Library loggers (the SQL engine, HTTP clients) are refused, because at `DEBUG` they print statement parameters and headers.
+- `ttl_seconds` is between 60 and 3600 (default 900). The override then ends by itself, and each process goes back to its start-up level. At most 10 overrides are active at once.
+- Each process reads the set every 15 seconds, so a change takes up to that long to apply. Beat picks it up as the workers do.
+- Each change writes a settings audit row (`admin.log_level`) naming who made it.
+
+The set is kept in Redis/Valkey. If the store cannot be reached, the routes answer 503 and a process keeps its current overrides until their stored end time, then drops them. Redaction is unchanged: every line still passes the same redaction as at any other level.
+
+The override changes what a process writes to standard output. Where logs are also exported over OTLP (`OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`), the exporter keeps the minimum level it started with, so lines below `LOG_LEVEL` appear in the container log and not in the exported store.
+
 ## Grafana provisioning and links
 
 Mount the complete opt-in

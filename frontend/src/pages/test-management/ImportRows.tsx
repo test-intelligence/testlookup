@@ -27,6 +27,10 @@ import { statusLabel } from './caseStatusModel'
 
 export interface ImportRowsProps {
   headers: ImportHeaderReport | undefined
+  /** TM-1 I4: what the file's own columns and words were read as, a line each. */
+  mapped?: string[]
+  /** Under the unknown columns: the button that opens their mapping. */
+  mapping?: ReactNode
   /** "2 new folders: …", or null. */
   newFolders: string | null
   chips: OutcomeChip[]
@@ -95,16 +99,18 @@ function WhatHappens({ row }: { row: ImportRowResult }) {
   )
 }
 
-export default function ImportRows({ headers, newFolders, chips, filter, onFilter, rows, onOpenCase, after }: ImportRowsProps) {
+export default function ImportRows({ headers, mapped = [], mapping, newFolders, chips, filter, onFilter, rows, onOpenCase, after }: ImportRowsProps) {
   const headerLines = headerReportLines(headers)
   return (
     <>
-      {(headerLines.ignored || headerLines.unknown) && (
+      {(headerLines.ignored || headerLines.unknown || mapped.length > 0) && (
         <div className="space-y-0.5 text-xs text-[var(--color-text-muted)]" data-import-headers="">
+          {mapped.map((line) => <p key={line} className="m-0 [overflow-wrap:anywhere]">{line}</p>)}
           {headerLines.ignored && <p className="m-0 [overflow-wrap:anywhere]">{headerLines.ignored}</p>}
           {headerLines.unknown && <p className="m-0 [overflow-wrap:anywhere]">{headerLines.unknown}</p>}
         </div>
       )}
+      {mapping}
       {newFolders && (
         <p className="m-0 text-xs text-[var(--color-text-secondary)] [overflow-wrap:anywhere]" data-import-folders="">{newFolders}</p>
       )}

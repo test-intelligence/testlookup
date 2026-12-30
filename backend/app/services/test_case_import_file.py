@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import re
 import zipfile
 from dataclasses import dataclass, field
@@ -21,6 +22,23 @@ from typing import Any, Generator, Optional, Sequence
 
 from fastapi import HTTPException, UploadFile
 
+from app.core.case_import_mapping import (
+    FIELD_PREFIX,
+    MAPPING_INVALID_CODE,
+    MAX_COLUMNS,
+    MAX_TEXT,
+    MAX_VALUES,
+    NO_TITLE_COLUMN_CODE,
+    SHAPE,
+    VALUE_COLUMNS,
+    ImportMapping,
+    MappingError,
+    header_key,
+    names_for,
+    read_mapping,
+    read_priority,
+    read_type,
+)
 from app.core.test_library_vocab import (
     FORMULA_PREFIXES,
     IMPORT_FOLDER_HEADERS,
@@ -40,7 +58,6 @@ from app.core.test_library_vocab import (
     IMPORT_V2_HEADERS,
     IMPORT_XLSX_TOO_BIG,
 )
-from app.services import test_case_field_vocab as field_vocab
 from app.services.test_case_field_vocab import Field
 
 _READ_CHUNK = 64 * 1024
@@ -86,9 +103,72 @@ class ParsedImport:
     fields: set[str] = field(default_factory=set)
     #: (spreadsheet row number, {field or "status": raw cell text})
     rows: list[Row] = field(default_factory=list)
+    #: TM-1 I4, what a mapping needs: what became of each column of the file, and the names one can be read by here
+    columns: list[dict[str, Any]] = field(default_factory=list)
+    targets: list[str] = field(default_factory=list)
+    values: "list[_Values]" = field(default_factory=list)
 
     def headers(self) -> dict[str, list[str]]:
         return {"recognised": self.recognised, "ignored": self.ignored, "unknown": self.unknown}
+
+    def mapping_report(self) -> dict[str, Any]:
+        """The columns of the file, what they can be read as, and the priorities and types found in the rows read so far."""
+        return {
+            "columns": self.columns[:MAX_COLUMNS],
+            "targets": self.targets,
+            "values": [found for one in self.values for found in one.report()],
+        }
+
+
+class _Values:
+    """The different values of the file's Priority or Type column, and what the mapping makes of them."""
+
+    def __init__(self, column: str, mapping: ImportMapping) -> None:
+        self.column, self.mapped = column, mapping.values_by_key(column)
+        self.reads = read_priority if column == "Priority" else read_type
+        self.found: dict[str, list[Any]] = {}              # key -> [as first written, how many rows]
+
+    def read(self, cell: str) -> str:
+        """The cell to import in place of this one; the same cell when the mapping does not name its value."""
+        text = " ".join(unquote_export_cell(cell)[0].split())
+        key = header_key(text)
+        if key and len(text) <= MAX_TEXT:
+            if key in self.found:
+                self.found[key][1] += 1
+            elif len(self.found) < MAX_VALUES:
+                self.found[key] = [text, 1]
+        return self.mapped.get(key, cell)
+
+    def report(self) -> list[dict[str, Any]]:
+        return [
+            {"column": self.column, "value": text, "rows": count, "mapped": key in self.mapped,
+             "reads_as": self.mapped.get(key) or self.reads(text)}
+            for key, (text, count) in self.found.items()
+        ]
+
+
+class NoTitleColumn(HTTPException):
+    """The first row names no Title column. The refusal lists the columns it has, so that one can be chosen."""
+
+    def __init__(self, parsed: ParsedImport) -> None:
+        self.report = parsed.mapping_report()
+        super().__init__(status_code=422, detail={
+            "code": NO_TITLE_COLUMN_CODE, "message": IMPORT_NO_TITLE_COLUMN, "mapping_report": self.report,
+        })
+
+
+def mapping_of(text: Optional[str]) -> ImportMapping:
+    """The ``mapping`` of an import request, a JSON object as text; 422 ``import_mapping_invalid`` says what is wrong."""
+    if not text or not text.strip():
+        return ImportMapping()
+    try:
+        try:
+            value = json.loads(text)
+        except (ValueError, RecursionError):
+            raise MappingError(SHAPE) from None
+        return read_mapping(value)
+    except MappingError as exc:
+        raise HTTPException(status_code=422, detail={"code": MAPPING_INVALID_CODE, "message": str(exc)}) from None
 
 
 async def read_bounded(upload: UploadFile, max_bytes: int = IMPORT_MAX_BYTES) -> bytes:
@@ -172,10 +252,6 @@ def _xlsx_rows(content: bytes, limits: Limits) -> Generator[list[str], None, Non
         workbook.close()
 
 
-def header_key(text: str) -> str:
-    return " ".join(text.split()).lower()
-
-
 def unquote_export_cell(text: str) -> tuple[str, bool]:
     """The exact inverse of ``_excel_text``: ONE leading ``'`` before a formula character is removed."""
     if text.startswith("'") and text[1:].lstrip().startswith(FORMULA_PREFIXES):
@@ -205,7 +281,7 @@ def targets_of(*, upsert: bool = False, folders: bool = False, requirements: boo
     the project has them off) and ``custom`` a ``Field: <name>`` column for each
     of these fields."""
     return {
-        **{header_key(field_vocab.HEADER_PREFIX + own.name): CUSTOM + own.key for own in custom},
+        **{header_key(FIELD_PREFIX + own.name): CUSTOM + own.key for own in custom},
         **(IMPORT_FOLDER_HEADERS if folders else {}),
         **(IMPORT_REQUIREMENT_HEADERS if requirements else {}),
         **(IMPORT_UPSERT_HEADERS if upsert else {}),
@@ -215,42 +291,58 @@ def targets_of(*, upsert: bool = False, folders: bool = False, requirements: boo
     }
 
 
-def _columns(header: list[str], parsed: ParsedImport, targets: dict[str, str], *,
+def _columns(header: list[str], parsed: ParsedImport, targets: dict[str, str], *, mapping: ImportMapping,
              apply_status: bool = False) -> dict[int, str]:
-    """Column index -> what it fills (:func:`targets_of`); fills the header report. The first of a repeated header wins."""
-    columns: dict[int, str] = {}
-    taken: set[str] = set()
-    for index, raw in enumerate(header):
-        written = raw.strip()
-        if not written:
-            continue
-        key = header_key(written)
-        target = targets.get(key)
-        if target is not None and target not in taken:
-            columns[index] = target
-            taken.add(target)
-            (parsed.ignored if target == "status" and not apply_status else parsed.recognised).append(written)
-        elif key in IMPORT_IGNORED_HEADERS and target is None:
+    """Column index -> what it fills (:func:`targets_of`); fills the header report. ``parsed.targets`` is filled before.
+
+    A column that ``mapping`` names is read by the name it gives there. It comes
+    before a column that has the name itself, and the first of a repeated header wins."""
+    names = {index: " ".join(raw.split()) for index, raw in enumerate(header) if raw.strip()}
+    mapped = mapping.columns_by_key()
+    read_by = {index: mapped.get(header_key(name), name) for index, name in names.items()}
+    filled: dict[int, str] = {}
+    for index in sorted(names, key=lambda one: (header_key(names[one]) not in mapped, one)):
+        target = targets.get(header_key(read_by[index] or ""))
+        if target is not None and target not in filled.values():
+            filled[index] = target
+    labels = {header_key(name): name for name in parsed.targets}
+    for index, written in names.items():
+        by = read_by[index]
+        if index in filled and (filled[index] != "status" or apply_status):
+            state = "mapped" if header_key(written) in mapped else "read"
+            parsed.recognised.append(written)
+        elif by is None:
+            state = "left_out"
+            parsed.ignored.append(written)
+        elif index in filled or (header_key(by) in IMPORT_IGNORED_HEADERS and header_key(by) not in targets):
+            state = "ignored"
             parsed.ignored.append(written)
         else:
+            state = "unknown"
             parsed.unknown.append(written)
-    if "title" not in taken:
-        raise HTTPException(status_code=422, detail=IMPORT_NO_TITLE_COLUMN)
-    parsed.fields = taken
-    return columns
+        parsed.columns.append({
+            "name": written[:MAX_TEXT], "state": state,
+            "reads_as": labels.get(header_key(by or "")) if state in ("read", "mapped") else None,
+        })
+    if "title" not in filled.values():
+        raise NoTitleColumn(parsed)
+    parsed.fields = set(filled.values())
+    return filled
 
 
 def read_rows(parsed: ParsedImport, content: bytes, *, limits: Limits = DIRECT, upsert: bool = False,
               folders: bool = False, custom: Sequence[Field] = (), requirements: bool = False,
-              apply_status: bool = False) -> Generator[Row, None, None]:
+              apply_status: bool = False, mapping: ImportMapping = ImportMapping()) -> Generator[Row, None, None]:
     """Every row with something in it, one at a time, in the file's order.
 
     The header report and the fields of ``parsed`` are filled before the first
     row comes. ``parsed.rows`` is not touched. 422 for a file that is not
-    readable, has no Title column, or is over ``limits``.
+    readable, has no Title column, or is over ``limits``. ``mapping``: what the
+    file's own columns and values are read as; a row comes with the new values.
     """
     cells_of = _csv_rows(content) if parsed.format == "csv" else _xlsx_rows(content, limits)
     columns: Optional[dict[int, str]] = None
+    values: dict[str, _Values] = {}
     count = 0
     try:
         for number, cells in enumerate(cells_of, start=1):
@@ -258,21 +350,31 @@ def read_rows(parsed: ParsedImport, content: bytes, *, limits: Limits = DIRECT, 
                 continue                                   # a fully empty row is skipped, not counted
             if columns is None:
                 targets = targets_of(upsert=upsert, folders=folders, requirements=requirements, custom=custom)
-                columns = _columns(cells, parsed, targets, apply_status=apply_status)
+                parsed.targets = names_for(key for key, to in targets.items() if to != "status" or apply_status)
+                parsed.targets += [FIELD_PREFIX + own.name for own in custom]
+                columns = _columns(cells, parsed, targets, mapping=mapping, apply_status=apply_status)
+                values = {fills: _Values(name, mapping) for name, fills in VALUE_COLUMNS.items()
+                          if fills in parsed.fields}
+                parsed.values = list(values.values())
                 continue
             count += 1
             if count > limits.rows:
                 raise HTTPException(status_code=422, detail=limits.too_many_rows)
-            yield number, {target: _XML_INVALID.sub("", cells[index]) for index, target in columns.items()
-                           if index < len(cells) and cells[index]}
+            row = {target: _XML_INVALID.sub("", cells[index]) for index, target in columns.items()
+                   if index < len(cells) and cells[index]}
+            for target, column in values.items():
+                if target in row:
+                    row[target] = column.read(row[target])
+            yield number, row
     finally:
         cells_of.close()                                   # the workbook closes with its generator
     if columns is None:
-        raise HTTPException(status_code=422, detail=IMPORT_NO_TITLE_COLUMN)
+        raise NoTitleColumn(parsed)
 
 
 def parse_upload(file_name: str, content: bytes, *, upsert: bool = False, folders: bool = False,
-                 custom: Sequence[Field] = (), requirements: bool = False, apply_status: bool = False) -> ParsedImport:
+                 custom: Sequence[Field] = (), requirements: bool = False, apply_status: bool = False,
+                 mapping: ImportMapping = ImportMapping()) -> ParsedImport:
     """The format, the header report and every row of a file the direct import takes (at most ``IMPORT_MAX_ROWS``).
 
     400 not a .csv / .xlsx (or an .xlsx that is no zip); 422 unreadable, a
@@ -281,6 +383,6 @@ def parse_upload(file_name: str, content: bytes, *, upsert: bool = False, folder
     parsed = ParsedImport(format=format_of(file_name))
     parsed.rows.extend(read_rows(
         parsed, content, upsert=upsert, folders=folders, custom=custom, requirements=requirements,
-        apply_status=apply_status,
+        apply_status=apply_status, mapping=mapping,
     ))
     return parsed

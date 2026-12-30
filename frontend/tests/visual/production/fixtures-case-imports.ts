@@ -7,7 +7,7 @@
 import { respond, respondRaw, type ApiHandlers, type ApiRequest } from '../../lib/production-pages'
 import { isoAgo, PROJECT_ID } from './fixtures'
 import {
-  CASE_IMPORTS_API, IMPORT_FILE_NAME, LIBRARY_USERS, importedCaseId, importTitle, importWorld, type LibraryRole,
+  CASE_IMPORTS_API, IMPORT_FILE_NAME, LIBRARY_USERS, importMappingReport, importedCaseId, importTitle, importWorld, type LibraryRole,
 } from './fixtures-test-library'
 
 export const BIG_FILE = 'regression-library.csv'
@@ -19,12 +19,15 @@ type Job = Record<string, unknown> & { id: string; status: string; summary: Reco
 
 const ZERO = { rows: 0, create: 0, duplicate: 0, invalid: 0, created: 0, update: 0, unchanged: 0, conflict: 0, updated: 0, skipped: 0 }
 
+const HEADERS = { recognised: ['Title', 'Type', 'Priority'], ignored: [], unknown: ['Reviewer'] }
+
 export function caseImport(n: number, over: Record<string, unknown> = {}, summary: Partial<typeof ZERO> = {}): Job {
   return {
     id: importId(n), project_id: PROJECT_ID, kind: 'import', background: true, status: 'succeeded', file_name: BIG_FILE, format: 'csv',
     mode: 'create', apply_status: false, requested_by_id: LIBRARY_USERS.TESTER.id, requested_by: 'Tess Oduya',
     requested_at: isoAgo(n, 2), finished_at: isoAgo(n, 1), total_rows: summary.rows ?? 0, done_rows: summary.rows ?? 0, cancelling: false,
-    headers: { recognised: ['Title', 'Type', 'Priority'], ignored: [], unknown: ['Reviewer'] }, new_folders: [], new_folders_count: 0,
+    headers: HEADERS, new_folders: [], new_folders_count: 0,
+    mapping_report: importMappingReport(HEADERS, [['Priority', 'high', summary.rows ?? 0, 'high'], ['Type', 'functional', summary.rows ?? 0, 'functional']]),
     error_code: null, error: null, summary: { ...ZERO, ...summary }, undo: null, can_undo: true, ...over,
   }
 }

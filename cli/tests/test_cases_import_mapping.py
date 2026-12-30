@@ -1,0 +1,193 @@
+"""TM-1 I4: ``testlookup cases import --map / --map-value / --mapping`` read a file that has its own column names and words.
+
+Pinned: the options become the ``mapping`` of the request, on the check and on the import, direct and in the background;
+a saved mapping is found by its name among the project's saved views and the options win over it; a file without a Title
+column names its columns and the option that says which one is the title; columns that nothing was read from are named.
+"""
+from __future__ import annotations
+
+import json
+import re
+
+import httpx
+import pytest
+from typer.testing import CliRunner
+
+from testlookup_cli import client
+from testlookup_cli.app import app
+from testlookup_cli.commands import cases
+
+P1 = "11111111-1111-4111-8111-111111111111"
+JOB = "22222222-2222-4222-8222-222222222222"
+ME, OTHER = "33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444"
+JOBS = "/api/v1/test-management/case-imports"
+DIRECT = "/api/v1/test-management/cases/import"
+NO_TITLE = "The first row must name the columns, and one of them must be Title."
+REPORT = {"columns": [{"name": "Case name", "state": "unknown", "reads_as": None}, {"name": "Priority", "state": "read", "reads_as": "Priority"},
+                      {"name": "Reviewer", "state": "unknown", "reads_as": None}], "targets": ["Title", "Priority"], "values": []}
+
+
+def _summary(**over):
+    return {**dict.fromkeys(("rows", "create", "update", "unchanged", "conflict", "duplicate", "invalid", "created", "updated"), 0), **over}
+
+
+def _job(status, kind="check", **over):
+    return {"id": JOB, "project_id": P1, "kind": kind, "status": status, "headers": {}, "mapping_report": REPORT, "error_code": None,
+            "error": None, "summary": _summary(create=2, created=2), **over}
+
+
+def _view(name, columns, values=None, user=OTHER, kind="case_import_mapping"):
+    return {"id": P1, "user_id": user, "name": name, "filters": {"kind": kind, "columns": columns, "values": values or {}}}
+
+
+def _mapping(content: bytes):
+    """The ``mapping`` field of a multipart body, decoded; None when the request has none."""
+    found = re.search(rb'name="mapping"\r\n(?:[^\r\n]+\r\n)*\r\n(.*?)\r\n--', content, re.S)
+    return json.loads(found.group(1)) if found else None
+
+
+@pytest.fixture
+def server(monkeypatch):
+    state = {"sent": [], "views": [], "direct": None, "jobs": [_job("checked"), _job("succeeded", "import")], "headers": {}, "asked": []}
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        path, method = request.url.path, request.method
+        if path == "/api/v1/projects":
+            return httpx.Response(200, json=[{"id": P1, "name": "Payment Service"}])
+        if path == "/api/v1/auth/me":
+            return httpx.Response(200, json={"id": ME})
+        if path == "/api/v1/saved-views":
+            state["asked"].append(dict(request.url.params))
+            return httpx.Response(200, json=state["views"])
+        if (method, path) == ("POST", DIRECT):
+            state["sent"].append(_mapping(request.content))
+            if state["direct"]:
+                return httpx.Response(422, json={"detail": state["direct"]})
+            dry = request.url.params["dry_run"] == "true"
+            return httpx.Response(200, json={"dry_run": dry, "summary": _summary(create=2, created=0 if dry else 2), "rows": [], "headers": state["headers"]})
+        if (method, path) == ("POST", JOBS):
+            state["sent"].append(_mapping(request.content))
+            return httpx.Response(202, json=state["jobs"].pop(0))
+        if path.endswith("/rows"):
+            return httpx.Response(200, json={"rows": [], "next_after": None})
+        assert (method, path) == ("POST", f"{JOBS}/{JOB}/apply")
+        return httpx.Response(202, json=state["jobs"].pop(0))
+
+    async def _no_sleep(_seconds):
+        raise AssertionError("nothing to wait for")
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(answer), **kw))
+    monkeypatch.setattr(client, "get_profile", lambda _name=None: {"url": "http://localhost:8000", "auth_type": "api_key", "api_key": "k"})
+    monkeypatch.setattr(cases, "_sleep", _no_sleep)
+    return state
+
+
+@pytest.fixture
+def run(tmp_path):
+    sheet = tmp_path / "cases.csv"
+    sheet.write_text("Case name,Priority,Reviewer\nRefund,Must have,Ann\n", encoding="utf-8")
+
+    def _run(*args):
+        result = CliRunner().invoke(app, ["cases", "import", str(sheet), "-p", P1, *args])
+        return result.exit_code, " ".join(re.sub(r"\x1b\[[0-9;]*m", "", result.output).split())
+    return _run
+
+
+OPTIONS = ("--map", "Case name=Title", "--map", "Reviewer=", "--map-value", "priority:Must have=high")
+SENT = {"columns": {"Case name": "Title", "Reviewer": None}, "values": {"Priority": {"Must have": "high"}}}
+
+
+def test_the_options_are_the_mapping_of_the_check_and_of_the_import(server, run):
+    code, said = run(*OPTIONS)
+    assert code == 0, said
+    assert server["sent"] == [SENT, SENT]
+
+
+def test_a_background_import_sends_it_with_the_file(server, run):
+    code, said = run("--background", *OPTIONS)
+    assert code == 0 and "2 cases added" in said
+    assert server["sent"] == [SENT]
+
+
+def test_an_import_without_a_mapping_sends_none(server, run):
+    assert run()[0] == 0
+    assert server["sent"] == [None, None] and server["asked"] == []
+
+
+@pytest.mark.parametrize(("option", "value", "mapping"), [
+    ("--map", "a=b=Title", {"columns": {"a=b": "Title"}, "values": {}}),
+    ("--map-value", "Type:Check: UI=e2e", {"columns": {}, "values": {"Type": {"Check: UI": "e2e"}}}),
+])
+def test_a_name_may_hold_the_signs_that_separate(server, run, option, value, mapping):
+    assert run(option, value)[0] == 0
+    assert server["sent"][0] == mapping
+
+
+@pytest.mark.parametrize(("option", "value"), [
+    ("--map", "Title"), ("--map", "=Title"), ("--map-value", "Must have=high"), ("--map-value", "Severity:Bad=major"),
+    ("--map-value", "Priority:Must have="), ("--map-value", "Priority:=high"),
+])
+def test_an_option_that_is_not_written_right_says_how(server, run, option, value):
+    code, said = run(option, value)
+    assert code == 2 and f"{option} '{value}': write it as" in said
+    assert server["sent"] == []
+
+
+def test_a_saved_mapping_is_used_by_its_name_and_the_options_win(server, run):
+    server["views"] = [
+        _view("Old tool", {"Summary": "Title", "case  NAME": "Description", "Area": "Suite"}, {"Priority": {"Must have": "critical", "Later": "low"}}),
+        _view("Old tool", {}, kind="test_case_view"), _view("Another", {"Name": "Title"}),
+    ]
+    code, said = run("--mapping", "old TOOL", *OPTIONS)
+    assert code == 0, said
+    assert server["asked"] == [{"project_id": P1, "page": "test_management"}]
+    assert server["sent"][0] == {
+        "columns": {"Area": "Suite", "Case name": "Title", "Reviewer": None},
+        "values": {"Priority": {"Must have": "high", "Later": "low"}},
+    }
+
+
+def test_a_name_two_people_used_is_the_callers_own(server, run):
+    server["views"] = [_view("Tool", {"A": "Title"}), _view("Tool", {"B": "Title"}, user=ME)]
+    assert run("--mapping", "Tool")[0] == 0
+    assert server["sent"][0]["columns"] == {"B": "Title"}
+    server["views"] = [_view("Tool", {"A": "Title"}), _view("tool", {"B": "Title"})]
+    code, said = run("--mapping", "Tool")
+    assert code == 2 and "more than one saved import mapping named 'Tool'" in said
+
+
+@pytest.mark.parametrize(("views", "hint"), [
+    ([_view("Zephyr", {"A": "Title"}), _view("Old tool", {"A": "Title"})], "It has: Old tool, Zephyr."),
+    ([_view("Smoke", {}, kind="test_case_view")], "Save one on the Test cases page, under Import."),
+])
+def test_a_saved_mapping_that_is_not_there(server, run, views, hint):
+    server["views"] = views
+    code, said = run("--mapping", "Nope")
+    assert code == 5 and f"The project has no saved import mapping named 'Nope'. {hint}" in said
+    assert server["sent"] == []
+
+
+HINT = f"{NO_TITLE} Its other columns: Case name, Reviewer. Say which one is the title, for example --map \"Case name=Title\"."
+
+
+def test_a_file_without_a_title_column_says_what_to_write(server, run):
+    server["direct"] = {"code": "import_no_title_column", "message": NO_TITLE, "mapping_report": REPORT}
+    code, said = run()
+    assert code == 2 and HINT in said
+    server["jobs"] = [_job("failed", error_code="import_no_title_column", error=NO_TITLE)]
+    code, said = run("--background")
+    assert code == 2 and HINT in said
+    server["direct"]["mapping_report"] = {"columns": []}
+    code, said = run()
+    assert code == 2 and NO_TITLE in said and "Its other columns" not in said
+
+
+def test_columns_nothing_was_read_from_are_named(server, run):
+    server["headers"] = {"unknown": ["Reviewer"]}
+    assert 'This column is not imported: Reviewer. --map "Reviewer=..." imports one as a TestLookup column.' in run()[1]
+    server["headers"] = {"unknown": [f"Column {n}" for n in range(1, 24)]}
+    said = run("--dry-run")[1]
+    assert "These columns are not imported: Column 1, " in said and "Column 20 and 3 more." in said
+    code, said = run("-o", "json")
+    assert code == 0 and "not imported" not in said

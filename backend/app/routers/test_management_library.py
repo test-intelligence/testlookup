@@ -21,7 +21,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import (
@@ -66,7 +66,7 @@ from app.services.requirement_traceability_service import (
 from app.services.shared_step_service import shared_steps_enabled
 from app.services.test_case_field_service import active_fields
 from app.services.test_case_folder_service import folders_enabled
-from app.services.test_case_import_file import read_bounded
+from app.services.test_case_import_file import mapping_of, read_bounded
 from app.services.test_case_import_service import import_cases
 from app.services.test_case_timeline_service import case_timeline
 from app.services.test_library_health_service import library_health
@@ -136,6 +136,7 @@ async def import_test_cases(
     mode: str = Query("create"),
     apply_status: bool = Query(False),
     file: UploadFile = File(...),
+    mapping: Optional[str] = Form(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.TESTER)),
 ):
@@ -162,6 +163,14 @@ async def import_test_cases(
     that custom field, and a new case needs a value for the required ones.
     Steps that ``Steps JSON`` says are shared stay so where they read as the
     project's shared steps do, and become the case's own elsewhere.
+
+    ``mapping`` (TM-1 I4), a JSON object in the form, says what the file's own
+    names are read as: ``{"columns": {"Case name": "Title", "Reviewer": null},
+    "values": {"Priority": {"Must have": "high"}, "Type": {"Automated check":
+    "regression"}}}``. ``null`` leaves a column out. ``mapping_report`` in the
+    answer lists the file's columns, its priorities and types, and the columns
+    one can be read as. A file without a Title column is a 422
+    ``import_no_title_column`` with that report, so that one can be chosen.
     """
     await resolve_project_scope(db, current_user, str(project_id))   # FIRST: before the body is read
     mode = mode.strip().lower() if isinstance(mode, str) else "create"
@@ -170,6 +179,7 @@ async def import_test_cases(
     apply_status = apply_status is True
     if apply_status:
         await _require_status_import(current_user)
+    read_by = mapping_of(mapping if isinstance(mapping, str) else None)
     content = await read_bounded(file)
     result = await import_cases(db, project_id=project_id, actor=current_user,
                                 file_name=file.filename or "upload", content=content, dry_run=dry_run,
@@ -177,7 +187,7 @@ async def import_test_cases(
                                 custom=await active_fields(db, project_id, current_user),
                                 shared=await shared_steps_enabled(db, project_id=project_id, user=current_user),
                                 requirements=await traceability_enabled(db, project_id=project_id, user=current_user),
-                                apply_status=apply_status)
+                                apply_status=apply_status, mapping=read_by)
     if not dry_run and result["summary"]["created"] + result["summary"].get("updated", 0) > 0:
         await db.commit()
         await emit_staged_test_management_metrics(db)

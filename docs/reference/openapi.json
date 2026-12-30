@@ -8811,6 +8811,17 @@
             "contentMediaType": "application/octet-stream",
             "title": "File",
             "type": "string"
+          },
+          "mapping": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapping"
           }
         },
         "required": [
@@ -9137,6 +9148,17 @@
             "contentMediaType": "application/octet-stream",
             "title": "File",
             "type": "string"
+          },
+          "mapping": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapping"
           }
         },
         "required": [
@@ -10815,6 +10837,16 @@
           "kind": {
             "title": "Kind",
             "type": "string"
+          },
+          "mapping_report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImportMappingReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "mode": {
             "title": "Mode",
@@ -24816,6 +24848,76 @@
         "title": "ImportDuplicateOf",
         "type": "object"
       },
+      "ImportFileColumn": {
+        "description": "What became of one column of an imported file (TM-1 I4).",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reads_as": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reads As"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state"
+        ],
+        "title": "ImportFileColumn",
+        "type": "object"
+      },
+      "ImportFileValue": {
+        "description": "One of the different values in the file's Priority or Type column (TM-1 I4).",
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "mapped": {
+            "title": "Mapped",
+            "type": "boolean"
+          },
+          "reads_as": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reads As"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "column",
+          "value",
+          "rows",
+          "mapped"
+        ],
+        "title": "ImportFileValue",
+        "type": "object"
+      },
       "ImportHeaderReport": {
         "properties": {
           "ignored": {
@@ -24846,6 +24948,39 @@
           "unknown"
         ],
         "title": "ImportHeaderReport",
+        "type": "object"
+      },
+      "ImportMappingReport": {
+        "description": "What a mapping of the file can change (TM-1 I4): its columns, its priorities and types, and the columns on offer.",
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ImportFileColumn"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "targets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Targets",
+            "type": "array"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/ImportFileValue"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "columns",
+          "targets",
+          "values"
+        ],
+        "title": "ImportMappingReport",
         "type": "object"
       },
       "ImportRowResult": {
@@ -30326,6 +30461,102 @@
           "cap_hits"
         ],
         "title": "LlmUsageRead",
+        "type": "object"
+      },
+      "LogLevelOverride": {
+        "properties": {
+          "expires_at": {
+            "title": "Expires At",
+            "type": "number"
+          },
+          "expires_in_seconds": {
+            "title": "Expires In Seconds",
+            "type": "integer"
+          },
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "logger": {
+            "title": "Logger",
+            "type": "string"
+          },
+          "set_by": {
+            "title": "Set By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "logger",
+          "level",
+          "expires_at",
+          "expires_in_seconds",
+          "set_by"
+        ],
+        "title": "LogLevelOverride",
+        "type": "object"
+      },
+      "LogLevelOverrideRequest": {
+        "properties": {
+          "level": {
+            "enum": [
+              "DEBUG",
+              "INFO",
+              "WARNING",
+              "ERROR"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "ttl_seconds": {
+            "default": 900,
+            "description": "How long the override lasts. It then ends by itself.",
+            "maximum": 3600.0,
+            "minimum": 60.0,
+            "title": "Ttl Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "level"
+        ],
+        "title": "LogLevelOverrideRequest",
+        "type": "object"
+      },
+      "LogLevelOverrides": {
+        "properties": {
+          "base_level": {
+            "title": "Base Level",
+            "type": "string"
+          },
+          "max_overrides": {
+            "title": "Max Overrides",
+            "type": "integer"
+          },
+          "max_ttl_seconds": {
+            "title": "Max Ttl Seconds",
+            "type": "integer"
+          },
+          "overrides": {
+            "items": {
+              "$ref": "#/components/schemas/LogLevelOverride"
+            },
+            "title": "Overrides",
+            "type": "array"
+          },
+          "poll_seconds": {
+            "title": "Poll Seconds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "base_level",
+          "poll_seconds",
+          "max_ttl_seconds",
+          "max_overrides",
+          "overrides"
+        ],
+        "title": "LogLevelOverrides",
         "type": "object"
       },
       "MLLastRun": {
@@ -58806,6 +59037,16 @@
             ],
             "title": "Import Id"
           },
+          "mapping_report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImportMappingReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "mode": {
             "default": "create",
             "title": "Mode",
@@ -70478,6 +70719,190 @@
         "summary": "Replay Dead Letter",
         "tags": [
           "Admin DLQ"
+        ]
+      }
+    },
+    "/api/v1/admin/log-levels": {
+      "get": {
+        "description": "The start-up level and every override that is active now.",
+        "operationId": "list_log_level_overrides_api_v1_admin_log_levels_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogLevelOverrides"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List Log Level Overrides",
+        "tags": [
+          "Admin log levels"
+        ]
+      }
+    },
+    "/api/v1/admin/log-levels/{logger_name}": {
+      "delete": {
+        "description": "End an override now. Each process returns to its start-up level at its next poll.",
+        "operationId": "clear_log_level_override_api_v1_admin_log_levels__logger_name__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "logger_name",
+            "required": true,
+            "schema": {
+              "title": "Logger Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Clear Log Level Override",
+        "tags": [
+          "Admin log levels"
+        ]
+      },
+      "put": {
+        "description": "Set one application logger's level in every process for a limited time.",
+        "operationId": "set_log_level_override_api_v1_admin_log_levels__logger_name__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "logger_name",
+            "required": true,
+            "schema": {
+              "title": "Logger Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogLevelOverrideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogLevelOverride"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Set Log Level Override",
+        "tags": [
+          "Admin log levels"
         ]
       }
     },
@@ -126554,7 +126979,7 @@
         ]
       },
       "post": {
-        "description": "Check a file of up to 50 MB and 50,000 rows in the background; no test case is written.\n\nThe columns, ``mode`` and ``apply_status`` are those of ``POST /cases/import``.\nThe answer is the check. Read it until ``status`` is ``checked``, look at its\nrows, then apply it. A check that nobody applies is removed after 24 hours.",
+        "description": "Check a file of up to 50 MB and 50,000 rows in the background; no test case is written.\n\nThe columns, ``mode``, ``apply_status`` and ``mapping`` are those of ``POST /cases/import``;\nthe import that follows the check uses the same mapping.\nThe answer is the check. Read it until ``status`` is ``checked``, look at its\nrows, then apply it. A check that nobody applies is removed after 24 hours.",
         "operationId": "start_case_import_api_v1_test_management_case_imports_post",
         "parameters": [
           {
@@ -129138,7 +129563,7 @@
     },
     "/api/v1/test-management/cases/import": {
       "post": {
-        "description": "A dry run by default (nothing written); ``dry_run=false`` creates every valid row as a Draft.\n\n``mode=upsert`` (TM-1 I1) also updates the case of THIS project that a row's\n``ID`` names, when the row's ``Version`` is the case's current version; a\nrow without an ``ID`` is created as before. The default ``mode=create``\nignores ``ID`` and ``Version``. A row that reads as an export would write its\ncase now is ``unchanged``; every other one lists both sides of each change.\n\n``Status`` is reported and not applied. ``apply_status=true`` applies it\ntoo, for a move from another tool: an administrator only, one version and\none audit row per case, and nobody becomes the approver. A status that a\nreview or a signature decides stays as it is, and the row says so.\n\n``Owner`` (a username or an email address) and ``External Ref``\n(``testrail:C1234``, one case of a project has it) are set in both modes,\nand ``Requirements`` (``REQ-1; REQ-2 (related)``) while requirement links are on.\n\nWith folders on, the ``Folder path`` column (``Checkout/Payments``) puts each\ncase in its folder. The dry run lists the folders the project does not have\nas ``new_folders``; the import adds them. A ``Field: <name>`` column sets\nthat custom field, and a new case needs a value for the required ones.\nSteps that ``Steps JSON`` says are shared stay so where they read as the\nproject's shared steps do, and become the case's own elsewhere.",
+        "description": "A dry run by default (nothing written); ``dry_run=false`` creates every valid row as a Draft.\n\n``mode=upsert`` (TM-1 I1) also updates the case of THIS project that a row's\n``ID`` names, when the row's ``Version`` is the case's current version; a\nrow without an ``ID`` is created as before. The default ``mode=create``\nignores ``ID`` and ``Version``. A row that reads as an export would write its\ncase now is ``unchanged``; every other one lists both sides of each change.\n\n``Status`` is reported and not applied. ``apply_status=true`` applies it\ntoo, for a move from another tool: an administrator only, one version and\none audit row per case, and nobody becomes the approver. A status that a\nreview or a signature decides stays as it is, and the row says so.\n\n``Owner`` (a username or an email address) and ``External Ref``\n(``testrail:C1234``, one case of a project has it) are set in both modes,\nand ``Requirements`` (``REQ-1; REQ-2 (related)``) while requirement links are on.\n\nWith folders on, the ``Folder path`` column (``Checkout/Payments``) puts each\ncase in its folder. The dry run lists the folders the project does not have\nas ``new_folders``; the import adds them. A ``Field: <name>`` column sets\nthat custom field, and a new case needs a value for the required ones.\nSteps that ``Steps JSON`` says are shared stay so where they read as the\nproject's shared steps do, and become the case's own elsewhere.\n\n``mapping`` (TM-1 I4), a JSON object in the form, says what the file's own\nnames are read as: ``{\"columns\": {\"Case name\": \"Title\", \"Reviewer\": null},\n\"values\": {\"Priority\": {\"Must have\": \"high\"}, \"Type\": {\"Automated check\":\n\"regression\"}}}``. ``null`` leaves a column out. ``mapping_report`` in the\nanswer lists the file's columns, its priorities and types, and the columns\none can be read as. A file without a Title column is a 422\n``import_no_title_column`` with that report, so that one can be chosen.",
         "operationId": "import_test_cases_api_v1_test_management_cases_import_post",
         "parameters": [
           {

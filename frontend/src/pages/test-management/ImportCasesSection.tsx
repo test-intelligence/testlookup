@@ -21,6 +21,11 @@
  * for, goes through the same two steps in the background (`BackgroundImport`,
  * `useCaseImports`). A check left behind on an earlier visit comes back.
  *
+ * TM-1 I4: a file with its own column names or words has them mapped in the
+ * page (`ImportMappingStep`), from scratch or from a mapping the project saved,
+ * and is checked again with that mapping. The import uses the mapping the shown
+ * check was made with, so a mapping changed since then has to be checked first.
+ *
  * TM-1 I7: under the form, the project's earlier imports with their report and
  * **Undo** (`EarlierImports`).
  *
@@ -34,7 +39,7 @@ import { InlineFormSection } from '@/components/ui/inPage/InlineFormSection'
 import type { InlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import { usePermissions } from '@/hooks/usePermissions'
 import { testLibraryService } from '@/services/testLibraryService'
-import type { ImportMode, TestCaseImportResponse } from '@/types/test-library'
+import type { ImportMapping, ImportMappingReport, ImportMode, TestCaseImportResponse } from '@/types/test-library'
 import { downloadBlob } from '@/utils/download'
 import {
   IMPORT_ACCEPT,
@@ -66,10 +71,23 @@ import {
 } from './importCasesModel'
 import BackgroundImport from './BackgroundImport'
 import EarlierImports from './EarlierImports'
+import ImportMappingStep from './ImportMappingStep'
 import ImportRows from './ImportRows'
 import { DIRECT_MAX_BYTES, DISCARD_LABEL, UPLOADING_TEXT, isLiveStatus, modeOf, refusalCode } from './caseImportModel'
 import { newFoldersLine } from './folderModel'
+import {
+  FILE_AGAIN_TEXT,
+  MAP_TITLE,
+  NO_TITLE_CODE,
+  SAVED_LABEL,
+  SAVED_NONE,
+  mappedLines,
+  mappingArgument,
+  needsMapping,
+  refusedReport,
+} from './importMappingModel'
 import { useCaseImports } from './useCaseImports'
+import { useImportMappings } from './useImportMappings'
 
 export interface ImportCasesSectionProps {
   projectId: string
@@ -78,6 +96,13 @@ export interface ImportCasesSectionProps {
   /** After an apply that created or updated at least one case (the host refreshes the cases roll AND health); the argument is how many. */
   onImported: (changed: number) => void
   onOpenCase: (caseId: string) => void
+}
+
+/** What a check is made with; anything left out stays as it is in the form. */
+interface CheckWith {
+  mode?: ImportMode
+  applyStatus?: boolean
+  mapping?: ImportMapping
 }
 
 type Phase = 'idle' | 'checking' | 'uploading' | 'preview' | 'applying' | 'applied'
@@ -93,6 +118,11 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
   const { isAdmin } = usePermissions()
   const [applyStatus, setApplyStatus] = useState(false)
   const [stepping, setStepping] = useState(false)
+  const mapping = useImportMappings(projectId)
+  // What a direct check, or its refusal, said about the file's columns. It stays while the same file is checked again.
+  const [report, setReport] = useState<ImportMappingReport | null>(null)
+  // Whether the mapping step is open; null: by itself, for a file that needs it. A changed mapping keeps it open.
+  const [mappingOpen, setMappingOpen] = useState<boolean | null>(null)
   // A second file chosen while the first is still being checked: only the latest answer counts.
   const ticket = useRef(0)
   const imports = useCaseImports(projectId, onImported)
@@ -100,10 +130,11 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
   const job = phase === 'idle' ? imports.current : null
 
   /** The large file's own way: store it and let a worker check it. */
-  async function checkInBackground(next: File, as: ImportMode, withStatus: boolean, mine: number) {
+  async function checkInBackground(next: File, as: ImportMode, withStatus: boolean, read: ImportMapping, mine: number) {
     setPhase('uploading')
+    setReport(null)
     try {
-      await imports.start(next, as, withStatus)
+      await imports.start(next, as, withStatus, ...mappingArgument(read))
       if (mine !== ticket.current) return
       // The server has the file: closing the form now loses nothing.
       slot.setDirty(false)
@@ -114,23 +145,26 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
     setPhase('idle')
   }
 
-  async function check(next: File, as: ImportMode = mode, withStatus: boolean = applyStatus) {
+  async function check(next: File, { mode: as = mode, applyStatus: withStatus = applyStatus, mapping: read = mapping.draft }: CheckWith = {}) {
     const mine = ++ticket.current
+    mapping.markSent(read)
     setFile(next)
     setResult(null)
     setError(null)
     setFilter('all')
     imports.dismiss()
-    if (next.size > DIRECT_MAX_BYTES) return checkInBackground(next, as, withStatus, mine)
+    if (next.size > DIRECT_MAX_BYTES) return checkInBackground(next, as, withStatus, read, mine)
     setPhase('checking')
     try {
-      const answer = await testLibraryService.importCases(projectId, next, true, as, withStatus)
+      const answer = await testLibraryService.importCases(projectId, next, true, as, withStatus, ...mappingArgument(read))
       if (mine !== ticket.current) return
       setResult(answer)
+      setReport(answer.mapping_report ?? null)
       setPhase('preview')
     } catch (err) {
       if (mine !== ticket.current) return
-      if (refusalCode(err) === 'import_too_large') return checkInBackground(next, as, withStatus, mine)
+      if (refusalCode(err) === 'import_too_large') return checkInBackground(next, as, withStatus, read, mine)
+      setReport((was) => refusedReport(err) ?? was)
       setError(serverSentence(err, IMPORT_CHECK_FAILED))
       setPhase('idle')
     }
@@ -142,7 +176,7 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
     setError(null)
     setPhase('applying')
     try {
-      const answer = await testLibraryService.importCases(projectId, file, false, mode, applyStatus)
+      const answer = await testLibraryService.importCases(projectId, file, false, mode, applyStatus, ...mappingArgument(mapping.sent))
       if (mine !== ticket.current) return
       setResult(answer)
       setFilter('all')
@@ -180,17 +214,26 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
   function onModeChange(next: ImportMode) {
     if (next === mode) return
     setMode(next)
-    if (file) void check(file, next)
+    if (file) void check(file, { mode: next })
   }
 
   function onStatusChange(next: boolean) {
     setApplyStatus(next)
-    if (file) void check(file, mode, next)
+    if (file) void check(file, { applyStatus: next })
   }
 
   function onFileChange(event: ChangeEvent<HTMLInputElement>) {
     const next = event.target.files?.[0]
-    if (next) void check(next)
+    if (!next) return
+    // Another file has its own columns: only a saved mapping is kept for it.
+    setReport(null)
+    setMappingOpen(null)
+    void check(next, { mapping: mapping.choose(mapping.chosen) })
+  }
+
+  function onSavedMappingChange(id: string) {
+    const read = mapping.choose(mapping.saved.find((one) => one.id === id) ?? null)
+    if (file) void check(file, { mapping: read })
   }
 
   const applied = phase === 'applied'
@@ -204,12 +247,22 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
   const shownMode = adopted ? modeOf(adopted) : mode
   const shownStatus = adopted ? adopted.apply_status : applyStatus
 
+  const jobReport = job && job.kind === 'check' && !jobLive ? job.mapping_report ?? null : null
+  // Without the file in hand its mapping cannot be tried.
+  const columns = file && !applied && phase !== 'applying' ? report ?? jobReport : null
+  const showMapping = columns !== null && (mapping.unsent || (mappingOpen ?? needsMapping(columns)))
+  const mapButton = columns && !showMapping && (
+    <div className="pt-1.5">
+      <button type="button" data-import-map-open="" className="btn-secondary btn-sm" disabled={busy} onClick={() => setMappingOpen(true)}>{MAP_TITLE}</button>
+    </div>
+  )
+
   const footer = job?.status === 'checked' ? (
     <>
       <button type="button" className="btn-secondary" disabled={stepping} onClick={imports.dismiss}>{DISCARD_LABEL}</button>
       <button
         type="button" data-import-apply="" className="btn-primary inline-flex items-center gap-2"
-        disabled={stepping || job.summary.create + (job.summary.update ?? 0) === 0}
+        disabled={stepping || mapping.unsent || job.summary.create + (job.summary.update ?? 0) === 0}
         onClick={() => void step(imports.apply)}
       >
         {stepping && <LoadingSpinner size="sm" />}
@@ -226,7 +279,7 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
           type="button"
           data-import-apply=""
           className="btn-primary inline-flex items-center gap-2"
-          disabled={phase !== 'preview' || createCount + updateCount === 0}
+          disabled={phase !== 'preview' || mapping.unsent || createCount + updateCount === 0}
           onClick={() => void apply()}
         >
           {phase === 'applying' && <LoadingSpinner size="sm" />}
@@ -305,6 +358,18 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
             {TEMPLATE_LINK_TEXT}
           </button>
         </div>
+        {mapping.saved.length > 0 && !adopted && (
+          <div className="flex flex-wrap items-center gap-3">
+            <label htmlFor={`${inputId}-mapping`} className="text-sm font-medium text-[var(--color-text)]">{SAVED_LABEL}</label>
+            <select
+              id={`${inputId}-mapping`} data-import-saved-mapping="" className="input !w-72 !py-1" disabled={busy}
+              value={mapping.chosen?.id ?? ''} onChange={(event) => onSavedMappingChange(event.target.value)}
+            >
+              <option value="">{SAVED_NONE}</option>
+              {mapping.saved.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
+            </select>
+          </div>
+        )}
         <p className="text-xs text-[var(--color-text-muted)]">
           {shownStatus ? IMPORT_LIMITS_TEXT_STATUS : shownMode === 'upsert' ? IMPORT_LIMITS_TEXT_UPSERT : IMPORT_LIMITS_TEXT}
         </p>
@@ -317,6 +382,22 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
         {error && (
           <p role="alert" data-import-error="" className="m-0 text-sm text-[var(--ui-danger-ink)]">{error}</p>
         )}
+        {adopted?.error_code === NO_TITLE_CODE && <p className="m-0 text-sm text-[var(--color-text)]">{FILE_AGAIN_TEXT}</p>}
+        {columns && showMapping && (
+          <ImportMappingStep
+            projectId={projectId} report={columns} draft={mapping.draft} unsent={mapping.unsent} busy={busy}
+            chosen={mapping.chosen} onCheck={() => { if (file) void check(file) }} onHide={() => setMappingOpen(false)}
+            onChange={(next) => {
+              // It stays open after the next check, where it can be saved.
+              setMappingOpen(true)
+              mapping.setDraft(next)
+            }}
+            onSaved={async (view) => {
+              mapping.keep(view)
+              await mapping.reload()
+            }}
+          />
+        )}
         {result && (
           <div className="space-y-2" data-import-preview={applied ? 'applied' : 'dry-run'}>
             <p data-import-summary="" className="m-0 text-sm font-medium text-[var(--color-text)]">
@@ -324,6 +405,8 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
             </p>
             <ImportRows
               headers={result.headers}
+              mapped={mappedLines(result.mapping_report)}
+              mapping={mapButton}
               newFolders={newFoldersLine(result.new_folders, applied)}
               chips={outcomeChips(rows, applied, mode)}
               filter={filter}
@@ -335,7 +418,7 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
         )}
         {job && (
           <BackgroundImport
-            job={job} onOpenCase={onOpenCase} onError={setError}
+            job={job} mapping={mapButton} onOpenCase={onOpenCase} onError={setError}
             onCancel={() => void step(() => imports.cancel(job.id))}
           />
         )}
