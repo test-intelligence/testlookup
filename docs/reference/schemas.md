@@ -32598,6 +32598,117 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## LogLevelOverride
+
+```json
+{
+  "properties": {
+    "expires_at": {
+      "title": "Expires At",
+      "type": "number"
+    },
+    "expires_in_seconds": {
+      "title": "Expires In Seconds",
+      "type": "integer"
+    },
+    "level": {
+      "title": "Level",
+      "type": "string"
+    },
+    "logger": {
+      "title": "Logger",
+      "type": "string"
+    },
+    "set_by": {
+      "title": "Set By",
+      "type": "string"
+    }
+  },
+  "required": [
+    "logger",
+    "level",
+    "expires_at",
+    "expires_in_seconds",
+    "set_by"
+  ],
+  "title": "LogLevelOverride",
+  "type": "object"
+}
+```
+
+## LogLevelOverrideRequest
+
+```json
+{
+  "properties": {
+    "level": {
+      "enum": [
+        "DEBUG",
+        "INFO",
+        "WARNING",
+        "ERROR"
+      ],
+      "title": "Level",
+      "type": "string"
+    },
+    "ttl_seconds": {
+      "default": 900,
+      "description": "How long the override lasts. It then ends by itself.",
+      "maximum": 3600.0,
+      "minimum": 60.0,
+      "title": "Ttl Seconds",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "level"
+  ],
+  "title": "LogLevelOverrideRequest",
+  "type": "object"
+}
+```
+
+## LogLevelOverrides
+
+```json
+{
+  "properties": {
+    "base_level": {
+      "title": "Base Level",
+      "type": "string"
+    },
+    "max_overrides": {
+      "title": "Max Overrides",
+      "type": "integer"
+    },
+    "max_ttl_seconds": {
+      "title": "Max Ttl Seconds",
+      "type": "integer"
+    },
+    "overrides": {
+      "items": {
+        "$ref": "#/components/schemas/LogLevelOverride"
+      },
+      "title": "Overrides",
+      "type": "array"
+    },
+    "poll_seconds": {
+      "title": "Poll Seconds",
+      "type": "number"
+    }
+  },
+  "required": [
+    "base_level",
+    "poll_seconds",
+    "max_ttl_seconds",
+    "max_overrides",
+    "overrides"
+  ],
+  "title": "LogLevelOverrides",
+  "type": "object"
+}
+```
+
 ## MLLastRun
 
 ```json
