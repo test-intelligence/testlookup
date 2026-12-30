@@ -587,6 +587,8 @@ def test_receipt_is_insufficient_if_persisted_facts_differ(campaign, mutation):
     [
         (b"Server error (409) private response", "UPLOAD_CONFLICT"),
         (b"Server error\n(409) private response", "UPLOAD_CONFLICT"),
+        (shadow.CHANGED_UPLOAD.replace("different ", "different\n").encode(), "UPLOAD_CONFLICT"),
+        (b"Validation error. private response", "UPLOAD_UNCONFIRMED"),
         (b"HTTP 503 private response", "UPLOAD_UNCONFIRMED"),
     ],
 )

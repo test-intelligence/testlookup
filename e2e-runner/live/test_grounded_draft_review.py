@@ -50,6 +50,11 @@ def changes(client, case_id):
     ]
 
 
+def refusal(answer):
+    """The fields a program reads. ``message`` is the sentence for a person and may be reworded."""
+    return {key: value for key, value in answer["detail"].items() if key != "message"}
+
+
 def test_generated_drafts_are_disposed_reviewed_and_activated(project, role_client, receiver, source_synced):  # noqa: F811
     reviewer, project_id, name = project
     author, author_user = role_client("QA_ENGINEER")
@@ -187,7 +192,7 @@ def test_generated_drafts_are_disposed_reviewed_and_activated(project, role_clie
     assert "activate" not in refused["allowed_actions"]
     for actor, action, body in ((author, "accept", {}), (reviewer, "reject", {"reason": name})):
         repeat = call(actor, "POST", f"{batch_path}/cases/{total}/{action}", 409, json=body)
-        assert repeat["detail"] == {
+        assert refusal(repeat) == {
             "error": "generation_case_already_disposed", "requested_action": action, "disposition": "accepted",
         }
 
@@ -205,7 +210,7 @@ def test_generated_drafts_are_disposed_reviewed_and_activated(project, role_clie
         for row in call(author, "GET", f"{CASES}/{tax}/reviews")
     ] == [("rejected", reviewer_id, reviewer_id, name)]
     late = call(author, "POST", f"{batch_path}/cases/{tax}/accept", 409, json={})
-    assert late["detail"] == {
+    assert refusal(late) == {
         "error": "generation_case_already_disposed", "requested_action": "accept", "disposition": "rejected",
     }
     assert counts() == (5, 1, 1)
@@ -213,7 +218,7 @@ def test_generated_drafts_are_disposed_reviewed_and_activated(project, role_clie
     # A Draft that entered review without a disposition can no longer get one.
     assert move(author, receipt, "request_review", 1)["status"] == "review_requested"
     closed = call(author, "POST", f"{batch_path}/cases/{receipt}/accept", 409, json={})
-    assert closed["detail"] == {
+    assert refusal(closed) == {
         "error": "generation_case_not_initial_draft", "requested_action": "accept",
         "current_state": "review_requested", "prior_action": "request_review",
     }

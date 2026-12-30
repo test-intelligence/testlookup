@@ -15,7 +15,9 @@ import xml.etree.ElementTree as ET
 import httpx
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "release"))
 from conftest import connecting_transport
+from factory_shadow import CHANGED_UPLOAD
 
 pytestmark = [pytest.mark.live, pytest.mark.ephemeral]
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
@@ -139,8 +141,8 @@ def cli_with_project_key(project, role_client, tmp_path, scopes, label=""):
         if outcome:
             return observed, result.stdout, plain(result.stderr)
         if conflict:
-            has_conflict = b"Server error (409)" in result.stderr
-            assert observed == 1 and has_conflict, "Changed replay intent must return HTTP 409"
+            has_conflict = "".join(CHANGED_UPLOAD.split()) in plain(result.stderr)
+            assert observed == 1 and has_conflict, "Changed replay intent must be refused as a conflict"
             return None
         label = " ".join(command)
         # Name a refusal of the key, and nothing else the CLI printed.
