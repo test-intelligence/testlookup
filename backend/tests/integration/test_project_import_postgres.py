@@ -999,7 +999,7 @@ class _NoDocuments:
     """A MongoDB that must not be opened: an archive without run history has no document to remove."""
 
     def __getitem__(self, name: str) -> Any:
-        raise AssertionError(f"MongoDB was opened for {name}")
+        raise KeyError(f"MongoDB was opened for {name}")
 
 
 async def test_a_crash_while_the_files_are_stored_is_cleaned_up_by_the_hourly_job(env, monkeypatch):

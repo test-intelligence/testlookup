@@ -103,7 +103,7 @@ class _NoMongo:
     """An archive without run history never opens MongoDB."""
 
     def __getitem__(self, name: str) -> Any:
-        raise AssertionError(f"MongoDB was opened for {name}")
+        raise KeyError(f"MongoDB was opened for {name}")
 
 
 _UNOPENED: Any = _NoMongo()
