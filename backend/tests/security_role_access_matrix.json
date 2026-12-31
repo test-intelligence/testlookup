@@ -57,6 +57,7 @@
  "GET /api/v1/admin/maintenance/suite-membership-parity": ["ADMIN"],
  "GET /api/v1/admin/maintenance/suite-membership-parity/{parity_run_id}": ["ADMIN"],
  "GET /api/v1/admin/storage/deleted-projects": ["ADMIN"],
+ "GET /api/v1/admin/system-health/signals": ["ADMIN"],
  "GET /api/v1/agents/event-log/health": ["QA_LEAD", "ADMIN"],
  "GET /api/v1/ai-eval/agent-stack-release-gate/runs": ["QA_LEAD", "ADMIN"],
  "GET /api/v1/ai-eval/baselines": ["QA_LEAD", "ADMIN"],

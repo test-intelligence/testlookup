@@ -7,7 +7,7 @@ Every page in the settings index, who can open it, and what it changes. Settings
 - **Your own pages** — **Profile** and **My notifications** — are open to every role, from the account menu. **My API keys** is for `QA_ENGINEER` and above.
 - **Job roles** — release manager, project manager, product manager and developer — open what a viewer opens, unless the person's role is a rank that opens more. What each role may do is in [Roles and permissions](/docs/roles).
 - **Admin** in the sidebar, the settings index (`/settings`), and every other settings page need **`QA_LEAD` or `ADMIN`**. Anyone else who opens one is sent to Home.
-- On several of those pages a QA lead can **look** but only an **administrator** can **change** things: AI configuration, Jira and the other integrations, email (SMTP), data and storage, gate policies, LLM cost budgets, and the audit export. A few pages are **administrator only** altogether: **SSO & identity**, **Feature flags**, **MFA & lockout**, **Retention & purge**, the import and reset of **Project data** (a QA lead can export) and creating streaming API keys.
+- On several of those pages a QA lead can **look** but only an **administrator** can **change** things: AI configuration, Jira and the other integrations, email (SMTP), data and storage, gate policies, LLM cost budgets, and the audit export. A few pages are **administrator only** altogether: **SSO & identity**, **Feature flags**, **MFA & lockout**, **Retention & purge**, **System health**, the import and reset of **Project data** (a QA lead can export) and creating streaming API keys.
 
 The sections below follow the groups of the settings index.
 
@@ -410,6 +410,17 @@ Everyone sees and ends their own connections under **Profile › Connected assis
 **Live** (the last button of the filter row) shows new events as they happen: each one appears at the top of the list about a second after it is saved, if it matches your filters, without a reload. It is off until you turn it on, and your browser remembers the choice. While it is connecting or reconnecting, or when live updates are unavailable, a line under the filters says so and the list keeps refreshing every 30 seconds. A live view reconnects by itself every 15 minutes (sooner when your sign-in token runs out) and picks up where it stopped; you can have 3 live views open at once. Your own activity across projects, and what involves you, is in the Inbox's **Activity** tab ([Inbox](/docs/inbox#activity)).
 
 ## System
+
+### System health
+
+**System health** (`/settings/system-health`, administrators only) is the place to start when TestLookup itself seems wrong. **Refresh** reads everything again.
+
+- **Status** says in one line whether every service is working, with the version, the build, the environment and how long the API process has been running. If the health check does not answer, the page says **Unknown** and shows no service as working.
+- **Dependencies** lists each service TestLookup uses. A **Required** one (PostgreSQL, MongoDB, Redis) that is **Failing** stops pages from loading. An **Optional** one (MinIO object storage, Ollama, ChromaDB) that is **Not answering** costs one feature.
+- **Active alerts** lists what your Prometheus reports as firing or pending, the most severe first, each with its **Runbook** link when the alert rule has one. It says *No alert is firing or pending* only when Prometheus answered. Otherwise it says why the list was not read: no address is set, offline mode is on, or Prometheus did not answer.
+- **Monitoring tools** links to your dashboards, alerts, logs and traces. An operator sets each address in the server's environment; a tool with no address reads *Not set* and names the setting. When someone quotes a **Reference ID** from an error message, search for it in the log and trace tools.
+- **Ingestion** shows whether results are being accepted, how full the cache is, how many tasks are waiting, and how many failed for good. **Not read** means the number could not be read, never zero.
+- **Logging** shows the log level set at start-up and any temporary level an administrator has set for one logger, with the time it has left.
 
 ### Data and storage
 

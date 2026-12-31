@@ -3643,6 +3643,155 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## ActiveAlert
+
+```json
+{
+  "properties": {
+    "active_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Active At"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "runbook_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Runbook Url"
+    },
+    "severity": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Severity"
+    },
+    "state": {
+      "enum": [
+        "firing",
+        "pending"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "summary": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Summary"
+    }
+  },
+  "required": [
+    "name",
+    "state",
+    "severity",
+    "active_at",
+    "summary",
+    "runbook_url"
+  ],
+  "title": "ActiveAlert",
+  "type": "object"
+}
+```
+
+## ActiveAlerts
+
+```json
+{
+  "properties": {
+    "alerts": {
+      "items": {
+        "$ref": "#/components/schemas/ActiveAlert"
+      },
+      "title": "Alerts",
+      "type": "array"
+    },
+    "firing": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Firing"
+    },
+    "max_listed": {
+      "title": "Max Listed",
+      "type": "integer"
+    },
+    "pending": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Pending"
+    },
+    "source": {
+      "enum": [
+        "prometheus",
+        "not_configured",
+        "offline_mode",
+        "refused",
+        "unavailable"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "total": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Total"
+    }
+  },
+  "required": [
+    "source",
+    "total",
+    "firing",
+    "pending",
+    "max_listed",
+    "alerts"
+  ],
+  "title": "ActiveAlerts",
+  "type": "object"
+}
+```
+
 ## ActiveSessionsResponse
 
 ```json
@@ -59687,6 +59836,36 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## SystemSignals
+
+```json
+{
+  "properties": {
+    "alerts": {
+      "$ref": "#/components/schemas/ActiveAlerts"
+    },
+    "checked_at": {
+      "title": "Checked At",
+      "type": "string"
+    },
+    "tools": {
+      "items": {
+        "$ref": "#/components/schemas/ToolLink"
+      },
+      "title": "Tools",
+      "type": "array"
+    }
+  },
+  "required": [
+    "tools",
+    "alerts",
+    "checked_at"
+  ],
+  "title": "SystemSignals",
+  "type": "object"
+}
+```
+
 ## TaskBudgetV1
 
 ```json
@@ -72875,6 +73054,47 @@ These are the full generated JSON Schema definitions, including required fields,
     "expires_in"
   ],
   "title": "TokenResponse",
+  "type": "object"
+}
+```
+
+## ToolLink
+
+```json
+{
+  "properties": {
+    "id": {
+      "enum": [
+        "dashboards",
+        "alerts",
+        "logs",
+        "traces"
+      ],
+      "title": "Id",
+      "type": "string"
+    },
+    "setting": {
+      "title": "Setting",
+      "type": "string"
+    },
+    "url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Url"
+    }
+  },
+  "required": [
+    "id",
+    "setting",
+    "url"
+  ],
+  "title": "ToolLink",
   "type": "object"
 }
 ```
