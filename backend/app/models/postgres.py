@@ -1001,6 +1001,10 @@ class RunDownstreamOutbox(Base):
     )
     completion_detail: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     last_error: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    # 0322: an admin said this failed work is not to run again. The row stays ``failed``.
+    dismissed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

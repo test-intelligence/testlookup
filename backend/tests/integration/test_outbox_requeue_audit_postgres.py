@@ -184,6 +184,23 @@ async def test_a_dry_run_is_recorded_with_what_it_matched(world):
     assert set((await _statuses(world)).values()) == {"failed"}
 
 
+async def test_a_dismissal_is_recorded_with_its_reason_and_ends_the_requeue(world):
+    """Issue 1027."""
+    resp = await world.client.post(
+        "/api/v1/admin/maintenance/outbox/dismiss", headers=world.headers,
+        json=_body(world, dry_run=False, reason="runs of August"),
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["dismissed"] == 2
+    [row] = await _audit_rows(world)
+    assert row.action == "admin.outbox_dismiss"
+    assert (row.after_value["reason"], row.after_value["dismissed"]) == ("runs of August", 2)
+    assert set((await _statuses(world)).values()) == {"failed"}
+    again = await world.client.post(_PATH, headers=world.headers, json=_body(world, dry_run=False))
+    assert again.json()["requeued"] == 0
+
+
 async def test_a_requeue_is_recorded_with_its_run_and_count(world):
     resp = await world.client.post(
         _PATH, headers=world.headers,

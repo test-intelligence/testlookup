@@ -45,6 +45,9 @@ class _DeadRedis(PipelineRedis):
     async def get(self, *a, **kw):
         raise ConnectionError("Redis is unreachable")
 
+    async def hgetall(self, _key):
+        return {}
+
     async def llen(self, *a, **kw):
         raise ConnectionError("Redis is unreachable")
 
@@ -163,6 +166,9 @@ async def test_a_healthy_redis_still_reports_ok():
     class _LiveRedis(PipelineRedis):
         async def get(self, *a, **kw):
             return b"0"
+
+        async def hgetall(self, _key):
+            return {}
 
         async def llen(self, *a, **kw):
             return 0

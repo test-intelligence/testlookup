@@ -446,6 +446,9 @@ class _StreamRedis:
     def __init__(self) -> None:
         self.entries: list[tuple[str, str, dict]] = []
 
+    async def hgetall(self, _key):
+        return {}
+
     async def xadd(self, name, fields, maxlen=None, approximate=True):
         msg_id = f"{1725960000000 + len(self.entries) + 1}-0"
         self.entries.append((name, msg_id, dict(fields)))

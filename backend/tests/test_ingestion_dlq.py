@@ -144,7 +144,7 @@ async def test_list_recent_failures_round_trips_json(enabled):
 
     payload = {"kind": "persist_live_session", "run_id": "r1"}
     redis = SimpleNamespace(
-        lrange=AsyncMock(return_value=[json.dumps(payload)]),
+        lrange=AsyncMock(return_value=[json.dumps(payload)]), hgetall=AsyncMock(return_value={}),
     )
     with patch("app.db.redis_client.get_redis", return_value=redis):
         out = await list_recent_failures()
@@ -161,7 +161,7 @@ async def test_list_recent_failures_skips_malformed_entries(enabled):
     good = json.dumps({"run_id": "r1"})
     bad = "not-json"
     redis = SimpleNamespace(
-        lrange=AsyncMock(return_value=[good, bad, good]),
+        lrange=AsyncMock(return_value=[good, bad, good]), hgetall=AsyncMock(return_value={}),
     )
     with patch("app.db.redis_client.get_redis", return_value=redis):
         out = await list_recent_failures()
@@ -173,7 +173,7 @@ async def test_list_recent_failures_skips_malformed_entries(enabled):
 async def test_get_dlq_count_returns_llen(enabled):
     from app.services.ingestion_dlq import get_dlq_count
 
-    redis = SimpleNamespace(llen=AsyncMock(return_value=42))
+    redis = SimpleNamespace(llen=AsyncMock(return_value=42), hgetall=AsyncMock(return_value={}))
     with patch("app.db.redis_client.get_redis", return_value=redis):
         assert await get_dlq_count() == 42
 

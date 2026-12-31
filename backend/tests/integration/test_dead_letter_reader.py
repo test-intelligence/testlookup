@@ -65,6 +65,9 @@ class _Redis:
     async def lrange(self, key, start, end):
         return self.lists.get(key, [])[start:end + 1]
 
+    async def hgetall(self, _key):
+        return {}
+
     async def llen(self, key):
         return len(self.lists.get(key, []))
 
@@ -91,6 +94,9 @@ class _DownRedis:
 
     async def lrange(self, *_args, **_kwargs):
         raise ConnectionError("redis is down")
+
+    async def hgetall(self, _key):
+        return {}
 
     async def llen(self, *_args, **_kwargs):
         raise ConnectionError("redis is down")

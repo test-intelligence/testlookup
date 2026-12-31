@@ -72,6 +72,9 @@ class _Redis:
         assert section == "memory"
         return {"used_memory": self.used, "maxmemory": self.limit}
 
+    async def hgetall(self, _key):
+        return {}
+
     async def llen(self, _key):
         return self.failed
 
