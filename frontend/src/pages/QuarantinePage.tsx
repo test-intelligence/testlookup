@@ -118,7 +118,7 @@ export function QuarantineBody({
       {overCap && (
         <p
           data-quarantine-over-cap=""
-          className="flex items-center gap-1.5 text-xs text-[var(--status-broken)]"
+          className="flex items-center gap-1.5 text-xs text-[var(--status-broken-ink)]"
           title="The cap is the project's quarantine policy (Flaky tests › Policy). It warns; nothing is blocked."
         >
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -354,7 +354,7 @@ function QuarantineRow({
                 )}
                 {row.defect_external_status_conflict && (
                   <span
-                    className="inline-flex items-center gap-0.5 text-2xs px-1.5 py-0.5 rounded border border-[var(--status-broken-bd)]/40 text-[var(--status-broken)] bg-[var(--status-broken-bg)]/10"
+                    className="inline-flex items-center gap-0.5 text-2xs px-1.5 py-0.5 rounded border border-[var(--status-broken-bd)]/40 text-[var(--status-broken-ink)] bg-[var(--status-broken-bg)]/10"
                     title="Jira reports this issue as done, but the test still failed within the last 7 days."
                   >
                     <AlertTriangle className="h-2.5 w-2.5" />
@@ -376,7 +376,7 @@ function QuarantineRow({
             <StatusPill status={row.status} />
             {row.stale && (
               <span
-                className="text-2xs px-2 py-0.5 rounded border border-[var(--status-failed-bd)]/40 text-[var(--status-failed)] bg-[var(--status-failed-bg)]/10"
+                className="text-2xs px-2 py-0.5 rounded border border-[var(--status-failed-bd)]/40 text-[var(--status-failed-ink)] bg-[var(--status-failed-bg)]/10"
                 title={row.sla_days != null ? `SLA: ${row.sla_days} days` : undefined}
               >
                 stale — {daysOverSla(row.stale_at)}d over SLA
@@ -394,7 +394,7 @@ function QuarantineRow({
             )}
             {row.ready_to_promote && (
               <span
-                className="text-2xs px-2 py-0.5 rounded border border-[var(--status-passed-bd)]/40 text-[var(--status-passed)] bg-[var(--status-passed-bg)]/10"
+                className="text-2xs px-2 py-0.5 rounded border border-[var(--status-passed-bd)]/40 text-[var(--status-passed-ink)] bg-[var(--status-passed-bg)]/10"
                 title={`${row.consecutive_passes} consecutive passing runs since quarantine`}
               >
                 Ready to promote
@@ -413,7 +413,7 @@ function QuarantineRow({
                 disabled={busy}
                 data-testid="quarantine-approve"
                 onClick={() => setDecision('approve')}
-                className="text-xs text-[var(--status-passed)] hover:underline flex items-center gap-0.5"
+                className="text-xs text-[var(--status-passed-ink)] hover:underline flex items-center gap-0.5"
               >
                 <Check className="h-3 w-3" /> Approve
               </button>
@@ -423,7 +423,7 @@ function QuarantineRow({
                 disabled={busy}
                 data-testid="quarantine-reject"
                 onClick={() => setDecision('reject')}
-                className="text-xs text-[var(--status-failed)] hover:underline flex items-center gap-0.5"
+                className="text-xs text-[var(--status-failed-ink)] hover:underline flex items-center gap-0.5"
               >
                 <X className="h-3 w-3" /> Reject
               </button>
@@ -447,7 +447,7 @@ function QuarantineRow({
                         'Quarantine released',
                       )
                     }
-                    className="text-xs text-[var(--status-passed)] hover:underline flex items-center gap-0.5 font-medium"
+                    className="text-xs text-[var(--status-passed-ink)] hover:underline flex items-center gap-0.5 font-medium"
                   >
                     <ArrowUpCircle className="h-3 w-3" /> Promote out
                   </button>
@@ -567,15 +567,15 @@ function daysOverSla(staleAt: string | null): number {
 function StatusPill({ status }: { status: QuarantineStatus }) {
   const toneClass =
     status === 'QUARANTINED' || status === 'RE_QUARANTINED'
-      ? 'border-[var(--status-broken-bd)]/40 text-[var(--status-broken)] bg-[var(--status-broken-bg)]/10'
+      ? 'border-[var(--status-broken-bd)]/40 text-[var(--status-broken-ink)] bg-[var(--status-broken-bg)]/10'
       : status === 'RECHECK_SCHEDULED' || status === 'APPROVED'
       ? 'border-[var(--color-accent)]/40 text-[var(--color-accent)] bg-[var(--color-accent)]/10'
       : status === 'PROPOSED' || status === 'DETECTED'
-      ? 'border-[var(--status-broken-bd)]/40 text-[var(--status-broken)]'
+      ? 'border-[var(--status-broken-bd)]/40 text-[var(--status-broken-ink)]'
       : status === 'RELEASED'
-      ? 'border-[var(--status-passed-bd)]/40 text-[var(--status-passed)] bg-[var(--status-passed-bg)]/10'
+      ? 'border-[var(--status-passed-bd)]/40 text-[var(--status-passed-ink)] bg-[var(--status-passed-bg)]/10'
       : status === 'REJECTED' || status === 'EXPIRED'
-      ? 'border-[var(--status-failed-bd)]/40 text-[var(--status-failed)] bg-[var(--status-failed-bg)]/10'
+      ? 'border-[var(--status-failed-bd)]/40 text-[var(--status-failed-ink)] bg-[var(--status-failed-bg)]/10'
       : 'border-[var(--color-border)] text-[var(--color-text-muted)]'
   return (
     <span className={`text-2xs px-2 py-0.5 rounded border ${toneClass}`}>

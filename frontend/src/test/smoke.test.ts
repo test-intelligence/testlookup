@@ -39,18 +39,18 @@ describe('formatters', () => {
 
   describe('statusColor', () => {
     it('returns correct colour for each status', () => {
-      expect(statusColor('PASSED')).toBe('text-[var(--status-passed)]')
-      expect(statusColor('FAILED')).toBe('text-[var(--status-failed)]')
-      expect(statusColor('SKIPPED')).toBe('text-[var(--status-skipped)]')
-      expect(statusColor('BROKEN')).toBe('text-[var(--status-broken)]')
+      expect(statusColor('PASSED')).toBe('text-[var(--status-passed-ink)]')
+      expect(statusColor('FAILED')).toBe('text-[var(--status-failed-ink)]')
+      expect(statusColor('SKIPPED')).toBe('text-[var(--status-skipped-ink)]')
+      expect(statusColor('BROKEN')).toBe('text-[var(--status-broken-ink)]')
     })
     it('returns muted colour for unknown status', () => {
       expect(statusColor('UNKNOWN')).toBe('text-[var(--color-text-secondary)]')
       expect(statusColor('')).toBe('text-[var(--color-text-secondary)]')
     })
     it('is case-insensitive', () => {
-      expect(statusColor('passed')).toBe('text-[var(--status-passed)]')
-      expect(statusColor('failed')).toBe('text-[var(--status-failed)]')
+      expect(statusColor('passed')).toBe('text-[var(--status-passed-ink)]')
+      expect(statusColor('failed')).toBe('text-[var(--status-failed-ink)]')
     })
   })
 

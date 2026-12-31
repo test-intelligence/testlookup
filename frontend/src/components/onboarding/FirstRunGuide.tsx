@@ -29,13 +29,13 @@ function CommandRow({ command }: { command: string }) {
           aria-label={`Copy command: ${command}`}
           className="shrink-0 text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
         >
-          {status === 'copied' && <Check className="h-3.5 w-3.5 text-[var(--status-passed)]" />}
-          {status === 'failed' && <AlertTriangle className="h-3.5 w-3.5 text-[var(--status-broken)]" />}
+          {status === 'copied' && <Check className="h-3.5 w-3.5 text-[var(--status-passed-ink)]" />}
+          {status === 'failed' && <AlertTriangle className="h-3.5 w-3.5 text-[var(--status-broken-ink)]" />}
           {status === 'idle' && <Copy className="h-3.5 w-3.5" />}
         </button>
       </div>
       {status === 'failed' && (
-        <p role="status" className="mt-1 text-2xs text-[var(--status-broken)]">
+        <p role="status" className="mt-1 text-2xs text-[var(--status-broken-ink)]">
           Couldn't copy automatically — select the command above and press{' '}
           <kbd className="font-mono">Ctrl/⌘-C</kbd>.
         </p>

@@ -352,7 +352,7 @@ function FlagRow({
             <span
               data-flag-mutating=""
               title="This stage writes data (it creates defects), unlike the read-only stages"
-              className="font-sans eyebrow px-1.5 py-0.5 rounded border border-[var(--status-broken-bd)]/50 text-[var(--status-broken)] bg-[var(--status-broken-bg)]/20"
+              className="font-sans eyebrow px-1.5 py-0.5 rounded border border-[var(--status-broken-bd)]/50 text-[var(--status-broken-ink)] bg-[var(--status-broken-bg)]/20"
             >
               MUTATING
             </span>
@@ -371,7 +371,7 @@ function FlagRow({
           onClick={() => onToggle(flag)}
           className={`text-xs px-2 py-1 rounded border ${
             flag.enabled_global
-              ? 'border-[var(--status-passed-bd)]/40 text-[var(--status-passed)] bg-[var(--status-passed-bg)]/10'
+              ? 'border-[var(--status-passed-bd)]/40 text-[var(--status-passed-ink)] bg-[var(--status-passed-bg)]/10'
               : 'border-[var(--color-border)] text-[var(--color-text-muted)]'
           }`}
           aria-label={`Toggle ${flag.key}`}
@@ -432,7 +432,7 @@ function FlagRow({
           onClick={() => onDelete(flag)}
           aria-label={`Delete flag ${flag.key}`}
           title={`Delete flag ${flag.key}`}
-          className="text-xs text-[var(--status-failed)] hover:underline"
+          className="text-xs text-[var(--status-failed-ink)] hover:underline"
         >
           <Trash2 className="h-3 w-3 inline" />
         </button>

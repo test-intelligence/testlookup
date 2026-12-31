@@ -149,7 +149,7 @@ export default function ClassificationHintsModal({
           {isLoading && !data ? (
             <p className="m-0 text-sm text-[var(--color-text-muted)]">Loading hints…</p>
           ) : error && !data ? (
-            <p className="m-0 text-sm" style={{ color: 'var(--status-failed)' }}>Could not load the hints.</p>
+            <p className="m-0 text-sm" style={{ color: 'var(--status-failed-ink)' }}>Could not load the hints.</p>
           ) : hints.length === 0 ? (
             <p className="m-0 text-sm text-[var(--color-text-muted)]" data-hints-empty="">No hints yet.</p>
           ) : (
@@ -184,7 +184,7 @@ export default function ClassificationHintsModal({
                         disabled={busy}
                         onClick={() => setConfirmingDelete(hint.id)}
                         aria-label={`Delete hint: ${hintSentence(hint)}`}
-                        className="text-xs text-[var(--status-failed)] hover:underline disabled:opacity-50"
+                        className="text-xs text-[var(--status-failed-ink)] hover:underline disabled:opacity-50"
                       >
                         Delete
                       </button>

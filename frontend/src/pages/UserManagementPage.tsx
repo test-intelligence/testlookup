@@ -65,9 +65,9 @@ const SHARED_ACCOUNT_OFF_HINT =
 const ROLE_COLORS: Record<UserRole, string> = {
   VIEWER: 'bg-[var(--color-bg-hover)] text-[var(--color-text-secondary)]',
   TESTER: 'bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)]',
-  QA_ENGINEER: 'bg-[var(--status-passed-bg)]/50 text-[var(--status-passed)]',
-  QA_LEAD: 'bg-[var(--status-broken-bg)]/50 text-[var(--status-broken)]',
-  ADMIN: 'bg-[var(--status-failed-bg)]/50 text-[var(--status-failed)]',
+  QA_ENGINEER: 'bg-[var(--status-passed-bg)]/50 text-[var(--status-passed-ink)]',
+  QA_LEAD: 'bg-[var(--status-broken-bg)]/50 text-[var(--status-broken-ink)]',
+  ADMIN: 'bg-[var(--status-failed-bg)]/50 text-[var(--status-failed-ink)]',
   // Job roles and AGENT: neutral tokens, never status hues (a job is not a pass / fail state).
   RELEASE_MANAGER: 'bg-[var(--color-bg-hover)] text-[var(--color-text)]',
   PROJECT_MANAGER: 'bg-[var(--color-bg-hover)] text-[var(--color-text)]',
@@ -407,7 +407,7 @@ function UsersTab({ canManageUsers, isAdmin }: { canManageUsers: boolean; isAdmi
                   <span
                     title={user.is_synthetic && !user.is_active ? SHARED_ACCOUNT_OFF_HINT : undefined}
                     className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${
-                    user.is_active ? 'bg-[var(--status-passed-bg)]/50 text-[var(--status-passed)]' : 'bg-[var(--color-bg-hover)] text-[var(--color-text-muted)]'
+                    user.is_active ? 'bg-[var(--status-passed-bg)]/50 text-[var(--status-passed-ink)]' : 'bg-[var(--color-bg-hover)] text-[var(--color-text-muted)]'
                   }`}>
                     {user.is_active ? <UserCheck className="h-3 w-3" /> : <UserX className="h-3 w-3" />}
                     {user.is_active ? 'Active' : 'Inactive'}
@@ -449,8 +449,8 @@ function UsersTab({ canManageUsers, isAdmin }: { canManageUsers: boolean; isAdmi
                         onClick={() => handleToggleStatus(user.id, user.is_active)}
                         className={`text-xs px-2 py-1 rounded transition-colors ${
                           user.is_active
-                            ? 'text-[var(--status-failed)] hover:bg-[var(--status-failed-bg)]/30'
-                            : 'text-[var(--status-passed)] hover:bg-[var(--status-passed-bg)]/30'
+                            ? 'text-[var(--status-failed-ink)] hover:bg-[var(--status-failed-bg)]/30'
+                            : 'text-[var(--status-passed-ink)] hover:bg-[var(--status-passed-bg)]/30'
                         }`}
                       >
                         {user.is_active ? 'Deactivate' : 'Activate'}
@@ -766,7 +766,7 @@ function EditUserModal({ user, onClose, slot }: { user: UserItem; onClose: () =>
                       <button
                         type="button"
                         onClick={() => handleRemoveFromProject(ap.project_id)}
-                        className="text-[var(--status-failed)]/70 hover:text-[var(--status-failed)] text-xs"
+                        className="text-[var(--status-failed-ink)]/70 hover:text-[var(--status-failed-ink)] text-xs"
                       >
                         Remove
                       </button>
@@ -888,7 +888,7 @@ function AddUserModal({ onClose, slot }: { onClose: () => void; slot?: InlineSlo
             </p>
             <div className="bg-[var(--color-bg-card)] border border-[var(--status-broken-bd)]/50 rounded p-3">
               <p className="text-xs text-[var(--color-text-muted)] mb-1">Temporary password (shown once):</p>
-              <code className="text-sm text-[var(--status-broken)] font-bold break-all">{result.temp_password}</code>
+              <code className="text-sm text-[var(--status-broken-ink)] font-bold break-all">{result.temp_password}</code>
             </div>
             <p className="text-xs text-[var(--color-text-muted)]">The user should change this password after first login.</p>
 
@@ -900,7 +900,7 @@ function AddUserModal({ onClose, slot }: { onClose: () => void; slot?: InlineSlo
                   {assignedProjects.map(pid => {
                     const proj = projects.find(p => p.id === pid)
                     return (
-                      <div key={pid} className="flex items-center gap-2 text-xs text-[var(--status-passed)]">
+                      <div key={pid} className="flex items-center gap-2 text-xs text-[var(--status-passed-ink)]">
                         <UserCheck className="h-3 w-3" />
                         {proj?.name ?? pid}
                       </div>

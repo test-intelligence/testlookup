@@ -228,8 +228,8 @@ function ValidationPanel({ validation }: { validation: WorkflowValidation | null
     >
       <div className="flex items-center gap-2 font-semibold">
         {validation.valid
-          ? <CheckCircle2 className="h-4 w-4 text-[var(--status-passed)]" />
-          : <AlertTriangle className="h-4 w-4 text-[var(--status-failed)]" />}
+          ? <CheckCircle2 className="h-4 w-4 text-[var(--status-passed-ink)]" />
+          : <AlertTriangle className="h-4 w-4 text-[var(--status-failed-ink)]" />}
         {validation.valid ? 'Semantic validation passed' : 'Semantic validation failed'}
       </div>
       {validation.errors.length > 0 && (
@@ -608,7 +608,7 @@ function WorkflowEditorForProject({ projectId }: { projectId: string }) {
                       <FileJson className="h-4 w-4 text-[var(--color-text-muted)]" />
                       <h3 className="text-sm font-semibold text-[var(--color-text)]">Definition JSON</h3>
                     </div>
-                    {dirty && <span className="eyebrow uppercase text-[var(--status-broken)]">Unsaved</span>}
+                    {dirty && <span className="eyebrow uppercase text-[var(--status-broken-ink)]">Unsaved</span>}
                   </div>
                   <textarea
                     aria-label="Workflow definition JSON"
@@ -629,7 +629,7 @@ function WorkflowEditorForProject({ projectId }: { projectId: string }) {
                     <p className="mt-2 text-xs text-[var(--color-text-muted)]">Built-in definitions are immutable. Fork this version to customize it.</p>
                   )}
                   {parsed.error && (
-                    <p role="alert" className="mt-2 text-xs text-[var(--status-failed)]">{parsed.error}</p>
+                    <p role="alert" className="mt-2 text-xs text-[var(--status-failed-ink)]">{parsed.error}</p>
                   )}
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <button

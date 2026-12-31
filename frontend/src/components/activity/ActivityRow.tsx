@@ -17,12 +17,12 @@ import { formatCompactDateTime, shortAgo } from '@/utils/formatters'
 /** Category tints. Semantic, not decorative: `release` and `quality` are the
  *  two a lead scans for, so they get the strongest values. */
 const CATEGORY_STYLE: Record<string, string> = {
-  runs: 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed)]',
+  runs: 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed-ink)]',
   analysis: 'bg-[var(--color-accent-muted)]/40 text-[var(--color-accent)]',
-  release: 'bg-[var(--status-failed-bg)]/40 text-[var(--status-failed)]',
-  quality: 'bg-[var(--status-flaky-bg)]/40 text-[var(--status-flaky)]',
+  release: 'bg-[var(--status-failed-bg)]/40 text-[var(--status-failed-ink)]',
+  quality: 'bg-[var(--status-flaky-bg)]/40 text-[var(--status-flaky-ink)]',
   configuration: 'bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)]',
-  membership: 'bg-[var(--status-skipped-bg)]/40 text-[var(--status-skipped)]',
+  membership: 'bg-[var(--status-skipped-bg)]/40 text-[var(--status-skipped-ink)]',
   test_management: 'bg-[var(--color-accent-muted)]/30 text-[var(--color-accent)]',
   integration: 'bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)]',
   agent: 'bg-[var(--color-accent-muted)]/50 text-[var(--color-accent)]',

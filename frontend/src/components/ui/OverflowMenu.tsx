@@ -47,7 +47,7 @@ export default function OverflowMenu({ items, label = 'More actions' }: { items:
       <HeaderPopover anchorRef={triggerRef} open={open} onClose={close} width={220} ariaLabel={label}>
         <div className="p-1">
           {items.map((item) => {
-            const tone = item.danger ? 'text-[var(--status-failed)]' : 'text-[var(--color-text)]'
+            const tone = item.danger ? 'text-[var(--status-failed-ink)]' : 'text-[var(--color-text)]'
             if (item.href && !item.disabled) {
               return (
                 <Link key={item.label} role="menuitem" to={item.href} onClick={close} className={clsx(ITEM, tone)}>

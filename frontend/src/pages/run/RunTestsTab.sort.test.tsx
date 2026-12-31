@@ -10,7 +10,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { TestRun } from '@/types'
+import type { TestRun } from '@/types/runs'
 import RunTestsTab from './RunTestsTab'
 
 const { useTestCases } = vi.hoisted(() => ({ useTestCases: vi.fn() }))
@@ -54,7 +54,7 @@ function Tab({ startPage = 1 }: { startPage?: number }) {
 
 const names = () => within(screen.getByRole('table')).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0].textContent)
 const sortBy = (label: string) => fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${label}`) }))
-const lastParams = () => useTestCases.mock.calls.at(-1)?.[1] as Params
+const lastParams = () => useTestCases.mock.calls[useTestCases.mock.calls.length - 1]?.[1] as Params
 
 beforeEach(() => {
   useTestCases.mockReset()

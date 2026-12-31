@@ -310,7 +310,7 @@ export default function RunTestsTab({
             })}
             {(run.unknown_tests ?? 0) > 0 && (
               <span
-                className={clsx(CHIP, 'border-dashed border-[var(--color-border)] text-[var(--status-broken)]')}
+                className={clsx(CHIP, 'border-dashed border-[var(--color-border)] text-[var(--status-broken-ink)]')}
                 title="Reported status was outside PASSED/FAILED/SKIPPED/BROKEN"
               >
                 <span>{run.unknown_tests} unrecognised</span>
@@ -336,7 +336,7 @@ export default function RunTestsTab({
             {isLoading ? (
               <div className="flex items-center justify-center py-20"><LoadingSpinner size="lg" /></div>
             ) : error ? (
-              <div className="flex items-center justify-center py-16 text-[var(--status-failed)] text-sm gap-2">
+              <div className="flex items-center justify-center py-16 text-[var(--status-failed-ink)] text-sm gap-2">
                 <span>Could not load test cases — {(error as Error)?.message ?? 'server error'}</span>
               </div>
             ) : !data?.items?.length ? (
@@ -485,7 +485,7 @@ export default function RunTestsTab({
                               {retryAttempts(tc) > 1 && (
                                 <span
                                   title={`Passed on attempt ${retryAttempts(tc)} — this test needed ${retryAttempts(tc) - 1} retry${retryAttempts(tc) === 2 ? '' : 'ies'} to reach its final status`}
-                                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs font-medium tabular-nums flex-shrink-0 bg-[var(--color-bg-secondary)] text-[var(--status-flaky)]"
+                                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs font-medium tabular-nums flex-shrink-0 bg-[var(--color-bg-secondary)] text-[var(--status-flaky-ink)]"
                                 >
                                   <RotateCcw className="h-3 w-3" />
                                   attempt {retryAttempts(tc)}

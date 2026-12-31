@@ -131,14 +131,14 @@ const STATUS_COLOUR: Record<string, string> = {
   retry_wait: 'text-[var(--color-text)]',
   // E7.5: the card chip is keyed on the public projection.
   in_progress: 'text-[var(--color-text)]',
-  completed: 'text-[var(--status-passed)]',
-  passed: 'text-[var(--status-passed)]',
+  completed: 'text-[var(--status-passed-ink)]',
+  passed: 'text-[var(--status-passed-ink)]',
   // A degraded-but-finished pipeline (a stage errored) is `completed` with
   // execution_metadata.stage_quality === 'degraded' since E7.1; it renders
   // with this amber tone via the `degraded` key so the row never looks
   // "missing" — see BUG-004.
-  degraded: 'text-[var(--status-broken)]',
-  failed: 'text-[var(--status-failed)]',
+  degraded: 'text-[var(--status-broken-ink)]',
+  failed: 'text-[var(--status-failed-ink)]',
   skipped: 'text-[var(--color-text-muted)]',
 }
 
@@ -229,9 +229,9 @@ function StatusIcon({ status, degraded = false }: { status: string; degraded?: b
   // Degraded = finished with failed stages (what used to be `partial`). Amber
   // warning triangle so the pipeline stays visible instead of falling through
   // to the neutral Clock fallback and looking "missing" — see BUG-004.
-  if (degraded) return <AlertTriangle className="w-4 h-4 text-[var(--status-broken)]" />
-  if (status === 'completed' || status === 'passed') return <CheckCircle className="w-4 h-4 text-[var(--status-passed)]" />
-  if (status === 'failed') return <XCircle className="w-4 h-4 text-[var(--status-failed)]" />
+  if (degraded) return <AlertTriangle className="w-4 h-4 text-[var(--status-broken-ink)]" />
+  if (status === 'completed' || status === 'passed') return <CheckCircle className="w-4 h-4 text-[var(--status-passed-ink)]" />
+  if (status === 'failed') return <XCircle className="w-4 h-4 text-[var(--status-failed-ink)]" />
   if (status === 'running' || status === 'in_progress') return <RefreshCw className="w-4 h-4 text-[var(--color-text)] animate-spin" />
   if (status === 'skipped') return <ChevronRight className="w-4 h-4 text-[var(--color-text-muted)]" />
   return <Clock className="w-4 h-4 text-[var(--color-text-muted)]" />
@@ -321,7 +321,7 @@ function StageCard({ stage, showLLMMetrics = true }: { stage: AgentStageResult; 
               )}
               {showLLMMetrics && stage.cost_usd != null && stage.cost_usd > 0 && (
                 <div className="bg-[var(--color-bg-card)]/60 rounded p-2 text-center">
-                  <div className="text-sm font-bold text-[var(--status-broken)]">${stage.cost_usd.toFixed(4)}</div>
+                  <div className="text-sm font-bold text-[var(--status-broken-ink)]">${stage.cost_usd.toFixed(4)}</div>
                   <div className="text-2xs text-[var(--color-text-muted)]">Est. Cost</div>
                 </div>
               )}
@@ -341,7 +341,7 @@ function StageCard({ stage, showLLMMetrics = true }: { stage: AgentStageResult; 
           )}
           {stage.error_category && (
             <div className="text-2xs text-[var(--color-text-muted)]">
-              Error category: <span className="text-[var(--status-failed)] font-mono">{stage.error_category}</span>
+              Error category: <span className="text-[var(--status-failed-ink)] font-mono">{stage.error_category}</span>
             </div>
           )}
           {stage.result_data && (
@@ -653,7 +653,7 @@ function PipelineRow({
                   data-testid="pipeline-stop-confirm-yes"
                   onClick={() => void actions.stop()}
                   disabled={actions.pending !== null}
-                  className={`${ROW_ACTION_BTN} !text-[var(--status-failed)]`}
+                  className={`${ROW_ACTION_BTN} !text-[var(--status-failed-ink)]`}
                 >
                   {actions.pending === 'stop' ? 'Stopping…' : 'Stop run'}
                 </button>
@@ -677,7 +677,7 @@ function PipelineRow({
             data-testid="pipeline-action-note"
             data-tone={actions.note.tone}
             role="status"
-            className={`text-xs ${actions.note.tone === 'error' ? 'text-[var(--status-failed)]' : 'text-[var(--color-text-secondary)]'}`}
+            className={`text-xs ${actions.note.tone === 'error' ? 'text-[var(--status-failed-ink)]' : 'text-[var(--color-text-secondary)]'}`}
           >
             {actions.note.text}
           </p>
@@ -739,9 +739,9 @@ function LiveRunCard({ run }: { run: ActiveLiveRun }) {
         </p>
       )}
       <div className="grid grid-cols-4 gap-2 mb-2 text-center text-xs">
-        <div><div className="text-[var(--status-passed)] font-mono">{run.passed}</div><div className="text-[var(--color-text-muted)]">Pass</div></div>
-        <div><div className="text-[var(--status-failed)] font-mono">{run.failed}</div><div className="text-[var(--color-text-muted)]">Fail</div></div>
-        <div><div className="text-[var(--status-skipped)] font-mono">{run.skipped}</div><div className="text-[var(--color-text-muted)]">Skip</div></div>
+        <div><div className="text-[var(--status-passed-ink)] font-mono">{run.passed}</div><div className="text-[var(--color-text-muted)]">Pass</div></div>
+        <div><div className="text-[var(--status-failed-ink)] font-mono">{run.failed}</div><div className="text-[var(--color-text-muted)]">Fail</div></div>
+        <div><div className="text-[var(--status-skipped-ink)] font-mono">{run.skipped}</div><div className="text-[var(--color-text-muted)]">Skip</div></div>
         <div><div className="text-[var(--color-text)] font-mono" data-live-pass-rate="">{liveRate === null ? '—' : `${liveRate}%`}</div><div className="text-[var(--color-text-muted)]">Rate</div></div>
       </div>
       <div className="w-full h-1.5 bg-[var(--color-bg-secondary)] rounded-full overflow-hidden">
@@ -766,9 +766,9 @@ function ObservabilityPanel({ timeline }: { timeline?: PipelineTimeline }) {
   if (!obs && alerts.length === 0) return null
 
   const costRatio = obs?.cost.budget_usd ? obs.cost.total_usd / obs.cost.budget_usd : 0
-  const costTone = costRatio >= 1 ? 'text-[var(--status-failed)]' : costRatio >= 0.75 ? 'text-[var(--status-broken)]' : 'text-[var(--status-passed)]'
-  const fallbackTone = (obs?.fallback.count ?? 0) > 0 ? 'text-[var(--status-broken)]' : 'text-[var(--status-passed)]'
-  const errorTone = (obs?.errors.count ?? 0) > 0 ? 'text-[var(--status-failed)]' : 'text-[var(--status-passed)]'
+  const costTone = costRatio >= 1 ? 'text-[var(--status-failed-ink)]' : costRatio >= 0.75 ? 'text-[var(--status-broken-ink)]' : 'text-[var(--status-passed-ink)]'
+  const fallbackTone = (obs?.fallback.count ?? 0) > 0 ? 'text-[var(--status-broken-ink)]' : 'text-[var(--status-passed-ink)]'
+  const errorTone = (obs?.errors.count ?? 0) > 0 ? 'text-[var(--status-failed-ink)]' : 'text-[var(--status-passed-ink)]'
   const avgStageDuration = obs?.latency.avg_stage_duration_seconds == null
     ? '—'
     : `${obs.latency.avg_stage_duration_seconds}s`
@@ -815,9 +815,9 @@ function ObservabilityPanel({ timeline }: { timeline?: PipelineTimeline }) {
           {alerts.map((alert, index) => (
             <div key={`${alert.type}-${index}`} className="rounded border border-[var(--status-failed-bd)] bg-[var(--status-failed-bg)] p-2">
               <div className="flex items-start gap-2">
-                <AlertTriangle className="h-3.5 w-3.5 text-[var(--status-failed)] mt-0.5 shrink-0" />
+                <AlertTriangle className="h-3.5 w-3.5 text-[var(--status-failed-ink)] mt-0.5 shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-[var(--status-failed)]">{alert.message}</p>
+                  <p className="text-xs font-medium text-[var(--status-failed-ink)]">{alert.message}</p>
                   {alert.routing && (
                     <div className="mt-1 flex flex-wrap gap-1.5 text-2xs text-[var(--color-text-muted)]">
                       <span className="px-1.5 py-0.5 rounded bg-[var(--color-bg-secondary)]">owner: {alert.routing.primary_owner}</span>
@@ -1111,7 +1111,7 @@ export function PipelineDetail({
             </div>
           ) : summaryError ? (
             <div className="space-y-1">
-              <p className="text-sm text-[var(--status-broken)]">The report could not be loaded.</p>
+              <p className="text-sm text-[var(--status-broken-ink)]">The report could not be loaded.</p>
               <p className="text-xs text-[var(--color-text-muted)]">
                 {summaryStage?.error || 'The summary endpoint returned an error for this pipeline run.'}
               </p>
@@ -1507,7 +1507,7 @@ export default function AgentStatusPage() {
             </div>
 
             {liveRuns.length > 0 && (
-              <p className="text-xs text-[var(--status-broken)] border-t border-[var(--color-border)] pt-2">
+              <p className="text-xs text-[var(--status-broken-ink)] border-t border-[var(--color-border)] pt-2">
                 {liveRuns.length} live run{liveRuns.length === 1 ? '' : 's'} still streaming.
                 Pipelines fire after each run sends a <code className="px-1 bg-[var(--color-bg-secondary)] rounded">run_complete</code> event.
                 Stale runs are auto-closed after 15 min idle.

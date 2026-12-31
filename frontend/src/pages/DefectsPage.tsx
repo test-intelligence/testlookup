@@ -1111,7 +1111,7 @@ function DefectRowEl({
         {row.external_status_conflict && (
           <span
             className="inline-flex items-center px-1.5 py-0.5 rounded-md text-2xs ml-1"
-            style={{ border: '1px solid color-mix(in srgb, var(--status-broken) 40%, transparent)', color: 'var(--status-broken)', background: 'color-mix(in srgb, var(--status-broken) 10%, transparent)' }}
+            style={{ border: '1px solid color-mix(in srgb, var(--status-broken) 40%, transparent)', color: 'var(--status-broken-ink)', background: 'color-mix(in srgb, var(--status-broken) 10%, transparent)' }}
             title="Jira reports this issue as done, but the failure signature still fired within the last 7 days."
           >
             closed in Jira but still failing

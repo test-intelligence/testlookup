@@ -156,10 +156,10 @@ function StageBody({ stage, events }: { stage: RailStage; events: ComputeEdgeEve
               <ul className="space-y-2 m-0 p-0 list-none">
                 {stageEvents.map((e, i) => {
                   const icon =
-                    e.kind === 'completed' ? <CheckCircle2 className="w-3.5 h-3.5 text-[var(--status-passed)]" /> :
-                    e.kind === 'failed'    ? <XCircle      className="w-3.5 h-3.5 text-[var(--status-failed)]" /> :
+                    e.kind === 'completed' ? <CheckCircle2 className="w-3.5 h-3.5 text-[var(--status-passed-ink)]" /> :
+                    e.kind === 'failed'    ? <XCircle      className="w-3.5 h-3.5 text-[var(--status-failed-ink)]" /> :
                     e.kind === 'started'   ? <Loader2      className="w-3.5 h-3.5 text-[var(--color-accent)]" /> :
-                    e.kind === 'retry'     ? <Sparkles     className="w-3.5 h-3.5 text-[var(--status-broken)]" /> :
+                    e.kind === 'retry'     ? <Sparkles     className="w-3.5 h-3.5 text-[var(--status-broken-ink)]" /> :
                                               <ChevronRight className="w-3.5 h-3.5 text-[var(--color-text-muted)]" />
                   return (
                     <li key={`${e.stage}-${e.at}-${i}`} className="flex items-start gap-2 text-xs">

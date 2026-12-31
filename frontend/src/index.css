@@ -55,7 +55,7 @@
     --color-bg:#101318; --color-bg-secondary:#14181f; --color-bg-card:#181d25;
     --color-bg-input:#101318; --color-bg-hover:#1e242e;
     --color-border:#262d38; --color-border-light:#333c49;
-    --color-text:#e8ebef; --color-text-secondary:#b9bfc9; --color-text-muted:#7f8794; --color-text-faint:#575f6b;
+    --color-text:#e8ebef; --color-text-secondary:#b9bfc9; --color-text-muted:#8d94a0; --color-text-faint:#7e858e;
     --color-accent:#3b82f6; --color-accent-ink:#6ba3f8;
     --color-btn-primary-bg:#1d4ed8; --color-btn-primary-text:#ffffff;
     --status-passed:#34a06b; --status-failed:#d1554e; --status-broken:#cf8542; --status-skipped:#bfa14a; --status-flaky:#9d85d6;
@@ -74,7 +74,7 @@
     --color-bg:#0b0c10; --color-bg-secondary:#0f1116; --color-bg-card:#13161c;
     --color-bg-input:#0b0c10; --color-bg-hover:#191d24;
     --color-border:#232833; --color-border-light:#303743;
-    --color-text:#e9eaee; --color-text-secondary:#b5b8c2; --color-text-muted:#7c808d; --color-text-faint:#535866;
+    --color-text:#e9eaee; --color-text-secondary:#b5b8c2; --color-text-muted:#8a8e99; --color-text-faint:#7b7f8a;
     --color-accent:#6366f1; --color-accent-ink:#8f92f5;
     --color-btn-primary-bg:#6366f1; --color-btn-primary-text:#ffffff;
     --status-passed:#34a06b; --status-failed:#d1554e; --status-broken:#cf8542; --status-skipped:#bfa14a; --status-flaky:#9d85d6;
@@ -93,7 +93,7 @@
     --color-bg:#11151c; --color-bg-secondary:#181d27; --color-bg-card:#1b212c;
     --color-bg-input:#11151c; --color-bg-hover:#222a36;
     --color-border:#2e3744; --color-border-light:#3d4856;
-    --color-text:#eef2f7; --color-text-secondary:#c2cad6; --color-text-muted:#828c9c; --color-text-faint:#5a6473;
+    --color-text:#eef2f7; --color-text-secondary:#c2cad6; --color-text-muted:#8f99a7; --color-text-faint:#808995;
     --color-accent:#5e9ed6; --color-accent-ink:#82b4e0;
     --color-btn-primary-bg:#3b82f6; --color-btn-primary-text:#ffffff;
     --status-passed:#34a06b; --status-failed:#d1554e; --status-broken:#cf8542; --status-skipped:#bfa14a; --status-flaky:#9d85d6;
@@ -112,7 +112,7 @@
     --color-bg:#16120e; --color-bg-secondary:#1c1712; --color-bg-card:#201a14;
     --color-bg-input:#16120e; --color-bg-hover:#28211a;
     --color-border:#342b22; --color-border-light:#453a2f;
-    --color-text:#f0e9e0; --color-text-secondary:#cfc4b6; --color-text-muted:#978a7b; --color-text-faint:#6a5f53;
+    --color-text:#f0e9e0; --color-text-secondary:#cfc4b6; --color-text-muted:#9d9182; --color-text-faint:#8c8276;
     --color-accent:#d08c3a; --color-accent-ink:#dda45e;
     --color-btn-primary-bg:#d08c3a; --color-btn-primary-text:#16120e;
     --status-passed:#34a06b; --status-failed:#d1554e; --status-broken:#cf8542; --status-skipped:#bfa14a; --status-flaky:#9d85d6;
@@ -131,7 +131,7 @@
     --color-bg:#f5f6f8; --color-bg-secondary:#eef0f3; --color-bg-card:#ffffff;
     --color-bg-input:#eceef2; --color-bg-hover:#e6e9ee;
     --color-border:#d9dde4; --color-border-light:#c8cdd6;
-    --color-text:#1a1d23; --color-text-secondary:#454a54; --color-text-muted:#5f6672; --color-text-faint:#9aa1ac;
+    --color-text:#1a1d23; --color-text-secondary:#454a54; --color-text-muted:#5f6672; --color-text-faint:#676c75;
     --color-accent:#2563eb; --color-accent-ink:#2563eb;
     --color-btn-primary-bg:#2563eb; --color-btn-primary-text:#ffffff;
     --status-passed:#1f7a48; --status-failed:#b3352c; --status-broken:#a05509; --status-skipped:#7b6806; --status-flaky:#6742ad;
@@ -153,7 +153,7 @@
     --color-bg:#eae8e2; --color-bg-secondary:#eeece7; --color-bg-card:#f5f4f0;
     --color-bg-input:#eeece7; --color-bg-hover:#e6e3dc;
     --color-border:#dbd7ce; --color-border-light:#cac5ba;
-    --color-text:#26292e; --color-text-secondary:#45494f; --color-text-muted:#5f636a; --color-text-faint:#8b8e94;
+    --color-text:#26292e; --color-text-secondary:#45494f; --color-text-muted:#5f636a; --color-text-faint:#65686e;
     --color-accent:#2f5fb3; --color-accent-ink:#2a56a5;
     --color-btn-primary-bg:#2a56a5; --color-btn-primary-text:#ffffff;
     --status-passed:#1b673e; --status-failed:#a8333d; --status-broken:#984c00; --status-skipped:#6a6010; --status-flaky:#5f40a2;
@@ -175,7 +175,7 @@
     --color-bg:#0d1117; --color-bg-secondary:#161b22; --color-bg-card:#151b23;
     --color-bg-input:#0d1117; --color-bg-hover:#1c2128;
     --color-border:#3d444d; --color-border-light:#4a525c;
-    --color-text:#f0f6fc; --color-text-secondary:#c9d1d9; --color-text-muted:#9198a1; --color-text-faint:#656d76;
+    --color-text:#f0f6fc; --color-text-secondary:#c9d1d9; --color-text-muted:#9198a1; --color-text-faint:#7c848c;
     --color-accent:#3b82f6; --color-accent-ink:#6ba3f8;
     --color-btn-primary-bg:#3b82f6; --color-btn-primary-text:#ffffff;
     --status-passed:#34a06b; --status-failed:#d1554e; --status-broken:#cf8542; --status-skipped:#bfa14a; --status-flaky:#9d85d6;

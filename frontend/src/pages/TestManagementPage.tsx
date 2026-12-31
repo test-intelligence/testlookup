@@ -792,7 +792,7 @@ function CaseDetailPanel({
                     </div>
                     {aiResult.grade && (
                       <div className="text-center">
-                        <p className="text-3xl font-bold text-[var(--status-passed)]">{aiResult.grade}</p>
+                        <p className="text-3xl font-bold text-[var(--status-passed-ink)]">{aiResult.grade}</p>
                         <p className="text-xs text-[var(--color-text-muted)]">Grade</p>
                       </div>
                     )}
@@ -805,7 +805,7 @@ function CaseDetailPanel({
                         {aiResult.issues.map((issue, i) => (
                           <div key={i} className="flex items-start gap-2 bg-[var(--color-bg-secondary)] rounded p-2.5">
                             <AlertCircle className={clsx('h-3.5 w-3.5 mt-0.5 flex-shrink-0',
-                              issue.severity === 'critical' ? 'text-[var(--status-failed)]' : issue.severity === 'major' ? 'text-[var(--status-broken)]' : 'text-[var(--status-broken)]'
+                              issue.severity === 'critical' ? 'text-[var(--status-failed-ink)]' : issue.severity === 'major' ? 'text-[var(--status-broken-ink)]' : 'text-[var(--status-broken-ink)]'
                             )} />
                             <div>
                               <p className="text-xs font-medium text-[var(--color-text-secondary)]">{issue.category}{issue.step ? ` (Step #${issue.step})` : ''}</p>
@@ -834,8 +834,8 @@ function CaseDetailPanel({
                       <p className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-2">Positive Aspects</p>
                       <ul className="space-y-1">
                         {aiResult.positive_aspects.map((p, i) => (
-                          <li key={i} className="flex items-center gap-2 text-xs text-[var(--status-passed)]">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-passed)] flex-shrink-0" />
+                          <li key={i} className="flex items-center gap-2 text-xs text-[var(--status-passed-ink)]">
+                            <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-passed-ink)] flex-shrink-0" />
                             {p}
                           </li>
                         ))}
@@ -1737,7 +1737,7 @@ export function TestCasesTab({
                       aria-label="AI Generate"
                       title="AI Generate"
                       className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-sm rounded-md border transition-colors"
-                      style={{ color: 'var(--status-flaky)', borderColor: 'color-mix(in srgb, var(--status-flaky) 30%, transparent)', background: 'color-mix(in srgb, var(--status-flaky) 6%, transparent)' }}
+                      style={{ color: 'var(--status-flaky-ink)', borderColor: 'color-mix(in srgb, var(--status-flaky) 30%, transparent)', background: 'color-mix(in srgb, var(--status-flaky) 6%, transparent)' }}
                     >
                       <Sparkles className="h-3.5 w-3.5" />{!activeCase && ' AI Generate'}
                     </button>
@@ -2211,7 +2211,7 @@ function CaseRow({
             />
           )}
           <span className="text-sm font-medium text-[var(--color-text)] truncate" title={tc.title}>{tc.title}</span>
-          {tc.ai_generated && <Sparkles className="h-3 w-3 text-[var(--status-flaky)] flex-shrink-0" aria-label="AI generated" />}
+          {tc.ai_generated && <Sparkles className="h-3 w-3 text-[var(--status-flaky-ink)] flex-shrink-0" aria-label="AI generated" />}
           {tc.source === 'automation' && (
             <span
               title="Discovered via an automation run — not authored in the test catalog"
@@ -2280,7 +2280,7 @@ function CaseRow({
             disabled={!deprecateAllowed}
             title={deprecateAllowed ? (lifecycleV2 ? 'Deprecate' : 'Delete') : 'Deprecation is not allowed from the current state'}
             aria-label={`${lifecycleV2 ? 'Deprecate' : 'Delete'} ${tc.title}`}
-            className="text-[var(--color-text-faint)] transition-colors p-1 enabled:hover:text-[var(--status-failed)] disabled:cursor-not-allowed disabled:opacity-40"
+            className="text-[var(--color-text-faint)] transition-colors p-1 enabled:hover:text-[var(--status-failed-ink)] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
@@ -2411,10 +2411,10 @@ function LastRunCell({ status, at }: { status: string | undefined; at: string | 
   const isPass = /pass/i.test(s)
   const isFail = /fail|error|broken/i.test(s)
   if (isFail) {
-    return <span className="text-xs" style={{ color: 'var(--status-failed)' }}>FAIL · {ageLabel}</span>
+    return <span className="text-xs" style={{ color: 'var(--status-failed-ink)' }}>FAIL · {ageLabel}</span>
   }
   if (isPass) {
-    return <span className="text-xs" style={{ color: 'var(--status-passed)' }}>PASS · {ageLabel}</span>
+    return <span className="text-xs" style={{ color: 'var(--status-passed-ink)' }}>PASS · {ageLabel}</span>
   }
   // Only a person records this one, in a test plan.
   if (s === 'blocked') {
@@ -2474,7 +2474,7 @@ function EmptyStateBlock({
             <button
               onClick={onAiGenerate}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-sm rounded-md border"
-              style={{ color: 'var(--status-flaky)', borderColor: 'color-mix(in srgb, var(--status-flaky) 30%, transparent)', background: 'color-mix(in srgb, var(--status-flaky) 6%, transparent)' }}
+              style={{ color: 'var(--status-flaky-ink)', borderColor: 'color-mix(in srgb, var(--status-flaky) 30%, transparent)', background: 'color-mix(in srgb, var(--status-flaky) 6%, transparent)' }}
             >
               <Sparkles className="h-3.5 w-3.5" /> AI Generate
             </button>
@@ -2563,11 +2563,11 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false, r
 
   const EXEC_COLORS: Record<string, string> = {
     not_run: 'text-[var(--color-text-muted)]',
-    passed:  'text-[var(--status-passed)]',
-    failed:  'text-[var(--status-failed)]',
-    blocked: 'text-[var(--status-broken)]',
+    passed:  'text-[var(--status-passed-ink)]',
+    failed:  'text-[var(--status-failed-ink)]',
+    blocked: 'text-[var(--status-broken-ink)]',
     // W29a UIX-03: a skipped RESULT is the skipped hue (was muted grey).
-    skipped: 'text-[var(--status-skipped)]',
+    skipped: 'text-[var(--status-skipped-ink)]',
   }
   // S-E-3: the stored status in words, not the enum with its underscores replaced.
   const EXEC_LABELS: Record<string, string> = {
@@ -3142,9 +3142,9 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
                       <div className="space-y-1">
                         <PlanProgressBar plan={plan} />
                         <div className="flex items-center gap-4 text-xs text-[var(--color-text-muted)]">
-                          <span className="text-[var(--status-passed)]">{plan.passed_cases} passed</span>
-                          <span className="text-[var(--status-failed)]">{plan.failed_cases} failed</span>
-                          <span className="text-[var(--status-broken)]">{plan.blocked_cases} blocked</span>
+                          <span className="text-[var(--status-passed-ink)]">{plan.passed_cases} passed</span>
+                          <span className="text-[var(--status-failed-ink)]">{plan.failed_cases} failed</span>
+                          <span className="text-[var(--status-broken-ink)]">{plan.blocked_cases} blocked</span>
                           <span>{plan.total_cases - plan.executed_cases} not run</span>
                           <span className="ml-auto">{plan.executed_cases}/{plan.total_cases} executed</span>
                         </div>
@@ -3563,12 +3563,12 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
   }
 
   const CASE_STATUS_COLORS: Record<string, string> = {
-    passed:  'text-[var(--status-passed)]',
-    failed:  'text-[var(--status-failed)]',
-    error:   'text-[var(--status-failed)]',
+    passed:  'text-[var(--status-passed-ink)]',
+    failed:  'text-[var(--status-failed-ink)]',
+    error:   'text-[var(--status-failed-ink)]',
     // W29a UIX-03: a skipped RESULT is the skipped hue (was muted grey).
-    skipped: 'text-[var(--status-skipped)]',
-    pending: 'text-[var(--status-broken)]',
+    skipped: 'text-[var(--status-skipped-ink)]',
+    pending: 'text-[var(--status-broken-ink)]',
   }
 
   // Add-suite handler. Refreshes the list on success so the user sees their
@@ -3761,10 +3761,10 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
                           <span className="text-[var(--color-text-faint)]"> · {authoredText}</span>
                         )}
                       </span>
-                      <span className="text-[var(--status-passed)]">{displayPassed} passed</span>
-                      <span className="text-[var(--status-failed)]">{displayFailed} failed</span>
+                      <span className="text-[var(--status-passed-ink)]">{displayPassed} passed</span>
+                      <span className="text-[var(--status-failed-ink)]">{displayFailed} failed</span>
                       {displayPassRate != null && (
-                        <span className={displayPassRate >= 80 ? 'text-[var(--status-passed)] font-medium' : displayPassRate >= 60 ? 'text-[var(--status-broken)] font-medium' : 'text-[var(--status-failed)] font-medium'}>
+                        <span className={displayPassRate >= 80 ? 'text-[var(--status-passed-ink)] font-medium' : displayPassRate >= 60 ? 'text-[var(--status-broken-ink)] font-medium' : 'text-[var(--status-failed-ink)] font-medium'}>
                           {displayPassRate.toFixed(1)}% pass rate
                         </span>
                       )}
@@ -3782,10 +3782,10 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
                     >
                       {suite.run_count} run{suite.run_count === 1 ? '' : 's'}
                       {(suite.total_skipped ?? 0) > 0 && (
-                        <span className="text-[var(--status-skipped)]/80 ml-2">{suite.total_skipped} skipped</span>
+                        <span className="text-[var(--status-skipped-ink)]/80 ml-2">{suite.total_skipped} skipped</span>
                       )}
                       {(suite.total_broken ?? 0) > 0 && (
-                        <span className="text-[var(--status-broken)]/80 ml-2">{suite.total_broken} broken</span>
+                        <span className="text-[var(--status-broken-ink)]/80 ml-2">{suite.total_broken} broken</span>
                       )}
                     </span>
                   )}
@@ -3806,7 +3806,7 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
                     {isEditingOwner ? (
                       ownerCandidates.length === 0 ? (
                         <span
-                          className="text-2xs italic text-[var(--status-broken)]"
+                          className="text-2xs italic text-[var(--status-broken-ink)]"
                           title="Add a project member with the QA Lead role before assigning."
                         >
                           No QA Leads on this project
@@ -4030,13 +4030,13 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
               {/* Deleted Tests (needs_review) */}
               {(suiteDeleted[suite.suite_name] ?? []).length > 0 && (
                 <div className="border-t border-[var(--status-failed-bd)] bg-[var(--status-failed-bg)] px-4 py-3">
-                  <p className="text-xs font-medium text-[var(--status-failed)] uppercase tracking-wider mb-2">
+                  <p className="text-xs font-medium text-[var(--status-failed-ink)] uppercase tracking-wider mb-2">
                     Deleted from Suite ({(suiteDeleted[suite.suite_name] ?? []).length} tests need review)
                   </p>
                   <div className="space-y-1">
                     {(suiteDeleted[suite.suite_name] ?? []).map(d => (
                       <div key={d.id} className="flex items-center gap-2 text-xs">
-                        <span className="text-[var(--status-failed)]">✕</span>
+                        <span className="text-[var(--status-failed-ink)]">✕</span>
                         <span className="text-[var(--color-text-secondary)]">{d.test_name}</span>
                         {d.review_tag && (
                           <span className="bg-[var(--status-broken-bg)] text-[var(--status-broken-ink)] px-1.5 py-0.5 rounded text-2xs font-medium">{d.review_tag}</span>
@@ -4141,7 +4141,7 @@ function AddTestSuiteModal({
         <div className="max-w-lg space-y-3">
           <div>
             <label htmlFor="tm-field-18" className="block text-xs text-[var(--color-text-muted)] mb-1">
-              Suite name <span className="text-[var(--status-failed)]">*</span>
+              Suite name <span className="text-[var(--status-failed-ink)]">*</span>
             </label>
             <input id="tm-field-18"
               type="text"
@@ -4153,7 +4153,7 @@ function AddTestSuiteModal({
               maxLength={500}
             />
             {isDuplicate && (
-              <p className="text-2xs text-[var(--status-failed)] mt-1">
+              <p className="text-2xs text-[var(--status-failed-ink)] mt-1">
                 A suite named “{trimmedName}” already exists in this project.
               </p>
             )}

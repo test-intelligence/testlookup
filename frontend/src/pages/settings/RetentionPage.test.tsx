@@ -278,7 +278,7 @@ describe('RetentionPage', () => {
     // The Danger zone keeps its status colour: the h2 inherits its header's (the icon reads it too).
     const danger = screen.getByRole('heading', { level: 2, name: 'Danger zone' })
     expect(danger.classList).toContain('!text-inherit')
-    expect(danger.parentElement?.className).toContain('text-[var(--status-failed)]')
+    expect(danger.parentElement?.className).toContain('text-[var(--status-failed-ink)]')
   })
 
   it('W32 (F-W25d-4, D-5): the Raw events and Audit trail help say what each clock deletes — no provenance rows, no pipeline event log on the raw clock', async () => {

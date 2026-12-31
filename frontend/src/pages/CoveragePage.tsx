@@ -948,8 +948,8 @@ function SuiteRow({
               title={gap.title}
               className="inline-flex items-center whitespace-nowrap rounded-full border px-1.5 py-0.5 text-2xs font-semibold"
               style={gap.tone === 'bad'
-                ? { color: 'var(--status-failed)', borderColor: 'color-mix(in srgb, var(--status-failed) 30%, transparent)', background: 'color-mix(in srgb, var(--status-failed) 8%, transparent)' }
-                : { color: 'var(--status-broken)', borderColor: 'var(--gate-conditional-border)', background: 'var(--gate-conditional-bg-soft)' }}
+                ? { color: 'var(--status-failed-ink)', borderColor: 'color-mix(in srgb, var(--status-failed) 30%, transparent)', background: 'color-mix(in srgb, var(--status-failed) 8%, transparent)' }
+                : { color: 'var(--status-broken-ink)', borderColor: 'var(--gate-conditional-border)', background: 'var(--gate-conditional-bg-soft)' }}
             >
               {gap.label}
             </span>
@@ -967,7 +967,7 @@ function SuiteRow({
  */
 function LastRunChip({ chip }: { chip: NonNullable<ReturnType<typeof lastRunChip>> }) {
   const style = chip.amber
-    ? { color: 'var(--status-broken)', borderColor: 'var(--gate-conditional-border)', background: 'var(--gate-conditional-bg-soft)' }
+    ? { color: 'var(--status-broken-ink)', borderColor: 'var(--gate-conditional-border)', background: 'var(--gate-conditional-bg-soft)' }
     : { color: 'var(--color-text-faint)', borderColor: 'var(--color-border)' }
   const className = 'text-2xs leading-tight font-sans border rounded-sm px-1 py-0.5 flex-none whitespace-nowrap not-italic'
   return chip.href ? (

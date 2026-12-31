@@ -158,9 +158,9 @@ function relativeTime(ts: number): string {
 
 function WsStatusBadge({ status }: { status: string }) {
   const configs = {
-    open:       { icon: Wifi,    label: 'Live',        cls: 'text-[var(--status-passed)]' },
-    connecting: { icon: Radio,   label: 'Connecting…', cls: 'text-[var(--status-broken)] animate-pulse' },
-    error:      { icon: WifiOff, label: 'Error',       cls: 'text-[var(--status-failed)]' },
+    open:       { icon: Wifi,    label: 'Live',        cls: 'text-[var(--status-passed-ink)]' },
+    connecting: { icon: Radio,   label: 'Connecting…', cls: 'text-[var(--status-broken-ink)] animate-pulse' },
+    error:      { icon: WifiOff, label: 'Error',       cls: 'text-[var(--status-failed-ink)]' },
     closed:     { icon: WifiOff, label: 'Reconnecting…', cls: 'text-[var(--color-text-muted)]' },
   } as const
   const cfg = configs[status as keyof typeof configs] ?? configs.closed
@@ -256,7 +256,7 @@ function CopyButton({ text }: { text: string }) {
       className="absolute top-2 right-2 p-1 rounded text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-bg-hover)] transition-colors"
       title="Copy to clipboard"
     >
-      {copied ? <Check className="h-3.5 w-3.5 text-[var(--status-passed)]" /> : <Copy className="h-3.5 w-3.5" />}
+      {copied ? <Check className="h-3.5 w-3.5 text-[var(--status-passed-ink)]" /> : <Copy className="h-3.5 w-3.5" />}
     </button>
   )
 }
@@ -762,7 +762,7 @@ export default function LiveExecutionPage() {
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-[var(--color-bg-hover)] flex items-center justify-center">
               {liveSummary.isLive
-                ? <Activity className="w-4 h-4 text-[var(--status-passed)]" />
+                ? <Activity className="w-4 h-4 text-[var(--status-passed-ink)]" />
                 : <Pause className="w-4 h-4 text-[var(--color-text-muted)]" />}
             </div>
             <div>
@@ -799,10 +799,10 @@ export default function LiveExecutionPage() {
               <span>
                 {visibleStats.totalPassed} passed
                 {visibleStats.totalFailed > 0 && (
-                  <> · <span className="text-[var(--status-failed)]">{visibleStats.totalFailed} failed</span></>
+                  <> · <span className="text-[var(--status-failed-ink)]">{visibleStats.totalFailed} failed</span></>
                 )}
                 {visibleStats.totalBroken > 0 && (
-                  <> · <span className="text-[var(--status-broken)]">{visibleStats.totalBroken} broken</span></>
+                  <> · <span className="text-[var(--status-broken-ink)]">{visibleStats.totalBroken} broken</span></>
                 )}
                 {visibleStats.totalSkipped > 0 && <> · {visibleStats.totalSkipped} skipped</>}
               </span>
@@ -959,7 +959,7 @@ export default function LiveExecutionPage() {
                               ? 'bg-[var(--status-broken-bg)] text-[var(--status-broken-ink)] border-[var(--status-broken-bd)]'
                               : s.status === 'running'
                                 ? 'bg-[color-mix(in srgb, var(--color-accent) 10%, transparent)] text-[var(--color-accent)] border-[color-mix(in srgb, var(--color-accent) 30%, transparent)]'
-                                : 'bg-[color-mix(in srgb, var(--status-passed) 10%, transparent)] text-[var(--status-passed)] border-[color-mix(in srgb, var(--status-passed) 30%, transparent)]',
+                                : 'bg-[color-mix(in srgb, var(--status-passed) 10%, transparent)] text-[var(--status-passed-ink)] border-[color-mix(in srgb, var(--status-passed) 30%, transparent)]',
                           )}
                           title={stale ? 'No telemetry for over a minute — pending reaper cleanup' : undefined}
                           >
@@ -970,7 +970,7 @@ export default function LiveExecutionPage() {
                     </td>
                     <td className="px-3 py-3 text-right tabular-nums text-[var(--color-text)]">{s.total}</td>
                     <td className="px-3 py-3 text-right tabular-nums text-[var(--color-text)]">{s.passed}</td>
-                    <td className="px-3 py-3 text-right tabular-nums text-[var(--status-failed)] font-medium">
+                    <td className="px-3 py-3 text-right tabular-nums text-[var(--status-failed-ink)] font-medium">
                       {s.failed > 0 ? s.failed : <span className="text-[var(--color-text-faint)]">0</span>}
                     </td>
                     <td className="px-3 py-3">
@@ -1089,9 +1089,9 @@ export default function LiveExecutionPage() {
             filteredFeed.map((e, i) => {
               const Icon = e.tone === 'success' ? CheckCircle2 : e.tone === 'warning' ? AlertTriangle : e.tone === 'error' ? XCircle : CircleDot
               const iconColor =
-                e.tone === 'success' ? 'text-[var(--status-passed)]' :
-                e.tone === 'warning' ? 'text-[var(--status-broken)]' :
-                e.tone === 'error' ? 'text-[var(--status-failed)]' :
+                e.tone === 'success' ? 'text-[var(--status-passed-ink)]' :
+                e.tone === 'warning' ? 'text-[var(--status-broken-ink)]' :
+                e.tone === 'error' ? 'text-[var(--status-failed-ink)]' :
                 'text-[var(--color-accent-ink)]'
               return (
                 <div

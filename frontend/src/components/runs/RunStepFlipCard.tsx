@@ -15,9 +15,9 @@ function FlippingTestRow({ runId, test }: { runId: string; test: RunStepFlipTest
       className="flex items-center gap-2 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-hover)]/40 px-2.5 py-2 hover:bg-[var(--color-bg-hover)]"
     >
       {recovered ? (
-        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--status-passed)]" />
+        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--status-passed-ink)]" />
       ) : (
-        <ArrowDownRight className="h-3.5 w-3.5 shrink-0 text-[var(--status-failed)]" />
+        <ArrowDownRight className="h-3.5 w-3.5 shrink-0 text-[var(--status-failed-ink)]" />
       )}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm text-[var(--color-text)]">{test.test_name}</span>

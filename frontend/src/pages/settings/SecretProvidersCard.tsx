@@ -35,7 +35,7 @@ export default function SecretProvidersCard() {
       {providers?.map((p) => (
         <div key={p.name} className="text-sm text-[var(--color-text)]" data-testid={`secret-provider-${p.name}`}>
           <span className="font-medium">Vault</span>{' '}
-          <span className={p.healthy ? 'text-[var(--status-passed)]' : p.configured ? 'text-[var(--ui-danger)]' : 'text-[var(--color-text-muted)]'}>
+          <span className={p.healthy ? 'text-[var(--status-passed-ink)]' : p.configured ? 'text-[var(--ui-danger)]' : 'text-[var(--color-text-muted)]'}>
             {p.healthy ? 'healthy' : p.configured ? 'unhealthy' : 'not configured'}
           </span>
           {p.configured && <span className="text-xs text-[var(--color-text-muted)]"> · {p.address_host} · {p.auth_method} auth</span>}

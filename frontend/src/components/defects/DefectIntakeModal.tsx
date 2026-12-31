@@ -171,7 +171,7 @@ export default function DefectIntakeModal({
         <div className="max-w-2xl space-y-4">
           <div>
             <label htmlFor="defect-title" className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1.5">
-              Title <span className="text-[var(--status-failed)]">*</span>
+              Title <span className="text-[var(--status-failed-ink)]">*</span>
             </label>
             <input
               id="defect-title"
@@ -313,7 +313,7 @@ export default function DefectIntakeModal({
               )}
             />
             {!isJiraValid && (
-              <p className="mt-1 text-xs text-[var(--status-failed)]">Must be an http(s) URL.</p>
+              <p className="mt-1 text-xs text-[var(--status-failed-ink)]">Must be an http(s) URL.</p>
             )}
           </div>
 
@@ -333,7 +333,7 @@ export default function DefectIntakeModal({
           </div>
 
           {error && (
-            <div className="rounded-lg bg-[var(--status-failed-bg)]/20 border border-[var(--status-failed-bd)]/40 p-3 text-xs text-[var(--status-failed)]">
+            <div className="rounded-lg bg-[var(--status-failed-bg)]/20 border border-[var(--status-failed-bd)]/40 p-3 text-xs text-[var(--status-failed-ink)]">
               {error}
             </div>
           )}

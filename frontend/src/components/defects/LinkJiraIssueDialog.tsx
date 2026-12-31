@@ -118,7 +118,7 @@ export default function LinkJiraIssueDialog({ defect, onClose, onUpdated, slot }
       />
       {/* Save is disabled for a malformed key; say why (the server's 422 wording). */}
       {trimmed !== '' && !valid && (
-        <p className="mt-2 text-xs text-[var(--status-failed)]" data-jira-key-invalid="">
+        <p className="mt-2 text-xs text-[var(--status-failed-ink)]" data-jira-key-invalid="">
           Not a Jira issue key (expected something like ABC-123).
         </p>
       )}
@@ -137,7 +137,7 @@ export default function LinkJiraIssueDialog({ defect, onClose, onUpdated, slot }
         {currentKey && (
           <button
             type="button"
-            className="btn-ghost mr-auto text-[var(--status-failed)]"
+            className="btn-ghost mr-auto text-[var(--status-failed-ink)]"
             onClick={() => void send(null)}
             disabled={busy !== null}
           >

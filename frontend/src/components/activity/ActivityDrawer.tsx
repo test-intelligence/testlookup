@@ -61,14 +61,14 @@ export default function ActivityDrawer({ projectId, eventId, onClose, rejected =
     >
       <div className="min-w-0 space-y-5 text-sm">
         {rejected && (
-          <p className="text-[var(--status-failed)]">That is not a valid event link.</p>
+          <p className="text-[var(--status-failed-ink)]">That is not a valid event link.</p>
         )}
         {isLoading && (
           <p className="text-[var(--color-text-muted)]">Loading details…</p>
         )}
 
         {error && (
-          <p className="text-[var(--status-failed)]">
+          <p className="text-[var(--status-failed-ink)]">
             {/* Say which failure it was. A single "may belong to a project
                 you do not have access to" was shown for a malformed id
                 (422), a deleted/absent event (404) AND a real permission

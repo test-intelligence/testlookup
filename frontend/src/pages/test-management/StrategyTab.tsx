@@ -217,7 +217,7 @@ function StrategySections({ strategy, expandedSection, setExpandedSection }: {
                 <ul className="space-y-1">
                   {strategy.entry_criteria.map((c, i) => (
                     <li key={i} className="flex items-center gap-2 text-xs text-[var(--color-text-secondary)]">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-passed)] flex-shrink-0" />{c}
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-passed-ink)] flex-shrink-0" />{c}
                     </li>
                   ))}
                 </ul>

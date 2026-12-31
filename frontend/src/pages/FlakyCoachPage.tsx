@@ -189,7 +189,7 @@ export function FlakyEntryDetails({ entry }: { entry: FlakyCoachEntry }) {
         </div>
         <div>
           <p className="text-xs text-[var(--color-text-muted)]">Failed Runs</p>
-          <p className="text-[var(--status-failed)] font-mono">{entry.failed_runs}</p>
+          <p className="text-[var(--status-failed-ink)] font-mono">{entry.failed_runs}</p>
         </div>
         <div>
           <p className="text-xs text-[var(--color-text-muted)]">Flaky Since</p>
@@ -225,8 +225,8 @@ export function FlakyEntryDetails({ entry }: { entry: FlakyCoachEntry }) {
           <p
             className={clsx(
               'font-mono text-xs',
-              entry.is_flaky_confidence >= 0.7 ? 'text-[var(--status-broken)]' :
-              entry.is_flaky_confidence <= 0.3 ? 'text-[var(--status-passed)]' :
+              entry.is_flaky_confidence >= 0.7 ? 'text-[var(--status-broken-ink)]' :
+              entry.is_flaky_confidence <= 0.3 ? 'text-[var(--status-passed-ink)]' :
               'text-[var(--color-text-secondary)]',
             )}
           >
@@ -253,7 +253,7 @@ export function FlakyEntryDetails({ entry }: { entry: FlakyCoachEntry }) {
             <span className="text-[var(--color-text-faint)]">(latest run)</span>
           </p>
           <p className="text-[var(--color-text-secondary)] text-xs">
-            <span className="font-mono text-2xs text-[var(--status-broken)]">{entry.failing_step}</span>
+            <span className="font-mono text-2xs text-[var(--status-broken-ink)]">{entry.failing_step}</span>
             {entry.failing_step_detail && (
               <span className="block text-[var(--color-text-muted)] mt-0.5">{entry.failing_step_detail}</span>
             )}
@@ -429,7 +429,7 @@ export function FlakyCoachBody({
                     <Td>
                       <StatusHistoryBar history={entry.status_history} />
                     </Td>
-                    <Td numeric className="font-mono text-[var(--status-failed)]">
+                    <Td numeric className="font-mono text-[var(--status-failed-ink)]">
                       {(entry.failure_rate * 100).toFixed(0)}%
                     </Td>
                     <Td>

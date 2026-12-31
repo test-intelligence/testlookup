@@ -433,9 +433,9 @@ export default function TopBar({ navToggle = null }: { navToggle?: TopBarNavTogg
                       >
                         <span className="mt-0.5 shrink-0">
                           {log.status === 'sent' ? (
-                            <CheckCircle className="w-4 h-4 text-[var(--status-passed)]" />
+                            <CheckCircle className="w-4 h-4 text-[var(--status-passed-ink)]" />
                           ) : (
-                            <XCircle className="w-4 h-4 text-[var(--status-failed)]" />
+                            <XCircle className="w-4 h-4 text-[var(--status-failed-ink)]" />
                           )}
                         </span>
                         <div className="flex-1 min-w-0">

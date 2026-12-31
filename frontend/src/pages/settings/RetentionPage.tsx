@@ -380,7 +380,7 @@ function PurgeConfirmModal({ projectId, projectName, onClose, onQueued }: PurgeM
     <InlineFormSection
       title={
         <span className="inline-flex items-center gap-2">
-          <AlertTriangle aria-hidden="true" className="h-5 w-5 text-[var(--status-failed)]" />
+          <AlertTriangle aria-hidden="true" className="h-5 w-5 text-[var(--status-failed-ink)]" />
           Purge old data now
         </span>
       }
@@ -521,7 +521,7 @@ export default function RetentionPage() {
           subtitle={`Data-retention windows for ${activeProject?.name || 'this project'}`}
           helpTopic={HELP_TOPIC}
         />
-        <div className="rounded-md border border-[var(--status-failed-bd)]/40 bg-[var(--status-failed-bg)]/10 p-4 text-xs text-[var(--status-failed)] space-y-2">
+        <div className="rounded-md border border-[var(--status-failed-bd)]/40 bg-[var(--status-failed-bg)]/10 p-4 text-xs text-[var(--status-failed-ink)] space-y-2">
           <p className="flex items-center gap-1.5">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
             <strong>Could not load the retention policy.</strong>
@@ -733,7 +733,7 @@ export default function RetentionPage() {
                   }${inheritClasses(form.modes[field])}`}
                 />
                 {fieldError ? (
-                  <span className="mt-1 block text-[var(--status-failed)]">{fieldError}</span>
+                  <span className="mt-1 block text-[var(--status-failed-ink)]">{fieldError}</span>
                 ) : (
                   <span className="mt-1 block text-[var(--color-text-faint)]">{help}</span>
                 )}
@@ -815,7 +815,7 @@ export default function RetentionPage() {
                     }`}
                   />
                   {fieldError ? (
-                    <span className="mt-1 block text-[var(--status-failed)]">{fieldError}</span>
+                    <span className="mt-1 block text-[var(--status-failed-ink)]">{fieldError}</span>
                   ) : (
                     <span className="mt-1 block text-[var(--color-text-faint)]">
                       {reported ? help : 'Not reported by this server, so it cannot be changed here.'}
@@ -884,7 +884,7 @@ export default function RetentionPage() {
         </button>
 
         {previewError && (
-          <div className="rounded-md border border-[var(--status-failed-bd)]/40 bg-[var(--status-failed-bg)]/10 p-2 text-xs text-[var(--status-failed)]">
+          <div className="rounded-md border border-[var(--status-failed-bd)]/40 bg-[var(--status-failed-bg)]/10 p-2 text-xs text-[var(--status-failed-ink)]">
             <AlertTriangle className="h-3.5 w-3.5 inline mr-1" />
             {previewError}
           </div>
@@ -987,7 +987,7 @@ export default function RetentionPage() {
 
       <section className="card space-y-4 border-[var(--status-failed-bd)]/40" aria-labelledby="retention-danger-heading">
         {/* W40 F-1: the panel title role on the h2; it inherits the header's status colour (the icon's too). */}
-        <header className="flex items-center gap-2 text-[var(--status-failed)]">
+        <header className="flex items-center gap-2 text-[var(--status-failed-ink)]">
           <AlertTriangle className="h-4 w-4" />
           <h2 id="retention-danger-heading" className={`${PANEL_TITLE_CLASS} !text-inherit`}>Danger zone</h2>
         </header>
@@ -1008,7 +1008,7 @@ export default function RetentionPage() {
                 ? 'Enable and save the retention policy first — purging is blocked while the policy is disabled'
                 : undefined
             }
-            className="inline-flex flex-shrink-0 items-center gap-1.5 rounded border border-[var(--status-failed-bd)]/60 bg-[var(--status-failed-bg)]/30 px-3 py-1.5 text-xs font-medium text-[var(--status-failed)] hover:bg-[var(--status-failed-bg)]/60 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex flex-shrink-0 items-center gap-1.5 rounded border border-[var(--status-failed-bd)]/60 bg-[var(--status-failed-bg)]/30 px-3 py-1.5 text-xs font-medium text-[var(--status-failed-ink)] hover:bg-[var(--status-failed-bg)]/60 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Trash2 className="h-3.5 w-3.5" /> Purge now
           </button>

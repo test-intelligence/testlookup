@@ -12,10 +12,10 @@ const SOURCE_ICONS: Record<string, typeof Database> = {
 }
 
 const SYNC_COLORS: Record<string, string> = {
-  synced: 'text-[var(--status-passed)]',
-  pending: 'text-[var(--status-broken)]',
+  synced: 'text-[var(--status-passed-ink)]',
+  pending: 'text-[var(--status-broken-ink)]',
   syncing: 'text-[var(--color-accent)]',
-  failed: 'text-[var(--status-failed)]',
+  failed: 'text-[var(--status-failed-ink)]',
 }
 
 interface Props {

@@ -181,3 +181,44 @@ describe('the measure is real (positive control)', () => {
     expect(contrast(rgbOfHex('#767d89'), rgbOfHex('#e6e9ee'))).toBeLessThan(TEXT_FLOOR)
   })
 })
+
+// Issue 986: faint text (placeholders, form help, timestamps: 322 uses) read 2.4-3.6:1, and some status dots were
+// painted with the chip tint (the status colour at 15 %, about 1.2:1 on a card).
+const TEXT_SURFACES = ['--color-bg-card', '--color-bg', '--color-bg-secondary', '--color-bg-input'] as const
+const MARK_FLOOR = 3
+
+describe.each(THEME_IDS)('%s: faint text, the text ladder and status marks (issue 986)', (theme) => {
+  it('--color-text-faint reads >= 4.5:1 on the card, the page, the secondary well and the input', () => {
+    const resolve = resolver(theme)
+    for (const surface of TEXT_SURFACES) {
+      expect(contrast(resolve('var(--color-text-faint)'), resolve(`var(${surface})`)), surface).toBeGreaterThanOrEqual(TEXT_FLOOR)
+    }
+  })
+
+  it('--color-text-muted reads >= 4.5:1 on those surfaces and on the hover surface', () => {
+    const resolve = resolver(theme)
+    for (const surface of [...TEXT_SURFACES, '--color-bg-hover'] as const) {
+      expect(contrast(resolve('var(--color-text-muted)'), resolve(`var(${surface})`)), surface).toBeGreaterThanOrEqual(TEXT_FLOOR)
+    }
+  })
+
+  it('the ladder keeps its order on the card: text > secondary > muted > faint', () => {
+    const resolve = resolver(theme)
+    const card = resolve('var(--color-bg-card)')
+    const steps = ['--color-text', '--color-text-secondary', '--color-text-muted', '--color-text-faint'].map((token) =>
+      contrast(resolve(`var(${token})`), card),
+    )
+    for (let i = 1; i < steps.length; i++) expect(steps[i], `step ${i} is fainter than step ${i - 1}`).toBeLessThan(steps[i - 1])
+  })
+
+  it('a SOLID status colour, the fill of a status dot, is >= 3:1 on the four surfaces; the tint is not a mark', () => {
+    const resolve = resolver(theme)
+    for (const s of STATUSES) {
+      for (const surface of SURFACES) {
+        expect(contrast(resolve(`var(--status-${s})`), resolve(`var(${surface})`)), `${s} on ${surface}`).toBeGreaterThanOrEqual(MARK_FLOOR)
+      }
+      // The positive control: the tint a dot used to be painted with.
+      expect(contrast(resolve(`var(--status-${s}-bg)`), resolve('var(--color-bg-card)')), `${s} tint`).toBeLessThan(1.5)
+    }
+  })
+})

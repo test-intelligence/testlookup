@@ -111,7 +111,7 @@ function SecretField({ id, label, state, value, onChange, disabled, placeholder,
   return (
     <div className={className ?? 'min-w-0'}>
       <label htmlFor={id} className="block text-xs text-[var(--color-text-muted)] mb-1">
-        {label} {state && <span data-secret-state={name} className={state === SECRET_SET || state === SECRET_SET_VAULT ? 'text-[var(--status-passed)]' : 'text-[var(--color-text-muted)]'}>{state}</span>}
+        {label} {state && <span data-secret-state={name} className={state === SECRET_SET || state === SECRET_SET_VAULT ? 'text-[var(--status-passed-ink)]' : 'text-[var(--color-text-muted)]'}>{state}</span>}
       </label>
       <input id={id} type="password" value={value} placeholder={state ? '••••••••' : placeholder} disabled={disabled}
         onChange={e => onChange(e.target.value)} aria-describedby={describedBy} aria-invalid={error ? true : undefined}

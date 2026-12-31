@@ -57,7 +57,7 @@ function SideColumn({ side, title, runName, data }: { side: 'baseline' | 'curren
                 deterministic
               </span>
             )}
-            {data.fallback_used && <span className="ml-1.5 text-2xs text-[var(--status-broken)]">fallback used</span>}
+            {data.fallback_used && <span className="ml-1.5 text-2xs text-[var(--status-broken-ink)]">fallback used</span>}
             <span className="ml-1.5 text-[var(--color-text-muted)]">· {data.analysed_tests} analysed</span>
           </p>
           {categories.length > 0 && (

@@ -141,7 +141,7 @@ export default function TestCaseBody({ runId, testId, compact = false }: TestCas
           {stackTrace && errorMessage && (
             <p
               data-test-case-error=""
-              className="m-0 line-clamp-3 whitespace-pre-wrap break-words font-mono text-sm text-[var(--status-failed)]"
+              className="m-0 line-clamp-3 whitespace-pre-wrap break-words font-mono text-sm text-[var(--status-failed-ink)]"
               title={errorMessage}
             >
               {errorMessage}

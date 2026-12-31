@@ -28,9 +28,9 @@ function lastSeenIso(value: string): string {
 }
 
 const STATUS_COLOR: Record<string, string> = {
-  active: 'bg-[var(--status-passed-bg)]/10 text-[var(--status-passed)] ring-[var(--status-passed)]/30',
-  deleted: 'bg-[var(--status-failed-bg)]/10 text-[var(--status-failed)] ring-[var(--status-failed)]/30',
-  needs_review: 'bg-[var(--status-broken-bg)]/10 text-[var(--status-broken)] ring-[var(--status-broken)]/30',
+  active: 'bg-[var(--status-passed-bg)]/10 text-[var(--status-passed-ink)] ring-[var(--status-passed)]/30',
+  deleted: 'bg-[var(--status-failed-bg)]/10 text-[var(--status-failed-ink)] ring-[var(--status-failed)]/30',
+  needs_review: 'bg-[var(--status-broken-bg)]/10 text-[var(--status-broken-ink)] ring-[var(--status-broken)]/30',
 }
 
 /** The catalog status of a case (active / deleted / needs review), not a test result. */
@@ -165,7 +165,7 @@ export default function SuiteTestsTable({
                     // w-0 min-w-full: the error fills the cell and truncates there, but adds
                     // nothing to the column's width (a truncated line still sizes a table
                     // column to its whole text).
-                    <p data-last-error="" className="mt-0.5 w-0 min-w-full truncate text-xs text-[var(--status-failed)]/70" title={stat.last_error}>
+                    <p data-last-error="" className="mt-0.5 w-0 min-w-full truncate text-xs text-[var(--status-failed-ink)]/70" title={stat.last_error}>
                       {stat.last_error}
                     </p>
                   )}

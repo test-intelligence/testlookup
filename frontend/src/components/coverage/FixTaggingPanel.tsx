@@ -271,7 +271,7 @@ export default function FixTaggingPanel({ projectId, days, onClose }: FixTagging
               </p>
             )}
             {failure && (
-              <p role="alert" data-fix-tagging-error="" className="m-0 text-xs text-[var(--status-failed)]">
+              <p role="alert" data-fix-tagging-error="" className="m-0 text-xs text-[var(--status-failed-ink)]">
                 {failure}
               </p>
             )}

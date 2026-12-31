@@ -81,8 +81,8 @@ export default function ChatWelcome({
               return (
                 <li key={run.test_run_id} className="flex items-center gap-3 px-3 py-2">
                   {failed
-                    ? <AlertTriangle className="w-4 h-4 shrink-0 text-[var(--status-failed)]" />
-                    : <CheckCircle2 className="w-4 h-4 shrink-0 text-[var(--status-passed)]" />}
+                    ? <AlertTriangle className="w-4 h-4 shrink-0 text-[var(--status-failed-ink)]" />
+                    : <CheckCircle2 className="w-4 h-4 shrink-0 text-[var(--status-passed-ink)]" />}
                   <span className="font-mono text-sm text-[var(--color-text)]">{build}</span>
                   <span className="text-xs text-[var(--color-text-faint)]">{fromNow(run.generated_at)}</span>
                   <button

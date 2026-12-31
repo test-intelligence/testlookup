@@ -246,7 +246,7 @@ export default function SavedViewsMenu({
                           className="min-w-0 flex-1 truncate py-1 text-left font-medium"
                           title={view.description ?? view.name}
                         >
-                          {view.is_default && mine ? <Star aria-label="Default" className="mr-1 inline h-3.5 w-3.5 fill-current text-[var(--status-broken)]" /> : null}
+                          {view.is_default && mine ? <Star aria-label="Default" className="mr-1 inline h-3.5 w-3.5 fill-current text-[var(--status-broken-ink)]" /> : null}
                           {view.name}
                           {!mine ? <span className="ml-1 text-xs font-normal text-[var(--color-text-secondary)]">(shared)</span> : null}
                         </button>
@@ -327,7 +327,7 @@ export default function SavedViewsMenu({
               className="min-h-8 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-input)] px-2 text-sm"
             />
             {duplicate ? (
-              <p data-saved-view-duplicate="" className="text-xs text-[var(--status-broken)]">
+              <p data-saved-view-duplicate="" className="text-xs text-[var(--status-broken-ink)]">
                 A view with this name already exists; saving adds a second one.
               </p>
             ) : null}

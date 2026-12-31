@@ -180,12 +180,12 @@ export default function PinNoteDialog({ range, note = null, suite, onClose, onSa
           </label>
         ) : null}
         {problem && text.trim() !== '' ? (
-          <p data-pin-note-problem="" className="mt-2 text-xs text-[var(--status-broken)]">
+          <p data-pin-note-problem="" className="mt-2 text-xs text-[var(--status-broken-ink)]">
             {problem}
           </p>
         ) : null}
         {refusal ? (
-          <p role="alert" data-pin-note-refusal="" className="mt-2 text-xs text-[var(--status-failed)] break-words">
+          <p role="alert" data-pin-note-refusal="" className="mt-2 text-xs text-[var(--status-failed-ink)] break-words">
             {refusal}
           </p>
         ) : null}

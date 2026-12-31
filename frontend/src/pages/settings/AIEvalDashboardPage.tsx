@@ -137,8 +137,8 @@ export default function AIEvalDashboardPage() {
                   <p className={clsx(
                     'mt-3 text-sm',
                     dashboard.eval_provenance.has_unresolvable_checksums
-                      ? 'text-[var(--status-failed)]'
-                      : 'text-[var(--status-passed)]',
+                      ? 'text-[var(--status-failed-ink)]'
+                      : 'text-[var(--status-passed-ink)]',
                   )}>
                     {dashboard.eval_provenance.has_unresolvable_checksums
                       ? `${dashboard.eval_provenance.unresolvable_run_count} of ${dashboard.eval_provenance.total_runs} recent runs have a missing or unresolvable eval manifest.`
@@ -174,7 +174,7 @@ export default function AIEvalDashboardPage() {
                       MetricCard sm is a label-first 18 px stat that grows to 40 px in presentation mode; .card / MetricCard md add p-4 + a border. */}
                   <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
                     <div className="bg-[var(--color-bg)]/50 rounded-lg p-3 text-center">
-                      <div className="text-2xl font-bold text-[var(--status-passed)]">
+                      <div className="text-2xl font-bold text-[var(--status-passed-ink)]">
                         {dashboard.agreement.agreement_rate != null ? `${(dashboard.agreement.agreement_rate * 100).toFixed(1)}%` : 'N/A'}
                       </div>
                       <div className="text-2xs text-[var(--color-text-muted)]">Agreement Rate</div>
@@ -184,15 +184,15 @@ export default function AIEvalDashboardPage() {
                       <div className="text-2xs text-[var(--color-text-muted)]">Total Feedback</div>
                     </div>
                     <div className="bg-[var(--color-bg)]/50 rounded-lg p-3 text-center">
-                      <div className="text-xl font-bold text-[var(--status-passed)]">{dashboard.agreement.correct}</div>
+                      <div className="text-xl font-bold text-[var(--status-passed-ink)]">{dashboard.agreement.correct}</div>
                       <div className="text-2xs text-[var(--color-text-muted)]">Correct</div>
                     </div>
                     <div className="bg-[var(--color-bg)]/50 rounded-lg p-3 text-center">
-                      <div className="text-xl font-bold text-[var(--status-broken)]">{dashboard.agreement.partially_correct}</div>
+                      <div className="text-xl font-bold text-[var(--status-broken-ink)]">{dashboard.agreement.partially_correct}</div>
                       <div className="text-2xs text-[var(--color-text-muted)]">Partially Correct</div>
                     </div>
                     <div className="bg-[var(--color-bg)]/50 rounded-lg p-3 text-center">
-                      <div className="text-xl font-bold text-[var(--status-failed)]">{dashboard.agreement.incorrect}</div>
+                      <div className="text-xl font-bold text-[var(--status-failed-ink)]">{dashboard.agreement.incorrect}</div>
                       <div className="text-2xs text-[var(--color-text-muted)]">Incorrect</div>
                     </div>
                   </div>
@@ -216,7 +216,7 @@ export default function AIEvalDashboardPage() {
                   </div>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <div className="bg-[var(--color-bg)]/50 rounded-lg p-3 text-center">
-                      <div className={clsx('text-2xl font-bold', dashboard.label_health.meets_human_label_floor ? 'text-[var(--status-passed)]' : 'text-[var(--status-broken)]')}>
+                      <div className={clsx('text-2xl font-bold', dashboard.label_health.meets_human_label_floor ? 'text-[var(--status-passed-ink)]' : 'text-[var(--status-broken-ink)]')}>
                         {dashboard.label_health.human_label_total}
                       </div>
                       <div className="text-2xs text-[var(--color-text-muted)]">
@@ -255,7 +255,7 @@ export default function AIEvalDashboardPage() {
                     </p>
                   )}
                   {dashboard.label_health.ml_maturity === 'bootstrap_llm_imitating' && (
-                    <p className="text-xs text-[var(--status-broken)]/80 mt-2">
+                    <p className="text-xs text-[var(--status-broken-ink)]/80 mt-2">
                       Below the human-label floor the ML classifier is trained mostly on the LLM&apos;s
                       own high-confidence verdicts — it imitates the LLM rather than learning from your
                       corrections. Confirm or correct verdicts to move it to human-calibrated.
@@ -349,7 +349,7 @@ export default function AIEvalDashboardPage() {
                     </span>
                     {dashboard.drift.drift != null && (
                       <span className="text-sm text-[var(--color-text-muted)]">
-                        Accuracy delta: <span className={dashboard.drift.drift >= 0 ? 'text-[var(--status-passed)]' : 'text-[var(--status-failed)]'}>
+                        Accuracy delta: <span className={dashboard.drift.drift >= 0 ? 'text-[var(--status-passed-ink)]' : 'text-[var(--status-failed-ink)]'}>
                           {dashboard.drift.drift >= 0 ? '+' : ''}{(dashboard.drift.drift * 100).toFixed(1)}%
                         </span>
                       </span>
@@ -378,7 +378,7 @@ export default function AIEvalDashboardPage() {
                           </span>
                         </div>
                         <div className="flex items-center gap-4 text-xs">
-                          {run.accuracy != null && <span className="text-[var(--status-passed)]">Acc: {(run.accuracy * 100).toFixed(1)}%</span>}
+                          {run.accuracy != null && <span className="text-[var(--status-passed-ink)]">Acc: {(run.accuracy * 100).toFixed(1)}%</span>}
                           {run.f1_score != null && <span className="text-[var(--color-text)]">F1: {(run.f1_score * 100).toFixed(1)}%</span>}
                           <span className="text-[var(--color-text-muted)]">{run.total_items} items</span>
                           <span className="text-[var(--color-text-muted)]">{formatDay(run.evaluated_at)}</span>

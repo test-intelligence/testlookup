@@ -14,9 +14,9 @@ const CATEGORY_LABELS: Record<string, string> = {
 }
 
 function passRateColour(rate: number): string {
-  if (rate >= 90) return 'text-[var(--status-passed)]'
-  if (rate >= 70) return 'text-[var(--status-broken)]'
-  return 'text-[var(--status-failed)]'
+  if (rate >= 90) return 'text-[var(--status-passed-ink)]'
+  if (rate >= 70) return 'text-[var(--status-broken-ink)]'
+  return 'text-[var(--status-failed-ink)]'
 }
 
 interface Props {
@@ -94,7 +94,7 @@ export default function ExecutiveSummaryPanel({ panel, compact = false }: Props)
         <MetricCell
           label="Failed"
           value={String(metrics.failed)}
-          valueClass={metrics.failed === 0 ? 'text-[var(--status-passed)]' : 'text-[var(--status-failed)]'}
+          valueClass={metrics.failed === 0 ? 'text-[var(--status-passed-ink)]' : 'text-[var(--status-failed-ink)]'}
           title="Number of tests that failed"
         />
         <MetricCell
@@ -159,24 +159,24 @@ export default function ExecutiveSummaryPanel({ panel, compact = false }: Props)
           <div className="flex flex-wrap gap-4 text-sm">
             <div className="flex items-center gap-1.5" title="Change in pass rate compared to last good run">
               {panel.baseline_comparison.pass_rate_delta >= 0
-                ? <TrendingUp className="h-3.5 w-3.5 text-[var(--status-passed)]" />
-                : <TrendingDown className="h-3.5 w-3.5 text-[var(--status-failed)]" />}
-              <span className={panel.baseline_comparison.pass_rate_delta >= 0 ? 'text-[var(--status-passed)]' : 'text-[var(--status-failed)]'}>
+                ? <TrendingUp className="h-3.5 w-3.5 text-[var(--status-passed-ink)]" />
+                : <TrendingDown className="h-3.5 w-3.5 text-[var(--status-failed-ink)]" />}
+              <span className={panel.baseline_comparison.pass_rate_delta >= 0 ? 'text-[var(--status-passed-ink)]' : 'text-[var(--status-failed-ink)]'}>
                 {panel.baseline_comparison.pass_rate_delta > 0 ? '+' : ''}{panel.baseline_comparison.pass_rate_delta.toFixed(1)}%
               </span>
               <span className="text-[var(--color-text-muted)]">pass rate</span>
             </div>
             {panel.baseline_comparison.new_failures > 0 && (
               <div className="flex items-center gap-1.5" title="Tests that were passing in baseline but failing now">
-                <ArrowUp className="h-3.5 w-3.5 text-[var(--status-failed)]" />
-                <span className="text-[var(--status-failed)]">{panel.baseline_comparison.new_failures}</span>
+                <ArrowUp className="h-3.5 w-3.5 text-[var(--status-failed-ink)]" />
+                <span className="text-[var(--status-failed-ink)]">{panel.baseline_comparison.new_failures}</span>
                 <span className="text-[var(--color-text-muted)]">new failures</span>
               </div>
             )}
             {panel.baseline_comparison.resolved > 0 && (
               <div className="flex items-center gap-1.5" title="Tests that were failing in baseline but passing now">
-                <ArrowDown className="h-3.5 w-3.5 text-[var(--status-passed)]" />
-                <span className="text-[var(--status-passed)]">{panel.baseline_comparison.resolved}</span>
+                <ArrowDown className="h-3.5 w-3.5 text-[var(--status-passed-ink)]" />
+                <span className="text-[var(--status-passed-ink)]">{panel.baseline_comparison.resolved}</span>
                 <span className="text-[var(--color-text-muted)]">resolved</span>
               </div>
             )}

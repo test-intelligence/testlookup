@@ -415,10 +415,10 @@ describe('SummaryReportPage', () => {
     const row = within(region).getByRole('link', { name: 'checkout-api' }).closest('tr') as HTMLElement
     const cells = within(row).getAllByRole('cell')
     expect(cells[skipAt]).toHaveTextContent('3')
-    expect(cells[skipAt].className).toContain('text-[var(--status-skipped)]')
+    expect(cells[skipAt].className).toContain('text-[var(--status-skipped-ink)]')
     expect(cells[skipAt].className).not.toContain('--status-broken')
     expect(cells[brokenAt]).toHaveTextContent('2')
-    expect(cells[brokenAt].className).toContain('text-[var(--status-broken)]')
+    expect(cells[brokenAt].className).toContain('text-[var(--status-broken-ink)]')
     expect(cells[brokenAt].className).not.toContain('--status-failed')
     expect(cells[cells.length - 1]).toHaveTextContent(formatCompactDateTime('2026-05-15T00:00:00+00:00'))
   })

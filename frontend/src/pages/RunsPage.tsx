@@ -1323,7 +1323,7 @@ function RunsTable({
                           tight (passed · failed over the total), never inside one. */}
                       <span className="text-2xs leading-tight tabular-nums text-[var(--color-text-muted)]" data-run-tests-counts="">
                         <span className="whitespace-nowrap">
-                          <span style={{ color: 'var(--status-passed)' }}>{r.passed_tests}</span> · <span style={{ color: 'var(--status-failed)' }}>{r.failed_tests}</span> ·
+                          <span style={{ color: 'var(--status-passed-ink)' }}>{r.passed_tests}</span> · <span style={{ color: 'var(--status-failed-ink)' }}>{r.failed_tests}</span> ·
                         </span>{' '}
                         <span className="whitespace-nowrap">{r.total_tests} total</span>
                       </span>

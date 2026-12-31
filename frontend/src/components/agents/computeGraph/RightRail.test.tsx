@@ -48,9 +48,9 @@ describe('RightRail activity icons', () => {
 
   it('renders event icons with per-theme status/accent tokens', () => {
     const container = renderActivity()
-    expect(container.querySelector('[class*="var(--status-passed)"]')).not.toBeNull()
-    expect(container.querySelector('[class*="var(--status-failed)"]')).not.toBeNull()
-    expect(container.querySelector('[class*="var(--status-broken)"]')).not.toBeNull()
+    expect(container.querySelector('[class*="var(--status-passed-ink)"]')).not.toBeNull()
+    expect(container.querySelector('[class*="var(--status-failed-ink)"]')).not.toBeNull()
+    expect(container.querySelector('[class*="var(--status-broken-ink)"]')).not.toBeNull()
     expect(container.querySelector('[class*="var(--color-accent)"]')).not.toBeNull()
   })
 

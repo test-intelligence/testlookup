@@ -348,7 +348,7 @@ function WebhooksForProject({ projectId }: { projectId: string }) {
                   data-webhook-state={paused ? 'paused' : sub.enabled ? 'enabled' : 'disabled'}
                   className={`text-2xs px-2 py-0.5 rounded border ${
                     sub.enabled
-                      ? 'border-[var(--status-passed-bd)]/40 text-[var(--status-passed)] bg-[var(--status-passed-bg)]/10'
+                      ? 'border-[var(--status-passed-bd)]/40 text-[var(--status-passed-ink)] bg-[var(--status-passed-bg)]/10'
                       : paused
                         ? 'border-[var(--ui-danger-bd)] text-[var(--ui-danger-ink)] bg-[var(--ui-danger-bg)]'
                         : 'border-[var(--color-border)] text-[var(--color-text-muted)]'
@@ -378,7 +378,7 @@ function WebhooksForProject({ projectId }: { projectId: string }) {
                     <button
                       type="button"
                       onClick={() => setConfirmingDelete(sub.id)}
-                      className="text-[var(--status-failed)] hover:underline"
+                      className="text-[var(--status-failed-ink)] hover:underline"
                       aria-label={`Delete ${sub.name}`}
                     >
                       <Trash2 className="h-3 w-3" />
@@ -406,7 +406,7 @@ function WebhooksForProject({ projectId }: { projectId: string }) {
                 {pausedLine(sub)}
               </div>
             ) : sub.last_error && (
-              <div className="px-3 pb-2 text-2xs text-[var(--status-broken)]">
+              <div className="px-3 pb-2 text-2xs text-[var(--status-broken-ink)]">
                 Last error: {sub.last_error}
               </div>
             )}
@@ -604,11 +604,11 @@ function DeliveryHistoryPanel({
           return (
           <li key={d.id} className="flex items-center gap-2 text-2xs">
             {d.status === 'SUCCESS' ? (
-              <CheckCircle2 className="h-3 w-3 text-[var(--status-passed)]" />
+              <CheckCircle2 className="h-3 w-3 text-[var(--status-passed-ink)]" />
             ) : d.status === 'PENDING' ? (
-              <Clock className="h-3 w-3 text-[var(--status-broken)]" />
+              <Clock className="h-3 w-3 text-[var(--status-broken-ink)]" />
             ) : (
-              <XCircle className="h-3 w-3 text-[var(--status-failed)]" />
+              <XCircle className="h-3 w-3 text-[var(--status-failed-ink)]" />
             )}
             <span className="font-mono text-[var(--color-text)]">{d.event_type}</span>
             <span className="text-[var(--color-text-muted)]">

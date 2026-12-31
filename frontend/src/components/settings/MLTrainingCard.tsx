@@ -16,7 +16,7 @@ import { NIGHTLY_COPY, NIGHTLY_OFF_COPY, modelLine, refusalMessage, samplesLine 
  * queued or running, so "Training…" turns into the model line without a reload.
  */
 
-const FAIL_TONE = 'text-[var(--status-failed)]'
+const FAIL_TONE = 'text-[var(--status-failed-ink)]'
 const MUTED = 'text-[var(--color-text-muted)]'
 
 export default function MLTrainingCard({ isAdmin }: { isAdmin: boolean }) {

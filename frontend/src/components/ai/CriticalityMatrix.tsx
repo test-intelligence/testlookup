@@ -55,9 +55,9 @@ function scoreColour(score: number): string {
 }
 
 function scoreTextColour(score: number): string {
-  if (score >= 70) return 'text-[var(--status-failed)]'
-  if (score >= 40) return 'text-[var(--status-broken)]'
-  return 'text-[var(--status-passed)]'
+  if (score >= 70) return 'text-[var(--status-failed-ink)]'
+  if (score >= 40) return 'text-[var(--status-broken-ink)]'
+  return 'text-[var(--status-passed-ink)]'
 }
 
 export default function CriticalityMatrix({

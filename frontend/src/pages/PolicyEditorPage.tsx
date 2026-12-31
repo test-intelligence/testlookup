@@ -130,9 +130,9 @@ const SECTION = 'card space-y-3';
 // SECTION's `space-y-3` (a zero-specificity margin), so an h2 that is the card's direct child adds `mb-3`.
 
 const recommendationTone = (recommendation: string) => ({
-  'text-[var(--status-passed)]': recommendation === 'GO',
-  'text-[var(--status-broken)]': recommendation === 'CONDITIONAL_GO',
-  'text-[var(--status-failed)]': recommendation === 'NO_GO',
+  'text-[var(--status-passed-ink)]': recommendation === 'GO',
+  'text-[var(--status-broken-ink)]': recommendation === 'CONDITIONAL_GO',
+  'text-[var(--status-failed-ink)]': recommendation === 'NO_GO',
 });
 
 /**
@@ -224,7 +224,8 @@ function PolicySimulator({
             <div className="space-y-1">
               {simResult.rule_evaluations.map((ev: RuleEvaluation) => (
                 <div key={ev.rule_id} className="flex items-start gap-2 text-xs">
-                  <span className={clsx('mt-1 w-1.5 h-1.5 shrink-0 rounded-full', ev.passed ? 'bg-[var(--status-passed-bg)]' : 'bg-[var(--status-failed-bg)]')} />
+                  <span aria-hidden="true" className={clsx('mt-1 w-1.5 h-1.5 shrink-0 rounded-full', ev.passed ? 'bg-[var(--ui-success)]' : 'bg-[var(--ui-danger)]')} />
+                  <span className="text-[var(--color-text-muted)]">{ev.passed ? 'Passed' : 'Failed'}</span>
                   <span className="text-[var(--color-text-secondary)]">{ev.rule_name}</span>
                   <span className="text-[var(--color-text-muted)]">{ev.message}</span>
                 </div>
@@ -489,8 +490,8 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
               <span className="text-[var(--color-text)] font-medium">{p.name}</span>
               <span className="text-[var(--color-text-muted)] text-xs">v{p.version}</span>
               <span className={clsx('px-2 py-0.5 rounded text-xs', {
-                'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed)]': p.is_active,
-                'bg-[var(--status-skipped-bg)]/40 text-[var(--status-skipped)]': p.is_draft && !p.is_active,
+                'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed-ink)]': p.is_active,
+                'bg-[var(--status-skipped-bg)]/40 text-[var(--status-skipped-ink)]': p.is_draft && !p.is_active,
                 'bg-[var(--color-bg-secondary)] text-[var(--color-text-muted)]': !p.is_draft && !p.is_active,
               })}>
                 {p.is_active ? 'Active' : p.is_draft ? 'Draft' : 'Inactive'}
@@ -506,7 +507,7 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
               {p.is_draft && isAdmin ? 'Edit' : 'View'}
             </button>
             {p.is_active && isAdmin && (
-              <button onClick={() => { setConfirmingDelete(null); setConfirmingDeactivate(p.id); }} className="px-3 py-1 text-xs bg-[var(--status-failed-bg)]/50 rounded hover:bg-[var(--status-failed-bg)] text-[var(--status-failed)]">
+              <button onClick={() => { setConfirmingDelete(null); setConfirmingDeactivate(p.id); }} className="px-3 py-1 text-xs bg-[var(--status-failed-bg)]/50 rounded hover:bg-[var(--status-failed-bg)] text-[var(--status-failed-ink)]">
                 Deactivate
               </button>
             )}
@@ -561,7 +562,7 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
           }
         />
 
-        {displayError && <div className="bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed)] text-sm">{displayError}</div>}
+        {displayError && <div className="bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed-ink)] text-sm">{displayError}</div>}
 
         {noneActive && (
           <p data-policy-no-active="" className="text-sm text-[var(--color-text-secondary)]">
@@ -678,7 +679,7 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
         />
       )}
 
-      {displayError && <div className="bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed)] text-sm">{displayError}</div>}
+      {displayError && <div className="bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed-ink)] text-sm">{displayError}</div>}
 
       {!isAdmin && (
         <p data-policy-read-only="" className="text-xs text-[var(--color-text-muted)]">
@@ -753,7 +754,7 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
           <section className={SECTION}>
             <div className="flex justify-between items-center">
               <h2 className={PANEL_TITLE_CLASS}>Pass-Rate Bands</h2>
-              <span className={clsx('text-xs', bandsValid ? 'text-[var(--status-passed)]' : 'text-[var(--status-failed)]')}>
+              <span className={clsx('text-xs', bandsValid ? 'text-[var(--status-passed-ink)]' : 'text-[var(--status-failed-ink)]')}>
                 {bandsValid ? 'Bands valid' : 'Bands must be strictly increasing (orange < yellow < green)'}
               </span>
             </div>
@@ -812,7 +813,7 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
                     <span className="text-xs text-[var(--color-text-muted)] font-mono">{rule.type}</span>
                   </div>
                   {editable && (
-                    <button onClick={() => removeRule(idx)} className="text-xs text-[var(--status-failed)] hover:text-[var(--status-failed)]">Remove</button>
+                    <button onClick={() => removeRule(idx)} className="text-xs text-[var(--status-failed-ink)] hover:text-[var(--status-failed-ink)]">Remove</button>
                   )}
                 </div>
                 <div className="grid grid-cols-3 gap-2">
@@ -1118,7 +1119,7 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
           <Disclosure
             title="Dimension weights"
             summary={
-              <span data-weights-sum="" className={weightsValid ? undefined : 'text-[var(--status-failed)]'}>
+              <span data-weights-sum="" className={weightsValid ? undefined : 'text-[var(--status-failed-ink)]'}>
                 Sum: {weightsSum.toFixed(2)}{weightsValid ? '' : ' (must be 1.00)'}
               </span>
             }

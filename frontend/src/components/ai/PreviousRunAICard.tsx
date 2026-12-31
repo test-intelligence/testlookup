@@ -192,7 +192,7 @@ export default function PreviousRunAICard({
           </span>
         )}
         {baseline?.branch_mismatch && (
-          <span data-previous-branch-mismatch="" className="text-2xs text-[var(--status-broken)]">
+          <span data-previous-branch-mismatch="" className="text-2xs text-[var(--status-broken-ink)]">
             different branch ({baseline.branch ?? 'no branch'} vs {current?.branch ?? 'no branch'})
           </span>
         )}
@@ -246,7 +246,7 @@ export default function PreviousRunAICard({
               data-previous-verdict=""
               className={clsx(
                 'm-0 text-sm font-semibold',
-                diff.verdict.direction === 'worse' ? 'text-[var(--status-failed)]' : diff.verdict.direction === 'better' ? 'text-[var(--status-passed)]' : 'text-[var(--color-text)]',
+                diff.verdict.direction === 'worse' ? 'text-[var(--status-failed-ink)]' : diff.verdict.direction === 'better' ? 'text-[var(--status-passed-ink)]' : 'text-[var(--color-text)]',
               )}
             >
               {model.verdict?.text}

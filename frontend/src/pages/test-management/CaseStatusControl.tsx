@@ -131,7 +131,7 @@ export default function CaseStatusControl({
         {edit}
       </div>
       {editedAfterApproval && (
-        <div data-edited-after-approval="" className="text-xs text-[var(--status-broken)]">
+        <div data-edited-after-approval="" className="text-xs text-[var(--status-broken-ink)]">
           <p className="m-0">
             Edited after approval (since v{caseItem.edited_since_approval_version ?? caseItem.version}; now v{caseItem.version}).
           </p>
@@ -144,7 +144,7 @@ export default function CaseStatusControl({
           : 'Review is optional in this project.')}
       </p>
       {error && (
-        <p role="alert" className="m-0 rounded-md border border-[var(--status-failed-bd)] bg-[var(--status-failed-bg)] p-2 text-sm text-[var(--status-failed)]">
+        <p role="alert" className="m-0 rounded-md border border-[var(--status-failed-bd)] bg-[var(--status-failed-bg)] p-2 text-sm text-[var(--status-failed-ink)]">
           {error}
         </p>
       )}

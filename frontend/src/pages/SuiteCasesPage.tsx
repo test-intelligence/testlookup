@@ -554,11 +554,11 @@ export default function SuiteCasesPage() {
           ) : casesError && !casesData ? (
             <DataUnavailable error={casesError} onRetry={() => mutateCases()} />
           ) : cases.length === 0 && (runLevelExecutions > 0 || runLevelUnique > 0) ? (
-            <div className="rounded border border-[var(--status-broken-bd)]/30 bg-[var(--status-broken-bg)]/5 px-4 py-3 text-sm text-[var(--status-broken)]">
+            <div className="rounded border border-[var(--status-broken-bd)]/30 bg-[var(--status-broken-bg)]/5 px-4 py-3 text-sm text-[var(--status-broken-ink)]">
               <p className="font-medium">
                 {runLevelUnique || runLevelExecutions} test{(runLevelUnique || runLevelExecutions) === 1 ? '' : 's'} reported by recent runs, but per-test rows are missing for this suite.
               </p>
-              <p className="mt-1 text-xs text-[var(--status-broken)]/80">
+              <p className="mt-1 text-xs text-[var(--status-broken-ink)]/80">
                 This happens when the SDK doesn&apos;t emit <code className="font-mono">test_result</code> events,
                 the upload was a run-level summary (e.g. JUnit XML with no <code className="font-mono">&lt;testcase&gt;</code> elements),
                 or the live buffer evicted before persistence. Re-run the suite to populate detail rows, or
@@ -566,7 +566,7 @@ export default function SuiteCasesPage() {
                 <button
                   type="button"
                   onClick={() => setTab('charts')}
-                  className="underline decoration-dotted underline-offset-2 hover:text-[var(--status-broken)]"
+                  className="underline decoration-dotted underline-offset-2 hover:text-[var(--status-broken-ink)]"
                 >
                   open the Charts tab
                 </button>
@@ -628,7 +628,7 @@ export default function SuiteCasesPage() {
               {/* The run columns are the window's analytics: say when they
                   could not be read, or cover only part of the catalog. */}
               {detailError ? (
-                <p data-stats-note="" className="text-xs text-[var(--status-failed)]">
+                <p data-stats-note="" className="text-xs text-[var(--status-failed-ink)]">
                   Run statistics could not be loaded: the pass rate, executions, duration and latest result columns are empty.
                 </p>
               ) : statsCapped ? (
@@ -674,7 +674,7 @@ export default function SuiteCasesPage() {
             <span className="text-[var(--color-text)]">
               {selectedIds.size} selected
               {selectedIds.size > BULK_LINK_MAX && (
-                <span className="ml-1 text-[var(--status-broken)]">
+                <span className="ml-1 text-[var(--status-broken-ink)]">
                   (max {BULK_LINK_MAX} per move)
                 </span>
               )}

@@ -33,9 +33,9 @@ const STATES: { id: ReviewStateFilter; label: string }[] = [
 ]
 
 const STATE_TONE: Record<Review['state'], string> = {
-  pending_review: 'text-[var(--status-broken)]',
-  accepted: 'text-[var(--status-passed)]',
-  rejected: 'text-[var(--status-failed)]',
+  pending_review: 'text-[var(--status-broken-ink)]',
+  accepted: 'text-[var(--status-passed-ink)]',
+  rejected: 'text-[var(--status-failed-ink)]',
   superseded: 'text-[var(--color-text-muted)]',
 }
 
@@ -228,7 +228,7 @@ function ReviewRow({
                 type="button"
                 data-testid="review-accept"
                 onClick={() => setMode('accept')}
-                className="btn-ghost inline-flex items-center gap-1 text-xs text-[var(--status-passed)]"
+                className="btn-ghost inline-flex items-center gap-1 text-xs text-[var(--status-passed-ink)]"
               >
                 <Check className="h-3.5 w-3.5" /> Accept
               </button>
@@ -236,7 +236,7 @@ function ReviewRow({
                 type="button"
                 data-testid="review-reject"
                 onClick={() => setMode('reject')}
-                className="btn-ghost inline-flex items-center gap-1 text-xs text-[var(--status-failed)]"
+                className="btn-ghost inline-flex items-center gap-1 text-xs text-[var(--status-failed-ink)]"
               >
                 <X className="h-3.5 w-3.5" /> Reject
               </button>

@@ -87,7 +87,7 @@ describe('SectionErrorBoundary', () => {
         <ThrowingChild shouldThrow />
       </SectionErrorBoundary>,
     )
-    expect(container.innerHTML).toContain('text-[var(--status-broken)]')
+    expect(container.innerHTML).toContain('text-[var(--status-broken-ink)]')
     expect(container.innerHTML).not.toMatch(
       /(text|bg|border)-(emerald|green|red|amber|yellow|orange|purple|blue)-[0-9]{2,3}/,
     )

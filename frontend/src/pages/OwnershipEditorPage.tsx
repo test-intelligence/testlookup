@@ -212,7 +212,7 @@ function OwnershipEditor({ projectId }: { projectId: string | null }) {
         />
       )}
 
-      {isError && <div className="bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed)] text-sm">
+      {isError && <div className="bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed-ink)] text-sm">
         Could not load ownership rules{' '}
         <button type="button" onClick={() => void refresh()} className="underline hover:no-underline">Retry</button>
       </div>}
@@ -318,11 +318,11 @@ function OwnershipEditor({ projectId }: { projectId: string | null }) {
               <span className="text-[var(--color-text-muted)] text-xs">{rule.priority}</span>
               <div className="flex gap-1.5">
                 <button onClick={() => handleToggle(rule)}
-                  className={clsx('px-2 py-0.5 rounded text-xs', rule.is_active ? 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed)]' : 'bg-[var(--color-bg-card)] text-[var(--color-text-muted)]')}>
+                  className={clsx('px-2 py-0.5 rounded text-xs', rule.is_active ? 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed-ink)]' : 'bg-[var(--color-bg-card)] text-[var(--color-text-muted)]')}>
                   {rule.is_active ? 'Active' : 'Disabled'}
                 </button>
                 <button onClick={() => setConfirmingDelete(rule.id)}
-                  className="px-2 py-0.5 rounded text-xs bg-[var(--status-failed-bg)]/30 text-[var(--status-failed)] hover:bg-[var(--status-failed-bg)]/40">
+                  className="px-2 py-0.5 rounded text-xs bg-[var(--status-failed-bg)]/30 text-[var(--status-failed-ink)] hover:bg-[var(--status-failed-bg)]/40">
                   Delete
                 </button>
               </div>

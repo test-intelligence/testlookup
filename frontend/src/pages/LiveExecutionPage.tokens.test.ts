@@ -25,9 +25,11 @@ import pageSource from './LiveExecutionPage.tsx?raw'
 
 describe('LiveExecutionPage — palette tokens (regression)', () => {
   it('resolves status colours through the CSS status tokens', () => {
-    expect(pageSource).toMatch(/text-\[var\(--status-passed\)\]/)
-    expect(pageSource).toMatch(/text-\[var\(--status-failed\)\]/)
-    expect(pageSource).toMatch(/text-\[var\(--status-broken\)\]/)
+    // Issue 986: text reads the -ink token (4.5:1 on a chip and on the page); the bright hue is for fills.
+    expect(pageSource).toMatch(/text-\[var\(--status-passed-ink\)\]/)
+    expect(pageSource).toMatch(/text-\[var\(--status-failed-ink\)\]/)
+    expect(pageSource).toMatch(/text-\[var\(--status-broken-ink\)\]/)
+    expect(pageSource).not.toMatch(/text-\[var\(--status-(passed|failed|broken)\)\]/)
     // Solid pass/fail bars + dots use the vivid token as a background.
     expect(pageSource).toMatch(/bg-\[var\(--status-passed\)\]/)
     expect(pageSource).toMatch(/bg-\[var\(--status-failed\)\]/)

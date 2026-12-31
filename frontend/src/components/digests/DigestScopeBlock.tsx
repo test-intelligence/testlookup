@@ -25,7 +25,7 @@ export default function DigestScopeBlock({ scope: raw }: { scope: unknown }) {
       <p className="text-sm text-[var(--color-text)] truncate" title={headline}>
         {headline}
       </p>
-      {dropped && <p className="text-xs text-[var(--status-broken)]">{dropped}</p>}
+      {dropped && <p className="text-xs text-[var(--status-broken-ink)]">{dropped}</p>}
       {filtered && <p className="text-xs text-[var(--color-text-muted)]">{FILTERED_NOTE}</p>}
     </div>
   )

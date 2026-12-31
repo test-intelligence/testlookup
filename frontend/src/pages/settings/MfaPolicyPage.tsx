@@ -155,7 +155,7 @@ export default function MfaPolicyPage() {
       )}
 
       {error && !isLoading && (
-        <p role="alert" className="text-sm text-[var(--status-failed)]">
+        <p role="alert" className="text-sm text-[var(--status-failed-ink)]">
           {describeMfaError(error).message}
         </p>
       )}
@@ -306,7 +306,7 @@ export default function MfaPolicyPage() {
               className="card space-y-4 border-[var(--status-broken-bd)] bg-[var(--status-broken-bg-soft)]"
             >
               <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--color-text)]">
-                <AlertTriangle className="h-4 w-4 text-[var(--status-broken)]" />
+                <AlertTriangle className="h-4 w-4 text-[var(--status-broken-ink)]" />
                 Turn on required two-factor authentication?
               </h2>
               <ul className="list-disc space-y-1.5 pl-5 text-sm text-[var(--color-text-secondary)]">

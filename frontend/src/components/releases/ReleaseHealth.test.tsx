@@ -227,9 +227,9 @@ describe('ReleaseHealthDetails — the rest, collapsed under the list', () => {
     fireEvent.click(screen.getByRole('button', { name: /Release health · this week/ }))
     const html = (container.querySelector('ul') as HTMLElement).innerHTML
     // resolved → passed, warn → broken, red → failed.
-    expect(html).toContain('text-[var(--status-passed)]')
-    expect(html).toContain('text-[var(--status-broken)]')
-    expect(html).toContain('text-[var(--status-failed)]')
+    expect(html).toContain('text-[var(--status-passed-ink)]')
+    expect(html).toContain('text-[var(--status-broken-ink)]')
+    expect(html).toContain('text-[var(--status-failed-ink)]')
     // These raw palette strings are assertion guards (proving the classes are
     // absent), not UI — scoped-exempt from the design-audit token rule.
     /* eslint-disable no-restricted-syntax */

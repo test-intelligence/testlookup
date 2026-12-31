@@ -147,9 +147,9 @@ describe('WorkflowTimeline', () => {
     )
 
     const html = container.innerHTML
-    expect(html).toContain('var(--status-passed)')
-    expect(html).toContain('var(--status-failed)')
-    expect(html).toContain('var(--status-broken)')
+    expect(html).toContain('var(--status-passed-ink)')
+    expect(html).toContain('var(--status-failed-ink)')
+    expect(html).toContain('var(--status-broken-ink)')
     // No converted raw palette classes should survive for these status roles.
     expect(html).not.toMatch(/(text|bg|border)-(emerald|red|amber)-\d/)
   })

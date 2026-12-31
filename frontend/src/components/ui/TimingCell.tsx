@@ -108,7 +108,7 @@ export function TimingCell({
           <span
             className={clsx(
               'text-2xs whitespace-nowrap',
-              live ? 'text-[var(--status-flaky)]' : 'text-[var(--color-text-muted)]',
+              live ? 'text-[var(--status-flaky-ink)]' : 'text-[var(--color-text-muted)]',
             )}
           >
             {sub}

@@ -77,9 +77,9 @@ export function ReleaseHealthBanner({
 }
 
 function BlockerIcon({ tone }: { tone: DerivedBlocker['severity'] }) {
-  if (tone === 'resolved') return <CheckCircle2 aria-hidden="true" className="h-3 w-3 text-[var(--status-passed)]" />
-  if (tone === 'warn') return <AlertTriangle aria-hidden="true" className="h-3 w-3 text-[var(--status-broken)]" />
-  return <AlertCircle aria-hidden="true" className="h-3 w-3 text-[var(--status-failed)]" />
+  if (tone === 'resolved') return <CheckCircle2 aria-hidden="true" className="h-3 w-3 text-[var(--status-passed-ink)]" />
+  if (tone === 'warn') return <AlertTriangle aria-hidden="true" className="h-3 w-3 text-[var(--status-broken-ink)]" />
+  return <AlertCircle aria-hidden="true" className="h-3 w-3 text-[var(--status-failed-ink)]" />
 }
 
 /** The collapsed disclosure under the list: the gate's detail, the top blockers, the four count cards. */

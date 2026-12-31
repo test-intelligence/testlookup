@@ -33,7 +33,7 @@ type RequestError = { message?: string; response?: { data?: { detail?: unknown }
 
 const LABEL = 'block text-xs text-[var(--color-text-muted)] mb-1'
 const INPUT = 'w-full bg-[var(--color-bg-card)] text-[var(--color-text)] rounded px-3 py-2 text-sm'
-const ERROR = 'mt-1 text-xs text-[var(--status-failed)]'
+const ERROR = 'mt-1 text-xs text-[var(--status-failed-ink)]'
 
 export default function DigestViewEditor({
   view,
@@ -162,7 +162,7 @@ export default function DigestViewEditor({
         </button>
       </div>
       {saveError && (
-        <p role="alert" className="text-sm text-[var(--status-failed)]" data-view-save-error="">
+        <p role="alert" className="text-sm text-[var(--status-failed-ink)]" data-view-save-error="">
           {saveError}
         </p>
       )}

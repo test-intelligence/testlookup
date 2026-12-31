@@ -315,7 +315,7 @@ function VerdictRibbon({
       <div className="min-w-0" style={{ padding: '14px 18px' }}>
         <span
           className="inline-flex items-center gap-1.5 eyebrow uppercase"
-          style={{ color: 'var(--status-passed)' }}
+          style={{ color: 'var(--status-passed-ink)' }}
         >
           <span
             className="h-1.5 w-1.5 rounded-full"

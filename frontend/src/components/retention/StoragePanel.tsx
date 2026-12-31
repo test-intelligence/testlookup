@@ -60,7 +60,7 @@ function StoreValue({ store }: { store: StoreFootprint }) {
         <span className="ml-1 text-2xs text-[var(--color-text-muted)]">est.</span>
       )}
       {!store.complete && (
-        <span className="ml-1 text-2xs text-[var(--status-broken)]">partial</span>
+        <span className="ml-1 text-2xs text-[var(--status-broken-ink)]">partial</span>
       )}
     </span>
   )
@@ -102,7 +102,7 @@ export default function StoragePanel({ projectId, canReadDeployment = true }: Pr
       )}
 
       {error && !data && (
-        <p className="text-xs text-[var(--status-failed)]">
+        <p className="text-xs text-[var(--status-failed-ink)]">
           Could not read the storage footprint.
         </p>
       )}
@@ -151,7 +151,7 @@ export default function StoragePanel({ projectId, canReadDeployment = true }: Pr
 
           {!data.fully_measured && (
             <p
-              className="flex items-start gap-1.5 text-2xs text-[var(--status-broken)]"
+              className="flex items-start gap-1.5 text-2xs text-[var(--status-broken-ink)]"
               data-testid="storage-partial-warning"
             >
               <AlertTriangle className="h-3 w-3 mt-0.5 shrink-0" />

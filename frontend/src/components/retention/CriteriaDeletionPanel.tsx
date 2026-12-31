@@ -293,7 +293,7 @@ export default function CriteriaDeletionPanel({ projectId, projectName, onExecut
           </p>
 
           {preview.truncated && (
-            <p className="text-[var(--status-failed)]">
+            <p className="text-[var(--status-failed-ink)]">
               More runs matched than can be reviewed at once — only the newest are in this set.
               Narrow the criteria and preview again.
             </p>
@@ -327,7 +327,7 @@ export default function CriteriaDeletionPanel({ projectId, projectName, onExecut
 
           {preview.refused_prefixes.length > 0 && (
             <div data-testid="preview-refused-prefixes">
-              <p className="font-medium text-[var(--status-failed)]">
+              <p className="font-medium text-[var(--status-failed-ink)]">
                 Object storage outside this project's scope will NOT be deleted:
               </p>
               <ul className="mt-1 ml-4 list-disc space-y-0.5 font-mono text-[var(--color-text-muted)]">
@@ -358,7 +358,7 @@ export default function CriteriaDeletionPanel({ projectId, projectName, onExecut
             onClick={() => setConfirmOpen(true)}
             disabled={preview.run_count === 0}
             title={preview.run_count === 0 ? 'Nothing to delete' : undefined}
-            className="inline-flex items-center gap-1.5 rounded border border-[var(--status-failed-bd)]/60 bg-[var(--status-failed-bg)]/30 px-3 py-1.5 text-xs font-medium text-[var(--status-failed)] hover:bg-[var(--status-failed-bg)]/60 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded border border-[var(--status-failed-bd)]/60 bg-[var(--status-failed-bg)]/30 px-3 py-1.5 text-xs font-medium text-[var(--status-failed-ink)] hover:bg-[var(--status-failed-bg)]/60 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Trash2 className="h-3.5 w-3.5" /> Delete {preview.run_count} run
             {preview.run_count === 1 ? '' : 's'}
@@ -446,7 +446,7 @@ function ExecuteConfirmModal({
     <InlineFormSection
       title={
         <span className="inline-flex items-center gap-2">
-          <AlertTriangle aria-hidden="true" className="h-5 w-5 text-[var(--status-failed)]" />
+          <AlertTriangle aria-hidden="true" className="h-5 w-5 text-[var(--status-failed-ink)]" />
           Delete {preview.run_count} run{preview.run_count === 1 ? '' : 's'}
         </span>
       }

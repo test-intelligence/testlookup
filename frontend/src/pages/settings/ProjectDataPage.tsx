@@ -151,7 +151,7 @@ function ResetConfirmModal({ spec, projectId, projectName, onClose, onSuccess, s
     <InlineFormSection
       title={
         <span className="inline-flex items-center gap-2">
-          <AlertTriangle className="h-5 w-5 text-[var(--status-failed)]" aria-hidden="true" />
+          <AlertTriangle className="h-5 w-5 text-[var(--status-failed-ink)]" aria-hidden="true" />
           {spec.title}
         </span>
       }
@@ -193,14 +193,14 @@ function ResetConfirmModal({ spec, projectId, projectName, onClose, onSuccess, s
         <p className="text-sm text-[var(--color-text-secondary)]">{spec.blurb}</p>
 
         <div className="mt-4 rounded border border-[var(--status-failed-bd)]/40 bg-[var(--status-failed-bg)]/10 p-3 text-xs">
-          <p className="font-semibold text-[var(--status-failed)]">This will permanently delete:</p>
-          <ul className="mt-1 ml-4 list-disc space-y-0.5 text-[var(--status-failed)]/90">
+          <p className="font-semibold text-[var(--status-failed-ink)]">This will permanently delete:</p>
+          <ul className="mt-1 ml-4 list-disc space-y-0.5 text-[var(--status-failed-ink)]/90">
             {spec.deletes.map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>
-          <p className="mt-3 font-semibold text-[var(--status-passed)]">Will be kept:</p>
-          <ul className="mt-1 ml-4 list-disc space-y-0.5 text-[var(--status-passed)]/90">
+          <p className="mt-3 font-semibold text-[var(--status-passed-ink)]">Will be kept:</p>
+          <ul className="mt-1 ml-4 list-disc space-y-0.5 text-[var(--status-passed-ink)]/90">
             {spec.keeps.map((line) => (
               <li key={line}>{line}</li>
             ))}
@@ -286,7 +286,7 @@ export default function ProjectDataPage() {
             <div className="font-mono text-xs text-[var(--color-text-muted)]">{project.id}</div>
           </div>
         ) : (
-          <div className="rounded border border-[var(--status-broken-bd)]/40 bg-[var(--status-broken-bg)]/10 px-3 py-2 text-sm text-[var(--status-broken)]">
+          <div className="rounded border border-[var(--status-broken-bd)]/40 bg-[var(--status-broken-bg)]/10 px-3 py-2 text-sm text-[var(--status-broken-ink)]">
             Select a specific project from the picker — reset is per-project and not available in
             All-Projects mode.
           </div>
@@ -297,10 +297,10 @@ export default function ProjectDataPage() {
       {lastResult && (
         <section className="card border-[var(--status-passed-bd)]/40 bg-[var(--status-passed-bg)]/10">
           {/* W40 F-1: the panel title role; the status colour stays (`!` over the role's neutral text). */}
-          <h2 className={`${PANEL_TITLE_CLASS} !text-[var(--status-passed)]`}>
+          <h2 className={`${PANEL_TITLE_CLASS} !text-[var(--status-passed-ink)]`}>
             Reset complete ({lastResult.mode})
           </h2>
-          <ul className="mt-2 ml-4 list-disc space-y-0.5 text-xs text-[var(--status-passed)]/90">
+          <ul className="mt-2 ml-4 list-disc space-y-0.5 text-xs text-[var(--status-passed-ink)]/90">
             {Object.entries(lastResult.deleted).map(([table, count]) => (
               <li key={table}>
                 <span className="font-mono">{table}</span>: {formatNumber(count)} row
@@ -356,7 +356,7 @@ export default function ProjectDataPage() {
           aria-labelledby="danger-zone-heading"
         >
           {/* W40 F-1: the panel title role on the h2; it inherits the header's status colour (the icon's too). */}
-          <header className="flex items-center gap-2 text-[var(--status-failed)]">
+          <header className="flex items-center gap-2 text-[var(--status-failed-ink)]">
             <AlertTriangle className="h-4 w-4" />
             <h2 id="danger-zone-heading" className={`${PANEL_TITLE_CLASS} !text-inherit`}>Danger zone</h2>
           </header>
@@ -377,7 +377,7 @@ export default function ProjectDataPage() {
                   type="button"
                   onClick={() => slot.open(spec.mode)}
                   disabled={!canReset}
-                  className="inline-flex flex-shrink-0 items-center gap-1.5 rounded border border-[var(--status-failed-bd)]/60 bg-[var(--status-failed-bg)]/30 px-3 py-1.5 text-xs font-medium text-[var(--status-failed)] hover:bg-[var(--status-failed-bg)]/60 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex flex-shrink-0 items-center gap-1.5 rounded border border-[var(--status-failed-bd)]/60 bg-[var(--status-failed-bg)]/30 px-3 py-1.5 text-xs font-medium text-[var(--status-failed-ink)] hover:bg-[var(--status-failed-bg)]/60 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Trash2 className="h-3.5 w-3.5" /> {spec.buttonLabel}
                 </button>

@@ -325,7 +325,7 @@ export default function ProjectsPage() {
                 </button>
                 <button type="button" onClick={(e) => { e.stopPropagation(); setConfirmingArchive(p.id) }}
                   aria-label={`Archive ${p.name}`}
-                  className="p-1.5 bg-[var(--color-bg-secondary)] hover:bg-[var(--color-bg-hover)] rounded text-[var(--color-text-secondary)] hover:text-[var(--status-failed)] transition-colors" title="Archive">
+                  className="p-1.5 bg-[var(--color-bg-secondary)] hover:bg-[var(--color-bg-hover)] rounded text-[var(--color-text-secondary)] hover:text-[var(--status-failed-ink)] transition-colors" title="Archive">
                   <ArchiveIcon className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>

@@ -351,7 +351,7 @@ export default function ProfilePage() {
                 </div>
                 <ul className="grid grid-cols-2 gap-x-4 gap-y-0.5">
                   {strength.checks.map(c => (
-                    <li key={c.label} className={`flex items-center gap-1 text-xs ${c.ok ? 'text-[var(--status-passed)]' : 'text-[var(--color-text-faint)]'}`}>
+                    <li key={c.label} className={`flex items-center gap-1 text-xs ${c.ok ? 'text-[var(--status-passed-ink)]' : 'text-[var(--color-text-faint)]'}`}>
                       <Check className={`h-3 w-3 ${c.ok ? 'opacity-100' : 'opacity-0'}`} />
                       {c.label}
                     </li>
@@ -387,7 +387,7 @@ export default function ProfilePage() {
               </button>
             </div>
             {confirmPw && newPw !== confirmPw && (
-              <p className="text-xs text-[var(--status-failed)] mt-1">Passwords do not match</p>
+              <p className="text-xs text-[var(--status-failed-ink)] mt-1">Passwords do not match</p>
             )}
           </div>
 

@@ -157,7 +157,7 @@ export default function CompliancePackPanel({ releaseId, releaseName }: Props) {
 
       {isLoading && <LoadingSpinner />}
       {isError && (
-        <p className="text-xs text-[var(--status-failed)]">Could not load compliance pack history.</p>
+        <p className="text-xs text-[var(--status-failed-ink)]">Could not load compliance pack history.</p>
       )}
 
       {!isLoading && !isError && packs.length === 0 && (
@@ -181,7 +181,7 @@ export default function CompliancePackPanel({ releaseId, releaseName }: Props) {
                        to its own line rather than truncating), 2. the manifest digest (truncated, full
                        value in its title), 3. the actions (each unbroken; the row wraps). */}
                 <div className="flex items-start gap-2">
-                  <FileCheck className="h-3 w-3 mt-0.5 text-[var(--status-passed)] shrink-0" />
+                  <FileCheck className="h-3 w-3 mt-0.5 text-[var(--status-passed-ink)] shrink-0" />
                   <div className="flex-1 min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="inline-flex items-center gap-2 whitespace-nowrap">

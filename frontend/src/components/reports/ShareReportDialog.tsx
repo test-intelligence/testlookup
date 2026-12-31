@@ -201,7 +201,7 @@ export default function ShareReportDialog({ runId, open, onClose, slot }: {
             <Link2 className="h-3.5 w-3.5" />
             {creating ? 'Creating…' : 'Create link'}
           </button>
-          {error && <p role="alert" className="text-xs text-[var(--status-failed)]">{error}</p>}
+          {error && <p role="alert" className="text-xs text-[var(--status-failed-ink)]">{error}</p>}
         </section>
 
         {created?.share_url && (
@@ -222,7 +222,7 @@ export default function ShareReportDialog({ runId, open, onClose, slot }: {
               </button>
             </div>
             {created.warning && (
-              <p role="status" data-share-warning="" className="text-xs text-[var(--status-broken)]">{created.warning}</p>
+              <p role="status" data-share-warning="" className="text-xs text-[var(--status-broken-ink)]">{created.warning}</p>
             )}
           </section>
         )}
@@ -234,7 +234,7 @@ export default function ShareReportDialog({ runId, open, onClose, slot }: {
           {isLoading ? (
             <p className="text-xs text-[var(--color-text-muted)]">Loading share links…</p>
           ) : isError ? (
-            <p className="text-xs text-[var(--status-failed)]">The share links could not be loaded.</p>
+            <p className="text-xs text-[var(--status-failed-ink)]">The share links could not be loaded.</p>
           ) : links.length === 0 ? (
             <p className="text-xs text-[var(--color-text-muted)]">No share links for this run yet.</p>
           ) : (

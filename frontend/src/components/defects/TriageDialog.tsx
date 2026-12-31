@@ -51,7 +51,7 @@ export function TriageConflict({ message }: { message: string | null }) {
     <p
       role="alert"
       data-defect-conflict=""
-      className="mt-3 rounded-lg border border-[var(--status-failed-bd)] bg-[var(--status-failed-bg)] px-3 py-2 text-xs text-[var(--status-failed)]"
+      className="mt-3 rounded-lg border border-[var(--status-failed-bd)] bg-[var(--status-failed-bg)] px-3 py-2 text-xs text-[var(--status-failed-ink)]"
     >
       {message}
     </p>

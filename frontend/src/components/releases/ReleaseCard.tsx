@@ -322,7 +322,7 @@ export default function ReleaseCard({
               {dueLabel && (
                 <>
                   <span aria-hidden>·</span>
-                  <span className={clsx(overdue && 'text-[var(--status-failed)] font-medium')}>
+                  <span className={clsx(overdue && 'text-[var(--status-failed-ink)] font-medium')}>
                     {overdue ? `Overdue (${dueLabel})` : `Due ${dueLabel}`}
                   </span>
                 </>

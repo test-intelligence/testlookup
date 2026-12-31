@@ -144,10 +144,14 @@ describe('PolicyEditorPage: the simulator', () => {
     expect(before).toHaveTextContent('OriginalGOComposite: 18.3')
     expect(after).toHaveTextContent('SimulatedNO_GOComposite: 61.0')
     expect(result()).toHaveTextContent('The defect rule now blocks')
-    expect(result()).toHaveTextContent('No open defectsOpen defect count 3 exceeds limit of 0')
-    const dot = (rule: string) => within(result()).getByText(rule).previousElementSibling?.className
-    expect(dot('No open defects')).toContain('--status-failed-bg')
-    expect(dot('Few flaky tests')).toContain('--status-passed-bg')
+    // Issue 986: each rule's answer is a word beside a SOLID dot; the dot was the chip tint (about 1.2:1) and the only sign.
+    expect(result()).toHaveTextContent('FailedNo open defectsOpen defect count 3 exceeds limit of 0')
+    const word = (rule: string) => within(result()).getByText(rule).previousElementSibling
+    const dot = (rule: string) => word(rule)?.previousElementSibling?.className
+    expect(word('No open defects')).toHaveTextContent('Failed')
+    expect(word('Few flaky tests')).toHaveTextContent('Passed')
+    expect(dot('No open defects')).toContain('bg-[var(--ui-danger)]')
+    expect(dot('Few flaky tests')).toContain('bg-[var(--ui-success)]')
     expect(within(simulator()).getByRole('button', { name: 'Simulate' })).toBeEnabled()
     // Reads nothing and saves nothing.
     expect(getPolicy).not.toHaveBeenCalled()

@@ -86,7 +86,7 @@ const CHANNEL_META: Record<NotificationChannel, { label: string; icon: React.Ele
   slack: {
     label: 'Slack',
     icon: MessageSquare,
-    colour: 'text-[var(--status-passed)]',
+    colour: 'text-[var(--status-passed-ink)]',
     // Blank is delivered to the deployment's shared webhook, when an admin
     // set one (`manager.preference_webhook`): the admin page lists it.
     placeholder: 'Slack incoming webhook URL (leave blank to use the shared Slack channel)',
@@ -94,7 +94,7 @@ const CHANNEL_META: Record<NotificationChannel, { label: string; icon: React.Ele
   teams: {
     label: 'Microsoft Teams',
     icon: Users,
-    colour: 'text-[var(--status-flaky)]',
+    colour: 'text-[var(--status-flaky-ink)]',
     placeholder: 'Teams incoming webhook URL (leave blank to use the shared Teams channel)',
   },
 }
@@ -304,7 +304,7 @@ function ChannelCard({
           <span
             className={`text-xs px-2 py-0.5 rounded-full font-medium ${
               preference.enabled
-                ? 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed)]'
+                ? 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed-ink)]'
                 : 'bg-[var(--color-bg-hover)] text-[var(--color-text-muted)]'
             }`}
           >
@@ -447,7 +447,7 @@ function ChannelCard({
             {preference && (
               <button
                 onClick={() => setConfirmingRemove(true)}
-                className="ml-auto flex items-center gap-1.5 text-sm text-[var(--status-failed)] hover:text-[var(--status-failed)] transition-colors"
+                className="ml-auto flex items-center gap-1.5 text-sm text-[var(--status-failed-ink)] hover:text-[var(--status-failed-ink)] transition-colors"
               >
                 <Trash2 className="w-4 h-4" />
                 Remove
@@ -527,9 +527,9 @@ function HistoryPanel() {
             >
               <span className="mt-0.5">
                 {log.status === 'sent' ? (
-                  <CheckCircle className="w-4 h-4 text-[var(--status-passed)]" />
+                  <CheckCircle className="w-4 h-4 text-[var(--status-passed-ink)]" />
                 ) : (
-                  <XCircle className="w-4 h-4 text-[var(--status-failed)]" />
+                  <XCircle className="w-4 h-4 text-[var(--status-failed-ink)]" />
                 )}
               </span>
               <div className="flex-1 min-w-0">

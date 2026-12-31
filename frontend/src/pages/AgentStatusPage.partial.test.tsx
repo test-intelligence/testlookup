@@ -39,7 +39,7 @@ describe('AgentStatusPage — degraded pipeline rendering (BUG-004 regression, E
   })
 
   it('the degraded icon uses the broken warning tone, ahead of the completed check', () => {
-    const degraded = pageSource.search(/if \(degraded\) return <AlertTriangle[^>]*text-\[var\(--status-broken\)\]/)
+    const degraded = pageSource.search(/if \(degraded\) return <AlertTriangle[^>]*text-\[var\(--status-broken-ink\)\]/)
     const completed = pageSource.search(/status === 'completed' \|\| status === 'passed'/)
     expect(degraded).toBeGreaterThan(-1)
     expect(completed).toBeGreaterThan(degraded)

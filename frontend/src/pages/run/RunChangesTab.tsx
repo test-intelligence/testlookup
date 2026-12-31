@@ -25,6 +25,7 @@
  * W36 STRAT-08: "Likely affected tests" (`LikelyAffectedTestsCard`, its own
  * read) right after the main card: advisory, it never selects or skips tests.
  */
+import { RESULT_STATUS_TOKEN } from '@/components/ui/statusVocabulary'
 import { useEffect, useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { GitCommit, GitCompare } from 'lucide-react'
@@ -133,7 +134,7 @@ export default function RunChangesTab({
         <h2 className="m-0 text-sm font-semibold text-[var(--color-text)]">{words.title}</h2>
         {isLoading && <div className="flex justify-center py-8"><LoadingSpinner /></div>}
         {!isLoading && error && (
-          <p className="mt-3 text-sm text-[var(--status-failed)]">Could not load the regression diff for this run.</p>
+          <p className="mt-3 text-sm text-[var(--status-failed-ink)]">Could not load the regression diff for this run.</p>
         )}
         {!isLoading && !error && data && !data.baseline_available && (
           <>
@@ -145,17 +146,17 @@ export default function RunChangesTab({
           <div className="mt-4 space-y-4">
             <div className="grid grid-cols-3 gap-3 text-center">
               <div className="bg-[var(--color-bg-secondary)]/80 rounded-lg p-2">
-                <p className={clsx('text-xl font-bold tabular-nums', (data.pass_rate_delta ?? 0) >= 0 ? 'text-[var(--status-passed)]' : 'text-[var(--status-failed)]')}>
+                <p className={clsx('text-xl font-bold tabular-nums', (data.pass_rate_delta ?? 0) >= 0 ? 'text-[var(--status-passed-ink)]' : 'text-[var(--status-failed-ink)]')}>
                   {(data.pass_rate_delta ?? 0) >= 0 ? '+' : ''}{data.pass_rate_delta?.toFixed(1)}%
                 </p>
                 <p className="text-xs text-[var(--color-text-muted)] mt-0.5">Pass rate delta</p>
               </div>
               <div className="bg-[var(--color-bg-secondary)]/80 rounded-lg p-2">
-                <p className="text-xl font-bold text-[var(--status-failed)]">{data.new_failing_count ?? 0}</p>
+                <p className="text-xl font-bold text-[var(--status-failed-ink)]">{data.new_failing_count ?? 0}</p>
                 <p className="text-xs text-[var(--color-text-muted)] mt-0.5">New failures</p>
               </div>
               <div className="bg-[var(--color-bg-secondary)]/80 rounded-lg p-2">
-                <p className="text-xl font-bold text-[var(--status-passed)]">{data.resolved_count ?? 0}</p>
+                <p className="text-xl font-bold text-[var(--status-passed-ink)]">{data.resolved_count ?? 0}</p>
                 <p className="text-xs text-[var(--color-text-muted)] mt-0.5">Resolved</p>
               </div>
             </div>
@@ -185,7 +186,7 @@ export default function RunChangesTab({
                     />
                   ) : (
                     <li key={i} className="text-sm text-[var(--color-text-secondary)] flex items-center gap-2">
-                      <div className="h-1.5 w-1.5 rounded-full bg-[var(--status-failed-bg)] flex-shrink-0" />
+                      <div aria-hidden="true" className="h-1.5 w-1.5 rounded-full flex-shrink-0" style={{ background: RESULT_STATUS_TOKEN.failed.hue }} />
                       {t.test_name}
                       {t.suite_name && <span className="text-[var(--color-text-muted)] text-xs">· {t.suite_name}</span>}
                     </li>
@@ -350,7 +351,7 @@ function NewFailureNarrowRow({
   return (
     <li className="text-sm text-[var(--color-text-secondary)]" data-new-failure-narrowable="">
       <div className="flex items-center gap-2">
-        <div className="h-1.5 w-1.5 rounded-full bg-[var(--status-failed-bg)] flex-shrink-0" />
+        <div aria-hidden="true" className="h-1.5 w-1.5 rounded-full flex-shrink-0" style={{ background: RESULT_STATUS_TOKEN.failed.hue }} />
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
           {testName}
           {suiteName && <span className="text-[var(--color-text-muted)] text-xs"> · {suiteName}</span>}

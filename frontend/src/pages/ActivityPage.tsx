@@ -342,7 +342,7 @@ export default function ActivityPage() {
                 {error && (
                   <span
                     role="status"
-                    className="text-2xs text-[var(--status-failed)]"
+                    className="text-2xs text-[var(--status-failed-ink)]"
                   >
                     Couldn&apos;t load older events
                   </span>

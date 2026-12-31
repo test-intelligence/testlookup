@@ -57,8 +57,8 @@ function categoryBadgeStyle(category: string | null | undefined): CSSProperties 
 
 const DEPTH_LABEL: Record<string, { label: string; colour: string }> = {
   fast_path: { label: 'Fast-path classifier',         colour: 'text-[var(--color-text)]' },
-  standard:  { label: 'Standard ReAct investigation', colour: 'text-[var(--status-passed)]' },
-  deep:      { label: 'Deep ReAct investigation',     colour: 'text-[var(--status-flaky)]' },
+  standard:  { label: 'Standard ReAct investigation', colour: 'text-[var(--status-passed-ink)]' },
+  deep:      { label: 'Deep ReAct investigation',     colour: 'text-[var(--status-flaky-ink)]' },
 }
 
 // ── Confidence + Why sub-component ──────────────────────────────────────────
@@ -357,8 +357,8 @@ export default function AIAnalysisPanel({
     return (
       <div className="card border-[var(--status-failed-bd)]/50">
         <div className="flex items-center gap-3 mb-3">
-          <AlertTriangle className="h-5 w-5 text-[var(--status-failed)]" />
-          <p className="font-semibold text-[var(--status-failed)]">Analysis Failed</p>
+          <AlertTriangle className="h-5 w-5 text-[var(--status-failed-ink)]" />
+          <p className="font-semibold text-[var(--status-failed-ink)]">Analysis Failed</p>
         </div>
         {/* D-13: name the configured mode; in Rules / classifier mode never mention a model. */}
         <p className="text-sm text-[var(--color-text-muted)] mb-4">
@@ -524,7 +524,7 @@ export default function AIAnalysisPanel({
               <ul className="space-y-1.5">
                 {result.recommended_actions.map((action, i) => (
                   <li key={i} className="flex items-start gap-2 text-sm text-[var(--color-text-secondary)]">
-                    <CheckCircle className="h-4 w-4 text-[var(--status-passed)] flex-shrink-0 mt-0.5" />
+                    <CheckCircle className="h-4 w-4 text-[var(--status-passed-ink)] flex-shrink-0 mt-0.5" />
                     {action}
                   </li>
                 ))}

@@ -199,7 +199,7 @@ export default function GatePanel({ releaseId, onEvaluate, evaluating = false }:
       {isLoading ? (
         <div className="flex items-center justify-center py-4"><LoadingSpinner size="sm" /></div>
       ) : error ? (
-        <p className="text-sm text-[var(--status-failed)]">
+        <p className="text-sm text-[var(--status-failed-ink)]">
           The release gate could not be loaded.{' '}
           <button type="button" onClick={() => void mutate()} className="text-[var(--color-accent)] hover:underline">Retry</button>
         </p>

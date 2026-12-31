@@ -172,7 +172,7 @@ function ChainRow({ entry, isActive }: { entry: FallbackChainEntry; isActive: bo
   return (
     <li className="flex items-start gap-2 py-1.5" data-testid={`chain-${entry.mode}`}>
       <Icon
-        className={`mt-0.5 h-4 w-4 flex-shrink-0 ${entry.available ? 'text-[var(--status-passed)]' : 'text-[var(--status-failed)]'}`}
+        className={`mt-0.5 h-4 w-4 flex-shrink-0 ${entry.available ? 'text-[var(--status-passed-ink)]' : 'text-[var(--status-failed-ink)]'}`}
         aria-hidden="true"
       />
       <div className="min-w-0">
@@ -280,7 +280,7 @@ function ModelStatusCard({
               D-23: the server's code becomes a sentence; the internal address is shown to admins only. */}
           {status.ollama_reachable ? (
             <p className="text-xs text-[var(--color-text-muted)] flex items-start gap-1.5">
-              <CheckCircle2 className="mt-px h-3.5 w-3.5 flex-shrink-0 text-[var(--status-passed)]" aria-hidden="true" />
+              <CheckCircle2 className="mt-px h-3.5 w-3.5 flex-shrink-0 text-[var(--status-passed-ink)]" aria-hidden="true" />
               {/* One text run: in a half-width card (P5) bare flex text nodes wrapped as columns. */}
               <span className="min-w-0 break-words">
                 Ollama reachable{isAdmin && status.ollama_base_url ? <> at <code className="text-[var(--color-text)]">{status.ollama_base_url}</code></> : null} —{' '}
@@ -444,7 +444,7 @@ export default function AIConfigPage() {
   }
 
   if (loading) return <div className="flex justify-center py-16"><LoadingSpinner size="lg" /></div>
-  if (error) return <div className="card text-[var(--status-failed)] text-sm">{error}</div>
+  if (error) return <div className="card text-[var(--status-failed-ink)] text-sm">{error}</div>
   if (!config) return null
 
   const llmTier = modelStatus?.fallback_chain.find(e => e.mode === 'llm')
@@ -863,25 +863,25 @@ export default function AIConfigPage() {
             <h3 className="text-sm font-semibold text-[var(--color-text)]">Cloud API Keys</h3>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label htmlFor="ai-secret-0" className="block text-xs text-[var(--color-text-muted)] mb-1">OpenAI API Key {config.openai_key_set && <span className="text-[var(--status-passed)]">(set)</span>}</label>
+                <label htmlFor="ai-secret-0" className="block text-xs text-[var(--color-text-muted)] mb-1">OpenAI API Key {config.openai_key_set && <span className="text-[var(--status-passed-ink)]">(set)</span>}</label>
                 <input id="ai-secret-0" type="password" placeholder={config.openai_key_set ? '••••••••' : 'sk-...'} disabled={!isAdmin}
                   onChange={e => upd('openai_api_key', e.target.value || undefined)}
                   className="w-full bg-[var(--color-bg-card)] border border-[var(--color-border)] text-[var(--color-text)] text-sm rounded px-3 py-2 disabled:opacity-50" />
               </div>
               <div>
-                <label htmlFor="ai-secret-1" className="block text-xs text-[var(--color-text-muted)] mb-1">Google API Key {config.google_key_set && <span className="text-[var(--status-passed)]">(set)</span>}</label>
+                <label htmlFor="ai-secret-1" className="block text-xs text-[var(--color-text-muted)] mb-1">Google API Key {config.google_key_set && <span className="text-[var(--status-passed-ink)]">(set)</span>}</label>
                 <input id="ai-secret-1" type="password" placeholder={config.google_key_set ? '••••••••' : 'AIza...'} disabled={!isAdmin}
                   onChange={e => upd('google_api_key', e.target.value || undefined)}
                   className="w-full bg-[var(--color-bg-card)] border border-[var(--color-border)] text-[var(--color-text)] text-sm rounded px-3 py-2 disabled:opacity-50" />
               </div>
               <div>
-                <label htmlFor="ai-secret-2" className="block text-xs text-[var(--color-text-muted)] mb-1">Anthropic API Key {config.anthropic_key_set && <span className="text-[var(--status-passed)]">(set)</span>}</label>
+                <label htmlFor="ai-secret-2" className="block text-xs text-[var(--color-text-muted)] mb-1">Anthropic API Key {config.anthropic_key_set && <span className="text-[var(--status-passed-ink)]">(set)</span>}</label>
                 <input id="ai-secret-2" type="password" placeholder={config.anthropic_key_set ? '••••••••' : 'sk-ant-...'} disabled={!isAdmin}
                   onChange={e => upd('anthropic_api_key', e.target.value || undefined)}
                   className="w-full bg-[var(--color-bg-card)] border border-[var(--color-border)] text-[var(--color-text)] text-sm rounded px-3 py-2 disabled:opacity-50" />
               </div>
               <div>
-                <label htmlFor="ai-secret-3" className="block text-xs text-[var(--color-text-muted)] mb-1">OpenRouter API Key {config.openrouter_key_set && <span className="text-[var(--status-passed)]">(set)</span>}</label>
+                <label htmlFor="ai-secret-3" className="block text-xs text-[var(--color-text-muted)] mb-1">OpenRouter API Key {config.openrouter_key_set && <span className="text-[var(--status-passed-ink)]">(set)</span>}</label>
                 <input id="ai-secret-3" type="password" placeholder={config.openrouter_key_set ? '••••••••' : 'sk-or-v1-...'} disabled={!isAdmin}
                   onChange={e => upd('openrouter_api_key', e.target.value || undefined)}
                   className="w-full bg-[var(--color-bg-card)] border border-[var(--color-border)] text-[var(--color-text)] text-sm rounded px-3 py-2 disabled:opacity-50" />

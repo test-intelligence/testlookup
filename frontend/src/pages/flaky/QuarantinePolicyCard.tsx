@@ -36,7 +36,7 @@ export const POLICY_READ_ONLY_TEXT = 'Only a QA lead can change the quarantine p
 const LABEL = 'block text-xs font-medium text-[var(--color-text-muted)] mb-1.5'
 const HINT = 'mt-1 text-xs text-[var(--color-text-muted)]'
 /** The range beside a field whose value is outside it. */
-const RANGE = 'text-xs text-[var(--status-failed)]'
+const RANGE = 'text-xs text-[var(--status-failed-ink)]'
 
 type RequestError = { response?: { data?: { detail?: unknown } } }
 
@@ -293,7 +293,7 @@ function PolicyForm({
         </div>
       )}
       {saveError && (
-        <p role="alert" className="text-sm text-[var(--status-failed)]" data-policy-save-error="">
+        <p role="alert" className="text-sm text-[var(--status-failed-ink)]" data-policy-save-error="">
           {saveError}
         </p>
       )}
@@ -343,7 +343,7 @@ export default function QuarantinePolicyCard({
       <div
         role="alert"
         data-policy-unavailable=""
-        className="flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm border-[var(--status-broken-bd)] bg-[var(--status-broken-bg)] text-[var(--status-broken)]"
+        className="flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm border-[var(--status-broken-bd)] bg-[var(--status-broken-bg)] text-[var(--status-broken-ink)]"
       >
         <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden />
         <span className="flex-1">{POLICY_UNREADABLE_TEXT}</span>

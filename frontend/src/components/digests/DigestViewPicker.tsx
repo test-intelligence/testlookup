@@ -55,7 +55,7 @@ export default function DigestViewPicker({
   }
   if (source.error) {
     return (
-      <span className="block py-2 text-xs text-[var(--status-failed)]" data-digest-view-error="">
+      <span className="block py-2 text-xs text-[var(--status-failed-ink)]" data-digest-view-error="">
         Saved views could not be read.{' '}
         <button type="button" onClick={source.request} className="underline">
           Retry

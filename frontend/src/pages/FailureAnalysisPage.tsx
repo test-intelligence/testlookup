@@ -959,7 +959,7 @@ function TopFailingTable({
       >
         {perTestRowsMissing ? (
           <div className="px-4 py-6 flex flex-col items-center text-center">
-            <TriangleAlert className="h-8 w-8 mb-2" style={{ color: 'var(--status-broken)' }} />
+            <TriangleAlert className="h-8 w-8 mb-2" style={{ color: 'var(--status-broken-ink)' }} />
             <p className="text-sm text-[var(--color-text-secondary)] m-0 max-w-md">
               <strong style={{ color: 'var(--color-text)' }}>{failingExecutions}</strong>{' '}
               failing execution{failingExecutions === 1 ? '' : 's'} detected in this window,
@@ -969,7 +969,7 @@ function TopFailingTable({
           </div>
         ) : (
           <div className="px-4 py-6 flex flex-col items-center text-center">
-            <ShieldCheck className="h-8 w-8 mb-2" style={{ color: 'var(--status-passed)' }} />
+            <ShieldCheck className="h-8 w-8 mb-2" style={{ color: 'var(--status-passed-ink)' }} />
             <p className="text-sm text-[var(--color-text-secondary)] m-0">
               No failing tests in this window — every recent run passed.
             </p>
@@ -1089,14 +1089,14 @@ function FailingRowEl({
               title={open ? 'Hide the latest failure' : 'Show the latest failure'}
               onClick={() => onToggle(row.key)}
               className="min-w-0 truncate text-left font-mono text-sm font-medium hover:underline"
-              style={{ color: 'var(--status-failed)' }}
+              style={{ color: 'var(--status-failed-ink)' }}
             >
               {test.test_name}
             </button>
             {suite && <span className="text-2xs text-[var(--color-text-muted)] truncate">{suite}</span>}
             {test.failure_step && (
               <span className="text-2xs text-[var(--color-text-muted)] truncate" title={`Failed at step: ${test.failure_step}`}>
-                failed at: <span className="font-mono" style={{ color: 'var(--status-failed)' }}>{test.failure_step}</span>
+                failed at: <span className="font-mono" style={{ color: 'var(--status-failed-ink)' }}>{test.failure_step}</span>
               </span>
             )}
           </div>
@@ -1108,7 +1108,7 @@ function FailingRowEl({
           : <span className="text-[var(--color-text-faint)]">—</span>}
       </Td>
       <Td numeric>
-        <div className="text-sm font-semibold tabular-nums" style={{ color: 'var(--status-failed)' }}>{test.fail_count}</div>
+        <div className="text-sm font-semibold tabular-nums" style={{ color: 'var(--status-failed-ink)' }}>{test.fail_count}</div>
         {/* Wraps: on one line this cell pushed the table past its card at
             1280 px and the Jira / Suspects row actions off-screen. */}
         <div data-failure-rate="" className="text-2xs text-[var(--color-text-muted)]">
@@ -1212,7 +1212,7 @@ function FailureDetail({ test }: { test: TopFailingItem }) {
         <pre
           data-failure-error=""
           className="m-0 mt-1.5 whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-xs"
-          style={{ color: 'var(--status-failed)' }}
+          style={{ color: 'var(--status-failed-ink)' }}
         >
           {test.latest_error}
         </pre>
@@ -1265,7 +1265,7 @@ function SignalCell({ row }: { row: FailingRow }) {
       <div className="flex flex-col gap-0.5">
         <span className="inline-flex items-center gap-1.5">
           <Pill tone="warn" title="Intermittent pass/fail on the same SHA: re-runs won't fix it — investigate the race or fixture.">Flaky</Pill>
-          <span className="text-2xs tabular-nums" style={{ color: 'var(--status-broken)' }}>{Math.round(flaky.failure_rate_pct)}% flake</span>
+          <span className="text-2xs tabular-nums" style={{ color: 'var(--status-broken-ink)' }}>{Math.round(flaky.failure_rate_pct)}% flake</span>
         </span>
         {flaky.likely_cause && <span className="text-2xs text-[var(--color-text-muted)] leading-tight">{flaky.likely_cause}</span>}
       </div>
@@ -1694,7 +1694,7 @@ function FailureCategoryCard({ categories, totalFailures, uncategorizedPct, onCo
             className="flex items-start gap-2 rounded-md p-2.5 mb-3 text-xs"
             style={{ background: 'color-mix(in srgb, var(--status-broken) 8%, transparent)', border: '1px solid color-mix(in srgb, var(--status-broken) 28%, transparent)', color: 'var(--color-text-secondary)' }}
           >
-            <AlertTriangle className="h-3.5 w-3.5 flex-none mt-0.5" style={{ color: 'var(--status-broken)' }} />
+            <AlertTriangle className="h-3.5 w-3.5 flex-none mt-0.5" style={{ color: 'var(--status-broken-ink)' }} />
             <span>
               Classifier confidence low — {Math.round(uncategorizedPct)}% of failures are sitting in <em>Unknown</em>.{' '}
               {onCorrect && (
@@ -2119,7 +2119,7 @@ function MuteTestModal({
         </div>
 
         <label className="block mt-3 text-xs font-medium text-[var(--color-text)]">
-          Reason <span style={{ color: 'var(--status-failed)' }}>*</span>
+          Reason <span style={{ color: 'var(--status-failed-ink)' }}>*</span>
           <textarea
             value={reason}
             onChange={e => setReason(e.target.value)}

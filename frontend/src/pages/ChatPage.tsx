@@ -59,7 +59,7 @@ function SessionItem({
       <button
         type="button"
         onClick={(e) => { e.stopPropagation(); onDelete() }}
-        className="opacity-0 group-hover:opacity-100 text-[var(--color-text-muted)] hover:text-[var(--status-failed)] transition-all"
+        className="opacity-0 group-hover:opacity-100 text-[var(--color-text-muted)] hover:text-[var(--status-failed-ink)] transition-all"
         title="Delete this conversation"
         aria-label="Delete conversation"
       >

@@ -16,7 +16,7 @@ export function StatusPill({ status, map }: { status: string; map: Record<string
 /** The AI quality score, or a dash when none was computed. */
 export function QualityScore({ score }: { score?: number }) {
   if (score == null) return <span className="text-[var(--color-text-faint)] text-xs">—</span>
-  const color = score >= 80 ? 'text-[var(--status-passed)]' : score >= 60 ? 'text-[var(--status-broken)]' : 'text-[var(--status-failed)]'
+  const color = score >= 80 ? 'text-[var(--status-passed-ink)]' : score >= 60 ? 'text-[var(--status-broken-ink)]' : 'text-[var(--status-failed-ink)]'
   return <span className={clsx('text-sm font-semibold tabular-nums', color)}>{score}</span>
 }
 

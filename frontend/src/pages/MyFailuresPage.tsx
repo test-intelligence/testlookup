@@ -310,7 +310,7 @@ export default function MyFailuresPage() {
             {isLoading && !data ? (
               <div className="flex items-center justify-center py-16"><LoadingSpinner size="lg" /></div>
             ) : error ? (
-              <div className="flex items-center gap-2 text-sm text-[var(--status-broken)] bg-[var(--status-broken-bg)]/20 border border-[var(--status-broken-bd)]/30 rounded px-3 py-3">
+              <div className="flex items-center gap-2 text-sm text-[var(--status-broken-ink)] bg-[var(--status-broken-bg)]/20 border border-[var(--status-broken-bd)]/30 rounded px-3 py-3">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
                 Couldn’t load your failures. The inbox will retry automatically.
               </div>
@@ -696,7 +696,7 @@ function ReassignModal({
         {loading ? (
           <div className="py-8 flex justify-center"><LoadingSpinner /></div>
         ) : error ? (
-          <div className="text-xs text-[var(--status-broken)] bg-[var(--status-broken-bg)]/20 border border-[var(--status-broken-bd)]/30 rounded px-3 py-2">
+          <div className="text-xs text-[var(--status-broken-ink)] bg-[var(--status-broken-bg)]/20 border border-[var(--status-broken-bd)]/30 rounded px-3 py-2">
             {error}
           </div>
         ) : !hasAny ? (

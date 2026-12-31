@@ -140,7 +140,7 @@ export function PendingAnswer({
           role="alert"
           data-testid="chat-error"
         >
-          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-[var(--status-failed)]" />
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-[var(--status-failed-ink)]" />
           <div className="flex-1">
             <p className="text-[var(--color-text)]">{pending.error.message}</p>
             {pending.answer && <p className="text-xs text-[var(--color-text-muted)] mt-0.5">The text above is incomplete and was not saved.</p>}

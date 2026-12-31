@@ -105,7 +105,7 @@ function ReleaseTag({ releaseName, onSet, canEdit, canOpen = true }: {
           onKeyDown={e => { if (e.key === 'Enter') handleSave(); if (e.key === 'Escape') setEditing(false) }}
           className="bg-[var(--color-bg-hover)] border border-[var(--color-border-light)] rounded px-2 py-0.5 text-xs text-[var(--color-text)] placeholder-[var(--color-text-faint)] w-44 focus:outline-none focus:border-[var(--color-border)]"
         />
-        <button onClick={handleSave} disabled={saving} aria-label="Save release" className="text-[var(--status-passed)] hover:text-[var(--status-passed)] disabled:opacity-50">
+        <button onClick={handleSave} disabled={saving} aria-label="Save release" className="text-[var(--status-passed-ink)] hover:text-[var(--status-passed-ink)] disabled:opacity-50">
           <Check className="h-4 w-4" />
         </button>
         <button onClick={() => setEditing(false)} aria-label="Cancel" className="text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]">
@@ -121,7 +121,7 @@ function ReleaseTag({ releaseName, onSet, canEdit, canOpen = true }: {
         {canOpen ? (
           <button
             onClick={() => navigate('/releases')}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--status-flaky-bg)]/40 text-[var(--status-flaky)] hover:bg-[var(--status-flaky-bg)]/50 transition-colors"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--status-flaky-bg)]/40 text-[var(--status-flaky-ink)] hover:bg-[var(--status-flaky-bg)]/50 transition-colors"
           >
             <Package className="h-3 w-3" />
             {releaseName}

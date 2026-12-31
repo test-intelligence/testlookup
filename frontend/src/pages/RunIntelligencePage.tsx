@@ -367,7 +367,7 @@ function PipelineRibbon({
         <div>
           <h3 className="text-sm font-semibold m-0 text-[var(--color-text)]">Analysis pipeline · Deep Analysis</h3>
           <div className="text-xs text-[var(--color-text-muted)] mt-0.5">
-            <strong style={{ color: 'var(--status-passed)', fontWeight: 500 }}>● {allDone ? 'Completed' : 'Running'}</strong>
+            <strong style={{ color: 'var(--status-passed-ink)', fontWeight: 500 }}>● {allDone ? 'Completed' : 'Running'}</strong>
             {' · '}
             {aligned.length} stages
             {' · '}{completedCount} done
@@ -1087,7 +1087,7 @@ export function AIConfidenceCard({
                 className="flex items-center gap-2 text-xs text-[var(--color-text-secondary)] rounded-sm px-2.5 py-1.5"
                 style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)' }}
               >
-                <XCircle className="h-3.5 w-3.5 flex-none" style={{ color: 'var(--status-failed)' }} />
+                <XCircle className="h-3.5 w-3.5 flex-none" style={{ color: 'var(--status-failed-ink)' }} />
                 {g.label}
               </div>
             ))}
@@ -1100,7 +1100,7 @@ export function AIConfidenceCard({
               <span
                 key={i}
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs"
-                style={{ background: 'color-mix(in srgb, var(--status-passed) 10%, transparent)', color: 'var(--status-passed)', border: '1px solid color-mix(in srgb, var(--status-passed) 25%, transparent)' }}
+                style={{ background: 'color-mix(in srgb, var(--status-passed) 10%, transparent)', color: 'var(--status-passed-ink)', border: '1px solid color-mix(in srgb, var(--status-passed) 25%, transparent)' }}
               >
                 <Check className="h-2.5 w-2.5" strokeWidth={3} /> {c}
               </span>
@@ -1371,7 +1371,7 @@ function VerdictBanner({
         action={{ label: 'Decision trail', onClick: onDecisionTrail }}
       />
       {override && (
-        <p data-verdict-override="" className="m-0 px-1 text-sm text-[var(--status-broken)]">
+        <p data-verdict-override="" className="m-0 px-1 text-sm text-[var(--status-broken-ink)]">
           Overridden to <strong>{GATE_THEME[override.to].label}</strong>
           {override.by && <> by <span className="text-[var(--color-text)]">{override.by}</span></>}
           {' · '}<span className="text-[var(--color-text-secondary)]">{override.reason}</span>
@@ -1381,9 +1381,9 @@ function VerdictBanner({
       {lede && <p className="m-0 max-w-[90ch] px-1 text-sm text-[var(--color-text-secondary)]">{lede}</p>}
       {blockers.length > 0 && (
         <p className="m-0 flex items-center gap-2 px-1 text-sm text-[var(--color-text-secondary)]">
-          <XCircle aria-hidden className="h-4 w-4 flex-none text-[var(--status-failed)]" />
+          <XCircle aria-hidden className="h-4 w-4 flex-none text-[var(--status-failed-ink)]" />
           <span className="min-w-0">
-            <strong className="text-[var(--status-failed)]">Blocking</strong> · {blockers[0]}
+            <strong className="text-[var(--status-failed-ink)]">Blocking</strong> · {blockers[0]}
             {blockers.length > 1 && <span className="text-[var(--color-text-muted)]"> · +{blockers.length - 1} more</span>}
           </span>
           {verdict.affectedSuite && (
@@ -1554,7 +1554,7 @@ export function RunIntelligenceBody({
     return (
       <div className="space-y-4">
         <EmptyState
-          icon={<AlertTriangle className="h-8 w-8 text-[var(--status-failed)]" />}
+          icon={<AlertTriangle className="h-8 w-8 text-[var(--status-failed-ink)]" />}
           title="Could not load Run Intelligence"
           description="Could not fetch analysis data for this run."
         />

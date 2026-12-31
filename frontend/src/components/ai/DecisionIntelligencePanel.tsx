@@ -330,9 +330,9 @@ export default function DecisionIntelligencePanel({
           )}
         </div>
         <span role={verified ? 'status' : undefined} className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold">
-          {verified ? <ShieldCheck aria-hidden className="h-4 w-4 text-[var(--status-passed)]" />
+          {verified ? <ShieldCheck aria-hidden className="h-4 w-4 text-[var(--status-passed-ink)]" />
             : state === 'pending' ? <Clock3 aria-hidden className="h-4 w-4 text-[var(--color-text-muted)]" />
-            : <ShieldX aria-hidden className="h-4 w-4 text-[var(--status-failed)]" />}
+            : <ShieldX aria-hidden className="h-4 w-4 text-[var(--status-failed-ink)]" />}
           {state === 'verified' ? 'Verified'
             : state === 'verified_gaps'
               ? (coverage && coverage.integrityOk
@@ -348,7 +348,7 @@ export default function DecisionIntelligencePanel({
 
       {(state === 'rejected_stale' || state === 'rejected_empty') && (
         <div role="alert" className="mt-3 flex gap-2 rounded-md border border-[var(--alert-border-soft)] bg-[var(--alert-bg-soft)] p-3 text-sm">
-          <AlertTriangle aria-hidden className="h-4 w-4 flex-none text-[var(--status-failed)]" />
+          <AlertTriangle aria-hidden className="h-4 w-4 flex-none text-[var(--status-failed-ink)]" />
           <div>
             <strong>{stale ? 'Showing the last verified report.' : 'No verified decision report is available.'}</strong>{' '}
             The latest attempt was rejected by terminal verification
@@ -367,7 +367,7 @@ export default function DecisionIntelligencePanel({
       )}
 
       {state === 'inconsistent' && (
-        <p className="mt-3 mb-0 text-sm text-[var(--status-failed)]">
+        <p className="mt-3 mb-0 text-sm text-[var(--status-failed-ink)]">
           {disagreement}{' '}
           {trust.earlierVerifiedReport
             ? 'Showing the last verified report for reference. It is not decision-ready.'
@@ -446,7 +446,7 @@ export default function DecisionIntelligencePanel({
               Verification and provenance
             </button>
             {expanded && <div id={detailsId} className="mt-2 grid gap-2 sm:grid-cols-2">
-              <p className="m-0"><CheckCircle2 aria-hidden className="mr-1 inline h-3.5 w-3.5 text-[var(--status-passed)]" />Report checks: {reportPassedChecks} passed, {reportFailedChecks} failed</p>
+              <p className="m-0"><CheckCircle2 aria-hidden className="mr-1 inline h-3.5 w-3.5 text-[var(--status-passed-ink)]" />Report checks: {reportPassedChecks} passed, {reportFailedChecks} failed</p>
               <p className="m-0">Repairs: {displayReport.verification.repairs?.length ? displayReport.verification.repairs.join(', ') : 'None'}</p>
               <p className="m-0">Source agents: {displayReport.source_stages.join(', ') || 'None'}</p>
               <p className="m-0">Latest failed checks: {failedChecks.length ? failedChecks.map(item => item.name).join(', ') : 'None'}</p>

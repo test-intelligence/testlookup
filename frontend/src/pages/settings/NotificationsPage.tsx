@@ -61,7 +61,7 @@ function SmtpLoadFailure({ error }: { error: unknown }) {
       style={{
         borderColor: 'var(--status-broken-bd)',
         background: 'var(--status-broken-bg)',
-        color: 'var(--status-broken)',
+        color: 'var(--status-broken-ink)',
       }}
     >
       <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden />
@@ -184,7 +184,7 @@ export function SmtpConfigCard() {
         <span
           className={`text-xs px-2 py-0.5 rounded-full font-medium ${
             enabled
-              ? 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed)]'
+              ? 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed-ink)]'
               : 'bg-[var(--color-bg-hover)] text-[var(--color-text-muted)]'
           }`}
         >
@@ -352,13 +352,13 @@ export function SmtpConfigCard() {
                 {passwordSet && password === '' && (
                   <div className="mt-1.5" data-testid="smtp-password-status">
                     {clearPassword ? (
-                      <span className="text-xs text-[var(--status-broken)] flex items-center gap-1">
+                      <span className="text-xs text-[var(--status-broken-ink)] flex items-center gap-1">
                         <XCircle className="w-3.5 h-3.5" />
                         Password will be cleared on save.{' '}
                         <button
                           type="button"
                           onClick={() => setClearPassword(false)}
-                          className="underline hover:text-[var(--status-broken)]"
+                          className="underline hover:text-[var(--status-broken-ink)]"
                         >
                           Undo
                         </button>
@@ -370,7 +370,7 @@ export function SmtpConfigCard() {
                       // 2026-10-10) when it had saved. Say it is stored; keep
                       // Clear as a quiet secondary action.
                       <span className="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
-                        <CheckCircle className="w-3.5 h-3.5 text-[var(--status-passed)]" />
+                        <CheckCircle className="w-3.5 h-3.5 text-[var(--status-passed-ink)]" />
                         Password saved. Leave blank to keep it.{' '}
                         <button
                           type="button"
@@ -398,7 +398,7 @@ export function SmtpConfigCard() {
                   Toggle between implicit TLS (typically port 465) and STARTTLS (typically port 587). Plain SMTP is not supported.
                 </p>
                 {tlsMismatch(port, implicitTls) && (
-                  <p className="text-xs text-[var(--status-broken)] mt-1 flex items-center gap-1" data-testid="smtp-tls-mismatch">
+                  <p className="text-xs text-[var(--status-broken-ink)] mt-1 flex items-center gap-1" data-testid="smtp-tls-mismatch">
                     <AlertTriangle className="w-3.5 h-3.5" />
                     {tlsMismatch(port, implicitTls)}
                   </p>
@@ -463,14 +463,14 @@ function sharedChannelState(enabled: boolean, webhookSet: boolean): { pill: stri
   if (enabled && webhookSet) {
     return {
       pill: 'Delivering',
-      pillClass: 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed)]',
+      pillClass: 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed-ink)]',
       detail: 'On, with a webhook',
     }
   }
   if (enabled) {
     return {
       pill: 'No webhook',
-      pillClass: 'bg-[var(--status-broken-bg)] text-[var(--status-broken)]',
+      pillClass: 'bg-[var(--status-broken-bg)] text-[var(--status-broken-ink)]',
       detail: 'On, but no webhook is set: nothing is delivered',
     }
   }
@@ -489,7 +489,7 @@ function SharedChannelsLoadFailure({ error }: { error: unknown }) {
       role="alert"
       data-testid="shared-channels-unavailable"
       className="m-4 flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm"
-      style={{ borderColor: 'var(--status-broken-bd)', background: 'var(--status-broken-bg)', color: 'var(--status-broken)' }}
+      style={{ borderColor: 'var(--status-broken-bd)', background: 'var(--status-broken-bg)', color: 'var(--status-broken-ink)' }}
     >
       <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden />
       <div>

@@ -41,9 +41,9 @@ import type { AttributionItem, AttributionVerdict } from '@/types/attribution'
  * added without deciding how it looks — the vocabulary-subset defect class.
  */
 const VERDICT_CLASS: Record<AttributionVerdict, string> = {
-  LIKELY_YOUR_CHANGE: 'bg-[var(--status-failed)]/15 text-[var(--status-failed)]',
-  LIKELY_INFRA: 'bg-[var(--status-broken)]/15 text-[var(--status-broken)]',
-  LIKELY_FLAKY: 'bg-[var(--status-flaky)]/15 text-[var(--status-flaky)]',
+  LIKELY_YOUR_CHANGE: 'bg-[var(--status-failed)]/15 text-[var(--status-failed-ink)]',
+  LIKELY_INFRA: 'bg-[var(--status-broken)]/15 text-[var(--status-broken-ink)]',
+  LIKELY_FLAKY: 'bg-[var(--status-flaky)]/15 text-[var(--status-flaky-ink)]',
   // Deliberately muted rather than invisible: uncertainty is information.
   UNCERTAIN: 'bg-[var(--color-bg-secondary)] text-[var(--color-text-muted)]',
 }

@@ -33,9 +33,9 @@ const NEUTRAL_ROLE = 'bg-[var(--color-bg-hover)] text-[var(--color-text)]'
 const ROLE_COLORS: Record<UserRole, string> = {
   VIEWER: 'bg-[var(--color-bg-hover)] text-[var(--color-text-secondary)]',
   TESTER: 'bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)]',
-  QA_ENGINEER: 'bg-[var(--status-passed-bg)]/50 text-[var(--status-passed)]',
-  QA_LEAD: 'bg-[var(--status-broken-bg)]/50 text-[var(--status-broken)]',
-  ADMIN: 'bg-[var(--status-failed-bg)]/50 text-[var(--status-failed)]',
+  QA_ENGINEER: 'bg-[var(--status-passed-bg)]/50 text-[var(--status-passed-ink)]',
+  QA_LEAD: 'bg-[var(--status-broken-bg)]/50 text-[var(--status-broken-ink)]',
+  ADMIN: 'bg-[var(--status-failed-bg)]/50 text-[var(--status-failed-ink)]',
   // Job roles: neutral tokens, never status hues.
   RELEASE_MANAGER: NEUTRAL_ROLE,
   PROJECT_MANAGER: NEUTRAL_ROLE,
@@ -287,7 +287,7 @@ export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolea
         <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-card)] p-4">
           <div className="flex items-start gap-3">
             <span className="inline-flex items-center justify-center rounded-md flex-none mt-0.5"
-              style={{ width: 28, height: 28, background: 'color-mix(in srgb, var(--status-broken) 14%, transparent)', color: 'var(--status-broken)' }}
+              style={{ width: 28, height: 28, background: 'color-mix(in srgb, var(--status-broken) 14%, transparent)', color: 'var(--status-broken-ink)' }}
             >
               <ShieldCheck className="h-4 w-4" />
             </span>
@@ -299,7 +299,7 @@ export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolea
               </p>
 
               {qaLeadCandidates.length === 0 ? (
-                <p className="text-xs text-[var(--status-broken)] bg-[var(--status-broken-bg)]/20 border border-[var(--status-broken-bd)]/30 rounded px-2 py-1.5 mt-2 inline-block">
+                <p className="text-xs text-[var(--status-broken-ink)] bg-[var(--status-broken-bg)]/20 border border-[var(--status-broken-bd)]/30 rounded px-2 py-1.5 mt-2 inline-block">
                   No project members have the QA Lead role yet. Add one below before setting a default.
                 </p>
               ) : isAdmin ? (
@@ -385,7 +385,7 @@ export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolea
                   <p className="m-0 text-xs text-[var(--color-text-muted)]">
                     New password for <strong className="text-[var(--color-text)]">{resetResult.email}</strong>
                   </p>
-                  <code className="block break-all text-sm font-bold text-[var(--status-broken)]">{resetResult.password}</code>
+                  <code className="block break-all text-sm font-bold text-[var(--status-broken-ink)]">{resetResult.password}</code>
                   <div className="flex justify-end gap-2">
                     <button
                       type="button"
@@ -511,7 +511,7 @@ export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolea
                     <td className="px-4 py-3 text-right">
                       <button
                         onClick={() => setConfirmingRemove(m.user_id)}
-                        className="text-[var(--status-failed)]/70 hover:text-[var(--status-failed)] p-1 rounded transition-colors"
+                        className="text-[var(--status-failed-ink)]/70 hover:text-[var(--status-failed-ink)] p-1 rounded transition-colors"
                         title="Remove from project"
                       >
                         <UserMinus className="h-4 w-4" />
@@ -640,7 +640,7 @@ function AddProjectMemberModal({ projectId, projectName, memberUserIds, isAdmin 
               </p>
             )}
             {usersError ? (
-              <p className="flex items-center gap-2 text-xs text-[var(--status-broken)] py-2">
+              <p className="flex items-center gap-2 text-xs text-[var(--status-broken-ink)] py-2">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                 Could not load users. Check your permissions (QA Lead or higher required).
               </p>

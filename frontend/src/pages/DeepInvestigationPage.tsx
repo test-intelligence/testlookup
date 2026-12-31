@@ -1333,7 +1333,7 @@ function ModelRoutingCard({
                 {s.fallback_used && (
                   <span
                     className="inline-flex items-center px-1.5 py-px rounded-full text-2xs font-semibold"
-                    style={{ background: 'color-mix(in srgb, var(--status-broken) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--status-broken) 25%, transparent)', color: 'var(--status-broken)' }}
+                    style={{ background: 'color-mix(in srgb, var(--status-broken) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--status-broken) 25%, transparent)', color: 'var(--status-broken-ink)' }}
                     title={s.fallback_reason ?? 'Fallback engine used'}
                   >
                     fallback
@@ -1427,7 +1427,7 @@ export function RunDeepClusters({ runId, run }: { runId: string; run: TestRun | 
         action={
           <>
             {running && <span className="text-[var(--color-accent)]">investigation running</span>}
-            {failed && <span className="text-[var(--status-broken)]">last investigation failed</span>}
+            {failed && <span className="text-[var(--status-broken-ink)]">last investigation failed</span>}
             {failed && pipelineStatus?.pipeline_run_id && (
               <DeepRetryButton retry={retry} isQaEngineer={isQaEngineer} secondary />
             )}

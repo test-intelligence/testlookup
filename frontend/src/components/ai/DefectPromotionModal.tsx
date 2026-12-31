@@ -179,7 +179,7 @@ export default function DefectPromotionModal({
         )}
 
         {isError && (
-          <div className="rounded-xl bg-[var(--status-failed-bg)]/20 border border-[var(--status-failed-bd)]/40 p-4 text-sm text-[var(--status-failed)]">
+          <div className="rounded-xl bg-[var(--status-failed-bg)]/20 border border-[var(--status-failed-bd)]/40 p-4 text-sm text-[var(--status-failed-ink)]">
             Could not load defect candidate. You can still fill in the form manually.
           </div>
         )}
@@ -194,8 +194,8 @@ export default function DefectPromotionModal({
             <p className={clsx(
               'text-sm font-semibold',
               promotionResult.approval_status === 'pending_review'
-                ? 'text-[var(--status-broken)]'
-                : 'text-[var(--status-passed)]',
+                ? 'text-[var(--status-broken-ink)]'
+                : 'text-[var(--status-passed-ink)]',
             )}>
               {promotionResult.approval_status === 'pending_review'
                 ? 'Defect created — awaiting approval'
@@ -206,9 +206,9 @@ export default function DefectPromotionModal({
             </p>
             {promotionResult.approval_status === 'pending_review' && (
               <div className="flex items-start gap-2 mt-2">
-                <Clock className="h-4 w-4 text-[var(--status-broken)] shrink-0 mt-0.5" />
+                <Clock className="h-4 w-4 text-[var(--status-broken-ink)] shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-xs text-[var(--status-broken)]">
+                  <p className="text-xs text-[var(--status-broken-ink)]">
                     This defect requires QA Lead approval before Jira ticket creation.
                   </p>
                   {promotionResult.policy_reasons && promotionResult.policy_reasons.length > 0 && (
@@ -239,7 +239,7 @@ export default function DefectPromotionModal({
               </div>
             )}
             {promotionResult.duplicate_detected && (
-              <p className="text-xs text-[var(--status-broken)]">
+              <p className="text-xs text-[var(--status-broken-ink)]">
                 Possible duplicate detected — defect ID:{' '}
                 <span className="font-mono">{promotionResult.duplicate_defect_id}</span>
               </p>
@@ -263,9 +263,9 @@ export default function DefectPromotionModal({
             {/* Duplicate warning */}
             {candidate?.duplicate_detected && (
               <div className="rounded-xl bg-[var(--status-broken-bg)]/20 border border-[var(--status-broken-bd)]/40 p-3 flex items-start gap-2">
-                <AlertTriangle className="h-4 w-4 text-[var(--status-broken)] shrink-0 mt-0.5" />
+                <AlertTriangle className="h-4 w-4 text-[var(--status-broken-ink)] shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-sm text-[var(--status-broken)] font-medium">
+                  <p className="text-sm text-[var(--status-broken-ink)] font-medium">
                     Possible duplicate detected
                   </p>
                   <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
@@ -282,7 +282,7 @@ export default function DefectPromotionModal({
             {/* Title */}
             <div>
               <label htmlFor="defect-field-0" className="block text-xs font-medium text-[var(--color-text-muted)] mb-1">
-                Title <span className="text-[var(--status-failed)]">*</span>
+                Title <span className="text-[var(--status-failed-ink)]">*</span>
               </label>
               <input id="defect-field-0"
                 type="text"
@@ -447,7 +447,7 @@ export default function DefectPromotionModal({
                           {candidate.evidence_bundle.log_anomalies
                             .slice(0, 3)
                             .map((a, i) => (
-                              <li key={i} className="text-xs text-[var(--status-broken)] flex gap-1.5">
+                              <li key={i} className="text-xs text-[var(--status-broken-ink)] flex gap-1.5">
                                 <AlertTriangle className="h-3 w-3 shrink-0 mt-0.5" />
                                 {a}
                               </li>
@@ -468,12 +468,12 @@ export default function DefectPromotionModal({
                   className={clsx(
                     'font-semibold',
                     candidate.composite_score >= 70
-                      ? 'text-[var(--status-failed)]'
+                      ? 'text-[var(--status-failed-ink)]'
                       : candidate.composite_score >= 50
-                        ? 'text-[var(--status-broken)]'
+                        ? 'text-[var(--status-broken-ink)]'
                         : candidate.composite_score >= 30
-                          ? 'text-[var(--status-broken)]'
-                          : 'text-[var(--status-passed)]',
+                          ? 'text-[var(--status-broken-ink)]'
+                          : 'text-[var(--status-passed-ink)]',
                   )}
                 >
                   {candidate.composite_score.toFixed(1)}/100
@@ -484,7 +484,7 @@ export default function DefectPromotionModal({
             )}
 
             {promotionError && (
-              <div className="rounded-lg bg-[var(--status-failed-bg)]/20 border border-[var(--status-failed-bd)]/40 px-3 py-2 text-sm text-[var(--status-failed)]">
+              <div className="rounded-lg bg-[var(--status-failed-bg)]/20 border border-[var(--status-failed-bd)]/40 px-3 py-2 text-sm text-[var(--status-failed-ink)]">
                 {promotionError}
               </div>
             )}

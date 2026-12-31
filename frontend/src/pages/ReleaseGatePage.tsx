@@ -62,9 +62,9 @@ type Recommendation = 'GO' | 'NO_GO' | 'CONDITIONAL_GO' | 'PENDING'
 
 // The decided words are the one vocabulary's (W29a UIX-03): Go / Conditional / No-Go.
 const REC_CONFIG: Record<Recommendation, { label: string; colour: string; bg: string; icon: React.ElementType }> = {
-  GO:              { label: DECISION_LABEL.go,          colour: 'text-[var(--status-passed)]', bg: 'bg-[var(--status-passed-bg)]/20 border-[var(--status-passed-bd)]/30', icon: CheckCircle },
-  NO_GO:           { label: DECISION_LABEL.no_go,       colour: 'text-[var(--status-failed)]',     bg: 'bg-[var(--status-failed-bg)]/20 border-[var(--status-failed-bd)]/30',         icon: XCircle     },
-  CONDITIONAL_GO:  { label: DECISION_LABEL.conditional, colour: 'text-[var(--status-broken)]',   bg: 'bg-[var(--status-broken-bg)]/20 border-[var(--status-broken-bd)]/30',     icon: AlertTriangle },
+  GO:              { label: DECISION_LABEL.go,          colour: 'text-[var(--status-passed-ink)]', bg: 'bg-[var(--status-passed-bg)]/20 border-[var(--status-passed-bd)]/30', icon: CheckCircle },
+  NO_GO:           { label: DECISION_LABEL.no_go,       colour: 'text-[var(--status-failed-ink)]',     bg: 'bg-[var(--status-failed-bg)]/20 border-[var(--status-failed-bd)]/30',         icon: XCircle     },
+  CONDITIONAL_GO:  { label: DECISION_LABEL.conditional, colour: 'text-[var(--status-broken-ink)]',   bg: 'bg-[var(--status-broken-bg)]/20 border-[var(--status-broken-bd)]/30',     icon: AlertTriangle },
   // Used when the decision has no test evidence to grade — backend can still
   // return GO/NO_GO from policy defaults, but the UI shouldn't surface a
   // verdict against zero data.
@@ -276,8 +276,8 @@ export default function ReleaseGatePage() {
                     <td className="td">
                       <span className={clsx(
                         'inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ring-1 ring-inset',
-                        run.status === 'passed' ? 'bg-[var(--status-passed-bg)]/10 text-[var(--status-passed)] ring-[var(--status-passed)]/20' :
-                        run.status === 'failed' ? 'bg-[var(--status-failed-bg)]/10 text-[var(--status-failed)] ring-[var(--status-failed)]/20' :
+                        run.status === 'passed' ? 'bg-[var(--status-passed-bg)]/10 text-[var(--status-passed-ink)] ring-[var(--status-passed)]/20' :
+                        run.status === 'failed' ? 'bg-[var(--status-failed-bg)]/10 text-[var(--status-failed-ink)] ring-[var(--status-failed)]/20' :
                         'bg-[var(--color-bg-card)]/10 text-[var(--color-text-muted)] ring-[var(--color-border)]/20',
                       )}>
                         {(run.status ?? 'unknown').toUpperCase()}
@@ -476,8 +476,8 @@ export default function ReleaseGatePage() {
           role="status"
           className="flex items-start justify-between gap-3 rounded-lg border border-[var(--status-broken-bd)]/40 bg-[var(--status-broken-bg)]/10 px-4 py-2.5"
         >
-          <div className="flex items-start gap-2 text-sm text-[var(--status-broken)]">
-            <Shield className="mt-0.5 h-4 w-4 flex-shrink-0 text-[var(--status-broken)]" />
+          <div className="flex items-start gap-2 text-sm text-[var(--status-broken-ink)]">
+            <Shield className="mt-0.5 h-4 w-4 flex-shrink-0 text-[var(--status-broken-ink)]" />
             <div>
               <strong className="font-semibold">Quick-look decision.</strong>{' '}
               Derived from this run&apos;s aggregates because deep investigation
@@ -531,13 +531,13 @@ export default function ReleaseGatePage() {
               </p>
             )}
             {hasEvidence && decision.original_recommendation && decision.original_recommendation !== decision.recommendation && (
-              <p className="text-xs text-[var(--status-broken)] mt-1">
+              <p className="text-xs text-[var(--status-broken-ink)] mt-1">
                 Original recommendation: {decision.original_recommendation}
                 {decision.original_risk_score != null && ` (score: ${decision.original_risk_score})`}
               </p>
             )}
             {decision.human_override && (
-              <p className="text-xs text-[var(--status-broken)] mt-1">
+              <p className="text-xs text-[var(--status-broken-ink)] mt-1">
                 <span className="uppercase tracking-wider">Human override applied:</span>{' '}
                 <span className="text-[var(--color-text-secondary)]">{decision.human_override}</span>
               </p>
@@ -574,7 +574,7 @@ export default function ReleaseGatePage() {
             <ul aria-label={cardList.label} className="space-y-1">
               {cardList.items.slice(0, TOP_BLOCKERS).map((item, i) => (
                 <li key={i} className="flex items-start gap-2 text-sm text-[var(--color-text-secondary)]">
-                  <span className={clsx('mt-0.5 shrink-0', blockers.length > 0 ? 'text-[var(--status-failed)]' : 'text-[var(--status-broken)]')}>
+                  <span className={clsx('mt-0.5 shrink-0', blockers.length > 0 ? 'text-[var(--status-failed-ink)]' : 'text-[var(--status-broken-ink)]')}>
                     {blockers.length > 0 ? '✕' : '→'}
                   </span>
                   {item}
@@ -682,13 +682,13 @@ export default function ReleaseGatePage() {
               {blockers.length > 0 && (
                 <div className="card">
                   <h3 className="text-sm font-semibold text-[var(--color-text)] mb-3 flex items-center gap-2">
-                    <XCircle className="w-4 h-4 text-[var(--status-failed)]" />
+                    <XCircle className="w-4 h-4 text-[var(--status-failed-ink)]" />
                     Blocking Issues
                   </h3>
                   <ul className="space-y-2">
                     {blockers.map((issue, i) => (
                       <li key={i} className="flex items-start gap-2 text-sm text-[var(--color-text-secondary)]">
-                        <span className="text-[var(--status-failed)] mt-0.5 shrink-0">✕</span>
+                        <span className="text-[var(--status-failed-ink)] mt-0.5 shrink-0">✕</span>
                         {issue}
                       </li>
                     ))}
@@ -700,13 +700,13 @@ export default function ReleaseGatePage() {
               {conditions.length > 0 && (
                 <div className="card">
                   <h3 className="text-sm font-semibold text-[var(--color-text)] mb-3 flex items-center gap-2">
-                    <Zap className="w-4 h-4 text-[var(--status-broken)]" />
+                    <Zap className="w-4 h-4 text-[var(--status-broken-ink)]" />
                     Conditions for GO
                   </h3>
                   <ul className="space-y-2">
                     {conditions.map((cond, i) => (
                       <li key={i} className="flex items-start gap-2 text-sm text-[var(--color-text-secondary)]">
-                        <span className="text-[var(--status-broken)] mt-0.5 shrink-0">→</span>
+                        <span className="text-[var(--status-broken-ink)] mt-0.5 shrink-0">→</span>
                         {cond}
                       </li>
                     ))}
@@ -727,10 +727,11 @@ export default function ReleaseGatePage() {
                 {decision.rule_evaluations.map((ev: { rule_id: string; rule_name: string; passed: boolean; action: string; message: string }) => (
                   <div key={ev.rule_id} className="flex items-center justify-between bg-[var(--color-bg-secondary)]/60 rounded-lg px-3 py-2 text-sm">
                     <div className="flex items-center gap-2">
-                      <span className={clsx('w-2 h-2 rounded-full', ev.passed ? 'bg-[var(--status-passed-bg)]' : ev.action === 'BLOCK' ? 'bg-[var(--status-failed-bg)]' : 'bg-[var(--status-broken-bg)]')} />
+                      <span aria-hidden="true" className={clsx('w-2 h-2 shrink-0 rounded-full', ev.passed ? 'bg-[var(--ui-success)]' : ev.action === 'BLOCK' ? 'bg-[var(--ui-danger)]' : 'bg-[var(--ui-warning)]')} />
+                      <span className="text-xs text-[var(--color-text-muted)]">{ev.passed ? 'Passed' : ev.action === 'BLOCK' ? 'Blocked' : 'Warning'}</span>
                       <span className="text-[var(--color-text-secondary)]">{ev.rule_name}</span>
                     </div>
-                    <span className={clsx('text-xs', ev.passed ? 'text-[var(--color-text-muted)]' : 'text-[var(--status-failed)]')}>{ev.message}</span>
+                    <span className={clsx('text-xs', ev.passed ? 'text-[var(--color-text-muted)]' : 'text-[var(--status-failed-ink)]')}>{ev.message}</span>
                   </div>
                 ))}
               </div>
@@ -753,7 +754,7 @@ export default function ReleaseGatePage() {
                 {decision.open_defects_by_component.map((d) => (
                   <div key={d.component} className="flex items-center justify-between bg-[var(--color-bg-secondary)]/60 rounded-lg px-3 py-2">
                     <span className="text-sm text-[var(--color-text-secondary)]">{d.component}</span>
-                    <span className="text-sm font-mono text-[var(--status-failed)]">{d.count}</span>
+                    <span className="text-sm font-mono text-[var(--status-failed-ink)]">{d.count}</span>
                   </div>
                 ))}
               </div>

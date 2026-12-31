@@ -398,7 +398,7 @@ function Slowest({ timing, onSelect }: { timing: RunTiming; onSelect: (testId: s
                     <Td data-timing-baseline={test.baseline ? 'yes' : 'no'}>
                       {test.baseline ? (
                         <>
-                          <span className={test.baseline_ratio != null && test.baseline_ratio >= 1.5 ? 'font-medium text-[var(--status-failed)]' : undefined}>
+                          <span className={test.baseline_ratio != null && test.baseline_ratio >= 1.5 ? 'font-medium text-[var(--status-failed-ink)]' : undefined}>
                             {test.baseline_ratio != null ? `${ratioText(test.baseline_ratio)} baseline` : NOT_REPORTED}
                           </span>
                           <span className="block text-2xs text-[var(--color-text-muted)]">{baselineText(test.baseline)}</span>
@@ -472,7 +472,7 @@ export default function RunTimingTab({ runId }: { runId: string }) {
       <div className="space-y-4">
         <section data-primary="" aria-label="Execution time" className="card">
           <h2 className={PANEL_TITLE_CLASS}>Execution time</h2>
-          <p data-timing-error="" className="mt-3 text-sm text-[var(--status-failed)]">
+          <p data-timing-error="" className="mt-3 text-sm text-[var(--status-failed-ink)]">
             Could not load the timing of this run.
           </p>
         </section>

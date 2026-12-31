@@ -120,7 +120,7 @@ export default function OverrideDecisionForm({
         className="w-full bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-sm text-[var(--color-text)] placeholder-[var(--color-text-faint)] focus:outline-none focus:border-[var(--color-border)] resize-none"
       />
       {refusal && (
-        <p role="alert" className="text-xs text-[var(--status-failed)]">{refusal}</p>
+        <p role="alert" className="text-xs text-[var(--status-failed-ink)]">{refusal}</p>
       )}
       <div className="flex gap-2">
         <button

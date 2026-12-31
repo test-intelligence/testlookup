@@ -35,12 +35,12 @@ type Tab = 'events' | 'observability';
 
 const SOURCE_COLORS: Record<string, string> = {
   access: 'bg-[var(--color-bg-secondary)]/60 text-[var(--color-text)]',
-  settings: 'bg-[var(--status-flaky-bg)]/40 text-[var(--status-flaky)]',
+  settings: 'bg-[var(--status-flaky-bg)]/40 text-[var(--status-flaky-ink)]',
   test_management: 'bg-[var(--color-accent-muted)]/40 text-[var(--color-accent)]',
-  identity: 'bg-[var(--status-skipped-bg)]/40 text-[var(--status-skipped)]',
-  report: 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed)]',
+  identity: 'bg-[var(--status-skipped-bg)]/40 text-[var(--status-skipped-ink)]',
+  report: 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed-ink)]',
   notification: 'bg-[var(--color-bg-card)] text-[var(--color-text-secondary)]',
-  release: 'bg-[var(--status-failed-bg)]/40 text-[var(--status-failed)]',
+  release: 'bg-[var(--status-failed-bg)]/40 text-[var(--status-failed-ink)]',
 };
 
 export default function AuditDashboardPage() {
@@ -179,19 +179,19 @@ export default function AuditDashboardPage() {
                 <div className="text-xs text-[var(--color-text-muted)] mt-1">Runs ({obs.period_days}d)</div>
               </div>
               <div className="bg-[var(--color-bg-secondary)] rounded-lg p-4 text-center">
-                <div className="text-2xl font-bold text-[var(--status-passed)]">{obs.avg_pass_rate?.toFixed(1) ?? 'N/A'}%</div>
+                <div className="text-2xl font-bold text-[var(--status-passed-ink)]">{obs.avg_pass_rate?.toFixed(1) ?? 'N/A'}%</div>
                 <div className="text-xs text-[var(--color-text-muted)] mt-1">Avg Pass Rate</div>
               </div>
               <div className="bg-[var(--color-bg-secondary)] rounded-lg p-4 text-center">
-                <div className="text-2xl font-bold text-[var(--status-failed)]">{obs.failed_runs}</div>
+                <div className="text-2xl font-bold text-[var(--status-failed-ink)]">{obs.failed_runs}</div>
                 <div className="text-xs text-[var(--color-text-muted)] mt-1">Failed Runs</div>
               </div>
               <div className="bg-[var(--color-bg-secondary)] rounded-lg p-4 text-center">
-                <div className="text-2xl font-bold text-[var(--status-flaky)]">{obs.ai_analyses_count}</div>
+                <div className="text-2xl font-bold text-[var(--status-flaky-ink)]">{obs.ai_analyses_count}</div>
                 <div className="text-xs text-[var(--color-text-muted)] mt-1">Analyses</div>
               </div>
               <div className="bg-[var(--color-bg-secondary)] rounded-lg p-4 text-center">
-                <div className="text-2xl font-bold text-[var(--status-broken)]">{obs.release_decisions_count}</div>
+                <div className="text-2xl font-bold text-[var(--status-broken-ink)]">{obs.release_decisions_count}</div>
                 <div className="text-xs text-[var(--color-text-muted)] mt-1">Release Decisions</div>
               </div>
               <div className="bg-[var(--color-bg-secondary)] rounded-lg p-4 text-center">

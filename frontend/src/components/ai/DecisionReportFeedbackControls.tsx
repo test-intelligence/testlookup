@@ -172,7 +172,7 @@ export default function DecisionReportFeedbackControls({ runId, reportVersion, c
           </div>
         </InlineFormSection>
       )}
-      {error && <p role="alert" className="mb-0 mt-2 text-2xs text-[var(--status-failed)]">{error}</p>}
+      {error && <p role="alert" className="mb-0 mt-2 text-2xs text-[var(--status-failed-ink)]">{error}</p>}
     </div>
   )
 }

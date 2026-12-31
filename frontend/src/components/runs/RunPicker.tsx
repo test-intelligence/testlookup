@@ -233,7 +233,7 @@ function RunPickerPanel({
           </button>
         </div>
         {pasteError && (
-          <p className="m-0 mt-1 text-xs text-[var(--status-failed)]" data-run-picker-error="">
+          <p className="m-0 mt-1 text-xs text-[var(--status-failed-ink)]" data-run-picker-error="">
             {pasteError}
           </p>
         )}

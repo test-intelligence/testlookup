@@ -111,7 +111,7 @@ export default function ProposeQuarantineModal({
       }
     >
       <label className="block max-w-2xl text-xs font-medium text-[var(--color-text)]">
-        Reason <span style={{ color: 'var(--status-failed)' }}>*</span>
+        Reason <span style={{ color: 'var(--status-failed-ink)' }}>*</span>
         <textarea
           value={reason}
           onChange={e => setReason(e.target.value)}

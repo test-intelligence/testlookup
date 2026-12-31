@@ -61,11 +61,11 @@ function StepCard({
         isSkipped && 'opacity-50',
       )}>
         {isDone
-          ? <CheckCircle className="h-5 w-5 text-[var(--status-passed)]" />
+          ? <CheckCircle className="h-5 w-5 text-[var(--status-passed-ink)]" />
           : <Icon className="h-5 w-5 text-[var(--color-text-muted)]" />}
       </div>
       <div className={clsx('flex-1 min-w-0', isSkipped && 'opacity-50')}>
-        <p className={clsx('font-medium', isDone ? 'text-[var(--status-passed)]' : 'text-[var(--color-text)]')}>{step.label}</p>
+        <p className={clsx('font-medium', isDone ? 'text-[var(--status-passed-ink)]' : 'text-[var(--color-text)]')}>{step.label}</p>
         <p className="text-xs text-[var(--color-text-muted)] mt-0.5">{step.description}</p>
         {needsLead && (
           <p className="text-xs text-[var(--color-text-muted)] mt-1">
@@ -251,7 +251,7 @@ export default function OnboardingPage() {
           </p>
         )}
         {status?.is_complete && (
-          <p className="text-xs text-[var(--status-passed)] mt-2">
+          <p className="text-xs text-[var(--status-passed-ink)] mt-2">
             Setup complete — you're ready to use all features.
           </p>
         )}

@@ -75,10 +75,10 @@ function SeedDataPageBody() {
       {/* Dev environment warning */}
       <div className="flex items-start gap-3 rounded-lg border px-4 py-3"
         style={{ borderColor: 'var(--color-border)', background: 'color-mix(in srgb, var(--ui-warning) 8%, transparent)' }}>
-        <AlertTriangle className="h-4 w-4 text-[var(--status-broken)] mt-0.5 flex-shrink-0" />
-        <div className="text-sm text-[var(--status-broken)]">
+        <AlertTriangle className="h-4 w-4 text-[var(--status-broken-ink)] mt-0.5 flex-shrink-0" />
+        <div className="text-sm text-[var(--status-broken-ink)]">
           <p className="font-medium">Development environment only</p>
-          <p className="text-[var(--status-broken)]/70 mt-0.5">
+          <p className="text-[var(--status-broken-ink)]/70 mt-0.5">
             These controls are only available in the dev environment. Seed data includes demo users,
             projects, test runs, AI analysis, defects, and coverage snapshots.
           </p>
@@ -99,12 +99,12 @@ function SeedDataPageBody() {
             Checking status...
           </div>
         ) : isError ? (
-          <div className="flex items-center gap-2 text-sm text-[var(--status-failed)]">
+          <div className="flex items-center gap-2 text-sm text-[var(--status-failed-ink)]">
             <XCircle className="h-4 w-4" />
             Unable to check seed status — API may be unavailable
           </div>
         ) : seeded ? (
-          <div className="flex items-center gap-2 text-sm text-[var(--status-passed)]">
+          <div className="flex items-center gap-2 text-sm text-[var(--status-passed-ink)]">
             <CheckCircle2 className="h-4 w-4" />
             Seed data is loaded
           </div>
@@ -123,10 +123,10 @@ function SeedDataPageBody() {
         </h2>
 
         {running && (
-          <div className="flex items-center gap-2 text-sm text-[var(--status-broken)] bg-[var(--status-broken-bg)]/20 border border-[var(--status-broken-bd)]/30 rounded-lg px-4 py-3">
+          <div className="flex items-center gap-2 text-sm text-[var(--status-broken-ink)] bg-[var(--status-broken-bg)]/20 border border-[var(--status-broken-bd)]/30 rounded-lg px-4 py-3">
             <Loader2 className="h-4 w-4 animate-spin" />
             {actionLabel[running]}
-            <span className="text-[var(--status-broken)]/60 ml-1">This may take a minute.</span>
+            <span className="text-[var(--status-broken-ink)]/60 ml-1">This may take a minute.</span>
           </div>
         )}
 
@@ -162,7 +162,7 @@ function SeedDataPageBody() {
 
           {/* Delete */}
           <button
-            className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-sm font-medium transition-colors border border-[var(--status-failed-bd)]/50 text-[var(--status-failed)] hover:bg-[var(--status-failed-bg)]/20"
+            className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-sm font-medium transition-colors border border-[var(--status-failed-bd)]/50 text-[var(--status-failed-ink)] hover:bg-[var(--status-failed-bg)]/20"
             onClick={() => handleAction('delete')}
             disabled={running !== null || seeded === false}
           >

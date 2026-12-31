@@ -165,7 +165,7 @@ describe('W04 AIC-07: agent stage flags are grouped', () => {
     flagList = SEEDED
     render(<FeatureFlagsPage />)
     const pill = document.querySelector('[data-flag-mutating]') as HTMLElement
-    expect(pill).toHaveClass('eyebrow', 'font-sans', 'text-[var(--status-broken)]')
+    expect(pill).toHaveClass('eyebrow', 'font-sans', 'text-[var(--status-broken-ink)]')
     const classes = pill.getAttribute('class') ?? ''
     expect(classes).not.toMatch(/text-\[9/)
     expect(classes).not.toMatch(/tracking-/)

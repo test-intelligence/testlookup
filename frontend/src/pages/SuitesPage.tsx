@@ -110,7 +110,7 @@ function AggregateCells({ aggregate }: { aggregate: SuiteAggregate | undefined }
         {aggregate.total_executions ?? <NoValue title={none} />}
       </td>
       <td
-        className={`px-4 py-3 text-right tabular-nums ${failing > 0 ? 'font-medium text-[var(--status-failed)]' : 'text-[var(--color-text-muted)]'}`}
+        className={`px-4 py-3 text-right tabular-nums ${failing > 0 ? 'font-medium text-[var(--status-failed-ink)]' : 'text-[var(--color-text-muted)]'}`}
         data-col="failing"
       >
         {failing}
@@ -205,7 +205,7 @@ function CreateSuiteModal({
                 ))}
               </select>
               {projectOptions.length === 0 && (
-                <p className="mt-1 text-xs text-[var(--status-broken)]">
+                <p className="mt-1 text-xs text-[var(--status-broken-ink)]">
                   No projects available — you must be a member of at least one project to create a suite.
                 </p>
               )}
@@ -424,7 +424,7 @@ export default function SuitesPage() {
                         {/* One line: "All Tests" broke as "All / Tests" in a squeezed column (P4 baselines). */}
                         <span data-suite-name="" className="whitespace-nowrap font-medium text-[var(--color-text)]">{s.name}</span>
                         {s.is_default && (
-                          <span className="inline-flex items-center gap-1 rounded bg-[var(--status-broken-bg)]/10 px-1.5 py-0.5 text-2xs font-medium text-[var(--status-broken)] ring-1 ring-[var(--status-broken)]/30">
+                          <span className="inline-flex items-center gap-1 rounded bg-[var(--status-broken-bg)]/10 px-1.5 py-0.5 text-2xs font-medium text-[var(--status-broken-ink)] ring-1 ring-[var(--status-broken)]/30">
                             <Star className="h-3 w-3" /> Default
                           </span>
                         )}
@@ -469,7 +469,7 @@ export default function SuitesPage() {
                         {canSetDefault && !s.is_default && (
                           <button
                             onClick={() => handleSetDefault(s)}
-                            className="rounded p-1 text-[var(--color-text-muted)] hover:bg-[var(--status-broken-bg)]/10 hover:text-[var(--status-broken)]"
+                            className="rounded p-1 text-[var(--color-text-muted)] hover:bg-[var(--status-broken-bg)]/10 hover:text-[var(--status-broken-ink)]"
                             title="Make default"
                           >
                             <Star className="h-4 w-4" />
@@ -478,7 +478,7 @@ export default function SuitesPage() {
                         {canDelete && !s.is_default && (
                           <button
                             onClick={() => askDelete(s.id)}
-                            className="rounded p-1 text-[var(--color-text-muted)] hover:bg-[var(--status-failed-bg)]/10 hover:text-[var(--status-failed)]"
+                            className="rounded p-1 text-[var(--color-text-muted)] hover:bg-[var(--status-failed-bg)]/10 hover:text-[var(--status-failed-ink)]"
                             title="Delete"
                           >
                             <Trash2 className="h-4 w-4" />
@@ -518,7 +518,7 @@ export default function SuitesPage() {
               dashes would otherwise read as "never ran"), and why All-Projects
               has none. */}
           {showRunColumns && aggregates.error ? (
-            <p data-aggregates-note="" className="text-xs text-[var(--status-failed)]">
+            <p data-aggregates-note="" className="text-xs text-[var(--status-failed-ink)]">
               Run columns could not be loaded: pass rate, last run, executions, failing and owner are empty.
             </p>
           ) : !showRunColumns ? (

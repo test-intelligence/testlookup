@@ -45,14 +45,14 @@ const CHANNEL_TYPES: Array<{ value: ChannelType; label: string }> = [
 
 const HELP_TOPIC = helpTopicParam('/settings/team-channels')
 
-const ALERT = 'bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed)] text-sm'
+const ALERT = 'bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed-ink)] text-sm'
 const TH = 'px-4 py-2 text-left text-xs font-medium text-[var(--color-text-muted)]'
 
 /** What the dispatcher does with this team's transitions today (`load_team_channels` reads active rows only). */
 function routingOf(existing: TeamChannel | undefined): { label: string; className: string } {
   if (!existing) return { label: 'Not routed', className: 'text-[var(--color-text-muted)]' }
-  if (!existing.is_active) return { label: 'Paused', className: 'text-[var(--status-broken)]' }
-  return { label: 'Routed to its channel', className: 'text-[var(--status-passed)]' }
+  if (!existing.is_active) return { label: 'Paused', className: 'text-[var(--status-broken-ink)]' }
+  return { label: 'Routed to its channel', className: 'text-[var(--status-passed-ink)]' }
 }
 
 export default function TeamChannelsPage() {
@@ -232,14 +232,14 @@ export default function TeamChannelsPage() {
                         <div className="flex gap-1.5">
                           <button
                             onClick={() => handleSaveChannel(team)}
-                            className="px-2 py-0.5 rounded text-xs bg-[var(--status-passed-bg)]/40 text-[var(--status-passed)] hover:bg-[var(--status-passed-bg)]/40"
+                            className="px-2 py-0.5 rounded text-xs bg-[var(--status-passed-bg)]/40 text-[var(--status-passed-ink)] hover:bg-[var(--status-passed-bg)]/40"
                           >
                             Save
                           </button>
                           {existing && (
                             <button
                               onClick={() => setConfirmingRemove(team)}
-                              className="px-2 py-0.5 rounded text-xs bg-[var(--status-failed-bg)]/30 text-[var(--status-failed)] hover:bg-[var(--status-failed-bg)]/40"
+                              className="px-2 py-0.5 rounded text-xs bg-[var(--status-failed-bg)]/30 text-[var(--status-failed-ink)] hover:bg-[var(--status-failed-bg)]/40"
                             >
                               Remove
                             </button>

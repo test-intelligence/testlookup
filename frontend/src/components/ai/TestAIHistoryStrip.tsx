@@ -90,7 +90,7 @@ export default function TestAIHistoryStrip({
           data-run-id={change.runId ?? ''}
           className={clsx(
             'text-xs',
-            change.tone === 'category' ? 'text-[var(--status-broken)]' : 'text-[var(--color-text-muted)]',
+            change.tone === 'category' ? 'text-[var(--status-broken-ink)]' : 'text-[var(--color-text-muted)]',
           )}
         >
           {change.text}
