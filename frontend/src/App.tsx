@@ -209,6 +209,8 @@ const appRoutes: AppRoute[] = [
   { path: 'settings/profile', component: ProfilePage },
   // Personal notification preferences: every role (UX redesign P1).
   { path: 'settings/my-notifications', component: MyNotificationsPage },
+  // Issue 967: a digest subscription belongs to the person who makes it, so every role has the page.
+  { path: 'settings/digests', component: DigestsPage },
   // P5: a person's own API keys, for every role that may own one (QA engineer+;
   // the page tells a lower role it cannot). It was a tab of /users (QA lead+).
   { path: 'settings/my-api-keys', component: PersonalKeysPage },
@@ -243,7 +245,6 @@ const managementRoutes: AppRoute[] = [
   { path: 'settings/integrations', component: IntegrationsSettingsPage },
   { path: 'settings/storage', component: StoragePage },
   { path: 'settings/sso', component: SSOSettingsPage },
-  { path: 'settings/digests', component: DigestsPage },
   { path: 'settings/integration-health', component: IntegrationHealthPage },
   // Admin-only content (its admin reads answer anyone else 403); a QA lead who opens the URL is told who can
   // open it, and the page reads nothing for them.

@@ -179,3 +179,34 @@ describe('ApiKeysPage — Revoke asks under the key row (W27b)', () => {
     confirmSpy.mockRestore()
   })
 })
+
+// ── Issue 955: a read-only key ─────────────────────────────────────────────
+
+describe('ApiKeysPage — what a new key may do (issue 955)', () => {
+  const generate = async (access?: string) => {
+    vi.mocked(apiKeyService.create).mockReset().mockImplementation(async (payload) => ({
+      ...key('new', 'project-a'), scopes: payload.scopes ?? [], raw_key: 'shown-once',
+    }))
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Generate streaming key' }))
+    if (access) fireEvent.change(screen.getByLabelText('Access'), { target: { value: access } })
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'dashboard' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    await screen.findByText('API key generated')
+  }
+
+  it('Read only asks for project:read alone, and shows a read instead of the upload files', async () => {
+    await generate('project:read')
+    expect(apiKeyService.create).toHaveBeenCalledWith(expect.objectContaining({ scopes: ['project:read'], project_id: 'project-a' }))
+    expect(screen.getByText(/api\/v1\/runs\?project_id=project-a/)).toBeInTheDocument()
+    expect(screen.queryByText('testlookup.properties')).toBeNull()
+    expect(screen.queryByText(/stream\/ingest/)).toBeNull()
+  })
+
+  it('an upload key is still what the form starts with', async () => {
+    await generate()
+    expect(apiKeyService.create).toHaveBeenCalledWith(expect.objectContaining({ scopes: ['stream:write'] }))
+    expect(screen.getByText('testlookup.properties')).toBeInTheDocument()
+    expect(screen.getByText(/stream\/ingest/)).toBeInTheDocument()
+  })
+})

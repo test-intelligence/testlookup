@@ -15,6 +15,7 @@ import { refreshFeatureFlags } from '@/hooks/useFeatureFlags'
 import * as digests from '@/services/digestService'
 import { featureFlagService } from '@/services/featureFlagService'
 import { deleteSavedView, listSavedViews } from '@/services/savedViewsService'
+import { useAuthStore } from '@/store/authStore'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import { resetAppMutate } from '@/utils/swrCacheMutate'
 import DigestsPage from './DigestsPage'
@@ -39,6 +40,7 @@ const change = (id: string, more: object) => { subs = subs.map((s) => (s.id === 
 
 beforeEach(() => {
   vi.resetAllMocks()
+  useAuthStore.setState({ user: { id: 'u1', role: 'QA_LEAD' } as never })
   useProjectStore.setState({ activeProjectId: 'p1' })
   subs = [{ id: 's1', name: 'Monday summary', schedule: 'WEEKLY', channel: 'email', is_active: true, is_paused: false, delivery_count: 2 }]
   views = [{ id: 'v1', project_id: 'p1', name: 'Checkout only', page: 'trends', filters: { kind: 'report_view', suites: ['checkout'] }, is_shared: false, is_default: false }]
@@ -54,6 +56,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   useProjectStore.setState(initialProject)
+  useAuthStore.setState({ user: null })
   resetAppMutate()
 })
 

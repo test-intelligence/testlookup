@@ -632,6 +632,10 @@ export default function MyNotificationsPage() {
           <HistoryPanel />
         </>
       )}
+      <p className="text-xs text-[var(--color-text-muted)]">
+        For a daily or weekly summary by email, subscribe under{' '}
+        <Link to="/settings/digests" className="text-[var(--color-accent)] hover:underline">Digests &amp; views</Link>.
+      </p>
       <EmailReportContentCard />
       <ConsolidatedEmailCard />
     </div>

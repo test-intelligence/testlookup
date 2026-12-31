@@ -90,7 +90,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
       { id: 'gitlab', label: 'GitLab', description: 'Repository and merge-request comments', to: '/settings/gitlab', requires: 'management' },
       { id: 'webhooks', label: 'Outbound webhooks', description: 'Events sent to your own endpoints', to: '/settings/webhooks', requires: 'management' },
       { id: 'email', label: 'Email (SMTP) & channels', description: 'The mail server and the shared notification channels', to: '/settings/notifications', requires: 'management' },
-      { id: 'digests', label: 'Digests & views', description: 'Scheduled summaries and saved views', to: '/settings/digests', requires: 'management' },
+      { id: 'digests', label: 'Digests & views', description: 'Scheduled summaries and saved views', to: '/settings/digests', requires: 'all' },
       { id: 'integration-health', label: 'Integration health', description: 'Whether each connection is working', to: '/settings/integration-health', requires: 'management' },
     ],
   },

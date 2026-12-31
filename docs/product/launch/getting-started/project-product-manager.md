@@ -138,7 +138,7 @@ A refused send is recorded as failed, not dropped silently.
 - On **Trends**, the **⋯** menu has **Email report…**. A QA Lead ticks project members and can add up to 5 typed addresses, with 10 recipients at most. Ask your QA Lead to tick you.
 - Scheduled digests are under **Admin → Integrations → Digests & views**. The schedules are **Weekly**, **Daily**, **Per Run**, **Per Release** and **Per Suite**, and the channels are **Email**, **Slack** and **Teams**. The Weekly and Daily digests are sent by a job that runs once a day at 07:00 UTC. Per Run, Per Release and Per Suite digests are sent when a run arrives.
 
-An email digest goes to the account email of the person who created it. The digest page needs the QA Lead rank, so with the Viewer rank you have no page for a digest of your own. The digest API is per user (`/api/v1/digests/subscriptions`). In practice, ask a QA Lead to send a digest to a Slack or Teams channel you read, or use the options on **My notifications**.
+An email digest goes to the account email of the person who created it. You can make your own: open **My notifications** and follow the link to **Digests & views**. With the Viewer rank a digest goes to you by email. A QA Lead can also send one to a Slack or Teams channel.
 
 **Sections by role.** A project email has up to eight sections. Each role has a fixed set it may receive:
 
@@ -202,7 +202,7 @@ With the Viewer rank, which is what a Project Manager or Product Manager counts 
 | Page or action | Rank it needs |
 |---|---|
 | **Releases** | QA Engineer to read, QA Lead to change, Admin to delete |
-| **Admin**, which holds Projects, Users, **Digests & views**, **Email (SMTP) & channels** and Gate policies | QA Lead |
+| **Admin**, which holds Projects, Users, **Email (SMTP) & channels** and Gate policies | QA Lead |
 | Saving the mail server, and **Feature flags** | Admin |
 | **Email report…** on Trends | QA Lead |
 | **Analysis report (1d)** and **(7d)** on the Summary report | QA Engineer |

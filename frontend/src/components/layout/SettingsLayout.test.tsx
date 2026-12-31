@@ -45,7 +45,7 @@ describe('SettingsLayout', () => {
     const nav = renderAt('/settings/profile')
     expect(within(nav).queryByRole('link', { name: 'Admin' })).toBeNull()
     expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual([
-      'Profile', 'My notifications', 'My assistants', 'Workflow editor', 'Pipeline runs',
+      'Profile', 'My notifications', 'My assistants', 'Digests & views', 'Workflow editor', 'Pipeline runs',
     ])
     expect(current(nav)).toEqual(['Profile'])
   })
