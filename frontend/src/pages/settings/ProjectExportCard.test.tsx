@@ -7,7 +7,7 @@
  * select, the estimate line (re-asked per window), over 2 GB disables Export, an unmeasured store reads "not
  * measured" (never 0); the phase line; a finished history export's counts line and the CLI hint above 512 MB.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import ProjectExportCard from './ProjectExportCard'
@@ -15,6 +15,8 @@ import {
   ERROR_SENTENCES,
   EXPORT_QUEUED,
   INCLUDE_MEMBERS_LABEL,
+  INCLUDE_FILES_LABEL,
+  INCLUDE_PLAN_RUNS_LABEL,
   INCLUDE_REVIEWS_LABEL,
   SIGNED_HERE,
   UI_SENTENCES,
@@ -325,6 +327,8 @@ const RELEASES = [
 ]
 const membersBox = () => screen.getByRole('checkbox', { name: INCLUDE_MEMBERS_LABEL })
 const reviewsBox = () => screen.getByRole('checkbox', { name: INCLUDE_REVIEWS_LABEL })
+const planRunsBox = () => screen.getByRole('checkbox', { name: INCLUDE_PLAN_RUNS_LABEL })
+const filesBox = () => screen.getByRole('checkbox', { name: INCLUDE_FILES_LABEL })
 const releaseSelect = () => screen.getByRole('combobox', { name: 'Release' })
 
 describe('ProjectExportCard — one release, members and reviews, the large download (W37)', () => {
@@ -401,6 +405,65 @@ describe('ProjectExportCard — one release, members and reviews, the large down
     await waitFor(() => expect(mockStart).toHaveBeenCalledTimes(1))
     expect(mockStart.mock.calls[0]).toStrictEqual([
       'proj-1', { include_history: true, history_days: 90, max_runs: 2000, include_members: true, include_reviews: true },
+    ])
+  })
+
+  it('"Include test plan runs and their results" is the third box: unticked by default, its own key when ticked', async () => {
+    mockStart.mockResolvedValue({ id: 'job-runs', kind: 'export', status: 'queued' })
+    renderCard()
+    const boxes = within(document.querySelector('[data-export-include]') as HTMLElement).getAllByRole('checkbox')
+    expect(boxes).toStrictEqual([membersBox(), reviewsBox(), planRunsBox(), filesBox()])
+    expect(planRunsBox()).not.toBeChecked()
+    fireEvent.click(planRunsBox())
+    expect(planRunsBox()).toBeChecked()
+    expect(membersBox()).not.toBeChecked()
+    expect(reviewsBox()).not.toBeChecked()
+    fireEvent.click(exportButton())
+    await waitFor(() => expect(mockStart).toHaveBeenCalledTimes(1))
+    expect(mockStart.mock.calls[0]).toStrictEqual(['proj-1', { include_plan_runs: true }])
+    expect(mockUseEstimate.mock.calls.every(([, , enabled]) => enabled === false), 'no history, no estimate').toBe(true)
+  })
+
+  it('"Include files attached to test cases and results" is the fourth box: unticked by default, its own key when ticked', async () => {
+    mockStart.mockResolvedValue({ id: 'job-files', kind: 'export', status: 'queued' })
+    renderCard()
+    expect(filesBox()).not.toBeChecked()
+    fireEvent.click(filesBox())
+    expect(filesBox()).toBeChecked()
+    expect(planRunsBox(), 'the files do not tick the runs').not.toBeChecked()
+    fireEvent.click(exportButton())
+    await waitFor(() => expect(mockStart).toHaveBeenCalledTimes(1))
+    expect(mockStart.mock.calls[0]).toStrictEqual(['proj-1', { include_files: true }])
+    expect(mockUseEstimate.mock.calls.every(([, , enabled]) => enabled === false), 'no history, no estimate').toBe(true)
+  })
+
+  it('files beside the plan runs and run history: every chosen key, and nothing else', async () => {
+    mockStart.mockResolvedValue({ id: 'job-files-runs', kind: 'export', status: 'queued' })
+    renderCard()
+    fireEvent.click(historyBox())
+    fireEvent.click(planRunsBox())
+    fireEvent.click(filesBox())
+    fireEvent.click(exportButton())
+    await waitFor(() => expect(mockStart).toHaveBeenCalledTimes(1))
+    expect(mockStart.mock.calls[0]).toStrictEqual([
+      'proj-1', { include_history: true, history_days: 90, max_runs: 2000, include_plan_runs: true, include_files: true },
+    ])
+  })
+
+  it('the include boxes cannot be changed while an export is being made', () => {
+    renderCard({ latest: { id: 'job-busy', kind: 'export', status: 'running', progress: { done: 1, total: 9 } } as never })
+    for (const box of [membersBox(), reviewsBox(), planRunsBox(), filesBox()]) expect(box).toBeDisabled()
+  })
+
+  it('test plan runs beside run history: the history body plus the one key', async () => {
+    mockStart.mockResolvedValue({ id: 'job-runs-history', kind: 'export', status: 'queued' })
+    renderCard()
+    fireEvent.click(historyBox())
+    fireEvent.click(planRunsBox())
+    fireEvent.click(exportButton())
+    await waitFor(() => expect(mockStart).toHaveBeenCalledTimes(1))
+    expect(mockStart.mock.calls[0]).toStrictEqual([
+      'proj-1', { include_history: true, history_days: 90, max_runs: 2000, include_plan_runs: true },
     ])
   })
 

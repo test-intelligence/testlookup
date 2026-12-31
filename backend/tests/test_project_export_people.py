@@ -18,7 +18,7 @@ from app.models.schemas import ProjectDataOptions
 from app.services import compliance_signing
 from app.services import project_export_service as svc
 from app.services import project_export_vocab as vocab
-from app.services.project_export_entities import CATALOG_TABLES, OPTIONAL_TABLES, plan
+from app.services.project_export_entities import CATALOG_TABLES, LEFT_OUT_COUNTED, OPTIONAL_TABLES, plan
 from tests.test_project_export_service import FakeStorage, RecordingSession, _Result, _run, _seed, _signing_key, _zip
 
 
@@ -134,7 +134,7 @@ def test_a_catalog_only_export_is_the_same_bytes_and_carries_no_email(signing: A
     assert manifest["schema_version"] == vocab.SCHEMA_VERSION and manifest["directory"] == {"users": 2}
     assert set(manifest["entities"]) == set(CATALOG_TABLES)
     assert {"test_case_comments", "test_case_reviews"} <= set(manifest["excluded"]["per_user_state"])
-    assert len(db.statements) == len(plan()) + 1      # no people SELECT
+    assert len(db.statements) == len(plan()) + len(LEFT_OUT_COUNTED) + 1      # no people SELECT
 
 
 # ── Include members ─────────────────────────────────────────────────────────

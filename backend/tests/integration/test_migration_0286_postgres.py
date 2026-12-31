@@ -30,7 +30,7 @@ pytest.importorskip("asyncpg")
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 # Columns that later migrations added: head has them, the scratch schema does not.
-LATER_COLUMNS = {"requirement_links"}  # 0310
+LATER_COLUMNS = {"requirement_links", "source_content_digest"}  # 0310, 0321
 
 MIGRATION = Path(__file__).resolve().parents[2] / "migrations" / "versions" / "0286_test_baselines.py"
 FLAG = "test_baselines"

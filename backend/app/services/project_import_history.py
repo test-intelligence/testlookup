@@ -504,10 +504,16 @@ class HistoryRemap:
     def ledger(self, project_id: uuid.UUID) -> dict[str, Any]:
         """I-H5: what the import is about to write outside Postgres — every id is NEW (uuid5 of THIS job)."""
         return {
-            "project_id": str(project_id),
+            **ledger_without_runs(project_id),
             "run_ids": sorted(str(history_id(self.job_id, s)) for s in self.bounded.get("test_runs", ())),
             "pipeline_ids": sorted(str(history_id(self.job_id, s)) for s in self.bounded.get("agent_pipeline_runs", ())),
         }
+
+
+def ledger_without_runs(project_id: uuid.UUID) -> dict[str, Any]:
+    """The ledger of an import that writes stored files and no run history (an archive with the attached
+    files only): the new project's id is all ``cleanup_outside_postgres`` needs to remove them."""
+    return {"project_id": str(project_id), "run_ids": [], "pipeline_ids": []}
 
 
 # ── I-H6: documents ──────────────────────────────────────────────────────────
@@ -763,8 +769,10 @@ async def cleanup_outside_postgres(mongo: Any, storage: Any, ledger: Mapping[str
     run key and the ledger's NEW run ids (``ai_analysis_payloads`` by its added ``test_run_id``), or the
     pipeline key and the NEW pipeline ids. A supported v1 live-event archive is also removed by its
     quarantined legacy key. Objects: ``delete_prefix("{ledger project_id}/")`` — a root only this import's
-    new project can own. Returns ``{collection: deleted, "objects": deleted}``."""
+    new project can own — and the new project's attached files (``project_import_files.project_prefixes``),
+    counted with them. Returns ``{collection: deleted, "objects": deleted}``."""
     from app.services.project_export_documents import MONGO_COLLECTIONS
+    from app.services.project_import_files import project_prefixes
 
     project_id = as_uuid(ledger.get("project_id"))
     if project_id is None:
@@ -809,6 +817,8 @@ async def cleanup_outside_postgres(mongo: Any, storage: Any, ledger: Mapping[str
                 count += int(getattr(result, "deleted_count", 0) or 0)
         removed[spec.collection] = count
     removed["objects"] = int(await storage.delete_prefix(f"{project_id}/"))
+    for prefix in project_prefixes(project_id):
+        removed["objects"] += int(await storage.delete_prefix(prefix))
     _slog.info("project_import_cleanup_outside_postgres", project_id=str(project_id),
                documents=sum(v for k, v in removed.items() if k != "objects"), objects=removed["objects"])
     return removed

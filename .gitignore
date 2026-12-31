@@ -242,6 +242,9 @@ Thumbs.db
 # …and the two archives the released 0.1.1 wrote, which every later release must import (TM-9 M5).
 !backend/tests/fixtures/project_export_0_1_1_catalog.zip
 !backend/tests/fixtures/project_export_0_1_1_history.zip
+# …and the two archives 0.2.0 wrote (format 4), which every later release must import.
+!backend/tests/fixtures/project_export_0_2_0_catalog.zip
+!backend/tests/fixtures/project_export_0_2_0_history.zip
 *.tar.gz
 *.tar.bz2
 

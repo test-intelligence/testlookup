@@ -2801,13 +2801,14 @@ One immutable row per version of a test strategy (migration 0285, TM-3 V2): the 
 | `source_plan_version` | `Integer` |  |  |  |
 | `item_count` | `Integer` |  | NN |  |
 | `content_digest` | `String(64)` |  | NN |  |
+| `source_content_digest` | `String(64)` |  |  |  |
 | `supersedes_id` | `UUID` | FK |  | → `test_baselines.id` |
 | `created_by_id` | `UUID` | FK |  | → `users.id` |
 | `created_at` | `DateTime` |  | NN def |  |
 
 _Constraints:_ Index(`ix_test_baselines_project_created`, `project_id`, `created_at`); Index(`uq_test_baselines_project_name`, `project_id`, `lower(name)`, unique); UniqueConstraint(`supersedes_id`); CheckConstraint(`ck_test_baselines_source_kind`); CheckConstraint(`ck_test_baselines_item_count`)
 
-A named, frozen set of case versions (migration 0286, TM-3 V3), taken from the case list's filters, a suite or a plan. A row is written once and never updated: a newer baseline that replaces it names it in `supersedes_id`, so "replaced" is read from the newer row. `content_digest` is the SHA-256 of the sorted `case id:version` lines; a read computes it again from the items and says whether it still matches. The name is unique per project, whatever its letter case. `release_name` stays when the release is deleted.
+A named, frozen set of case versions (migration 0286, TM-3 V3), taken from the case list's filters, a suite or a plan. A row is written once and never updated: a newer baseline that replaces it names it in `supersedes_id`, so "replaced" is read from the newer row. `content_digest` is the SHA-256 of the sorted `case id:version` lines; a read computes it again from the items and says whether it still matches. The name is unique per project, whatever its letter case. `release_name` stays when the release is deleted. `source_content_digest` (migration 0321) is set only by a project import: the digest the baseline had in the project it was exported from. The import checks that digest against the archive's rows, then writes `content_digest` for the copy's case ids; a baseline that did not match keeps the digest it came with.
 
 #### `test_baseline_items`  <sub>(model `TestBaselineItem`)</sub>
 

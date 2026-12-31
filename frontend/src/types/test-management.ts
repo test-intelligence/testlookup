@@ -838,6 +838,8 @@ export interface TestBaseline {
   source_plan_version?: number | null
   item_count: number
   content_digest: string
+  /** Only on a baseline that came with an imported project: the digest it had in the source project. */
+  source_content_digest?: string | null
   supersedes_id?: string | null
   supersedes_name?: string | null
   /** Set when a newer baseline replaced this one. */

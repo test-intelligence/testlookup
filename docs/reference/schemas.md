@@ -41411,6 +41411,11 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "History Release Id"
     },
+    "include_files": {
+      "default": false,
+      "title": "Include Files",
+      "type": "boolean"
+    },
     "include_history": {
       "default": false,
       "title": "Include History",
@@ -41419,6 +41424,11 @@ These are the full generated JSON Schema definitions, including required fields,
     "include_members": {
       "default": false,
       "title": "Include Members",
+      "type": "boolean"
+    },
+    "include_plan_runs": {
+      "default": false,
+      "title": "Include Plan Runs",
       "type": "boolean"
     },
     "include_reviews": {
@@ -60741,6 +60751,17 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Release Name"
     },
+    "source_content_digest": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source Content Digest"
+    },
     "source_filter": {
       "anyOf": [
         {
@@ -61176,6 +61197,17 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Release Name"
+    },
+    "source_content_digest": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source Content Digest"
     },
     "source_filter": {
       "anyOf": [

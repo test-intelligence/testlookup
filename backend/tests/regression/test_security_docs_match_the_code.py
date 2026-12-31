@@ -71,6 +71,13 @@ def test_the_project_archive_caps_are_stated_as_the_import_applies_them() -> Non
     assert not any(importer._copied_as_bytes(name) for name in (
         "manifest.json", "README.txt", "entities/test_runs/part-0001.jsonl",
         "documents/run_summaries/part-0001.jsonl", "objects/index/part-0001.jsonl", attached + ".zip"))
+    # the files of test cases and results: the caps of an archive with run history, a ZIP allowed, the ratio kept
+    assert "attached to test cases and to results of test plan runs is held to the same caps as one with run history" in THREAT_MODEL
+    assert "so it may itself be a ZIP; it is held to the ratio" in THREAT_MODEL
+    assert importer._scan_caps(False, True) == history
+    case_file = "files/test_case_files/5d0c8a52-1f0e-4a3b-9a57-2f1f6f0f7c11.bin"
+    assert importer._is_attached_file(case_file) and not importer._copied_as_bytes(case_file)
+    assert not importer._is_attached_file(attached) and not importer._is_attached_file(case_file + ".zip")
 
 
 def test_the_revocation_write_path_is_described_per_environment() -> None:

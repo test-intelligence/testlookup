@@ -1379,6 +1379,8 @@ class ProjectExportRequest(BaseModel):
     # ── W37 F-2 / F-7 (contract §2.1): independent of history ──
     include_members: bool = False                  # the project's human members + suite owners, with e-mails
     include_reviews: bool = False                  # the test case reviews + comments
+    include_plan_runs: bool = False                # TM-5: every run of the test plans, with its results and steps
+    include_files: bool = False                    # the files attached to test cases and, with the plan runs, to results
 
 
 class ProjectExportEstimate(BaseModel):
@@ -1411,9 +1413,12 @@ class ProjectDataOptions(BaseModel):
     include_reviews: bool = False
     add_members: bool = False
     keep_reviews: bool = False
+    include_plan_runs: bool = False                  # TM-5: the export's Include test plan runs
+    include_files: bool = False                      # the export's Include attached files
 
     _SET_ONLY: ClassVar[tuple[str, ...]] = (          # W37 keys left out of the echo while unset
         "history_release_id", "include_members", "include_reviews", "add_members", "keep_reviews",
+        "include_plan_runs", "include_files",
     )
 
     @model_serializer(mode="wrap")
@@ -6269,6 +6274,7 @@ class TestBaselineResponse(BaseModel):
     source_plan_version: Optional[int] = None
     item_count: int
     content_digest: str                                 # SHA-256 over the sorted "case id:version" lines
+    source_content_digest: Optional[str] = None         # only on a baseline that came with a project archive
     supersedes_id: Optional[uuid.UUID] = None
     supersedes_name: Optional[str] = None
     superseded_by_id: Optional[uuid.UUID] = None        # None: this baseline is the newest of its line

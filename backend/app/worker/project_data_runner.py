@@ -236,8 +236,8 @@ async def _run_export(job_id: uuid.UUID, *, storage: Any, session_factory: Calla
 
     store = _storage(storage)
     history = bool(options.include_history)
-    # W37 F-2 / F-7: Include members / Include reviews need the options with or without history
-    chosen = history or bool(options.include_members) or bool(options.include_reviews)
+    # W37 F-2 / F-7, TM-5: Include members / reviews / test plan runs need the options with or without history
+    chosen = history or any(bool(getattr(options, flag)) for flag in jobs.EXPORT_FLAGS)
     started = _now()
 
     async def on_written(key: str) -> None:

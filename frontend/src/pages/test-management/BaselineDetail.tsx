@@ -21,7 +21,7 @@ import type { TestBaselineDetail, TestBaselineItemState } from '@/types/test-man
 import { formatNumber } from '@/utils/formatters'
 import BaselineCaseDiff from './BaselineCaseDiff'
 import DataExportMenu from './DataExportMenu'
-import { DIGEST_CHANGED, ITEM_STATES, REASON_MIN, STATE_LABELS, sinceThen, sourceText } from './baselinesModel'
+import { DIGEST_CHANGED, SOURCE_DIGEST_LABEL, ITEM_STATES, REASON_MIN, STATE_LABELS, sinceThen, sourceText } from './baselinesModel'
 import {
   BASELINE_EXPORT_FAILED,
   BASELINE_EXPORT_LABEL,
@@ -172,6 +172,11 @@ export default function BaselineDetail({ baselineId, onBack, onOpen, onCompare, 
           <Fact label="Content digest (SHA-256)">
             <code className="text-xs" title={baseline.content_digest} data-baseline-digest="">{baseline.content_digest.slice(0, 16)}…</code>
           </Fact>
+          {baseline.source_content_digest && (
+            <Fact label={SOURCE_DIGEST_LABEL}>
+              <code className="text-xs" title={baseline.source_content_digest} data-baseline-source-digest="">{baseline.source_content_digest.slice(0, 16)}…</code>
+            </Fact>
+          )}
         </dl>
         {!baseline.digest_matches && (
           <p role="alert" className="m-0 text-sm text-[var(--ui-danger-ink)]" data-baseline-digest-changed="">{DIGEST_CHANGED}</p>

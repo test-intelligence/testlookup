@@ -12,9 +12,16 @@ catalog part covers the edge cases the export and the import must survive:
   webhook WITH a signing secret, GitHub + GitLab integrations with tokens, a
   run cadence, a plan item for a case that has versions, a user referenced by
   ``author_id`` and another by ``assignee_id``;
+* a plan with two saved versions and a strategy with three (the last an approval), written by the real history
+  services; three baselines: one with a case that was deleted since, one that replaces it, and one whose digest
+  is not that of its cases;
+* two environments and three runs of the plan (``_seed_plan_runs``): two started together and closed, one open
+  and assigned; a case that failed and then passed, with steps, a file and a defect; a case deleted since;
+* attached files (``SeededProject.files``; ``store_attached_files`` writes their bytes): a picture on a case, a
+  file whose bytes are gone, a program named as a picture, an upload no case names, and the picture of a result;
 * the rows that must NOT travel: a run with test cases (the canonical case
   and the plan item point at them), a defect, a cluster's Jira epic link, a retention hold, a knowledge
-  source, a digest subscription, a project API key, members, instance secrets;
+  source, a digest subscription, a project API key, a signature on a baseline, members, instance secrets;
 * NON-HEX, real-looking secret sentinels built at run time (string
   concatenation — never a literal token in a file), typed through the REAL
   write paths where one exists: ``webhook_service.create_subscription`` (the
@@ -46,7 +53,7 @@ from datetime import datetime, time, timedelta, timezone
 from typing import Any, Optional
 from unittest.mock import AsyncMock, patch
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import postgres as m
@@ -55,6 +62,7 @@ from app.services.project_export_entities import (
     CATALOG,
     HISTORY,
     HISTORY_TABLES,
+    PLAN_RUNS,
     SCOPE_PROJECT,
     SCOPE_ROOT,
     EntitySpec,
@@ -127,6 +135,10 @@ class SeededProject:
     # (scope, key_name) → the instance secret row BEFORE the seed overwrote it (None = there was none), so
     # remove_transfer_data can put the shared database back.
     instance_secrets: dict[tuple[str, str], Optional[dict[str, Any]]] = field(default_factory=dict)
+    # the runs of the test plans: table → rows of this project (written by an export with Include test plan runs)
+    plan_run_counts: dict[str, int] = field(default_factory=dict)
+    # the attached files, by a name of the seed's own ("card", "lost", "program", "orphan", "evidence")
+    files: dict[str, "SeededFile"] = field(default_factory=dict)
     # ── W30 run history (history=True) ──
     history: bool = False
     history_counts: dict[str, int] = field(default_factory=dict)  # history table → ALL rows of this project
@@ -141,6 +153,40 @@ class SeededProject:
     # table → rows that must NOT travel even in a history export (the IN_PROGRESS run, the non-terminal pipeline,
     # the outbox, the share link, the live session, the defect, the hold …) — ``excluded`` is the CATALOG export's
     history_excluded: dict[str, list[uuid.UUID]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class SeededFile:
+    """An attached file of the seed: its row, and the bytes ``store_attached_files`` writes for it."""
+
+    table: str
+    id: uuid.UUID
+    file_name: str
+    storage_key: str
+    content: bytes                    # what the row's size and digest describe
+    stored: bool = True               # False: the bytes were never written (the file is lost)
+
+
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+
+
+def _attached(seed: "SeededProject", key: str, model: Any, prefix: str, file_name: str, content: bytes, *,
+              stored: bool = True, **columns: Any) -> Any:
+    """A row of an attached file that describes ``content``, recorded in ``seed.files[key]``."""
+    file_id = uuid.uuid4()
+    storage_key = f"{prefix}/{seed.project_id}/{file_id}"
+    seed.files[key] = SeededFile(table=model.__tablename__, id=file_id, file_name=file_name, storage_key=storage_key,
+                                 content=content, stored=stored)
+    return model(id=file_id, project_id=seed.project_id, file_name=file_name, size_bytes=len(content),
+                 sha256=hashlib.sha256(content).hexdigest(), storage_key=storage_key, scan_status="clean", **columns)
+
+
+async def store_attached_files(storage: Any, seed: "SeededProject") -> None:
+    """Write the bytes of the seeded attached files where their rows say they are (a lost file stays lost).
+    The objects live under the storage the caller made; nothing here writes outside it."""
+    for held in seed.files.values():
+        if held.stored:
+            await storage.put_object(held.storage_key, held.content, "application/octet-stream")
 
 
 # ── W30: which window carries a history row / document (run keys) ────────────
@@ -207,11 +253,12 @@ async def _count(db: AsyncSession, spec: EntitySpec, project_id: uuid.UUID) -> i
 
 
 async def exported_counts(
-    db: AsyncSession, project_id: uuid.UUID, *, include_history: bool = False,
+    db: AsyncSession, project_id: uuid.UUID, *, include_history: bool = False, include_plan_runs: bool = False,
 ) -> dict[str, int]:
     """Rows of ``project_id`` per CATALOG table (phase 1's 29 — the seed's own coverage check, and the round
-    trip's); with ``include_history`` the 27 history tables too (ALL rows of the project, unwindowed)."""
-    specs = CATALOG + (HISTORY if include_history else ())
+    trip's); with ``include_history`` the 27 history tables too (ALL rows of the project, unwindowed); with
+    ``include_plan_runs`` the four tables of the runs of the test plans."""
+    specs = CATALOG + (PLAN_RUNS if include_plan_runs else ()) + (HISTORY if include_history else ())
     return {spec.table: await _count(db, spec, project_id) for spec in specs}
 
 
@@ -245,7 +292,11 @@ async def _seed_project_and_people(db: AsyncSession, seed: SeededProject, s: Sen
 async def _seed_catalog(db: AsyncSession, seed: SeededProject, s: Sentinels, now: datetime) -> None:
     """Suites, managed cases (+ their versions), links, a dismissed pair, a canonical case, a plan + item,
     a strategy — and the run they point at (which must NOT travel)."""
+    from sqlalchemy import delete
+
     from app.models.schemas import ManagedTestCaseCreate, TestCaseParameterSchema, TestCaseStepSchema
+    from app.services import test_plan_history_service as plan_history
+    from app.services import test_strategy_history_service as strategy_history
     from app.services.test_case_lifecycle_service import transition
     from app.services.test_management_service import create_managed_test_case
 
@@ -317,12 +368,20 @@ async def _seed_catalog(db: AsyncSession, seed: SeededProject, s: Sentinels, now
         {"step_number": 3, "action": "Sign out", "expected_result": None, "shared_block_id": str(uuid.uuid4()),
          "shared_block_version": 1},
     ]
-    # TM-6: a file on a case. The case travels, the file does not.
-    file = m.TestCaseFile(id=uuid.uuid4(), project_id=pid, file_name="card.png", media_type="image/png", size_bytes=3,
-                          sha256="0" * 64, storage_key=f"test-case-files/{pid}/{uuid.uuid4()}",
-                          scan_status="clean", uploaded_by_id=seed.author_id)
-    db.add(file)
-    case_b.file_ids = [str(file.id)]
+    # TM-6: files on a case. The case always travels; its files only with Include attached files, and then: the
+    # picture arrives, the file whose bytes are gone is left out by the export, the program that is named as a
+    # picture is refused by the import, and the upload that no case names never leaves.
+    tag = seed.tag.encode()
+    card = _attached(seed, "card", m.TestCaseFile, "test-case-files", "card.png", PNG_MAGIC + b"card " + tag,
+                     media_type="image/png", uploaded_by_id=seed.author_id)
+    lost = _attached(seed, "lost", m.TestCaseFile, "test-case-files", "steps.txt", b"1. Pay\n2. Refund " + tag,
+                     media_type="text/plain", uploaded_by_id=seed.author_id, stored=False)
+    program = _attached(seed, "program", m.TestCaseFile, "test-case-files", "receipt.png", b"MZ\x90\x00" + tag,
+                        media_type="image/png", uploaded_by_id=None)
+    orphan = _attached(seed, "orphan", m.TestCaseFile, "test-case-files", "unused.png", PNG_MAGIC + b"unused " + tag,
+                       media_type="image/png", uploaded_by_id=seed.assignee_id)
+    db.add_all([card, lost, program, orphan])
+    case_b.file_ids = [str(card.id), str(lost.id), str(program.id)]
     await transition(db, case_b.id, "request_review", author)       # arrives as "draft" on import
     seed.placements.update({
         "github_pat": ("managed_test_cases", "description"), "gitlab_pat": ("managed_test_cases", "parameters"),
@@ -380,8 +439,36 @@ async def _seed_catalog(db: AsyncSession, seed: SeededProject, s: Sentinels, now
                           executed_case_version=1, test_case_result_id=run_cases[0].id)
     db.add(item)
     seed.ids.update(plan=plan.id, plan_item=item.id, run_case_charge=run_cases[0].id)
-    db.add(m.TestStrategy(project_id=pid, name="Payments strategy", objective="Cover every money path",
-                          created_by_id=seed.author_id, approved_by_id=seed.admin_id, approved_at=now))
+    # TM-3 V1: the plan's saved versions, written by the real service. The first lists a case that is deleted
+    # afterwards and the second records that it left, so both name a case that is in no archive.
+    gone = await create_managed_test_case(db, ManagedTestCaseCreate(
+        project_id=pid, title="Pay by cheque", suite_name="Checkout",
+    ), author)
+    gone_id = gone.id
+    gone_item = m.TestPlanItem(id=uuid.uuid4(), plan_id=plan.id, test_case_id=gone_id, order_index=1,
+                               pinned_case_version=1)
+    db.add(gone_item)
+    await db.flush()
+    assert await plan_history.ensure_plan_baseline(db, plan)
+    db.expunge(gone_item)
+    db.expunge(gone)
+    await db.execute(delete(m.ManagedTestCase).where(m.ManagedTestCase.id == gone_id))
+    plan.objective = "Every payment path before the 2026.11 release. Gateway token " + s.github_pat
+    assert await plan_history.record_plan_version(db, plan, author, "items_removed") is not None
+    seed.ids.update(case_gone=gone_id)
+    # TM-3 V2: a strategy with three versions, the last an approval (it stamps who, when and which version).
+    admin = await db.get(m.User, seed.admin_id)
+    strategy = m.TestStrategy(project_id=pid, name="Payments strategy", objective="Cover every money path",
+                              created_by_id=seed.author_id)
+    db.add(strategy)
+    await db.flush()
+    assert await strategy_history.record_strategy_version(db, strategy, author, "created") is not None
+    strategy.scope = "Cards and refunds. Sandbox key " + s.github_pat
+    assert await strategy_history.record_strategy_version(db, strategy, author, "updated") is not None
+    strategy.status = "active"
+    assert await strategy_history.record_strategy_version(db, strategy, admin, "approved") is not None
+    assert (strategy.version, strategy.approved_version, strategy.approved_by_id) == (3, 3, seed.admin_id)
+    seed.ids.update(strategy=strategy.id)
     await db.flush()
 
 
@@ -416,6 +503,57 @@ async def _seed_releases_and_policies(db: AsyncSession, seed: SeededProject, s: 
                                     created_by_id=seed.author_id))
     db.add(m.QuarantineLifecyclePolicy(project_id=pid, auto_create_defect=True))                 # → off
     db.add(m.NotificationTransitionPolicy(project_id=pid, transitions_enabled=True, per_run_events_enabled=True))
+    await db.flush()
+    await _seed_baselines(db, seed, s, child.id)
+
+
+async def _seed_baselines(db: AsyncSession, seed: SeededProject, s: Sentinels, release_id: uuid.UUID) -> None:
+    """TM-3 V3: three baselines. One of a suite for a release, with a case that was deleted since; one of the plan
+    that replaces it; and one whose digest is NOT that of its cases (its rows were changed behind the product),
+    which a copy must not make look right. The rows are written here, not by ``create_baseline``: that one also
+    signs, audits and queues a webhook, none of which a seed in a shared database should leave behind."""
+    from app.services.test_baseline_vocab import content_digest
+
+    pid, ids = seed.project_id, seed.ids
+    frozen = {
+        "case_author_assignee": "Checkout charges the saved card", "case_review_requested": "Refund reverses the ledger entry",
+        "case_gone": "Pay by cheque",
+    }
+
+    def baseline(name: str, cases: tuple[str, ...], **columns: Any) -> m.TestBaseline:
+        row = m.TestBaseline(
+            id=uuid.uuid4(), project_id=pid, name=name, item_count=len(cases), created_by_id=seed.author_id,
+            content_digest=content_digest((ids[case], 1) for case in cases), **columns,
+        )
+        db.add(row)
+        return row
+
+    first = baseline(
+        "2026.11 scope", ("case_author_assignee", "case_review_requested", "case_gone"),
+        description="Frozen for the audit. Gateway token " + s.github_pat, release_id=release_id,
+        release_name="2026.11", source_kind="suite", source_label="Checkout", source_filter={"suite_name": "Checkout"},
+    )
+    await db.flush()
+    second = baseline(
+        "2026.12 scope", ("case_author_assignee",), source_kind="plan", source_label="Release 2026.11 regression",
+        source_plan_id=ids["plan"], source_plan_version=2, supersedes_id=first.id,
+    )
+    changed = baseline("Changed behind the product", ("case_author_assignee",), source_kind="filter",
+                       source_label="Priority: high", source_filter={"priority": ["high"]})
+    changed.content_digest = content_digest([(ids["case_review_requested"], 1)])
+    await db.flush()
+    for row, cases in ((first, ("case_author_assignee", "case_review_requested", "case_gone")),
+                       (second, ("case_author_assignee",)), (changed, ("case_author_assignee",))):
+        db.add_all([
+            m.TestBaselineItem(
+                baseline_id=row.id, test_case_id=ids[case], case_version=1, case_title=frozen[case],
+                case_status="draft", suite_name="Checkout",
+                requirement_links=[{"requirement_key": "PAY-101", "requirement_key_norm": "PAY-101",
+                                    "requirement_title": "Saved cards", "link_type": "verifies"}]
+                if case == "case_author_assignee" else None,
+            ) for case in cases
+        ])
+    ids.update(baseline_first=first.id, baseline_second=second.id, baseline_changed=changed.id)
     await db.flush()
 
 
@@ -504,6 +642,12 @@ async def _seed_what_must_not_travel(db: AsyncSession, seed: SeededProject, s: S
             jira_key="PAY-77", jira_url="https://jira.example.test/browse/PAY-77",
             cluster_label="Gateway timeouts", member_fingerprints=[f"fp-{seed.tag}-a", f"fp-{seed.tag}-b"],
             created_by=seed.author_id),
+        # TM-4 A5: a signature on a baseline. The baseline travels; a signature stays where it was made.
+        "test_signatures": m.TestSignature(
+            project_id=pid, entity_type="test_baseline", entity_id=seed.ids["baseline_first"],
+            entity_label="2026.11 scope", action="create", meaning="approved", method="password",
+            content_digest=hashlib.sha256(f"signed-{seed.tag}".encode()).hexdigest(), signer_id=seed.admin_id,
+            signer_name="Avery Admin"),
     }
     # Hash the freshly minted value, not the attribute: CodeQL reads `seed.api_key_plaintext` as a password and flagged
     # the product's SHA-256 key hash (py/weak-sensitive-data-hashing) through this flow on PR #308.
@@ -527,6 +671,85 @@ async def _seed_what_must_not_travel(db: AsyncSession, seed: SeededProject, s: S
         db, "integrations_config", "jira_api_token", s.vault_ref, seed.admin_id, allow_reference=True,
     )
     await db.flush()
+
+
+#: A build is often named by its commit: 40 hex characters, which the text pass takes for a token elsewhere.
+PLAN_RUN_BUILD = "9f2c4e7a1b3d5f6078a9b0c1d2e3f4a5b6c7d8e9"
+
+
+async def _seed_plan_runs(db: AsyncSession, seed: SeededProject, s: Sentinels, now: datetime) -> None:
+    """TM-5: two environments and three runs of the plan, written with the product's own store. Runs 1 and 2
+    were started together, one per environment (a set), and are closed; run 1 has a case that failed and then
+    passed, with steps, a file and a defect, and a case that was deleted since. Run 3 is open and assigned.
+
+    The plan item keeps the result the catalog seed typed into it: nothing here makes it show run 3, so a copy
+    can only match by carrying what the archive says."""
+    from app.services import test_plan_run_store as store
+
+    pid = seed.project_id
+    plan = await db.get(m.TestPlan, seed.ids["plan"])
+    release = await db.get(m.Release, seed.ids["release_child"])
+    assert plan is not None and release is not None
+    staging = m.TestEnvironment(project_id=pid, name="Staging", type="staging", created_by_id=seed.author_id)
+    chrome = m.TestEnvironment(project_id=pid, name="Chrome 131", type="browser", created_by_id=seed.admin_id)
+    db.add_all([staging, chrome])
+    await db.flush()
+    cases = await store.plan_cases(db, plan)
+    assert [case.plan_item_id for case in cases] == [seed.ids["plan_item"]], "the plan has one case left"
+    together, started = uuid.uuid4(), now - timedelta(days=3)
+    runs = [
+        await store.insert_run(db, plan, number=1, name="Regression on Staging", source="person",
+                               created_by_id=seed.author_id, release=release, build=PLAN_RUN_BUILD,
+                               environment=staging, matrix_id=together, started_at=started),
+        await store.insert_run(db, plan, number=2, name="Regression on Chrome 131", source="person",
+                               created_by_id=seed.author_id, release=release, build=PLAN_RUN_BUILD,
+                               environment=chrome, matrix_id=together, started_at=started),
+        await store.insert_run(db, plan, number=3, name="Retest after the gateway fix", source="person",
+                               created_by_id=seed.admin_id, started_at=now - timedelta(hours=6)),
+    ]
+    items = [(await store.insert_run_items(db, run, cases))[seed.ids["plan_item"]] for run in runs]
+    gone = m.TestPlanRunItem(id=uuid.uuid4(), run_id=runs[0].id, plan_item_id=None, test_case_id=seed.ids["case_gone"],
+                             case_version=1, case_title="Pay by cheque", suite_name="Checkout", order_index=1)
+    db.add(gone)
+    await db.flush()
+    await db.refresh(gone)
+    first = await db.get(m.TestPlanRunItem, items[0])
+    assert first is not None
+    failed = await store.append_result(db, first, store.NewResult(
+        status="failed", recorded_at=started + timedelta(hours=1), recorded_by_id=seed.assignee_id,
+        notes="Declined at the gateway. Retried with key " + s.github_pat, duration_minutes=12, case_version=1,
+        audit_log_id=uuid.uuid4(),
+        steps=[(1, "passed", None), (2, "failed", "The sandbox answered 402 to Bearer " + s.jwt)],
+    ))
+    passed = await store.append_result(db, first, store.NewResult(
+        status="passed", recorded_at=started + timedelta(hours=5), recorded_by_id=seed.author_id,
+        duration_minutes=9, case_version=1, steps=[(1, "passed", None), (2, "passed", None)],
+    ))
+    await store.append_result(db, gone, store.NewResult(
+        status="skipped", recorded_at=started + timedelta(hours=2), recorded_by_id=None, source="import",
+    ))
+    picture = (PNG_MAGIC + f"evidence-{seed.tag} ".encode() * 128)[:2048]
+    evidence = _attached(seed, "evidence", m.TestPlanRunEvidence, "test-evidence", "declined.png", picture,
+                         result_id=failed.id, media_type="image/png", uploaded_by_id=seed.assignee_id)
+    db.add(evidence)
+    db.add(m.TestPlanRunResultDefect(result_id=failed.id, defect_id=seed.excluded["defects"][0],
+                                     linked_by_id=seed.assignee_id))
+    for run in runs[:2]:
+        run.state, run.closed_by_id, run.closed_at = "closed", seed.admin_id, started + timedelta(days=1)
+    await db.execute(update(m.TestPlanRunItem).where(m.TestPlanRunItem.id == items[2]).values(
+        assigned_to_id=seed.assignee_id, assigned_by_id=seed.admin_id, assigned_at=now - timedelta(hours=5)))
+    await db.flush()
+    seed.excluded.setdefault("test_plan_run_evidence", []).append(evidence.id)
+    seed.ids.update(
+        env_staging=staging.id, env_chrome=chrome.id, run_first=runs[0].id, run_second=runs[1].id,
+        run_third=runs[2].id, run_set=together, run_item_first=items[0], run_item_gone=gone.id,
+        run_item_assigned=items[2], run_result_failed=failed.id, run_result_passed=passed.id,
+    )
+    counted = await exported_counts(db, pid, include_plan_runs=True)
+    seed.plan_run_counts = {spec.table: counted[spec.table] for spec in PLAN_RUNS}
+    assert seed.plan_run_counts == {
+        "test_plan_runs": 3, "test_plan_run_items": 4, "test_plan_run_results": 3, "test_plan_run_step_results": 4,
+    }, seed.plan_run_counts
 
 
 _INSTANCE_SECRETS = (("smtp_config", "password"), ("ai_config", "anthropic_api_key"),
@@ -899,8 +1122,9 @@ async def remove_transfer_data(
     seeded project's GitHub integration survived the export module and the W10 integration-health sweep, which
     probes every project's integration, read it as ``auth_error`` three modules later.
 
-    Order: the per-project secret rows (``secret_refs`` has no FK to a project), the jobs, the canonical cases
-    (RESTRICT on suites), the projects (everything project-scoped cascades), the instance secrets, the people.
+    Order: the per-project secret rows (``secret_refs`` has no FK to a project), the jobs, the signatures (a
+    deleted project only empties their ``project_id``), the canonical cases (RESTRICT on suites), the projects
+    (everything project-scoped cascades), the instance secrets, the people.
     Raises on a failure — a leak must fail THIS module, not a later one."""
     from sqlalchemy import delete, or_, update
 
@@ -921,6 +1145,7 @@ async def remove_transfer_data(
             (m.SecretRef.scope == scope) & (m.SecretRef.key_name == key) for scope, key in secret_keys])))
         await db.execute(delete(m.ProjectDataJob).where(or_(
             m.ProjectDataJob.project_id.in_(projects), m.ProjectDataJob.requested_by_id.in_(people))))
+        await db.execute(delete(m.TestSignature).where(m.TestSignature.project_id.in_(projects)))
         await db.execute(delete(m.CanonicalTestCase).where(m.CanonicalTestCase.project_id.in_(projects)))
         await db.execute(delete(m.Project).where(m.Project.id.in_(projects)))
         for (scope, key_name), before in seed.instance_secrets.items():
@@ -970,6 +1195,7 @@ async def seed_transfer_project(
     await _seed_senders(db, seed, s, admin)
     await _seed_settings(db, seed, s, now)
     await _seed_what_must_not_travel(db, seed, s)
+    await _seed_plan_runs(db, seed, s, now)
 
     seed.history = history
     runs: dict[str, Any] = {}
@@ -1012,7 +1238,8 @@ async def cleanup_transfer_seed(
     ``project_ids``), then the people and the instance secrets (``remove_transfer_data``). CI shares ONE Postgres
     AND one Mongo database across modules, so documents go by EVERY id field of every ``MongoSpec`` (the runs,
     cases and pipelines of the source and of each copy, read BEFORE the rows go, plus the live slug and the
-    project ids), objects by each project's two roots and the seed's refused-prefix key. Raises on a failure."""
+    project ids), objects by each project's two roots, its attached files and the seed's refused-prefix key.
+    Raises on a failure."""
     projects = sorted({seed.project_id, *project_ids}, key=str)
     runs: list[str] = []
     cases: list[str] = []
@@ -1038,9 +1265,13 @@ async def cleanup_transfer_seed(
             if clauses:
                 await mongo[spec.collection].delete_many({"$or": clauses})
     if storage is not None:
+        from app.services.project_import_files import project_prefixes
+
         for pid in projects:
             await storage.delete_prefix(f"{pid}/")
             await storage.delete_prefix(f"uploads/{pid}/")
+            for prefix in project_prefixes(pid):          # the attached files, the source's and each copy's
+                await storage.delete_prefix(prefix)
         for key, klass in seed.objects.items():
             if klass == "refused_prefix":
                 await storage.delete_object(key)

@@ -1,7 +1,19 @@
-"""Test baselines: their flag, words and limits (TM-3 V3). Pure: no session, no I/O."""
+"""Test baselines: their flag, words, limits and digest (TM-3 V3). Pure: no session, no I/O."""
 from __future__ import annotations
 
+import hashlib
+from typing import Any, Iterable
+
 FLAG = "test_baselines"
+
+
+def content_digest(pairs: Iterable[tuple[Any, int]]) -> str:
+    """SHA-256 (hex) over the ``case id:version`` lines, sorted: the same set gives the same digest.
+
+    Here, and not in the service, so that a project import can compute it: the import may load nothing that
+    sends (``tests/test_project_import_side_effect_free.py``)."""
+    lines = sorted(f"{case_id}:{version}" for case_id, version in pairs)
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
 
 #: What a baseline is taken from: the case list's filters, one suite, or a plan.
 FILTER, SUITE, PLAN = "filter", "suite", "plan"
