@@ -103,7 +103,7 @@ describe('extractErrorMessage', () => {
   })
 
   it('uses the generic default when even the fallback is empty', () => {
-    expect(extractErrorMessage(undefined, '')).toBe('Request failed')
+    expect(extractErrorMessage(undefined, '')).toBe('The request failed. Try again.')
   })
 })
 

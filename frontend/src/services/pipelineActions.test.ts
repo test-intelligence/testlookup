@@ -126,7 +126,7 @@ describe('the copy', () => {
       'Deep investigation is disabled in Settings › AI.',
     )
     expect(pipelineActionError(httpError(403, 'Requires at least QA_ENGINEER role'), 'Retry failed')).toBe('Requires at least QA_ENGINEER role')
-    expect(pipelineActionError(new Error('Network Error'), 'Retry failed')).toBe('Network Error')
+    expect(pipelineActionError(new Error('Network Error'), 'Retry failed')).toBe('Cannot reach the TestLookup server. Check your connection, then try again.')
     expect(pipelineActionError(undefined, 'Retry failed')).toBe('Retry failed')
   })
 })

@@ -2,7 +2,7 @@ import axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'ax
 import toast from 'react-hot-toast'
 import { useAuthStore } from '../store/authStore'
 import {
-  extractErrorMessage,
+  failureMessage,
   isDemoReadOnly,
   isPasswordChangeRequired,
   noteFailedRequest,
@@ -237,7 +237,7 @@ api.interceptors.response.use(
     // page that saves several things at once does not stack identical toasts.
     if (error.response?.status === 403 && isDemoReadOnly(error.response?.data?.detail)) {
       if (shouldToastError(403, originalRequest)) {
-        toast.error(extractErrorMessage(error.response?.data?.detail, error.message), {
+        toast.error(failureMessage(error), {
           id: DEMO_READ_ONLY_TOAST_ID,
         })
       }
@@ -248,7 +248,7 @@ api.interceptors.response.use(
     // surfaced (was silently swallowed — the "empty page, no error" footgun);
     // 401/404 stay quiet. See services/apiErrors.
     if (shouldToastError(status, originalRequest)) {
-      toast.error(withReferenceId(extractErrorMessage(error.response?.data?.detail, error.message), status, requestId))
+      toast.error(withReferenceId(failureMessage(error), status, requestId))
     }
     return Promise.reject(error)
   }

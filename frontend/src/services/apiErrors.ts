@@ -63,7 +63,7 @@ function readableDetail(detail: unknown): string | undefined {
         const msg = 'msg' in item && item.msg != null ? String(item.msg) : ''
         if (!msg) return ''
         const loc = Array.isArray(item.loc)
-          ? item.loc.filter((p) => p !== 'body').join('.')
+          ? item.loc.filter((p, i) => !(i === 0 && (p === 'body' || p === 'query' || p === 'path'))).join('.')
           : ''
         return loc ? `${loc} — ${msg}` : msg
       })
@@ -111,7 +111,77 @@ function readableDetail(detail: unknown): string | undefined {
  * "Validation error: body.status — value is not a valid enumeration member".
  */
 export function extractErrorMessage(detail: unknown, fallback: string): string {
-  return readableDetail(detail) ?? (fallback || 'Request failed')
+  return readableDetail(detail) ?? (plainLibraryText(fallback) || 'The request failed. Try again.')
+}
+
+/**
+ * Issue 983: what a failed request reads as when the server gave no reason, by what happened.
+ *
+ * The toast used to fall back to the HTTP library's own text: "Network Error", "timeout of 120000ms exceeded",
+ * "Request failed with status code 502". Each sentence here says what happened and what to do next.
+ */
+export function plainFailure(status: number | undefined, code?: string, retryAfter?: unknown): string {
+  if (status === undefined) {
+    if (code === 'ECONNABORTED' || code === 'ETIMEDOUT') {
+      return 'The server did not answer in time. Try again; if it happens again, choose a shorter time window or fewer filters.'
+    }
+    return 'Cannot reach the TestLookup server. Check your connection, then try again.'
+  }
+  if (status === 401) return 'Your session has ended. Sign in again.'
+  if (status === 403) return 'You do not have permission for this. Ask an administrator of the project for access.'
+  if (status === 404) return 'That was not found. It may have been deleted, or the link is out of date.'
+  if (status === 409) return 'This conflicts with a change made in the meantime. Reload the page and try again.'
+  if (status === 413) return 'That is too large for the server to accept. Send a smaller file or fewer items.'
+  if (status === 422 || status === 400) return 'The server did not accept the request. Check the values and try again.'
+  if (status === 429) return `Too many requests. ${waitSentence(retryAfter)}`
+  if (status >= 500) {
+    return `The server had an error (HTTP ${status}). Try again in a moment; if it happens again, give the reference ID to whoever runs TestLookup.`
+  }
+  return `The request failed (HTTP ${status}). Try again.`
+}
+
+/** "Wait 30 seconds, then try again." from a `Retry-After` header in seconds; a plain sentence without one. */
+function waitSentence(retryAfter: unknown): string {
+  return timedWait(retryAfter) ?? 'Wait a moment, then try again.'
+}
+
+function timedWait(retryAfter: unknown): string | undefined {
+  const seconds = typeof retryAfter === 'string' || typeof retryAfter === 'number' ? Number(retryAfter) : Number.NaN
+  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 3600) return undefined
+  const n = Math.ceil(seconds)
+  return `Wait ${n} second${n === 1 ? '' : 's'}, then try again.`
+}
+
+/** The HTTP library's own failure texts, as the sentences above; any other text is returned as it came. */
+function plainLibraryText(text: string): string {
+  const message = (text ?? '').trim()
+  const status = /^Request failed with status code (\d{3})$/.exec(message)
+  if (status) return plainFailure(Number(status[1]))
+  if (message === 'Network Error') return plainFailure(undefined)
+  if (/^timeout of \d+ms exceeded$/.test(message)) return plainFailure(undefined, 'ECONNABORTED')
+  return message
+}
+
+/**
+ * The one sentence for a failed request: the server's reason when it gave one (a 429 adds how long to wait),
+ * else what happened and the next step. Never the HTTP library's text.
+ */
+export function failureMessage(err: unknown): string {
+  const error = (err ?? {}) as {
+    message?: string
+    code?: string
+    response?: { status?: number; data?: { detail?: unknown }; headers?: unknown }
+  }
+  const status = error.response?.status
+  const retryAfter = (error.response?.headers as Record<string, unknown> | undefined)?.['retry-after']
+  const reason = readableDetail(error.response?.data?.detail)
+  if (reason) {
+    // The server's words say what to change; a 429 adds how long to wait when the server said how long.
+    const wait = status === 429 ? timedWait(retryAfter) : undefined
+    return wait ? `${reason} ${wait}` : reason
+  }
+  if (error.response || error.code) return plainFailure(status, error.code, retryAfter)
+  return plainLibraryText(error.message ?? '') || 'The request failed. Try again.'
 }
 
 /**
