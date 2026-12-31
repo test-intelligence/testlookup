@@ -37,7 +37,7 @@
  * the persona tabs and the placeholder category rows ("None detected this
  * run" for categories the data never named).
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle, ArrowRight, Check, Copy as CopyIcon,
@@ -1330,6 +1330,19 @@ function VerdictBanner({
   // D-129: the no-stored-decision sentence follows deep-investigation availability (the Settings › AI toggle).
   const { data: aiMode } = useAIConfig()
   const [overrideTo, setOverrideTo] = useState<OverrideRecommendation | null>(null)
+  // Issue 992: while the form is open the three openers are not drawn (see below), so the keyboard is put
+  // back on the opener that was used once the form closes.
+  const actionsRef = useRef<HTMLDivElement>(null)
+  const openedFrom = useRef<OverrideRecommendation | null>(null)
+  useEffect(() => {
+    if (overrideTo) {
+      openedFrom.current = overrideTo
+      return
+    }
+    const opener = openedFrom.current
+    openedFrom.current = null
+    if (opener) actionsRef.current?.querySelector<HTMLButtonElement>(`[data-gate-action="${opener}"]`)?.focus()
+  }, [overrideTo])
 
   // A human override is the decision: it outranks the computed verdict.
   const override = persistedOverride(council)
@@ -1393,17 +1406,21 @@ function VerdictBanner({
           )}
         </p>
       )}
-      {/* QA lead only: the API refuses an override below QA lead. */}
-      {isQaLead && (
-        <div role="group" aria-label="Gate decision" className="flex flex-wrap items-center gap-2 px-1 pt-0.5">
+      {/* QA lead only: the API refuses an override below QA lead.
+          Issue 992: the openers give way to the form they open, as "Override decision" does on the release
+          gate. Each opener and the form's submit are both named after the outcome ("Set Conditional"), and
+          two buttons with one name on screen left it unclear which one saves; the form has its own choice
+          of outcome and its own Cancel. */}
+      {isQaLead && !overrideTo && (
+        <div ref={actionsRef} role="group" aria-label="Gate decision" className="flex flex-wrap items-center gap-2 px-1 pt-0.5">
           {GATE_ACTIONS.map((action) => (
             <button
               key={action.value}
               type="button"
+              data-gate-action={action.value}
               onClick={() => setOverrideTo(action.value)}
               disabled={blockedReason !== null}
               title={blockedReason ?? undefined}
-              aria-pressed={overrideTo === action.value}
               className="btn-secondary text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
               {action.label}

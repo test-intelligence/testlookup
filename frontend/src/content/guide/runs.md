@@ -8,7 +8,7 @@ A **run** is one execution of a suite: a CI job, a local `pytest`, a TestNG sess
 
 **Filters.** The window picker (24h to 90d), a status filter (**All statuses**, **Failed**, **Passed**, **In progress**), a suite filter, a **search** box (a build number, branch or CI job, or the start of a commit hash), a **Branch** select (with one project selected) and a **Verdict** select (**Any verdict**, **Go**, **Conditional**, **No-Go**, **No verdict**). The status, search, branch and [verdict](/docs/concepts#v) are kept in the address (`/runs?status=failed&q=239&branch=main&verdict=NO_GO`), so a reload or a shared link restores them, and old `/intelligence?branch=main` links open the filtered list. When nothing matches, the table says **No runs match these filters.** with **Clear filters**.
 
-**The status banner** sums up the window: **Pipeline broken**, **Mixed**, **Pipeline healthy** or **Pending** (**Pipeline broken** needs at least three finished runs in the window; one or two failed runs read **Mixed**, as in `1 run, with failures`), with the **Last green** run, the **Red streak** (how many runs in a row have failed) and the **Avg pass rate**. When the window holds a failing run, the banner offers **Bisect from last green** (**Bisect the latest failure** when the window has no green run; see [Bisect from last green](#bisect-from-last-green)).
+**The status banner** describes the window's runs with a status and one sentence of counts: **Failing** (`3 of 4 runs failed`), **Warning** (`1 run, with failures`), **OK** (`2 runs passing`) or **No runs** (**Failing** needs at least three finished runs in the window and a pipeline health under 33; one or two failed runs read **Warning**). It is not a release decision: a run's verdict (**Go**, **Conditional** or **No-Go**) is in the table's **Verdict** column. Beside it are the **Last green** run, the **Red streak** (how many runs in a row have failed) and the **Avg pass rate**. When the window holds a failing run, the banner offers **Bisect from last green** (**Bisect the latest failure** when the window has no green run; see [Bisect from last green](#bisect-from-last-green)).
 
 **The table** shows 25 runs per page, newest first (by when TestLookup received each run):
 
@@ -130,7 +130,7 @@ When no commits can be listed, one line says why:
 |---|---|
 | `Commit list unavailable: offline mode (AI_OFFLINE_MODE=true).` | Nothing: offline mode blocks GitHub. CI can still send the commits with the run |
 | `Commit list unavailable: GitHub checks are turned off for this project.` | An administrator turns on `github_checks` (**Feature flags**) |
-| `Commit list unavailable: this project has no GitHub integration.` | **`Connect GitHub in Settings › GitHub`**, which opens **Admin → Integrations → GitHub** |
+| `Commit list unavailable: this project has no GitHub integration.` | **`Connect GitHub in Admin → Integrations → GitHub`**, which opens that page |
 | `Commit list unavailable: this project's GitHub integration is turned off.` | Turn it on in **Admin → Integrations → GitHub** |
 | `Commit list unavailable: this run's repository is not the project's GitHub repository.` | The run came from another repository; check the repository in **Admin → Integrations → GitHub** |
 | `Commit list unavailable: no GitHub token is stored for this project.` | Save a token in **Admin → Integrations → GitHub** |

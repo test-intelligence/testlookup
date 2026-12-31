@@ -58,7 +58,7 @@ Nothing here is hard-deleted. A test that stops being reported keeps its history
 
 ### Cases
 
-The list of test cases, filtered and searched from the bar above it (see [Filters and views](#filters-and-views)). **Automation tests** shows the observed tests too. A **Library health** banner scores the whole catalogue (**HEALTHY**, **NEEDS ATTENTION** or **AT RISK**); **Insights** explains it (see [Library health](#library-health)). Below the list, evidence gaps: authored cases that have never been executed, cases whose automation has vanished, and automation retirements waiting for a QA lead to confirm. Deprecated and archived cases are left out of the evidence gaps.
+The list of test cases, filtered and searched from the bar above it (see [Filters and views](#filters-and-views)). **Automation tests** shows the observed tests too. A **Library health** banner scores the whole catalogue (**HEALTHY**, **AT RISK** or **BLOCKED**); **Insights** explains it (see [Library health](#library-health)). Below the list, evidence gaps: authored cases that have never been executed, cases whose automation has vanished, and automation retirements waiting for a QA lead to confirm. Deprecated and archived cases are left out of the evidence gaps.
 
 **Last run** is the newest result of an authored case, recorded in a test plan or reported by its linked automated test. A blocked result counts. A skipped one does not: a case with only skipped results shows "—" and stays among the cases that have never been executed.
 
@@ -155,7 +155,7 @@ The score (0 to 100) weighs four components; each shows both of its numbers on t
 | **Review freshness** | 20 % | 100 − 100 × the oldest review's wait in days ÷ 14 (100 with nothing waiting) |
 | **Retired cases in open plans** | 25 % | 100 − 400 × the share of deprecated or archived cases still in a plan that is not completed or archived |
 
-**Healthy** is 85 or more, **Needs attention** 70 or more, **At risk** below. The automation target is a project setting (60 % unless changed); a QA lead or administrator changes it with **Change target** in the **Library health** card.
+The score is banded like every other health score, higher is better: **Healthy** is 66 or more, **At risk** 33 or more, **Blocked** below. The automation target is a project setting (60 % unless changed); a QA lead or administrator changes it with **Change target** in the **Library health** card.
 
 **Insights** holds the **Library health** card, **Review queue · N** (the five cases waiting longest, oldest first; the **Approvals** tab has the rest), **Strategy gaps**, **Recent activity** and **Automation coverage**. The strategy gaps, each shown only when it has something in it:
 

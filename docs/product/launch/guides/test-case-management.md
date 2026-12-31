@@ -306,7 +306,7 @@ The **Library health** banner on **Cases** and the cards on **Insights** are com
 | **Review freshness** | 20% | 100 minus 100 times the oldest review's wait in days, divided by 14 |
 | **Retired cases in open plans** | 25% | 100 minus 400 times the share of deprecated or archived cases still in a plan that is not completed or archived |
 
-No part goes below 0. A score of 85 or more reads **HEALTHY**, 70 or more **NEEDS ATTENTION**, and below that **AT RISK**. A project with fewer than 10 non-retired cases reads **GETTING STARTED** instead. A project with no authored case has no score.
+No part goes below 0. A score of 66 or more reads **HEALTHY**, 33 or more **AT RISK**, and below that **BLOCKED**: the bands of every health score. A project with fewer than 10 non-retired cases reads **GETTING STARTED** instead. A project with no authored case has no score.
 
 **The Coverage page is a different measure.** **Coverage** (under **Trends**, `/coverage`) shows which observed tests and suites ran in a time window, how many executions each suite had, its pass rate, and on how many days runs arrived. It reads runs only. Authored cases and plan results are not in it. TestLookup has no code coverage of any kind.
 
