@@ -41,7 +41,7 @@ export const NO_SUITE = 'No suite'
 export const ENVIRONMENTS_TEXT =
   'Where test plans are run: a test server, a browser, a device. A run is started on one environment, or on several at once.'
 export const NO_ENVIRONMENTS = 'No environments yet.'
-export const ENVIRONMENTS_READ_ONLY = 'A QA lead adds and edits environments.'
+export const ENVIRONMENTS_READ_ONLY = 'A QA lead, or a release, project or product manager, adds and edits environments.'
 /** The most test cases one assignment takes by hand. */
 export const ASSIGN_MAX = 1000
 export const TICK_TEXT =
