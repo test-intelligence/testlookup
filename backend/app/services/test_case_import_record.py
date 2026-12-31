@@ -28,7 +28,8 @@ if TYPE_CHECKING:
 
 _JOB, _ROW = TestCaseImport, TestCaseImportRow
 #: What a result says beside its row, outcome, title and case: kept as one JSON object, empty values left out.
-_DETAILS = ("reasons", "warnings", "duplicate_of", "changed_fields", "changes", "new_status")
+_DETAILS = ("reasons", "warnings", "duplicate_of", "changed_fields", "changes", "new_status", "source_file",
+            "source_line")
 #: Rows a report reads from the database at a time.
 _REPORT_PAGE = 2_000
 
@@ -287,6 +288,7 @@ def to_row(row: TestCaseImportRow) -> dict[str, Any]:
         "reasons": details.get("reasons") or [], "warnings": details.get("warnings") or [],
         "duplicate_of": details.get("duplicate_of"), "changed_fields": details.get("changed_fields") or [],
         "changes": details.get("changes"), "new_status": details.get("new_status"),
+        "source_file": details.get("source_file"), "source_line": details.get("source_line"),
         "undo_outcome": row.undo_outcome, "undo_note": row.undo_note,
     }
 
@@ -300,8 +302,9 @@ async def rows_of(db: AsyncSession, import_id: uuid.UUID, *, outcome: Optional[s
     return list((await db.execute(stmt.order_by(_ROW.row_number).limit(limit))).scalars())
 
 
+#: ``File`` and ``Line`` are filled for an import of several feature files: where the row's scenario is.
 REPORT_HEADER = ("Row", "Outcome", "Title", "Test case ID", "Reasons", "Warnings", "Changed fields", "New status",
-                 "Undo", "Undo note")
+                 "Undo", "Undo note", "File", "Line")
 
 
 async def report_csv(db: AsyncSession, import_id: uuid.UUID) -> tuple[str, int]:
@@ -316,6 +319,7 @@ async def report_csv(db: AsyncSession, import_id: uuid.UUID) -> tuple[str, int]:
                 told["row"], told["outcome"], told["title"] or "", told["case_id"] or of.get("case_id") or "",
                 " ".join(told["reasons"]), " ".join(told["warnings"]), ", ".join(told["changed_fields"]),
                 told["new_status"] or "", told["undo_outcome"] or "", told["undo_note"] or "",
+                told["source_file"] or "", told["source_line"] or "",
             )))
             db.expunge(row)                                # 50,000 of them: none stays in the session
         if len(page) < _REPORT_PAGE:

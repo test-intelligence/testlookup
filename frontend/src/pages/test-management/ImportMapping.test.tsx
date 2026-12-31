@@ -87,6 +87,23 @@ beforeEach(() => {
   useAuthStore.setState({ user: { id: 'u-1', role: 'TESTER' } as never })
 })
 
+describe('a feature file', () => {
+  it('has no columns, so no saved mapping is offered for it', async () => {
+    views.list.mockResolvedValue([saved('v-1', 'Old tool')])
+    open()
+    expect(await screen.findByLabelText('Saved mapping')).toBeInTheDocument()
+    direct.mockResolvedValueOnce({ ...answer(HALF, 1), format: 'gherkin', mapping_report: null })
+    choose(new File(['Feature: F'], 'login.feature'))
+    expect(await screen.findByText('3 scenarios: 1 to create · 0 duplicates · 2 invalid')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Saved mapping')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Map columns and values' })).toBeNull()
+
+    direct.mockResolvedValueOnce(answer(HALF, 1))
+    choose()
+    expect(await screen.findByLabelText('Saved mapping')).toBeInTheDocument()
+  })
+})
+
 describe('a file with its own column names', () => {
   it('is mapped in the page, checked again, and imported with the mapping that was checked', async () => {
     direct.mockRejectedValueOnce(noTitle())

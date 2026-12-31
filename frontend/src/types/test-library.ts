@@ -151,6 +151,9 @@ export interface ImportRowResult {
   changes?: ImportFieldChange[] | null
   /** With `apply_status`: the status the row gives its case. */
   new_status?: string | null
+  /** Several feature files (a `.zip`): the file the row's scenario is from, and the line it starts on. No line: the row is that file, which could not be read. */
+  source_file?: string | null
+  source_line?: number | null
 }
 
 /** As in `GET /cases/{id}/diff`, for a stored case and the row; also `owner` (a username) and `folder_path`. */
@@ -210,7 +213,7 @@ export interface TestCaseImportResponse {
   project_id: string
   dry_run: boolean
   file_name: string
-  /** `csv` | `xlsx` */
+  /** `csv` | `xlsx` | `gherkin` */
   format: string
   /** `create` | `upsert` (absent from an older server: `create`). */
   mode?: string

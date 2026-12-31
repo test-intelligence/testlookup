@@ -1,4 +1,4 @@
-"""Import authored test cases from CSV or Excel (W13 TCL-04).
+"""Import authored test cases from CSV, Excel or Gherkin feature files (W13 TCL-04, TM-1 I6).
 
 A dry run first (nothing added, nothing flushed), then the apply re-reads the
 same file. Every case lands as a Draft through the ONE create path
@@ -14,22 +14,27 @@ Reading the file is ``test_case_import_file``. The steps here are shared: the
 direct import (:func:`import_cases`) judges and applies a small file at once, a
 background import (``app/worker/test_case_import_runner.py``) a batch at a time.
 
+A scenario of a feature file has no ``ID`` cell. Its case is found by the
+reference its names make (``test_case_import_gherkin.Names``): ``mode=upsert``
+updates that case with what the file says now (:func:`_named_before`).
+
 Stage-only: the router commits (once, when at least one case was created or
 changed), and the runner after each batch.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Optional, Sequence
 
 import structlog
 from fastapi import HTTPException
 
 from app.core.case_import_mapping import ImportMapping, header_key, read_priority, read_type
-from app.core.test_library_vocab import normalize_external_ref
+from app.core.test_library_vocab import GHERKIN, normalize_external_ref
 from app.services import test_case_export_service as export_service
 from app.services import test_case_external_ref as external_refs
 from app.services import test_case_field_service as field_service
@@ -67,6 +72,9 @@ _COLUMN_LABELS = {
     "case_id": "ID", "version": "Version", "folder_path": "Folder path",
     "owner": "Owner", "external_ref": "External Ref", "requirements": "Requirements",
 }
+#: What the reasons of a scenario call the columns its parts are read into.
+_SCENARIO_LABELS = {**_COLUMN_LABELS, "steps_json": "Steps", "parameters_json": "Examples", "test_data": "Examples",
+                    "suite_name": "Feature", "objective": "Rule", "preconditions": "Background"}
 _YES = {"yes", "true", "1", "y"}
 _NO = {"no", "false", "0", "n", ""}
 _STEP_SPLIT = re.compile(r";\s*(?=step\s+\d+\s*:)", re.IGNORECASE)
@@ -157,20 +165,22 @@ def parse_parameters_json(text: str) -> Optional[list[dict]]:
 
 
 def check_row(row: int, raw: dict[str, str], custom: Sequence[Field] = (), *,
-              title_now: Optional[str] = None) -> RowCheck:
+              title_now: Optional[str] = None, scenario: bool = False) -> RowCheck:
     """Validate one data row (vocabularies, lengths, the export's ``'``); never raises.
 
     The project's own fields (``custom``) are only read here: what their text
     may be depends on the case (:meth:`CustomColumns.judge`).
 
-    ``title_now``: the title of the case the row names, when the row does not change it."""
+    ``title_now``: the title of the case the row names, when the row does not change it.
+
+    ``scenario``: the row is one of a feature file. No export wrote it, so a leading ``'`` is its own."""
     from app.core import test_library_vocab as v
 
-    labels = {**_COLUMN_LABELS, **{CUSTOM + own.key: own.name for own in custom}}
+    labels = {**(_SCENARIO_LABELS if scenario else _COLUMN_LABELS), **{CUSTOM + own.key: own.name for own in custom}}
     check = RowCheck(row=row, fields={}, reasons=[], warnings=[])
     cells: dict[str, str] = {}
     for key, text in raw.items():
-        text, unquoted = unquote_export_cell(text)
+        text, unquoted = (text, False) if scenario else unquote_export_cell(text)
         if unquoted:
             check.warnings.append(v.IMPORT_WARN_QUOTE.format(column=labels[key]))
         if len(text) > v.IMPORT_MAX_CELL_CHARS:
@@ -181,7 +191,7 @@ def check_row(row: int, raw: dict[str, str], custom: Sequence[Field] = (), *,
             check.custom[key.removeprefix(CUSTOM)] = text
     title = cells.get("title", "").strip() if title_now is None else title_now
     if title_now is None and not 3 <= len(title) <= 500:
-        check.reasons.append(v.IMPORT_ROW_TITLE)
+        check.reasons.append(v.IMPORT_ROW_SCENARIO_NAME if scenario else v.IMPORT_ROW_TITLE)
     check.fields["title"] = title
     priority = cells.get("priority", "").strip() or "medium"
     if read_priority(priority) is None:
@@ -383,6 +393,16 @@ class Known:
     apply_status: bool = False                                   # the row's Status is given to its case
     signatures: bool = False                                     # an approval or a rejection needs a signature here
     allowance: import_changes.Allowance = field(default_factory=import_changes.Allowance)
+    scenarios: bool = False                                      # the rows are those of a feature file
+    lines: bool = False                                          # and each is numbered by the line it starts on
+    places: dict[int, Any] = field(default_factory=dict)         # row -> the file and line it is from (an archive)
+
+    def where(self, row: int) -> str:
+        """``row 7``, ``line 7`` of a feature file, ``login.feature, line 7`` of an archive."""
+        place = self.places.get(row)
+        if place is not None:
+            return place.file if place.line is None else f"{place.file}, line {place.line}"
+        return f"line {row}" if self.lines else f"row {row}"
 
 
 @dataclass(frozen=True)
@@ -391,6 +411,7 @@ class Options:
 
     ``mode="upsert"``: a row whose ``ID`` cell is filled updates that case
     (:func:`plan_update`); every other row is created as in ``mode="create"``.
+    A scenario of a feature file updates the case that an earlier import made of it.
 
     ``folders`` (they are on for the project): the ``Folder path`` column puts
     each case in its folder. A folder the project does not have is named by the
@@ -491,7 +512,8 @@ async def import_cases(db: Any, *, project_id: Any, actor: Any, file_name: str, 
 
     options = Options(**asked)
     name = safe_file_name(file_name)
-    parsed = parse_upload(name, content, **options.reading())
+    # In a thread: a feature file near its limit takes seconds to parse, and other requests go on meanwhile.
+    parsed = await asyncio.to_thread(parse_upload, name, content, **options.reading())
     run = await start_run(db, project_id=project_id, file_name=name, options=options)
     judged = await judge_rows(db, run, parsed)
     response = _response(run, dry_run, parsed, judged)
@@ -509,19 +531,32 @@ async def import_cases(db: Any, *, project_id: Any, actor: Any, file_name: str, 
 async def judge_rows(db: Any, run: Run, parsed: ParsedImport) -> Judged:
     """Judge ``parsed.rows`` (a whole file, or one batch of it) and remember in ``run`` what a later row needs."""
     options, upsert = run.options, run.options.upsert
-    known = Known(apply_status=options.apply_status, signatures=run.signatures, allowance=run.allowance)
+    scenarios = parsed.format == GHERKIN
+    known = Known(apply_status=options.apply_status, signatures=run.signatures, allowance=run.allowance,
+                  scenarios=scenarios, lines=scenarios and not parsed.archive, places=parsed.places)
+    if upsert and scenarios:
+        parsed = replace(parsed, rows=await _named_before(db, run, parsed.rows))
     if upsert:
         await _read_stored(db, run.project_id, parsed, known, folders=options.folders, custom=options.custom,
                            requirements=options.requirements)
     known.columns = await _custom_columns(db, run.project_id, parsed, options.custom, known.cases)
     rows: list[tuple[RowCheck, dict[str, str], set[str]]] = []
     for row, raw in parsed.rows:
+        if row in parsed.unread:                           # a file of an archive that is not imported: no scenario
+            rows.append((RowCheck(row=row, fields={}, reasons=[parsed.unread[row]], warnings=[]), raw, set()))
+            continue
         stored = known.cases.get(_stored_id(raw)) if upsert else None
         columns = parsed.fields
         if stored is not None:
+            if scenarios:                                  # the file has no Version: it is what the case is to say
+                raw = {**raw, "version": str(stored.version)}
             raw, columns = import_changes.edited(raw, columns, known.exported[stored.id])
         title_now = stored.title if stored is not None and "title" not in columns else None
-        rows.append((check_row(row, raw, options.custom, title_now=title_now), raw, columns))
+        check = check_row(row, raw, options.custom, title_now=title_now, scenario=scenarios)
+        check.warnings += parsed.notes.get(row, [])
+        if stored is not None and scenarios:
+            _keep_beside_the_file(check, stored)
+        rows.append((check, raw, columns))
     checks = [check for check, _raw, _columns in rows]
     known.owners = await field_service.people_by_text(db, run.project_id, {check.owner for check in checks})
     known.refs = await external_refs.cases_with(
@@ -534,16 +569,64 @@ async def judge_rows(db: Any, run: Run, parsed: ParsedImport) -> Judged:
                              enabled=options.shared)
     judged = Judged()
     for check, raw, columns in rows:
-        if upsert and raw.get("case_id", "").strip():
+        if check.row in parsed.unread:
+            judged.results.append(_row_result(check, "invalid"))
+        elif upsert and raw.get("case_id", "").strip():
             _judge_update(run, known, judged, check, raw, columns)
         else:
             _judge_create(run, known, judged, check, raw)
+    for result in judged.results:
+        place = parsed.places.get(result["row"])
+        if place is not None:
+            result["source_file"], result["source_line"] = place.file, place.line
     run.new_folders = judged.new_folders = await folder_service.missing_paths(
         db, run.project_id,
         [*map(split_path, run.new_folders),
          *(entry[0].folder for entry in (*judged.updates, *judged.creates) if entry[0].moves)],
     )
     return judged
+
+
+async def _named_before(db: Any, run: Run, rows: Sequence[tuple[int, dict[str, str]]]) -> list[tuple[int, dict[str, str]]]:
+    """The rows of a feature file, each scenario that the project has a case of naming that case as an ``ID`` cell does.
+
+    ONE read. A case that an earlier batch of this import made is not updated by a later one: every
+    scenario of an import has a reference of its own."""
+    found = await external_refs.cases_with(
+        db, run.project_id, {raw["external_ref"] for _row, raw in rows if raw.get("external_ref")},
+    )
+    return [
+        (row, {**raw, "case_id": str(found[raw["external_ref"]][0])} if raw.get("external_ref") in found else raw)
+        for row, raw in rows
+    ]
+
+
+def _keep_beside_the_file(check: RowCheck, stored: Any) -> None:
+    """What a feature file cannot say stays on the case that its scenario updates.
+
+    A step keeps the expected result of the stored step with the same text, and a
+    parameter how it is used and whether it is masked. A masked parameter keeps its
+    value too: it was hidden on purpose, and the examples do not put another in its place.
+    Without this, an expected result typed into the case would count as a change of
+    every later import, and be removed by it."""
+    from app.services.test_case_parameters import is_masked_parameter
+
+    expected: dict[str, list[str]] = {}
+    for step in stored.steps if isinstance(stored.steps, list) else []:
+        if isinstance(step, dict):
+            expected.setdefault(str(step.get("action") or "").strip(), []).append(str(step.get("expected_result") or ""))
+    for step in check.fields.get("steps") or []:
+        left = expected.get(step["action"].strip())
+        if left:
+            step["expected_result"] = left.pop(0)
+    used = {one.get("name"): one for one in (stored.parameters if isinstance(stored.parameters, list) else [])
+            if isinstance(one, dict)}
+    for parameter in check.fields.get("parameters") or []:
+        was = used.get(parameter["name"])
+        if was is not None:
+            parameter["mode"], parameter["masked"] = was.get("mode"), bool(was.get("masked"))
+            if is_masked_parameter(was):
+                parameter["value"] = None                  # "unchanged", as a masked row of an export says it
 
 
 def _judge_update(run: Run, known: Known, judged: Judged, check: RowCheck, raw: dict[str, str],
@@ -605,6 +688,10 @@ def _duplicate_of(run: Run, known: Known, ref: Optional[str], fp: str) -> Option
 
     if ref in known.refs and known.refs[ref][0] not in run.own:
         case_id, title = known.refs[ref]
+        if known.scenarios:                                # the reference is the import's own: say what it means
+            same = run.fingerprints.get(fp, (None,))[0] == case_id
+            return (v.IMPORT_DUPLICATE_EXISTING if same else v.IMPORT_DUPLICATE_SCENARIO), {
+                "case_id": case_id, "title": title}
         return v.IMPORT_DUPLICATE_REF.format(ref=ref), {"case_id": case_id, "title": title}
     ref_row = run.own[known.refs[ref][0]] if ref in known.refs else run.seen_refs.get(ref) if ref else None
     if ref_row is not None:
@@ -614,7 +701,7 @@ def _duplicate_of(run: Run, known: Known, ref: Optional[str], fp: str) -> Option
         return v.IMPORT_DUPLICATE_EXISTING, {"case_id": case_id, "title": title}
     row = run.own[run.fingerprints[fp][0]] if fp in run.fingerprints else run.seen_rows.get(fp)
     if row is not None:
-        return v.IMPORT_DUPLICATE_ROW.format(row=row), {"row": row}
+        return (v.IMPORT_DUPLICATE_LINE if known.lines else v.IMPORT_DUPLICATE_ROW).format(row=row), {"row": row}
     return None
 
 
@@ -893,7 +980,7 @@ def plan_update(check: RowCheck, raw: dict[str, str], columns: set[str], known: 
     try:
         payload = ManagedTestCaseUpdate(
             expected_version=stored.version,
-            change_summary=f"Imported from {file_name} (row {check.row})"[:500],
+            change_summary=f"Imported from {file_name} ({known.where(check.row)})"[:500],
             **changes,
         )
     except Exception as exc:  # noqa: BLE001 -- a schema limit is this row's reason

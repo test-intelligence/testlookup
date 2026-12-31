@@ -30,11 +30,11 @@ function StepCard({ step }: { step: TestStep }) {
         <div className="flex-1 grid grid-cols-2 gap-3 text-sm">
           <div>
             <span className="text-xs text-[var(--color-text-muted)] block mb-0.5">Action</span>
-            <span className="text-[var(--color-text-secondary)]">{step.action}</span>
+            <span className="whitespace-pre-wrap text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">{step.action}</span>
           </div>
           <div>
             <span className="text-xs text-[var(--color-text-muted)] block mb-0.5">Expected</span>
-            <span className="text-[var(--color-text-secondary)]">{step.expected_result}</span>
+            <span className="whitespace-pre-wrap text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">{step.expected_result}</span>
           </div>
         </div>
       </div>
