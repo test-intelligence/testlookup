@@ -1,14 +1,17 @@
 """No reader of an uploaded archive goes by the sizes the archive states for its entries.
 
 ``zipfile`` cuts an entry to its stated size only after it has unpacked all
-that the entry holds, and it cannot read a bzip2, LZMA or Zstandard entry in
-bounded pieces at all: one ``read(n)`` of such an entry unpacks whatever it
-read. Every reader below relied on one of the two: the Word documents of the
-knowledge base and of a release's phases (python-docx reads parts whole), the
-pack verifier (it read the manifest whole after a look at its stated size),
-and the report and project archives (read in pieces of 1 MB, which bounded
-nothing for those three methods; the project import read its manifest before
-its own scan).
+that the entry holds. The Word documents of the knowledge base and of a
+release's phases (python-docx reads parts whole) and the pack verifier (it read
+the manifest whole after a look at its stated size) relied on the stated size.
+The report and project archives were read in pieces of 1 MB, and accepted a
+deflated entry cut to its stated size when its checksum was written for the cut.
+
+Whether a piece of a bzip2, LZMA or Zstandard entry is bounded depends on the
+Python: one ``read(n)`` unpacks whatever it read on 3.14.7 and older (3.11.15,
+3.12.13 and 3.13.14 too), and stops at ``n`` from 3.14.8 (3.11.18, 3.12.16 and
+3.13.18 too). The readers do not go by that: such an entry is refused before a
+decoder is made for it, and that is what is asserted here, on any Python.
 
 ``safe_archive.member_chunks`` is the one way an entry is read now. Each
 refusal is asserted with the most memory the call held (``tests/crafted_archives.py``);
@@ -87,16 +90,48 @@ def test_the_methods_that_are_read_are_the_two_that_stop_at_a_bound():
     assert {"bzip2", "lzma"} <= set(UNBOUNDED_METHODS)
 
 
-@pytest.mark.parametrize("method", sorted(UNBOUNDED_METHODS))
-def test_one_bounded_read_of_another_method_is_not_bounded(method):
-    """The premise: 4 KB are asked of an entry that states its 32 MB honestly, and all of it is unpacked.
+@pytest.fixture
+def decoders_made(monkeypatch):
+    """The packing methods that ``zipfile`` made a decoder for, in order."""
+    made: list[int] = []
+    make = zipfile._get_decompressor
 
-    Should this fail because ``zipfile`` learnt to bound such a read, the method can be allowed again.
+    def recording(compress_type):
+        made.append(compress_type)
+        return make(compress_type)
+
+    monkeypatch.setattr(zipfile, "_get_decompressor", recording)
+    return made
+
+
+@pytest.mark.parametrize("method", sorted(UNBOUNDED_METHODS))
+def test_an_entry_of_another_method_never_reaches_its_decoder(method, decoders_made):
+    """What such a decoder does with a bounded read depends on the Python, so no reader gets that far.
+
+    Measured: 4 KB asked of an entry of 32 MB unpack all of it on Python 3.14.7, and 4 KB on 3.14.8.
     """
-    archive, entry = _entry(archive_of({"a": ZEROS}, UNBOUNDED_METHODS[method]), "a")
-    with archive.open(entry) as stream:
-        peak, piece = peak_of(lambda: stream.read(4096))
-    assert len(piece) == 4096 and peak >= HELD
+    packed = UNBOUNDED_METHODS[method]
+    alone = archive_of({"a": ZEROS}, packed)
+    beside = with_entry(PLAIN, "b-result.json", ZEROS, packed)
+    manifest = with_entry(PLAIN, "manifest.json", ZEROS, packed, stated=STATED)
+
+    archive, entry = _entry(alone, "a")
+    decoders_made.clear()                                           # building the archives above read PLAIN
+    with archive.open(entry):                                       # the control: opening it does make the decoder
+        pass
+    assert decoders_made == [packed]
+
+    decoders_made.clear()
+    _refused(lambda: list(member_chunks(archive, entry)), "unsupported_compression")
+    _refused(lambda: member_bytes(archive, entry, HELD), "unsupported_compression")
+    _refused(lambda: measure_zip(io.BytesIO(beside), max_total=200 * MB, max_entries=5000), "unsupported_compression")
+    _refused(lambda: safe_extract_zip(beside), "unsupported_compression")
+    _refused(lambda: scan_zip(io.BytesIO(beside), **CAPS), "unsupported_compression")
+    _refused(_preflight(manifest), "unsafe_archive", project_import.ProjectImportFailed)
+    pack = with_entry(_pack(), "manifest.json", ZEROS, packed, stated=STATED)
+    assert verifier.verify_pack_bytes(pack, recorded_manifest_sha256=None, public_keys={})["result"] == "tampered"
+    assert packed not in decoders_made, decoders_made
+    assert zipfile.ZIP_DEFLATED in decoders_made                    # the readers did open the entries they do read
 
 
 @pytest.mark.parametrize("method", sorted(UNBOUNDED_METHODS))
@@ -349,7 +384,8 @@ def test_a_damaged_archive_is_refused_and_nothing_else_is_raised():
 @pytest.mark.parametrize("method", sorted(UNBOUNDED_METHODS))
 @pytest.mark.parametrize("stated", [None, STATED])
 def test_a_report_archive_with_an_entry_of_another_method_is_refused_unread(method, stated):
-    """Before: ``read(1 MB)`` of the entry unpacked all 32 MB, and the size limits were compared afterwards."""
+    """Before, on Python 3.14.7 and older: ``read(1 MB)`` of the entry unpacked all 32 MB, and the size limits
+    were compared afterwards."""
     crafted = with_entry(PLAIN, "b-result.json", ZEROS, UNBOUNDED_METHODS[method], stated=stated)
     assert len(crafted) < 20_000
     _refused(lambda: safe_extract_zip(crafted), "unsupported_compression")

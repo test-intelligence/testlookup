@@ -45,7 +45,8 @@ def packing_methods() -> dict[str, int]:
     return found
 
 
-#: The methods whose entries cannot be read in bounded pieces: bzip2 and LZMA, and Zstandard from Python 3.14.
+#: The methods whose entries are not read (``safe_archive.BOUNDED_METHODS`` has the two that are): bzip2 and
+#: LZMA, and Zstandard from Python 3.14. One bounded read of such an entry is bounded only on a recent Python.
 UNBOUNDED_METHODS = {
     name: method for name, method in packing_methods().items()
     if method not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)

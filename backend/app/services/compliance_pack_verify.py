@@ -93,7 +93,7 @@ def _sha256(data: bytes) -> str:
 def _member_sha256(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> Optional[str]:
     """Stream a member through SHA-256; ``None`` when it cannot be read (a CRC
     error from bytes edited in place, an unsupported or encrypted entry, one
-    packed with a method that cannot be read in bounded pieces, one that holds
+    packed with a method other than Deflate, which is not read, one that holds
     more than the pack states for it: ``safe_archive.member_chunks``)."""
     digest = hashlib.sha256()
     try:

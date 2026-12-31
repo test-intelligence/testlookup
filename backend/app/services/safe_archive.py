@@ -181,10 +181,15 @@ _UNREADABLE_ARCHIVE = (
 
 
 #: The packing methods an entry may use. ``ZipExtFile.read(n)`` stops a stored
-#: or a deflated entry at ``n`` bytes. For bzip2, LZMA and Zstandard it hands
-#: everything it has read to a decompressor that has no limit, so one
-#: ``read(n)`` of such an entry can return, and allocate, gigabytes from a few
-#: kilobytes of upload.
+#: or a deflated entry at ``n`` bytes on every Python. For bzip2, LZMA and
+#: Zstandard that depends on the Python: up to 3.14.7 (and 3.11.15, 3.12.13,
+#: 3.13.14) it hands everything it has read to a decompressor that has no
+#: limit, so one ``read(n)`` of such an entry can return, and allocate,
+#: gigabytes from a few kilobytes of upload; from 3.14.8 (and in 3.11.18,
+#: 3.12.16, 3.13.18) it stops at ``n``. An LZMA entry also states the size of
+#: its own dictionary, up to 4 GB, and its decoder asks for that much at the
+#: first read on any Python. The bound here is not to rest on which Python
+#: runs, so such an entry is refused before a decoder is made for it.
 BOUNDED_METHODS = frozenset({zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED})
 
 _UNREADABLE_ENTRY = "An entry of the archive could not be read."

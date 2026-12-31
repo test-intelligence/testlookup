@@ -6,8 +6,9 @@ which unpacks all that a part holds and only then cuts the result to the stated
 size. A workbook of 35 KB whose ``[Content_Types].xml`` stated 100 bytes and
 held 30 MB was refused as unreadable -- after 79 MB had been allocated, and
 deflate packs zeros about a thousand to one. A part packed with bzip2, LZMA or
-Zstandard did the same even when it stated its size honestly, because one
-bounded read of such a part is not bounded.
+Zstandard that states too little did the same. On Python 3.14.7 and older such
+a part did it even when it stated its size honestly, because one bounded read
+of it was not bounded; whatever the Python, such a part is not read now.
 
 Each refusal below is asserted twice: the sentence, and the most memory the
 call held (``tests/crafted_archives.py``).
@@ -132,7 +133,7 @@ def test_a_checksum_written_for_the_cut_part_does_not_hide_it(covered):
     _refused_within_bound(_background(crafted), v.IMPORT_UNREADABLE)
 
 
-# ── a part packed with a method that cannot be read in bounded pieces ────────
+# ── a part packed with a method other than Deflate ───────────────────────────
 
 
 def test_there_is_a_method_to_refuse():
@@ -144,7 +145,7 @@ def test_there_is_a_method_to_refuse():
 def test_a_part_packed_with_another_method_is_refused_unread(method, stated):
     """``stated=None``: the part says honestly that it holds 32 MB, which is under both limits.
 
-    One ``read(n)`` of such a part unpacks all of it, so it is not read at all.
+    One ``read(n)`` of such a part unpacks all of it on Python 3.14.7 and older, so it is not read at all.
     """
     crafted = with_entry(ORDINARY, "xl/worksheets/sheet1.xml", ZEROS, UNBOUNDED_METHODS[method], stated=stated)
     assert HELD < reader.DIRECT.expanded < runner.LIMITS.expanded

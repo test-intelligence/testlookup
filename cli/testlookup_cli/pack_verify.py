@@ -79,7 +79,8 @@ def _sha256(data: bytes) -> str:
 
 
 #: The packing methods a member may use (the backend's ``safe_archive.BOUNDED_METHODS``): only a stored or
-#: a deflated member can be read in pieces that are bounded.
+#: a deflated member is read in bounded pieces by every Python this runs on (a bzip2 or LZMA member only
+#: from 3.11.18, 3.12.16, 3.13.18 and 3.14.8).
 _BOUNDED_METHODS = frozenset({zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED})
 _READ_CHUNK = 1024 * 1024
 

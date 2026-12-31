@@ -213,7 +213,7 @@ A tool result or resource of the MCP server now holds at most 50,000 characters.
 
 ### Uploaded archives must be packed with Deflate
 
-A report archive sent to the upload API and a project archive given to the project import are refused when one of their entries is packed with bzip2, LZMA or Zstandard: the upload fails with the code `unsupported_compression`, the import with `unsafe_archive`. An entry packed that way cannot be unpacked in pieces of a known size, so a small upload could take gigabytes of memory. `zip`, 7-Zip, Python's `zipfile` and this server's own exports write Deflate (or store an entry unpacked) unless asked otherwise, so nothing changes for them. A job that asks its tool for another method (`zip -Z bzip2`, `7z a -tzip -mm=LZMA`) has to drop that option. No setting brings the old behaviour back.
+A report archive sent to the upload API and a project archive given to the project import are refused when one of their entries is packed with bzip2, LZMA or Zstandard: the upload fails with the code `unsupported_compression`, the import with `unsafe_archive`. On Python 3.14.7 and older, one piece of an entry packed that way unpacks all of the entry, so a small upload could take gigabytes of memory. From 3.14.8 a piece is bounded, and the shipped image has 3.14.10, so this guards a server that runs an older Python and keeps the limit from depending on that. `zip`, 7-Zip, Python's `zipfile` and this server's own exports write Deflate (or store an entry unpacked) unless asked otherwise, so nothing changes for them. A job that asks its tool for another method (`zip -Z bzip2`, `7z a -tzip -mm=LZMA`) has to drop that option. No setting brings the old behaviour back.
 
 ### Assistants can sign in with OAuth, once you turn it on
 

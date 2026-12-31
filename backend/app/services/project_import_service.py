@@ -511,7 +511,8 @@ def _read_manifest(zf: zipfile.ZipFile) -> tuple[dict[str, Any], str]:
     except KeyError:
         raise ProjectImportFailed("not_a_project_export") from None
     # This read comes BEFORE the safe scan (the scan's caps depend on what the manifest says), so it is the
-    # scan's own bounded read: ``read(n)`` of a bzip2 / LZMA / Zstandard member is not bounded by ``n``.
+    # scan's own bounded read: up to Python 3.14.7 a ``read(n)`` of a bzip2 / LZMA / Zstandard member is not
+    # bounded by ``n``, and a member of any method can hold more than it states.
     try:
         raw = member_bytes(zf, info, _MANIFEST_MAX_BYTES)
     except UnsafeZipError as exc:
