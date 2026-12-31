@@ -11901,6 +11901,28 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Row",
       "type": "integer"
     },
+    "source_file": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source File"
+    },
+    "source_line": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source Line"
+    },
     "title": {
       "anyOf": [
         {
@@ -27130,6 +27152,28 @@ These are the full generated JSON Schema definitions, including required fields,
     "row": {
       "title": "Row",
       "type": "integer"
+    },
+    "source_file": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source File"
+    },
+    "source_line": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source Line"
     },
     "title": {
       "anyOf": [
