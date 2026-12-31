@@ -212,3 +212,52 @@ def test_scan_reads_a_spooled_temporary_file():
         spool.seek(0)
         members = scan_zip(spool, **_DEFAULTS)
     assert [m.name for m in members] == ["manifest.json"]
+
+
+# ── may_be_archive: a member kept as the bytes it is (a ZIP somebody attached) ──
+
+def _is_attachment(name: str) -> bool:
+    return name.startswith("files/") and name.endswith(".bin")
+
+
+def test_only_the_members_a_caller_names_may_be_archives():
+    inner = _zip({"data.csv": b"id\n1\n"})
+    archive = _zip({"files/a.bin": inner, "manifest.json": b"{}"}, compression=zipfile.ZIP_STORED)
+    with pytest.raises(UnsafeZipError) as refused:                     # by default no member may
+        scan_zip(io.BytesIO(archive), **_DEFAULTS)
+    assert refused.value.code == "nested_zip"
+    members = scan_zip(io.BytesIO(archive), **_DEFAULTS, may_be_archive=_is_attachment)
+    assert [(m.name, m.size) for m in members] == [("files/a.bin", len(inner)), ("manifest.json", 2)]
+    assert members[0].sha256 == hashlib.sha256(inner).hexdigest()       # hashed as every member is
+    # a member named as an archive is one of them too
+    by_name = _zip({"files/a.zip.bin": b"plain", "files/b.ZIP": b"plain"})
+    assert len(scan_zip(io.BytesIO(by_name), **_DEFAULTS, may_be_archive=lambda name: name.startswith("files/"))) == 2
+
+
+@pytest.mark.parametrize("beside", ["entities/x/part-0001.jsonl", "files/a.bin.txt", "other/files/a.bin", "a.zip"])
+def test_an_archive_beside_the_named_members_is_still_refused(beside):
+    inner = _zip({"data.csv": b"id\n1\n"})
+    archive = _zip({"files/a.bin": inner, beside: inner}, compression=zipfile.ZIP_STORED)
+    with pytest.raises(UnsafeZipError) as refused:
+        scan_zip(io.BytesIO(archive), **_DEFAULTS, may_be_archive=_is_attachment)
+    assert refused.value.code == "nested_zip" and "Entry 2" in refused.value.message
+
+
+@pytest.mark.parametrize(("entries", "caps", "code"), [
+    ({"files/a.bin": b"\0" * 200_000}, {"max_ratio": 10}, "zip_bomb"),
+    ({"files/a.bin": b"PK\x03\x04" + b"x" * 2000}, {"max_entry": 1000, "max_ratio": 10_000}, "zip_bomb"),
+    ({"files/a.bin": b"x" * 3000, "files/b.bin": b"y" * 3000}, {"max_total": 5000, "max_ratio": 10_000}, "zip_too_large"),
+    ({"../files/a.bin": b"x"}, {}, "unsafe_path"),
+    ({f"files/{n}.bin": b"x" for n in range(4)}, {"max_entries": 3}, "too_many_entries"),
+])
+def test_every_other_check_still_applies_to_a_named_member(entries, caps, code):
+    with pytest.raises(UnsafeZipError) as refused:
+        scan_zip(io.BytesIO(_zip(entries)), **{**_DEFAULTS, **caps}, may_be_archive=lambda name: "files/" in name)
+    assert refused.value.code == code
+
+
+def test_nothing_that_unpacks_an_archive_takes_the_exception():
+    import inspect
+
+    assert "may_be_archive" not in inspect.signature(safe_extract_zip).parameters
+    assert inspect.signature(scan_zip).parameters["may_be_archive"].default is None

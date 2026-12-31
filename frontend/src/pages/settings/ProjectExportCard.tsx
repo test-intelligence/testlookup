@@ -14,7 +14,8 @@
  * W37: the window's 5th choice "One release" shows a release select (the top bar's cached list) on its own line; the
  * estimate and the POST then name `history_release_id` (no `history_days`) and Export waits until a release is
  * chosen. "Include members and suite owners …" / "Include test case reviews and comments" / "Include test plan runs
- * and their results" are independent of history and add their key only when ticked. Above 512 MB, Download asks for a one-time ticket
+ * and their results" / "Include files attached to test cases and results" are independent of history and add their
+ * key only when ticked. Above 512 MB, Download asks for a one-time ticket
  * and navigates to it (the browser saves straight to disk); at or below, the Blob download is unchanged.
  *
  *   - The newest export comes from the PAGE's list read (`latest`; the page binds its load error, the
@@ -49,6 +50,7 @@ import {
   exportFormBlocked,
   HISTORY_DEFAULT_WINDOW,
   HISTORY_WINDOW_OPTIONS,
+  INCLUDE_FILES_LABEL,
   INCLUDE_MEMBERS_LABEL,
   INCLUDE_PLAN_RUNS_LABEL,
   INCLUDE_REVIEWS_LABEL,
@@ -93,18 +95,22 @@ function IncludeOptions({
   includeMembers,
   includeReviews,
   includePlanRuns,
+  includeFiles,
   disabled,
   onMembers,
   onReviews,
   onPlanRuns,
+  onFiles,
 }: {
   includeMembers: boolean
   includeReviews: boolean
   includePlanRuns: boolean
+  includeFiles: boolean
   disabled: boolean
   onMembers: (value: boolean) => void
   onReviews: (value: boolean) => void
   onPlanRuns: (value: boolean) => void
+  onFiles: (value: boolean) => void
 }) {
   return (
     <div className="flex flex-col gap-1" data-export-include="">
@@ -119,6 +125,10 @@ function IncludeOptions({
       <label className="inline-flex items-center gap-2 text-sm text-[var(--color-text)]">
         <input type="checkbox" checked={includePlanRuns} disabled={disabled} onChange={(e) => onPlanRuns(e.target.checked)} />
         {INCLUDE_PLAN_RUNS_LABEL}
+      </label>
+      <label className="inline-flex items-center gap-2 text-sm text-[var(--color-text)]">
+        <input type="checkbox" checked={includeFiles} disabled={disabled} onChange={(e) => onFiles(e.target.checked)} />
+        {INCLUDE_FILES_LABEL}
       </label>
     </div>
   )
@@ -233,7 +243,8 @@ export default function ProjectExportCard({ loadError, projectId, latest, onChan
   const [includeMembers, setIncludeMembers] = useState(false)
   const [includeReviews, setIncludeReviews] = useState(false)
   const [includePlanRuns, setIncludePlanRuns] = useState(false)
-  const form = { includeHistory, window: historyWindow, releaseId, includeMembers, includeReviews, includePlanRuns }
+  const [includeFiles, setIncludeFiles] = useState(false)
+  const form = { includeHistory, window: historyWindow, releaseId, includeMembers, includeReviews, includePlanRuns, includeFiles }
   // "One release" with no release yet: Export waits and no estimate is read (there is nothing to estimate).
   const awaitingRelease = exportFormBlocked(form)
   const { data: estimate, error: estimateError } = useExportEstimate(
@@ -332,10 +343,12 @@ export default function ProjectExportCard({ loadError, projectId, latest, onChan
         includeMembers={includeMembers}
         includeReviews={includeReviews}
         includePlanRuns={includePlanRuns}
+        includeFiles={includeFiles}
         disabled={busy || starting}
         onMembers={setIncludeMembers}
         onReviews={setIncludeReviews}
         onPlanRuns={setIncludePlanRuns}
+        onFiles={setIncludeFiles}
       />
 
       <div className="flex items-center justify-between gap-4">

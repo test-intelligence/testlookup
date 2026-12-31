@@ -154,7 +154,7 @@ async def _live_export_id(db: AsyncSession, project_id: uuid.UUID) -> Optional[u
 
 
 #: W37 F-2 / F-7: the boolean options stored on a job only when true (export / import).
-EXPORT_FLAGS = ("include_members", "include_reviews", "include_plan_runs")
+EXPORT_FLAGS = ("include_members", "include_reviews", "include_plan_runs", "include_files")
 IMPORT_FLAGS = ("add_members", "keep_reviews")
 
 
@@ -163,7 +163,7 @@ def stored_options(options: Optional[ProjectDataOptions]) -> dict[str, Any]:
     false`` — the phase-1 row exactly), else ``{"include_history": true, "history_days", "max_runs"}`` — W37: plus
     ``history_release_id`` ONLY when set (a release scope; ``history_days`` is then null). W37 F-2 / F-7:
     ``{"include_members": true}`` / ``{"include_reviews": true}`` ONLY when ticked (with or without history);
-    TM-5: ``{"include_plan_runs": true}`` alike."""
+    TM-5: ``{"include_plan_runs": true}`` alike, and ``{"include_files": true}`` for the attached files."""
     if options is None:
         return {}
     stored: dict[str, Any] = {}

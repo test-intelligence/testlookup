@@ -28,6 +28,7 @@ from __future__ import annotations
 ARCHIVE_FORMAT = "testlookup.project-export"   # manifest["format"]; anything else → refused "not_a_project_export"
 SCHEMA_VERSION = 4                             # TM-9 M5: what every export writes; > max(SUPPORTED) → "schema_newer"; < 1 / not int → "schema_unknown"
 PLAN_RUNS_SCHEMA_VERSION = 4                   # the first that may carry the runs of the test plans (Include test plan runs)
+FILES_SCHEMA_VERSION = 4                       # the first that may carry the files attached to test cases and to results (Include attached files)
 PEOPLE_SCHEMA_VERSION = 3                      # W37: the first with members, reviews and plan execution results; no longer written, still read
 HISTORY_SCHEMA_VERSION = 2                     # W30's history archive: no longer written, still read (always carries history)
 CATALOG_SCHEMA_VERSION = 1                     # phase 1's settings + catalog archive: no longer written, still read
@@ -97,6 +98,9 @@ MONGO_BATCH_DOCS = 500                         # cursor batch_size on export, in
 MONGO_DOC_MAX_BYTES = 4 * 1024**2              # one serialised document (== ROW_BYTES_MAX); larger → export fails "row_too_large"
 MONGO_MAX_DEPTH = 32                           # nesting deeper → invalid_document (BSON allows 100; nothing the product writes nests past 12)
 HISTORY_TIME_LIMIT_SECONDS = 3 * 3600          # apply_async(time_limit=…) of a history export / import (soft = this − 300)
+# ── Include attached files: an archive with them has the size, member and time limits of one with run history ──
+ATTACHED_FILE_MAX_BYTES = 50 * 1024**2         # == the most EVIDENCE_MAX_FILE_BYTES can be set to (asserted): no attached file is larger
+FILE_MEMBER_RE = r"^files/(?P<table>test_case_files|test_plan_run_evidence)/(?P<id>[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.bin$"   # one member per file: its table and its SOURCE id, never a stored key
 HISTORY_JOB_STALE_MINUTES = 200                # janitor: a running HISTORY job older than this → "interrupted"
 UPLOAD_STALE_HOURS = 24                        # janitor: an "uploading" job older than this → failed "interrupted", its parts removed
 DIGEST_LOOKBACK_DAYS = 7                       # newest imported run within this of the import → recent_runs_note (contract §0.9)
@@ -132,6 +136,8 @@ ERROR_SENTENCES = {   # detail = {"code": <key>, "message": <sentence>} on every
     "export_write": "The export could not be written to storage ({error_type}).",
     "export_unverified": "The stored export could not be verified ({reason}).",
     "export_too_large": "This project's export is larger than 50 MB, the import limit.",
+    "files_too_large": "This export with attached files is larger than 2 GB. Export it without the attached files.",
+    "scanner_unavailable": "The malware scanner did not answer, so the attached files could not be checked; nothing was imported. Try again in a few minutes.",
     "row_too_large": "{entity} has {count} rows larger than 4 MB; they cannot be exported.",
     # ── W30 run history + the parted upload ──
     "history_too_large": "This export with run history is larger than 2 GB. Choose a shorter window.",
@@ -169,6 +175,8 @@ UI_SENTENCES = {      # the frontend renders these verbatim (React text, never H
     "skipped_many": "{count} rows were skipped: {reason}",
     "cleared_one": "1 assignment was cleared",
     "cleared_many": "{count} assignments were cleared",
+    "files_dropped_one": "1 row no longer names a file",
+    "files_dropped_many": "{count} rows no longer name a file",
     "load_exports_failed": "Could not load this project's exports.",
     "load_imports_failed": "Could not load your imports.",
     "export_heading": "Export project data",
@@ -211,6 +219,12 @@ SKIP_REASONS = {      # import_report.skipped[*] / cleared[*].reason → the sen
     "signature": "a signature stays with the project it was made in",   # manifest left_out.test_signatures (skipped[], column null)
     "evidence_file": "a file attached to a result stays with the project it was added in",   # manifest left_out.test_plan_run_evidence
     "defect_link": "a defect is a ticket in the source project's tracker",                     # manifest left_out.test_plan_run_result_defects
+    # ── Include attached files (entity = test_case_files / test_plan_run_evidence; skipped[], column null) ──
+    "file_unreadable": "it could not be read from storage when the export was made",          # left out by the export (manifest attached_files.skipped)
+    "file_not_allowed": "its type cannot be attached here, or its content is not what its name says",   # refused by the import's own check
+    "file_too_large": "it is larger than the limit for one file here",                           # over this deployment's EVIDENCE_MAX_FILE_BYTES
+    "file_malware": "the malware scanner found something in it",                                 # refused by this deployment's scanner
+    "file_not_imported": "the file was not imported",                                   # an id taken out of a test case's file list (cleared[])
     # ── W30 run history (entity = a table, a collection or "objects") ──
     "run_not_exported": "its run is not in the export",                       # a history row / document / object whose run was not exported
     "pipeline_not_terminal": "its AI pipeline was still running at export",   # pipeline + stage results skipped at export (manifest)

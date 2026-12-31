@@ -125,6 +125,10 @@ TEXT_PASS_EXEMPT: Mapping[str, frozenset[str]] = {
     "test_plan_run_items": frozenset({"case_title", "suite_name", "status"}),
     "test_plan_run_results": frozenset({"status", "source"}),
     "test_plan_run_step_results": frozenset({"status"}),
+    # Include attached files: a file's name says what type it is (its extension), and sha256 is 64 hex
+    # characters, exactly what the token rule replaces; the import checks the file against both
+    "test_case_files": frozenset({"file_name", "media_type", "sha256"}),
+    "test_plan_run_evidence": frozenset({"file_name", "media_type", "sha256"}),
     "test_strategies": frozenset({"name", "version_label", "status", "ai_model_used"}),
     "test_strategy_versions": frozenset({"name", "version_label", "status", "change_type", "source"}),
     # content_digest is a SHA-256 the service computes: 64 hex characters, exactly what the token rule replaces

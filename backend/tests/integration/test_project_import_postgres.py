@@ -828,6 +828,298 @@ async def test_a_result_of_a_run_the_archive_does_not_hold_fails_the_import_and_
     assert after == before
 
 
+# ── 1c. the attached files (Include attached files) ─────────────────────────
+
+_CASE_FILES = (
+    "SELECT f.id, f.file_name, f.media_type, f.size_bytes, f.sha256, f.storage_key, f.scan_status, u.username "
+    "FROM test_case_files f LEFT JOIN users u ON u.id = f.uploaded_by_id WHERE f.project_id = :p ORDER BY f.file_name"
+)
+_RESULT_FILES = (
+    "SELECT f.id, f.file_name, f.media_type, f.size_bytes, f.sha256, f.storage_key, f.scan_status, u.username, "
+    "x.status, x.number FROM test_plan_run_evidence f JOIN test_plan_run_results x ON x.id = f.result_id "
+    "LEFT JOIN users u ON u.id = f.uploaded_by_id WHERE f.project_id = :p ORDER BY f.file_name"
+)
+
+
+async def _stored_under(env, prefix: str) -> dict[str, bytes]:
+    """Every object under ``prefix`` in the default bucket, with its bytes."""
+    listed = await env.storage.list_objects(prefix)
+    return {item["Key"]: await env.storage.get_object_content(item["Key"]) for item in listed}
+
+
+async def _files_archive(env) -> bytes:
+    """An export of the seed with the plan runs and the attached files (their bytes are written first)."""
+    from tests.integration.project_transfer_seed import store_attached_files
+
+    await store_attached_files(env.storage, env.seeded)
+    return await _export(env, include_plan_runs=True, include_files=True)
+
+
+def _sha(content: bytes) -> str:
+    import hashlib
+
+    return hashlib.sha256(content).hexdigest()
+
+
+async def test_an_archive_with_the_files_copies_each_file_and_its_bytes_under_the_new_project(env, monkeypatch):
+    from app.services import malware_scan
+    from app.services.project_export_files import member_name
+
+    seeded, files = env.seeded, env.seeded.files
+    card, lost, program, orphan, evidence = (files[k] for k in ("card", "lost", "program", "orphan", "evidence"))
+    archive = await _files_archive(env)
+    source_objects = {**await _stored_under(env, f"test-case-files/{seeded.project_id}/"),
+                      **await _stored_under(env, f"test-evidence/{seeded.project_id}/")}
+    assert source_objects == {f.storage_key: f.content for f in (card, program, orphan, evidence)}
+
+    # The archive: each file that could be read, as it is, once; where the source keeps it is not in it.
+    members = _members(archive)
+    manifest = json.loads(members["manifest.json"])
+    travelling = (card, program, evidence)
+    assert manifest["attached_files"] == {
+        "count": 3, "bytes": sum(len(f.content) for f in travelling),
+        "skipped": [{"entity": "test_case_files", "reason": "file_unreadable", "count": 1}],
+    }
+    assert {name: body for name, body in members.items() if name.startswith("files/")} == {
+        member_name(f.table, f.id): f.content for f in travelling}
+    with zipfile.ZipFile(io.BytesIO(archive)) as zf:
+        assert {zf.getinfo(member_name(f.table, f.id)).compress_type for f in travelling} == {zipfile.ZIP_STORED}
+    assert manifest["entities"]["test_case_files"]["rows"] == 2
+    assert manifest["entities"]["test_plan_run_evidence"]["rows"] == 1
+    assert manifest["left_out"] == {"test_signatures": 1, "test_plan_run_result_defects": 1}
+    assert manifest["schema_version"] == 4 and "history" not in manifest
+    for held in files.values():
+        assert held.storage_key.encode() not in archive
+    assert str(orphan.id).encode() not in archive and b"scan_status" not in archive
+
+    scanned: list[bytes] = []
+
+    async def scan(content: bytes) -> str:
+        scanned.append(content)
+        return "clean"
+
+    monkeypatch.setattr(malware_scan, "scan", scan)
+    job = await _import(env, archive, name=f"Files copy {env.tag}")
+    assert job.status == "succeeded", (job.error_code, job.error)
+    new_id, report = job.project_id, job.report
+    assert await _scalar(env, "SELECT cleanup FROM project_data_jobs WHERE id = :j", j=job.id) is None
+
+    # The picture of the case: a row and an object of the copy's own, checked here, by the person who added it.
+    [(card_id, name, media, size, digest, key, scan_status, uploader)] = await _rows(env, _CASE_FILES, new_id)
+    assert (name, media, size, digest) == ("card.png", "image/png", len(card.content), _sha(card.content))
+    assert card_id != card.id and key == f"test-case-files/{new_id}/{card_id}"
+    assert (scan_status, uploader) == ("clean", seeded.usernames["author"])
+    # The picture of the failed result, on the copy of that result.
+    [(proof_id, name, media, size, digest, proof_key, scan_status, uploader, status, _number)] = await _rows(
+        env, _RESULT_FILES, new_id)
+    assert (name, media, size, digest) == ("declined.png", "image/png", 2048, _sha(evidence.content))
+    assert proof_id != evidence.id and proof_key == f"test-evidence/{new_id}/{proof_id}"
+    assert (scan_status, uploader, status) == ("clean", seeded.usernames["assignee"], "failed")
+    assert await _rows(env, _RESULT_FILES, seeded.project_id) != []          # the source still has its own
+    # The bytes: exactly these two objects, and the source's untouched.
+    assert await _stored_under(env, f"test-case-files/{new_id}/") == {key: card.content}
+    assert await _stored_under(env, f"test-evidence/{new_id}/") == {proof_key: evidence.content}
+    assert {**await _stored_under(env, f"test-case-files/{seeded.project_id}/"),
+            **await _stored_under(env, f"test-evidence/{seeded.project_id}/")} == source_objects
+    # Every file that arrived was scanned here before it was kept; the refused program was not kept at all.
+    assert sorted(scanned) == sorted([card.content, evidence.content])
+
+    # The case names the copy of its picture, and nothing that did not come.
+    named = [value for value in await _column_values(env, "managed_test_cases", "file_ids", new_id) if value]
+    assert named == [[str(card_id)]]
+    source_versions = await _column_values(env, "test_case_versions", "file_ids", seeded.project_id)
+    new_versions = [value for value in await _column_values(env, "test_case_versions", "file_ids", new_id) if value]
+    assert all(value == [str(card_id)] for value in new_versions)
+    assert len(new_versions) == sum(1 for value in source_versions if value and str(card.id) in value)
+
+    # The report: what arrived, what did not and why.
+    assert (report["inserted"]["test_case_files"], report["inserted"]["test_plan_run_evidence"]) == (1, 1)
+    skipped = Counter({(item["entity"], item["reason"]): item["count"] for item in report["skipped"]})
+    assert skipped[("test_case_files", "file_unreadable")] == 1          # the export could not read it
+    assert skipped[("test_case_files", "file_not_allowed")] == 1         # a program named as a picture
+    assert skipped[("test_plan_run_evidence", "evidence_file")] == 0     # the picture of the result did arrive
+    assert skipped[("test_plan_run_result_defects", "defect_link")] == 1
+    cleared = {(item["entity"], item["column"], item["reason"]): item["count"] for item in report["cleared"]}
+    assert cleared[("managed_test_cases", "file_ids", "file_not_imported")] == 1
+
+
+async def _run_posted_import(env, archive: bytes, name: str) -> Any:
+    response = await _post(env, archive, name=name)
+    assert response.status_code == 202, response.text
+    job_id = uuid.UUID(response.json()["id"])
+    await env.runner.run_import_job(job_id, storage=env.storage, session_factory=env.sessions)
+    return await _job(env, job_id)
+
+
+async def _assert_no_copy(env, name: str, objects_before: dict[str, bytes], rows_before: dict[str, int], job: Any) -> None:
+    assert job.project_id is None and job.storage_key is None
+    assert await _scalar(env, "SELECT count(*) FROM projects WHERE lower(name) = lower(:n)", n=name) == 0
+    assert {table: await _scalar(env, f"SELECT count(*) FROM {table}") for table in rows_before} == rows_before   # noqa: S608
+    assert {**await _stored_under(env, "test-case-files/"), **await _stored_under(env, "test-evidence/")} == objects_before
+    assert await _scalar(env, "SELECT cleanup FROM project_data_jobs WHERE id = :j", j=job.id) is None
+
+
+async def _state_before(env) -> tuple[dict[str, bytes], dict[str, int]]:
+    objects = {**await _stored_under(env, "test-case-files/"), **await _stored_under(env, "test-evidence/")}
+    rows = {table: await _scalar(env, f"SELECT count(*) FROM {table}")      # noqa: S608 - fixed names
+            for table in ("projects", "test_case_files", "test_plan_run_evidence", "managed_test_cases")}
+    return objects, rows
+
+
+async def test_a_file_that_cannot_be_stored_fails_the_import_and_leaves_no_row_and_no_object(env, monkeypatch):
+    """The files are stored after every row is in and before the commit. When the store fails on the second
+    file, the first is taken back by the ledger and the transaction is undone: no project, no row, no object."""
+    from app.services import project_export_vocab as vocab
+
+    archive = await _files_archive(env)
+    objects_before, rows_before = await _state_before(env)
+    real_put, put = env.storage.put_object_stream, []
+
+    async def failing_put(key: str, fileobj: Any, **kwargs: Any) -> None:
+        if key.startswith("test-evidence/"):
+            raise ConnectionResetError("the object store went away")
+        await real_put(key, fileobj, **kwargs)
+        put.append(key)
+
+    name = f"Files broken {env.tag}"
+    response = await _post(env, archive, name=name)
+    assert response.status_code == 202, response.text
+    job_id = uuid.UUID(response.json()["id"])
+    monkeypatch.setattr(env.storage, "put_object_stream", failing_put)
+    await env.runner.run_import_job(job_id, storage=env.storage, session_factory=env.sessions)
+    job = await _job(env, job_id)
+
+    assert (job.status, job.error_code) == ("failed", "object_unreadable")
+    assert job.error == vocab.ERROR_SENTENCES["object_unreadable"].format(error_type="ConnectionResetError")
+    assert len(put) == 1 and put[0].startswith("test-case-files/")       # one file HAD been stored
+    await _assert_no_copy(env, name, objects_before, rows_before, job)
+
+
+class _NoDocuments:
+    """A MongoDB that must not be opened: an archive without run history has no document to remove."""
+
+    def __getitem__(self, name: str) -> Any:
+        raise AssertionError(f"MongoDB was opened for {name}")
+
+
+async def test_a_crash_while_the_files_are_stored_is_cleaned_up_by_the_hourly_job(env, monkeypatch):
+    """The worker is killed after the first file is stored: no handler runs, so the job stays ``running`` with
+    its ledger, which names the new project alone. Past the stale limit the hourly job removes what lies under
+    that project's two folders and ends the job as interrupted. MongoDB is never opened."""
+    from app.services import project_export_vocab as vocab
+    from app.services import project_import_history as hist
+
+    archive = await _files_archive(env)
+    objects_before, rows_before = await _state_before(env)
+    name = f"Files crashed {env.tag}"
+    response = await _post(env, archive, name=name)
+    assert response.status_code == 202, response.text
+    job_id = uuid.UUID(response.json()["id"])
+    real_put, real_cleanup, put = env.storage.put_object_stream, hist.cleanup_outside_postgres, []
+
+    async def killed_on_the_second(key: str, fileobj: Any, **kwargs: Any) -> None:
+        if put:
+            raise SystemExit("simulated worker crash")
+        await real_put(key, fileobj, **kwargs)
+        put.append(key)
+
+    async def no_cleanup(*_a: Any, **_k: Any) -> dict[str, int]:
+        return {}
+
+    monkeypatch.setattr(env.storage, "put_object_stream", killed_on_the_second)
+    monkeypatch.setattr(hist, "cleanup_outside_postgres", no_cleanup)
+    with pytest.raises(SystemExit):
+        await env.runner.run_import_job(job_id, storage=env.storage, session_factory=env.sessions)
+    crashed = await _job(env, job_id)
+    ledger = await _scalar(env, "SELECT cleanup FROM project_data_jobs WHERE id = :j", j=job_id)
+    assert crashed.status == "running" and ledger["project_id"] and not ledger.get("run_ids")
+    assert put == [f"test-case-files/{ledger['project_id']}/{put[0].rsplit('/', 1)[1]}"]
+    assert set(await _stored_under(env, f"test-case-files/{ledger['project_id']}/")) == set(put)   # it IS there
+
+    monkeypatch.setattr(env.storage, "put_object_stream", real_put)
+    monkeypatch.setattr(hist, "cleanup_outside_postgres", real_cleanup)
+    async with env.sessions() as db:
+        started = (await db.execute(text("SELECT started_at FROM project_data_jobs WHERE id = :j"), {"j": job_id})).scalar_one()
+    soon = started + timedelta(minutes=vocab.JOB_STALE_MINUTES - 1)
+    await env.runner.run_sweep(now=soon, storage=env.storage, session_factory=env.sessions, mongo=_NoDocuments())
+    assert (await _job(env, job_id)).status == "running"                      # not yet: it may still be at work
+    later = started + timedelta(minutes=vocab.JOB_STALE_MINUTES + 5)
+    await env.runner.run_sweep(now=later, storage=env.storage, session_factory=env.sessions, mongo=_NoDocuments())
+    job = await _job(env, job_id)
+    assert (job.status, job.error_code, job.error) == ("failed", "interrupted", vocab.ERROR_SENTENCES["interrupted"])
+    await _assert_no_copy(env, name, objects_before, rows_before, job)
+
+
+async def test_a_scanner_that_does_not_answer_fails_the_import_before_anything_is_written(env, monkeypatch):
+    from app.services import malware_scan
+    from app.services import project_export_vocab as vocab
+
+    archive = await _files_archive(env)
+    objects_before, rows_before = await _state_before(env)
+
+    async def down(content: bytes) -> str:
+        raise malware_scan.ScannerUnavailable("TimeoutError")
+
+    monkeypatch.setattr(malware_scan, "scan", down)
+    name = f"Files unscanned {env.tag}"
+    job = await _run_posted_import(env, archive, name)
+
+    assert (job.status, job.error_code) == ("failed", "scanner_unavailable")
+    assert job.error == vocab.ERROR_SENTENCES["scanner_unavailable"]
+    await _assert_no_copy(env, name, objects_before, rows_before, job)
+
+
+def _another_file_under_a_name_of_the_archive(archive: bytes) -> bytes:
+    """The archive with the picture of the case replaced by other bytes of the same length, listed and unsigned:
+    only its row still says what the file was."""
+    name = next(n for n in _members(archive) if n.startswith("files/test_case_files/"))
+    body = _members(archive)[name]
+    return _rewrap(archive, replace={name: bytes(b ^ 0x5A for b in body)}, relist=True, unsign=True)
+
+
+async def test_a_file_that_is_not_the_one_its_row_names_is_refused_and_nothing_is_written(env):
+    archive = _another_file_under_a_name_of_the_archive(await _files_archive(env))
+    objects_before, rows_before = await _state_before(env)
+    name = f"Files swapped {env.tag}"
+    job = await _run_posted_import(env, archive, name)
+    assert (job.status, job.error_code) == ("failed", "tampered"), job.error
+    assert "an attached file does not match its row" in job.error
+    await _assert_no_copy(env, name, objects_before, rows_before, job)
+
+
+async def test_an_export_and_an_import_with_files_fit_a_two_connection_worker_pool(env):
+    """Reading each file for the export, and committing the ledger before the first file of the import is stored,
+    both happen while the job's own transaction is open: the two together must fit the worker's 1 + 1 pool."""
+    from app.models.postgres import Project, ProjectDataJob
+    from app.models.schemas import ProjectDataOptions
+    from app.services import project_data_job_service as jobs
+    from app.services.compliance_pack_service import COMPLIANCE_BUCKET
+    from tests.integration.project_transfer_seed import store_attached_files
+
+    await store_attached_files(env.storage, env.seeded)
+    engine = create_async_engine(_dsn(), pool_size=1, max_overflow=1, pool_timeout=5)
+    small = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with small() as db:
+            source = await db.get(Project, env.seeded.project_id)
+            export = await jobs.create_export_job(
+                db, project=source, actor=env.admin, options=ProjectDataOptions(include_plan_runs=True, include_files=True))
+            await db.commit()
+        assert await env.runner.run_export_job(export.id, storage=env.storage, session_factory=small) == "succeeded"
+        async with small() as db:
+            done = await db.get(ProjectDataJob, export.id)
+        archive = await env.storage.get_object_content(done.storage_key, bucket=COMPLIANCE_BUCKET)
+        response = await _post(env, archive, name=f"Files pool check {env.tag}")
+        assert response.status_code == 202, response.text
+        job_id = uuid.UUID(response.json()["id"])
+        status = await env.runner.run_import_job(job_id, storage=env.storage, session_factory=small)
+    finally:
+        await engine.dispose()
+    job = await _job(env, job_id)
+    assert status == "succeeded", (job.error_code, job.error)
+    assert await _stored_under(env, f"test-case-files/{job.project_id}/") != {}
+
+
 # ── 2. idempotency ───────────────────────────────────────────────────────────
 
 

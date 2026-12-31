@@ -80,6 +80,8 @@ export const ERROR_SENTENCES = {
   export_write: 'The export could not be written to storage ({error_type}).',
   export_unverified: 'The stored export could not be verified ({reason}).',
   export_too_large: "This project's export is larger than 50 MB, the import limit.",
+  files_too_large: 'This export with attached files is larger than 2 GB. Export it without the attached files.',
+  scanner_unavailable: 'The malware scanner did not answer, so the attached files could not be checked; nothing was imported. Try again in a few minutes.',
   row_too_large: '{entity} has {count} rows larger than 4 MB; they cannot be exported.',
   history_too_large: 'This export with run history is larger than 2 GB. Choose a shorter window.',
   history_window_invalid: 'Choose 30, 90 or 365 days, or all history.',
@@ -117,6 +119,8 @@ export const UI_SENTENCES = {
   skipped_many: '{count} rows were skipped: {reason}',
   cleared_one: '1 assignment was cleared',
   cleared_many: '{count} assignments were cleared',
+  files_dropped_one: '1 row no longer names a file',
+  files_dropped_many: '{count} rows no longer name a file',
   load_exports_failed: "Could not load this project's exports.",
   load_imports_failed: 'Could not load your imports.',
   export_heading: 'Export project data',
@@ -159,6 +163,11 @@ export const SKIP_REASONS = {
   signature: 'a signature stays with the project it was made in',
   evidence_file: 'a file attached to a result stays with the project it was added in',
   defect_link: "a defect is a ticket in the source project's tracker",
+  file_unreadable: 'it could not be read from storage when the export was made',
+  file_not_allowed: 'its type cannot be attached here, or its content is not what its name says',
+  file_too_large: 'it is larger than the limit for one file here',
+  file_malware: 'the malware scanner found something in it',
+  file_not_imported: 'the file was not imported',
   run_not_exported: 'its run is not in the export',
   pipeline_not_terminal: 'its AI pipeline was still running at export',
   unsafe_key: 'its storage key is not a safe path',
@@ -195,7 +204,8 @@ export interface ProjectDataProgress {
 /**
  * W30: the optional body of `POST /api/v1/projects/{id}/export` (no body = the catalog-only export).
  * W37: a release-scoped history export sends `history_release_id` and NO `history_days`; `include_members` /
- * `include_reviews` / `include_plan_runs` are sent only when ticked (an unticked box is an absent key).
+ * `include_reviews` / `include_plan_runs` / `include_files` are sent only when ticked (an unticked box is an absent
+ * key).
  */
 export interface ProjectExportRequest {
   include_history?: boolean
@@ -210,6 +220,8 @@ export interface ProjectExportRequest {
   include_reviews?: boolean
   /** TM-5: the runs of the test plans, with every result and step result. */
   include_plan_runs?: boolean
+  /** The files attached to test cases and, with the plan runs, to their results. */
+  include_files?: boolean
 }
 
 /** W30: `GET /api/v1/projects/{id}/export-estimate` — counts only; null = that store was not measured. */
@@ -242,6 +254,7 @@ export interface ProjectDataOptions {
   include_members?: boolean
   include_reviews?: boolean
   include_plan_runs?: boolean
+  include_files?: boolean
   /** W37: an import's options. */
   add_members?: boolean
   keep_reviews?: boolean

@@ -17,6 +17,8 @@ catalog part covers the edge cases the export and the import must survive:
   is not that of its cases;
 * two environments and three runs of the plan (``_seed_plan_runs``): two started together and closed, one open
   and assigned; a case that failed and then passed, with steps, a file and a defect; a case deleted since;
+* attached files (``SeededProject.files``; ``store_attached_files`` writes their bytes): a picture on a case, a
+  file whose bytes are gone, a program named as a picture, an upload no case names, and the picture of a result;
 * the rows that must NOT travel: a run with test cases (the canonical case
   and the plan item point at them), a defect, a cluster's Jira epic link, a retention hold, a knowledge
   source, a digest subscription, a project API key, a signature on a baseline, members, instance secrets;
@@ -135,6 +137,8 @@ class SeededProject:
     instance_secrets: dict[tuple[str, str], Optional[dict[str, Any]]] = field(default_factory=dict)
     # the runs of the test plans: table → rows of this project (written by an export with Include test plan runs)
     plan_run_counts: dict[str, int] = field(default_factory=dict)
+    # the attached files, by a name of the seed's own ("card", "lost", "program", "orphan", "evidence")
+    files: dict[str, "SeededFile"] = field(default_factory=dict)
     # ── W30 run history (history=True) ──
     history: bool = False
     history_counts: dict[str, int] = field(default_factory=dict)  # history table → ALL rows of this project
@@ -149,6 +153,40 @@ class SeededProject:
     # table → rows that must NOT travel even in a history export (the IN_PROGRESS run, the non-terminal pipeline,
     # the outbox, the share link, the live session, the defect, the hold …) — ``excluded`` is the CATALOG export's
     history_excluded: dict[str, list[uuid.UUID]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class SeededFile:
+    """An attached file of the seed: its row, and the bytes ``store_attached_files`` writes for it."""
+
+    table: str
+    id: uuid.UUID
+    file_name: str
+    storage_key: str
+    content: bytes                    # what the row's size and digest describe
+    stored: bool = True               # False: the bytes were never written (the file is lost)
+
+
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+
+
+def _attached(seed: "SeededProject", key: str, model: Any, prefix: str, file_name: str, content: bytes, *,
+              stored: bool = True, **columns: Any) -> Any:
+    """A row of an attached file that describes ``content``, recorded in ``seed.files[key]``."""
+    file_id = uuid.uuid4()
+    storage_key = f"{prefix}/{seed.project_id}/{file_id}"
+    seed.files[key] = SeededFile(table=model.__tablename__, id=file_id, file_name=file_name, storage_key=storage_key,
+                                 content=content, stored=stored)
+    return model(id=file_id, project_id=seed.project_id, file_name=file_name, size_bytes=len(content),
+                 sha256=hashlib.sha256(content).hexdigest(), storage_key=storage_key, scan_status="clean", **columns)
+
+
+async def store_attached_files(storage: Any, seed: "SeededProject") -> None:
+    """Write the bytes of the seeded attached files where their rows say they are (a lost file stays lost).
+    The objects live under the storage the caller made; nothing here writes outside it."""
+    for held in seed.files.values():
+        if held.stored:
+            await storage.put_object(held.storage_key, held.content, "application/octet-stream")
 
 
 # ── W30: which window carries a history row / document (run keys) ────────────
@@ -330,12 +368,20 @@ async def _seed_catalog(db: AsyncSession, seed: SeededProject, s: Sentinels, now
         {"step_number": 3, "action": "Sign out", "expected_result": None, "shared_block_id": str(uuid.uuid4()),
          "shared_block_version": 1},
     ]
-    # TM-6: a file on a case. The case travels, the file does not.
-    file = m.TestCaseFile(id=uuid.uuid4(), project_id=pid, file_name="card.png", media_type="image/png", size_bytes=3,
-                          sha256="0" * 64, storage_key=f"test-case-files/{pid}/{uuid.uuid4()}",
-                          scan_status="clean", uploaded_by_id=seed.author_id)
-    db.add(file)
-    case_b.file_ids = [str(file.id)]
+    # TM-6: files on a case. The case always travels; its files only with Include attached files, and then: the
+    # picture arrives, the file whose bytes are gone is left out by the export, the program that is named as a
+    # picture is refused by the import, and the upload that no case names never leaves.
+    tag = seed.tag.encode()
+    card = _attached(seed, "card", m.TestCaseFile, "test-case-files", "card.png", PNG_MAGIC + b"card " + tag,
+                     media_type="image/png", uploaded_by_id=seed.author_id)
+    lost = _attached(seed, "lost", m.TestCaseFile, "test-case-files", "steps.txt", b"1. Pay\n2. Refund " + tag,
+                     media_type="text/plain", uploaded_by_id=seed.author_id, stored=False)
+    program = _attached(seed, "program", m.TestCaseFile, "test-case-files", "receipt.png", b"MZ\x90\x00" + tag,
+                        media_type="image/png", uploaded_by_id=None)
+    orphan = _attached(seed, "orphan", m.TestCaseFile, "test-case-files", "unused.png", PNG_MAGIC + b"unused " + tag,
+                       media_type="image/png", uploaded_by_id=seed.assignee_id)
+    db.add_all([card, lost, program, orphan])
+    case_b.file_ids = [str(card.id), str(lost.id), str(program.id)]
     await transition(db, case_b.id, "request_review", author)       # arrives as "draft" on import
     seed.placements.update({
         "github_pat": ("managed_test_cases", "description"), "gitlab_pat": ("managed_test_cases", "parameters"),
@@ -682,11 +728,9 @@ async def _seed_plan_runs(db: AsyncSession, seed: SeededProject, s: Sentinels, n
     await store.append_result(db, gone, store.NewResult(
         status="skipped", recorded_at=started + timedelta(hours=2), recorded_by_id=None, source="import",
     ))
-    evidence = m.TestPlanRunEvidence(
-        project_id=pid, result_id=failed.id, file_name="declined.png", media_type="image/png", size_bytes=2048,
-        sha256=hashlib.sha256(f"evidence-{seed.tag}".encode()).hexdigest(),
-        storage_key=f"test-evidence/{pid}/{uuid.uuid4()}", scan_status="clean", uploaded_by_id=seed.assignee_id,
-    )
+    picture = (PNG_MAGIC + f"evidence-{seed.tag} ".encode() * 128)[:2048]
+    evidence = _attached(seed, "evidence", m.TestPlanRunEvidence, "test-evidence", "declined.png", picture,
+                         result_id=failed.id, media_type="image/png", uploaded_by_id=seed.assignee_id)
     db.add(evidence)
     db.add(m.TestPlanRunResultDefect(result_id=failed.id, defect_id=seed.excluded["defects"][0],
                                      linked_by_id=seed.assignee_id))
@@ -1194,7 +1238,8 @@ async def cleanup_transfer_seed(
     ``project_ids``), then the people and the instance secrets (``remove_transfer_data``). CI shares ONE Postgres
     AND one Mongo database across modules, so documents go by EVERY id field of every ``MongoSpec`` (the runs,
     cases and pipelines of the source and of each copy, read BEFORE the rows go, plus the live slug and the
-    project ids), objects by each project's two roots and the seed's refused-prefix key. Raises on a failure."""
+    project ids), objects by each project's two roots, its attached files and the seed's refused-prefix key.
+    Raises on a failure."""
     projects = sorted({seed.project_id, *project_ids}, key=str)
     runs: list[str] = []
     cases: list[str] = []
@@ -1220,9 +1265,13 @@ async def cleanup_transfer_seed(
             if clauses:
                 await mongo[spec.collection].delete_many({"$or": clauses})
     if storage is not None:
+        from app.services.project_import_files import project_prefixes
+
         for pid in projects:
             await storage.delete_prefix(f"{pid}/")
             await storage.delete_prefix(f"uploads/{pid}/")
+            for prefix in project_prefixes(pid):          # the attached files, the source's and each copy's
+                await storage.delete_prefix(prefix)
         for key, klass in seed.objects.items():
             if klass == "refused_prefix":
                 await storage.delete_object(key)

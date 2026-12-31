@@ -41165,6 +41165,11 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "History Release Id"
     },
+    "include_files": {
+      "default": false,
+      "title": "Include Files",
+      "type": "boolean"
+    },
     "include_history": {
       "default": false,
       "title": "Include History",

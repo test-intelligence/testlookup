@@ -625,15 +625,22 @@ async def test_cleanup_deletes_by_the_ledger_only_and_is_idempotent():
                 retention_scope="project_session",
             )
         mongo.docs[spec.collection] = [mine_doc, foreign_doc]
+    file_id = uuid.uuid4()
+    foreign = {f"{other_project}/builds/b/r.json": b"3", "project-imports/parts/j/part-0001": b"4",
+               f"test-case-files/{other_project}/{file_id}": b"7", f"test-evidence/{other_project}/{file_id}": b"8"}
     storage.objects = {f"{new_project}/builds/b/r.json": b"1", f"{new_project}/builds/b/s.png": b"2",
-                       f"{other_project}/builds/b/r.json": b"3", "project-imports/parts/j/part-0001": b"4"}
+                       # the files attached to the copy's test cases and results are the import's own too
+                       f"test-case-files/{new_project}/{file_id}": b"5", f"test-evidence/{new_project}/{file_id}": b"6",
+                       **foreign}
     ledger = {"project_id": str(new_project), "run_ids": [mine_run], "pipeline_ids": [mine_pipeline]}
 
     first = await hist.cleanup_outside_postgres(mongo, storage, ledger)
-    assert first == {**{spec.collection: 1 for spec in MONGO_COLLECTIONS}, "objects": 2}
+    assert first == {**{spec.collection: 1 for spec in MONGO_COLLECTIONS}, "objects": 4}
     assert all(docs == [d for d in docs if d.get("n") == 2] and len(docs) == 1 for docs in mongo.docs.values())
-    assert set(storage.objects) == {f"{other_project}/builds/b/r.json", "project-imports/parts/j/part-0001"}
-    assert storage.deleted_prefixes == [f"{new_project}/"]
+    assert storage.objects == foreign
+    assert storage.deleted_prefixes == [
+        f"{new_project}/", f"test-case-files/{new_project}/", f"test-evidence/{new_project}/",
+    ]
     second = await hist.cleanup_outside_postgres(mongo, storage, ledger)
     assert set(second.values()) == {0}
 

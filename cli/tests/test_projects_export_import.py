@@ -584,6 +584,10 @@ def test_a_release_without_history_with_days_or_not_an_id_is_refused_with_no_req
     (("--include-reviews", "--include-plan-runs"), {"include_reviews": True, "include_plan_runs": True}),
     (("--history", "--include-plan-runs"),
      {"include_history": True, "history_days": 90, "max_runs": 2000, "include_plan_runs": True}),
+    (("--include-files",), {"include_files": True}),
+    (("--include-plan-runs", "--include-files"), {"include_plan_runs": True, "include_files": True}),
+    (("--history", "--include-members", "--include-files"),
+     {"include_history": True, "history_days": 90, "max_runs": 2000, "include_members": True, "include_files": True}),
 ])
 def test_include_members_and_reviews_are_sent_only_when_given(wire, tmp_path, argv, body):
     seen = wire(_export_handler(_zip_bytes()))
@@ -707,6 +711,71 @@ def test_the_export_help_names_the_plan_runs_option():
     result = _run("projects", "export", "--help")
     plain = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
     assert result.exit_code == 0 and "--include-plan-runs" in plain
+
+
+def test_the_export_help_names_the_files_option():
+    result = _run("projects", "export", "--help")
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+    assert result.exit_code == 0 and "--include-files" in plain
+
+
+@pytest.mark.parametrize(("argv", "seconds"), [
+    ((), projects.CATALOG_TIMEOUT_SECONDS), (("--include-plan-runs",), projects.CATALOG_TIMEOUT_SECONDS),
+    (("--include-files",), projects.HISTORY_TIMEOUT_SECONDS), (("--history",), projects.HISTORY_TIMEOUT_SECONDS),
+    (("--include-files", "--timeout", "42"), 42.0),
+])
+def test_an_export_with_files_is_waited_for_as_long_as_one_with_history(monkeypatch, tmp_path, argv, seconds):
+    """The server gives an export with attached files the time limits of a history export (up to 2 GB)."""
+    waited: list[float] = []
+
+    async def fake_export(project, out, *, force, wait, timeout, profile_name, body):
+        waited.append(timeout)
+        return {"name": "Payment Service"}, {"id": "j", "status": "succeeded"}, tmp_path / "x.zip", 1
+
+    monkeypatch.setattr(projects, "_export", fake_export)
+    result = _run("projects", "export", PROJECT_ID, *argv, "-o", str(tmp_path / "x.zip"))
+    assert result.exit_code == 0, result.output
+    assert waited == [seconds]
+
+
+def test_an_archive_with_files_reports_what_did_not_come_and_which_rows_name_fewer_files(wire, tmp_path):
+    """A file the importing deployment refuses, or the export could not read, is a skipped line with its reason;
+    a test case that named it is a line of its own, in the page's sentence."""
+    archive = tmp_path / "export.zip"
+    archive.write_bytes(_zip_bytes())
+    report = {
+        **_REPORT,
+        "inserted": {**_REPORT["inserted"], "test_case_files": 7, "test_plan_run_evidence": 2},
+        "skipped": [
+            {"entity": "test_case_files", "column": None, "reason": "file_unreadable", "count": 1},
+            {"entity": "test_case_files", "column": None, "reason": "file_not_allowed", "count": 2},
+            {"entity": "test_plan_run_evidence", "column": None, "reason": "file_too_large", "count": 1},
+            {"entity": "test_plan_run_evidence", "column": None, "reason": "file_malware", "count": 1},
+        ],
+        "cleared": [
+            {"entity": "managed_test_cases", "column": "file_ids", "reason": "file_not_imported", "count": 1},
+            {"entity": "test_case_versions", "column": "file_ids", "reason": "file_not_imported", "count": 3},
+        ],
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(202, json=_job("queued", kind="import"))
+        return httpx.Response(200, json=_job("succeeded", kind="import", import_report=report))
+
+    wire(handler)
+    result = _run("projects", "import", str(archive))
+    assert result.exit_code == 0, result.output
+    for line in (
+        "test_case_files: 1 row was skipped: it could not be read from storage when the export was made",
+        "test_case_files: 2 rows were skipped: its type cannot be attached here, or its content is not what its name says",
+        "test_plan_run_evidence: 1 row was skipped: it is larger than the limit for one file here",
+        "test_plan_run_evidence: 1 row was skipped: the malware scanner found something in it",
+        "managed_test_cases.file_ids: 1 row no longer names a file: the file was not imported",
+        "test_case_versions.file_ids: 3 rows no longer name a file: the file was not imported",
+        "test_case_files: 7", "test_plan_run_evidence: 2",
+    ):
+        assert line in result.output, line
 
 
 def test_the_cli_mirrors_the_servers_w37_sentences():

@@ -37,6 +37,12 @@ SKIP_REASONS = {
     "signature": "a signature stays with the project it was made in",
     "evidence_file": "a file attached to a result stays with the project it was added in",
     "defect_link": "a defect is a ticket in the source project's tracker",
+    # Include attached files
+    "file_unreadable": "it could not be read from storage when the export was made",
+    "file_not_allowed": "its type cannot be attached here, or its content is not what its name says",
+    "file_too_large": "it is larger than the limit for one file here",
+    "file_malware": "the malware scanner found something in it",
+    "file_not_imported": "the file was not imported",
     "run_not_exported": "its run is not in the export",
     "pipeline_not_terminal": "its AI pipeline was still running at export",
     "unsafe_key": "its storage key is not a safe path",
@@ -176,6 +182,10 @@ def report_lines(report: dict[str, Any]) -> list[str]:
         where = item["entity"] + (f".{item['column']}" if item.get("column") else "")
         if item.get("reason") == "assignment":
             lines.append(f"{where}: " + _plural(count, "1 assignment was cleared", "{count} assignments were cleared"))
+        elif item.get("reason") == "file_not_imported":      # a test case whose list of files lost one
+            reason = SKIP_REASONS["file_not_imported"]
+            lines.append(f"{where}: " + _plural(count, f"1 row no longer names a file: {reason}",
+                                                "{count} rows no longer name a file: " + reason))
         else:
             reason = SKIP_REASONS.get(str(item.get("reason")), str(item.get("reason")))
             lines.append(f"{where}: " + _plural(count, f"1 value was cleared: {reason}", "{count} values were cleared: " + reason))
@@ -338,10 +348,12 @@ def history_body(days: str, max_runs: int) -> dict[str, Any]:
 def export_body(
     *, history: bool, days: Optional[str], max_runs: int, release: Optional[str] = None,
     include_members: bool = False, include_reviews: bool = False, include_plan_runs: bool = False,
+    include_files: bool = False,
 ) -> Optional[dict[str, Any]]:
     """The ``ProjectExportRequest`` body: None with nothing chosen (the W24 request, byte for byte); ``--history``
     as before (``--days`` default 90); W37 ``--release <id>`` (with ``--history``) sends ``history_release_id`` and NO
-    ``history_days``; ``include_members`` / ``include_reviews`` / ``include_plan_runs`` only when given."""
+    ``history_days``; ``include_members`` / ``include_reviews`` / ``include_plan_runs`` / ``include_files`` only
+    when given."""
     body: dict[str, Any] = {}
     if release is not None and not history:
         raise CLIError(RELEASE_NEEDS_HISTORY, EXIT_ERROR)
@@ -363,6 +375,8 @@ def export_body(
         body["include_reviews"] = True
     if include_plan_runs:
         body["include_plan_runs"] = True
+    if include_files:
+        body["include_files"] = True
     return body or None
 
 
@@ -442,9 +456,13 @@ def export_project(
     include_plan_runs: bool = typer.Option(
         False, "--include-plan-runs", help="Include the runs of the test plans, with their results",
     ),
+    include_files: bool = typer.Option(
+        False, "--include-files", help="Include the files attached to test cases and, with the plan runs, to results",
+    ),
     wait: bool = typer.Option(True, "--wait/--no-wait", help="Wait for the export and download it"),
     timeout: Optional[float] = typer.Option(
-        None, "--timeout", help="Seconds to wait for the export (default 600; 10800 with --history)",
+        None, "--timeout",
+        help="Seconds to wait for the export (default 600; 10800 with --history or --include-files)",
     ),
     profile_name: Optional[str] = typer.Option(None, "--profile"),
 ):
@@ -456,8 +474,9 @@ def export_project(
     --release <id> (with --history) exports the runs linked to that release instead of a day
     window. --include-members adds the members and suite owners with their e-mail addresses;
     --include-reviews adds the test case reviews and comments. --include-plan-runs adds the
-    runs of the test plans with every result; files attached to results and links to defects
-    stay behind.
+    runs of the test plans with every result; links to defects stay behind. --include-files
+    adds the files attached to test cases, and with --include-plan-runs the files attached
+    to results; the archive can then be up to 2 GB.
 
     Examples:
         testlookup projects export "Payment Service"
@@ -466,12 +485,14 @@ def export_project(
         testlookup projects export "Payment Service" --history --release <release-id>
         testlookup projects export "Payment Service" --include-members --include-reviews
         testlookup projects export "Payment Service" --include-plan-runs
+        testlookup projects export "Payment Service" --include-plan-runs --include-files
     """
     try:
         body = export_body(history=history, days=days, max_runs=max_runs, release=release,
                            include_members=include_members, include_reviews=include_reviews,
-                           include_plan_runs=include_plan_runs)
-        wait_for = timeout if timeout is not None else (HISTORY_TIMEOUT_SECONDS if history else CATALOG_TIMEOUT_SECONDS)
+                           include_plan_runs=include_plan_runs, include_files=include_files)
+        large = history or include_files              # the server gives both the long time limits
+        wait_for = timeout if timeout is not None else (HISTORY_TIMEOUT_SECONDS if large else CATALOG_TIMEOUT_SECONDS)
         found, job, dest, written = asyncio.run(
             _export(project, out, force=force, wait=wait, timeout=wait_for, profile_name=profile_name, body=body)
         )

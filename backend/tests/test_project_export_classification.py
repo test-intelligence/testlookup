@@ -293,15 +293,20 @@ def test_6_tables_with_computed_ids_leave_their_unique_keys_to_postgres():
     # Project archives: the items, results and steps of the runs of test plans can be millions of rows. The import
     # computes each new id from the source id and keeps none in memory, so nothing that needs a remembered id
     # or an in-memory key may be declared on them, and a real unique constraint must stand in for each key.
+    # The attached files get their ids the same way: a test case is written before the files it names, and
+    # the key a file is stored under holds its new id.
     derived = [spec for spec in e.EXPORTED if spec.derived_ids]
     assert [spec.table for spec in derived] == [
         "test_plan_run_items", "test_plan_run_results", "test_plan_run_step_results",
+        "test_case_files", "test_plan_run_evidence",
     ]
     assert e.DERIVED_ID_TABLES == {spec.table for spec in derived}
     unique = {
         "test_plan_run_items": {"run_id", "test_case_id"},
         "test_plan_run_results": {"run_item_id", "number"},
         "test_plan_run_step_results": {"result_id", "step_number"},
+        "test_case_files": {"storage_key"},
+        "test_plan_run_evidence": {"storage_key"},
     }
     for spec in derived:
         assert not spec.history and not spec.natural_key and not spec.self_fks and not spec.history_fks, spec.table
@@ -408,7 +413,7 @@ def test_6_the_has_history_rule():
 
 
 #: What an export of each schema carries, as a digest of its tables and columns.
-_WRITTEN = {4: "63cb119771fca15f"}
+_WRITTEN = {4: "34bb9b5a01544695"}
 
 
 def test_6_a_table_or_column_more_needs_a_new_schema_version():
@@ -423,7 +428,7 @@ def test_6_a_table_or_column_more_needs_a_new_schema_version():
 
 
 def test_6_plan_is_topologically_sorted():
-    everything = e.plan(include_history=True, include_reviews=True, include_plan_runs=True)
+    everything = e.plan(include_history=True, include_reviews=True, include_plan_runs=True, include_files=True)
     assert [s.table for s in everything] == list(e.EXPORTED_TABLES)
     assert e.plan()[0].table == "projects" and e.plan()[0].scope == e.SCOPE_ROOT
     assert e.order_problems() == []
@@ -685,12 +690,14 @@ def test_8_pinned_counts():
     # test_baseline_items move from EXCLUDED to EXPORTED, with what they are versions or sets of (64 → 68, 112 → 108)
     # Project archives (deliberate): test_environments and the four tables of the runs of test plans move from
     # EXCLUDED to EXPORTED (68 → 73, 108 → 103); the evidence files and defect links of the results stay
-    assert counts == (73, 103, 33), (
+    # Project archives (deliberate): test_case_files and test_plan_run_evidence move from EXCLUDED to EXPORTED,
+    # written only when the exporter ticks Include attached files (73 → 75, 103 → 101); the defect links stay
+    assert counts == (75, 101, 33), (
         f"EXPORTED / EXCLUDED / NOT_PROJECT_SCOPED = {counts}: a table was added or moved — "
         "classify it in project_export_entities.py and update this pin deliberately"
     )
     assert sum(counts) == len(TABLES)
-    assert (len(e.CATALOG), len(e.OPTIONAL), len(e.PLAN_RUNS), len(e.HISTORY)) == (40, 2, 4, 27)
+    assert (len(e.CATALOG), len(e.OPTIONAL), len(e.PLAN_RUNS), len(e.FILES), len(e.HISTORY)) == (40, 2, 4, 2, 27)
     assert e.OPTIONAL_REASON == "exported only when the exporter ticks Include reviews"
     # without Include reviews they are left out exactly as W24 did — under their W24 reason (a schema-1 manifest)
     assert dict(e.OPTIONAL_UNTICKED_REASONS) == {t: "per_user_state" for t in e.OPTIONAL_TABLES}
@@ -701,10 +708,14 @@ def test_8_pinned_counts():
     assert dict(e.LEFT_OUT_WITH_PLAN_RUNS) == {
         "test_plan_run_evidence": "evidence_file", "test_plan_run_result_defects": "defect_link",
     }
-    assert e.EXCLUDED["test_plan_run_evidence"] == "artefact_or_index"
     assert e.EXCLUDED["test_plan_run_result_defects"] == "external_tracker"
     assert not set(e.LEFT_OUT_COUNTED) & set(e.LEFT_OUT_WITH_PLAN_RUNS)
-    assert set(e.LEFT_OUT_COUNTED) | set(e.LEFT_OUT_WITH_PLAN_RUNS) <= set(e.EXCLUDED)
+    # without Include attached files the files are left out as they were before they could travel
+    assert dict(e.FILES_UNTICKED_REASONS) == {t: "artefact_or_index" for t in e.FILE_TABLES}
+    assert e.FILE_TABLES == ("test_case_files", "test_plan_run_evidence") and not set(e.FILE_TABLES) & set(e.EXCLUDED)
+    assert set(e.LEFT_OUT_COUNTED) | set(e.LEFT_OUT_WITH_PLAN_RUNS) <= set(e.EXCLUDED) | set(e.FILE_TABLES)
+    # ... and an export that carries the files of results no longer counts them as left behind
+    assert e.left_out_tables(plan_runs=True, files=True) == ("test_signatures", "test_plan_run_result_defects")
     assert sum(1 for r in e.EXCLUDED.values() if r == "run_history") == 0   # W30: the reason retired
 
 

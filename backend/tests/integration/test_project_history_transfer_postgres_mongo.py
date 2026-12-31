@@ -1059,6 +1059,137 @@ async def test_the_plan_runs_travel_beside_the_run_history_when_both_are_chosen(
     assert skipped[("test_plan_run_result_defects", "defect_link")] == 1
 
 
+async def _everything_archive(env: Any) -> bytes:
+    """An export with the run history, the runs of the test plans and the attached files (their bytes first)."""
+    from app.models.schemas import ProjectDataOptions
+    from tests.integration.project_transfer_seed import store_attached_files
+
+    await store_attached_files(env.storage.inner, env.seeded)
+    options = ProjectDataOptions(include_history=True, history_days=None, max_runs=2000, include_plan_runs=True,
+                                 include_files=True)
+    export, archive = await _export(env.sessions, env.storage, env.runner, project_id=env.seeded.project_id,
+                                    actor=env.admin, history=True, options=options)
+    assert export.options == {"include_history": True, "history_days": None, "max_runs": 2000,
+                              "include_plan_runs": True, "include_files": True}
+    return archive
+
+
+async def _file_keys(env: Any, project_id: Any) -> set[str]:
+    from app.services.project_import_files import project_prefixes
+
+    return {o["Key"] for prefix in project_prefixes(project_id) for o in await env.storage.list_objects(prefix)}
+
+
+async def test_the_attached_files_travel_beside_the_run_history_when_all_are_chosen(env):
+    """Run history + test plan runs + attached files in one archive: the objects of the runs and the attached
+    files are two kinds of member, each stored where its own rows point, under one ledger."""
+    seed, files = env.seeded, env.seeded.files
+    archive = await _everything_archive(env)
+    manifest = json.loads(_members(archive)["manifest.json"])
+    assert "history" in manifest and manifest["attached_files"]["count"] == 3
+    assert manifest["attached_files"]["skipped"] == [
+        {"entity": "test_case_files", "reason": "file_unreadable", "count": 1}]
+    assert manifest["left_out"] == {"test_signatures": 1, "test_plan_run_result_defects": 1}
+    members = _members(archive)
+    assert sum(1 for name in members if name.startswith("files/")) == 3
+    stored = [name for name in members if name.startswith("objects/") and name.endswith(".bin")]
+    assert len(stored) == manifest["history"]["objects"]["count"] > 0
+
+    job = await _import_parted(env, archive)
+    assert job.status == "succeeded", (job.error_code, job.error)
+    assert await _ledger_is_sql_null(env, job.id)
+    copy = job.project_id
+    # the attached files: one of the case, one of the result, each under the copy's own folder
+    rows = await _scalar_rows(env, (
+        "SELECT 'case', file_name, storage_key, scan_status FROM test_case_files WHERE project_id = :p UNION ALL "
+        "SELECT 'result', file_name, storage_key, scan_status FROM test_plan_run_evidence WHERE project_id = :p "
+        "ORDER BY 1"), p=copy)
+    assert [(kind, name, status) for kind, name, _key, status in rows] == [
+        ("case", "card.png", "not_scanned"), ("result", "declined.png", "not_scanned")]    # no scanner is set up here
+    assert {key for _kind, _name, key, _status in rows} == await _file_keys(env, copy)
+    assert all(key.split("/")[1] == str(copy) for _kind, _name, key, _status in rows)
+    by_name = {name: key for _kind, name, key, _status in rows}
+    assert await env.storage.get_object_content(by_name["card.png"]) == files["card"].content
+    assert await env.storage.get_object_content(by_name["declined.png"]) == files["evidence"].content
+    # the copied case names the copy of its file, and neither of the two that did not arrive
+    named = [ids for (ids,) in await _scalar_rows(
+        env, "SELECT file_ids FROM managed_test_cases WHERE project_id = :p", p=copy) if ids]
+    (card_copy,) = [file_id for (file_id,) in await _scalar_rows(
+        env, "SELECT id FROM test_case_files WHERE project_id = :p", p=copy)]
+    assert named == [[str(card_copy)]] and card_copy != files["card"].id
+    cleared = {(c["entity"], c["column"], c["reason"]): c["count"] for c in job.report["cleared"]}
+    assert cleared[("managed_test_cases", "file_ids", "file_not_imported")] == 1
+    # the objects of the runs arrived as in an archive without files, under the copy's root
+    assert job.report["history"]["objects"] == manifest["history"]["objects"]["count"]
+    assert len(await env.storage.list_objects(f"{copy}/")) == job.report["history"]["objects"]
+    assert (job.report["inserted"]["test_case_files"], job.report["inserted"]["test_plan_run_evidence"]) == (1, 1)
+    skipped = {(s["entity"], s["reason"]): s["count"] for s in job.report["skipped"]}
+    assert skipped[("test_case_files", "file_unreadable")] == 1
+    assert skipped[("test_case_files", "file_not_allowed")] == 1
+    assert ("test_plan_run_evidence", "evidence_file") not in skipped
+    # the source keeps its own files
+    assert await _file_keys(env, seed.project_id) == {f.storage_key for f in files.values() if f.stored}
+
+
+async def test_an_archive_with_files_and_no_run_history_can_be_sent_in_parts(env):
+    """Attached files can make an archive larger than one upload may be, without any run history: sent through
+    the upload in parts (this small one is a single part), it imports as it would from one upload, and MongoDB
+    gets nothing."""
+    from app.models.schemas import ProjectDataOptions
+    from app.services.project_export_documents import MONGO_COLLECTIONS
+    from tests.integration.project_transfer_seed import store_attached_files
+
+    await store_attached_files(env.storage.inner, env.seeded)
+    _export_job, archive = await _export(env.sessions, env.storage, env.runner, project_id=env.seeded.project_id,
+                                         actor=env.admin, history=False,
+                                         options=ProjectDataOptions(include_files=True))
+    manifest = json.loads(_members(archive)["manifest.json"])
+    assert "history" not in manifest and manifest["attached_files"]["count"] == 2      # no result, so no file of one
+    documents_before = {spec.collection: await env.mongo[spec.collection].count_documents({})
+                        for spec in MONGO_COLLECTIONS}
+
+    job = await _import_parted(env, archive)
+    assert job.status == "succeeded", (job.error_code, job.error)
+    assert job.options.get("parted") is True and job.report["history"] is None
+    assert await _ledger_is_sql_null(env, job.id)
+    [(name, key)] = await _scalar_rows(env, "SELECT file_name, storage_key FROM test_case_files WHERE project_id = :p",
+                                       p=job.project_id)
+    assert name == "card.png" and await _file_keys(env, job.project_id) == {key}
+    assert await env.storage.get_object_content(key) == env.seeded.files["card"].content
+    assert await env.storage.list_objects(f"{job.project_id}/") == []                  # no object of a run
+    assert {spec.collection: await env.mongo[spec.collection].count_documents({})
+            for spec in MONGO_COLLECTIONS} == documents_before
+
+
+async def test_a_file_that_cannot_be_stored_after_the_run_history_leaves_nothing_in_any_store(env, monkeypatch):
+    """The attached files are stored last: by then the documents and the objects of the runs are in. A failure
+    there takes all of them back by the one ledger."""
+    from app.services import project_export_vocab as vocab
+
+    archive = await _everything_archive(env)
+    name = f"W30c files doomed {env.tag}"
+    objects_before = {o["Key"] for o in await env.storage.list_objects("")}
+    leads_before = await _qa_leads(env)
+    job_id = await _upload(env, archive, name=name)
+    env.storage.puts.clear()
+
+    def failing(key: str) -> None:
+        if key.startswith("test-evidence/"):
+            raise RuntimeError("injected: the file of the result")
+
+    monkeypatch.setattr(env.storage, "fail_put", failing)
+    await _run(env, job_id)
+    job = await _job(env, job_id)
+    assert job.error_code == "object_unreadable", (job.error_code, job.error)
+    assert job.error == vocab.ERROR_SENTENCES["object_unreadable"].format(error_type="RuntimeError")
+    written = env.storage.puts_outside_imports()
+    assert any(key.startswith("test-case-files/") for key in written)          # a file HAD been stored,
+    assert sum(1 for key in written if not key.startswith("test-")) > 0        # after the objects of the runs
+    assert written.index(next(k for k in written if k.startswith("test-case-files/"))) > max(
+        i for i, k in enumerate(written) if not k.startswith("test-"))
+    await _assert_nothing_left(env, job, name=name, leads_before=leads_before, objects_before=objects_before)
+
+
 async def _scalar_rows(env: Any, sql: str, **params: Any) -> list[tuple[Any, ...]]:
     async with env.sessions() as db:
         return [tuple(row) for row in (await db.execute(text(sql), params)).all()]

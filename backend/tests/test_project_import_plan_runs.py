@@ -178,9 +178,14 @@ _REFUSALS = [
     ("an-audit-row-of-the-source", lambda: build_archive(_world_with("test_plan_run_results", audit_log_id=_id()),
                                                          manifest_patch=V4),
      "unknown_column", "test_plan_run_results.audit_log_id"),
+    # the files of a result travel only in an archive made with the attached files, which says so in its manifest
     ("the-files-of-a-result", lambda: build_archive(
         {"test_plan_runs": [_run_row()], "test_plan_run_evidence": [{"id": _id(), "result_id": _id()}]},
-        manifest_patch=V4), "unknown_entity", "contains test_plan_run_evidence"),
+        manifest_patch=V4), "tampered", "the attached files block is missing"),
+    ("the-files-of-a-result-without-the-runs", lambda: build_archive(
+        {"test_plan_run_evidence": [{"id": _id(), "result_id": _id()}]},
+        manifest_patch={**V4, "attached_files": {"count": 0, "bytes": 0, "skipped": []}}),
+     "unknown_entity", "contains test_plan_run_evidence"),
     ("the-defects-of-a-result", lambda: build_archive(
         {"test_plan_runs": [_run_row()], "test_plan_run_result_defects": [{"result_id": _id(), "defect_id": _id()}]},
         manifest_patch=V4), "unknown_entity", "contains test_plan_run_result_defects"),
@@ -282,7 +287,10 @@ async def test_an_archive_without_the_runs_keeps_the_plan_as_never_run(import_wo
 # ── ids that are computed, not remembered ───────────────────────────────────
 
 def test_the_largest_tables_get_ids_computed_from_the_source_and_nothing_is_kept():
-    assert DERIVED_ID_TABLES == frozenset({"test_plan_run_items", "test_plan_run_results", "test_plan_run_step_results"})
+    assert DERIVED_ID_TABLES == frozenset({
+        "test_plan_run_items", "test_plan_run_results", "test_plan_run_step_results",
+        "test_case_files", "test_plan_run_evidence",        # tests/test_project_import_files.py
+    })
     ctx, other = _ctx(), _ctx()
     run_src, run_new, item_src, result_src = uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
     ctx.remap["test_plan_runs"] = {run_src: run_new}

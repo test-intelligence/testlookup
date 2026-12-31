@@ -6,7 +6,9 @@ uploaded result files and attachments under its validated ``TestRun.minio_prefix
 (``uploads/{project}/{run}/…``), pipeline scratch (the ``pipeline-artifacts``
 bucket), knowledge content, compliance packs, the files attached to results of
 test plan runs (``test-evidence/{project}/…``) and to test cases
-(``test-case-files/{project}/…``) stay out.
+(``test-case-files/{project}/…``) stay out of the run history. The attached
+files have an option and members of their own (``files/…``,
+``project_export_files``), with or without run history.
 
 R-1 the key rule: the export stores an object's key as a SUFFIX under its run's
 validated root (``split_key``); the import rebuilds the root from NEW ids
@@ -32,8 +34,8 @@ OBJECT_CLASSES: Mapping[str, tuple[str, str]] = {
     "pipeline_scratch": ("excluded", "AI pipeline scratch files (the pipeline-artifacts bucket) are not run history."),
     "knowledge_content": ("excluded", "Knowledge-source content is not run history."),
     "compliance_pack": ("excluded", "Compliance packs and earlier exports are not run history."),
-    "test_evidence": ("excluded", "Files attached to results of test plan runs (test-evidence/<project>/) are not run history."),
-    "test_case_files": ("excluded", "Files attached to test cases (test-case-files/<project>/) are not run history."),
+    "test_evidence": ("excluded", "Files attached to results of test plan runs (test-evidence/<project>/) are not run history; they travel with Include attached files."),
+    "test_case_files": ("excluded", "Files attached to test cases (test-case-files/<project>/) are not run history; they travel with Include attached files."),
 }
 #: The manifest's ``history.excluded_objects`` lines (contract §1.3).
 EXCLUDED_OBJECT_NOTES: tuple[str, ...] = (

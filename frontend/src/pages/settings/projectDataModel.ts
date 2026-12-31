@@ -105,6 +105,8 @@ export const INCLUDE_MEMBERS_LABEL = 'Include members and suite owners (with the
 export const INCLUDE_REVIEWS_LABEL = 'Include test case reviews and comments'
 /** TM-5: the runs of the test plans, with their results; files attached to results and defect links stay behind. */
 export const INCLUDE_PLAN_RUNS_LABEL = 'Include test plan runs and their results'
+/** The files of test cases; those of results travel only when the plan runs do. Defect links always stay behind. */
+export const INCLUDE_FILES_LABEL = 'Include files attached to test cases and results'
 /** Import: two boxes, sent only when ticked. */
 export const ADD_MEMBERS_LABEL = 'Add members who have an account here (matched by e-mail)'
 export const KEEP_REVIEWS_LABEL = 'Keep test case reviews'
@@ -208,6 +210,7 @@ export interface ExportForm extends HistoryForm {
   includeMembers?: boolean
   includeReviews?: boolean
   includePlanRuns?: boolean
+  includeFiles?: boolean
 }
 
 export interface ExportBody {
@@ -218,6 +221,7 @@ export interface ExportBody {
   include_members?: true
   include_reviews?: true
   include_plan_runs?: true
+  include_files?: true
 }
 
 /** W37: "One release" is chosen but no release is: Export (and Export again) wait, and no estimate is read. */
@@ -228,8 +232,8 @@ export function exportFormBlocked(form: ExportForm): boolean {
 /**
  * W37: the body of `POST …/export`. Nothing ticked → `undefined` (W24's body-less POST, exactly). A day window keeps
  * W30's `{include_history, history_days, max_runs}`; "One release" sends `history_release_id` and NO `history_days`
- * (the release replaces the window). `include_members` / `include_reviews` / `include_plan_runs` are keys only when
- * ticked.
+ * (the release replaces the window). `include_members` / `include_reviews` / `include_plan_runs` / `include_files`
+ * are keys only when ticked.
  */
 export function exportBodyFromForm(form: ExportForm): ExportBody | undefined {
   const body: ExportBody = {}
@@ -241,6 +245,7 @@ export function exportBodyFromForm(form: ExportForm): ExportBody | undefined {
   if (form.includeMembers) body.include_members = true
   if (form.includeReviews) body.include_reviews = true
   if (form.includePlanRuns) body.include_plan_runs = true
+  if (form.includeFiles) body.include_files = true
   return Object.keys(body).length > 0 ? body : undefined
 }
 
@@ -658,9 +663,19 @@ export function skippedSentence(
   return noun === 'row' ? sentence : sentence.replace(/^(\S+) rows? /, (_whole, n: string) => `${n} ${count === 1 ? noun : `${noun}s`} `)
 }
 
-/** "1 assignment was cleared: <reason>" / "2 assignments were cleared: <reason>". */
+/** The reason of a test case (or a saved version) whose list of files lost one that was not imported. */
+const FILE_NOT_IMPORTED = 'file_not_imported'
+
+/**
+ * "1 assignment was cleared: <reason>" / "2 assignments were cleared: <reason>". A list of attached files is not
+ * an assignment: "1 row no longer names a file: the file was not imported".
+ */
 export function clearedSentence(count: number, reason: string | null | undefined): string {
-  const head = count === 1 ? UI_SENTENCES.cleared_one : fill(UI_SENTENCES.cleared_many, { count: formatNumber(count) })
+  const [one, many] =
+    reason === FILE_NOT_IMPORTED
+      ? [UI_SENTENCES.files_dropped_one, UI_SENTENCES.files_dropped_many]
+      : [UI_SENTENCES.cleared_one, UI_SENTENCES.cleared_many]
+  const head = count === 1 ? one : fill(many, { count: formatNumber(count) })
   const why = reasonText(reason)
   return why ? `${head}: ${why}` : head
 }
