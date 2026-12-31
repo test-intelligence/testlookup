@@ -10,7 +10,7 @@ List Canonical Cases
 
 
 
-Source: [backend/app/routers/suites.py:440](../../../backend/app/routers/suites.py#L440).
+Source: [backend/app/routers/suites.py:441](../../../backend/app/routers/suites.py#L441).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -23,7 +23,7 @@ project_id: Optional[uuid.UUID]=Query(None), suite_id: Optional[uuid.UUID]=Query
 Direct handler error branches (dependency/service errors can add others):
 
 ```python
-HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Forbidden')
+HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NO_PROJECT_ACCESS_DETAIL)
 ```
 
 ### Declared wire contract
@@ -170,7 +170,7 @@ Ids that don't resolve to an existing canonical are surfaced in
 ``missing_ids`` so the UI can clear stale rows from its selection
 without re-fetching the whole page.
 
-Source: [backend/app/routers/suites.py:685](../../../backend/app/routers/suites.py#L685).
+Source: [backend/app/routers/suites.py:686](../../../backend/app/routers/suites.py#L686).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -251,7 +251,7 @@ List Orphaned Canonical Cases
 
 
 
-Source: [backend/app/routers/suites.py:480](../../../backend/app/routers/suites.py#L480).
+Source: [backend/app/routers/suites.py:481](../../../backend/app/routers/suites.py#L481).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -264,7 +264,7 @@ project_id: Optional[uuid.UUID]=Query(None), page: int=Query(1, ge=1), size: int
 Direct handler error branches (dependency/service errors can add others):
 
 ```python
-HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Forbidden')
+HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NO_PROJECT_ACCESS_DETAIL)
 ```
 
 ### Declared wire contract
@@ -368,7 +368,7 @@ Get Canonical Case
 
 
 
-Source: [backend/app/routers/suites.py:509](../../../backend/app/routers/suites.py#L509).
+Source: [backend/app/routers/suites.py:510](../../../backend/app/routers/suites.py#L510).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -449,7 +449,7 @@ Confirm Canonical Retirement
 
 
 
-Source: [backend/app/routers/suites.py:574](../../../backend/app/routers/suites.py#L574).
+Source: [backend/app/routers/suites.py:575](../../../backend/app/routers/suites.py#L575).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -542,7 +542,7 @@ Move a canonical test case to a different suite within the same
 project. Refuses cross-project moves (different project's suites are
 isolated by design).
 
-Source: [backend/app/routers/suites.py:655](../../../backend/app/routers/suites.py#L655).
+Source: [backend/app/routers/suites.py:656](../../../backend/app/routers/suites.py#L656).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -633,7 +633,7 @@ Unlink Canonical Managed Case
 
 
 
-Source: [backend/app/routers/suites.py:553](../../../backend/app/routers/suites.py#L553).
+Source: [backend/app/routers/suites.py:554](../../../backend/app/routers/suites.py#L554).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -724,7 +724,7 @@ Promote Canonical Case
 
 
 
-Source: [backend/app/routers/suites.py:523](../../../backend/app/routers/suites.py#L523).
+Source: [backend/app/routers/suites.py:524](../../../backend/app/routers/suites.py#L524).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -821,7 +821,7 @@ confidence, engine/model, review flag, root-cause excerpt, version count) or
 ``None``; only the newest 2,000 rows get it (``ai_truncated``). The case ids
 are this canonical's own, so the project scope is the canonical's.
 
-Source: [backend/app/routers/suites.py:732](../../../backend/app/routers/suites.py#L732).
+Source: [backend/app/routers/suites.py:733](../../../backend/app/routers/suites.py#L733).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -909,7 +909,7 @@ List Suites
 List test suites. ``project_id`` scopes to one project; otherwise the
 response covers every project the caller can see (ADMIN: all).
 
-Source: [backend/app/routers/suites.py:195](../../../backend/app/routers/suites.py#L195).
+Source: [backend/app/routers/suites.py:196](../../../backend/app/routers/suites.py#L196).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -922,7 +922,7 @@ project_id: Optional[uuid.UUID]=Query(None), db: AsyncSession=Depends(get_db), c
 Direct handler error branches (dependency/service errors can add others):
 
 ```python
-HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Forbidden')
+HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NO_PROJECT_ACCESS_DETAIL)
 ```
 
 ### Declared wire contract
@@ -1003,7 +1003,7 @@ Create Suite
 
 
 
-Source: [backend/app/routers/suites.py:215](../../../backend/app/routers/suites.py#L215).
+Source: [backend/app/routers/suites.py:216](../../../backend/app/routers/suites.py#L216).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1084,7 +1084,7 @@ Delete Suite
 
 
 
-Source: [backend/app/routers/suites.py:345](../../../backend/app/routers/suites.py#L345).
+Source: [backend/app/routers/suites.py:346](../../../backend/app/routers/suites.py#L346).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1158,7 +1158,7 @@ Get Suite
 
 
 
-Source: [backend/app/routers/suites.py:267](../../../backend/app/routers/suites.py#L267).
+Source: [backend/app/routers/suites.py:268](../../../backend/app/routers/suites.py#L268).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1245,7 +1245,7 @@ Update Suite
 
 
 
-Source: [backend/app/routers/suites.py:282](../../../backend/app/routers/suites.py#L282).
+Source: [backend/app/routers/suites.py:283](../../../backend/app/routers/suites.py#L283).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1338,7 +1338,7 @@ Promote this suite to ``is_default`` within its project (demoting the
 prior default). New ingested test cases without an explicit suite land
 in whichever suite is currently default.
 
-Source: [backend/app/routers/suites.py:365](../../../backend/app/routers/suites.py#L365).
+Source: [backend/app/routers/suites.py:366](../../../backend/app/routers/suites.py#L366).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1419,7 +1419,7 @@ List Suite Test Cases
 
 
 
-Source: [backend/app/routers/suites.py:393](../../../backend/app/routers/suites.py#L393).
+Source: [backend/app/routers/suites.py:394](../../../backend/app/routers/suites.py#L394).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

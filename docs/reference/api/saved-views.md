@@ -10,7 +10,7 @@ List Saved Views
 
 List saved views: user's personal + shared views for the project.
 
-Source: [backend/app/routers/saved_views.py:152](../../../backend/app/routers/saved_views.py#L152).
+Source: [backend/app/routers/saved_views.py:155](../../../backend/app/routers/saved_views.py#L155).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -129,7 +129,7 @@ Create Saved View
 
 Create a new saved view.
 
-Source: [backend/app/routers/saved_views.py:224](../../../backend/app/routers/saved_views.py#L224).
+Source: [backend/app/routers/saved_views.py:227](../../../backend/app/routers/saved_views.py#L227).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -210,7 +210,7 @@ Delete Saved View
 
 Delete a saved view (owner only).
 
-Source: [backend/app/routers/saved_views.py:397](../../../backend/app/routers/saved_views.py#L397).
+Source: [backend/app/routers/saved_views.py:400](../../../backend/app/routers/saved_views.py#L400).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -291,7 +291,7 @@ Get Saved View
 
 Get a single saved view.
 
-Source: [backend/app/routers/saved_views.py:294](../../../backend/app/routers/saved_views.py#L294).
+Source: [backend/app/routers/saved_views.py:297](../../../backend/app/routers/saved_views.py#L297).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -304,7 +304,7 @@ view_id: uuid.UUID, active_project_id: uuid.UUID | None=None, db: AsyncSession=D
 Direct handler error branches (dependency/service errors can add others):
 
 ```python
-HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Access denied')
+HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=VIEW_NOT_YOURS_DETAIL)
 HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='View not found')
 ```
 
@@ -396,7 +396,7 @@ Update Saved View
 
 Update a saved view (owner only).
 
-Source: [backend/app/routers/saved_views.py:336](../../../backend/app/routers/saved_views.py#L336).
+Source: [backend/app/routers/saved_views.py:339](../../../backend/app/routers/saved_views.py#L339).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

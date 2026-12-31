@@ -23,8 +23,8 @@ project_id: uuid.UUID=Query(...), db: AsyncSession=Depends(get_db), current_user
 Direct handler error branches (dependency/service errors can add others):
 
 ```python
-HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Save the project's GitHub repository on Settings › GitHub first, then install the App")
-HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The deployment's GitHub App is not configured. An administrator sets it in Settings › GitHub App.")
+HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Save the project's GitHub repository on Admin → Integrations → GitHub first, then install the App")
+HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The deployment's GitHub App is not configured. An administrator sets it in Admin → Integrations → GitHub → GitHub App.")
 HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The project's GitHub API base must match the deployment GitHub App before installation.")
 HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=SETUP_UNAVAILABLE)
 ```
@@ -114,7 +114,7 @@ Direct handler error branches (dependency/service errors can add others):
 
 ```python
 HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_STATE)
-HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Save the project's GitHub repository on Settings › GitHub first, then install the App")
+HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Save the project's GitHub repository on Admin → Integrations → GitHub first, then install the App")
 HTTPException(status_code=status.HTTP_409_CONFLICT, detail='GitHub did not confirm that this App installation can access the configured repository. Check the repository selection and start the installation again.')
 HTTPException(status_code=status.HTTP_409_CONFLICT, detail=SETUP_CHANGED)
 HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=SETUP_UNAVAILABLE)

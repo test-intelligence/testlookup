@@ -12229,6 +12229,28 @@
             ],
             "title": "Suite Name"
           },
+          "undo_expires_in_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo Expires In Seconds"
+          },
+          "undo_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo Token"
+          },
           "updated": {
             "title": "Updated",
             "type": "integer"
@@ -30911,7 +30933,7 @@
         "type": "object"
       },
       "MLStatusRead": {
-        "description": "What the Settings > AI ML card shows (QA lead and above).",
+        "description": "What the Admin → AI → AI configuration ML card shows (QA lead and above).",
         "properties": {
           "accuracy": {
             "anyOf": [
@@ -68701,6 +68723,58 @@
         "title": "UIDismissalListResponse",
         "type": "object"
       },
+      "UndoClassifyUncategorizedRequest": {
+        "description": "POST body for /api/v1/analytics/classify-uncategorized/undo: the project\nand the ``undo_token`` one classification answered with. The server holds\nwhat that classification tagged; the body names no test.",
+        "properties": {
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "undo_token": {
+            "maxLength": 128,
+            "minLength": 16,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Undo Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "undo_token"
+        ],
+        "title": "UndoClassifyUncategorizedRequest",
+        "type": "object"
+      },
+      "UndoClassifyUncategorizedResponse": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "left_unchanged": {
+            "title": "Left Unchanged",
+            "type": "integer"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "reverted": {
+            "title": "Reverted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reverted",
+          "left_unchanged",
+          "category",
+          "project_id"
+        ],
+        "title": "UndoClassifyUncategorizedResponse",
+        "type": "object"
+      },
       "UpdateProjectMemberRoleRequest": {
         "properties": {
           "additional_roles": {
@@ -77992,7 +78066,7 @@
     },
     "/api/v1/analytics/classify-uncategorized": {
       "post": {
-        "description": "Assign ``payload.category`` to every failing test case in the project's\nwindow that's currently unlabelled (``failure_category IS NULL`` or\n``UNKNOWN``). Mirrors ``AIAnalysis.failure_category`` for any AI rows\nbacking those test cases.\n\nUsed by the Failures page \"Classify\" CTA when the AI classifier left a\nlarge chunk of failures uncategorized — lets the user tag them all in\none shot rather than per-test.",
+        "description": "Assign ``payload.category`` to every failing test case in the project's\nwindow that's currently unlabelled (``failure_category IS NULL`` or\n``UNKNOWN``). Mirrors ``AIAnalysis.failure_category`` for any AI rows\nbacking those test cases.\n\nUsed by the Failures page \"Classify\" CTA when the AI classifier left a\nlarge chunk of failures uncategorized — lets the user tag them all in\none shot rather than per-test.\n\nThe answer carries ``undo_token``: ``POST /classify-uncategorized/undo``\ntakes back exactly what this call tagged (issue 981).",
         "operationId": "classify_uncategorized_failures_api_v1_analytics_classify_uncategorized_post",
         "parameters": [
           {
@@ -78115,6 +78189,71 @@
           }
         ],
         "summary": "Preview Classify Uncategorized Failures",
+        "tags": [
+          "Analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/classify-uncategorized/undo": {
+      "post": {
+        "description": "Take back ONE ``POST /classify-uncategorized``: return to uncategorised\nthe failures that call tagged, and put the category of their analyses back.\n\nThe server holds what the call tagged, under the ``undo_token`` it\nanswered with, for an hour; the body names no test. A failure whose\ncategory was changed again since (by a person or by a later analysis) is\nleft as it is and counted in ``left_unchanged``. Only the person who\ntagged can undo, in the same project and with the same role; a token that\nis unknown, expired, already used, or another project's or person's\nanswers 404 and changes nothing.",
+        "operationId": "undo_classify_uncategorized_failures_api_v1_analytics_classify_uncategorized_undo_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoClassifyUncategorizedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UndoClassifyUncategorizedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Undo Classify Uncategorized Failures",
         "tags": [
           "Analytics"
         ]
@@ -111928,7 +112067,7 @@
     },
     "/api/v1/reports/email-trends": {
       "post": {
-        "description": "Email the Trends report of one project (the page's window, releases and\nsuites) to project members and up to 5 typed addresses, through the relay\nsaved in Settings › Notifications. Each recipient receives an individual\nmessage. Project members receive their selected sections. Unmatched\naddresses receive a neutral notification.",
+        "description": "Email the Trends report of one project (the page's window, releases and\nsuites) to project members and up to 5 typed addresses, through the relay\nsaved in Admin → Integrations → Email (SMTP) & channels. Each recipient receives an individual\nmessage. Project members receive their selected sections. Unmatched\naddresses receive a neutral notification.",
         "operationId": "email_trends_report_api_v1_reports_email_trends_post",
         "parameters": [
           {
@@ -111993,7 +112132,7 @@
     },
     "/api/v1/reports/email-trends/availability": {
       "get": {
-        "description": "Can the Trends report be emailed right now? The relay saved in Settings ›\nNotifications must be enabled, have a host, and pass the offline egress\ngate (the recipients are judged when sending). Reads nothing of a project.",
+        "description": "Can the Trends report be emailed right now? The relay saved in Admin →\nIntegrations → Email (SMTP) & channels must be enabled, have a host, and pass the offline egress\ngate (the recipients are judged when sending). Reads nothing of a project.",
         "operationId": "email_trends_availability_api_v1_reports_email_trends_availability_get",
         "parameters": [
           {
@@ -142745,7 +142884,7 @@
     },
     "/api/v1/webhooks/events": {
       "get": {
-        "description": "Return the supported event types — shown in the Settings UI so\nusers can pick which events to subscribe to.",
+        "description": "Return the supported event types — shown on Admin → Integrations →\nOutbound webhooks so users can pick which events to subscribe to.",
         "operationId": "list_webhook_events_api_v1_webhooks_events_get",
         "parameters": [
           {
