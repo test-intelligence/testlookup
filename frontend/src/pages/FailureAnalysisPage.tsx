@@ -86,6 +86,7 @@ import Tabs, { type TabItem } from '@/components/ui/Tabs'
 import { useTabParam } from '@/components/ui/useTabParam'
 import Disclosure from '@/components/ui/Disclosure'
 import { InlineFormSection } from '@/components/ui/inPage/InlineFormSection'
+import { InlineConfirm } from '@/components/ui/inPage/InlineConfirm'
 import { InlineRowSection } from '@/components/ui/inPage/InlineRowSection'
 import { useInlineSlot, type InlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import WindowPicker from '@/components/ui/WindowPicker'
@@ -854,6 +855,25 @@ const NOT_A_FLAKE =
 
 /** W27 PAN-04: the page's own actions, one open at a time in a section under the header. */
 type PageSection = 'correct' | 'hints' | 'classify'
+
+// ─── Bulk classify asks first (issue 981) ────────────────────────────────────
+type ClassifyCategory = 'FLAKY' | 'PRODUCT_BUG' | 'INFRASTRUCTURE' | 'TEST_DATA' | 'AUTOMATION_DEFECT'
+
+/** The question a category button opens: the count the server would tag, the category, the window. */
+function classifyQuestion(
+  pending: { label: string; count: number | 'unknown' | null },
+  days: number,
+  suite: string | null,
+): ReactNode {
+  const window = <>the last {days} day{days === 1 ? '' : 's'}{suite && <> in <code className="font-mono">{suite}</code></>}</>
+  const after = <> The tags also teach the classifier, and they are not undone in one step: each test would have to be corrected by hand.</>
+  if (pending.count === null) return <>Counting the uncategorised failures in {window}…</>
+  if (pending.count === 'unknown') {
+    return <>Tag <strong>every uncategorised failure</strong> in {window} as <strong>{pending.label}</strong>?{after}</>
+  }
+  if (pending.count === 0) return <>No failure in {window} is uncategorised, so there is nothing to tag.</>
+  return <>Tag <strong>{formatNumber(pending.count)} uncategorised failure{pending.count === 1 ? '' : 's'}</strong> in {window} as <strong>{pending.label}</strong>?{after}</>
+}
 
 /** The reads that show a failure's category: asked again once a person changed one. */
 const CATEGORY_READS: readonly unknown[] = ['analytics-categories', 'analytics-top-failing', 'failure-groups']
@@ -2432,9 +2452,22 @@ export default function FailureAnalysisPage() {
 
   // ── Overflow handlers ────────────────────────────────────────────────────
   const [notifyingOwner, setNotifyingOwner] = useState(false)
+  // Issue 981: the menu item only asks. The question names the test the email is about; its confirm
+  // button is the one thing that sends it.
+  const [askNotify, setAskNotify] = useState(false)
+
+  function handleAskNotifyOwner() {
+    if (!model.topFailingTest) return
+    if (!project?.id) {
+      toast.error('Pick a specific project to notify the owner.')
+      return
+    }
+    setAskNotify(true)
+  }
 
   async function handleNotifyOwner() {
     const top = model.topFailingTest
+    setAskNotify(false)
     if (!top) return
     if (!project?.id) {
       toast.error('Pick a specific project to notify the owner.')
@@ -2486,8 +2519,37 @@ export default function FailureAnalysisPage() {
   // failure in the current project + window. The selection persists via the
   // ``/analytics/classify-uncategorized`` endpoint.
   const [classifying, setClassifying] = useState(false)
+  // Issue 981: a category button only asks. `count` is the server's own count of what the write would tag
+  // (null while it is read, 'unknown' when it could not be read); the question's confirm button writes.
+  const [pendingClassify, setPendingClassify] = useState<{ category: ClassifyCategory; label: string; count: number | 'unknown' | null } | null>(null)
 
-  async function handleClassify(category: 'FLAKY' | 'PRODUCT_BUG' | 'INFRASTRUCTURE' | 'TEST_DATA' | 'AUTOMATION_DEFECT') {
+  async function handleAskClassify(category: ClassifyCategory, label: string) {
+    if (!project?.id) {
+      toast.error('Pick a specific project to classify failures.')
+      return
+    }
+    const writeSuite = bulkWriteSuite(suiteNames)
+    if (writeSuite.kind === 'several') {
+      toast.error('Pick a single suite to classify failures.')
+      return
+    }
+    setPendingClassify({ category, label, count: null })
+    let count: number | 'unknown' = 'unknown'
+    try {
+      const resp = await postData<{ would_update: number }>('/api/v1/analytics/classify-uncategorized/preview', {
+        project_id: project.id,
+        category,
+        days,
+        ...(writeSuite.kind === 'one' ? { suite_name: writeSuite.name } : {}),
+      }, { suppressToast: true })
+      if (typeof resp?.would_update === 'number') count = resp.would_update
+    } catch {
+      // The count is a courtesy: without it the question still names the window and the category.
+    }
+    setPendingClassify((now) => (now && now.category === category ? { ...now, count } : now))
+  }
+
+  async function handleClassify(category: ClassifyCategory) {
     if (!project?.id) {
       toast.error('Pick a specific project to classify failures.')
       return
@@ -2517,6 +2579,7 @@ export default function FailureAnalysisPage() {
           ? `Tagged ${resp.updated} failure${resp.updated === 1 ? '' : 's'} as ${category.replace('_', ' ').toLowerCase()}.`
           : 'No uncategorised failures in this window.',
       )
+      setPendingClassify(null)
       closePageSection('classify')
       void refreshCategories()
     } catch (err: unknown) {
@@ -2616,7 +2679,7 @@ export default function FailureAnalysisPage() {
       ? [{
           label: 'Notify suite owner',
           icon: <Mail className="h-3.5 w-3.5" aria-hidden="true" />,
-          onClick: () => { void handleNotifyOwner() },
+          onClick: handleAskNotifyOwner,
           disabled: notifyingOwner,
         }]
       : []),
@@ -2675,6 +2738,16 @@ export default function FailureAnalysisPage() {
       {pageSlot.openKey === 'hints' && project?.id && (
         <ClassificationHintsModal projectId={project.id} onClose={() => closePageSection('hints')} slot={pageSlot} />
       )}
+      {askNotify && model.topFailingTest && (
+        <InlineConfirm
+          message={<>Email the suite owner about <strong>{model.topFailingTest.test_name}</strong>? It failed {model.topFailingTest.fail_count} time{model.topFailingTest.fail_count === 1 ? '' : 's'} in the last {days} day{days === 1 ? '' : 's'}, more than any other test.</>}
+          confirmLabel="Send email"
+          busy={notifyingOwner}
+          onConfirm={() => void handleNotifyOwner()}
+          onCancel={() => setAskNotify(false)}
+          testId="notify-owner-confirm"
+        />
+      )}
       {pageSlot.openKey === 'classify' && (
         <InlineFormSection
           title="Classify uncategorised failures"
@@ -2685,7 +2758,7 @@ export default function FailureAnalysisPage() {
               has no category yet will be tagged with the selected category.
             </span>
           }
-          onClose={() => closePageSection('classify')}
+          onClose={() => { setPendingClassify(null); closePageSection('classify') }}
           canClose={!classifying}
           // The X is the first control, so opening the section never puts focus on a
           // category button (one Enter there would tag every uncategorised failure).
@@ -2695,7 +2768,7 @@ export default function FailureAnalysisPage() {
           footer={
             <button
               type="button"
-              onClick={() => closePageSection('classify')}
+              onClick={() => { setPendingClassify(null); closePageSection('classify') }}
               disabled={classifying}
               className="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)] px-3 py-1.5 disabled:opacity-50"
             >
@@ -2703,13 +2776,26 @@ export default function FailureAnalysisPage() {
             </button>
           }
         >
+          {pendingClassify && (
+            <div className="max-w-2xl mb-3">
+              <InlineConfirm
+                message={classifyQuestion(pendingClassify, days, suiteLabel || null)}
+                confirmLabel={pendingClassify.count === null ? 'Counting…' : pendingClassify.count === 0 ? 'OK' : `Tag as ${pendingClassify.label}`}
+                busy={classifying || pendingClassify.count === null}
+                onConfirm={() => (pendingClassify.count === 0 ? setPendingClassify(null) : void handleClassify(pendingClassify.category))}
+                onCancel={() => setPendingClassify(null)}
+                testId="classify-confirm"
+              />
+            </div>
+          )}
           <div className="max-w-2xl space-y-2">
             {CATEGORY_CHOICES.map(c => (
               <button
                 key={c.id}
                 type="button"
                 disabled={classifying}
-                onClick={() => handleClassify(c.id)}
+                aria-pressed={pendingClassify?.category === c.id}
+                onClick={() => void handleAskClassify(c.id, c.label)}
                 className="w-full text-left px-3 py-2.5 rounded-md border border-[var(--color-border)] hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-hover)]/40 transition-colors disabled:opacity-50"
               >
                 <div className="text-sm font-medium text-[var(--color-text)]">{c.label}</div>

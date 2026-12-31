@@ -457,7 +457,7 @@ describe('Plans tab controls follow the role (D-57)', () => {
     fireEvent.click(screen.getByText('Release 4 regression'))
     expect(screen.getByText('Not run')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Link Suite/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'passed' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Record result' })).toBeNull()
   })
 
   it('a TESTER gets the status select, Link Suite and the execution buttons (the control)', () => {
@@ -468,6 +468,6 @@ describe('Plans tab controls follow the role (D-57)', () => {
     expect(screen.queryByTestId('plan-status-readonly')).toBeNull()
     fireEvent.click(screen.getByText('Release 4 regression'))
     expect(screen.getByRole('button', { name: /Link Suite/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'passed' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Record result' })).toBeInTheDocument()
   })
 })

@@ -12849,6 +12849,16 @@ class ClassifyUncategorizedResponse(BaseModel):
     suite_name: Optional[str] = None
 
 
+class ClassifyUncategorizedPreviewResponse(BaseModel):
+    """What POST /api/v1/analytics/classify-uncategorized would tag for the same
+    body. Nothing is written."""
+    would_update: int
+    category: str
+    project_id: uuid.UUID
+    days: int
+    suite_name: Optional[str] = None
+
+
 class DefectIntakeRequest(BaseModel):
     """POST body for /api/v1/analytics/defects — manual defect intake.
 

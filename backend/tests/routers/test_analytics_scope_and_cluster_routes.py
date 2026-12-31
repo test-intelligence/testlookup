@@ -507,3 +507,29 @@ async def test_a_viewer_or_another_teams_member_labels_nothing(client, sessions,
     assert (await _classify(client, shop["viewer"], shop["mine"])).status_code == 403
     assert (await _classify(client, shop["member"], shop["theirs"])).status_code == 403
     assert await _labels(sessions) == before
+
+
+async def _preview(client, person, project, **body):
+    return await client.post(f"{ANALYTICS}/classify-uncategorized/preview", headers=auth(person), json={
+        "project_id": str(project.id), "category": "INFRASTRUCTURE", **body})
+
+
+async def test_the_preview_counts_what_the_write_would_label_and_writes_nothing(client, sessions, shop, unlabelled):
+    """Issue 981: the Failures page asks this first, so its confirmation names the number of failures."""
+    before = await _labels(sessions)
+
+    everything = (await _preview(client, shop["member"], shop["mine"])).json()
+    one_suite = (await _preview(client, shop["member"], shop["mine"], suite_name="Checkout")).json()
+
+    assert (everything["would_update"], everything["category"]) == (2, "INFRASTRUCTURE")
+    assert (one_suite["would_update"], one_suite["suite_name"]) == (1, "Checkout")
+    assert await _labels(sessions) == before
+    async with sessions() as db:
+        assert (await db.execute(select(AIAnalysis.failure_category))).scalars().all() == ["UNKNOWN"]
+    # The write then changes exactly the number the preview named.
+    assert (await _classify(client, shop["member"], shop["mine"])).json()["updated"] == everything["would_update"]
+
+
+async def test_the_preview_is_refused_for_whoever_the_write_is_refused_for(client, shop, unlabelled):
+    assert (await _preview(client, shop["viewer"], shop["mine"])).status_code == 403
+    assert (await _preview(client, shop["member"], shop["theirs"])).status_code == 403

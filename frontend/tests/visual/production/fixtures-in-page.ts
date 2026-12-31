@@ -545,6 +545,8 @@ export function failuresInPageWorld(options: { longJiraLine?: boolean } = {}) {
         updated_at: isoAgo(0),
       }
     }, 'POST'],
+    // Issue 981: the count the page asks for before the write. A read in effect, so it is not a recorded write.
+    ['/api/v1/analytics/classify-uncategorized/preview', () => ({ would_update: CLASSIFIED_COUNT }), 'POST'],
     ['/api/v1/analytics/classify-uncategorized', (request) => {
       const body = record(request) as { category: string }
       return { updated: CLASSIFIED_COUNT, category: body.category }

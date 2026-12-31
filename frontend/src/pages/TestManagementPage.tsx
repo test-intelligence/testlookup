@@ -180,6 +180,9 @@ const EnvironmentsSection = lazyWithRetry(() => import('@/pages/test-management/
 
 const HELP_TOPIC = helpTopicParam('/test-management')
 
+/** The results a tester can record for a plan's test case (the server's own list; issue 981 added Skipped here). */
+const RECORDABLE_RESULTS = ['passed', 'failed', 'blocked', 'skipped'] as const
+
 const PLAN_STATUS_COLORS: Record<string, string> = {
   draft:       'bg-[var(--color-bg-hover)] text-[var(--color-text-secondary)] border border-[var(--color-border-light)]',
   active:      'bg-[var(--color-bg-secondary)]/80 text-[var(--color-text-secondary)] border border-[var(--color-border-light)]',
@@ -2534,10 +2537,14 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false, r
     }
   }
 
+  // Issue 981: which row's "Record result" choice is open (one at a time).
+  const [recordFor, setRecordFor] = useState<string | null>(null)
+
   const handleExecute = async (itemId: string, execStatus: string) => {
     setExecuting(itemId)
     try {
       await testManagementService.executeItem(planId, itemId, { execution_status: execStatus })
+      setRecordFor(null)
       mutate()
       onMutate()
       if (runs) void planRuns.mutate()
@@ -2670,25 +2677,50 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false, r
                 />
               </td>
               <td className="td text-right">
-                <div className="flex items-center justify-end gap-1">
-                  {canRecord && !item.record_refusal && ['passed','failed','blocked'].map(s => (
-                    <button
-                      key={s}
-                      disabled={executing === item.id}
-                      onClick={() => handleExecute(item.id, s)}
-                      className={clsx(
-                        'text-xs px-2 py-0.5 rounded transition-colors',
-                        s === 'passed'  ? 'bg-[var(--status-passed-bg)] text-[var(--status-passed-ink)] hover:bg-[var(--status-passed-bd)]' :
-                        s === 'failed'  ? 'bg-[var(--status-failed-bg)] text-[var(--status-failed-ink)] hover:bg-[var(--status-failed-bd)]' :
-                                          'bg-[var(--status-broken-bg)] text-[var(--status-broken-ink)] hover:bg-[var(--status-broken-bd)]'
-                      )}
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
+                {/* Issue 981: ONE button that opens the choice under the row. The three result buttons used to
+                    sit here, coloured like status chips: one click on what read as a status recorded a result. */}
+                {canRecord && !item.record_refusal && (
+                  <button
+                    type="button"
+                    className="btn-secondary text-xs"
+                    aria-expanded={recordFor === item.id}
+                    disabled={executing === item.id}
+                    onClick={() => setRecordFor((open) => (open === item.id ? null : item.id))}
+                    data-plan-item-record={item.id}
+                  >
+                    Record result
+                  </button>
+                )}
               </td>
             </tr>
+            {recordFor === item.id && canRecord && !item.record_refusal && (
+              <InlineRowSection colSpan={6} dataAttributes={{ 'data-plan-item-record-row': item.id }}>
+                <div role="group" aria-label={`Record a result for ${item.test_case_title || 'this test case'}`} className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="text-[var(--color-text-secondary)]">
+                    Record a result for <strong>{item.test_case_title || 'this test case'}</strong>:
+                  </span>
+                  {RECORDABLE_RESULTS.map((result) => (
+                    <button
+                      key={result}
+                      type="button"
+                      className="btn-secondary text-xs"
+                      disabled={executing === item.id}
+                      onClick={() => void handleExecute(item.id, result)}
+                    >
+                      {EXEC_LABELS[result]}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)] px-2 py-1 disabled:opacity-50"
+                    disabled={executing === item.id}
+                    onClick={() => setRecordFor(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </InlineRowSection>
+            )}
             {(openVersion === `${item.id}:ran` || openVersion === `${item.id}:pinned`) && (
               <InlineRowSection colSpan={6} dataAttributes={{ 'data-plan-item-version-row': item.id }}>
                 <PlanItemVersionSteps item={item} kind={openVersion === `${item.id}:pinned` ? 'pinned' : 'ran'} />

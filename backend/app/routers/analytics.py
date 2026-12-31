@@ -27,6 +27,7 @@ from app.models.postgres import (
     UserRole,
 )
 from app.models.schemas import (
+    ClassifyUncategorizedPreviewResponse,
     ClassifyUncategorizedRequest,
     ClassifyUncategorizedResponse,
     DefectIntakeRequest,
@@ -895,6 +896,72 @@ async def notify_suite_owner(
 # ── Bulk classify uncategorized failures ──────────────────────────────────
 
 
+async def _uncategorized_failure_ids(db: AsyncSession, current_user: User, payload: ClassifyUncategorizedRequest) -> list:
+    """The test case ids ``POST /classify-uncategorized`` would tag: failing or
+    broken cases in the project's window (and suite, when given) with no
+    category yet. The write and its preview both read THIS, so the count the
+    question shows is the count the write changes (issue 981)."""
+    from datetime import datetime, timedelta, timezone
+
+    from app.models.postgres import (
+        FailureCategory,
+        TestCase,
+        TestRun,
+        TestStatus,
+    )
+
+    accessible = await get_accessible_project_ids(db, current_user)
+    if accessible is not None and payload.project_id not in accessible:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have access to this project",
+        )
+
+    cutoff = datetime.now(timezone.utc) - timedelta(days=max(1, payload.days))
+
+    # Failing/broken cases without a confident category, scoped to the user's
+    # project+window (+ optional suite). Done as a SELECT so the write can
+    # mirror the update onto AIAnalysis.
+    select_stmt = (
+        select(TestCase.id)
+        .join(TestRun, TestCase.test_run_id == TestRun.id)
+        .where(
+            TestRun.project_id == payload.project_id,
+            TestRun.created_at >= cutoff,
+            TestCase.status.in_([TestStatus.FAILED.value, TestStatus.BROKEN.value]),
+            or_(
+                TestCase.failure_category.is_(None),
+                TestCase.failure_category == FailureCategory.UNKNOWN.value,
+            ),
+        )
+    )
+    if payload.suite_name:
+        select_stmt = select_stmt.where(TestCase.suite_name == payload.suite_name)
+
+    return [row[0] for row in (await db.execute(select_stmt)).all()]
+
+
+# activity: none -- a preview: it counts what the write below would tag and writes nothing.
+@router.post("/classify-uncategorized/preview", response_model=ClassifyUncategorizedPreviewResponse)
+async def preview_classify_uncategorized_failures(
+    payload: ClassifyUncategorizedRequest,
+    db: AsyncSession = Depends(get_db),
+    # The same role as the write it previews.
+    current_user: User = Depends(require_role(UserRole.QA_ENGINEER)),
+):
+    """Count what ``POST /classify-uncategorized`` would tag for the same body,
+    and write nothing. The Failures page asks this before the bulk write so
+    its confirmation can name the number of failures (issue 981)."""
+    tc_ids = await _uncategorized_failure_ids(db, current_user, payload)
+    return ClassifyUncategorizedPreviewResponse(
+        would_update=len(tc_ids),
+        category=payload.category.value,
+        project_id=payload.project_id,
+        days=payload.days,
+        suite_name=payload.suite_name,
+    )
+
+
 @router.post("/classify-uncategorized", response_model=ClassifyUncategorizedResponse)
 async def classify_uncategorized_failures(
     payload: ClassifyUncategorizedRequest,
@@ -912,47 +979,11 @@ async def classify_uncategorized_failures(
     Used by the Failures page "Classify" CTA when the AI classifier left a
     large chunk of failures uncategorized — lets the user tag them all in
     one shot rather than per-test."""
-    from datetime import datetime, timedelta, timezone
-
     from sqlalchemy import update
 
-    from app.models.postgres import (
-        AIAnalysis,
-        FailureCategory,
-        TestCase,
-        TestRun,
-        TestStatus,
-    )
+    from app.models.postgres import AIAnalysis
 
-    accessible = await get_accessible_project_ids(db, current_user)
-    if accessible is not None and payload.project_id not in accessible:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You do not have access to this project",
-        )
-
-    cutoff = datetime.now(timezone.utc) - timedelta(days=max(1, payload.days))
-
-    # Collect the test_case ids in scope — failing/broken cases without a
-    # confident category, scoped to the user's project+window (+ optional
-    # suite). Done as a SELECT so we can mirror the update onto AIAnalysis.
-    select_stmt = (
-        select(TestCase.id)
-        .join(TestRun, TestCase.test_run_id == TestRun.id)
-        .where(
-            TestRun.project_id == payload.project_id,
-            TestRun.created_at >= cutoff,
-            TestCase.status.in_([TestStatus.FAILED.value, TestStatus.BROKEN.value]),
-            or_(
-                TestCase.failure_category.is_(None),
-                TestCase.failure_category == FailureCategory.UNKNOWN.value,
-            ),
-        )
-    )
-    if payload.suite_name:
-        select_stmt = select_stmt.where(TestCase.suite_name == payload.suite_name)
-
-    tc_ids = [row[0] for row in (await db.execute(select_stmt)).all()]
+    tc_ids = await _uncategorized_failure_ids(db, current_user, payload)
     if not tc_ids:
         return ClassifyUncategorizedResponse(
             updated=0,

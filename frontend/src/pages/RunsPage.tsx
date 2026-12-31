@@ -47,7 +47,7 @@
  * table (`?bulk_job=`). UX redesign P2: a control renders only when it does
  * something real.
  */
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   GitBranch, GitCompare, Layers, RotateCcw, Search, Stethoscope, Upload, Zap,
@@ -106,7 +106,7 @@ import { useFeatureEnabled } from '@/hooks/useFeatureFlags'
 import agentService, { newClientToken } from '@/services/agentService'
 import { pipelineActionError } from '@/services/pipelineActions'
 import type { RunListFilters, TestRun, TestRunListResponse } from '@/types/runs'
-import { shortAgo } from '@/utils/formatters'
+import { formatNumber, shortAgo } from '@/utils/formatters'
 import { runBuildLabel, runSeqLabel } from '@/utils/runOption'
 import { buildCompareWithPreviousHref } from '@/utils/runComparisons'
 import { aiHistoryService } from '@/services/aiHistoryService'
@@ -476,6 +476,36 @@ function toneFor(score: number): 'good' | 'warn' | 'bad' {
  * a failing window is MIXED and the summary says what it holds.
  */
 const MIN_BUILDS_FOR_BROKEN = 3
+
+// ─── Bulk triggers ask first (issue 981) ─────────────────────────────────────
+// "Bulk trigger", "Bulk deep", "Trigger all failed" and "Deep all failed" each
+// queue analysis work for many runs. The first click opens one question that names
+// the count and the effect; only its confirm button sends the request.
+interface PendingBulk {
+  scope: 'selected' | 'failed'
+  kind: 'offline' | 'deep'
+  /** Fixed when the question opens, so the count asked is the count sent. */
+  ids: string[]
+}
+
+const BULK_WORDS: Record<PendingBulk['scope'], Record<PendingBulk['kind'], { done: (n: number) => string; failed: string }>> = {
+  selected: {
+    offline: { done: (n) => `Bulk-triggered ${n} pipelines`, failed: 'Bulk trigger failed' },
+    deep: { done: (n) => `Bulk-queued deep investigation for ${n} run${n === 1 ? '' : 's'}`, failed: 'Bulk deep failed' },
+  },
+  failed: {
+    offline: { done: (n) => `Triggered ${n} failed runs`, failed: 'Trigger-all failed' },
+    deep: { done: (n) => `Deep investigation queued for ${n} runs`, failed: 'Deep-all failed' },
+  },
+}
+
+function bulkQuestion({ scope, kind, ids }: PendingBulk): ReactNode {
+  const n = ids.length
+  const which = `${formatNumber(n)} ${scope === 'selected' ? 'selected' : 'failed'} run${n === 1 ? '' : 's'}`
+  return kind === 'deep'
+    ? <>Start deep investigation on <strong>{which}</strong>? Each one takes longer and costs more than a standard analysis.</>
+    : <>Start the analysis again for <strong>{which}</strong>? One pipeline is queued for each run.</>
+}
 
 function pickVerdict(model: PipelineModel): Verdict {
   if (model.totalRuns === 0) return 'PENDING'
@@ -1595,6 +1625,10 @@ export default function RunsPage() {
   // while it holds the request's client token: a second click, or a retry after a timeout, queues the batch once).
   const [bulkNote, setBulkNote] = useState<string | null>(null)
   const [retriggerToken, setRetriggerToken] = useState<string | null>(null)
+  // Issue 981: a bulk trigger is asked first. The first click only records WHICH runs (the ids are fixed at
+  // that moment, so the confirmation's count is the count that is sent); the confirm button sends them.
+  const [pendingBulk, setPendingBulk] = useState<PendingBulk | null>(null)
+  const [pendingBulkBusy, setPendingBulkBusy] = useState(false)
   // Reset page, selection and what the bulk actions left whenever another list
   // is asked for (project, release or filters), so users aren't stuck on an
   // empty page and nothing acts on runs that are not shown. Done during render via
@@ -1606,6 +1640,7 @@ export default function RunsPage() {
     setPrevRunsFilterKey(runsFilterKey)
     setTablePage(1)
     setSelectedIds(new Set())
+    setPendingBulk(null)
     setBulkNote(null)
     setRetriggerToken(null)
   }
@@ -1800,15 +1835,7 @@ export default function RunsPage() {
 
   async function handleTrigger(id: string) {
     if (id === '__bulk__') {
-      setBulkNote(null)
-      try {
-        const ids = Array.from(selectedIds)
-        const result = await agentService.bulkTriggerPipelines(ids)
-        applyBulk(result, ids.length, (n) => `Bulk-triggered ${n} pipelines`)
-        untick(ids)
-      } catch (err) {
-        bulkRefused(err, 'Bulk trigger failed')
-      }
+      askBulk('selected', 'offline')
     } else {
       try {
         await agentService.triggerPipeline(id)
@@ -1821,16 +1848,7 @@ export default function RunsPage() {
 
   async function handleDeep(id: string) {
     if (id === '__bulk__') {
-      // W14 AGT-12: ONE server request (the gate is applied once for the batch), nothing fanned out here.
-      setBulkNote(null)
-      try {
-        const ids = Array.from(selectedIds)
-        const result = await agentService.bulkTriggerPipelines(ids, 'deep')
-        applyBulk(result, ids.length, (n) => `Bulk-queued deep investigation for ${n} run${n === 1 ? '' : 's'}`)
-        untick(ids)
-      } catch (err) {
-        bulkRefused(err, 'Bulk deep failed')
-      }
+      askBulk('selected', 'deep')
     } else {
       try {
         await agentService.triggerDeepPipeline(id)
@@ -1841,33 +1859,39 @@ export default function RunsPage() {
     }
   }
 
-  async function handleTriggerAllFailed() {
-    const failedIds = runs.filter(r => isFailed(r.status)).map(r => r.id)
-    if (failedIds.length === 0) {
-      toast('No failed runs in window', { icon: 'ℹ️' })
+  // The first click of every bulk trigger: nothing is sent, the question opens above the table.
+  function askBulk(scope: PendingBulk['scope'], kind: PendingBulk['kind']) {
+    const ids = scope === 'selected'
+      ? Array.from(selectedIds)
+      : runs.filter(r => isFailed(r.status)).map(r => r.id)
+    if (ids.length === 0) {
+      if (scope === 'failed') toast('No failed runs in window', { icon: 'ℹ️' })
       return
     }
     setBulkNote(null)
-    try {
-      const result = await agentService.bulkTriggerPipelines(failedIds)
-      applyBulk(result, failedIds.length, (n) => `Triggered ${n} failed runs`)
-    } catch (err) {
-      bulkRefused(err, 'Trigger-all failed')
-    }
+    setRetriggerToken(null)
+    setPendingBulk({ scope, kind, ids })
   }
 
-  async function handleDeepAllFailed() {
-    const failedIds = runs.filter(r => isFailed(r.status)).map(r => r.id)
-    if (failedIds.length === 0) {
-      toast('No failed runs in window', { icon: 'ℹ️' })
-      return
-    }
+  // The confirm button: ONE server request for the ids the question named (W14 AGT-12: the deep gate is
+  // applied once for the batch, nothing is fanned out here).
+  async function handleConfirmBulk() {
+    const asked = pendingBulk
+    if (!asked || pendingBulkBusy) return
+    setPendingBulkBusy(true)
     setBulkNote(null)
+    const words = BULK_WORDS[asked.scope][asked.kind]
     try {
-      const result = await agentService.bulkTriggerPipelines(failedIds, 'deep')
-      applyBulk(result, failedIds.length, (n) => `Deep investigation queued for ${n} runs`)
+      const result = asked.kind === 'deep'
+        ? await agentService.bulkTriggerPipelines(asked.ids, 'deep')
+        : await agentService.bulkTriggerPipelines(asked.ids)
+      applyBulk(result, asked.ids.length, words.done)
+      if (asked.scope === 'selected') untick(asked.ids)
     } catch (err) {
-      bulkRefused(err, 'Deep-all failed')
+      bulkRefused(err, words.failed)
+    } finally {
+      setPendingBulkBusy(false)
+      setPendingBulk(null)
     }
   }
 
@@ -1912,14 +1936,14 @@ export default function RunsPage() {
     {
       label: `Trigger all failed (${model.failedRuns})`,
       icon: <Zap className="h-3.5 w-3.5" />,
-      onClick: () => void handleTriggerAllFailed(),
+      onClick: () => askBulk('failed', 'offline'),
       danger: true,
       disabled: !isQaEngineer || model.failedRuns === 0,
     },
     {
       label: `Deep all failed (${model.failedRuns})`,
       icon: <Stethoscope className="h-3.5 w-3.5" />,
-      onClick: () => void handleDeepAllFailed(),
+      onClick: () => askBulk('failed', 'deep'),
       // D-03: follows the Settings › AI toggle too, like the row icon.
       disabled: !isQaEngineer || !deepAvailability.available || model.failedRuns === 0,
     },
@@ -1927,7 +1951,7 @@ export default function RunsPage() {
       // The list answer's COUNT (`total`), not the rows on screen; the confirm names it before anything is sent.
       label: matchingLabel(matchTotal),
       icon: <RotateCcw className="h-3.5 w-3.5" />,
-      onClick: () => setRetriggerToken((token) => token ?? newClientToken()),
+      onClick: () => { setPendingBulk(null); setRetriggerToken((token) => token ?? newClientToken()) },
       disabled: !isQaEngineer || matchTotal === 0,
     },
   ]
@@ -2098,6 +2122,16 @@ export default function RunsPage() {
           onConfirm={() => void handleRetriggerMatching()}
           onCancel={() => setRetriggerToken(null)}
           testId="runs-retrigger-confirm"
+        />
+      )}
+      {pendingBulk && (
+        <InlineConfirm
+          message={bulkQuestion(pendingBulk)}
+          confirmLabel={pendingBulk.kind === 'deep' ? 'Start deep investigation' : 'Start analysis'}
+          busy={pendingBulkBusy}
+          onConfirm={() => void handleConfirmBulk()}
+          onCancel={() => setPendingBulk(null)}
+          testId="runs-bulk-confirm"
         />
       )}
       {bulkNote && (

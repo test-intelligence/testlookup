@@ -473,7 +473,7 @@ The feature flag `test_plan_runs` turns runs on per project: on for a new instal
 
 The run gets every test case of the plan, at the version the plan pins, or at the case's current version for an item that is not pinned. Editing the plan or a test case later does not change the run. When test cases were added to the plan since, the run says how many and offers **Add to this run**. One removed from the plan stays in the run, marked **Taken out of the plan since**.
 
-The plan always shows its newest run. The plan's table, its counts and its **passed**, **failed** and **blocked** buttons are those of that run, so starting a run sets the plan back to "not run". The earlier runs keep their results.
+The plan always shows its newest run. The plan's table, its counts and its **Record result** button are those of that run, so starting a run sets the plan back to "not run". The earlier runs keep their results.
 
 ### Environments
 
@@ -487,7 +487,7 @@ A QA lead assigns the test cases of an open run with **Assign**: the ticked ones
 
 - **Inbox › My executions** lists the test cases of open runs that are assigned to you, first the ones without a result. Its count is how many are still to run.
 - The run's list can be narrowed to the test cases assigned to you, to nobody or to one person.
-- When a test case is assigned to someone else, a tester cannot record its result, and the page says whose it is. A QA engineer or a QA lead can. A test case assigned to nobody is open to every tester, as before. This holds on the plan's own **passed**, **failed** and **blocked** buttons too.
+- When a test case is assigned to someone else, a tester cannot record its result, and the page says whose it is. A QA engineer or a QA lead can. A test case assigned to nobody is open to every tester, as before. This holds on the plan's own **Record result** button too.
 - When a member is removed from the project, their test cases in open runs are assigned to nobody.
 
 ### Recording results

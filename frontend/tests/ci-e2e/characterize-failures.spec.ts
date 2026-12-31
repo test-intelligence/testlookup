@@ -302,6 +302,11 @@ test('F6 Classify uncategorised failures, from the card and from the overflow me
   form = opened(page, 'Classify uncategorised failures')
   await expect(form).toContainText('Every failing test in the last 30 days that has no category yet will be tagged with the selected category.')
   await form.getByRole('button', { name: /^Infrastructure/ }).click()
+  // Issue 981: the category button asks, with the server's count; nothing is written until the confirm.
+  const question = page.getByTestId('classify-confirm')
+  await expect(question).toContainText(`Tag ${CLASSIFIED_COUNT} uncategorised failures in the last 30 days as Infrastructure?`)
+  expect(world.writes).toEqual([])
+  await question.getByRole('button', { name: 'Tag as Infrastructure' }).click()
   await expect(form).toHaveCount(0)
   await expect(page.getByText(`Tagged ${CLASSIFIED_COUNT} failures as infrastructure.`)).toBeVisible()
   await networkQuiet(page, api)

@@ -710,6 +710,9 @@ describe('RunsPage — the page template (P3)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
     expect(screen.getByRole('menuitem', { name: 'Deep all failed (3)' })).toBeEnabled()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Trigger all failed (3)' }))
+    // Issue 981: the menu item only asks; the question's confirm button sends.
+    expect(agentService.bulkTriggerPipelines).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByTestId('runs-bulk-confirm')).getByRole('button', { name: /^Start/ }))
     await waitFor(() => expect(agentService.bulkTriggerPipelines).toHaveBeenCalledWith(['run-4', 'run-3', 'run-2']))
   })
 
