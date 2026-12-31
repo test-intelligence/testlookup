@@ -58,7 +58,7 @@ IMPORT_UPLOAD_MAX_BYTES = 50 * 1024 * 1024     # under nginx's 55m; the route st
 IMPORT_MAX_ENTRIES = 10_000                    # ZIP members (safe scan)
 IMPORT_MAX_TOTAL_UNCOMPRESSED = 1024 * 1024 * 1024   # 1 GiB across the archive
 IMPORT_MAX_ENTRY_UNCOMPRESSED = 64 * 1024 * 1024     # one member
-IMPORT_MAX_RATIO = 200                         # JSONL compresses far better than Allure's 100× cap
+IMPORT_MAX_RATIO = 200                         # JSONL compresses far better than Allure's 100× cap; the export stores a part that would deflate past this
 INSERT_BATCH_ROWS = 1_000                      # executemany batch on import
 EXPORT_TTL_HOURS = 72                          # == retention_vocab.EXPORT_COLLECT_TTL_HOURS_DEFAULT (asserted); then the janitor removes the object
 IMPORT_UPLOAD_TTL_HOURS = 1                    # the uploaded object is deleted by the worker when the job ends; the janitor removes strays after 1 h
@@ -87,7 +87,7 @@ IMPORT_HISTORY_MAX_ENTRIES = 40_000            # ZIP members of a schema-2 archi
 HISTORY_MAX_MEMBERS = 40_000                   # the manifest lists every member (≈ 190 bytes each) under both verifiers' MAX_MANIFEST_BYTES (asserted)
 IMPORT_HISTORY_MAX_TOTAL_UNCOMPRESSED = 8 * 1024**3
 IMPORT_HISTORY_MAX_ENTRY_UNCOMPRESSED = 256 * 1024**2      # == OBJECT_MAX_BYTES
-IMPORT_HISTORY_MAX_RATIO = 200                 # per member, as phase 1 (objects are STORED, ratio ≈ 1)
+IMPORT_HISTORY_MAX_RATIO = 200                 # per member the import reads, as phase 1; a run's attached file (objects/<run>/NNNNNN.bin) is only copied and is held to the size limits alone
 OBJECT_MAX_BYTES = 256 * 1024**2               # a larger object is NOT copied: manifest history.skipped (reason "too_large")
 OBJECT_CHUNK_BYTES = 1024**2                   # streamed object read / write chunk
 OBJECT_KEY_SUFFIX_MAX = 512                    # a source key suffix under its run root; longer → object skipped "unsafe_key"
@@ -118,7 +118,7 @@ ERROR_SENTENCES = {   # detail = {"code": <key>, "message": <sentence>} on every
     "schema_unknown": "This export's schema version is not one this deployment can read.",
     "tampered": "The archive does not match its manifest ({reason}); nothing was imported.",
     "signature_invalid": "The archive's signature is not valid; nothing was imported.",
-    "unsafe_archive": "The archive was refused before reading: {message}",              # safe-scan codes: unsafe_path, nested_zip, zip_bomb, zip_too_large, too_many_entries
+    "unsafe_archive": "The archive was refused before reading: {message}",              # safe-scan codes: unsafe_path, nested_zip, zip_bomb, zip_too_large, too_many_entries, unsupported_compression
     "invalid_row": "{entity} row {line} in {file} is not valid ({field}); nothing was imported.",
     "unknown_entity": "The archive contains {entity}, which this deployment does not import; nothing was imported.",
     "unknown_column": "This export has {entity}.{column}, which this deployment does not know — it was written by a newer TestLookup. Upgrade, then import again.",

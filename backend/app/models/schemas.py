@@ -6851,6 +6851,10 @@ class ImportRowResult(BaseModel):
     # A masked parameter's value is never in it. None: past what one answer shows, changed_fields says what.
     changes: Optional[List[TestCaseFieldChange]] = None
     new_status: Optional[str] = None           # apply_status: the status the row gives its case
+    # A .zip of feature files: the file in it that the row's scenario is from, and the line it starts on.
+    # Without a line, the row is that file, which could not be read. ``row`` then counts over all the files.
+    source_file: Optional[str] = None
+    source_line: Optional[int] = None
 
 
 class ImportSummary(BaseModel):
@@ -6869,7 +6873,7 @@ class TestCaseImportResponse(BaseModel):
     project_id: uuid.UUID
     dry_run: bool
     file_name: str                             # <= 200, control characters dropped
-    format: str                                # IMPORT_FORMATS: csv | xlsx
+    format: str                                # IMPORT_FORMATS: csv | xlsx | gherkin
     mode: str = "create"                       # IMPORT_MODES: create | upsert
     apply_status: bool = False                 # the Status column is applied too (administrators only)
     headers: ImportHeaderReport

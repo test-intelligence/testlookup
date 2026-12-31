@@ -543,6 +543,27 @@ async def iter_history_members(
         yield member
 
 
+async def _one_chunk(data: bytes) -> AsyncGenerator[bytes, None]:
+    yield data
+
+
+def as_the_import_accepts(value: Any, *, max_ratio: int) -> Any:
+    """A member as the import's safe scan accepts it (``safe_archive.scan_zip``, the ratio check).
+
+    The scan refuses a member that deflated to less than one ``max_ratio``-th of its size. A part can: rows or
+    stored documents that are almost nothing but one repeated line or character deflate 200 times and far more.
+    Such a member is written uncompressed (ratio 1), which every reader of the format reads like any other. A
+    member that arrives as a stream (a run's attached file) is passed on: the import does not hold those to the
+    ratio (``project_import_service._scan``).
+    """
+    from app.services.compliance_pack_service import StreamedMember
+    from app.services.safe_archive import deflates_past
+
+    if isinstance(value, bytes) and deflates_past(value, max_ratio):
+        return StreamedMember(chunks=_one_chunk(value), stored=True)
+    return value
+
+
 async def _build(
     db: Any, *, project_id: uuid.UUID, project_name: str, project_slug: str, sink: Any, now: datetime,
     stats: dict[str, Any], on_table: Optional[OnTable], history: Optional[HistoryPlan] = None,
@@ -565,9 +586,12 @@ async def _build(
         )
         max_bytes = vocab.HISTORY_EXPORT_MAX_BYTES
 
+    # the ratio limit of the import that will read this archive (``project_import_service._scan_caps``)
+    max_ratio = vocab.IMPORT_MAX_RATIO if history is None else vocab.IMPORT_HISTORY_MAX_RATIO
+
     async def members() -> AsyncGenerator[tuple[str, Any], None]:
-        async for item in inner:
-            yield item
+        async for name, value in inner:
+            yield name, as_the_import_accepts(value, max_ratio=max_ratio)
         # build_archive writes the manifest AFTER the last member: fill the scope's keys now.
         if history is None:
             extra.update(manifest_extra(

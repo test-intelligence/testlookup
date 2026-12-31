@@ -80,10 +80,10 @@ Every setting the backend reads, with its default, is in the generated [configur
 
 | Overlay | Namespace | Images | What it changes |
 |---|---|---|---|
-| `dev` | `testlookup-dev` | `ghcr.io/test-intelligence/testlookup/*:v0.1.1`, `imagePullPolicy: Always` | One replica each, beat scaled to 0, HPAs pinned to 1, `LOG_LEVEL=DEBUG`, `APP_ENV=production` in every process, Ingresses on the class `nginx-internal` (see below) |
-| `staging` | `testlookup-staging` | `ghcr.io/test-intelligence/testlookup/*:v0.1.1`, `imagePullPolicy: Always` | Two API and UI replicas, one per worker, HPA ceilings of 2, `APP_ENV=staging`, `AI_OFFLINE_MODE=false` (hosted providers allowed) |
-| `prod` | `testlookup` | `ghcr.io/test-intelligence/testlookup/*:v0.1.1` | `APP_ENV=production`, `AI_OFFLINE_MODE=true`, TLS on the ingress, worker replica floors and wider HPA ranges |
-| `self-hosted` | `testlookup` | `ghcr.io/test-intelligence/testlookup/*:v0.1.1` | Builds on `prod` for kubeadm, K3s, RKE2, Rancher, OpenStack/VMware clusters and kind/minikube: NGINX ingress class, `TRUSTED_PROXY_IPS` set to common on-premise pod CIDRs, optional StorageClass patch. The Ollama volume asks for a StorageClass named `standard`; use that patch if your cluster has none |
+| `dev` | `testlookup-dev` | `ghcr.io/test-intelligence/testlookup/*:v0.2.0`, `imagePullPolicy: Always` | One replica each, beat scaled to 0, HPAs pinned to 1, `LOG_LEVEL=DEBUG`, `APP_ENV=production` in every process, Ingresses on the class `nginx-internal` (see below) |
+| `staging` | `testlookup-staging` | `ghcr.io/test-intelligence/testlookup/*:v0.2.0`, `imagePullPolicy: Always` | Two API and UI replicas, one per worker, HPA ceilings of 2, `APP_ENV=staging`, `AI_OFFLINE_MODE=false` (hosted providers allowed) |
+| `prod` | `testlookup` | `ghcr.io/test-intelligence/testlookup/*:v0.2.0` | `APP_ENV=production`, `AI_OFFLINE_MODE=true`, TLS on the ingress, worker replica floors and wider HPA ranges |
+| `self-hosted` | `testlookup` | `ghcr.io/test-intelligence/testlookup/*:v0.2.0` | Builds on `prod` for kubeadm, K3s, RKE2, Rancher, OpenStack/VMware clusters and kind/minikube: NGINX ingress class, `TRUSTED_PROXY_IPS` set to common on-premise pod CIDRs, optional StorageClass patch. The Ollama volume asks for a StorageClass named `standard`; use that patch if your cluster has none |
 
 The `dev` overlay is a small install on a shared cluster, not the application's development mode: the API, the workers and beat all run with `APP_ENV=production`, so the production secret check runs and the debug routes stay off. Its two Ingresses use the class `nginx-internal` so that the internet-facing controller (class `nginx`) does not serve an install that runs unreleased builds with debug logging. To publish it inside your network, run an ingress controller with that class behind an internal load balancer. Without one, nothing serves the Ingresses and you reach the UI through the API server:
 
@@ -91,7 +91,7 @@ The `dev` overlay is a small install on a shared cluster, not the application's 
 kubectl -n testlookup-dev port-forward svc/testlookup-frontend 3000:80   # then open http://localhost:3000
 ```
 
-Before applying any overlay, replace the example host names (`testlookup.example.com` and `testlookup-mcp.example.com`; `testlookup-dev`, `testlookup-staging` and their MCP names in those overlays) with yours. The UI host appears in the Ingress rule, the certificate host, `CORS_ORIGINS` and `PUBLIC_BASE_URL`; the MCP host in its Ingress and `TESTLOOKUP_MCP_ALLOWED_HOSTS`. All must agree. `deploy-k8s.sh` lists the example values it still finds and refuses to deploy them. Then check the images. The base pulls the published images, `ghcr.io/test-intelligence/testlookup/{backend,frontend,mcp}`, and `dev`, `staging`, `prod` and `self-hosted` pin the release tag `v0.1.1`. CI publishes `latest` and the full commit SHA for every build of `main`; a release adds `vX.Y.Z` to the digests CI verified. To deploy a build between releases, pass its full commit SHA with `make k8s-deploy-dev IMAGE_TAG=<sha>` or `scripts/deploy-k8s.sh --image-tag=<sha>`. The overlays key their `images:` entries by the base name `ghcr.io/test-intelligence/testlookup/<image>`, so a `kustomize edit set image` must use that name too. To run your own builds, push them (`make build-push REGISTRY=<registry> VERSION=<tag>`) and let `scripts/deploy-k8s.sh` re-point the overlay (`--registry`, `--image-tag`, `--release-manifest`).
+Before applying any overlay, replace the example host names (`testlookup.example.com` and `testlookup-mcp.example.com`; `testlookup-dev`, `testlookup-staging` and their MCP names in those overlays) with yours. The UI host appears in the Ingress rule, the certificate host, `CORS_ORIGINS` and `PUBLIC_BASE_URL`; the MCP host in its Ingress and `TESTLOOKUP_MCP_ALLOWED_HOSTS`. All must agree. `deploy-k8s.sh` lists the example values it still finds and refuses to deploy them. Then check the images. The base pulls the published images, `ghcr.io/test-intelligence/testlookup/{backend,frontend,mcp}`, and `dev`, `staging`, `prod` and `self-hosted` pin the release tag `v0.2.0`. CI publishes `latest` and the full commit SHA for every build of `main`; a release adds `vX.Y.Z` to the digests CI verified. To deploy a build between releases, pass its full commit SHA with `make k8s-deploy-dev IMAGE_TAG=<sha>` or `scripts/deploy-k8s.sh --image-tag=<sha>`. The overlays key their `images:` entries by the base name `ghcr.io/test-intelligence/testlookup/<image>`, so a `kustomize edit set image` must use that name too. To run your own builds, push them (`make build-push REGISTRY=<registry> VERSION=<tag>`) and let `scripts/deploy-k8s.sh` re-point the overlay (`--registry`, `--image-tag`, `--release-manifest`).
 
 ### Deploy with Make (dev, staging, prod, OpenShift)
 
@@ -111,13 +111,13 @@ Each target runs `scripts/deploy-k8s.sh` for its overlay, with the checks descri
 The script deploys every overlay except `k3s` and `openshift-artifactory`, which have their own scripts:
 
 ```bash
-scripts/deploy-k8s.sh --cloud=self-hosted --registry=registry.example.com --image-tag=v0.1.1
+scripts/deploy-k8s.sh --cloud=self-hosted --registry=registry.example.com --image-tag=v0.2.0
 ```
 
 | Flag | Meaning |
 |---|---|
 | `--cloud=<target>` | Required: `aws`, `gcp`, `azure`, `self-hosted`, `dev`, `staging`, `prod` or `openshift`. Selects `k8s/overlays/aws-eks`, `gcp-gke`, `azure-aks` or the overlay of the same name (aliases: `aws-eks`; `gcp-gke`, `gke`; `azure-aks`, `aks`; `on-prem`, `k3s`, `generic`) |
-| `--image-tag=<tag>` | Image tag for all three images (default: the overlay's `v0.1.1`) |
+| `--image-tag=<tag>` | Image tag for all three images (default: the overlay's `v0.2.0`) |
 | `--registry=<url>` | Registry prefix, producing `<url>/testlookup/<image>` |
 | `--release-manifest=<path>` | Deploy exactly the digests in a materialized release manifest ([deploy from CI](deploy-cloud.md#deploy-from-ci)) |
 | `--alb-subnet-cidrs=<cidrs>` | Required for `aws` and `aws-eks`: comma-separated actual ALB subnet CIDRs in explicit notation. AWS IPv4 subnets must be /16 through /28; IPv6 subnets must be /44 through /64 in /4 increments. Missing, malformed, duplicate and unrestricted values are rejected before cluster mutation |

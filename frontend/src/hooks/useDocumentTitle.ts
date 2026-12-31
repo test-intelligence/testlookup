@@ -67,6 +67,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/settings/integrations': 'Integrations', '/settings/storage': 'Storage', '/settings/sso': 'Single Sign-On',
   '/settings/digests': 'Digests', '/settings/integration-health': 'Integration Health',
   '/settings/audit': 'Audit', '/settings/ai-eval': 'AI Evaluation', '/settings/performance': 'Performance',
+  '/settings/system-health': 'System Health',
   '/settings/seed-data': 'Seed Data', '/settings/feature-flags': 'Feature Flags', '/settings/billing': 'Billing',
   '/settings/github': 'GitHub Integration', '/settings/gitlab': 'GitLab Integration',
   '/settings/webhooks': 'Outbound Webhooks', '/settings/api-keys': 'API Keys',

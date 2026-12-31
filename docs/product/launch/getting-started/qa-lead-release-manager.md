@@ -10,7 +10,7 @@ TestLookup records two different verdicts. Keep them apart from the start:
 |---|---|---|
 | Covers | One test run | Every run linked to one release |
 | Values | `GO`, `CONDITIONAL_GO`, `NO_GO` | `GO`, `NO_GO`, `NOT_EVALUATED` |
-| Rule | Gate policy, or built-in defaults | One fixed rule, no policy |
+| Rule | Gate policy, or built-in defaults | One fixed rule; two gate policy settings can make it stricter |
 | When | Computed for each run | Recorded when someone presses **Evaluate gate** |
 | Override | Yes, by a QA lead, with a reason | No. Evaluate again |
 | Page | **Release gate** | **Releases** |
@@ -27,7 +27,7 @@ TestLookup records two different verdicts. Keep them apart from the start:
 | Create a release, add phases, link runs, press **Evaluate gate**, override a run decision, approve quarantine proposals, generate a compliance pack | `QA_LEAD` |
 | Create or publish a gate policy, unlink a run, delete a release | `ADMIN` |
 
-- **If your role is Release Manager.** `RELEASE_MANAGER` is a job role, not a rank. For pages and buttons it counts as `VIEWER`. With only that role you can read Home, the Release gate page and the Inbox queue, and you can read a release verdict through the CLI or the API. You do not see the Releases page and you cannot press **Evaluate gate** or **Override decision**. Ask an administrator to give you the `QA_LEAD` rank and keep Release Manager as an extra role, or agree with a QA lead that they press the buttons.
+- **If your role is Release Manager.** `RELEASE_MANAGER` is a job role, not a rank. For pages and buttons that ask for a rank it counts as `VIEWER`. The [release manager guide](release-manager.md) covers what the role alone can do. With only that role you can read Home, the Release gate page and the Inbox queue, and you can read a release verdict through the CLI or the API. You do not see the Releases page and you cannot press **Evaluate gate** or **Override decision**. Ask an administrator to give you the `QA_LEAD` rank and keep Release Manager as an extra role, or agree with a QA lead that they press the buttons.
 - **No language model is needed.** Every verdict in this guide is computed from recorded results. A model, when one is configured, only writes explanation text.
 
 ## 1. Read today's state on Home and the Release gate page

@@ -4,7 +4,7 @@ httpx>=0.29.0
 # two medium advisories. The image installs requirements-lock.txt (make lock-python).
 PyJWT>=2.14.0,<3.0.0
 pydantic-settings>=2.16.4
-python-dotenv>=1.2.3
+python-dotenv>=1.2.5
 # Keep the optional SSE log exporter on the backend's OTLP HTTP release.
 opentelemetry-sdk==1.46.2
 opentelemetry-exporter-otlp-proto-http==1.46.2

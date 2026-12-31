@@ -586,7 +586,10 @@ an auditor will ask about:
   429 for the right one, which confirmed a correct guess during the lock). The
   `403 Account disabled` branch leaks the same class of fact. The alternative
   — a generic 401 — leaves a locked-out user retrying with no idea why.
-- **`identity_events` still has no retention clock.** MFA verification
+- **`identity_events` has no retention clock unless an administrator turns one on.**
+  An instance policy, off by default, can expire routine successful sign-in
+  records only; failures and lockouts are always kept
+  (`docs/operations/identity-event-retention.md`). MFA verification
   failures and lockouts write rows there, so a sustained credential-stuffing
   campaign grows that table without bound (the retention purge does not touch
   it — the table has no project scope). This is why there is deliberately *no*

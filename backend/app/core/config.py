@@ -198,6 +198,36 @@ class Settings(BaseSettings):
             raise ValueError("OBSERVABILITY_INSTALLATION must be 1 to 63 ASCII letters, digits, dots, underscores or hyphens, starting with a letter or digit")
         return value
 
+    # Browser addresses of the operator's own dashboards, alert list, log search
+    # and trace search. Settings > System health (admins only) shows each as a
+    # link. Empty: that tool is listed as not set. Never fetched by the server.
+    OBSERVABILITY_DASHBOARDS_URL: str = ""
+    OBSERVABILITY_ALERTS_URL: str = ""
+    OBSERVABILITY_LOGS_URL: str = ""
+    OBSERVABILITY_TRACES_URL: str = ""
+
+    @field_validator(
+        "OBSERVABILITY_DASHBOARDS_URL", "OBSERVABILITY_ALERTS_URL", "OBSERVABILITY_LOGS_URL", "OBSERVABILITY_TRACES_URL",
+    )
+    @classmethod
+    def validate_observability_tool_url(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            return ""
+        from urllib.parse import urlsplit
+
+        problem = "must be an http:// or https:// address with a host, at most 2048 characters, and no user name, password or spaces"
+        if len(value) > 2048 or any(ch.isspace() or ord(ch) < 32 for ch in value):
+            raise ValueError(problem)
+        try:
+            parts = urlsplit(value)
+            host = parts.hostname
+        except ValueError:
+            raise ValueError(problem) from None
+        if parts.scheme not in ("http", "https") or not host or parts.username is not None or parts.password is not None:
+            raise ValueError(problem)
+        return value
+
     APP_SECRET_KEY: str = "change-me-in-production"
     # Optional previous key for secret-at-rest rotation. When set, the secret
     # service decrypts with a MultiFernet [current, previous] so values
@@ -205,7 +235,7 @@ class Settings(BaseSettings):
     # current key. Rotate, re-encrypt on next write, then drop this.
     APP_SECRET_KEY_PREVIOUS: Optional[str] = None
     APP_DEBUG: bool = False
-    APP_VERSION: str = "0.1.1"
+    APP_VERSION: str = "0.2.0"
     # ── Build provenance ────────────────────────────────────
     # Injected at image-build time (backend/Dockerfile ARGs, wired from
     # release.yml) so a running container can self-report exactly which

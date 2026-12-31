@@ -52,6 +52,27 @@ def test_every_redaction_placeholder_is_listed() -> None:
     assert "Placeholder is always `[REDACTED]`" not in THREAT_MODEL
 
 
+def test_the_project_archive_caps_are_stated_as_the_import_applies_them() -> None:
+    from app.services import project_import_service as importer
+
+    gib, mib = 1024**3, 1024**2
+    catalog, history = importer._scan_caps(False), importer._scan_caps(True)
+    stated = (
+        f"its own, larger caps: {catalog['max_total'] // gib} GiB uncompressed, {catalog['max_entries']:,} entries, "
+        f"{catalog['max_entry'] // mib} MiB per entry and a {catalog['max_ratio']}:1 ratio, or with run history "
+        f"{history['max_total'] // gib} GiB, {history['max_entries']:,} entries, {history['max_entry'] // mib} MiB per entry "
+        f"and {history['max_ratio']}:1."
+    )
+    assert stated in THREAT_MODEL
+    # what the threat model says of a run's attached files is what the import's scan does, and for those members only
+    assert "may itself be a ZIP and may pack better than the ratio; the size caps hold for them" in THREAT_MODEL
+    attached = "objects/5d0c8a52-1f0e-4a3b-9a57-2f1f6f0f7c11/000001.bin"
+    assert importer._copied_as_bytes(attached)
+    assert not any(importer._copied_as_bytes(name) for name in (
+        "manifest.json", "README.txt", "entities/test_runs/part-0001.jsonl",
+        "documents/run_summaries/part-0001.jsonl", "objects/index/part-0001.jsonl", attached + ".zip"))
+
+
 def test_the_revocation_write_path_is_described_per_environment() -> None:
     from app.core import token_revocation
 

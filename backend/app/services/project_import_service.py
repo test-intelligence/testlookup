@@ -79,7 +79,7 @@ from app.services.project_export_entities import (
     plan,
 )
 from app.services.project_import_rows import row_model_for, row_values
-from app.services.safe_archive import UnsafeZipError, looks_like_zip, scan_zip
+from app.services.safe_archive import UnsafeZipError, looks_like_zip, member_bytes, scan_zip
 from app.services.shared_step_vocab import relinked
 from app.services.test_case_field_vocab import USER as PERSON_FIELD
 
@@ -459,10 +459,25 @@ def _scan_caps(has_history: bool) -> dict[str, int]:
     }
 
 
+def _copied_as_bytes(name: str) -> bool:
+    """A file a test run attached (``objects/<run uuid>/<NNNNNN>.bin``): the one kind of member an import never
+    unpacks or parses. It is hashed, checked against its index line and the manifest (``validate_history``) and
+    streamed into storage as the bytes it is. The whole name has to have that shape."""
+    return history.OBJECT_MEMBER.fullmatch(name) is not None
+
+
 def _scan(spool: IO[bytes], has_history: bool = False) -> int:
-    """(c) the safe scan with THAT archive's caps; returns the member count."""
+    """(c) the safe scan with THAT archive's caps; returns the member count.
+
+    In an archive with run history, a member that is a run's attached file (``_copied_as_bytes``) may itself be
+    a ZIP (a Playwright ``trace.zip``, a workbook) and may deflate better than the ratio limit (a log of one
+    repeated line): the export writes both, and the import only copies them. Its size limits, and every other
+    check of the scan, apply to such a member as to any other. Every member the import READS (the manifest, the
+    rows, the documents, the object index) keeps the nested-archive and the ratio check, and so does every
+    member of an archive without run history, where no member is an attached file."""
+    copied = _copied_as_bytes if has_history else None
     try:
-        members = scan_zip(spool, **_scan_caps(has_history))
+        members = scan_zip(spool, **_scan_caps(has_history), may_be_archive=copied, may_exceed_ratio=copied)
     except UnsafeZipError as exc:
         if exc.code == "bad_zip":
             raise ProjectImportFailed("not_a_zip") from None
@@ -510,10 +525,17 @@ def _read_manifest(zf: zipfile.ZipFile) -> tuple[dict[str, Any], str]:
         info = zf.getinfo(_MANIFEST)
     except KeyError:
         raise ProjectImportFailed("not_a_project_export") from None
-    with zf.open(info) as fh:
-        raw = fh.read(_MANIFEST_MAX_BYTES + 1)
-    if len(raw) > _MANIFEST_MAX_BYTES:
-        raise ProjectImportFailed("not_a_project_export")
+    # This read comes BEFORE the safe scan (the scan's caps depend on what the manifest says), so it is the
+    # scan's own bounded read: up to Python 3.14.7 a ``read(n)`` of a bzip2 / LZMA / Zstandard member is not
+    # bounded by ``n``, and a member of any method can hold more than it states.
+    try:
+        raw = member_bytes(zf, info, _MANIFEST_MAX_BYTES)
+    except UnsafeZipError as exc:
+        if exc.code == "zip_bomb":                    # a manifest over the limit is no export's manifest
+            raise ProjectImportFailed("not_a_project_export") from None
+        if exc.code == "bad_zip":                     # as ``_scan`` answers them
+            raise ProjectImportFailed("not_a_zip") from None
+        raise ProjectImportFailed("unsafe_archive", message=exc.message) from None
     try:
         manifest = json.loads(raw.decode("utf-8"), parse_constant=_refuse_constant)
     except (UnicodeDecodeError, ValueError):

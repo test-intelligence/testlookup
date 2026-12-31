@@ -959,6 +959,213 @@ def test_each_schema_is_scanned_with_its_own_caps(monkeypatch):
     assert ei.value.code == "unsafe_archive" and "the limit is 2" in ei.value.message
 
 
+# ── the safe scan and a run's attached files ─────────────────────────────────
+#
+# ``objects/<run uuid>/<NNNNNN>.bin`` is a file a test run attached. The import copies it as the bytes it is
+# and never unpacks or parses it, so it may be an archive (a browser trace) and may pack very well (a log of
+# one line). No other member may, and the size limits hold for it as for any member.
+
+_A_RUN = "5d0c8a52-1f0e-4a3b-9a57-2f1f6f0f7c11"
+_ATTACHED = f"objects/{_A_RUN}/000002.bin"
+_TRACE = _members_zip({"trace/0-trace.trace": b'{"type": "before"}\n', "resources/page.html": b"<html></html>"})
+_LOG_LINE = b"2026-12-31T00:00:00Z INFO poll: still waiting for the device\n"
+_REPEATED_LOG = _LOG_LINE * (4 * 1024 * 1024 // len(_LOG_LINE))
+_NESTED, _RATIO = "is a nested archive", "has a compression ratio of"
+
+
+def _packed(members: dict[str, tuple[bytes, int]]) -> bytes:
+    """An archive whose members are each packed the way given (``zipfile.ZIP_STORED`` / ``ZIP_DEFLATED``)."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for name, (data, method) in members.items():
+            zf.writestr(zipfile.ZipInfo(name), data, compress_type=method)
+    return buf.getvalue()
+
+
+def _core_dump() -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as zf:
+        zf.writestr("core.dump", b"\0" * (1024 * 1024))
+    return buf.getvalue()
+
+
+# (what a run attached, how the archive packs it, what the scan says of it when it is not an attached file)
+_ATTACHED_FILES: dict[str, tuple[bytes, int, str]] = {
+    "a ZIP, stored as the export stores a .zip": (_TRACE, zipfile.ZIP_STORED, _NESTED),
+    "a ZIP under another name, deflated": (_TRACE, zipfile.ZIP_DEFLATED, _NESTED),
+    "a log of one repeated line": (_REPEATED_LOG, zipfile.ZIP_DEFLATED, _RATIO),
+    "a ZIP that packs very well": (_core_dump(), zipfile.ZIP_DEFLATED, _NESTED),
+}
+_attached_files = pytest.mark.parametrize(
+    ("payload", "method", "plain_refusal"), list(_ATTACHED_FILES.values()), ids=list(_ATTACHED_FILES))
+
+
+def _scan_refused(raw: bytes, has_history: bool = True) -> ProjectImportFailed:
+    with pytest.raises(ProjectImportFailed) as ei:
+        svc._scan(io.BytesIO(raw), has_history)
+    return ei.value
+
+
+@_attached_files
+def test_a_runs_attached_file_may_be_an_archive_and_may_pack_very_well(payload, method, plain_refusal):
+    from app.services.safe_archive import UnsafeZipError, scan_zip
+
+    raw = _packed({"manifest.json": (b"{}", zipfile.ZIP_DEFLATED), _ATTACHED: (payload, method)})
+    with pytest.raises(UnsafeZipError) as plain:           # the control: what the scan says when nothing is named
+        scan_zip(io.BytesIO(raw), **svc._scan_caps(True))
+    assert plain.value.message.startswith("Entry 2 ") and plain_refusal in plain.value.message
+
+    assert svc._scan(io.BytesIO(raw), True) == 2
+
+
+@_attached_files
+def test_an_archive_without_history_has_no_attached_files(payload, method, plain_refusal):
+    """A catalog archive holds no ``objects/``: a member of that shape is read by nobody, and is not excused."""
+    raw = _packed({"manifest.json": (b"{}", zipfile.ZIP_DEFLATED), _ATTACHED: (payload, method)})
+    for failure in (_scan_refused(raw, False), _scan_refused(raw, has_history=False)):
+        assert failure.code == "unsafe_archive" and "Entry 2 " in failure.message and plain_refusal in failure.message
+    with pytest.raises(ProjectImportFailed):
+        svc._scan(io.BytesIO(raw))                          # and "no history" is what an unsaid argument means
+
+
+_NOT_AN_ATTACHED_FILE = [
+    "README.txt",
+    "manifest.json",
+    "manifest.sig",
+    "directory/users.jsonl",
+    "entities/test_runs/part-0001.jsonl",
+    "documents/run_summaries/part-0001.jsonl",
+    "objects/index/part-0001.jsonl",
+    f"objects/{_A_RUN}/000001.bin.bak",
+    f"objects/{_A_RUN}/000001.bin/inner",
+    f"objects/{_A_RUN}/000001.json",
+    f"objects/{_A_RUN}/000001.BIN",
+    f"objects/{_A_RUN}/1.bin",
+    f"objects/{_A_RUN}/0000001.bin",
+    f"objects/{_A_RUN}/trace.bin",
+    f"objects/{_A_RUN.upper()}/000001.bin",
+    f"objects/{_A_RUN[:-1]}/000001.bin",
+    f"objects/{_A_RUN}/more/000001.bin",
+    "objects/000001.bin",
+    f"Objects/{_A_RUN}/000001.bin",
+    f"copy/objects/{_A_RUN}/000001.bin",
+    f" objects/{_A_RUN}/000001.bin",
+    f"objects/{_A_RUN}/000001.bin ",
+    f"objects/{_A_RUN}/000001.bin\n",
+]
+
+
+@pytest.mark.parametrize("name", _NOT_AN_ATTACHED_FILE, ids=[repr(n).strip("'") for n in _NOT_AN_ATTACHED_FILE])
+@pytest.mark.parametrize(("payload", "refusal"), [(_TRACE, _NESTED), (_REPEATED_LOG, _RATIO)], ids=["an archive", "packs very well"])
+def test_no_other_member_of_an_archive_with_history_is_excused(name, payload, refusal):
+    """Beside an attached file that IS excused, so that the refusal is of the second member alone."""
+    assert not svc._copied_as_bytes(name)
+    raw = _packed({_ATTACHED: (payload, zipfile.ZIP_DEFLATED), name: (payload, zipfile.ZIP_DEFLATED)})
+    failure = _scan_refused(raw)
+    assert failure.code == "unsafe_archive" and f"Entry 2 {refusal}" in failure.message
+
+
+@pytest.mark.parametrize("name", [f"objects/{_A_RUN}/000001.zip", f"objects/{_A_RUN}/000001.bin.zip", "attachments.zip"])
+def test_a_member_named_as_an_archive_is_refused_whatever_it_holds(name):
+    raw = _packed({_ATTACHED: (_TRACE, zipfile.ZIP_STORED), name: (b"plain text", zipfile.ZIP_DEFLATED)})
+    failure = _scan_refused(raw)
+    assert failure.code == "unsafe_archive" and f"Entry 2 {_NESTED}" in failure.message
+
+
+def test_an_attached_file_is_named_as_the_history_import_names_it():
+    """One pattern, the one ``project_import_history`` copies objects by; here the WHOLE name has to fit it."""
+    from app.services import project_import_history as history
+
+    assert svc._copied_as_bytes(_ATTACHED) and history.OBJECT_MEMBER.match(_ATTACHED)
+    assert svc._copied_as_bytes(f"objects/{_A_RUN}/999999.bin")
+    for name in _NOT_AN_ATTACHED_FILE:
+        if not name.endswith("\n"):
+            assert not history.OBJECT_MEMBER.match(name), name
+
+
+@_attached_files
+def test_the_size_limits_hold_for_an_attached_file(payload, method, plain_refusal, monkeypatch):
+    one = _packed({_ATTACHED: (payload, method)})
+    two = _packed({_ATTACHED: (payload, method), f"objects/{_A_RUN}/000003.bin": (payload, method)})
+    size = len(payload)
+
+    monkeypatch.setattr(vocab, "IMPORT_HISTORY_MAX_ENTRY_UNCOMPRESSED", size)
+    assert svc._scan(io.BytesIO(one), True) == 1
+    monkeypatch.setattr(vocab, "IMPORT_HISTORY_MAX_ENTRY_UNCOMPRESSED", size - 1)
+    failure = _scan_refused(one)
+    assert failure.code == "unsafe_archive" and f"Entry 1 exceeds {size - 1} bytes uncompressed." in failure.message
+
+    monkeypatch.setattr(vocab, "IMPORT_HISTORY_MAX_ENTRY_UNCOMPRESSED", size)
+    monkeypatch.setattr(vocab, "IMPORT_HISTORY_MAX_TOTAL_UNCOMPRESSED", 2 * size)
+    assert svc._scan(io.BytesIO(two), True) == 2
+    monkeypatch.setattr(vocab, "IMPORT_HISTORY_MAX_TOTAL_UNCOMPRESSED", 2 * size - 1)
+    failure = _scan_refused(two)
+    assert failure.code == "unsafe_archive" and f"Archive exceeds {2 * size - 1} bytes uncompressed." in failure.message
+
+
+def test_the_limits_an_attached_file_is_held_to_are_the_ones_the_export_writes_within():
+    """256 MiB a file and 8 GiB in all: absolute numbers, so that neither limit can go without a test saying so."""
+    caps = svc._scan_caps(True)
+    assert caps["max_entry"] == 256 * 1024 * 1024 == vocab.OBJECT_MAX_BYTES
+    assert caps["max_total"] == 8 * 1024 * 1024 * 1024
+    assert caps["max_entries"] == 40_000 and caps["max_ratio"] == 200
+
+
+def _attached_symlink() -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        info = zipfile.ZipInfo(_ATTACHED)
+        info.external_attr = (0o120777) << 16
+        zf.writestr(info, b"/etc/passwd")
+    return buf.getvalue()
+
+
+def _attached_encrypted() -> bytes:
+    raw = bytearray(_packed({_ATTACHED: (_TRACE, zipfile.ZIP_STORED)}))
+    raw[6] |= 0x1
+    raw[raw.index(b"PK\x01\x02") + 8] |= 0x1
+    return bytes(raw)
+
+
+def _attached_holding_more_than_stated() -> bytes:
+    from tests.crafted_archives import with_entry
+
+    return with_entry(_packed({"README.txt": (b"x", zipfile.ZIP_DEFLATED)}), _ATTACHED, b"\0" * 200_000, stated=100)
+
+
+def _attached_packed_with(method: str) -> Callable[[], bytes]:
+    from tests.crafted_archives import UNBOUNDED_METHODS, archive_of
+
+    return lambda: archive_of({_ATTACHED: _TRACE}, UNBOUNDED_METHODS[method])
+
+
+# Owner decision of 2026-12-31 (PR 956): an entry packed with bzip2, LZMA or Zstandard stays refused. An
+# attached file is no exception to that, nor to any check but the two above.
+_ATTACHED_AND_REFUSED: list[tuple[str, Callable[[], bytes], str, str]] = [
+    ("a symlink", _attached_symlink, "unsafe_archive", "is not a regular file"),
+    ("encrypted", _attached_encrypted, "not_a_zip", ""),
+    ("holds more than it states", _attached_holding_more_than_stated, "not_a_zip", ""),
+    ("packed with bzip2", _attached_packed_with("bzip2"), "unsafe_archive", "packed with a method that is not read here"),
+    ("packed with LZMA", _attached_packed_with("lzma"), "unsafe_archive", "packed with a method that is not read here"),
+]
+
+
+@pytest.mark.parametrize(("build", "code", "fragment"), [c[1:] for c in _ATTACHED_AND_REFUSED],
+                         ids=[c[0] for c in _ATTACHED_AND_REFUSED])
+def test_every_other_check_holds_for_an_attached_file(build, code, fragment):
+    failure = _scan_refused(build())
+    assert failure.code == code and fragment in failure.message
+
+
+def test_zstandard_in_an_attached_file_is_refused_where_this_python_can_write_it():
+    from tests.crafted_archives import UNBOUNDED_METHODS, archive_of
+
+    if "zstandard" not in UNBOUNDED_METHODS:
+        pytest.skip("this Python's zipfile writes no Zstandard entry")
+    failure = _scan_refused(archive_of({_ATTACHED: _TRACE}, UNBOUNDED_METHODS["zstandard"]))
+    assert failure.code == "unsafe_archive" and "packed with a method that is not read here" in failure.message
+
+
 def _history_blob(**kwargs: Any) -> tuple[Any, bytes]:
     from tests.test_project_import_history import World, build_history_archive
 

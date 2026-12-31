@@ -24,11 +24,4 @@ export default defineConfig({
   ],
   outputDir: 'test-results/exploratory-regression/artifacts',
   use: { ...base.use, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
-  webServer: {
-    ...base.webServer,
-    command: 'node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4179 --strictPort',
-    url: 'http://127.0.0.1:4179/login',
-    reuseExistingServer: false,
-    timeout: 120_000,
-  },
 })

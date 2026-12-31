@@ -83,6 +83,8 @@ interface AuthState {
   refreshRequiresReauth: boolean;
   refreshRetryExhausted: boolean;
   sessionGeneration: number;
+  /** Changes when the signed-in account does (sign-in, sign-out), not when one account's token is replaced. Keys the app's data cache. */
+  cacheGeneration: number;
   /**
    * When the server last confirmed this session (W25a HYG-07): stamped by
    * `setAuth` (every sign-in tail fetched `/auth/me` just before it) and by a
@@ -144,6 +146,7 @@ export const useAuthStore = create<AuthState>()(
       refreshRequiresReauth: false,
       refreshRetryExhausted: false,
       sessionGeneration: 0,
+      cacheGeneration: 0,
       lastVerifiedAt: null,
       demoSession: false,
       retryRefresh: () => get().refreshAccessToken(true),
@@ -156,7 +159,10 @@ export const useAuthStore = create<AuthState>()(
         // save re-storing the user) stays under the guard.
         const startsNewSession = token !== get().token;
         signingIn = startsNewSession;
-        set((state) => ({ token, refreshToken, user: normalizeUser(user), isAuthenticated: true, refreshRetryAt: null, refreshFailureCount: 0, refreshError: null, refreshRequiresReauth: false, refreshRetryExhausted: false, sessionGeneration: state.sessionGeneration + 1, lastVerifiedAt: Date.now(), demoSession: options?.demo === true }));
+        // The same account keeping or replacing its token (a profile save, turning on two-factor) keeps its mounted
+        // app and cache: remounting there took the one-time recovery codes off the screen before they could be read.
+        const sameAccount = get().token !== null && get().user?.id != null && get().user?.id === user?.id;
+        set((state) => ({ token, refreshToken, user: normalizeUser(user), isAuthenticated: true, refreshRetryAt: null, refreshFailureCount: 0, refreshError: null, refreshRequiresReauth: false, refreshRetryExhausted: false, sessionGeneration: state.sessionGeneration + 1, cacheGeneration: sameAccount ? state.cacheGeneration : state.cacheGeneration + 1, lastVerifiedAt: Date.now(), demoSession: options?.demo === true }));
         signingIn = false;
       },
 
@@ -166,7 +172,7 @@ export const useAuthStore = create<AuthState>()(
         ),
 
       logout: () => {
-        set((state) => ({ token: null, refreshToken: null, user: null, isAuthenticated: false, refreshRetryAt: null, refreshFailureCount: 0, refreshError: null, refreshRequiresReauth: false, refreshRetryExhausted: false, sessionGeneration: state.sessionGeneration + 1, lastVerifiedAt: null, demoSession: false }));
+        set((state) => ({ token: null, refreshToken: null, user: null, isAuthenticated: false, refreshRetryAt: null, refreshFailureCount: 0, refreshError: null, refreshRequiresReauth: false, refreshRetryExhausted: false, sessionGeneration: state.sessionGeneration + 1, cacheGeneration: state.cacheGeneration + 1, lastVerifiedAt: null, demoSession: false }));
         // Security M1: the saved release filter (`tl.release-filter`, and a
         // `tl.suite-filter` an older build may have left) belongs to THIS
         // user's session — the next sign-in on this browser must not inherit

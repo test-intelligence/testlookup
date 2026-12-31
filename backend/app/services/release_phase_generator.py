@@ -29,7 +29,6 @@ import asyncio
 import hashlib
 import io
 import re
-import zipfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Optional
@@ -63,6 +62,7 @@ from app.services.llm_factory import get_llm, llm_call_timeout
 from app.services.llm_json_parser import parse_llm_json
 from app.services.llm_policy_service import LLMPolicyViolation
 from app.services.prompt_registry import get_prompt_text
+from app.services.safe_archive import UnsafeZipError, measure_zip
 
 logger = structlog.get_logger(__name__)
 
@@ -120,18 +120,13 @@ def _docx_text(data: bytes) -> str:
 
     The ZIP is measured BEFORE python-docx opens it: a .docx is compressed
     XML, so a 200 KB upload can inflate to gigabytes (a zip bomb), and
-    python-docx parses every part it loads.
+    python-docx reads every part it loads whole. Measured, not added up from
+    the sizes the archive states: ``zipfile`` unpacks all that a part holds
+    before it cuts it to the stated size (``safe_archive.measure_zip``).
     """
     try:
-        with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            members = archive.infolist()
-            if len(members) > MAX_DOCX_MEMBERS:
-                raise PrdInputError(PRD_BAD_DOCX)
-            if sum(max(0, m.file_size) for m in members) > MAX_DOCX_INFLATED_BYTES:
-                raise PrdInputError(PRD_BAD_DOCX)
-    except PrdInputError:
-        raise
-    except Exception as exc:  # BadZipFile, a truncated archive, an encrypted one
+        measure_zip(io.BytesIO(data), max_total=MAX_DOCX_INFLATED_BYTES, max_entries=MAX_DOCX_MEMBERS)
+    except UnsafeZipError as exc:  # no ZIP, truncated, encrypted, too many parts, too large, crafted
         raise PrdInputError(PRD_BAD_DOCX) from exc
 
     try:

@@ -29,6 +29,11 @@ The compose sidecar stack (`docker-compose.monitoring.yml` +
 **Grafana dashboards**, and **alert rules** (`prometheus-rules/testlookup-alerts.yml`)
 — alerts are versioned artifacts in the repo, not console-configured state.
 
+The web app's own errors and web vitals are counted too
+(`testlookup_frontend_*`, from `routers/observability.py`) and have their own
+dashboard; the route needs no sign-in, so no alert reads them. See
+[browser telemetry](../docs/operations/browser-telemetry.md).
+
 ### 2a. LLM endpoint circuit breakers
 
 `BudgetedLLM` checks a Redis-backed breaker immediately before provider
@@ -113,7 +118,9 @@ Redis list endpoint. SQL outbox lifecycle signals remain separate. See the
 offline-first posture (no telemetry leaves a default install, see
 [SECURITY.md §5](./SECURITY.md#5-offline-first-as-a-security-property)).
 Requests, Celery stages, and agent stages become spans, so a slow analysis is
-attributable to a specific pipeline stage in a Jaeger timeline.
+attributable to a specific pipeline stage in a Jaeger timeline. Each call to an AI
+model is a child span of its stage (`chat <model>`, with the provider, the model
+and the reported token counts, never the prompt or the reply).
 
 ## 4. Logs — structlog, kwargs only
 
@@ -183,6 +190,12 @@ this":
   The MCP `health_check` tool renders the same payload for agents.
 - **Integration Health** (`/settings/integration-health`) — the user-facing
   status board for outbound integrations.
+- **System health** (`/settings/system-health`, administrators) — one page over
+  `/health/details`, `/health/ingestion`, the log levels and
+  `GET /api/v1/admin/system-health/signals`: the alerts `PROMETHEUS_URL` reports
+  as firing or pending, and links to the operator's dashboards, alerts, logs and
+  traces (`OBSERVABILITY_*_URL`). A list that was not read carries its reason
+  and null counts, never zero. See `docs/operations/system-health.md`.
 
 ## Related docs
 

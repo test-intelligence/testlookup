@@ -123,6 +123,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
     id: 'system',
     label: 'System',
     items: [
+      { id: 'system-health', label: 'System health', description: 'Service status, active alerts and links to logs and traces', to: '/settings/system-health', requires: 'admin' },
       { id: 'storage', label: 'Data & storage', description: 'Where results and artifacts are stored', to: '/settings/storage', requires: 'management' },
       { id: 'performance', label: 'Performance', description: 'Request timings and slow queries', to: '/settings/performance', requires: 'management' },
       { id: 'feature-flags', label: 'Feature flags', description: 'Turn features on and off', to: '/settings/feature-flags', requires: 'admin' },

@@ -8,8 +8,9 @@ kind: Kustomization
 #     (AGIC), see the commented section below.
 #   - cert-manager + Let's Encrypt for TLS (or use AGIC + Key Vault if AGIC)
 #   - For production prefer Azure Database for PostgreSQL Flexible Server,
-#     Cosmos DB for MongoDB API, Azure Cache for Redis, and Azure Blob Storage
-#     (S3-compatible via blob-csi-driver, or use rclone). Wire connection
+#     Cosmos DB for MongoDB API and Azure Cache for Redis. Azure Blob Storage
+#     is not S3-compatible on its own: use an S3-compatible gateway or
+#     store. Wire connection
 #     strings into testlookup-secrets out-of-band — see docs/operations/deploy-cloud.md.
 
 resources:
@@ -124,14 +125,14 @@ patches:
 
 images:
   # Replace REGISTRY with your Azure Container Registry (ACR) login server.
-  # Example: docker tag ghcr.io/test-intelligence/testlookup/backend:v0.1.1 \
-  #   mycorp.azurecr.io/testlookup/backend:v0.1.1
+  # Example: docker tag ghcr.io/test-intelligence/testlookup/backend:v0.2.0 \
+  #   mycorp.azurecr.io/testlookup/backend:v0.2.0
   - name: ghcr.io/test-intelligence/testlookup/backend
     newName: REGISTRY.azurecr.io/testlookup/backend
-    newTag: "v0.1.1"
+    newTag: "v0.2.0"
   - name: ghcr.io/test-intelligence/testlookup/frontend
     newName: REGISTRY.azurecr.io/testlookup/frontend
-    newTag: "v0.1.1"
+    newTag: "v0.2.0"
   - name: ghcr.io/test-intelligence/testlookup/mcp
     newName: REGISTRY.azurecr.io/testlookup/mcp
-    newTag: "v0.1.1"
+    newTag: "v0.2.0"

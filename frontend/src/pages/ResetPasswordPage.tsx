@@ -40,7 +40,8 @@ export default function ResetPasswordPage() {
       await api.post('/api/v1/auth/first-time-reset', {
         new_password: newPassword,
         confirm_password: confirmPassword,
-      });
+      // The catch below shows the refusal; without this the global handler showed the same sentence a second time.
+      }, { suppressToast: true });
 
       logout();
       toast.success('Password updated. Sign in with your new password.');

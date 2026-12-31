@@ -23,18 +23,19 @@ from release_manifest import validate_manifest  # noqa: E402 - shared repository
 
 #: The disposable stack's data stores, pinned by digest.
 INFRASTRUCTURE = {
-    "postgres": "public.ecr.aws/docker/library/postgres@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139",
-    "mongo": "public.ecr.aws/docker/library/mongo@sha256:8bb4442761a63a8dda452744082cdac9644b429807eb977b42324a63cef59ca4",
+    "postgres": "mirror.gcr.io/library/postgres@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139",
+    "mongo": "mirror.gcr.io/library/mongo@sha256:8bb4442761a63a8dda452744082cdac9644b429807eb977b42324a63cef59ca4",
     "redis": "docker.io/valkey/valkey@sha256:2602ace2be6569bc2bbb06f873776516ab9089821525be34f4305c67eb9db02a",
     "minio": "ghcr.io/versity/versitygw@sha256:30292fc2eeacc67a36993b01f7a7a5e3361a19cced0e80c1d71cfa2a4b0a2499",
 }
 
-#: Registry prefix -> the same repository on Google's Docker Hub mirror. A pull by
-#: digest is the same bytes wherever it comes from, so only digest references fall
-#: back. ECR Public refused both 0.1.1 campaign attempts with "toomanyrequests: Data
-#: limit exceeded" (anonymous pulls from shared runner IPs, run 46293775305).
+#: Registry prefix -> the same repository on another registry. A pull by digest is
+#: the same bytes wherever it comes from, so only digest references fall back. ECR
+#: Public comes second: it refuses anonymous pulls from shared runner IPs with
+#: "toomanyrequests: Data limit exceeded", and Podman retries for two minutes per
+#: image before it gives up (8 minutes of run 52730914164).
 MIRRORS = {
-    "public.ecr.aws/docker/library/": "mirror.gcr.io/library/",
+    "mirror.gcr.io/library/": "public.ecr.aws/docker/library/",
     "docker.io/": "mirror.gcr.io/",
 }
 

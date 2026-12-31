@@ -27,8 +27,8 @@ import {
   summaryChips,
 } from './caseImportModel'
 import { newFoldersLine } from './folderModel'
-import { mappedLines } from './importMappingModel'
-import { resultLine, serverSentence, summaryLine, type ImportOutcomeFilter } from './importCasesModel'
+import { readAsLines } from './importMappingModel'
+import { countedAs, isArchive, resultLine, serverSentence, summaryLine, type ImportOutcomeFilter } from './importCasesModel'
 import ImportProgress from './ImportProgress'
 import ImportRows from './ImportRows'
 
@@ -71,8 +71,10 @@ function JobRows({ job, mapping, onOpenCase, onError }: Omit<BackgroundImportPro
 
   return (
     <ImportRows
+      format={job.format}
+      archive={isArchive(job.file_name)}
       headers={job.headers}
-      mapped={mappedLines(job.mapping_report)}
+      mapped={readAsLines(job, applied)}
       mapping={mapping}
       newFolders={newFoldersLine(job.new_folders, applied, job.new_folders_count)}
       chips={summaryChips(job, applied)}
@@ -121,7 +123,9 @@ export default function BackgroundImport({ job, mapping, onCancel, onOpenCase, o
       {!failedCheck && (
         <>
           <p data-import-summary="" className="m-0 text-sm font-medium text-[var(--color-text)]">
-            {check ? summaryLine(job.summary, modeOf(job)) : resultLine(job.summary, modeOf(job), job.apply_status)}
+            {check
+              ? summaryLine(job.summary, modeOf(job), countedAs(job.format, job.file_name))
+              : resultLine(job.summary, modeOf(job), job.apply_status, countedAs(job.format, job.file_name))}
           </p>
           <JobRows key={`${job.kind}-${job.status}`} job={job} mapping={mapping} onOpenCase={onOpenCase} onError={onError} />
           <button

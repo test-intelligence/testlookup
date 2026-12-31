@@ -4,8 +4,8 @@
 
 The fact base for the launch content. Every guide, blog post and piece of marketing copy in this folder is checked against these five files, and the files were checked against the code, not against the website or the older narrative pages.
 
-- **Checked against:** `main` at commit `ff9f251` (`VERSION` 0.1.1 plus the Unreleased section of the changelog), on 24 December 2026.
-- **How:** each file was written by reading source code, with a repository path and line for each claim. Nothing in these five files was run. The getting started guides were then walked on a running instance of the same commit.
+- **Checked against:** `main` at commit `efda6699e` (`VERSION` 0.1.1 plus the Unreleased section of the changelog), on 30 December 2026. The files were first written at `ff9f251` on 24 December 2026. In the re-check, every statement about code that changed between the two commits was read again; statements about files with no change were kept. Each file's first lines say which of its sections were read in full.
+- **How:** each file was written by reading source code, with a repository path and line for each claim. Nothing in these five files was run. The getting started guides were walked on a running instance of `ff9f251`, not of the later commit.
 - **Each file ends with** "Doc/code disagreements and things not to claim". Read that section before writing about its subject.
 
 | File | Covers |
@@ -41,7 +41,7 @@ Short version of the "things not to claim" sections. A piece of launch content t
 - The CLI, SDKs and MCP server are not on PyPI, npm, Maven Central or an MCP registry. A deployment serves the CLI wheel and SDK downloads; otherwise install from a clone.
 - There is no general GitHub Action and no Jenkins plugin. Jenkins, GitHub Actions and GitLab pipelines upload results with the CLI or `curl`.
 - GitHub checks, pull request comments, GitLab notes and statuses post nothing while `AI_OFFLINE_MODE=true`, which is the default.
-- The MCP server accepts an API key from a network caller only when the operator turns that on (`TESTLOOKUP_MCP_API_KEY_AUTH`). OAuth sign-in for ChatGPT and Claude connectors is built, off by default (`MCP_OAUTH_ENABLED`) and not tried against either product. Its `create_defect` tool only previews. Twelve MCP write tools need approval in the browser with a fresh MFA code.
+- The MCP server accepts an API key from a network caller only when the operator turns that on (`TESTLOOKUP_MCP_API_KEY_AUTH`). OAuth sign-in for ChatGPT and Claude connectors is built and off by default (`MCP_OAUTH_ENABLED`). Both products connected from their websites on 2026-12-30, for reading only. Its `create_defect` tool only previews. Sixteen MCP write tools need approval in the browser with a fresh MFA code.
 
 **Analytics and reports**
 - There is no code coverage. "Coverage" means which tests ran.
@@ -53,7 +53,7 @@ Short version of the "things not to claim" sections. A piece of launch content t
 
 **Flaky tests and releases**
 - A release or phase verdict is `GO`, `NO_GO` or `NOT_EVALUATED`. `CONDITIONAL_GO` exists only for a run.
-- The release gate uses a fixed rule, not the gate policy, and cannot be overridden. Gate policies drive the per-run recommendation, and only an administrator can change them.
+- The release gate uses a fixed rule and cannot be overridden. It reads two settings of the gate policy in force for the project, and they can only make it stricter: pull request test review, and test plan runs that block the release (`backend/app/services/release_gate_service.py`). The thresholds, bands and weights of a gate policy drive the per-run recommendation only, and only an administrator can change a policy.
 - The "council" is a deterministic service that assembles a run's decision inputs. It is not a group of agents voting.
 - Quarantine always needs a QA lead's approval.
 - The Fixer is disabled by default, has `shadow` and `suggest` modes only, and generates nothing in offline mode.
@@ -67,7 +67,7 @@ Short version of the "things not to claim" sections. A piece of launch content t
 - Ask AI needs a language model. Knowledge sources are registered through the API, and the flags behind them are off by default.
 
 **Test management and administration**
-- There are no test cycles, per-step manual results or UAT features. Manual results exist on test plan items.
+- There are no UAT features, and manual runs cannot be scheduled. A result for each step exists in test plan runs (flag `test_plan_runs`, on for a new install and off after an upgrade). With the flag off, a plan item holds one manual result.
 - Jira one-click issues need Jira Cloud and offline mode off. Automatic defect promotion is off on every install.
 - SSO, SCIM, required MFA, retention and audit sealing are off until an administrator turns them on.
 - Images are published for linux/amd64. Release verification uses `gh attestation verify` and needs release 0.1.1 or later.
@@ -89,7 +89,7 @@ The five inventory files were written from the code first. Walking the product a
 - In Auto mode one engine is chosen when an analysis starts. It is not a per-test chain.
 - The ML classifier's 200 samples include unreviewed stored results at confidence 80 or more, not only human labels. With the demo data it is trained on the first night.
 - Classification hints have a page: Failures, Categories tab, **Classification hints** (QA lead).
-- The stored analysis of a test can be read from QA Engineer up, not by a Viewer or Tester.
+- The full stored analysis of a test (evidence, recommended actions) can be read from QA Engineer up, not by a Viewer or Tester. Every project member still sees a short version in the test's history and in **Export analysis history**: category, confidence, model and the first 300 characters of the root cause.
 - The Ask AI sidebar entry depends on the analysis mode and the flag, not on a reachable model.
 - **Create Jira Defect** in the test panel has no form and always waits for approval.
 
@@ -131,7 +131,7 @@ The eight [use-case guides](../guides/README.md) went through the same walk and 
 
 **Flaky tests and releases**
 
-- The Detected list is rebuilt by **Refresh**, or when the project has no stored list. A new upload does not update it. One scoring pass covers at most 500 tests.
+- The Detected list is rebuilt by **Refresh**, or when the project has no stored list. A new upload does not update it. One scoring pass reads at most 200,000 results and scores every test in them; there is no limit on the number of tests.
 - The "consistent failure" mark means fewer than 2 flips in the newest 10 stored results.
 - The quarantine window is `quarantine_duration_days` (default 14, 1 to 90). The SLA sets the stale date only. The page has no field for the length; the API and `testlookup quarantine approve --days` set it.
 - QA Lead actions with a scoped API key need the `project:admin` scope. That includes `testlookup release gate --evaluate` and the quarantine commands.
@@ -144,7 +144,7 @@ The eight [use-case guides](../guides/README.md) went through the same walk and 
 
 **Analytics and reports**
 
-- The Failures banner divides by passed, failed and skipped. Any flaky test turns the banner to "Flaky".
+- The Failures banner works out its pass rate from passed, failed and broken results; skipped results are left out. Any flaky test turns the banner to "Flaky".
 - Home shows change against the previous period as relative percent. Trends shows percentage points.
 - Pages do not share one clock. Home, Trends, Explorer charts and the Runs list count by execution time. Coverage totals, Top failing, the Execution time tab and New failures in 24 hours count by received time.
 - The Coverage pass rate is per execution. The Suites list divides by every test with a latest result, skipped and broken included.
@@ -158,10 +158,10 @@ The eight [use-case guides](../guides/README.md) went through the same walk and 
 
 **Test management**
 
-- **Export** contains authored cases only and ignores the Suite filter. Every project member can export, a Viewer included.
+- **Export** contains authored cases only. It applies the list's filters, the **Suite** filter and the **AI drafts** view included. Every project member can export, a Viewer included.
 - The short New test case form saves severity Medium, which is not one of the five listed severities. Choose one in Edit.
-- The Plans page adds cases a whole suite at a time and offers passed, failed and blocked. Single cases, skipped, notes and duration exist in the API only.
-- Manual plan results do not reach runs, pass rates or the release gate. They do count as a case's **Last run**.
+- With test plan runs off, the Plans page adds cases a whole suite at a time and offers passed, failed and blocked; single cases, skipped, notes and duration exist in the API only. With test plan runs on, a run offers passed, failed, blocked and skipped, with a note, for each step.
+- Manual plan results do not reach runs or pass rates. They count in a release's gate only when test plan runs are on, the run names that release and the project's gate policy says test plan runs block. They do count as a case's **Last run**.
 - The automated health part is the share of automated cases against its target, capped at 100.
 
 **Deployment**
@@ -187,8 +187,7 @@ The five [technical blog posts](../blog/README.md) were checked against the code
 - The duration signal is fed only while performance regression detection is on.
 - An environment can come from the CI provider and the branch class, so builds of `main` and of feature branches on one CI system count as two environments.
 - JUnit XML from a single known environment can score at most 0.55.
-- The 500 tests scored in one pass are not ranked, and the same tests are left out each pass.
-- A skipped result counts as not failed, so a failure followed by a skip is a flip.
+- A skipped result is passed over. Only passed, failed and broken results count, so a failure followed by a skip is not a flip.
 - The likely cause and label are worked out on each page load from the newest 30 results. They are not stored.
 
 **Ingestion and analysis**
@@ -208,10 +207,10 @@ The five [technical blog posts](../blog/README.md) were checked against the code
 
 **MCP server**
 
-- The MCP server signs in as a user with a session token. It does not use an API key or scopes.
+- Over stdio the MCP server sends `TESTLOOKUP_API_KEY` when one is configured, and otherwise signs in as a user with a session token. A network caller's API key is accepted only with `TESTLOOKUP_MCP_API_KEY_AUTH` on, and an OAuth token only with `TESTLOOKUP_MCP_OAUTH` on.
 - A gated tool call receives an approval id. The reviewer approves in a browser with their own multi-factor code.
-- The approval is enforced when the write carries the approval header. A direct REST call with the same account's credential is governed by the account's role alone, on eleven of the twelve routes.
-- `GOVERNANCE_REQUIRES_INTERACTIVE_SESSION` does not restrict the MCP server.
+- The approval is enforced when the write carries the approval header. A direct REST call with the same account's credential is governed by the account's role alone, on fifteen of the sixteen routes.
+- `GOVERNANCE_REQUIRES_INTERACTIVE_SESSION` does not restrict an MCP server that signs in with a session token. It refuses one that sends an API key or an OAuth token.
 - `refresh_intelligence` needs only read access to the run.
 
 ## Corrections found while writing the marketing material

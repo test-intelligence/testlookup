@@ -2,7 +2,8 @@
 
 Both 0.1.1 campaign attempts (run 46293775305, 2026-11-29) blocked every journey: ECR
 Public refused the Postgres and MongoDB pulls with "toomanyrequests: Data limit
-exceeded" from the shared runner IPs.
+exceeded" from the shared runner IPs. Google's mirror is asked first since run
+52730914164 (2026-12-30), where four such refusals cost 8 minutes before the fallback.
 """
 from __future__ import annotations
 
@@ -42,14 +43,18 @@ def _images(tmp_path):
 
 
 @pytest.mark.parametrize("reference, mirror", [
-    (PG, "mirror.gcr.io/library/postgres@sha256:" + PG.split("@sha256:")[1]),
-    (MONGO, "mirror.gcr.io/library/mongo@sha256:" + MONGO.split("@sha256:")[1]),
+    (PG, "public.ecr.aws/docker/library/postgres@sha256:" + PG.split("@sha256:")[1]),
+    (MONGO, "public.ecr.aws/docker/library/mongo@sha256:" + MONGO.split("@sha256:")[1]),
     (VALKEY, "mirror.gcr.io/valkey/valkey@sha256:" + VALKEY.split("@sha256:")[1]),
     (VERSITY, None),  # ghcr.io has no mirror here
-    ("public.ecr.aws/docker/library/postgres:16", None),  # a tag is not the same bytes everywhere
+    ("mirror.gcr.io/library/postgres:16", None),  # a tag is not the same bytes everywhere
 ])
 def test_only_digest_references_have_a_mirror_and_keep_their_digest(reference, mirror):
     assert ephemeral.mirror_of(reference) == mirror
+
+
+def test_the_registry_that_runs_out_is_never_asked_first():
+    assert not [ref for ref in ephemeral.INFRASTRUCTURE.values() if ref.startswith("public.ecr.aws/")]
 
 
 def test_a_refused_registry_falls_back_to_the_same_digest_on_the_mirror(tmp_path):
