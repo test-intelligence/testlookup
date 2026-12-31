@@ -37,10 +37,12 @@ instance ``smtp_config`` / ``ai_config`` / ``integrations_config`` secret rows.
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 import random
 import secrets as _secrets
 import uuid
+import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta, timezone
 from typing import Any, Optional
@@ -62,6 +64,14 @@ from app.services.project_export_entities import (
 )
 
 _TAG_LETTERS = "ghjkmnpqrstvwxyz"     # non-hex: a tag can never read as part of a uuid
+
+# About 1 MB of one line. A JSONL part that is nearly all this text packs about 280 times, past the import's
+# limit of 200 (``IMPORT_HISTORY_MAX_RATIO``): the export writes such a part unpacked. One row
+# (``run_intelligence_snapshots.payload["console"]``) and one stored document (``run_summaries.transcript``)
+# of the FAILED run hold it, each alone in its part.
+REPEATED_TEXT = "2026-12-01 10:00:00 INFO waiting for the payment gateway to answer\n" * 15_000
+REPEATED_ROW_PART = "entities/run_intelligence_snapshots/part-0001.jsonl"
+REPEATED_DOCUMENT_PART = "documents/run_summaries/part-0001.jsonl"
 
 
 @dataclass(frozen=True)
@@ -700,8 +710,9 @@ async def _seed_history_results(db: AsyncSession, seed: SeededProject, s: Sentin
                              diff_payload={"new_failures": [case.test_fingerprint]}), RUN_FAILED),
         _row(seed, m.RunCommitRange(id=uuid.uuid4(), run_id=failed.id, project_id=pid, base_run_id=old.id,
                                     commits=[{"sha": "q" * 7}]), RUN_FAILED),
-        _row(seed, m.RunIntelligenceSnapshot(id=uuid.uuid4(), run_id=failed.id,
-                                             payload={"summary": "One gateway failure"}), RUN_FAILED),
+        _row(seed, m.RunIntelligenceSnapshot(
+            id=uuid.uuid4(), run_id=failed.id,
+            payload={"summary": "One gateway failure", "console": REPEATED_TEXT}), RUN_FAILED),
         _row(seed, m.TestHealthRecommendation(id=uuid.uuid4(), test_run_id=failed.id, test_case_id=case.id,
                                               test_name=case.test_name, health_score=70), RUN_FAILED),
     ]
@@ -819,7 +830,7 @@ def _history_documents(seed: SeededProject, r: dict[str, Any], s: Sentinels, now
              "project_id": pid, "retention_scope": "project_session"},
         ],
         "run_summaries": [{"test_run_id": run, "project_id": pid, "build_number": r["failed"].build_number,
-                           "summary": "One gateway failure", "generated_at": now}],
+                           "summary": "One gateway failure", "transcript": REPEATED_TEXT, "generated_at": now}],
         "ai_run_versions": [{"version_id": str(uuid.uuid4()), "test_run_id": run, "project_id": pid,
                              "kind": "run_summary", "version": 1, "pipeline_run_id": done,
                              "content_sha256": "e" * 64, "generated_at": now, "payload": {"text": "summary"}}],
@@ -870,10 +881,30 @@ async def _seed_history_documents(mongo: Any, seed: SeededProject, docs: dict[st
 
 _PNG_MAGIC = bytes([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
 
+#: Attachments an import once refused although the export had written them (2026-12-31). A trace is a ZIP whose
+#: key ends in ``.zip`` (the export stores it as it is). A workbook is a ZIP under another name (the export
+#: deflates it, and its first bytes still say ZIP). A log of one repeated line deflates about 290 times, past
+#: ``IMPORT_HISTORY_MAX_RATIO`` (200): the history round trip asserts that, so a shorter log cannot pass unseen.
+TRACE_SUFFIX = "playwright/trace.zip"
+WORKBOOK_SUFFIX = "allure/attachments/evidence.xlsx"
+LOG_SUFFIX = "logs/worker.log"
+_LOG_LINE = b"2026-12-01 10:00:00 INFO waiting for the payment gateway to answer\n"
+_LOG_LINES = 5_000                           # 340 KB
+
+
+def _zip_of(members: dict[str, bytes]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, data in members.items():
+            zf.writestr(name, data)
+    return buf.getvalue()
+
 
 async def _seed_history_objects(storage: Any, seed: SeededProject, r: dict[str, Any], object_bytes: int) -> None:
-    """Two objects under the FAILED run's prefix (a JSON result and a PNG of ``object_bytes``), one ingest input
-    under ``uploads/{pid}/{run}/queued/`` and one under the OLD run's refused prefix — the last two never travel."""
+    """Five objects under the FAILED run's prefix (a JSON result, a PNG of ``object_bytes``, and the three
+    attachments above: a ZIP, a ZIP under another name, a log that deflates past the import's ratio limit), one
+    ingest input under ``uploads/{pid}/{run}/queued/`` and one under the OLD run's refused prefix — the last two
+    never travel."""
     pid, tag = seed.project_id, seed.tag
     root = r["failed"].minio_prefix
     payloads = {
@@ -881,6 +912,13 @@ async def _seed_history_objects(storage: Any, seed: SeededProject, r: dict[str, 
                                             "application/json", "minio_prefix"),
         f"{root}allure/attachments/checkout.png": (_PNG_MAGIC + os.urandom(max(0, object_bytes - len(_PNG_MAGIC))),
                                                    "image/png", "minio_prefix"),
+        f"{root}{TRACE_SUFFIX}": (_zip_of({"trace.trace": b'{"type": "context-options"}\n',
+                                           "resources/page.html": b"<html><body>checkout</body></html>"}),
+                                  "application/zip", "minio_prefix"),
+        f"{root}{WORKBOOK_SUFFIX}": (_zip_of({"[Content_Types].xml": b"<Types/>", "xl/workbook.xml": b"<workbook/>"}),
+                                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                     "minio_prefix"),
+        f"{root}{LOG_SUFFIX}": (_LOG_LINE * _LOG_LINES, "text/plain", "minio_prefix"),
         f"uploads/{pid}/{r['failed'].id}/queued/{tag}qz.json": (b'{"queued": true}', "application/json",
                                                                "ingest_input"),
         f"{r['old'].minio_prefix}allure/old-result.json": (b'{"name": "old"}', "application/json", "refused_prefix"),

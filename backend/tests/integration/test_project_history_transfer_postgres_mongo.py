@@ -492,8 +492,23 @@ def _rezip(members: dict[str, bytes], *, relist: bool = True, unsign: bool = Tru
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for name, data in members.items():
-            zf.writestr(name, data)
+            zf.writestr(name, data, compress_type=_method_of_the_export(name, data))
     return buf.getvalue()
+
+
+def _method_of_the_export(name: str, data: bytes) -> int:
+    """How the export writes a member here: packed, but a part that would then be more than the import's limit
+    times its packed size is written as it is (the seed's repeated-text row and document are such parts; packed,
+    the import refuses the archive for them before it reaches what a variant was made to show)."""
+    from app.services import project_export_vocab as vocab
+
+    if not name.endswith(".jsonl"):
+        return zipfile.ZIP_DEFLATED
+    probe = io.BytesIO()
+    with zipfile.ZipFile(probe, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(name, data)
+        packed = zf.getinfo(name).compress_size
+    return zipfile.ZIP_STORED if len(data) > vocab.IMPORT_HISTORY_MAX_RATIO * packed else zipfile.ZIP_DEFLATED
 
 
 # ── reading a project's rows, documents and objects ──────────────────────────
@@ -740,6 +755,67 @@ async def test_every_object_is_under_the_copys_root_with_the_sources_bytes(env, 
         assert prefix is None or prefix.startswith(f"{copy}/")
     for prefix in (await _values(env, "test_cases", "minio_s3_prefix", copy)).values():
         assert prefix is None or prefix.startswith(f"{copy}/")
+
+
+async def test_an_attachment_that_is_a_zip_and_a_log_that_deflates_past_the_limit_arrive_byte_for_byte(env, imported):
+    """The export wrote these three attachments of a run and the import refused the archive for them (2026-12-31):
+    a trace that is a ZIP ("Entry N is a nested archive"), a workbook, which is a ZIP under another name (the
+    same, by its first bytes), and a log of one repeated line ("a compression ratio of 341x; the limit is 200x").
+    Each member is first shown to BE what was refused, so this cannot pass on an archive that never held one."""
+    from app.services import project_export_vocab as vocab
+    from app.services.project_export_objects import rebuild_prefix
+    from tests.integration.project_transfer_seed import LOG_SUFFIX, TRACE_SUFFIX, WORKBOOK_SUFFIX
+
+    source, copy = env.seeded.project_id, imported.copy
+    suffixes = (TRACE_SUFFIX, WORKBOOK_SUFFIX, LOG_SUFFIX)
+    lines = {line["suffix"]: line for line in _index_lines(env.archive) if line["suffix"] in suffixes}
+    assert set(lines) == set(suffixes)
+    with zipfile.ZipFile(io.BytesIO(env.archive)) as zf:
+        info = {suffix: zf.getinfo(lines[suffix]["member"]) for suffix in suffixes}
+        magic = {suffix: zf.read(info[suffix])[:4] for suffix in suffixes}
+    assert info[TRACE_SUFFIX].compress_type == zipfile.ZIP_STORED and magic[TRACE_SUFFIX] == b"PK\x03\x04"
+    assert info[WORKBOOK_SUFFIX].compress_type == zipfile.ZIP_DEFLATED and magic[WORKBOOK_SUFFIX] == b"PK\x03\x04"
+    log = info[LOG_SUFFIX]
+    assert log.compress_type == zipfile.ZIP_DEFLATED
+    assert log.file_size > vocab.IMPORT_HISTORY_MAX_RATIO * log.compress_size, (log.file_size, log.compress_size)
+
+    prefixes = await _values(env, "test_runs", "minio_prefix", source)
+    for suffix in suffixes:
+        line = lines[suffix]
+        src_prefix = prefixes[uuid.UUID(line["run_id"])]
+        new_prefix = rebuild_prefix(src_prefix, source_project_id=source, new_project_id=copy)
+        assert new_prefix and new_prefix.startswith(f"{copy}/")
+        original = await env.storage.get_object_content(src_prefix + suffix)
+        arrived = await env.storage.get_object_content(new_prefix + suffix)
+        assert arrived == original, suffix
+        assert (len(arrived), _sha(arrived)) == (line["bytes"], line["sha256"]), suffix
+
+
+async def test_a_row_and_a_document_that_pack_past_the_imports_limit_travel_unpacked_and_arrive_whole(env, imported):
+    """The import refuses a member packed more than ``IMPORT_HISTORY_MAX_RATIO`` times, and keeps refusing one:
+    it parses the parts. A row and a stored document that are nearly all one repeated line made such parts, so
+    the export writes those unpacked. Each part is first shown to BE past the limit when packed."""
+    from app.db.mongo import Collections
+    from app.services import project_export_vocab as vocab
+    from tests.integration.project_transfer_seed import REPEATED_DOCUMENT_PART, REPEATED_ROW_PART, REPEATED_TEXT
+
+    with zipfile.ZipFile(io.BytesIO(env.archive)) as zf:
+        unpacked = sorted(i.filename for i in zf.infolist()
+                          if i.compress_type == zipfile.ZIP_STORED and i.filename.endswith(".jsonl"))
+        assert unpacked == sorted([REPEATED_ROW_PART, REPEATED_DOCUMENT_PART])
+        for part in unpacked:
+            content = zf.read(part)
+            assert content.count(b"\n") == 1, f"{part}: one line was expected"
+            packed = io.BytesIO()
+            with zipfile.ZipFile(packed, "w", compression=zipfile.ZIP_DEFLATED) as again:
+                again.writestr(part, content)
+                packed_size = again.getinfo(part).compress_size
+            assert len(content) > vocab.IMPORT_HISTORY_MAX_RATIO * packed_size, (part, len(content), packed_size)
+
+    payloads = list((await _values(env, "run_intelligence_snapshots", "payload", imported.copy)).values())
+    assert [p["console"] for p in payloads] == [REPEATED_TEXT]
+    (summary,) = (await _documents(env, imported.copy))[Collections.RUN_SUMMARIES]
+    assert summary["transcript"] == REPEATED_TEXT
 
 
 async def _purge_hour(env: Any, project_id: uuid.UUID) -> datetime:
