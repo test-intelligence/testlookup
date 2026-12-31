@@ -38,6 +38,10 @@ backup taken in step 2 together with the previous version's images.
 
 ## Unreleased
 
+### Requirement links containing backslashes (exploratory QA C2)
+
+CSV/XLSX exports now mark requirement cells needing backslash escaping with `testlookup-requirements-v2:`. Import those files with this version or newer; old importers do not understand the marker. Unmarked files retain their legacy decoding. For old exports with ambiguous trailing backslashes, re-export the stored cases instead of guessing the original link boundaries. No database migration is required.
+
 ### Summary report flaky percentage
 
 The Summary report response still includes the required `flaky_rate_pct` field,
