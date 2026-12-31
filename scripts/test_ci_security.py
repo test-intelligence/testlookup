@@ -151,11 +151,13 @@ def test_backend_coverage_combines_executed_tests_on_the_same_checkout() -> None
 def test_mcp_coverage_has_its_own_measured_floor() -> None:
     script = "\n".join(_runs(_jobs()["mcp-test"]))
     assert "pip install --require-hashes -r ../scripts/requirements-ci.txt" in script
+    # Whole arguments, not substrings: `--cov=tools` is also the start of `--cov=toolsets`.
+    arguments = set(script.split())
     for target in (
-        "client", "config", "prompts", "resources", "review_notice",
-        "server", "token_verifier", "tools",
+        "client", "config", "find_api", "parameters", "prompts", "resources", "review_notice",
+        "server", "token_verifier", "tools", "toolsets",
     ):
-        assert f"--cov={target}" in script
+        assert f"--cov={target}" in arguments, target
     assert "--cov-report=xml:coverage.xml" in script
     assert "--cov-fail-under=93" in script
 

@@ -2125,12 +2125,15 @@ def test_the_real_repo_runs_every_suite_and_the_mcp_step_is_what_runs_it() -> No
           python -m pytest tests -q \\
             --cov=client \\
             --cov=config \\
+            --cov=find_api \\
+            --cov=parameters \\
             --cov=prompts \\
             --cov=resources \\
             --cov=review_notice \\
             --cov=server \\
             --cov=token_verifier \\
             --cov=tools \\
+            --cov=toolsets \\
             --cov-report=term-missing \\
             --cov-report=xml:coverage.xml \\
             --cov-fail-under=93

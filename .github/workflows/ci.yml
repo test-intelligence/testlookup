@@ -1901,12 +1901,15 @@ jobs:
           python -m pytest tests -q \
             --cov=client \
             --cov=config \
+            --cov=find_api \
+            --cov=parameters \
             --cov=prompts \
             --cov=resources \
             --cov=review_notice \
             --cov=server \
             --cov=token_verifier \
             --cov=tools \
+            --cov=toolsets \
             --cov-report=term-missing \
             --cov-report=xml:coverage.xml \
             --cov-fail-under=93
