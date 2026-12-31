@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { backendUrl } from '@/services/api'
 
 import { useAuthStore } from '@/store/authStore'
 import CliUploadPanel from './CliUploadPanel'
@@ -17,7 +18,9 @@ const { wheel, copy } = vi.hoisted(() => ({
 vi.mock('@/hooks/useCliWheel', () => ({ useCliWheel: () => wheel }))
 vi.mock('@/utils/clipboard', () => ({ copyTextToClipboard: (text: string) => copy.fn(text) }))
 
-const ORIGIN = window.location.origin
+// The API's address as this build reaches it: the page's own origin, or the address in VITE_API_BASE_URL
+// (CI sets one). `api.backendUrl.test.ts` covers what backendUrl gives for each.
+const ORIGIN = backendUrl('/').replace(/\/+$/, '')
 const WHEEL_PATH = '/api/v1/sdk/cli/testlookup_cli-0.4.0-py3-none-any.whl'
 
 function serveWheel() {
@@ -55,8 +58,10 @@ describe('CliUploadPanel (issue 987)', () => {
       `testlookup init --url ${ORIGIN} --project Payments`,
       'testlookup upload results.xml',
     ])
-    // The address is the one this browser uses for the API, never a fixed localhost:8000.
-    expect(screen.getByTestId('cli-upload-panel').textContent).not.toContain('localhost:8000')
+    // Every address in the panel is the one this browser uses for the API: none is built in
+    // (a fixed localhost:8000 was, once; CI's own API address is that one, so the name proves nothing).
+    const addresses = (screen.getByTestId('cli-upload-panel').textContent ?? '').match(/https?:\/\/[^\s/"']+/g) ?? []
+    expect(addresses).toEqual([new URL(ORIGIN).origin, new URL(ORIGIN).origin])
     expect(screen.queryByTestId('cli-upload-from-source')).toBeNull()
     expect(screen.getByTestId('cli-upload-panel')).toHaveTextContent('Python 3.11 or later (this server offers version 0.4.0)')
   })

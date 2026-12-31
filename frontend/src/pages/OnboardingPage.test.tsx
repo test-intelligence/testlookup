@@ -4,7 +4,12 @@ import { SWRConfig } from 'swr'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuthStore } from '@/store/authStore'
+import { backendUrl } from '@/services/api'
 import OnboardingPage from './OnboardingPage'
+
+// The API's address as this build reaches it: the page's own origin, or the address in VITE_API_BASE_URL
+// (CI sets one). `api.backendUrl.test.ts` covers what backendUrl gives for each.
+const API_ADDRESS = backendUrl('/').replace(/\/+$/, '')
 
 type MockProject = { id: string; name: string }
 
@@ -512,7 +517,7 @@ describe('OnboardingPage', () => {
     renderPage()
 
     expect(await screen.findByRole('heading', { name: 'Upload from the CLI' })).toBeInTheDocument()
-    expect(initCommand()).toBe(`testlookup init --url ${window.location.origin} --project "Web shop"`)
+    expect(initCommand()).toBe(`testlookup init --url ${API_ADDRESS} --project "Web shop"`)
   })
 
   it('in the project picker the panel names no project: init asks', async () => {
@@ -522,7 +527,7 @@ describe('OnboardingPage', () => {
     renderPage()
 
     await screen.findByTestId('onboarding-project-choice')
-    expect(initCommand()).toBe(`testlookup init --url ${window.location.origin}`)
+    expect(initCommand()).toBe(`testlookup init --url ${API_ADDRESS}`)
   })
 
   it('/getting-started#upload-from-the-cli scrolls to the panel (the Home first-run card links there)', async () => {

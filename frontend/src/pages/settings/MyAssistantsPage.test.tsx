@@ -8,6 +8,11 @@ import toast from 'react-hot-toast'
 import { MemoryRouter } from 'react-router-dom'
 import { SWRConfig } from 'swr'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { backendUrl } from '@/services/api'
+
+// The API's address as this build reaches it: the page's own origin, or the address in VITE_API_BASE_URL
+// (CI sets one). `api.backendUrl.test.ts` covers what backendUrl gives for each.
+const API_ADDRESS = backendUrl('/').replace(/\/+$/, '')
 
 const details = vi.hoisted(() => vi.fn())
 const list = vi.hoisted(() => vi.fn())
@@ -186,8 +191,8 @@ describe('MyAssistantsPage — the steps for each assistant', () => {
     const texts = stepTexts('Steps for Claude Desktop')
     expect(texts[0]).toContain('testlookup-claude-desktop.mcpb')
     expect(texts[1]).toContain('For TestLookup address, enter the address of this TestLookup’s API:')
-    // Same-origin in this test, as behind the web server's proxy: the page's own origin, without a path.
-    expect(within(steps()).getByText(window.location.origin)).toBeInTheDocument()
+    // The API's address, without a path: the page's own origin behind the web server's proxy.
+    expect(within(steps()).getByText(API_ADDRESS)).toBeInTheDocument()
     expect(texts[2]).toContain('For TestLookup API key, create a key under Admin, Account, My API keys')
     expect(texts[2]).toContain('choose the project:read scope')
     expect(texts[2]).toContain('A key from Streaming API keys does not work: it sends results and reads nothing.')
@@ -195,7 +200,7 @@ describe('MyAssistantsPage — the steps for each assistant', () => {
     expect(screen.queryByTestId('assistant-no-keys')).toBeNull()
 
     fireEvent.click(within(steps()).getByRole('button', { name: 'Copy the testlookup address' }))
-    await waitFor(() => expect(copy).toHaveBeenCalledWith(window.location.origin))
+    await waitFor(() => expect(copy).toHaveBeenCalledWith(API_ADDRESS))
     // Never the MCP server's address: the extension runs its own server and talks to the API.
     expect(copy).not.toHaveBeenCalledWith(SERVER)
   })
