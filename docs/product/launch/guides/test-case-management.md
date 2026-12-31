@@ -178,7 +178,7 @@ To retire a case, a QA lead presses **Deprecate…** and gives a reason. A depre
 
 ## 4. Import and export cases
 
-**Import** (`TESTER`, one project selected) reads a CSV file or the first sheet of an Excel workbook (`.xlsx`). On `main` after `810f6a0a3` it also reads Gherkin `.feature` files, one at a time, several together, from a folder or from a `.zip`, each at most 5 MB. The steps and limits below describe a CSV or Excel file; the in-app guide's **Importing cases** section covers feature files.
+**Import** (`TESTER`, one project selected) reads a CSV file or the first sheet of an Excel workbook (`.xlsx`). On `main` after `810f6a0a3` it also reads Gherkin `.feature` files, one at a time, several together, from a folder or from a `.zip`, each at most 5 MB. After release 0.2.0 was prepared, `main` also reads the `.xml` file that TestRail's **Export to XML** writes. The steps and limits below describe a CSV or Excel file; the in-app guide's **Importing cases** section covers feature files and TestRail exports.
 
 | Limit | Value |
 |---|---|

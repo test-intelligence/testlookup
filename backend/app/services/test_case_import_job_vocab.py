@@ -15,6 +15,7 @@ from app.core.test_library_vocab import (
     IMPORT_NO_TITLE_COLUMN,
     IMPORT_OUTCOMES,
     IMPORT_UPSERT_OUTCOMES,
+    XML,
 )
 
 #: ``check`` reads the file and writes no case. Applying it turns the same row into an ``import``.
@@ -83,6 +84,7 @@ MEDIA_TYPES: dict[str, str] = {
     "csv": "text/csv; charset=utf-8",
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     GHERKIN: "text/plain; charset=utf-8",
+    XML: "application/xml",
 }
 #: A ``.zip`` of feature files is stored as what it is.
 ARCHIVE_MEDIA_TYPE = "application/zip"

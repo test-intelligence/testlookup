@@ -168,7 +168,7 @@ A QA lead can delete a plan nobody has recorded a result in: **Delete** on the p
 
 ## Importing test cases
 
-`POST /api/v1/test-management/cases/import?project_id=&dry_run=` (`TESTER`; multipart `file`) reads CSV (UTF-8, `,` `;` or tab) or `.xlsx` (the first sheet; formulas are read as their cached values, external links are not followed). `dry_run` defaults to `true` and writes nothing. The caps are checked before parsing goes further: 5 MB while reading (`413`), a workbook expanding past 50 MB (`422`, checked before the workbook is opened), 2,000 rows (`422`). Every case is created as a Draft through the normal create path (membership, suite resolution, version 1, audit entry), one savepoint per row, and the request commits once; the `Status` column is not applied unless an administrator asks for it ([below](#moving-from-another-tool-with-the-status-of-each-case)). Duplicates (the same title, objective, steps and expected result as an eligible case of the project, or an earlier row) are not created. One `test_case.imported` activity entry records the file name and the counts.
+`POST /api/v1/test-management/cases/import?project_id=&dry_run=` (`TESTER`; multipart `file`) reads CSV (UTF-8, `,` `;` or tab) or `.xlsx` (the first sheet; formulas are read as their cached values, external links are not followed). It also reads a [TestRail XML export](#a-testrail-xml-export). `dry_run` defaults to `true` and writes nothing. The caps are checked before parsing goes further: 5 MB while reading (`413`), a workbook expanding past 50 MB (`422`, checked before the workbook is opened), 2,000 rows (`422`). Every case is created as a Draft through the normal create path (membership, suite resolution, version 1, audit entry), one savepoint per row, and the request commits once; the `Status` column is not applied unless an administrator asks for it ([below](#moving-from-another-tool-with-the-status-of-each-case)). Duplicates (the same title, objective, steps and expected result as an eligible case of the project, or an earlier row) are not created. One `test_case.imported` activity entry records the file name and the counts.
 
 Imported text is untrusted and stored as typed: a cell starting `=`, `+`, `-`, `@`, tab or CR stays text; the Excel export escapes it with a leading `'` and the import removes exactly that one `'`, so export → import round-trips. A 2,000-row apply takes about 12 seconds on a local PostgreSQL (about 8 statements per row). A larger file is imported [in the background](#large-imports-in-the-background): above the size or the row limit the route answers `413` or `422` with `{"code": "import_too_large", "message"}`. An import that changed a case answers its `import_id`, where it can be [undone](#undoing-an-import).
 
@@ -244,6 +244,33 @@ Every answer has a `mapping_report`: each column of the file with its `state` (`
 On the page, **Import** opens **Map columns and values** by itself when the file has no title column or has a priority or a type TestLookup does not know. **Map columns and values** under the check opens it for any other file. After a change, check the file again: the import uses the mapping the check was made with. **Save this mapping** keeps it for the project under a name, and every member can choose it under **Saved mapping** for the next file. The person who saved it can update or delete it.
 
 A saved mapping is a saved view of the project: `POST /api/v1/saved-views` with `page` `test_management`, a `project_id` and `filters` of `{"kind": "case_import_mapping", "columns": …, "values": …}`. It is checked like the mapping of an import. `testlookup cases import` takes `--map`, `--map-value` and `--mapping` ([CLI](../cli/README.md#writing-test-cases)).
+
+### A TestRail XML export
+
+Both import routes also take the `.xml` file that TestRail's **Export to XML** writes for a suite, and the file that TestRail's own XML import reads (the same without the `<suite>` around its sections). The answer has `format` `xml`. The file is read as a sheet with one row for each `<case>`, numbered from 1 in the order of the file, so every rule of a spreadsheet import holds: the limits, the check before the import, the mapping, the background job and the undo.
+
+| Column of the sheet | From | Read as, when no mapping says otherwise |
+|---|---|---|
+| `TestRail ID` | `<id>`, as `testrail:C3863` | **External Ref** |
+| `Title` | `<title>` | **Title** |
+| `Section` | The names of the sections around the case, with `/` between them | **Folder path**; **Suite** in a project without folders |
+| `Suite` | The `<name>` of the suite | **Suite**. Not read in a project without folders, where `Section` is the suite |
+| `Type`, `Priority` | `<type>`, `<priority>` | **Type**, **Priority** |
+| `References` | `<references>`, as a list | **Requirements**, in a project with requirement links |
+| `Preconditions`, `Expected Result` | `<preconds>`, `<expected>` under `<custom>` | The columns of those names |
+| `Steps` | `<steps>` as text (a step for each line), or the `<step>` elements of a separated-steps field with their `<content>` and `<expected>` | **Steps JSON** |
+| `Mission`, `Goals` | `<mission>`, `<goals>` | **Objective**, **Description** |
+| `Template`, `Assigned To`, `Estimate`, `Milestone` | The elements of those names | Not read: `unknown` in the `mapping_report` until a mapping names them |
+| `Field: <Name>` | Every other element under `<custom>`: a choice by its `<value>`, several choices with `; ` between them | The project's own field of that name, if it has one |
+
+- A column is in the sheet only when some case has something in it. An update therefore never clears a field because TestRail wrote the element empty.
+- `mapping_report.columns` gives each column with `state` `read` and what it was read as (`reads_as`), so a caller sees `TestRail ID` → `External Ref` without knowing this table. `headers.ignored` names what the file holds beside its columns, such as `Section descriptions`.
+- A priority that is not critical, high, medium, low or P0 to P3 (TestRail's import format writes a number) makes its rows invalid until `values` maps it. A type with a character a type cannot have is stored in a form it can: `Smoke & Sanity` as `smoke and sanity`; `mapping_report.values` shows it, and `values` can map it to another type.
+- With `mode=upsert` a case is found by its `TestRail ID`, without an **ID** or **Version** column, and updates its test case in the columns the sheet has. A deprecated or archived test case is not updated. Without `mode=upsert` a case that was imported before is a `duplicate`; when it differs from its test case the reason says so.
+- The file can be UTF-8, UTF-16 with a byte order mark, or ISO-8859-1 when its XML declaration says so. A document type definition or an entity declaration is refused. An `.xml` file with another outermost element (a JUnit report, for example) answers `422` "This XML file is not a TestRail export of test cases…", one that cannot be read as XML `422` "The file could not be read as XML.", and one without a case `422` "The file has no test case." The background route gives the first two answers before it stores the file, when the start of the file already shows them; a file that cannot be read further on ends its check as `failed` with that sentence.
+- The exports of Zephyr Scale, Xray and qTest have no reader of their own. Their CSV and Excel exports are imported with a mapping, like TestRail's.
+
+`testlookup cases import export.xml --update` does the same from a terminal ([CLI](../cli/README.md#writing-test-cases)).
 
 ### Large imports in the background
 

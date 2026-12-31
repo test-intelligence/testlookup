@@ -3,6 +3,8 @@
 Pinned: the options become the ``mapping`` of the request, on the check and on the import, direct and in the background;
 a saved mapping is found by its name among the project's saved views and the options win over it; a file without a Title
 column names its columns and the option that says which one is the title; columns that nothing was read from are named.
+
+TM-1 I5: the columns of a TestRail export that were read under a TestLookup name are said, with what each was read as.
 """
 from __future__ import annotations
 
@@ -64,7 +66,8 @@ def server(monkeypatch):
             if state["direct"]:
                 return httpx.Response(422, json={"detail": state["direct"]})
             dry = request.url.params["dry_run"] == "true"
-            return httpx.Response(200, json={"dry_run": dry, "summary": _summary(create=2, created=0 if dry else 2), "rows": [], "headers": state["headers"]})
+            return httpx.Response(200, json={"dry_run": dry, "summary": _summary(create=2, created=0 if dry else 2), "rows": [], "headers": state["headers"],
+                                             "mapping_report": state.get("report")})
         if (method, path) == ("POST", JOBS):
             state["sent"].append(_mapping(request.content))
             return httpx.Response(202, json=state["jobs"].pop(0))
@@ -191,3 +194,33 @@ def test_columns_nothing_was_read_from_are_named(server, run):
     assert "These columns are not imported: Column 1, " in said and "Column 20 and 3 more." in said
     code, said = run("-o", "json")
     assert code == 0 and "not imported" not in said
+
+
+TESTRAIL = {"targets": ["Title"], "values": [], "columns": [
+    {"name": "TestRail ID", "state": "read", "reads_as": "External Ref"}, {"name": "Title", "state": "read", "reads_as": "Title"},
+    {"name": "Section", "state": "read", "reads_as": "Folder path"}, {"name": "priority", "state": "read", "reads_as": "Priority"},
+    {"name": "Assigned To", "state": "mapped", "reads_as": "Owner"}, {"name": "Estimate", "state": "unknown", "reads_as": None},
+    {"name": "Steps", "state": "read", "reads_as": "Steps JSON"},
+]}
+
+
+def test_the_columns_of_a_testrail_export_say_what_they_were_read_as(server, run, tmp_path):
+    server["report"], server["headers"] = TESTRAIL, {"unknown": ["Estimate"]}
+    export = tmp_path / "master.xml"
+    export.write_text("<suite><sections/></suite>", encoding="utf-8")
+    result = CliRunner().invoke(app, ["cases", "import", str(export), "-p", P1, "--map", "Assigned To=Owner"])
+    said = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", result.output).split())
+    assert result.exit_code == 0, said
+    # Not the column that is read by its own name, whatever its capitals, and not the one the caller mapped.
+    assert "Read: TestRail ID as External Ref, Section as Folder path, Steps as Steps JSON." in said
+    assert said.count("Read: ") == 1                              # once, though the file is checked and then imported
+    assert "This column is not imported: Estimate." in said
+
+
+def test_a_spreadsheet_read_by_its_own_names_says_nothing_about_them(server, run):
+    server["report"] = REPORT
+    code, said = run()
+    assert code == 0 and "Read: " not in said
+    server["report"] = TESTRAIL
+    code, said = run("-o", "json")
+    assert code == 0 and "Read: TestRail ID" not in said

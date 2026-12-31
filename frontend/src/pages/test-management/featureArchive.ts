@@ -14,7 +14,7 @@ import { formatNumber } from '@/utils/formatters'
 export const FEATURES_ZIP_NAME = 'feature-files.zip'
 export const FOLDER_LABEL = 'Choose a folder'
 export const NO_FEATURE_IN_FOLDER = 'The folder has no .feature file.'
-export const ONE_KIND_TEXT = 'Choose one CSV, Excel or .zip file, or feature files only.'
+export const ONE_KIND_TEXT = 'Choose one CSV, Excel, XML or .zip file, or feature files only.'
 /** = the server's limits for the feature files of one import (`JOB_MAX_ARCHIVE_BYTES`, `IMPORT_ARCHIVE_MAX_ENTRIES`). */
 export const FEATURES_MAX_BYTES = 20 * 1024 * 1024
 export const FEATURES_MAX_FILES = 20_000

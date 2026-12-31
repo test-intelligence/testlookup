@@ -6882,7 +6882,7 @@ class TestCaseImportResponse(BaseModel):
     project_id: uuid.UUID
     dry_run: bool
     file_name: str                             # <= 200, control characters dropped
-    format: str                                # IMPORT_FORMATS: csv | xlsx | gherkin
+    format: str                                # IMPORT_FORMATS: csv | xlsx | gherkin | xml
     mode: str = "create"                       # IMPORT_MODES: create | upsert
     apply_status: bool = False                 # the Status column is applied too (administrators only)
     headers: ImportHeaderReport

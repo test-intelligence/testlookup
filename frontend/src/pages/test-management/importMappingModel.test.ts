@@ -2,9 +2,10 @@
 import { describe, expect, it } from 'vitest'
 import type { ImportMapping, ImportMappingReport } from '@/types/test-library'
 import {
-  EMPTY_MAPPING, LEAVE_OUT, columnRows, headerKey, isEmptyMapping, mappedLines, mappingArgument, mappingFilters, needsMapping, refusedReport,
-  sameMapping, savedMapping, valueRows, withColumn, withValue,
+  EMPTY_MAPPING, LEAVE_OUT, columnRows, headerKey, isEmptyMapping, mappedLines, mappingArgument, mappingFilters, needsMapping, readAsLines,
+  readUnderAnotherName, refusedReport, sameMapping, savedMapping, valueRows, withColumn, withValue,
 } from './importMappingModel'
+import { FEATURE_TEXT, FEATURE_TEXT_UPSERT, TESTRAIL_TEXT, TESTRAIL_TEXT_UPSERT } from './importCasesModel'
 
 const column = (name: string, state: string, reads_as: string | null = null) => ({ name, state, reads_as })
 const value = (name: string, text: string, reads_as: string | null, mapped = false, rows = 1) => ({ column: name, value: text, rows, mapped, reads_as })
@@ -129,4 +130,45 @@ it('finds the columns in a refusal', () => {
   for (const none of [refusal('a sentence'), refusal({ code: 'x' }), refusal({ mapping_report: { columns: [] } }), null, new Error('x')]) {
     expect(refusedReport(none)).toBeNull()
   }
+})
+
+describe('what a file was read as (TM-1 I5)', () => {
+  const TESTRAIL: ImportMappingReport = {
+    columns: [
+      column('TestRail ID', 'read', 'External Ref'), column('Title', 'read', 'Title'), column('Section', 'read', 'Folder path'),
+      column('priority', 'read', 'Priority'), column('Assigned To', 'mapped', 'Owner'), column('Estimate', 'unknown'),
+      column('Steps', 'read', 'Steps JSON'),
+    ],
+    targets: ['Title', 'Priority', 'Owner'],
+    values: [value('Priority', 'Urgent', 'critical', true)],
+  }
+
+  it('names the columns that were read under another name, and not the ones read by their own', () => {
+    expect(readUnderAnotherName(TESTRAIL)).toEqual(['Read: TestRail ID as External Ref, Section as Folder path, Steps as Steps JSON'])
+    // A spreadsheet's columns are read by their own names, whatever their capitals and spaces: nothing to say.
+    expect(readUnderAnotherName(REPORT)).toEqual([])
+    expect(readUnderAnotherName({ ...REPORT, columns: [column('  feature   AREA ', 'read', 'Feature Area')] })).toEqual([])
+    expect([readUnderAnotherName(null), readUnderAnotherName(undefined)]).toEqual([[], []])
+    const many = Array.from({ length: 14 }, (_, n) => column(`C${n}`, 'read', `T${n}`))
+    expect(readUnderAnotherName({ ...REPORT, columns: many })[0]).toMatch(/C11 as T11 and 2 more$/)
+  })
+
+  it('says how a TestRail export is read before the import, by the mode, and only the mapping after it', () => {
+    const lines = ['Read: TestRail ID as External Ref, Section as Folder path, Steps as Steps JSON', 'Mapped columns: Assigned To as Owner', 'Mapped values: Urgent as Critical']
+    expect(readAsLines({ format: 'xml', mode: 'create', mapping_report: TESTRAIL }, false)).toEqual([TESTRAIL_TEXT, ...lines])
+    expect(readAsLines({ format: 'xml', mode: 'upsert', mapping_report: TESTRAIL }, false)).toEqual([TESTRAIL_TEXT_UPSERT, ...lines])
+    expect(readAsLines({ format: 'xml', mapping_report: TESTRAIL }, false)[0]).toBe(TESTRAIL_TEXT)
+    expect(readAsLines({ format: 'xml', mode: 'upsert', mapping_report: TESTRAIL }, true)).toEqual(lines.slice(1))
+    expect(readAsLines({ format: 'xml', mapping_report: null }, false)).toEqual([TESTRAIL_TEXT])
+  })
+
+  it('leaves a spreadsheet and a feature file as they were', () => {
+    expect(readAsLines({ format: 'csv', mode: 'upsert', mapping_report: REPORT }, false)).toEqual([])
+    const mapped = { ...REPORT, columns: [column('Summary', 'mapped', 'Title')] }
+    expect(readAsLines({ format: 'xlsx', mapping_report: mapped }, false)).toEqual(['Mapped columns: Summary as Title'])
+    expect(readAsLines({ format: 'xlsx', mapping_report: mapped }, true)).toEqual(['Mapped columns: Summary as Title'])
+    expect(readAsLines({ format: 'gherkin', mode: 'create', mapping_report: TESTRAIL }, false)).toEqual([FEATURE_TEXT])
+    expect(readAsLines({ format: 'gherkin', mode: 'upsert', mapping_report: null }, false)).toEqual([FEATURE_TEXT_UPSERT])
+    expect(readAsLines({ format: 'gherkin', mode: 'upsert', mapping_report: null }, true)).toEqual([])
+  })
 })

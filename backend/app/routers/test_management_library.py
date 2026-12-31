@@ -190,6 +190,29 @@ async def import_test_cases(
     ``mode=upsert`` its case is updated: title, suite, objective, preconditions,
     description, steps, parameters, test data and tags are what the file says
     now, and everything else on the case stays.
+
+    A TestRail XML export (``.xml``, TM-1 I5; what TestRail's Export to XML
+    writes) is read as a sheet with TestRail's own columns, a row for each
+    case. ``Title``, ``Type``, ``Priority``, ``Preconditions`` and ``Expected
+    Result`` are read by their names. ``TestRail ID`` is read as External Ref
+    (``testrail:C3863``), ``Section`` (the path of the case's sections,
+    ``Administration/Users``) as Folder path with folders on and as Suite
+    without them, ``Suite`` as Suite, ``Steps`` as Steps JSON (separated steps
+    with their expected results, or a step for each line of steps written as
+    one text), ``Mission`` as Objective, ``Goals`` as Description and
+    ``References`` as Requirements while requirement links are on. A field of
+    the TestRail project comes as ``Field: <name>`` and is read when the project
+    has a custom field of that name. Every other column is listed as unknown,
+    and ``mapping`` can say what to read it as, as for any file. Only a column
+    that some case has something in is there. A type TestLookup cannot keep as
+    written is read without the characters that stop it (``Smoke & Sanity`` as
+    ``smoke and sanity``); a priority it does not know needs ``mapping``.
+    Section descriptions are not imported, and the answer says so.
+
+    A TestRail case is found again by its TestRail ID. With ``mode=create`` a
+    case that was imported before is a ``duplicate``. With ``mode=upsert`` its
+    test case is updated with what the file says now, in the columns the file
+    has; it needs no ``ID`` or ``Version``.
     """
     await resolve_project_scope(db, current_user, str(project_id))   # FIRST: before the body is read
     mode = mode.strip().lower() if isinstance(mode, str) else "create"
