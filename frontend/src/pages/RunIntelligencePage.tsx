@@ -1343,7 +1343,8 @@ function VerdictBanner({
   const facts: BannerFact[] = [
     { label: 'Risk', value: verdict.gate === 'PENDING' || verdict.score === null ? '—' : `${verdict.score}/100` },
     { label: 'Blocking issues', value: blockers.length },
-    { label: 'Confidence', value: `${confidencePct}%` },
+    // The average confidence of the root causes; beside "Pending" it read as confidence in a decision nobody made.
+    { label: 'Confidence', value: verdict.gate === 'PENDING' ? '—' : `${confidencePct}%` },
   ]
   const lede = verdict.lede
     ?? (verdict.gate === 'PENDING' ? 'Awaiting analysis — no release decision available yet.' : '')

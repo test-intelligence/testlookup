@@ -303,6 +303,7 @@ def version_summary(
         "llm_provider": _str_or_none(provenance.get("llm_provider")),
         "llm_model": _str_or_none(provenance.get("llm_model")),
         "fallback_used": bool(provenance.get("fallback_used")),
+        "summary_fallback_used": bool(provenance.get("summary_fallback_used")),
         "deterministic": bool(provenance.get("deterministic")),
         "verdict": _str_or_none(meta.get("verdict")),
         "risk_score": _int_or_none(meta.get("risk_score")),

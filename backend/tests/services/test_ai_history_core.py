@@ -600,7 +600,8 @@ def test_meta_and_provenance_projections():
     assert meta["headline"].startswith("Two failures x") and len(meta["headline"]) == 200
     assert meta["analysed_tests"] == 2
     prov = core.provenance_from_summary(summary)
-    assert prov == {"analysis_mode": "deterministic", "llm_provider": "ollama", "llm_model": "m",
+    # Issue 1010: no model wrote a fallback summary, so none is named.
+    assert prov == {"analysis_mode": "deterministic", "llm_provider": None, "llm_model": None,
                     "fallback_used": True, "deterministic": True, "prompt_versions": {"s": "v1"}, "source": "stored"}
 
 

@@ -124,7 +124,9 @@ def build_executive_panel(
         if dominant:
             label = _CATEGORY_LABELS.get(top_category, top_category.lower().replace("_", " "))
             takeaways.append(
-                f"{dominant.count} of {failed} failures are {label}-related"
+                f"{dominant.count} of {failed} failures have no confirmed category"
+                if top_category == "UNKNOWN"
+                else f"{dominant.count} of {failed} failures are {label}-related"
             )
         if flaky_count > 0:
             takeaways.append(f"{flaky_count} test{'s' if flaky_count != 1 else ''} flagged as flaky")

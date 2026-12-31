@@ -73,6 +73,9 @@ class AIVersionSummary(BaseModel):
     llm_provider: Optional[str] = None
     llm_model: Optional[str] = None
     fallback_used: bool = False
+    #: digest rows: the run summary shown with this version was built from the
+    #: stored results; ``llm_model`` names what analysed the tests, not its author
+    summary_fallback_used: bool = False
     deterministic: bool = False
     verdict: Optional[str] = None
     risk_score: Optional[int] = None

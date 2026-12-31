@@ -128,9 +128,11 @@ def stage(monkeypatch, gates):
 
 def _meta(ids: list[str]) -> dict[str, dict[str, Any]]:
     # "xyzzy" matches no heuristic pattern, so tier 2 declines and tier 3 answers.
+    # One message each: the same message is put to the model once (issue 1010).
+    names = ("alpha", "beta", "gamma", "delta")
     return {
-        tc: {"test_name": f"test_{tc}", "severity": "NORMAL", "error_message": "xyzzy happened"}
-        for tc in ids
+        tc: {"test_name": f"test_{tc}", "severity": "NORMAL", "error_message": f"xyzzy happened in {name}"}
+        for tc, name in zip(ids, names, strict=False)
     }
 
 
