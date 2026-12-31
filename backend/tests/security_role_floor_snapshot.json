@@ -57,6 +57,7 @@
  "GET /api/v1/admin/maintenance/suite-membership-parity": {"role": "ADMIN"},
  "GET /api/v1/admin/maintenance/suite-membership-parity/{parity_run_id}": {"role": "ADMIN"},
  "GET /api/v1/admin/storage/deleted-projects": {"role": "ADMIN"},
+ "GET /api/v1/admin/system-health/signals": {"role": "ADMIN"},
  "GET /api/v1/agents/event-log/health": {"role": "QA_LEAD"},
  "GET /api/v1/ai-eval/agent-stack-release-gate/runs": {"role": "QA_LEAD"},
  "GET /api/v1/ai-eval/baselines": {"role": "QA_LEAD"},

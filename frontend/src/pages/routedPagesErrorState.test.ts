@@ -90,6 +90,8 @@ const REVIEWED: Record<string, ErrorState> = {
   'settings/AIConfigPage': 'own-error-ui',
   // W23c AGT-10: "Could not load the review gate." + Retry.
   'settings/ReviewGatePage': 'own-error-ui',
+  // Each panel shows its own failed read; `/health/details` failing reads "Unknown" (never the last answer).
+  'settings/SystemHealthPage': 'data-unavailable',
   'settings/DigestsPage': 'own-error-ui',
   'settings/SSOSettingsPage': 'own-error-ui',
   'settings/SeedDataPage': 'own-error-ui',

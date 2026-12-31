@@ -11,6 +11,10 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `APP_NAME` | `str` | `'TestLookup'` |
 | `APP_ENV` | `Literal['development', 'staging', 'production']` | `'development'` |
 | `OBSERVABILITY_INSTALLATION` | `str` | `''` |
+| `OBSERVABILITY_DASHBOARDS_URL` | `str` | `''` |
+| `OBSERVABILITY_ALERTS_URL` | `str` | `''` |
+| `OBSERVABILITY_LOGS_URL` | `str` | `''` |
+| `OBSERVABILITY_TRACES_URL` | `str` | `''` |
 | `APP_SECRET_KEY` | `str` | `'change-me-in-production'` |
 | `APP_SECRET_KEY_PREVIOUS` | `Optional[str]` | `None` |
 | `APP_DEBUG` | `bool` | `False` |
