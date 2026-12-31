@@ -92,7 +92,7 @@ test('M2 Update status: a status and trimmed notes → the triage PUT; blank not
   await open(FAILURE.name)
   let form = openedByHeading(page, 'Update triage status')
   await expect(form).toBeVisible()
-  await expect(form.getByRole('radio', { name: /^Reviewed & approved/ })).toBeChecked()
+  await expect(form.getByRole('radio', { name: /^No action needed/ })).toBeChecked()
   await form.getByRole('button', { name: 'Cancel' }).click()
   await expect(form).toHaveCount(0)
   await open(FAILURE.name)
@@ -105,12 +105,16 @@ test('M2 Update status: a status and trimmed notes → the triage PUT; blank not
   const lists = listReads(api)
   await open(FAILURE.name)
   form = openedByHeading(page, 'Update triage status')
+  // Issue 994: "Defect created" offers the defect form (Open defect form) and, for a defect logged
+  // elsewhere, "Set status only": the status and the notes, as before. What changed is said in the
+  // bar above the table (with Undo), no longer in a toast.
   await form.getByRole('radio', { name: /^Defect created/ }).check()
   await expect(form.getByLabel(/^Notes/)).toHaveAttribute('placeholder', 'https://your-jira/BUG-1234')
   await form.getByLabel(/^Notes/).fill('  https://jira.example.test/browse/SHOP-77  ')
-  await form.getByRole('button', { name: 'Update status' }).click()
+  await expect(form.getByRole('button', { name: 'Open defect form' })).toBeVisible()
+  await form.getByRole('button', { name: 'Set status only' }).click()
   await expect(form).toHaveCount(0)
-  await expect(page.getByText('Status updated to defect created')).toBeVisible()
+  await expect(page.getByTestId('inbox-triage-report')).toContainText(`"${FAILURE.name}" set to "Defect created".`)
   await expect(row(page, FAILURE.name), 'the row left the inbox').toHaveCount(0)
   await networkQuiet(page, api)
   expect(world.writes).toEqual([

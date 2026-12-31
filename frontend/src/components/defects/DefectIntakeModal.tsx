@@ -3,6 +3,11 @@
  * /defects header's "New defect" right under the page header. An
  * `InlineFormSection` named "New defect", as the dialog was: focus moves to
  * the title, Escape inside closes it (not mid-submit), the X is "Close".
+ *
+ * Issue 994: the Inbox opens the same form under a failure's row when its
+ * status is set to "Defect created", with the failure filled in
+ * (`prefillTitle`, `prefillDescription`, the test and suite); `onCreated`
+ * then gets the new defect before the form closes.
  */
 import { useMemo, useState } from 'react'
 import { useReleases } from '@/hooks/useReleases'
@@ -16,6 +21,7 @@ import { analyticsService } from '@/services/analyticsService'
 import type {
   DefectIntakeCategory,
   DefectIntakePayload,
+  DefectIntakeResponse,
   DefectIntakeSeverity,
 } from '@/types/analytics'
 import type { Release } from '@/types/releases'
@@ -59,8 +65,15 @@ interface DefectIntakeModalProps {
   prefillTestName?: string | null
   prefillSuiteName?: string | null
   prefillComponent?: string | null
+  /** The failure the defect is about, already written (the Inbox): the reader edits it before creating. */
+  prefillTitle?: string | null
+  prefillDescription?: string | null
+  /** Under the heading, in place of the default sentence. */
+  intro?: string
   onClose: () => void
   onSuccess?: () => void
+  /** Called with the defect once it exists, and awaited, before `onSuccess` and `onClose`. */
+  onCreated?: (created: DefectIntakeResponse) => void | Promise<void>
   /** The host section's slot: one form open there; a typed form asks before it is replaced. */
   slot?: InlineSlot
 }
@@ -70,12 +83,16 @@ export default function DefectIntakeModal({
   prefillTestName,
   prefillSuiteName,
   prefillComponent,
+  prefillTitle,
+  prefillDescription,
+  intro,
   onClose,
   onSuccess,
+  onCreated,
   slot,
 }: DefectIntakeModalProps) {
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
+  const [title, setTitle] = useState((prefillTitle ?? '').slice(0, 255))
+  const [description, setDescription] = useState((prefillDescription ?? '').slice(0, 10_000))
   const [severity, setSeverity] = useState<DefectIntakeSeverity>('P1')
   const [category, setCategory] = useState<DefectIntakeCategory>('PRODUCT_BUG')
   const [component, setComponent] = useState(prefillComponent ?? '')
@@ -123,6 +140,7 @@ export default function DefectIntakeModal({
     try {
       const created = await analyticsService.createDefect(payload)
       toast.success(`Defect ${created.id.slice(0, 8)} created`, { icon: '🐞' })
+      await onCreated?.(created)
       onSuccess?.()
       onClose()
     } catch (err: unknown) {
@@ -139,7 +157,7 @@ export default function DefectIntakeModal({
     <InlineFormSection
       title="New defect"
       description={
-        <span className="text-xs">Create a defect in the current project. Attach a Jira link if it already exists.</span>
+        <span className="text-xs">{intro ?? 'Create a defect in the current project. Attach a Jira link if it already exists.'}</span>
       }
       onClose={onClose}
       canClose={!submitting}

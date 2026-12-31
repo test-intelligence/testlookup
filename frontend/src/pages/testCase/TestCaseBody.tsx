@@ -8,9 +8,14 @@
  *             severity / feature / owner / run date moved to Details).
  *   Answer  → the error and its stack trace beside the AI root cause, one
  *             block: the page's primary content (`data-primary`), in the first
- *             viewport at 1440 x 900 (`fold-test-case.spec.ts`).
+ *             viewport at 1440 x 900 (`fold-test-case.spec.ts`). `compact`
+ *             (one column): the error, then the root cause, then the trace,
+ *             so the cause, its confidence and the next action are in a
+ *             900 px window whatever the trace's length (issue 995).
  *   Tabs    → History (the cross-run timeline, flakiness, and the step-flip
- *             report) · Steps (this run's step tree) · Details (the ids, the
+ *             report; while the root cause card shows an analysis the
+ *             step-flip report is in its "How this was worked out" section
+ *             instead) · Steps (this run's step tree) · Details (the ids, the
  *             fingerprint, the parser, this result's own fields) · HTTP
  *             exchanges (W23d AGT-14: the full page only — the requests the
  *             test made, as its reporter captured and the server redacted
@@ -84,6 +89,8 @@ export default function TestCaseBody({ runId, testId, compact = false }: TestCas
     'history',
   )
   const [localTab, setLocalTab] = useState<TabId>('history')
+  // True while the root cause card shows an analysis, whose collapsed section then holds the step-flip report.
+  const [explained, setExplained] = useState(false)
   const compactTab = localTab === 'triage-evidence' && !withTriageEvidence ? 'history' : localTab
   const tab = compact ? compactTab : urlTab
   const setTab = compact ? setLocalTab : setUrlTab
@@ -112,6 +119,61 @@ export default function TestCaseBody({ runId, testId, compact = false }: TestCas
 
   const answerProps = compact ? {} : { 'data-primary': '' }
 
+  const errorLine = (
+    <p
+      data-test-case-error=""
+      className="m-0 line-clamp-3 whitespace-pre-wrap break-words font-mono text-sm text-[var(--status-failed-ink)]"
+      title={errorMessage ?? undefined}
+    >
+      {errorMessage}
+    </p>
+  )
+  const trace = (
+    <>
+      {/* The trace when the reporter sent one; else the error message,
+          which is where most reporters put the trace. */}
+      <LogViewer
+        content={stackTrace ?? errorMessage ?? undefined}
+        title={stackTrace ? 'Stack trace' : 'Error message'}
+      />
+      {/* It said "open via Allure report link", and no such link exists
+          anywhere in the app (browser E2E pass, 2026-10-08). */}
+      {storedAttachments > 0 ? (
+        <p data-test-case-attachments="" className="text-xs text-[var(--color-text-muted)]">
+          📎 {storedAttachments} attachment{storedAttachments === 1 ? '' : 's'},{' '}
+          <button type="button" onClick={() => setTab('steps')} className="text-[var(--color-accent)] hover:underline">
+            in the Steps tab
+          </button>
+        </p>
+      ) : tc.has_attachments ? (
+        <p data-test-case-attachments="" className="text-xs text-[var(--color-text-muted)]">
+          📎 Its report listed attachments; none were stored with this result.
+        </p>
+      ) : null}
+    </>
+  )
+  const rootCause = (
+    <div className="min-w-0 space-y-2" data-answer-block="cause">
+      <h2 className="text-sm font-semibold text-[var(--color-text-secondary)]">Root cause</h2>
+      {isFailed ? (
+        <AIAnalysisPanel
+          testCaseId={tc.id}
+          testName={tc.test_name}
+          runId={runId}
+          projectKey={project?.jira_project_key}
+          ocpPodName={tc.ocp_pod_name}
+          ocpNamespace={project?.ocp_namespace}
+          stepFlakiness={<StepFlipPanel runId={runId} testId={testId} />}
+          onExplained={setExplained}
+        />
+      ) : (
+        <div className="card text-center py-10 text-[var(--color-text-muted)]">
+          <p className="text-sm">Analysis is only available for failed or broken tests</p>
+        </div>
+      )}
+    </div>
+  )
+
   return (
     <div className="space-y-4" data-test-case-body="" data-compact={compact ? 'true' : 'false'}>
       {compact && (tc.full_name ?? tc.class_name) && (
@@ -130,62 +192,39 @@ export default function TestCaseBody({ runId, testId, compact = false }: TestCas
         ))}
       </div>
 
-      {/* The answer: what failed, where, and the AI's root cause, together. */}
+      {/* The answer: what failed, where, and the root cause, together. In the
+          narrow pane the error and the cause come first and the trace after
+          them (issue 995): a long trace above the cause pushed it off a 900 px
+          window. */}
       <section
         {...answerProps}
         aria-label="Failure and root cause"
         className={clsx('grid grid-cols-1 gap-4 items-start', !compact && 'xl:grid-cols-2')}
       >
-        <div className="min-w-0 space-y-2">
-          <h2 className="text-sm font-semibold text-[var(--color-text-secondary)]">Error and stack trace</h2>
-          {stackTrace && errorMessage && (
-            <p
-              data-test-case-error=""
-              className="m-0 line-clamp-3 whitespace-pre-wrap break-words font-mono text-sm text-[var(--status-failed-ink)]"
-              title={errorMessage}
-            >
-              {errorMessage}
-            </p>
-          )}
-          {/* The trace when the reporter sent one; else the error message,
-              which is where most reporters put the trace. */}
-          <LogViewer
-            content={stackTrace ?? errorMessage ?? undefined}
-            title={stackTrace ? 'Stack trace' : 'Error message'}
-          />
-          {/* It said "open via Allure report link", and no such link exists
-              anywhere in the app (browser E2E pass, 2026-10-08). */}
-          {storedAttachments > 0 ? (
-            <p data-test-case-attachments="" className="text-xs text-[var(--color-text-muted)]">
-              📎 {storedAttachments} attachment{storedAttachments === 1 ? '' : 's'},{' '}
-              <button type="button" onClick={() => setTab('steps')} className="text-[var(--color-accent)] hover:underline">
-                in the Steps tab
-              </button>
-            </p>
-          ) : tc.has_attachments ? (
-            <p data-test-case-attachments="" className="text-xs text-[var(--color-text-muted)]">
-              📎 Its report listed attachments; none were stored with this result.
-            </p>
-          ) : null}
-        </div>
-
-        <div className="min-w-0 space-y-2">
-          <h2 className="text-sm font-semibold text-[var(--color-text-secondary)]">Root cause</h2>
-          {isFailed ? (
-            <AIAnalysisPanel
-              testCaseId={tc.id}
-              testName={tc.test_name}
-              runId={runId}
-              projectKey={project?.jira_project_key}
-              ocpPodName={tc.ocp_pod_name}
-              ocpNamespace={project?.ocp_namespace}
-            />
-          ) : (
-            <div className="card text-center py-10 text-[var(--color-text-muted)]">
-              <p className="text-sm">Analysis is only available for failed or broken tests</p>
+        {compact ? (
+          <>
+            {/* No heading of its own: the red line under the chips reads as the error, and its 28 px
+                keep the next action inside a 900 px window with a longer cause. */}
+            {errorMessage && (
+              <div className="min-w-0" data-answer-block="error">
+                {errorLine}
+              </div>
+            )}
+            {rootCause}
+            <div className="min-w-0 space-y-2" data-answer-block="trace">
+              {trace}
             </div>
-          )}
-        </div>
+          </>
+        ) : (
+          <>
+            <div className="min-w-0 space-y-2" data-answer-block="error">
+              <h2 className="text-sm font-semibold text-[var(--color-text-secondary)]">Error and stack trace</h2>
+              {stackTrace && errorMessage && errorLine}
+              {trace}
+            </div>
+            {rootCause}
+          </>
+        )}
       </section>
 
       <Tabs items={tabs} value={tab} onChange={setTab} ariaLabel="Test case sections" />
@@ -194,11 +233,15 @@ export default function TestCaseBody({ runId, testId, compact = false }: TestCas
         {tab === 'history' && (
           <>
             <TestHistoryPanel runId={runId} testId={testId} />
-            {/* Cross-run step-flip (FLK-P6): which step oscillates PASSED↔FAILED across runs. */}
-            <div className="space-y-2">
-              <h3 className="text-sm font-semibold text-[var(--color-text-secondary)]">Cross-run step flakiness</h3>
-              <StepFlipPanel runId={runId} testId={testId} />
-            </div>
+            {/* Cross-run step-flip (FLK-P6): which step oscillates PASSED↔FAILED across runs. While the
+                root cause card shows an analysis, the report is in its "How this was worked out"
+                section instead (issue 995), so it is on the page once. */}
+            {!(isFailed && explained) && (
+              <div className="space-y-2">
+                <h3 className="text-sm font-semibold text-[var(--color-text-secondary)]">Cross-run step flakiness</h3>
+                <StepFlipPanel runId={runId} testId={testId} />
+              </div>
+            )}
           </>
         )}
         {tab === 'steps' && <TestStepsPanel runId={runId} testId={testId} detail={detail} />}

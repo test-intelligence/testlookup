@@ -26,7 +26,7 @@ from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import (
@@ -37,7 +37,7 @@ from app.core.deps import (
     require_role,
 )
 from app.db.postgres import get_db
-from app.models.postgres import AgentPipelineRun, ProjectMember, ReviewRequest, User, UserRole
+from app.models.postgres import AgentPipelineRun, ProjectMember, ReviewRequest, TestRun, User, UserRole
 from app.services import report_repost_service, review_request_service
 from app.services.access_audit_service import log_access_change
 from app.services.activity.service import ActorRef, record as record_activity
@@ -77,6 +77,25 @@ class ReviewResponse(BaseModel):
     requires_human_review: bool = True
     ai_disclaimer: str
     ai_disclaimer_version: str
+    # Issue 994: what the reviewer is deciding on, so the queue row says it
+    # without opening the report. Filled by the LIST only (one statement for
+    # the page's runs); ``None`` on a single review and for a review with no
+    # test run, or whose run is gone.
+    run_build_number: Optional[str] = None
+    run_suite_name: Optional[str] = None
+    #: GO | CONDITIONAL_GO | NO_GO, as the Runs list shows it; ``None`` = no verdict.
+    run_verdict: Optional[str] = None
+    #: Failed plus broken tests of the run.
+    run_failure_count: Optional[int] = None
+
+
+class _RunFacts(BaseModel):
+    """One run's part of a queue row (:func:`_run_facts`)."""
+
+    build_number: Optional[str] = None
+    suite_name: Optional[str] = None
+    verdict: Optional[str] = None
+    failure_count: Optional[int] = None
 
 
 class AcceptReviewRequest(BaseModel):
@@ -88,8 +107,12 @@ class RejectReviewRequest(BaseModel):
     notes: Optional[str] = Field(default=None, max_length=4000)
 
 
-def _to_response(review: ReviewRequest) -> ReviewResponse:
+def _to_response(review: ReviewRequest, run: Optional[_RunFacts] = None) -> ReviewResponse:
     return ReviewResponse(
+        run_build_number=run.build_number if run else None,
+        run_suite_name=run.suite_name if run else None,
+        run_verdict=run.verdict if run else None,
+        run_failure_count=run.failure_count if run else None,
         id=review.id,
         project_id=review.project_id,
         kind=review.kind,
@@ -109,6 +132,44 @@ def _to_response(review: ReviewRequest) -> ReviewResponse:
         ai_disclaimer=review_request_service.AI_DISCLAIMER,
         ai_disclaimer_version=review.ai_disclaimer_version,
     )
+
+
+async def _run_facts(
+    db: AsyncSession, project_id: uuid.UUID, reviews: list[ReviewRequest],
+) -> dict[uuid.UUID, _RunFacts]:
+    """Build, suite, verdict and failure count of the runs behind ``reviews``.
+
+    ONE statement for the whole page (never one per row), bound to
+    ``project_id`` as the queue itself is: a review can only ever show a run of
+    its own project. The verdict is the Runs list's own
+    (``test_runs.ai_recommendation`` while a servable snapshot exists), so the
+    queue and that list cannot disagree.
+    """
+    run_ids = {review.test_run_id for review in reviews if review.test_run_id is not None}
+    if not run_ids:
+        return {}
+    from app.services.runs_service import servable_snapshot_exists  # noqa: PLC0415
+
+    rows = (
+        await db.execute(
+            select(
+                TestRun.id,
+                TestRun.build_number,
+                TestRun.primary_suite_name,
+                case((servable_snapshot_exists(), TestRun.ai_recommendation), else_=None).label("verdict"),
+                (func.coalesce(TestRun.failed_tests, 0) + func.coalesce(TestRun.broken_tests, 0)).label("failures"),
+            ).where(TestRun.project_id == project_id, TestRun.id.in_(run_ids))
+        )
+    ).all()
+    return {
+        row.id: _RunFacts(
+            build_number=str(row.build_number) if row.build_number is not None else None,
+            suite_name=row.primary_suite_name,
+            verdict=row.verdict,
+            failure_count=int(row.failures or 0),
+        )
+        for row in rows
+    }
 
 
 def require_review_access():
@@ -270,6 +331,9 @@ async def list_reviews(
 
     The body stays a bare list cut at ``limit``; the number of reviews
     matching the filter is the ``X-Total-Count`` header.
+
+    Each row carries its run's build, suite, verdict and failure count
+    (``run_*``, issue 994), read in one statement for the page.
     """
     stmt = select(ReviewRequest).where(ReviewRequest.project_id == project_id)
     # Never offer a review whose subject is gone. ``pipeline_run_id`` is an FK
@@ -287,7 +351,8 @@ async def list_reviews(
     if response is not None:
         total = (await db.execute(select(func.count()).select_from(stmt.order_by(None).subquery()))).scalar()
         response.headers["X-Total-Count"] = str(max(total if isinstance(total, int) else 0, len(rows)))
-    return [_to_response(row) for row in rows]
+    runs = await _run_facts(db, project_id, list(rows))
+    return [_to_response(row, runs.get(row.test_run_id)) for row in rows]
 
 
 @router.get("/reviews/{review_id}", response_model=ReviewResponse)

@@ -23,7 +23,7 @@ You also need one project selected. In **All Projects** the page asks you to sel
 
 During a conversation the same suggested questions stay above the question box as a row of chips (**What failed**, **What changed**, **Flaky tests**, **Release**, **Standup summary**). Click one to ask it; whatever you have typed in the box stays there. The chips wait while an answer is being written. **Hide suggestions** hides the row, and this browser remembers it; **Show suggestions** brings it back.
 
-From a run's page, **⋯ → Ask AI about this run** opens Ask AI on that run's project with the question "What failed in this build, and why? Are any of these failures new since the previous build?" already typed. Press Enter to send it, or edit it first.
+From a run's page, **Analyse → Ask AI about this run** opens Ask AI on that run's project with the question "What failed in this build, and why? Are any of these failures new since the previous build?" already typed. Press Enter to send it, or edit it first.
 
 Questions are limited to 4,000 characters.
 

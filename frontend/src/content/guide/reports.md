@@ -14,8 +14,8 @@ Everything TestLookup can produce, what generates it, and where it lands: the ru
 | **Release decision** | `release_risk` | Deep pipeline | Narrative only | Release gate |
 | **Defect** | `defect_commander` or manual | Gated / manual | Title + description | Defects |
 | **Run comparison** | Compare | On request | Yes — narrative | Runs → Compare |
-| **Run report PDF** | Run page **⋯ → Export PDF** | On request | Mixed | Download |
-| **Evidence bundle** | Run page **⋯ → Download evidence bundle** | On request | Mixed | Download |
+| **Run report PDF** | Run page **Export → Export PDF** | On request | Mixed | Download |
+| **Evidence bundle** | Run page **Export → Download evidence bundle** | On request | Mixed | Download |
 | **Release gate PDF / shared link** | Release gate **⋯** menu | On request | Mixed | Download / read-only link |
 | **Chart exports** | Each chart's **Export** menu | On request | No | Download: PNG, SVG or CSV |
 | **Summary report files** | Summary report | On request, or in the background | No | Download: PDF or Excel |
@@ -48,7 +48,7 @@ Reports reflect the run they were generated from. Re-running analysis produces a
 
 ## The summary report
 
-**Reports → Summary** (`/reports/summary`, titled **Summary Report**) rolls up one project over a window (1, 7, 14, 30 or 90 days); it asks you to pick a single project. It shows **Total tests**, **Pass %**, **Fail %**, **Broken %** and **Flaky**, a per-suite breakdown, the trend and the top failing tests.
+**Reports → Summary** (`/reports/summary`, titled **Reports**) rolls up one project over a window (1, 7, 14, 30 or 90 days); it asks you to pick a single project. It shows **Total tests**, **Pass %**, **Fail %**, **Broken %** and **Flaky**, a per-suite breakdown, the trend and the top failing tests.
 
 Its **aggregation** setting decides what is counted:
 
@@ -83,7 +83,7 @@ The email goes through the mail server saved in **Admin → Integrations → Ema
 
 ## Value metrics
 
-**Reports → Value** (`/value-metrics`, titled **Value Metrics**) answers "what is this saving us": an estimate of **engineer-hours saved** over the window you pick (7, 14, 30 or 90 days, or a year), its full-time equivalent, a monthly trend, and the counters behind it (**Defects grouped**, **Duplicates avoided**, **Flaky tests found**, **Releases blocked**, **Run reports**). The headline follows the window picker like the counters do, and says which window it covers (`Eng-hours saved · last 14 days`). **How is this calculated?** opens the full method.
+**Reports → Value** (`/value-metrics`) answers "what is this saving us": an estimate of **engineer-hours saved** over the window you pick (7, 14, 30 or 90 days, or a year), its full-time equivalent, a monthly trend, and the counters behind it (**Defects grouped**, **Duplicates avoided**, **Flaky tests found**, **Releases blocked**, **Run reports**). The headline follows the window picker like the counters do, and says which window it covers (`Eng-hours saved · last 14 days`). **How is this calculated?** opens the full method.
 
 ### How the hours are estimated
 

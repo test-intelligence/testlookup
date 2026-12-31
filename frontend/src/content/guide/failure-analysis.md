@@ -64,7 +64,7 @@ If the first read fails, the panel says **Unable to load triage evidence. Review
 
 ## The Failures page
 
-**Failures** (`/failures`, titled **Failure Analysis**) is the project-wide view of what is failing in the window (24h to 90d), optionally limited to one suite.
+**Failures** (`/failures`) is the project-wide view of what is failing in the window (24h to 90d), optionally limited to one suite.
 
 - **The verdict banner** sums up the window: **Repeat failure**, **Flaky**, **First-time failure**, **Stable** or **Pending**, with stability, pass rate and the latest failing suite. **Compare to previous window** shows the change against the window before.
 - **KPIs**: **Repeat failures**, **Flaky tests**, **Uncategorized**, **Total executions** and **Median time to fix**: the median time from a test's first failure to its next pass, over the window, with how many tests were fixed (`1.8 d`, `23 fixed`; hover for the rule). Tests flagged flaky (an open quarantine, or a human **Flaky test** triage) and tests that failed and recovered three or more times in the window are left out; a failure already open when the window starts counts from its first failure inside it. With fewer than 5 fixes in the window the tile reads **Not measured** with the reason. In **How this score is computed**, **Time to fix** scores that median (0 hours → 100, a week or more → 0), or reads **—** when it is not measured and the score uses the other three parts.
@@ -158,11 +158,11 @@ Every change is recorded in the [activity log](/docs/administration#activity-log
 
 ## Root cause: deep investigation
 
-**Failures → Root cause** (`/deep-investigate`, titled **Deep Investigation**) runs a deeper analysis of one run's failures (with a language model when one is configured): it clusters them semantically, investigates each cluster against the available evidence sources, and records a finding per cluster.
+**Failures → Root cause** (`/deep-investigate`) runs a deeper analysis of one run's failures (with a language model when one is configured): it clusters them semantically, investigates each cluster against the available evidence sources, and records a finding per cluster.
 
 1. The page picks the newest run; choose another from **Recent runs**, or narrow by suite.
 2. Read the verdict: **Ready to investigate**, **Nothing to investigate**, **No evidence sources**, **Investigation running**, **Last run failed** or **Awaiting runs**, with how many failures are eligible.
-3. **Run Deep Analysis** (or **Run on all N failures**, or **Run on selection** in the run configuration) starts it. It needs the `QA_ENGINEER` role and works in every analysis mode, **Rules** included. The buttons appear only when the server would accept the run: while **Deep Investigation** is turned off in **Admin → AI → AI configuration**, a note says so in their place.
+3. **Deep analyse** (or **Run on all N failures**, or **Run on selection** in the run configuration) starts it. It needs the `QA_ENGINEER` role and works in every analysis mode, **Rules** included. The buttons appear only when the server would accept the run: while **Deep Investigation** is turned off in **Admin → AI → AI configuration**, a note says so in their place.
 4. **Proposed clusters** fills in as it works: for each cluster, the failure count, a likely severity, and when an investigation finding exists, the suggested root cause with its confidence and where it came from (**the deep-analysis pipeline**, or **seeded demo data** on a demo install). A cluster without one says "No AI finding recorded for this cluster yet."
 
 The page also shows five KPIs: **Eligible** (eligible failures), **Clusters** (the last analysis's clusters and their average confidence), **Analyzed** (the last analysis), **Confidence** (average cluster confidence) and **Spend MTD**. Hover a label to see its full name.
@@ -194,7 +194,7 @@ QA engineers and above see **Run configuration** above Proposed clusters; other 
 
 A deep investigation needs **Deep Investigation** turned on in **Admin → AI → AI configuration**. It runs in every analysis mode and does not need a language model. In **Rules** mode, or in **Auto** when neither a trained ML model nor a language model is available, rules classify the failures. Other stages, such as the summary, still use a language model when one is configured and answers, and a built-in fallback when none does. With offline mode on (the default) only a local model can be used: a tier whose only endpoint is a cloud model shows "No model endpoint is allowed for tier …" in Cost & time. The pre-scan, the history and the estimate need neither a model nor the embedding store, so they work on every install.
 
-The same clusters, for one run, are on that run's **Analysis** tab (**Analyze failures**), which is where old `/deep-investigate/<run id>` links open. To turn a cluster into a defect, use **File defect** there.
+The same clusters, for one run, are on that run's **Analysis** tab (**Deep analyse**), which is where old `/deep-investigate/<run id>` links open. To turn a cluster into a defect, use **File defect** there.
 
 ## Limitations
 

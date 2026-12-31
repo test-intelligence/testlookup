@@ -64,13 +64,14 @@ const offered = async () => within(await picker()).getAllByRole('option').map((o
 
 it('an older version, once chosen, is the report shown and the one in the address', async () => {
   show()
-  expect(await screen.findByText('NO_GO')).toBeInTheDocument()
+  expect(await screen.findByText('No-Go')).toBeInTheDocument()
   expect(await offered()).toEqual(['v2', 'v1'])
   expect(await picker()).toHaveValue('2')
 
   fireEvent.change(await picker(), { target: { value: '1' } })
-  expect(await screen.findByText('GO')).toBeInTheDocument()
-  expect(screen.queryByText('NO_GO')).not.toBeInTheDocument()
+  // Issue 992: the report prints the one verdict vocabulary (Go / Conditional / No-Go), never the stored value.
+  expect(await screen.findByText('Go')).toBeInTheDocument()
+  expect(screen.queryByText('No-Go')).not.toBeInTheDocument()
   expect(get).toHaveBeenCalledWith('/api/v1/runs/run-1/intelligence', { params: { report_version: 1 } })
   expect(await picker()).toHaveValue('1')
   expect(document.querySelector('output')).toHaveTextContent('?tab=evidence&report_version=1')
@@ -80,13 +81,13 @@ it('another run offers its own versions', async () => {
   const { go } = show()
   expect(await offered()).toEqual(['v2', 'v1'])
   go('run-2')
-  expect(await screen.findByText('CONDITIONAL_GO')).toBeInTheDocument()
+  expect(await screen.findByText('Conditional')).toBeInTheDocument()
   await waitFor(async () => expect(await offered()).toEqual(['v1']))
 })
 
 it('a report whose versions cannot be read is still shown', async () => {
   versionsFail = true
   show()
-  expect(await screen.findByText('NO_GO')).toBeInTheDocument()
+  expect(await screen.findByText('No-Go')).toBeInTheDocument()
   expect(screen.queryByRole('combobox', { name: 'Decision report version' })).not.toBeInTheDocument()
 })

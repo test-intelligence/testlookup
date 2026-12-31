@@ -31,7 +31,11 @@ const AUTO_MODE: ApiHandlers = [
 const WORLD: ApiHandlers = [...AUTO_MODE, ...RUN_PAGE]
 
 const deepRegion = (p: Page) => p.getByRole('region', { name: 'Deep investigation' })
-const analyze = (p: Page) => deepRegion(p).getByRole('button', { name: /Analyze failures/ })
+const analyze = (p: Page) => deepRegion(p).getByRole('button', { name: 'Deep analyse', exact: true })
+// Issue 995: the run header's actions are two named menus and one primary button (one ⋯ menu, "More actions",
+// until then). A run that cannot be opened has none of them.
+const analyseMenu = (p: Page) => p.locator('[data-page-header]').getByRole('button', { name: 'Analyse', exact: true })
+const headerMenus = (p: Page) => p.locator('[data-page-header]').locator('[data-overflow-trigger], [data-run-primary]')
 const runNotFound = (p: Page) => p.getByText('Run not found')
 
 /**
@@ -49,7 +53,7 @@ test('D-0023: a run that answers 404 opens as Run not found, with no tabs and no
   await expect(page.getByText('It may have been deleted, or it belongs to a project you are not a member of.')).toBeVisible()
   await expect(page.getByRole('heading', { level: 1, name: 'Run', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { level: 1, name: /^Build \d/ })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'More actions' })).toHaveCount(0)
+  await expect(headerMenus(page)).toHaveCount(0)
   await expect(page.getByRole('tablist', { name: 'Run sections' })).toHaveCount(0)
   await expect(deepRegion(page)).toHaveCount(0)
   await expect(page.getByText('Could not load Run Intelligence')).toHaveCount(0)
@@ -70,7 +74,7 @@ test('D-0023: while the run is loading, its actions are disabled; the 404 then s
   const { api, errors } = await openRollout(page, `/runs/${FOREIGN_RUN_ID}?tab=analysis`, {
     handlers, ready: (p) => p.getByRole('heading', { level: 1, name: 'Run', exact: true }),
   })
-  await page.getByRole('button', { name: 'More actions' }).click()
+  await analyseMenu(page).click()
   for (const name of RUN_ACTIONS) await expect(page.getByRole('menuitem', { name })).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(analyze(page)).toBeDisabled()
@@ -79,7 +83,7 @@ test('D-0023: while the run is loading, its actions are disabled; the 404 then s
 
   release()
   await expect(runNotFound(page)).toBeVisible()
-  await expect(page.getByRole('button', { name: 'More actions' })).toHaveCount(0)
+  await expect(headerMenus(page)).toHaveCount(0)
   await networkQuiet(page, api)
   expectNoWrites(api)
   assertHermetic(api, errors)
@@ -89,7 +93,7 @@ test("a member's run with failures offers Analyze failures and the run's actions
   const { api, errors } = await openRollout(page, `/runs/${RUN_ID}?tab=analysis`, { handlers: WORLD, ready: deepRegion })
   await expect(page.getByRole('heading', { level: 1, name: `Build ${RUN.build_number}` })).toBeVisible()
   await expect(analyze(page)).toBeEnabled()
-  await page.getByRole('button', { name: 'More actions' }).click()
+  await analyseMenu(page).click()
   for (const name of RUN_ACTIONS) await expect(page.getByRole('menuitem', { name })).toBeEnabled()
   await page.keyboard.press('Escape')
   await networkQuiet(page, api)
@@ -111,7 +115,7 @@ test("a Viewer's denial is the role's, not the run's", async ({ page }) => {
   const { api, errors } = await openRollout(page, `/runs/${RUN_ID}?tab=analysis`, { handlers: WORLD, user: VIEWER, ready: deepRegion })
   await expect(analyze(page)).toBeDisabled()
   await expect(analyze(page)).toHaveAttribute('title', 'QA Engineer role required')
-  await page.getByRole('button', { name: 'More actions' }).click()
+  await analyseMenu(page).click()
   await expect(page.getByRole('menuitem', { name: 'Trigger pipeline' })).toHaveCount(0)
   await expect(page.getByRole('menuitem', { name: 'Deep investigation' })).toHaveCount(0)
   await page.keyboard.press('Escape')

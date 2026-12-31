@@ -36,6 +36,7 @@ def _row(project_id):
         duration_ms=None, created_at=datetime.now(timezone.utc), test_run_id=uuid.uuid4(),
         canonical_test_case_id=None, build_number=None, project_id=project_id,
         project_name="P", triage_status="PENDING_REVIEW", triage_notes=None,
+        triage_updated_at=None,  # selected since issue 994 (the "Triaged" list)
         assigned_to_user_id=None, stack_trace=None,
     )
 

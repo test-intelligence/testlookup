@@ -24,8 +24,11 @@
  *   PRIMARY → the defects table (`data-primary`): Key · Title · Severity ·
  *             Status · Owner · Jira · Age · Actions, filtered by the status
  *             tabs (the `Tabs` primitive since P6; state in localStorage and
- *             saved views, not `?tab=`) and the search in its header. A row
- *             does not expand; its Jira key is the "Open in Jira" link (every
+ *             saved views, not `?tab=`) and the search in its header. A row's
+ *             title opens its detail under the row (issue 994: the linked
+ *             test, the run, the cluster, and "Open in Failures" on that
+ *             failure's group — `DefectDetail`, read from the list row, no
+ *             request); its Jira key is the "Open in Jira" link (every
  *             role) and its action is the "Defect actions" menu (QA engineer and above: status,
  *             assignee, Jira link — `DefectRowActions`), whose answer
  *             replaces the row in place. `?defect=<id>` (the activity feed's
@@ -70,12 +73,14 @@ import Tabs, { type TabItem } from '@/components/ui/Tabs'
 import { useTabParam } from '@/components/ui/useTabParam'
 import Disclosure from '@/components/ui/Disclosure'
 import { helpTopicParam } from '@/components/help/helpTopics'
+import DefectDetail from '@/components/defects/DefectDetail'
 import DefectIntakeModal from '@/components/defects/DefectIntakeModal'
 import DefectRowActions, { DefectActionForm, type DefectAction } from '@/components/defects/DefectRowActions'
 import { InlineRowSection } from '@/components/ui/inPage/InlineRowSection'
 import { useInlineSlot, type InlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import { useSlotCloser } from '@/hooks/useSlotCloser'
 import GaugeBar from '@/components/charts/GaugeBar'
+import { healthBand, scoreBandName, scoreDirectionText, scoreTicks } from '@/components/charts/scoreScale'
 import Sparkline, { type SparklineTone } from '@/components/charts/Sparkline'
 import type { GaugeBands, GaugeTick, GaugeTone } from '@/components/charts/gaugeBar.model'
 import { refreshDefects, useDefects } from '@/hooks/useMetrics'
@@ -390,10 +395,9 @@ function buildRow(d: DefectItem): DefectRow {
   }
 }
 
+/** A dimension's band: the one health scale (33 / 66), the same on every page (issue 992). */
 function toneFor(score: number): 'good' | 'warn' | 'bad' {
-  if (score >= 70) return 'good'
-  if (score >= 33) return 'warn'
-  return 'bad'
+  return healthBand(score)
 }
 
 /**
@@ -505,7 +509,7 @@ function buildQueueModel(rawDefects: DefectItem[], serverMttr?: { days: number |
 function pickVerdict(model: QueueModel): Verdict {
   if (model.total === 0) return 'PENDING'
   if (model.p0Count > 0) return 'BLOCKED'
-  if (model.composite >= 70) return 'HEALTHY'
+  if (healthBand(model.composite) === 'good') return 'HEALTHY'
   return 'AT_RISK'
 }
 
@@ -540,13 +544,9 @@ function QueueHealthDetails({ model, verdict }: { model: QueueModel; verdict: Ve
   )
 }
 
-/** The queue meter's scale: the band edges the pill uses (Healthy starts at 70, not 66). */
-const HEALTH_TICKS: readonly GaugeTick[] = [
-  { value: 0, label: 'Blocked' },
-  { value: 33, label: 'At risk' },
-  { value: 70, label: 'Healthy' },
-  { value: 100 },
-]
+/** Queue health's words for the three bands of the one health scale (issue 992: Healthy started at 70 here, 66 elsewhere). */
+const HEALTH_BAND_NAMES = ['Blocked', 'At risk', 'Healthy'] as const
+const HEALTH_TICKS: readonly GaugeTick[] = scoreTicks('health', HEALTH_BAND_NAMES)
 
 const VERDICT_GAUGE_TONE: Record<Verdict, GaugeTone> = {
   BLOCKED: 'bad',
@@ -558,7 +558,7 @@ const VERDICT_GAUGE_TONE: Record<Verdict, GaugeTone> = {
 export function HealthMeter({ model, verdict }: { model: QueueModel; verdict: Verdict }) {
   const t = VERDICT_THEME[verdict]
   const score = model.composite
-  const pillLabel = score >= 70 ? 'Healthy' : score >= 33 ? 'At risk' : 'Blocked'
+  const pillLabel = scoreBandName(score, 'health', HEALTH_BAND_NAMES)
   return (
     <div>
       <div className="eyebrow uppercase mb-1.5 text-[var(--color-text-muted)]">
@@ -570,6 +570,7 @@ export function HealthMeter({ model, verdict }: { model: QueueModel; verdict: Ve
             {verdict === 'PENDING' ? '—' : score}
           </span>
           <span className="text-sm text-[var(--color-text-muted)] ml-1">/ 100</span>
+          <span data-score-direction="higher-is-better" className="ml-2 text-xs text-[var(--color-text-muted)]">{scoreDirectionText('health')}</span>
         </div>
         <span
           className="inline-flex items-center px-2.5 py-1 rounded-full text-2xs font-semibold"
@@ -982,6 +983,9 @@ function DefectRowEl({
   // The row's open form, if the table's slot holds one of its actions.
   const action = DEFECT_ACTIONS.find((a) => formSlot.openKey === `${row.id}:${a}`) ?? null
   const formKey = action ? `${row.id}:${action}` : null
+  // Issue 994: the row's detail, in the same slot (one thing open per table, and a typed form asks first).
+  const detailKey = `${row.id}:detail`
+  const detailOpen = formSlot.openKey === detailKey
   const isP0 = row.severity === 'P0'
   const filing = row.isUnlinked ? filingLabel(row) : null
   // The ONE severity palette (W29a UIX-07): the tint and border are this
@@ -1011,7 +1015,8 @@ function DefectRowEl({
     <>
     {/* The `?defect=` row is the table's selected row (`Tr selected`: the accent tint and the 3 px accent bar on its
         first cell); it keeps `data-highlighted` (the specs read it). A P0 row keeps its 4 % data tint (it says
-        something about the row; the grey hover does not), unless it is the selected one. Nothing opens a row. */}
+        something about the row; the grey hover does not), unless it is the selected one. The row itself is not a
+        click target: its title is the button that opens its detail. */}
     <Tr
       ref={rowRef}
       data-defect-row={row.id}
@@ -1034,7 +1039,17 @@ function DefectRowEl({
           Actions out of the card (W06 local demo). */}
       <Td className="w-full max-w-0" style={{ minWidth: 240 }}>
         <div className="flex flex-col gap-0.5 min-w-0">
-          <span className="text-sm text-[var(--color-text)] truncate">{row.titleText}</span>
+          <button
+            type="button"
+            aria-expanded={detailOpen}
+            data-defect-title=""
+            title="Show the test, run and cluster this defect is linked to"
+            onClick={() => (detailOpen ? closeForm(detailKey) : formSlot.open(detailKey))}
+            className="block max-w-full text-left text-sm text-[var(--color-text)] hover:underline"
+          >
+            {/* The title stays the cell's first span (it truncates at the cell's edge, as it did). */}
+            <span className="block truncate">{row.titleText}</span>
+          </button>
           <span className="text-2xs text-[var(--color-text-muted)] truncate">
             {row.subtitleText}
             {row.plan_run_id && (
@@ -1146,6 +1161,11 @@ function DefectRowEl({
           onUpdated={onUpdated}
           slot={formSlot}
         />
+      </InlineRowSection>
+    )}
+    {detailOpen && (
+      <InlineRowSection colSpan={8} dataAttributes={{ 'data-defect-detail-row': row.id }}>
+        <DefectDetail defect={row.source} title={row.titleText} onClose={() => closeForm(detailKey)} slot={formSlot} />
       </InlineRowSection>
     )}
     </>

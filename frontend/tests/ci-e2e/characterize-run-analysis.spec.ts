@@ -302,8 +302,8 @@ test('A2 Decision trail from the banner, the failure block and the provenance fo
   }
   expect(requestsTo(api, TRAIL).length, 'read once it opened').toBeGreaterThan(0)
 
-  // The provenance footer sits in the collapsed "Evidence behind the verdict".
-  await page.getByRole('button', { name: /Evidence behind the verdict/ }).click()
+  // The provenance footer sits in the collapsed "Why this verdict" (named "Evidence behind the verdict" until issue 995).
+  await page.getByRole('button', { name: /Why this verdict/ }).click()
   await page.getByRole('button', { name: /^Decision trail/ }).last().click()
   await expect(trail).toBeVisible()
   await expect(trail.getByRole('searchbox', { name: 'Search decision trail' })).toBeVisible()

@@ -54,6 +54,16 @@ export interface Review {
   requires_human_review: boolean
   ai_disclaimer: string
   ai_disclaimer_version: string
+  /**
+   * What the report is about (issue 994), filled by the queue's list only:
+   * the run's build, its main suite, its verdict as the Runs list shows it
+   * (GO | CONDITIONAL_GO | NO_GO; null = none) and its failed + broken tests.
+   * All absent from an older server, and null for a review with no run.
+   */
+  run_build_number?: string | null
+  run_suite_name?: string | null
+  run_verdict?: string | null
+  run_failure_count?: number | null
 }
 
 export interface ReviewBlock {

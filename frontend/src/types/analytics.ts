@@ -433,6 +433,18 @@ export interface DefectItem {
   release_name?: string | null
   /** The test plan run whose failed result it is linked to (TM-5): `test_name` is then that test case. */
   plan_run_id?: string | null
+  // Issue 994: the defect's evidence (all optional: absent from an older server or a cached payload).
+  /** The failed test the defect is linked to. */
+  test_case_id?: string | null
+  /** That test's run, else the run a cluster promotion recorded; with its build label. */
+  run_id?: string | null
+  run_build_number?: string | null
+  /** The cluster of that run the defect was promoted from, with the cluster's label and size. */
+  cluster_id?: string | null
+  cluster_label?: string | null
+  cluster_size?: number | null
+  /** The Failures page's failure-group id of the linked failure; null when it has no error message. */
+  error_signature?: string | null
 }
 
 export type DefectResponse = PaginatedResponse<DefectItem> & { meta?: EnvelopeMeta }

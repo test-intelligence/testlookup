@@ -2199,6 +2199,9 @@ class MyFailureItem(BaseModel):
     # run-detail page render the full status without a separate fetch.
     triage_status: str = "PENDING_REVIEW"
     triage_notes: Optional[str] = None
+    # When the triage status was last set (issue 994: the inbox's "Triaged"
+    # list says how long ago). ``None`` for a row nobody has triaged.
+    triage_updated_at: Optional[datetime] = None
     # Per-(project, primary_suite_name) human-readable run number. Starts
     # at 1 and increments with each new run in the same partition.
     # Optional because legacy clients of this schema may not populate it.

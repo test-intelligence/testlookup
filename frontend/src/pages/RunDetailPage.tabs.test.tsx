@@ -225,6 +225,19 @@ function renderAt(entry: string) {
   )
 }
 
+// Issue 995: the header's two named menus (one ⋯ menu, "More actions", until then).
+const openMenu = (name: 'Analyse' | 'Export') => fireEvent.click(screen.getByRole('button', { name }))
+/** The items of a named menu, opened if it is not open yet. */
+const itemsOf = (name: 'Analyse' | 'Export') => {
+  if (!screen.queryByRole('menu', { name })) openMenu(name)
+  return within(screen.getByRole('menu', { name })).getAllByRole('menuitem').map((item) => item.textContent)
+}
+/** What the ⋯ menu held for a QA engineer on a loaded run, before issue 995 (Ask AI is its own test). */
+const FORMER_MENU = [
+  'Trigger pipeline', 'Deep investigation', 'Refresh analysis', 'Export PDF', 'Download evidence bundle',
+  'Export analysis history', 'Compare to previous run', 'Release gate',
+]
+
 /** Was the hook ever called for this run (i.e. would it have fetched)? */
 const askedFor = (fn: ReturnType<typeof vi.fn>, arg: unknown) => fn.mock.calls.some((call) => call[0] === arg)
 const pageTabs = () => screen.getByRole('tablist', { name: 'Run sections' })
@@ -290,7 +303,7 @@ describe('Run page — tabs', () => {
     expect(within(primary).getByText('Gateway timeouts')).toBeInTheDocument()
     const deep = screen.getByRole('region', { name: 'Deep investigation' })
     expect(within(deep).getByRole('heading', { name: /Proposed clusters/ })).toBeInTheDocument()
-    expect(within(deep).getByRole('button', { name: /Analyze failures/ })).toBeEnabled()
+    expect(within(deep).getByRole('button', { name: 'Deep analyse' })).toBeEnabled()
     expect(follows(primary, deep)).toBe(true)
     expect(screen.queryByRole('region', { name: 'Tests' })).toBeNull()
     expect(askedFor(hooks.useTestCases, 'run-1')).toBe(false)
@@ -431,7 +444,9 @@ describe('Run page — tabs', () => {
 })
 
 describe('Run page — one header', () => {
-  it('has one PageHeader whose ⋯ menu carries the run\'s actions', () => {
+  // Issue 995: this test pinned ONE ⋯ menu ("More actions") with the eight items in one list. They are
+  // two named menus now; the same eight items are asserted, each in its menu.
+  it('has one PageHeader whose Analyse and Export menus carry the run\'s actions', () => {
     const { container } = renderAt('/runs/run-1')
     expect(container.querySelectorAll('[data-page-header]')).toHaveLength(1)
     // D-67: the build label, never `Run #<build_number>` (the Runs list's "Run #N" is a different number).
@@ -442,18 +457,21 @@ describe('Run page — one header', () => {
     const header = container.querySelector('[data-page-header]') as HTMLElement
     expect(within(header).getByText('Unattributed')).toBeInTheDocument()
     expect(within(header).queryByText(/^\d+ failed$/)).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
-    const items = screen.getAllByRole('menuitem').map((item) => item.textContent)
-    expect(items).toEqual([
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull()
+    expect(itemsOf('Analyse')).toEqual([
       'Trigger pipeline',
       'Deep investigation',
       'Refresh analysis',
-      'Export PDF',
-      'Download evidence bundle',
-      'Export analysis history',
       'Compare to previous run',
       'Release gate',
     ])
+    expect(itemsOf('Export')).toEqual([
+      'Export PDF',
+      'Download evidence bundle',
+      'Export analysis history',
+    ])
+    // Every item of the former ⋯ menu is in one of the two, once.
+    expect([...itemsOf('Analyse'), ...itemsOf('Export')].sort()).toEqual([...FORMER_MENU].sort())
     expect(screen.getByRole('menuitem', { name: 'Release gate' })).toHaveAttribute('href', '/release-gate/run-1')
     // The old "Run Intelligence" button is the Analysis tab now.
     expect(screen.queryByRole('link', { name: /Run Intelligence/ })).toBeNull()
@@ -468,9 +486,11 @@ describe('Run page — one header', () => {
     expect(screen.getByText('It may have been deleted, or it belongs to a project you are not a member of.')).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Run' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull()
+    for (const name of ['Analyse', 'Export', 'Analyse failures']) expect(screen.queryByRole('button', { name })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Open release gate' })).toBeNull()
     expect(screen.queryByRole('tablist', { name: 'Run sections' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Deep investigation' })).toBeNull()
-    expect(screen.queryByRole('button', { name: /Analyze failures/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Deep analyse' })).toBeNull()
     expect(askedFor(hooks.useRunIntelligence, 'run-1')).toBe(false)
   })
 
@@ -487,11 +507,14 @@ describe('Run page — one header', () => {
   it('while the run is loading, the run\'s actions are disabled (D-0023)', () => {
     hooks.useRun.mockReturnValue({ data: undefined, error: undefined, isLoading: true })
     renderAt('/runs/run-1')
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    openMenu('Analyse')
+    openMenu('Export')
     for (const name of ['Trigger pipeline', 'Deep investigation', 'Refresh analysis', 'Export PDF', 'Download evidence bundle', 'Export analysis history']) {
       expect(screen.getByRole('menuitem', { name })).toBeDisabled()
     }
     expect(screen.queryByRole('menuitem', { name: 'Release gate' })).toBeNull()
+    // No primary button until the run is known: its state decides which one it is.
+    expect(document.querySelector('[data-run-primary]')).toBeNull()
   })
 
   it('a run read that fails another way keeps the page, its actions waiting for the run (D-0023)', () => {
@@ -499,7 +522,7 @@ describe('Run page — one header', () => {
     renderAt('/runs/run-1')
     expect(screen.queryByText('Run not found')).toBeNull()
     expect(screen.getByRole('tablist', { name: 'Run sections' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    openMenu('Analyse')
     expect(screen.getByRole('menuitem', { name: 'Trigger pipeline' })).toBeDisabled()
   })
 
@@ -507,7 +530,7 @@ describe('Run page — one header', () => {
     const agentService = (await import('@/services/agentService')).default
     const trigger = vi.spyOn(agentService, 'triggerDeepPipeline').mockResolvedValue({ task_id: 't', pipeline_run_id: 'p', message: 'ok', run_id: 'run-1' })
     renderAt('/runs/run-1')
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    openMenu('Analyse')
     fireEvent.click(screen.getByRole('menuitem', { name: 'Deep investigation' }))
     await screen.findByRole('region', { name: 'Deep investigation' })
     expect(trigger).toHaveBeenCalledWith('run-1')
@@ -524,38 +547,35 @@ describe('Run page — one header', () => {
   ])('W04 AIC-01: when %s, the ⋯ menu has no "Deep investigation" and the Analysis tab shows why instead of "Analyze failures"', (_why, mode, note) => {
     aiMode.current = mode
     renderAt('/runs/run-1?tab=analysis')
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
-    const items = screen.getAllByRole('menuitem').map((item) => item.textContent)
+    const items = itemsOf('Analyse')
     expect(items).not.toContain('Deep investigation')
     // Only that item goes: the standard pipeline trigger stays.
     expect(items).toContain('Trigger pipeline')
     const deep = screen.getByRole('region', { name: 'Deep investigation' })
-    expect(within(deep).queryByRole('button', { name: /Analyze failures/ })).toBeNull()
+    expect(within(deep).queryByRole('button', { name: 'Deep analyse' })).toBeNull()
     expect(within(deep).getByTestId('deep-disabled-note')).toHaveTextContent(note)
   })
 
   it('D-03: in Rules mode with the toggle on, the ⋯ menu offers "Deep investigation" and the Analysis tab keeps "Analyze failures"', () => {
     aiMode.current = { analysis_mode: 'rules', ai_offline_mode: true, deep_investigation_enabled: true }
     renderAt('/runs/run-1?tab=analysis')
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toContain('Deep investigation')
+    expect(itemsOf('Analyse')).toContain('Deep investigation')
     const deep = screen.getByRole('region', { name: 'Deep investigation' })
-    expect(within(deep).getByRole('button', { name: /Analyze failures/ })).toBeInTheDocument()
+    expect(within(deep).getByRole('button', { name: 'Deep analyse' })).toBeInTheDocument()
     expect(within(deep).queryByTestId('deep-disabled-note')).toBeNull()
   })
 
   it('W04 AIC-01: while the AI mode is loading the deep item is offered, as before', () => {
     aiMode.current = undefined as unknown as typeof aiMode.current
     renderAt('/runs/run-1')
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toContain('Deep investigation')
+    expect(itemsOf('Analyse')).toContain('Deep investigation')
   })
 
   it('"Export analysis history" downloads through the authed service with the run\'s build (W03 AIH-06)', async () => {
     const { aiHistoryService } = await import('@/services/aiHistoryService')
     const download = vi.spyOn(aiHistoryService, 'downloadExport').mockResolvedValue(true)
     renderAt('/runs/run-1')
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    openMenu('Export')
     fireEvent.click(screen.getByRole('menuitem', { name: 'Export analysis history' }))
     await waitFor(() => expect(download).toHaveBeenCalledWith('run-1', '42'))
     download.mockRestore()
@@ -577,7 +597,7 @@ describe('Run page — one header', () => {
       error: undefined,
     }))
     renderAt('/runs/run-1')
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    openMenu('Analyse')
     fireEvent.click(screen.getByRole('menuitem', { name: 'Compare to previous run' }))
     await waitFor(() => expect(location).toBe('/runs/compare?mode=manual&left=run-0&right=run-1&suite=Checkout'))
     // The server was asked (the SWR key), and the old 50-run client pool is gone.
@@ -596,10 +616,92 @@ describe('Run page — one header', () => {
       error: undefined,
     }))
     renderAt('/runs/run-1')
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    openMenu('Analyse')
     fireEvent.click(screen.getByRole('menuitem', { name: 'Compare to previous run' }))
     await waitFor(() => expect(toast).toHaveBeenCalledWith(message, expect.anything()))
     expect(location).toBe('/runs/run-1')
+  })
+
+  // ── Issue 995: one primary button by the run's state ──────────────────────
+  const primaries = () => Array.from(document.querySelectorAll('[data-run-primary]'))
+
+  it('a run with failures and no verdict yet: the one primary button is "Analyse failures", which opens the workflow picker', () => {
+    renderAt('/runs/run-1')
+    expect(primaries().map((el) => el.getAttribute('data-run-primary'))).toEqual(['analyse'])
+    const analyse = screen.getByRole('button', { name: 'Analyse failures' })
+    expect(analyse).toBeEnabled()
+    expect(analyse).toHaveClass('btn-primary')
+    expect(screen.queryByRole('link', { name: 'Open release gate' })).toBeNull()
+    // It is in the page header, after the two menus.
+    const header = document.querySelector('[data-page-header]') as HTMLElement
+    expect(header.contains(analyse)).toBe(true)
+    expect(follows(screen.getByRole('button', { name: 'Export' }), analyse)).toBe(true)
+    expect(document.querySelector('[data-workflow-picker]')).toBeNull()
+    fireEvent.click(analyse)
+    expect(document.querySelector('[data-workflow-picker]')).not.toBeNull()
+    // The release gate is still one click away, in Analyse.
+    expect(itemsOf('Analyse')).toContain('Release gate')
+  })
+
+  it.each(['GO', 'CONDITIONAL_GO', 'NO_GO'])('an analysed run (verdict %s): the one primary button is "Open release gate"', (verdict) => {
+    hooks.useRun.mockReturnValue({ data: { ...RUN, ai_recommendation: verdict } })
+    renderAt('/runs/run-1')
+    expect(primaries().map((el) => el.getAttribute('data-run-primary'))).toEqual(['release-gate'])
+    const gate = screen.getByRole('link', { name: 'Open release gate' })
+    expect(gate).toHaveAttribute('href', '/release-gate/run-1')
+    expect(gate).toHaveClass('btn-primary')
+    expect(screen.queryByRole('button', { name: 'Analyse failures' })).toBeNull()
+    // Analysing again is still there, in Analyse.
+    expect(itemsOf('Analyse')).toEqual(expect.arrayContaining(['Trigger pipeline', 'Deep investigation', 'Refresh analysis']))
+  })
+
+  it('a run with nothing failed has nothing to analyse: its primary button is "Open release gate"', () => {
+    hooks.useRun.mockReturnValue({ data: { ...RUN, status: 'PASSED', failed_tests: 0, broken_tests: 0, passed_tests: 6 } })
+    renderAt('/runs/run-1')
+    expect(primaries().map((el) => el.getAttribute('data-run-primary'))).toEqual(['release-gate'])
+  })
+
+  it('broken tests count as failures to analyse', () => {
+    hooks.useRun.mockReturnValue({ data: { ...RUN, failed_tests: 0, broken_tests: 1 } })
+    renderAt('/runs/run-1')
+    expect(primaries().map((el) => el.getAttribute('data-run-primary'))).toEqual(['analyse'])
+  })
+
+  it('below QA engineer "Analyse failures" is shown disabled with the reason, and the menus keep what that role could do', async () => {
+    const { usePermissions } = await import('@/hooks/usePermissions')
+    vi.mocked(usePermissions).mockReturnValue({ isQaEngineer: false } as never)
+    try {
+      renderAt('/runs/run-1')
+      const analyse = screen.getByRole('button', { name: 'Analyse failures' })
+      expect(analyse).toBeDisabled()
+      expect(analyse).toHaveAttribute('title', 'QA Engineer role required')
+      fireEvent.click(analyse)
+      expect(document.querySelector('[data-workflow-picker]')).toBeNull()
+      // As in the former ⋯ menu for that role: no trigger items, the rest stay.
+      expect(itemsOf('Analyse')).toEqual(['Refresh analysis', 'Compare to previous run', 'Release gate'])
+      expect(itemsOf('Export')).toEqual(['Export PDF', 'Download evidence bundle', 'Export analysis history'])
+    } finally {
+      vi.mocked(usePermissions).mockReturnValue({ isQaEngineer: true } as never)
+    }
+  })
+
+  it('"Ask AI about this run" is the last item of Analyse when Ask AI is available, with the question written', () => {
+    aiMode.current = { analysis_mode: 'auto', ai_offline_mode: false, deep_investigation_enabled: true }
+    hooks.useSWR.mockImplementation((key: unknown) => ({
+      data: Array.isArray(key) && key[0] === 'feature-flag-status' && key[1] === 'ask_ai_chat' ? { enabled: true } : undefined,
+      isLoading: false,
+      error: undefined,
+    }))
+    renderAt('/runs/run-1')
+    const items = itemsOf('Analyse')
+    expect(items[items.length - 1]).toBe('Ask AI about this run')
+    expect(screen.getByRole('menuitem', { name: 'Ask AI about this run' }).getAttribute('href')).toMatch(/^\/chat\?prompt=/)
+    expect(itemsOf('Export')).not.toContain('Ask AI about this run')
+  })
+
+  it('without Ask AI the item is not offered (as before)', () => {
+    renderAt('/runs/run-1')
+    expect(itemsOf('Analyse')).not.toContain('Ask AI about this run')
   })
 
   it.each(['tests', 'analysis', 'changes', 'evidence', 'timing'])('links nowhere old on the %s tab', (tab) => {

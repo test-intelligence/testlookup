@@ -38,6 +38,8 @@ export interface MyFailureItem {
   triage_status?: TriageStatus
   /** Optional context — typically a defect link or rationale. */
   triage_notes?: string | null
+  /** When the triage status was last set; null for a failure nobody has triaged. */
+  triage_updated_at?: string | null
   /** Per-(project, primary_suite_name) run number, 1-based, computed
    *  server-side via ROW_NUMBER(). The inbox shows this instead of the
    *  opaque SDK build_number. */
@@ -63,6 +65,11 @@ export interface MyFailureItem {
   assignment_reason?: string | null
 }
 
+/** Which failures the inbox lists: the ones waiting (the default) or the ones already triaged. */
+export type TriageView = 'pending' | 'triaged'
+/** The list's order. No value = newest failure first (waiting), most recently triaged first (triaged). */
+export type InboxSort = 'newest' | 'oldest' | 'suite_asc' | 'suite_desc' | 'recently_triaged'
+
 export interface MyFailureListResponse {
   items: MyFailureItem[]
   total: number
@@ -70,9 +77,9 @@ export interface MyFailureListResponse {
   size: number
   pages: number
   /**
-   * Same-filter total without pagination — used so the sidebar badge stays
-   * accurate while the user is paging through the table. Currently equal to
-   * ``total`` (no resolved concept yet), but kept distinct for forward compat.
+   * What the sidebar badge counts: the failures of the same scope still
+   * waiting for triage, whatever the search box and the Triaged filter say.
+   * Equal to ``total`` when neither is set.
    */
   unresolved_total: number
   /**

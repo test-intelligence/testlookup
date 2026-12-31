@@ -142,11 +142,11 @@ The **standard** pipeline runs on its own when a run is finalised. You can also 
 
 | Where | Standard pipeline | Deep investigation |
 |---|---|---|
-| A run's page, **⋯** menu | **Trigger pipeline** (opens the workflow picker) | **Deep investigation** |
+| A run's page, **Analyse** menu | **Trigger pipeline** (opens the workflow picker; so does the **Analyse failures** button) | **Deep investigation** |
 | **Runs**, a row's action icons | **Re-trigger standard pipeline** | **Trigger deep investigation** |
 | **Runs**, ticked rows | **Bulk trigger** | **Bulk deep** |
 | **Runs**, **⋯** menu | **Trigger all failed (N)**, **Re-trigger all matching (N)** | **Deep all failed (N)** |
-| **Pipeline runs** page | **Trigger pipeline**, or **Choose workflow** next to it | — |
+| **Pipeline runs** page | **Analyse**, or **Choose workflow** next to it | — |
 
 A trigger that does not choose a workflow runs the project's default for that kind of pipeline: the built-in workflow, unless a QA lead made a published fork the default (see [Project default workflow](#project-default-workflow)). **Choose workflow** and the run page's **Trigger pipeline** let you pick one for this run. The bulk actions on **Runs** are tracked as one job with its own progress panel (see [Bulk jobs](/docs/runs#bulk-jobs)).
 
@@ -156,7 +156,7 @@ The deep-investigation buttons are offered only while **Deep Investigation** is 
 
 ## Pipeline runs
 
-**Pipeline runs** (`/agents`, listed under **AI** in the settings index) lists every analysis pipeline run in the projects you can see, newest first. Pick a run under **Test suite & build** to see only its pipelines and to enable **Trigger pipeline**. The badge next to it shows the analysis mode in use (**LLM Mode**, **ML Mode**, **Rules Mode** or **Auto Mode**).
+**Pipeline runs** (`/agents`, listed under **AI** in the settings index) lists every analysis pipeline run in the projects you can see, newest first. Pick a run under **Test suite & build** to see only its pipelines and to enable **Analyse**. The badge next to it shows the analysis mode in use (**LLM Mode**, **ML Mode**, **Rules Mode** or **Auto Mode**).
 
 Each pipeline shows its type, run, suite, start time, duration and status: **In progress**, **Done, needs review** (its report is waiting for a human decision), **Done** (the report was accepted), **Failed**, or **Done with gaps** when a stage failed or fell back, with the reason beside it. A row also says **retrying** while it retries. Select one to read its **AI Report** (**View AI report**), its **Agent stages** (each stage, its timing, the compute graph and the raw stage records) and its **Workflow Progress**.
 
@@ -194,13 +194,13 @@ Open a pipeline's **Agent stages** (here, or on a run's **Evidence** tab) and th
 - **Publish** makes the draft the version runs use. Publishing re-evaluates the draft on 100 replayed runs and refuses a measured regression unless you tick **Accept the measured regression for this publication** and give a reason.
 - **Delete draft** removes a fork's latest version while it is still a draft, after you confirm. Published versions are kept.
 
-Anyone can open the editor and inspect definitions and validation; forking, editing, evaluating, publishing, deleting a draft and choosing the project default need the `QA_LEAD` role. Only **published** versions ever execute. A fork runs when it is the project's default for its base (see [Project default workflow](#project-default-workflow)) or when someone picks it for one run with **Choose workflow** or a run's **⋯ › Trigger pipeline**; an API caller can also name it (`workflow_id`) in `POST /api/v1/agents/pipelines/trigger`.
+Anyone can open the editor and inspect definitions and validation; forking, editing, evaluating, publishing, deleting a draft and choosing the project default need the `QA_LEAD` role. Only **published** versions ever execute. A fork runs when it is the project's default for its base (see [Project default workflow](#project-default-workflow)) or when someone picks it for one run with **Choose workflow** or a run's **Analyse › Trigger pipeline**; an API caller can also name it (`workflow_id`) in `POST /api/v1/agents/pipelines/trigger`.
 
 ## Project default workflow
 
 A published fork can be the workflow a project's new runs use. In the workflow editor, a QA lead selects the fork and turns on **Use for new offline runs** (**Use for new deep runs** for a fork of `deep`). When the fork's steps call a model, the editor says so beside the switch (`Every new run calls a model in N stages: …`): every automatic analysis then makes those model calls. The default follows the fork's newest published version, so publishing version 2 makes version 2 the default without touching the switch. Turning the switch off returns new runs to the built-in workflow. Other roles see `Used for new offline runs` on the fork that is the default, and a built-in workflow says which fork, if any, is used instead. Setting and clearing a default are recorded in the project's activity.
 
-Every trigger that does not choose a workflow uses the default for its base: the automatic analysis after each ingest, **Trigger pipeline** on **Pipeline runs**, the bulk actions on **Runs**, and a deep investigation. To run something else once, use **Choose workflow** (next to **Trigger pipeline** on **Pipeline runs**) or a run's **⋯ › Trigger pipeline**: pick the project default, a built-in workflow or a published fork, then **Queue pipeline**. Drafts are never listed. A retry keeps the workflow its pipeline started with.
+Every trigger that does not choose a workflow uses the default for its base: the automatic analysis after each ingest, **Analyse** on **Pipeline runs**, the bulk actions on **Runs**, and a deep investigation. To run something else once, use **Choose workflow** (next to **Analyse** on **Pipeline runs**) or a run's **Analyse › Trigger pipeline**: pick the project default, a built-in workflow or a published fork, then **Queue pipeline**. Drafts are never listed. A retry keeps the workflow its pipeline started with.
 
 Only a fork of the same project can be its default, and only for its own base: a fork of `deep` can be the deep default only. The editor refuses a fork that no longer passes validation. If a default cannot be used when a run starts (its version is gone, it is no longer built on that base, or it no longer passes validation), the run uses the built-in workflow and records why, so its workflow line reads `built-in — the default was unavailable`. A run is never left unstarted because of its default.
 

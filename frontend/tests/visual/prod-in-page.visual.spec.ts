@@ -249,7 +249,7 @@ for (const theme of THEMES) {
       .filter({ has: page.getByText('test_checkout_step_1', { exact: true }) })
     await row.getByRole('button', { name: 'Update status' }).click()
     const triage = opened(page, 'Update triage status')
-    await expect(triage.getByRole('radio', { name: /^Reviewed & approved/ })).toBeChecked()
+    await expect(triage.getByRole('radio', { name: /^No action needed/ })).toBeChecked()
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await networkQuiet(page, api)
     await visualRegion(page, 'inbox-row-triage', theme, triage)

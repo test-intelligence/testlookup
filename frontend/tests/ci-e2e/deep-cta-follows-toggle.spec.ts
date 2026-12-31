@@ -26,9 +26,10 @@ const deepRegion = (p: Page) => p.getByRole('region', { name: 'Deep investigatio
 const DEEP_PAGE = `/deep-investigate?run=${RUN_ID}`
 const ANALYSIS = `/runs/${RUN_ID}?tab=analysis`
 
+// Issue 995: the run page's triggers are in its Analyse menu (they were in one ⋯ menu, "More actions").
 async function menuItems(page: Page): Promise<string[]> {
-  await page.getByRole('button', { name: 'More actions' }).click()
-  const items = (await page.getByRole('menuitem').allTextContents()).map((t) => t.trim())
+  await page.locator('[data-page-header]').getByRole('button', { name: 'Analyse', exact: true }).click()
+  const items = (await page.getByRole('menu', { name: 'Analyse' }).getByRole('menuitem').allTextContents()).map((t) => t.trim())
   await page.keyboard.press('Escape')
   return items
 }
@@ -37,11 +38,11 @@ async function expectOffered(page: Page, offered: boolean, note: string) {
   await page.goto(DEEP_PAGE)
   await expect(verdict(page)).toBeVisible()
   if (offered) {
-    await expect(page.getByRole('button', { name: 'Run Deep Analysis' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Deep analyse', exact: true })).toBeVisible()
     await expect(verdict(page).getByRole('button', { name: /Run on all/ })).toBeVisible()
     await expect(page.getByTestId('deep-disabled-note')).toHaveCount(0)
   } else {
-    await expect(page.getByRole('button', { name: 'Run Deep Analysis' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Deep analyse', exact: true })).toHaveCount(0)
     await expect(verdict(page).getByRole('button', { name: /Run on all/ })).toHaveCount(0)
     await expect(page.getByTestId('deep-disabled-note')).toHaveText([note, note])
     await expect(page.locator('[data-page-toolbar] [data-testid="deep-disabled-note"]')).toHaveCount(1)
@@ -50,10 +51,10 @@ async function expectOffered(page: Page, offered: boolean, note: string) {
   await page.goto(ANALYSIS)
   await expect(deepRegion(page)).toBeVisible()
   if (offered) {
-    await expect(deepRegion(page).getByRole('button', { name: /Analyze failures/ })).toBeVisible()
+    await expect(deepRegion(page).getByRole('button', { name: 'Deep analyse', exact: true })).toBeVisible()
     await expect(deepRegion(page).getByTestId('deep-disabled-note')).toHaveCount(0)
   } else {
-    await expect(deepRegion(page).getByRole('button', { name: /Analyze failures/ })).toHaveCount(0)
+    await expect(deepRegion(page).getByRole('button', { name: 'Deep analyse', exact: true })).toHaveCount(0)
     await expect(deepRegion(page).getByTestId('deep-disabled-note')).toHaveText(note)
   }
   const items = await menuItems(page)

@@ -23,6 +23,7 @@ from app.services.analytics_scope import (
     suite_match_sql,
 )
 from app.services.defect_status import ACTIVE_QUERY_VALUE, ACTIVE_STATUSES, ESCAPE_RATE_MIN_SAMPLE, priority_sql
+from app.services.failure_signature import FAILURE_SIGNATURE_PARAMS, FAILURE_SIGNATURE_SQL
 from app.services.flaky_investigator import determine_likely_cause
 from app.services.flaky_signals import (
     MIN_FLIPS_FOR_INTERMITTENCY as _FLAKY_MIN_FLIPS,
@@ -1293,6 +1294,96 @@ async def _resolve_owner_teams(db: AsyncSession, items: list[dict]) -> None:
             item.pop(key, None)
 
 
+#: Issue 994: the columns the Defects page's row detail needs to trace a defect
+#: back to its evidence, selected only when the caller asks (``evidence=True``).
+#: ``ev_signature`` is the Failures page's own group id for the linked failure
+#: (``failure_signature_sql``: the expression its rows endpoint selects by), so
+#: "Open in Failures" lands on the group that holds it.
+_EVIDENCE_SQL = (
+    "d.test_case_id, d.cluster_id, tc.test_run_id AS ev_test_run, tr.build_number AS ev_build, "
+    "d.policy_evaluation ->> 'source_run_id' AS ev_source_run, "
+    f"CASE WHEN tc.id IS NULL THEN NULL ELSE {FAILURE_SIGNATURE_SQL} END AS ev_signature,"
+)
+_EVIDENCE_HELPERS = ("ev_test_run", "ev_build", "ev_source_run", "ev_signature")
+
+
+def _uuid_or_none(value: Any) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(str(value)) if value else None
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+async def _attach_defect_evidence(db: AsyncSession, items: list[dict]) -> None:
+    """Give every row its run, cluster and failure-group id (issue 994), in place.
+
+    ``run_id`` / ``run_build_number``: the run of the linked test case, else
+    the run a cluster promotion recorded (``policy_evaluation.source_run_id``),
+    kept only when that run is in the DEFECT's project. ``cluster_label`` /
+    ``cluster_size``: the newest cluster of that run with the defect's
+    ``cluster_id`` (the id is an ordinal of its run, so it is never matched
+    across runs). ``error_signature``: the failure group of the linked failure,
+    ``None`` when there is no linked failure or it has no message.
+
+    At most two statements per page whatever its size (the runs named only by
+    ``source_run_id``; the clusters), and none when no row needs them.
+    """
+    from app.models.postgres import FailureCluster  # noqa: PLC0415
+
+    by_source: dict[uuid.UUID, list[dict]] = defaultdict(list)
+    for item in items:
+        run = _uuid_or_none(item.get("ev_test_run"))
+        item["run_id"] = run
+        item["run_build_number"] = (
+            str(item["ev_build"]) if run is not None and item.get("ev_build") is not None else None
+        )
+        item["error_signature"] = item.get("ev_signature") or None
+        item["cluster_label"] = None
+        item["cluster_size"] = None
+        source = _uuid_or_none(item.get("ev_source_run"))
+        if run is None and source is not None:
+            by_source[source].append(item)
+    if by_source:
+        runs = (
+            await db.execute(
+                select(TestRun.id, TestRun.project_id, TestRun.build_number).where(TestRun.id.in_(list(by_source)))
+            )
+        ).all()
+        for run_row in runs:
+            for item in by_source.get(run_row.id, ()):
+                # A run of another project is never shown on this defect.
+                if str(run_row.project_id) == str(item.get("project_id")):
+                    item["run_id"] = run_row.id
+                    item["run_build_number"] = (
+                        str(run_row.build_number) if run_row.build_number is not None else None
+                    )
+    wanted: dict[tuple[uuid.UUID, str], list[dict]] = defaultdict(list)
+    for item in items:
+        if item.get("cluster_id") and item.get("run_id") is not None:
+            wanted[(item["run_id"], str(item["cluster_id"]))].append(item)
+    if wanted:
+        clusters = (
+            await db.execute(
+                select(
+                    FailureCluster.test_run_id, FailureCluster.cluster_id, FailureCluster.label, FailureCluster.size,
+                )
+                .where(
+                    FailureCluster.test_run_id.in_({run for run, _ in wanted}),
+                    FailureCluster.cluster_id.in_({cluster for _, cluster in wanted}),
+                )
+                # Oldest first: a later row of the same (run, id) overwrites, so the newest label wins.
+                .order_by(FailureCluster.created_at, FailureCluster.id)
+            )
+        ).all()
+        for cluster in clusters:
+            for item in wanted.get((cluster.test_run_id, cluster.cluster_id), ()):
+                item["cluster_label"] = cluster.label
+                item["cluster_size"] = cluster.size
+    for item in items:
+        for key in _EVIDENCE_HELPERS:
+            item.pop(key, None)
+
+
 async def list_defects(
     db: AsyncSession,
     project_id: str | None,
@@ -1305,7 +1396,11 @@ async def list_defects(
     *,
     release_match: str = "found_in",
     defect_id: str | None = None,
+    evidence: bool = False,
 ) -> dict:
+    """``evidence=True`` (the Defects page and its row) adds each defect's test
+    case, run, cluster and failure-group id (:func:`_attach_defect_evidence`);
+    every other caller reads the rows it always did."""
     params: dict = {"limit": size, "offset": (page - 1) * size}
     # defects table is queried directly here (alias ``d``), so scope on
     # ``d.project_id`` rather than going through ``tr``.
@@ -1334,6 +1429,7 @@ async def list_defects(
         SELECT
             d.id,
             d.project_id,
+            {_EVIDENCE_SQL if evidence else ""}
             -- The defect's own title, severity and component. Without them
             -- the Defects page titled a row with its test's name (or its
             -- category: "product bug") and derived a severity from the
@@ -1406,7 +1502,10 @@ async def list_defects(
         params,
     )
 
-    rows = (await db.execute(query, params)).fetchall()
+    # The signature expression's patterns are bound (never spliced) and belong
+    # to the row statement only: the count below does not name them.
+    row_params = {**params, **FAILURE_SIGNATURE_PARAMS} if evidence else params
+    rows = (await db.execute(query, row_params)).fetchall()
     # The count joins the execution only when a filter needs it -- and never
     # the release link table, which would multiply a run linked twice.
     count_joins = (
@@ -1430,6 +1529,8 @@ async def list_defects(
     # W06 DEF-02: the owner column (the defect's own team, else the project's
     # ownership rules for its test); the rule-matching helper columns are popped.
     await _resolve_owner_teams(db, items)
+    if evidence:
+        await _attach_defect_evidence(db, items)
     return {"items": items, "total": total, "page": page, "size": size, "pages": -(-total // size)}
 
 
@@ -1440,7 +1541,7 @@ async def defect_row(db: AsyncSession, project_id: uuid.UUID | str, defect_id: u
     another project's defect is ``None``. The triage PATCH returns it so the
     page replaces its row with the server's.
     """
-    listed = await list_defects(db, str(project_id), None, 1, 1, defect_id=str(defect_id))
+    listed = await list_defects(db, str(project_id), None, 1, 1, defect_id=str(defect_id), evidence=True)
     items = listed.get("items") or []
     return items[0] if items else None
 

@@ -8,7 +8,15 @@
  *  - "1 evidence item", not "1 evidence items";
  *  - expanded to the full width: the three steps share one row (the wide layout keeps its columns).
  *
- * Prints `INPAGE /runs/:id test pane trail @W {pane, trail, columns, escape, wordSlack}`. Fixtures:
+ * Issue 995: the pane leads with the error, the cause, one confidence figure and the next action; the trail, the
+ * method and the step-flip report are inside one closed section, "How this was worked out", which these tests open.
+ *
+ *  - at 1280 x 900 and 1440 x 900, with nothing scrolled: the error, the suggested root cause, the confidence
+ *    figure and the next action all end inside the window, in that reading order, and the section is closed;
+ *  - a click opens the section: the method, the trail and the step-flip report are inside it.
+ *
+ * Prints `INPAGE /runs/:id test pane trail @W {pane, trail, columns, escape, wordSlack}` and
+ * `INPAGE /runs/:id test pane answer @W {error, figure, cause, next, section}` (bottom edges, px). Fixtures:
  * `runAnalysisWorld()` (`fixtures-in-page.ts`; the stored analysis used one tool and found one evidence item).
  * Hermetic and fail closed (`tests/lib/rollout.ts`).
  */
@@ -20,8 +28,10 @@ import { runAnalysisWorld } from '../visual/production/fixtures-in-page'
 
 const STEPS = ['Fetched stack trace', '1 evidence item', 'AI summary generated']
 
-/** Opens the first failing test of the Tests tab in its pane and waits for the stored analysis's trail. */
-async function openTrail(page: Page) {
+const SECTION = 'How this was worked out'
+
+/** Opens the first failing test of the Tests tab in its pane and waits for the stored analysis. */
+async function openPane(page: Page) {
   const world = runAnalysisWorld()
   const opened = await openRollout(page, `/runs/${RUN_ID}?tab=tests`, {
     handlers: world.handlers,
@@ -30,11 +40,20 @@ async function openTrail(page: Page) {
   const first = world.tests.find((t) => t.status === 'BROKEN')
   await page.locator(`[data-test-row="${first?.id}"]`).click()
   const pane = page.getByRole('complementary', { name: String(first?.test_name), exact: true })
+  await expect(pane.getByTestId('next-action')).toBeVisible()
+  return { ...opened, pane }
+}
+
+/** The pane with "How this was worked out" opened, and the stored analysis's trail inside it. */
+async function openTrail(page: Page) {
+  const opened = await openPane(page)
+  const { pane } = opened
+  await pane.getByRole('button', { name: SECTION, exact: true }).click()
   const trail = pane.getByTestId('investigation-trail-steps')
   await expect(trail.locator('[data-trail-step]')).toHaveText(STEPS)
   await networkQuiet(page, opened.api)
   await page.evaluate(() => document.fonts.ready)
-  return { ...opened, pane, trail }
+  return { ...opened, trail }
 }
 
 /**
@@ -109,3 +128,68 @@ test('expanded to the full width at 1280 px, the trail keeps its steps in one ro
   }
   assertHermetic(api, errors)
 })
+
+for (const width of [1280, 1440]) {
+  test(`at ${width} x 900 the pane shows the error, the cause, one confidence figure and the next action without scrolling`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const { api, errors, pane } = await openPane(page)
+    await networkQuiet(page, api)
+    await page.evaluate(() => document.fonts.ready)
+
+    const error = pane.locator('[data-test-case-error]')
+    const figure = pane.getByTestId('ai-confidence')
+    const cause = pane.getByText('Suggested root cause', { exact: true }).locator('xpath=..')
+    const next = pane.getByTestId('next-action')
+    const section = pane.getByRole('button', { name: SECTION, exact: true })
+    await expect(figure).toHaveCount(1)
+    await expect(section).toHaveAttribute('aria-expanded', 'false')
+    await expect(pane.getByTestId('investigation-trail-steps')).toHaveCount(0)
+    await expect(pane.getByText('Confidence + Why', { exact: true })).toHaveCount(0)
+
+    const edges = async (target: Locator) => {
+      const box = await target.boundingBox()
+      expect(box, 'the element has a box').not.toBeNull()
+      const b = box as { y: number; height: number }
+      return { top: Math.round(b.y), bottom: Math.round(b.y + b.height) }
+    }
+    const boxes = {
+      error: await edges(error),
+      figure: await edges(figure),
+      cause: await edges(cause),
+      next: await edges(next),
+      section: await edges(section),
+    }
+    inPageLine('/runs/:id test pane answer', width, {
+      error: boxes.error.bottom,
+      figure: boxes.figure.bottom,
+      cause: boxes.cause.bottom,
+      next: boxes.next.bottom,
+      section: boxes.section.bottom,
+    })
+    // Nothing was scrolled: the pane's own scroller is at its top.
+    expect(await pane.evaluate((el) => Math.max(0, ...[...el.querySelectorAll('*')].map((n) => n.scrollTop)))).toBe(0)
+    for (const [name, box] of Object.entries(boxes).filter(([name]) => name !== 'section')) {
+      expect(box.top, `${name} starts inside the window`).toBeGreaterThanOrEqual(0)
+      expect(box.bottom, `${name} ends inside the 900 px window`).toBeLessThanOrEqual(900)
+    }
+    // Reading order: the error, the figure (the card's header row), the cause, the next action, the closed section.
+    expect(boxes.error.top).toBeLessThan(boxes.figure.top)
+    expect(boxes.figure.top).toBeLessThan(boxes.cause.top)
+    expect(boxes.cause.top).toBeLessThan(boxes.next.top)
+    expect(boxes.next.top).toBeLessThan(boxes.section.top)
+    // The trace comes after the answer in the pane.
+    expect((await edges(pane.getByText('Stack trace', { exact: true }))).top).toBeGreaterThan(boxes.next.top)
+
+    await section.click()
+    await expect(section).toHaveAttribute('aria-expanded', 'true')
+    const inside = pane.getByTestId('how-worked-out')
+    await expect(inside.getByText('Confidence + Why', { exact: true })).toBeVisible()
+    await expect(inside.getByTestId('investigation-trail-steps')).toBeVisible()
+    await expect(inside.getByText('Cross-run step flakiness', { exact: true })).toBeVisible()
+    // The report is in the section and no longer a second time in the History tab.
+    await expect(pane.getByText('Cross-run step flakiness', { exact: true })).toHaveCount(1)
+    await networkQuiet(page, api)
+    await expectNoHorizontalOverflow(page, `/runs/:id test pane at ${width} px`)
+    assertHermetic(api, errors)
+  })
+}

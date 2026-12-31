@@ -30,10 +30,27 @@ const roleHere = vi.fn()
 const getRun = vi.fn()
 vi.mock('@/services/runsService', () => ({ runsService: { get: (id: string) => getRun(id) } }))
 vi.mock('@/services/permissionsService', () => ({ permissionsService: { getMine: (id: string) => roleHere(id) } }))
-// The AI panel fetches its stored analysis; here it only has to be where it belongs.
-vi.mock('@/components/ai/AIAnalysisPanel', () => ({
-  default: ({ testCaseId }: { testCaseId: string }) => <div data-testid="ai-panel">AI analysis of {testCaseId}</div>,
-}))
+// The AI panel fetches its stored analysis; here it only has to be where it belongs. `aiPanel.explains`
+// stands for "an analysis is shown": the panel then tells its host so and holds the host's step-flip
+// report in its collapsed section (issue 995).
+const aiPanel = vi.hoisted(() => ({ explains: false }))
+vi.mock('@/components/ai/AIAnalysisPanel', async () => {
+  const { useEffect } = await import('react')
+  function PanelStub({ testCaseId, stepFlakiness, onExplained }: {
+    testCaseId: string
+    stepFlakiness?: React.ReactNode
+    onExplained?: (shown: boolean) => void
+  }) {
+    useEffect(() => { onExplained?.(aiPanel.explains) }, [onExplained])
+    return (
+      <div data-testid="ai-panel">
+        AI analysis of {testCaseId}
+        {aiPanel.explains && <div data-testid="panel-step-flakiness">{stepFlakiness}</div>}
+      </div>
+    )
+  }
+  return { default: PanelStub }
+})
 // W12 SRCH-01: the Similar failures tab's read (asked only while the tab is open).
 vi.mock('@/hooks/useSimilarFailures', () => ({
   useSimilarFailures: vi.fn(() => ({
@@ -113,6 +130,7 @@ const tablist = () => screen.getByRole('tablist', { name: 'Test case sections' }
 const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
 beforeEach(() => {
+  aiPanel.explains = false
   setCase(failedCase())
   vi.mocked(useTestSteps).mockClear()
   vi.mocked(useTestCaseHistory).mockClear()
@@ -191,6 +209,26 @@ describe('TestCaseBody — the tabs (?tab=)', () => {
     expect(useTestSteps).not.toHaveBeenCalled()
   })
 
+  // Issue 995: the step-flip report is in the root cause card's collapsed section while the card shows
+  // an analysis, and nowhere twice.
+  it('while the root cause card shows an analysis, the step-flip report is in the card and not in History', async () => {
+    aiPanel.explains = true
+    renderBody()
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Cross-run step flakiness' })).toBeNull())
+    expect(screen.getAllByText('Not enough cross-run step history to detect step-level flakiness yet.')).toHaveLength(1)
+    expect(within(screen.getByTestId('panel-step-flakiness')).getByText('Not enough cross-run step history to detect step-level flakiness yet.')).toBeInTheDocument()
+    expect(useTestStepFlips).toHaveBeenCalledWith('run-1', 'test-1')
+    // The rest of History stays.
+    expect(screen.getByText('No cross-run history available for this test.')).toBeInTheDocument()
+  })
+
+  it('a passed test keeps the step-flip report in History (it has no root cause card)', () => {
+    aiPanel.explains = true
+    setCase(failedCase({ status: 'PASSED', error_message: null, execution: { status: 'PASSED' } }))
+    renderBody()
+    expect(screen.getByRole('heading', { name: 'Cross-run step flakiness' })).toBeInTheDocument()
+  })
+
   it('?tab=steps opens Steps (the step count in its label), and asks for the step tree', () => {
     renderBody('/runs/run-1/tests/test-1?tab=steps')
     const steps = within(tablist()).getByRole('tab', { name: /Steps/ })
@@ -241,6 +279,39 @@ describe('TestCaseBody — compact (the Run page\'s side panel)', () => {
     const answer = screen.getByRole('region', { name: 'Failure and root cause' })
     expect(follows(answer, tablist())).toBe(true)
     expect(within(answer).getByTestId('ai-panel')).toBeInTheDocument()
+  })
+
+  // Issue 995: a long trace above the cause pushed the cause off a 900 px window in the ~450 px pane.
+  it('leads with the error, then the root cause, and puts the stack trace after them', () => {
+    renderBody('/runs/run-1/tests/test-1', true)
+    const answer = screen.getByRole('region', { name: 'Failure and root cause' })
+    const error = within(answer).getByText(ERROR, { selector: '[data-test-case-error]' })
+    const cause = within(answer).getByTestId('ai-panel')
+    const trace = within(answer).getByText('Stack trace')
+    expect(follows(error, cause)).toBe(true)
+    expect(follows(cause, trace)).toBe(true)
+    expect([...answer.querySelectorAll('[data-answer-block]')].map((el) => el.getAttribute('data-answer-block')))
+      .toEqual(['error', 'cause', 'trace'])
+    // The pane's error line has no heading of its own; the full page's "Error and stack trace" is not here.
+    expect(within(answer).getAllByRole('heading').map((h) => h.textContent)).toEqual(['Root cause'])
+  })
+
+  it('without a stack trace: the error still leads, and its full text is the log under the root cause', () => {
+    setCase(failedCase({ execution: { status: 'FAILED', error_message: ERROR } }))
+    renderBody('/runs/run-1/tests/test-1', true)
+    const answer = screen.getByRole('region', { name: 'Failure and root cause' })
+    const error = answer.querySelector('[data-test-case-error]') as HTMLElement
+    expect(error).toHaveTextContent(ERROR)
+    expect(follows(error, within(answer).getByTestId('ai-panel'))).toBe(true)
+    expect(follows(within(answer).getByTestId('ai-panel'), within(answer).getByText('Error message'))).toBe(true)
+  })
+
+  it('the full page keeps the error and its trace together, before the root cause', () => {
+    renderBody()
+    expect([...primary().querySelectorAll('[data-answer-block]')].map((el) => el.getAttribute('data-answer-block')))
+      .toEqual(['error', 'cause'])
+    expect(within(primary()).getByRole('heading', { name: 'Error and stack trace' })).toBeInTheDocument()
+    expect(follows(within(primary()).getByText('Stack trace'), within(primary()).getByTestId('ai-panel'))).toBe(true)
   })
 
   it('renders its own loading and not-found states (no page around it)', () => {

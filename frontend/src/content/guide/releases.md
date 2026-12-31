@@ -85,7 +85,7 @@ When every phase is completed or skipped, **Mark as Released** sets the release 
 
 ### Also on a release's page
 
-- **Runs**, **Tests**, **Passed**, **Failed** and **Pass Rate** across its linked runs, and the **Linked Test Runs** list.
+- **Runs**, **Tests**, **Passed**, **Failed** and **All executions** across its linked runs, and the **Linked Test Runs** list. **All executions** is the pass rate averaged over the linked runs, so a test that ran three times counts three times. The release's headline **Pass rate**, on its card and in the **Release gate** panel, counts each test once by its latest result (**latest result per test**); that is the one the gate uses.
 - **Release gate**: the recorded verdict and its evidence (see [Evaluating the release gate](#evaluating-the-release-gate)).
 - **Production outcome**: after release, **Mark incident** or **Record rollback** with a reason, so the release's history records how it went.
 - **Compliance Pack**: **Generate pack** (`QA_LEAD` or higher) builds a downloadable ZIP of the evidence behind the release decision. Compliance packs are on by default on a new installation (`release_compliance_pack` flag); with the flag off, generating says the feature is disabled. The packs that exist are also listed beside the release list, with their size, checksum and a **Download**. Each new pack is **signed** by the deployment's key (`Signed · k-1a2b3c4d`); a pack generated before signing existed reads `Unsigned (tamper-evident only)`. **Verify** re-reads a stored pack and checks every file against its manifest, the manifest against the digest recorded when the pack was generated, and the signature: `Verified · 12 files match the manifest, plus manifest.json and signature.json · signed by key k-1a2b3c4d5e6f7a8b`, or the file that does not match (`Tampered: decision.json does not match the manifest`). **Public key** downloads the key that checks the signature. What signing does and does not prove, and verifying a pack offline with the CLI, are in the repository's compliance guide (`user-guide/compliance.md`).
@@ -144,13 +144,13 @@ Earlier versions drew a fixed 90% target on Trends and Live. The line is now the
 
 ## The release gate
 
-**Release gate** in the sidebar (`/release-gate`) opens the newest finished run's gate; `/release-gate/<run id>` opens a specific run's (also **⋯ → Release gate** on a run's page). In **All Projects** it lists recent runs with **View Gate →**.
+**Run gate** in the sidebar (`/release-gate`) opens the newest finished run's gate; `/release-gate/<run id>` opens a specific run's (also **Analyse → Release gate** on a run's page, and its **Open release gate** button once the run has a verdict). The page is about one run: the line under the title **Run gate** names the run, and **Run** in the header picks another one. A release's own gate is the **Release gate** panel on the release's page. In **All Projects** it lists recent runs with **Open run gate →**.
 
 With a release chosen in the top bar the page follows it: choosing another release opens that release's newest finished run (choosing **All releases** does the same for the project), and a line under the title gives the **release's** recorded gate verdict beside the run's, `Release 2026.11 (top bar) · release gate: No-Go · 2 blockers · decided 2 h ago` with **Open release →**, or `release gate: not evaluated yet`. The card below it stays the run's own recommendation; the line is the release gate (see [Evaluating the release gate](#evaluating-the-release-gate)).
 
-The verdict card shows the **Recommendation** (**GO**, **CONDITIONAL GO**, **NO GO** or **PENDING**), the pass rate, the risk score, the top blockers or the conditions for GO, and which policy it was evaluated with. Below it, three tabs:
+The verdict card shows the **Recommendation** (**Go**, **Conditional**, **No-Go** or **Pending**), the pass rate, the one rule that decided (for example `No-Go because the pass rate 44.4% is under the 63% floor.`), every line the gate has under it, the **Risk score** (lower is better), the top blockers or the conditions for Go, and which policy it was evaluated with. Below it, three tabs:
 
-- **Why** — blocking issues, conditions for GO, the policy rules evaluated, the reasoning, open defects by component, and the **Risk Dimension Breakdown**.
+- **Why** — blocking issues, conditions for Go, the policy rules evaluated, the reasoning, open defects by component, and the **Risk Dimension Breakdown**.
 - **Context** — charts and the linked failure clusters.
 - **History** — the override history.
 
@@ -162,9 +162,11 @@ For one run, the release-risk stage produces one of three values, plus the reaso
 
 | Value | Means |
 |---|---|
-| **GO** | No blocking signals found in what was assessed |
-| **CONDITIONAL_GO** | Proceed only if the listed conditions are handled |
-| **NO_GO** | Blocking issues present |
+| **Go** | No blocking signals found in what was assessed |
+| **Conditional** | Proceed only if the listed conditions are handled |
+| **No-Go** | Blocking issues present |
+
+Every page prints these three words. The API and exports store them as `GO`, `CONDITIONAL_GO` and `NO_GO`.
 
 Alongside it you get a **risk score**, **dimension scores**, **blocking issues**, **conditions for go**, and the **version of the scoring model** used — so a recommendation from last month can be read in the terms that produced it.
 
@@ -192,11 +194,13 @@ The engine evaluates these in sequence and takes the first that matches:
 
 | Condition | Result |
 |---|---|
-| Pass rate below **70% of your configured bar** | **NO-GO** — catastrophic, whatever the composite says |
-| Composite risk at or above the NO-GO threshold | **NO-GO** |
-| Composite risk at or above the GO threshold | **CONDITIONAL GO** |
-| Pass rate below your configured bar | **CONDITIONAL GO** |
-| Otherwise | **GO** |
+| Pass rate below **70% of your configured bar** | **No-Go** — catastrophic, whatever the risk score says |
+| Risk score at or above the No-Go threshold | **No-Go** |
+| Risk score at or above the Go threshold | **Conditional** |
+| Pass rate below your configured bar | **Conditional** |
+| Otherwise | **Go** |
+
+The run gate prints the row that applied as one sentence under the verdict (`Conditional because the risk score 35 is 20 or more: Go is under 20 (lower is better).`).
 
 The first rule is a hard floor. A catastrophic pass rate produces NO-GO regardless of how the composite scored — no combination of otherwise-healthy dimensions can talk the gate out of it.
 
@@ -235,7 +239,7 @@ Scoring is deterministic: dimensions are scored, combined into a risk score, and
 
 ## Overrides
 
-A recommendation can be overridden. On the release gate, **Override decision** opens **QA Lead Override**: choose **Go**, **Conditional** or **No-Go**, write the reason (required), and **Apply Override**. The override is recorded alongside the computed verdict, with who made it and why, and listed under **History** — the point is an auditable decision, not a silent one. A policy's **Override Restrictions** rule can forbid some overrides. On a quick-look recommendation (no deep investigation has run for the run yet) **Override decision** is disabled and says to run deep investigation first: there is no stored decision to override.
+A recommendation can be overridden. On the release gate, **Override decision** opens **QA Lead Override**: choose **Go**, **Conditional** or **No-Go**, write the reason (required), and press the button named after your choice (**Set Go**, **Set Conditional** or **Set No-Go**). The override is recorded alongside the computed verdict, with who made it and why, and listed under **History** — the point is an auditable decision, not a silent one. A policy's **Override restrictions** rule can forbid some overrides. On a quick-look recommendation (no deep investigation has run for the run yet) **Override decision** is disabled and says to run deep investigation first: there is no stored decision to override.
 
 Required role: `QA_LEAD` or higher to override. If you override the same rule week after week, change the policy instead.
 

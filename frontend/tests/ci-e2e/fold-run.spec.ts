@@ -114,7 +114,7 @@ test('each tab renders its section and makes its own requests only when opened',
   await expect(deep).toContainText('Payment gateway timeout')
   // The shared LAYOUT answers mode "rules": deep investigation is offered there too (D-03).
   await expect(deep.getByTestId('deep-disabled-note')).toHaveCount(0)
-  await expect(deep.getByRole('button', { name: /Analyze failures/ })).toBeVisible()
+  await expect(deep.getByRole('button', { name: 'Deep analyse', exact: true })).toBeVisible()
   await expect(page.locator('[data-disclosure][data-open="false"]')).toHaveCount(2)
   await networkQuiet(page, api)
   for (const path of TAB_ONLY.analysis) expect(requestsTo(api, path).length, String(path)).toBeGreaterThan(0)
@@ -169,9 +169,10 @@ test('Recommended actions put the reader\'s role first: QA for a QA lead', async
     handlers: withRoleActions(RUN_PAGE),
     ready: (p) => p.locator('[data-status-banner]'),
   })
-  const evidence = page.locator('[data-disclosure]').filter({ hasText: 'Evidence behind the verdict' })
-  await evidence.getByRole('button', { name: /Evidence behind the verdict/ }).click()
-  const first = page.locator('[data-persona-first]')
+  // Issue 995: the actions are directly under the verdict, with nothing to open (they were inside the
+  // collapsed "Evidence behind the verdict", now "Why this verdict", which stays closed here).
+  await expect(page.getByRole('button', { name: /Why this verdict/ })).toHaveAttribute('aria-expanded', 'false')
+  const first = page.locator('[data-recommended-actions] [data-persona-first]')
   await expect(first).toHaveCount(1)
   await expect(first).toContainText('QA · your role')
   await expect(first).toContainText(ROLE_ACTIONS.QA)
@@ -232,14 +233,14 @@ test('Approve with conditions from the Analysis banner persists as the release g
   })
   const banner = page.getByRole('region', { name: 'Release verdict' })
   const actions = banner.getByRole('group', { name: 'Gate decision' })
-  await expect(actions.getByRole('button')).toHaveText(['Hold', 'Approve with conditions', 'Override → Go'])
+  await expect(actions.getByRole('button')).toHaveText(['Set No-Go', 'Set Conditional', 'Set Go'])
   await expect(banner.locator('[data-verdict-override]')).toHaveCount(0)
 
-  await actions.getByRole('button', { name: 'Approve with conditions' }).click()
+  await actions.getByRole('button', { name: 'Set Conditional' }).click()
   await expect(banner.getByRole('button', { name: 'Conditional' })).toHaveAttribute('aria-pressed', 'true')
   await banner.getByRole('textbox', { name: 'Reason for override' }).fill(reason)
   const intelligenceReads = requestsTo(api, `/api/v1/runs/${RUN_ID}/intelligence`).length
-  await banner.getByRole('button', { name: 'Apply Override' }).click()
+  await banner.locator('[data-override-form]').getByRole('button', { name: 'Set Conditional' }).click()
 
   await expect(banner.locator('[data-status-banner]')).toHaveAttribute('data-status-banner', 'conditional')
   await expect(banner).toContainText('Overridden · proceed with mitigation')

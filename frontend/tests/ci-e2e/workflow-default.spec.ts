@@ -69,7 +69,7 @@ test('/agents: Trigger pipeline stays one click; Choose workflow opens the picke
   // The page's own selects (the shell has its own): ONE run picker until the picker opens.
   const pageSelects = page.locator('[data-page-header]').locator('xpath=..').locator('select')
   await expect(pageSelects).toHaveCount(1)
-  await expect(page.getByRole('button', { name: 'Trigger pipeline' })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Analyse', exact: true })).toHaveAttribute(
     'title', "Queue the project's default pipeline for the run picked here",
   )
 
@@ -140,7 +140,8 @@ test('the Run page ⋯ Trigger pipeline opens the same strip under the header, q
   const { api, errors } = await openRollout(page, `/runs/${RUN_ID}`, {
     handlers: world.handlers, ready: (p) => p.locator('[data-primary] table'),
   })
-  await page.getByRole('button', { name: 'More actions' }).click()
+  // Issue 995: "Trigger pipeline" is in the header's Analyse menu (it was in the ⋯ menu).
+  await page.locator('[data-page-header]').getByRole('button', { name: 'Analyse', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Trigger pipeline' }).click()
   const strip = page.getByRole('region', { name: 'Trigger a pipeline' })
   await expect(strip).toBeVisible()

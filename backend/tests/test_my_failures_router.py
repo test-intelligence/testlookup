@@ -157,6 +157,10 @@ async def test_list_hydrates_rows_and_builds_navigation_url():
         project_name="GoogleSearch",
         triage_status="PENDING_REVIEW",
         triage_notes=None,
+        # ``triage_updated_at`` added when the list began to select it (issue
+        # 994, the "Triaged" list) -- the fixture is extended, and the value is
+        # asserted on the item below.
+        triage_updated_at=datetime(2026, 12, 1, tzinfo=timezone.utc),
     )
 
     db = AsyncMock()
@@ -189,6 +193,7 @@ async def test_list_hydrates_rows_and_builds_navigation_url():
     # navigation_url drives the row click handler — keep it stable.
     assert item.navigation_url == f"/runs/{run_id}/tests/{case_id}"
     assert item.failure_count == 1
+    assert item.triage_updated_at == datetime(2026, 12, 1, tzinfo=timezone.utc)
 
 
 @pytest.mark.asyncio
@@ -215,6 +220,7 @@ async def test_list_truncates_long_error_message():
         project_name="P",
         triage_status="PENDING_REVIEW",
         triage_notes=None,
+        triage_updated_at=None,  # selected since issue 994
     )
 
     db = AsyncMock()
@@ -264,6 +270,7 @@ async def test_list_attaches_per_test_failure_count_from_grouping_query():
         project_name="P",
         triage_status="PENDING_REVIEW",
         triage_notes=None,
+        triage_updated_at=None,  # selected since issue 994
     )
     repeat_row_b = SimpleNamespace(**{**repeat_row_a.__dict__, "id": uuid.uuid4(), "test_run_id": uuid.uuid4()})
     other_row = SimpleNamespace(**{**repeat_row_a.__dict__, "id": uuid.uuid4(), "test_name": "test_other"})

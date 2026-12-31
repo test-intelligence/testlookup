@@ -650,6 +650,13 @@ async def list_defects(
     ACTIVE, or the legacy CLOSED (any case). Another word is a 422: it used
     to answer an empty page, which read as "no such defects".
 
+    Each row names its evidence (issue 994): ``test_case_id``, ``run_id`` and
+    ``run_build_number`` (the linked failure's run, else the run a cluster
+    promotion recorded), ``cluster_id`` with its ``cluster_label`` and
+    ``cluster_size``, and ``error_signature``, the id of the failure group on
+    the Failures page that holds the linked failure. Each is ``null`` when the
+    defect has none.
+
     VIZ-202: ``release_id`` / ``suite_name`` (repeatable) keep the defects
     whose originating execution ran in one of the releases (the run's primary
     release) and suites (effective suite). A defect with no linked execution
@@ -678,6 +685,8 @@ async def list_defects(
         release_id=scope.release_arg,
         suite_name=scope.suite_arg,
         release_match=release_match,
+        # Issue 994: the row detail's links (test case, run, cluster, failure group).
+        evidence=True,
     )
     # Paged, not truncated: ``total`` and ``pages`` state the whole list.
     return with_meta(payload, await build_meta(db, scope, measured=True))
