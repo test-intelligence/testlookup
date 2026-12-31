@@ -7,6 +7,10 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ## [Unreleased]
 
+### Fixed
+
+- Project export and import: an export with run history (**Include run history**) could write an archive that the import refused before reading it (2026-12-31, `claude/relaxed-albattani-mzvl4l`). Two things a run can attach did it: a file that is itself a ZIP, such as a browser trace ("Entry 2 is a nested archive; nested archives are not allowed."), and a file that packs more than 200 times, such as a log of one repeated line ("Entry 2 has a compression ratio of 341x; the limit is 200x."). The export itself was not affected: it wrote and verified the archive. A run's attached files (`objects/<run>/NNNNNN.bin` in the archive) are copied as the bytes they are and never unpacked, so the import's safe scan no longer applies those two checks to them. Every other check still applies to them, and the size limits are what bound them: 256 MiB a file and 8 GiB an archive, counted on the bytes read. Every other member of the archive is checked as before, a nested archive beside the attached files included, and an entry packed with bzip2, LZMA or Zstandard stays refused wherever it is. An archive written before this fix with such an attached file now imports as it is. Parts of rows and stored documents keep the limit of 200 on import; the export now stores a part uncompressed when it would deflate past that limit (measured on made-up data: parts of ordinary rows and documents deflate up to 134 times, a part whose one stored document is a megabyte of one repeated character 897 times). An archive written before this fix with such a part is still refused, and exporting the project again gives one that imports.
+
 ## [0.2.0] - 2026-12-30
 
 The first minor release after 0.1.1. It contains breaking changes, and [UPGRADING.md](UPGRADING.md#020) lists each one. The ones most installs will meet: more reads now need the role in the project as well as on the instance; the Summary report's `flaky_rate_pct` is now `null`; evidence bundles wait for the report review where the review gate is enforced; and direct exports of test cases have a size limit.

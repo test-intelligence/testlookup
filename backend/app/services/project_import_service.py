@@ -459,10 +459,25 @@ def _scan_caps(has_history: bool) -> dict[str, int]:
     }
 
 
+def _copied_as_bytes(name: str) -> bool:
+    """A file a test run attached (``objects/<run uuid>/<NNNNNN>.bin``): the one kind of member an import never
+    unpacks or parses. It is hashed, checked against its index line and the manifest (``validate_history``) and
+    streamed into storage as the bytes it is. The whole name has to have that shape."""
+    return history.OBJECT_MEMBER.fullmatch(name) is not None
+
+
 def _scan(spool: IO[bytes], has_history: bool = False) -> int:
-    """(c) the safe scan with THAT archive's caps; returns the member count."""
+    """(c) the safe scan with THAT archive's caps; returns the member count.
+
+    In an archive with run history, a member that is a run's attached file (``_copied_as_bytes``) may itself be
+    a ZIP (a Playwright ``trace.zip``, a workbook) and may deflate better than the ratio limit (a log of one
+    repeated line): the export writes both, and the import only copies them. Its size limits, and every other
+    check of the scan, apply to such a member as to any other. Every member the import READS (the manifest, the
+    rows, the documents, the object index) keeps the nested-archive and the ratio check, and so does every
+    member of an archive without run history, where no member is an attached file."""
+    copied = _copied_as_bytes if has_history else None
     try:
-        members = scan_zip(spool, **_scan_caps(has_history))
+        members = scan_zip(spool, **_scan_caps(has_history), may_be_archive=copied, may_exceed_ratio=copied)
     except UnsafeZipError as exc:
         if exc.code == "bad_zip":
             raise ProjectImportFailed("not_a_zip") from None
