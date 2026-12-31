@@ -7,6 +7,10 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ## [Unreleased]
 
+### Added
+
+- Traces: each call to an AI model is now its own span, named `chat <model>` after the OpenTelemetry generative-AI conventions. It shows how long the provider took, which provider and model answered, the token counts the provider reported and, on failure, the kind of error. Prompts, completions and tool arguments are never recorded. Until now only the agent step around the calls was traced, and the reference collector removed its model and token attributes before storage; it now keeps those bounded attributes for both spans. Chat and triage calls, which run outside an agent step, are traced as well. See `docs/operations/durable-telemetry.md`. Tests: `backend/tests/services/test_llm_call_span.py`, `scripts/monitoring/tests/test_genai_span_projection.py`.
+
 ## [0.2.0] - 2026-12-30
 
 The first minor release after 0.1.1. It contains breaking changes, and [UPGRADING.md](UPGRADING.md#020) lists each one. The ones most installs will meet: more reads now need the role in the project as well as on the instance; the Summary report's `flaky_rate_pct` is now `null`; evidence bundles wait for the report review where the review gate is enforced; and direct exports of test cases have a size limit.
