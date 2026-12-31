@@ -871,6 +871,7 @@ async def test_legacy_live_route_sanitizes_mongo_and_redis(monkeypatch):
 
     event = {
         "type": "test_result",
+        "status": "FAILED",
         "run_id": "payload-must-not-override-path",
         "error_message": RAW_ERROR,
         "stack_trace": RAW_STACK,
