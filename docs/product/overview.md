@@ -18,6 +18,48 @@ TestLookup turns test execution data into a project-scoped history of quality, e
 
 Roles are `VIEWER < TESTER < QA_ENGINEER < QA_LEAD < ADMIN`. Project membership and API-key scope apply in addition to role. This table describes typical responsibilities, not a complete permission grant; handlers and dependency checks are authoritative. [Security](../architecture/security.md).
 
+## Who can do what
+
+TestLookup has ten roles: five ranks, four job roles and one role for AI agents. This section is a summary, checked against the code at `efda6699e` and not walked on a running instance. The [roles and permissions guide](../../user-guide/roles-and-permissions.md) has all 47 permissions, and each rank and job role has a [getting started guide](launch/getting-started/README.md).
+
+### The five ranks
+
+Each rank can do everything the ranks below it can.
+
+| Rank | Adds, over the rank below | Cannot yet |
+|---|---|---|
+| Viewer | Reads every page in its projects except Releases and the Admin area. Exports the summary report and test cases. Sets its own notifications | Change project data, apart from refreshing a run's analysis and sharing a saved view |
+| Tester | Records results in test plan runs. Creates and edits test cases and test plans. Starts and closes a test plan run. Raises a defect from a failed result; it waits for a QA lead | Upload results, read a test's full stored analysis, open Releases |
+| QA Engineer | Uploads results and creates API keys. Reads, starts and corrects the analysis of a test. Creates defects. Reviews test cases. Opens the Releases page | Create or evaluate a release, approve a quarantine |
+| QA Lead | Creates releases and evaluates the release gate. Proposes and decides quarantines. Accepts or rejects run reports. Approves defects and agent actions. Creates share links and compliance packs. Assigns test plan runs. Opens the Admin area | Change gate policies, users, feature flags or retention policies. A QA lead can place a retention hold and set a project's GitHub, GitLab and webhook integrations |
+| Admin | Creates users and sets instance roles. Changes gate policies, feature flags, retention policies, SSO and instance integration settings. Deletes runs, releases and phases | |
+
+### The four job roles
+
+A job role is not a rank. Where an action asks for a rank, a job role counts as Viewer. A job role adds the actions below, which ask for a permission by name. It can be a person's main role, or an extra role on top of a rank.
+
+| Job role | Adds, over a Viewer | Run report email sections |
+|---|---|---|
+| Release Manager | Assigns and reopens test plan runs and manages test environments (`testplan.schedule`). Generates a comparison report on Run compare (`analysis.trigger`) | Project, results, trends, release |
+| Project Manager | Assigns and reopens test plan runs and manages test environments (`testplan.schedule`) | Project, results, trends, release |
+| Product Manager | The same as a project manager, and records results in a test plan run (`testplan.execute`), raises a defect from a failed result, and adds and edits requirement records (`requirement.write`). Results can be recorded on cases that are unassigned or assigned to them | Project, results, trends, release |
+| Developer | Generates a comparison report on Run compare (`analysis.trigger`) | Project, results, trends, run, suites, failures, AI analysis |
+
+Two checks inside handlers also read a permission. A defect raised from a failed result by someone who holds `defect.create` (release manager, product manager, developer) is created without waiting for a QA lead. A QA engineer whose project role is Developer can still correct an analysis in that project.
+
+The role descriptions in the app say more than this, for example that a release manager owns the Go or No-Go call. The routes for those actions still ask for a rank, so a release manager who must evaluate the gate needs the QA Lead rank with Release Manager as an extra role. [Issue 952](https://github.com/test-intelligence/testlookup/issues/952) tracks the difference.
+
+### The AI agent role
+
+`AGENT` is for a registered AI agent and is never given to a person. An agent reads what its grants and its sponsor allow. It can never hold a permission marked "never" or blank for agents in the permission table, such as deciding a quarantine or recording a release decision.
+
+### How access is decided
+
+- **Membership.** A person sees only the projects they belong to. An administrator sees all.
+- **Two roles.** A person has roles on the instance and roles in each project. To change something in a project, both must allow it. An instance administrator is not lowered by a project role.
+- **Who gives roles.** An administrator sets instance roles and gives the Release Manager, Project Manager and Product Manager roles. The API lets a QA lead add a project member and set a project role up to their own authority; the **Project access** page shows those controls to an administrator only ([issue 962](https://github.com/test-intelligence/testlookup/issues/962)).
+- **API keys.** A key carries its owner's role, narrowed by the key's scopes. Creating one needs QA Engineer.
+
 ## Feature domains
 
 **Collection and history.** Upload supported reports, post batches, receive object-storage sentinel events, or stream live SDK events. File parsing, persistence and AI work are asynchronous. Suite/canonical identities connect executions across runs; CI metadata, environment and execution timestamps improve comparison and release attribution.

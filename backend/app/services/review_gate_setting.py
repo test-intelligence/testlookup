@@ -336,6 +336,9 @@ async def would_refuse_summary(db: Any, *, now: datetime) -> dict[str, Any]:
     ``since`` is clipped to the oldest audit row, so a trail shorter than 30
     days is said. Any error or the 2 s bound: ``measured: False`` with every
     number ``None`` -- absence is not health, never 0.
+
+    The caller must have committed any writes first: a failed or cancelled
+    query rolls back this read transaction before returning the fallback.
     """
     from app.models.postgres import AccessAuditLog  # noqa: PLC0415
 
@@ -392,6 +395,11 @@ async def would_refuse_summary(db: Any, *, now: datetime) -> dict[str, Any]:
             "by_channel": by_channel,
         }
     except Exception as exc:  # noqa: BLE001 -- "Not measured", never a false 0
+        # asyncpg cancellation invalidates the connection; a database error
+        # can also leave PostgreSQL's transaction aborted. Clear that state
+        # before get_db / CommitBeforeResponseMiddleware commits at exit.
+        # Both callers read only here (PUT commits its setting and audit first).
+        await db.rollback()
         _slog.warning("review_gate_would_refuse_not_measured", error_type=type(exc).__name__)
         return _not_measured()
 
