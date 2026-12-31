@@ -154,6 +154,18 @@ def test_the_option_is_off_unless_asked_for() -> None:
         "export_too_large", "files_too_large", "history_too_large"]
 
 
+@pytest.mark.parametrize(("history", "files"), [(False, False), (True, False), (False, True), (True, True)])
+def test_the_export_packs_for_the_ratio_limit_its_own_import_will_apply(history, files, monkeypatch):
+    """A part that would deflate past the import's ratio limit is stored uncompressed. The limit has to be the one
+    the import scans THAT archive with: with attached files it is the one of an archive with run history."""
+    from app.services import project_import_service as importer
+
+    monkeypatch.setattr(vocab, "IMPORT_MAX_RATIO", 150)
+    monkeypatch.setattr(vocab, "IMPORT_HISTORY_MAX_RATIO", 250)
+    assert svc.import_max_ratio(history=history, files=files) == importer._scan_caps(history, files)["max_ratio"]
+    assert svc.import_max_ratio(history=history, files=files) == (250 if history or files else 150)
+
+
 def test_no_attached_file_is_larger_than_what_an_archive_takes_for_one() -> None:
     limit = Settings.model_fields["EVIDENCE_MAX_FILE_BYTES"]
     most = next(m.le for m in limit.metadata if getattr(m, "le", None) is not None)

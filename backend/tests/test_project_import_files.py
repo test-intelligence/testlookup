@@ -542,3 +542,44 @@ def test_an_archive_with_files_is_scanned_under_the_limits_of_an_archive_with_ru
         svc._scan(io.BytesIO(blob))
     assert refused.value.code == "unsafe_archive"
     assert svc._scan_caps(False, True) == svc._scan_caps(True) != svc._scan_caps(False)
+
+
+_RUN_FILE = "objects/8c1d9e2a-7f0b-4b6e-9a55-0d6c3c1f2a11/000001.bin"
+_CASE_FILE = f"files/test_case_files/{uuid.UUID(int=7)}.bin"
+_REPEATED = b"still waiting for the device\n" * 40_000              # about 1 MiB that deflates far past the limit
+
+
+def _packed(members: dict[str, bytes], method: int = zipfile.ZIP_STORED) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", method) as zf:
+        for name, content in members.items():
+            zf.writestr(name, content)
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize(("has_history", "has_files", "accepted"), [
+    (False, False, set()), (True, False, {_RUN_FILE}), (False, True, {_CASE_FILE}), (True, True, {_RUN_FILE, _CASE_FILE}),
+])
+def test_each_kind_of_attached_file_may_be_an_archive_only_where_that_kind_travels(has_history, has_files, accepted):
+    """A run's attached file and a file of a test case are both kept as the bytes they are, and either can be a
+    ZIP. The scan lets each be one only in an archive that carries that kind."""
+    for name in (_RUN_FILE, _CASE_FILE):
+        raw = _packed({name: ARCHIVE})
+        if name in accepted:
+            assert svc._scan(io.BytesIO(raw), has_history, has_files) == 1
+            continue
+        with pytest.raises(ProjectImportFailed) as refused:
+            svc._scan(io.BytesIO(raw), has_history, has_files)
+        assert refused.value.code == "unsafe_archive" and "nested archive" in refused.value.message
+
+
+@pytest.mark.parametrize("has_history", [False, True])
+def test_a_file_of_a_test_case_is_held_to_the_ratio_and_a_runs_attached_file_is_not(has_history):
+    """The export writes the files of test cases and results uncompressed, so none it writes packs past the ratio
+    limit. A run's attached file is written deflated and may. Only that one is excused."""
+    with pytest.raises(ProjectImportFailed) as refused:
+        svc._scan(io.BytesIO(_packed({_CASE_FILE: _REPEATED}, zipfile.ZIP_DEFLATED)), has_history, True)
+    assert refused.value.code == "unsafe_archive" and "compression ratio" in refused.value.message
+    assert svc._scan(io.BytesIO(_packed({_CASE_FILE: _REPEATED})), has_history, True) == 1     # as the export writes it
+    if has_history:
+        assert svc._scan(io.BytesIO(_packed({_RUN_FILE: _REPEATED}, zipfile.ZIP_DEFLATED)), True, True) == 1

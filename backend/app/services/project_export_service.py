@@ -782,8 +782,7 @@ async def _build(
         )
     max_bytes = max_export_bytes(history=history is not None, files=include_files)
 
-    # the ratio limit of the import that will read this archive (``project_import_service._scan_caps``)
-    max_ratio = vocab.IMPORT_MAX_RATIO if history is None else vocab.IMPORT_HISTORY_MAX_RATIO
+    max_ratio = import_max_ratio(history=history is not None, files=include_files)
 
     async def members() -> AsyncGenerator[tuple[str, Any], None]:
         async for name, value in inner:
@@ -860,6 +859,12 @@ def is_large_export(options: Any) -> bool:
 
 def max_export_bytes(*, history: bool, files: bool) -> int:
     return vocab.HISTORY_EXPORT_MAX_BYTES if history or files else vocab.EXPORT_MAX_BYTES
+
+
+def import_max_ratio(*, history: bool, files: bool) -> int:
+    """The ratio limit of the import that will read this archive (``project_import_service._scan_caps``): one with
+    run history or with attached files is scanned under the limits of an archive with run history."""
+    return vocab.IMPORT_HISTORY_MAX_RATIO if history or files else vocab.IMPORT_MAX_RATIO
 
 
 def too_large_code(*, history: bool, files: bool) -> str:
