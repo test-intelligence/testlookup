@@ -333,6 +333,7 @@ export default function AIAnalysisPanel({
         {lowerHere
           ? 'Root cause analysis is available to QA engineers and above of this project. Your role in this project is lower.'
           : 'Root cause analysis is available to QA engineers and above.'}
+        <p className="mt-2 mb-0">The <strong>History</strong> tab has a short version for each run.</p>
       </div>
     )
   }

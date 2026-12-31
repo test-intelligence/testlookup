@@ -135,6 +135,8 @@ describe('AIAnalysisPanel', () => {
     const { aiService } = await import('@/services/aiService')
     render(<AIAnalysisPanel {...DEFAULT_PROPS} />)
     expect(screen.getByText('Root cause analysis is available to QA engineers and above.')).toBeInTheDocument()
+    // Issue 960: every member may read the short version, so say where it is.
+    expect(document.querySelector('[data-ai-panel-restricted]')).toHaveTextContent('The History tab has a short version for each run.')
     expect(screen.queryByRole('button', { name: /Analyse Root Cause/i })).toBeNull()
     expect(aiService.getAnalysis).not.toHaveBeenCalled()
   })
