@@ -648,7 +648,8 @@ def test_commit_status_payload_shape_and_deeplink():
     assert payload["state"] == "failed"
     assert payload["name"] == "TestLookup · acme"
     assert "7/10 passed (70.0%)" in payload["description"]
-    assert payload["target_url"].startswith("https://app.testlookup.io/intelligence/")
+    assert payload["target_url"].startswith("https://app.testlookup.io/runs/")
+    assert payload["target_url"].endswith("/intelligence")
 
 
 def test_commit_status_payload_no_target_url_without_base():
