@@ -7,6 +7,12 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
+The first minor release after 0.1.1. It contains breaking changes, and [UPGRADING.md](UPGRADING.md#020) lists each one. The ones most installs will meet: more reads now need the role in the project as well as on the instance; the Summary report's `flaky_rate_pct` is now `null`; evidence bundles wait for the report review where the review gate is enforced; and direct exports of test cases have a size limit.
+
+The largest additions are in test management (test plan runs with a result for each step, requirements with a coverage matrix, folders, custom fields, shared steps, baselines, electronic signatures, large imports with column mapping and undo), draft test cases from pull and merge requests, assistant connections (streamable HTTP, API key or OAuth sign-in, a Claude Desktop extension), and optional protection of audit records in the database. Most of these are behind a flag that is on for a new install and off after an upgrade, or off everywhere until an administrator turns it on.
+
 ### Added
 
 - Browser errors and web vitals are now counted in Prometheus and have a Grafana dashboard, **TestLookup — Browser errors and web vitals** (`infra/monitoring/grafana/dashboards/testlookup-frontend.json`). Until now the browser's reports reached only the logs, so there was no graph of whether errors were rising or how fast pages were for users. Four new metrics: `testlookup_frontend_errors_total` (by kind), `testlookup_frontend_web_vitals_total` (by vital and rating), `testlookup_frontend_web_vital_seconds` (LCP, INP, FCP, TTFB) and `testlookup_frontend_layout_shift_score` (CLS). The dashboard shows errors and page crashes, and the 75th percentile of each vital against its published good and poor limits. Label values come from fixed sets and none holds a page address, because the route needs no sign-in; for the same reason no alert reads these metrics. See `docs/operations/browser-telemetry.md`. Test: `backend/tests/regression/test_browser_telemetry_metrics.py`.
