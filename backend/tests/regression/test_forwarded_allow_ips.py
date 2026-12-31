@@ -504,6 +504,7 @@ NON_PRODUCTION_COMPOSE = (
     "docker-compose.alerting.yml",  # optional notification transport
     "docker-compose.telemetry.yml",  # optional telemetry transport/storage
     "docker-compose.trace-sampling.yml",  # collector arguments only, no app services
+    "docker-compose.probes.yml",  # optional blackbox exporter, no app services
     "docker-compose.profiling.yml",  # profiler env and private networks only
 )
 

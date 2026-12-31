@@ -1,0 +1,78 @@
+# Outside-in probe rules: failure, slowness, certificate expiry, and a dead exporter.
+rule_files:
+- ../prometheus-rules/testlookup-alerts.yml
+evaluation_interval: 30s
+tests:
+- name: a failing probe fires after two minutes, only for that probe, and recovers
+  interval: 30s
+  input_series:
+  - series: probe_success{job="testlookup-probe",probe="api-ready",instance="http://backend:8000/health/ready"}
+    values: '1x4 0x9 1x20'
+  - series: probe_success{job="testlookup-probe",probe="ui",instance="http://frontend:3000/"}
+    values: '1x40'
+  promql_expr_test:
+  - expr: count(ALERTS{alertname="TestLookupProbeFailing",alertstate="firing"}) or vector(0)
+    eval_time: 4m
+    exp_samples:
+    - labels: '{}'
+      value: 0
+  - expr: count by (probe) (ALERTS{alertname="TestLookupProbeFailing",alertstate="firing",severity="critical"})
+    eval_time: 5m
+    exp_samples:
+    - labels: '{probe="api-ready"}'
+      value: 1
+  - expr: count(ALERTS{alertname="TestLookupProbeFailing",alertstate="firing"}) or vector(0)
+    eval_time: 8m
+    exp_samples:
+    - labels: '{}'
+      value: 0
+- name: a slow but successful probe warns, and a failing one is not also called slow
+  interval: 30s
+  input_series:
+  - series: probe_duration_seconds{job="testlookup-probe-public",probe="public-ui",instance="https://t.example/"}
+    values: '3x60'
+  - series: probe_success{job="testlookup-probe-public",probe="public-ui",instance="https://t.example/"}
+    values: '1x60'
+  - series: probe_duration_seconds{job="testlookup-probe",probe="ui",instance="http://frontend:3000/"}
+    values: '5x60'
+  - series: probe_success{job="testlookup-probe",probe="ui",instance="http://frontend:3000/"}
+    values: '0x60'
+  - series: probe_duration_seconds{job="testlookup-probe",probe="api-ready",instance="http://backend:8000/health/ready"}
+    values: '0.05x60'
+  - series: probe_success{job="testlookup-probe",probe="api-ready",instance="http://backend:8000/health/ready"}
+    values: '1x60'
+  promql_expr_test:
+  - expr: count by (probe) (ALERTS{alertname="TestLookupProbeSlow",alertstate="firing"})
+    eval_time: 20m
+    exp_samples:
+    - labels: '{probe="public-ui"}'
+      value: 1
+- name: a certificate inside 14 days warns and one outside does not
+  interval: 1m
+  input_series:
+  - series: probe_ssl_earliest_cert_expiry{job="testlookup-probe-public",probe="public-ui",instance="https://t.example/"}
+    values: '864000x200'
+  - series: probe_ssl_earliest_cert_expiry{job="testlookup-probe-public",probe="public-api",instance="https://t.example/health/version"}
+    values: '8640000x200'
+  promql_expr_test:
+  - expr: count by (probe) (ALERTS{alertname="TestLookupProbeCertificateExpiring",alertstate="firing"})
+    eval_time: 2h
+    exp_samples:
+    - labels: '{probe="public-ui"}'
+      value: 1
+- name: an exporter that cannot be scraped is reported, because no probe result is not a pass
+  interval: 30s
+  input_series:
+  - series: up{job="testlookup-probe",probe="api-ready",instance="http://backend:8000/health/ready"}
+    values: '0x30'
+  promql_expr_test:
+  - expr: count(ALERTS{alertname="TestLookupProbeFailing"}) or vector(0)
+    eval_time: 10m
+    exp_samples:
+    - labels: '{}'
+      value: 0
+  - expr: count by (probe) (ALERTS{alertname="TestLookupProbeExporterDown",alertstate="firing"})
+    eval_time: 10m
+    exp_samples:
+    - labels: '{probe="api-ready"}'
+      value: 1

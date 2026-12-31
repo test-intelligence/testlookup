@@ -115,6 +115,9 @@ otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec9
 cr.jaegertracing.io/jaegertracing/jaeger:2.23.0@sha256:3823829974ccfc2485d2e48b165579091f32295022ae80ca49704e2f4834116e infra telemetry telemetry
 grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e infra telemetry telemetry-external
 docker.io/prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36 infra telemetry telemetry
+# Opt-in outside-in probes (docker-compose.probes.yml). Apache-2.0, like the
+# Prometheus and Alertmanager rows above.
+docker.io/prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e infra telemetry telemetry
 # Opt-in continuous profiling (docker-compose.profiling.yml). AGPLv3 like the
 # Grafana and Loki rows above, so it stays external to distributed archives.
 grafana/pyroscope:2.5.1@sha256:ffa320ec820b7d0b3c4f043d50c322172a7efad3c66a2eb3e2b3d18b9f58ecbd infra telemetry telemetry-external

@@ -292,6 +292,7 @@ More than three compliance packs failed with an internal error in an hour. "The 
 | `TestLookupTelemetryContractMissing`, `TestLookupExpectedRoleUnavailable`, `TestLookupRequiredTelemetryMissing` | [telemetry-contract.md](telemetry-contract.md) |
 | `TestLookupWatchdog`, `TestLookupCredentialRefusalsHigh`, `TestLookupPermissionRefusalsHigh`, `TestLookupRevocationStoreUnavailable` | [alert-routing.md](alert-routing.md) |
 | `TestLookupDBPoolExhausted` | [db-pool-metrics.md](db-pool-metrics.md) |
+| `TestLookupProbeFailing`, `TestLookupProbeSlow`, `TestLookupProbeCertificateExpiring`, `TestLookupProbeExporterDown` | [synthetic-probes.md](synthetic-probes.md) |
 | `TestLookupRedisMemoryHigh`, `TestLookupRedisMemoryLimitMissing` | [dependency-metrics.md](dependency-metrics.md) |
 | `TestLookupCeleryQueueBacklog`, `TestLookupChildQueueNoHealthyTarget`, `TestLookupChildQueueNoProgress` | [celery-queue-monitoring.md](celery-queue-monitoring.md) |
 | `TestLookupFlakyQuarantineMaintenanceFailing`, `TestLookupPerfBaselineRefreshFailing` | [scheduled-maintenance.md](scheduled-maintenance.md) |

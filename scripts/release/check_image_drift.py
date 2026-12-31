@@ -43,6 +43,7 @@ TELEMETRY_COMPOSE_FILES = (
     "docker-compose.monitoring.yml",
     "docker-compose.telemetry.yml",
     "docker-compose.alerting.yml",
+    "docker-compose.probes.yml",
     "docker-compose.profiling.yml",
 )
 OPENSHIFT_KUSTOMIZATION = "k8s/overlays/openshift-artifactory/kustomization.yaml"
