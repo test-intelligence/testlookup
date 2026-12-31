@@ -64,10 +64,18 @@ processors:
         statements:
           # The application export boundary sanitizes names. No payload, URL,
           # query, SQL statement, prompt, user or project field passes here.
-          - 'keep_keys(attributes, ["http.request.method", "http.method", "http.response.status_code", "http.status_code", "http.route", "rpc.system", "rpc.service", "rpc.method", "db.system", "db.operation.name", "messaging.system", "messaging.operation.type", "messaging.destination.name", "server.port", "error.type", "celery.task_name", "task.name", "mcp.tool.name", "mcp.tool.outcome", "mcp.transport", "status", "stage", "duration_ms"])'
+          - 'keep_keys(attributes, ["http.request.method", "http.method", "http.response.status_code", "http.status_code", "http.route", "rpc.system", "rpc.service", "rpc.method", "db.system", "db.operation.name", "messaging.system", "messaging.operation.type", "messaging.destination.name", "server.port", "error.type", "celery.task_name", "task.name", "mcp.tool.name", "mcp.tool.outcome", "mcp.transport", "status", "stage", "duration_ms", "gen_ai.operation.name", "gen_ai.provider.name", "gen_ai.request.model", "gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens", "testlookup.stage.name"])'
           - 'delete_key(attributes, "mcp.tool.name") where resource.attributes["testlookup.service.role"] != "mcp" or not IsMatch(String(attributes["mcp.tool.name"]), "^[a-z][a-z0-9_]{0,63}$")'
           - 'delete_key(attributes, "mcp.tool.outcome") where resource.attributes["testlookup.service.role"] != "mcp" or not IsMatch(String(attributes["mcp.tool.outcome"]), "^(success|tool_error|request_error|cancelled|internal_error)$")'
           - 'delete_key(attributes, "mcp.transport") where resource.attributes["testlookup.service.role"] != "mcp" or not IsMatch(String(attributes["mcp.transport"]), "^(stdio|sse|http)$")'
+          # Model calls and agent steps: closed names and counts only. A
+          # prompt, a completion or a tool argument is not on the list above.
+          - 'delete_key(attributes, "gen_ai.operation.name") where not IsMatch(String(attributes["gen_ai.operation.name"]), "^(chat|agent_step)$")'
+          - 'delete_key(attributes, "gen_ai.provider.name") where not IsMatch(String(attributes["gen_ai.provider.name"]), "^[a-z][a-z0-9_.-]{0,63}$")'
+          - 'delete_key(attributes, "gen_ai.request.model") where not IsMatch(String(attributes["gen_ai.request.model"]), "^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$")'
+          - 'delete_key(attributes, "gen_ai.usage.input_tokens") where not IsInt(attributes["gen_ai.usage.input_tokens"])'
+          - 'delete_key(attributes, "gen_ai.usage.output_tokens") where not IsInt(attributes["gen_ai.usage.output_tokens"])'
+          - 'delete_key(attributes, "testlookup.stage.name") where not IsMatch(String(attributes["testlookup.stage.name"]), "^[a-z][a-z0-9_]{0,63}$")'
           - 'truncate_all(attributes, 256)'
           - 'set(status.message, "")'
           - 'set(trace_state, "")'

@@ -37,6 +37,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/admin/maintenance/suite-membership-parity` | Trigger Suite Membership Parity | [Admin Maintenance](api/admin-maintenance.md) |
 | GET | `/api/v1/admin/maintenance/suite-membership-parity/{parity_run_id}` | Read Suite Membership Parity Run | [Admin Maintenance](api/admin-maintenance.md) |
 | GET | `/api/v1/admin/storage/deleted-projects` | Get Deleted Project Storage | [Admin Storage](api/admin-storage.md) |
+| GET | `/api/v1/admin/system-health/signals` | Read System Signals | [Admin system health](api/admin-system-health.md) |
 | GET | `/api/v1/agent-principals` | List Agent Principals | [AI Agent Principals](api/ai-agent-principals.md) |
 | POST | `/api/v1/agent-principals` | Register Agent Principal | [AI Agent Principals](api/ai-agent-principals.md) |
 | POST | `/api/v1/agent-principals/revoke-all` | Revoke All Agent Principals | [AI Agent Principals](api/ai-agent-principals.md) |
@@ -962,4 +963,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **953 HTTP operations**, **800 paths**, **99 domain pages**.
+Total: **954 HTTP operations**, **801 paths**, **100 domain pages**.

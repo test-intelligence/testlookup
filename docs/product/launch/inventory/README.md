@@ -89,7 +89,7 @@ The five inventory files were written from the code first. Walking the product a
 - In Auto mode one engine is chosen when an analysis starts. It is not a per-test chain.
 - The ML classifier's 200 samples include unreviewed stored results at confidence 80 or more, not only human labels. With the demo data it is trained on the first night.
 - Classification hints have a page: Failures, Categories tab, **Classification hints** (QA lead).
-- The stored analysis of a test can be read from QA Engineer up, not by a Viewer or Tester.
+- The full stored analysis of a test (evidence, recommended actions) can be read from QA Engineer up, not by a Viewer or Tester. Every project member still sees a short version in the test's history and in **Export analysis history**: category, confidence, model and the first 300 characters of the root cause.
 - The Ask AI sidebar entry depends on the analysis mode and the flag, not on a reachable model.
 - **Create Jira Defect** in the test panel has no form and always waits for approval.
 
