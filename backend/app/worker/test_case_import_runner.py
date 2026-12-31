@@ -37,7 +37,7 @@ from app.core.credential_context import REQUEST_CREDENTIAL_CTX
 from app.services import test_case_import_job_service as jobs
 from app.services import test_case_import_job_vocab as vocab
 from app.services import test_case_import_record as record
-from app.services.test_case_import_file import Limits, NoTitleColumn, ParsedImport, read_rows
+from app.services.test_case_import_file import Limits, NoTitleColumn, ParsedImport, is_archive, read_rows
 
 logger = structlog.get_logger(__name__)
 
@@ -51,6 +51,10 @@ DISCARDED = "discarded"
 LIMITS = Limits(
     rows=vocab.JOB_MAX_ROWS, expanded=vocab.JOB_MAX_XLSX_UNCOMPRESSED,
     too_many_rows=vocab.sentence("too_many_rows"), workbook_too_large=vocab.sentence("workbook_too_large"),
+    feature_bytes=vocab.JOB_MAX_FEATURE_BYTES, feature_text=vocab.JOB_MAX_BYTES,
+    feature_too_large=vocab.sentence("feature_too_large"),
+    feature_too_much_text=vocab.sentence("feature_too_much_text"),
+    archive_bytes=vocab.JOB_MAX_ARCHIVE_BYTES, archive_too_large=vocab.sentence("archive_too_large"),
 )
 
 
@@ -137,7 +141,7 @@ class _Turn:
             await jobs.begin_check(db, self.work)
             run = await self._open(db)
             await db.commit()
-        parsed, counts, total = ParsedImport(format=self.work.format), Counter[str](), 0
+        parsed, counts, total = ParsedImport(format=self.work.format, archive=is_archive(self.work.file_name)), Counter[str](), 0
         with closing(read_rows(parsed, content, limits=LIMITS, **run.options.reading())) as rows:
             for batch in batched(rows, vocab.CHECK_BATCH_ROWS):
                 async with self.factory() as db:
@@ -168,7 +172,7 @@ class _Turn:
             run = await self._open(db)
             if self.work.last_row:
                 run.own, run.seen_ids = await record.written_rows(db, self.work.id, self.work.last_row)
-        parsed, counts = ParsedImport(format=self.work.format), Counter(self.work.counts)
+        parsed, counts = ParsedImport(format=self.work.format, archive=is_archive(self.work.file_name)), Counter(self.work.counts)
         with closing(read_rows(parsed, content, limits=LIMITS, **run.options.reading())) as rows:
             left = (row for row in rows if row[0] > self.work.last_row)
             for batch in batched(left, vocab.APPLY_BATCH_ROWS):

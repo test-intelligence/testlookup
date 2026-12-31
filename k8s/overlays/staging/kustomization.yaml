@@ -190,8 +190,8 @@ images:
   # The release tag, so the overlay works as committed. To run a build of main,
   # set its commit SHA: make k8s-deploy-staging IMAGE_TAG=<sha>.
   - name: ghcr.io/test-intelligence/testlookup/backend
-    newTag: "v0.1.1"
+    newTag: "v0.2.0"
   - name: ghcr.io/test-intelligence/testlookup/frontend
-    newTag: "v0.1.1"
+    newTag: "v0.2.0"
   - name: ghcr.io/test-intelligence/testlookup/mcp
-    newTag: "v0.1.1"
+    newTag: "v0.2.0"

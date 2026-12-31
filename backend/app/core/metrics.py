@@ -1155,3 +1155,52 @@ journey_source_supported = GaugeMetricFamily(
     "testlookup_journey_source_supported", "Whether this journey has the documented retained SQL acceptance/completion source; not historical SLO coverage",
     labels=["installation", "environment", "journey"],
 )
+
+
+# ── Browser telemetry ─────────────────────────────────────────────────────────
+#
+# What browsers report to ``POST /api/v1/observability/frontend``. The route
+# takes no credential, so anyone can post to it: these series describe what
+# was REPORTED, and no alert rule may read them. Every label value comes from
+# the fixed sets below (anything else is counted as ``other``), and no label
+# carries a page address, so a caller cannot create a series.
+FRONTEND_ERROR_KINDS = ("error", "unhandledrejection", "boundary", "other")
+#: The four vitals measured in milliseconds by the ``web-vitals`` library.
+FRONTEND_TIMING_VITALS = ("LCP", "INP", "FCP", "TTFB")
+FRONTEND_VITALS = (*FRONTEND_TIMING_VITALS, "CLS", "other")
+FRONTEND_VITAL_RATINGS = ("good", "needs-improvement", "poor", "other")
+
+frontend_errors_total = Counter(
+    "testlookup_frontend_errors_total",
+    "JavaScript errors reported by browsers, by kind",
+    ["kind"],
+)
+frontend_web_vitals_total = Counter(
+    "testlookup_frontend_web_vitals_total",
+    "Web vital measurements reported by browsers, by vital and the browser's own rating",
+    ["vital", "rating"],
+)
+# Buckets sit on the published good / poor limits of each vital (LCP 2.5 s and
+# 4 s, INP 0.2 s and 0.5 s, FCP 1.8 s and 3 s, TTFB 0.8 s and 1.8 s), so a
+# percentile near a limit is not interpolated across it.
+frontend_web_vital_seconds = Histogram(
+    "testlookup_frontend_web_vital_seconds",
+    "Timing web vitals reported by browsers, in seconds",
+    ["vital"],
+    buckets=(0.05, 0.1, 0.2, 0.35, 0.5, 0.8, 1.2, 1.8, 2.5, 3, 4, 6, 10),
+)
+# Cumulative layout shift has no unit; good is at most 0.1, poor is above 0.25.
+frontend_layout_shift_score = Histogram(
+    "testlookup_frontend_layout_shift_score",
+    "Cumulative layout shift (CLS) scores reported by browsers",
+    buckets=(0.01, 0.025, 0.05, 0.1, 0.15, 0.25, 0.5, 1),
+)
+# A labelled counter has no series until its first inc(): create them at 0 so
+# the first report of a kind is an increase and an empty panel reads 0.
+for _kind in FRONTEND_ERROR_KINDS:
+    frontend_errors_total.labels(kind=_kind)
+for _vital in FRONTEND_VITALS:
+    for _rating in FRONTEND_VITAL_RATINGS:
+        frontend_web_vitals_total.labels(vital=_vital, rating=_rating)
+for _vital in FRONTEND_TIMING_VITALS:
+    frontend_web_vital_seconds.labels(vital=_vital)

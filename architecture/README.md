@@ -281,6 +281,8 @@ policy and budgets, and can propose changes to your repository.
 
 ![The Investigator and the Fixer, two agents that are off by default, each with its own policy and budget. The Investigator starts by hand or after a No-Go, gathers evidence once, checks five possible causes in parallel (infrastructure, code change, environment, known flaky test, regression) and ranks them with their evidence. The Fixer picks a quarantined test, writes a patch to test code only, runs it in a sandbox and opens a draft pull request only if the test passes. A person decides; TestLookup never merges.](../docs/architecture/diagrams/investigator-and-fixer.webp)
 
+> The diagram is out of date in two places. The Investigator is **on by default, in Shadow mode**; only the Fixer is off by default (`default_config` in `backend/app/services/agent_config_service.py`). The Investigator also starts by itself on a newly failing test, not only by hand or after a No-Go (`backend/app/services/agent_investigation_service.py`).
+
 In code the Investigator runs `investigator_plan`, then `hypothesis_infra`,
 `hypothesis_commit`, `hypothesis_environment`, `hypothesis_known_flaky` and
 `hypothesis_regression` in parallel, then `investigator_synthesis`.
@@ -307,9 +309,9 @@ Surfaces: `/agents` (activity), `/settings/ai-agents` (policy + budgets),
 `/api/v1/agents/*`, `/api/v1/projects/{id}/agent-policies`, `.../agent-runs`, and
 `/api/v1/investigations/*`.
 
-> **Environment note.** The agentic layer needs a local LLM. With no Ollama model installed the
-> Investigator's hypothesis stages stay `pending` and the pipeline reports `failed` — an honest
-> unavailable state, not a crash.
+> **Environment note.** The Fixer needs a language model: with offline mode on it generates no
+> fix and records why. The Investigator does not: it weighs the evidence with fixed rules first,
+> and a model call, when one is allowed, only refines the result and falls back to the rules.
 
 ## 7. Data stores — who writes what
 

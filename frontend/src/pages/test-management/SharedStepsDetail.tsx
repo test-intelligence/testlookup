@@ -35,7 +35,7 @@ function StepList({ steps }: { steps: readonly TestStep[] }) {
       {steps.map((step) => (
         <li key={step.step_number} className="flex gap-2 text-sm [overflow-wrap:anywhere]" data-shared-step={step.step_number}>
           <span className="w-6 shrink-0 text-[var(--color-text-muted)]">{step.step_number}.</span>
-          <span className="min-w-0 whitespace-pre-line text-[var(--color-text)]">
+          <span className="min-w-0 whitespace-pre-wrap text-[var(--color-text)]">
             {step.action}
             {step.expected_result && <span className="block text-xs text-[var(--color-text-secondary)]">Expected: {step.expected_result}</span>}
           </span>

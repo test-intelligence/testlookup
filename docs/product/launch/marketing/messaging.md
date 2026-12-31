@@ -142,13 +142,24 @@ Use one machine or a cluster. TestLookup sends no telemetry to the project.
 | "Your data never leaves your network" | Offline mode is on by default and blocks hosted models and outbound integrations. It is a rule in the application, not a firewall |
 | "Any OpenAI-compatible or Azure endpoint" | Eight provider values, with no Azure or generic value |
 | "Conditional Go for a release" | A release is Go, No-Go or Not evaluated |
-| "Override or tune the release gate" | The release gate is a fixed rule with no override. Policies and overrides apply to a run recommendation |
+| "Override or tune the release gate" | The release gate is a fixed rule with no override. Two settings of a project's gate policy can make it stricter. Thresholds, bands, weights and overrides apply to a run recommendation |
 | "A council of agents votes" | A fixed service assembles a run's decision inputs |
 | "Quarantines flaky tests automatically" | A QA lead approves every quarantine |
 | "Install it from PyPI or npm", "GitHub Action", "Jenkins plugin" | Install the CLI from a clone or from your instance. Pipelines upload with it or with `curl` |
 | "The assistant files Jira tickets" | The MCP server previews a defect. A signed-in person files it |
 | "SOC 2, GDPR or HIPAA compliant" | A compliance pack is a signed bundle of the evidence behind one release decision. It does not make a release compliant with any standard |
 | "Saves hours each week" | Value metrics is an estimate, not a measured saving |
+| "Works only with a language model", "LLM-first" | It works without a language model. Offline mode is on by default, and the rules engine, or the ML classifier once it has trained, analyses each run. A model adds written explanations |
+| "The Investigator uses your model in offline mode" | In offline mode the Investigator weighs the evidence with fixed rules and makes no model call |
+| "AI fixes your flaky tests", "merges the fix" | The Fixer is off by default. A QA lead can turn it on and set it to Suggest. With GitHub connected and offline mode off, it opens a draft pull request for a patch to test code that passed its reruns in a sandbox. A person merges |
+| "Skips or retries flaky tests" | A quarantine tags the test's later results. TestLookup changes nothing in your pipeline or test code |
+| "Writes tests for every pull request" | Draft tests from pull requests are off by default, and a QA lead turns them on for a project |
+| "Finds every missing test case" | **Check for missing cases** is off by default. A person still checks the result |
+| "Signed images", "Cosign-signed" | CI records a signed build provenance attestation for each published image. Images are not signed with Cosign |
+| "Penetration tested", "independently audited", any certification | No penetration test, audit or certification exists. The security pages describe what the code does |
+| "Tested on AWS, Azure and Google Cloud" | Kubernetes overlays for EKS, AKS and GKE are rendered in CI. No install on a cloud provider has been run |
+| "SSO, SCIM and MFA out of the box" | SSO and SCIM are built and off until the operator turns them on. Any user can enrol in MFA; requiring it is off by default |
+| "Enterprise support", "SLA" | A community project maintained by volunteers, with no paid support and no service-level agreement |
 | "Cloud edition", "paid tier", "coming soon" | Free and open source under Apache-2.0 |
 
 ## Words

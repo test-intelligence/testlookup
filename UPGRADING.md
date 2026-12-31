@@ -38,6 +38,26 @@ backup taken in step 2 together with the previous version's images.
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.2.0
+
+0.2.0 is a minor release and contains breaking changes. Take a backup and read
+this whole section before you upgrade from 0.1.1.
+
+The migration step applies `0283` through `0320`. Database migrations only move
+forward in production: to go back, restore the backup together with the 0.1.1
+images. An install that has test plans from 0.1.1 can try the upgrade on a copy
+first with `make rehearse-upgrade`
+([upgrade test management](docs/operations/upgrade-test-management.md)).
+
+Most new features are behind a flag that is on for a new install and off after
+an upgrade. Nothing in this list turns itself on when you upgrade.
+
+### Requirement links containing backslashes (exploratory QA C2)
+
+CSV/XLSX exports now mark requirement cells needing backslash escaping with `testlookup-requirements-v2:`. Import those files with this version or newer; old importers do not understand the marker. Unmarked files retain their legacy decoding. For old exports with ambiguous trailing backslashes, re-export the stored cases instead of guessing the original link boundaries. No database migration is required.
+
 ### Summary report flaky percentage
 
 The Summary report response still includes the required `flaky_rate_pct` field,
@@ -210,6 +230,10 @@ Every night at 04:40 UTC the task `app.worker.tasks.check_test_management_data` 
 ### The MCP server cuts results over 50,000 characters
 
 A tool result or resource of the MCP server now holds at most 50,000 characters. A longer one is cut and says what is missing and how to ask for less. No client setting changes. A script that calls the MCP server and needs long results whole can set `TESTLOOKUP_MCP_MAX_RESULT_CHARS` higher, or to `0` for no limit as before; the REST API has never had this limit and has none now. Any other value under `10000` stops the MCP server at start.
+
+### Uploaded archives must be packed with Deflate
+
+A report archive sent to the upload API and a project archive given to the project import are refused when one of their entries is packed with bzip2, LZMA or Zstandard: the upload fails with the code `unsupported_compression`, the import with `unsafe_archive`. On Python 3.14.7 and older, one piece of an entry packed that way unpacks all of the entry, so a small upload could take gigabytes of memory. From 3.14.8 a piece is bounded, and the shipped image has 3.14.10, so this guards a server that runs an older Python and keeps the limit from depending on that. `zip`, 7-Zip, Python's `zipfile` and this server's own exports write Deflate (or store an entry unpacked) unless asked otherwise, so nothing changes for them. A job that asks its tool for another method (`zip -Z bzip2`, `7z a -tzip -mm=LZMA`) has to drop that option. No setting brings the old behaviour back.
 
 ### Assistants can sign in with OAuth, once you turn it on
 
@@ -384,6 +408,15 @@ Migration `0319` adds the empty column `mapping` to `test_case_imports`. No row 
 
 - **A file without a title column is refused in a new form**: `POST /api/v1/test-management/cases/import` answers `422` with `{"code": "import_no_title_column", "message", "mapping_report"}` in `detail`. It was a sentence before. The message is the same.
 - **Update the CLI with the server.** `cases import --map`, `--map-value` and `--mapping` need this version of the server. An older server ignores a mapping and reads the file by its own column names.
+
+### Import of Gherkin feature files
+
+Migration `0320` lets `test_case_imports.format` also be `gherkin`. No row is rewritten. The downgrade keeps the imports of feature files, with their report and **Undo**, and calls their format `csv`.
+
+- **One new Python package**, `gherkin-official`, the parser of the Cucumber project. The published images have it. If you run the backend from source, install `backend/requirements.txt` again before you start it.
+- **Restart the workers with the API.** A worker of the version before cannot read a feature file.
+- **The report of an import has two more columns**, `File` and `Line`, after `Undo note`. They are filled for an import of several feature files and empty otherwise. A script that reads the report by the names of its columns, or by the first ten, goes on working.
+- **Update the CLI with the server.** `cases import <folder>` and a `.zip` of feature files need this version of the server. An older server refuses them: "Upload a .csv or .xlsx file."
 
 ### Scripts in the backend image start by path
 

@@ -46,7 +46,7 @@ The vendors' requirements change. These are the pages read on **2026-12-24**; no
 
 Not read: the two Anthropic support articles on custom connectors (the addresses tried returned 404), the client-ID metadata document draft itself, and OpenAI's pages on review and submission errors. A search result quoted a support article as saying Claude's callback may move to `https://claude.com/api/mcp/auth_callback`; the page could not be opened, so that address is not treated as confirmed.
 
-Nothing here was tried against ChatGPT or Claude. See [How this was checked](#how-this-was-checked).
+The design was written before anything was tried against ChatGPT or Claude. Both connected on 2026-12-30. See [How this was checked](#how-this-was-checked).
 
 ## How it fits together
 
@@ -466,10 +466,10 @@ Each rule has a test that fails when the rule is taken out. That was checked by 
 | Every place that ends sessions decides about connections too | [A test](../../backend/tests/regression/test_every_session_cutoff_decides_about_connected_assistants.py) that fails when a new one is added without a decision |
 | The MCP server: metadata, the 401, the proof, refusals, the two older credentials | [mcp/tests/test_mcp_oauth_resource.py](../../mcp/tests/test_mcp_oauth_resource.py) |
 | The pages | Component tests, and once by hand in a browser on 2026-12-25: the SDK client asked, a person signed in, chose one of two projects and allowed it, the tool call returned that project only, and after Disconnect the client had to ask again |
+| ChatGPT and Claude themselves | On 2026-12-30, from both websites, against a full stack with demo data behind two temporary public HTTPS addresses. Both took the client metadata document route (`https://chatgpt.com/oauth/client.json` and `https://claude.ai/oauth/mcp-oauth-client-metadata`), so neither needed a registered client or dynamic registration (decision D1). A person approved one project for reading, and each product then called read tools |
 
 **Not checked:**
 
-- **ChatGPT and Claude themselves.** The sign-in is built from their documentation and from the two client documents they publish. No connection from either product has been made.
-- **Which route each product takes in practice.** Both document client metadata documents as preferred. If one of them does not use it against this server, the registered-client route is the fallback, and dynamic registration (decision D1) is the one after that.
+- **What ChatGPT and Claude do later in a connection.** Neither was watched renewing a token, after a disconnect, or asking for a write. A script with their client documents did the first two and had a write refused, through the same public addresses.
 - **How each client behaves when a refresh answer is lost.** See [Lifetimes, refresh and rotation](#lifetimes-refresh-and-rotation).
-- **A deployment behind a public host name.** The web server and ingress rules are tested as configuration, not on a live cluster.
+- **A Kubernetes deployment behind a public host name.** The ingress rules are tested as configuration, not on a live cluster. The 2026-12-30 check used containers on one computer behind a tunnel.

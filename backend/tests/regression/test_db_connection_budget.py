@@ -246,3 +246,13 @@ def test_bundled_kubernetes_postgres_uses_declared_server_cap(manifest: str) -> 
     postgres = next(document for document in documents if document.get("kind") == "Deployment")
     container = postgres["spec"]["template"]["spec"]["containers"][0]
     assert container["args"] == ["-c", "max_connections=400"]
+
+
+def test_documented_production_headroom_matches_validator() -> None:
+    budgets, limits = validator.validate(_documents())
+    demand = sum(item.connections for item in budgets) + limits["migration"]
+    remaining = limits["server_max"] - limits["operational_reserve"] - limits["superuser_reserved"] - limits["reserved"] - demand
+    guide = (ROOT / "docs/operations/database-connection-budget.md").read_text(encoding="utf-8")
+    assert f"{remaining} additional slots remain" in guide
+    assert f"migration allowance: {limits['migration']} connection" in guide
+    assert "one singleton migration connection" in guide

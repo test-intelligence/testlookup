@@ -1,8 +1,8 @@
 # Upgrade test management from 0.1.1
 
-The version after 0.1.1 adds a lot to test management: plan runs, change histories for plans and strategies, baselines, requirement records, folders, custom fields, shared steps and files. This page is the order of work for an install that already has test plans and test cases: try the upgrade on a copy, upgrade, bring in the older data, compare, and turn the new features on.
+Version 0.2.0 adds a lot to test management: plan runs, change histories for plans and strategies, baselines, requirement records, folders, custom fields, shared steps and files. This page is the order of work for an install that already has test plans and test cases: try the upgrade on a copy, upgrade, bring in the older data, compare, and turn the new features on.
 
-What each change means for people and scripts is in [UPGRADING.md](../../UPGRADING.md#unreleased). Read that first.
+What each change means for people and scripts is in [UPGRADING.md](../../UPGRADING.md#020). Read that first.
 
 - **Nothing people see changes at the upgrade.** The new features are off on an upgraded install until you turn them on, for all projects or for some.
 - **The migrations only add.** They create tables and empty columns. No plan, test case, result or audit record is rewritten.

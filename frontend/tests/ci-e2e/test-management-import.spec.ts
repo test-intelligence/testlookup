@@ -16,10 +16,16 @@
  *  - TM-1 I3: a file the direct import finds too large is checked and imported in the background, with its progress; a
  *    check left behind comes back; TM-1 I7: a QA lead undoes an earlier import, and a refused undo says why;
  *  - TM-1 I4: a file with its own column names and priorities is mapped in the page, checked again and imported with
- *    that mapping; the mapping is saved for the project, used for the next file, changed and deleted.
+ *    that mapping; the mapping is saved for the project, used for the next file, changed and deleted;
+ *  - TM-1 I6: a Gherkin feature file is shown as its scenarios with their lines, and imported; a FOLDER of feature
+ *    files (a real folder on disk, chosen as a browser gives it) goes up as one `.zip` of its feature files only, each
+ *    row says its file and line, "Update existing cases" updates the case of a scenario that was imported before;
+ *    several feature files chosen together go the same way, and a mixed choice says why it does not.
  *
  * Harness: `tests/lib/rollout.ts` (fail closed, pinned clock). Fixtures: `importWorld()` (`fixtures-test-library.ts`).
  */
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { expectNoOverlay, opened, watchNativeDialogs } from '../lib/inPage'
 import { assertHermetic, networkQuiet, openRollout, requestsTo } from '../lib/rollout'
@@ -28,6 +34,10 @@ import { IMPORT_CONFLICT, importUpdateApplied, importUpdateDryRun } from '../vis
 import {
   BIG_FILE, IMPORT_RUNNING, bigCheck, caseImportsWorld, earlierImports, importId, type CaseImportsWorldOptions,
 } from '../visual/production/fixtures-case-imports'
+import {
+  CHECKOUT_CASE_ID, FEATURE, FEATURE_FILE, FEATURE_FILES, FEATURE_PATHS, FEATURE_TEXT, FEATURE_TEXT_UPSERT, FEATURES_FOLDER,
+  FEATURES_ZIP, LOOSE_ZIP, NOT_READ, SAME_NAME, SCENARIO_DIFFERS, featureApplied, featureDryRun, featuresAnswer,
+} from '../visual/production/fixtures-feature-import'
 import { FULL_MAPPING, NO_TITLE, TOOL_FILE, importMappingWorld, savedMappingRow, toolCsv } from '../visual/production/fixtures-import-mapping'
 import {
   CASE_IMPORTS_API,
@@ -73,11 +83,11 @@ test('TCL-04 as a tester: the dry run on file choice, the preview, Import 17 cas
   await expect(form).toBeVisible()
   await expect(form.locator('#tm-import-title')).toHaveText('Import test cases')
   await expect(form).toContainText(LIBRARY_TEXT.importLimits)
-  await expect(form.locator('input[type="file"]')).toHaveAttribute('accept', '.csv,.xlsx')
+  await expect(form.locator('[data-import-file]')).toHaveAttribute('accept', '.csv,.xlsx,.feature,.zip')
   await expectNoOverlay(page)
   expect(importPosts(world), 'opening the section sends nothing').toEqual([])
 
-  await form.locator('input[type="file"]').setInputFiles(FILE())
+  await form.locator('[data-import-file]').setInputFiles(FILE())
   await expect(form.locator('[data-import-summary]')).toHaveText('20 rows: 17 to create · 0 duplicates · 3 invalid')
   await expect(form).toContainText('Ignored columns: Status, Version')
   await expect(form).toContainText('Unknown columns: Reviewer')
@@ -119,7 +129,7 @@ test('TCL-04 a refusal renders the server sentence in the section', async ({ pag
   const { world, api, errors } = await open(page, 'TESTER', { refuse: { status: 400, detail: LIBRARY_TEXT.importNotAFile } })
   await importButton(page).click()
   const form = section(page)
-  await form.locator('input[type="file"]').setInputFiles(FILE())
+  await form.locator('[data-import-file]').setInputFiles(FILE())
   await expect(form.getByRole('alert')).toHaveText(LIBRARY_TEXT.importNotAFile)
   await expect(form.getByRole('button', { name: /^Import \d/ })).toHaveCount(0)
   expect(importPosts(world)).toHaveLength(1)
@@ -137,7 +147,7 @@ test('TM-1 I1 as an administrator: a file updates its cases, with the old and ne
   const { world, api, errors } = await open(page, 'ADMIN', { dryRun: importUpdateDryRun(), apply: importUpdateApplied() })
   await importButton(page).click()
   const form = section(page)
-  await form.locator('input[type="file"]').setInputFiles(FILE())
+  await form.locator('[data-import-file]').setInputFiles(FILE())
   await expect(form.locator('[data-import-row]')).toHaveCount(5)
   await form.getByRole('radio', { name: /^Update existing cases/ }).check()
   await expect(form.getByRole('checkbox', { name: /^Set the status from the file/ })).toBeEnabled()
@@ -161,6 +171,104 @@ test('TM-1 I1 as an administrator: a file updates its cases, with the old and ne
   assertHermetic(api, errors)
 })
 
+test('TM-1 I6 a feature file is shown as its scenarios with their lines, and imported', async ({ page }) => {
+  const { world, api, errors } = await open(page, 'TESTER', { dryRun: featureDryRun(), apply: featureApplied() })
+  await importButton(page).click()
+  const form = section(page)
+  await form.locator('[data-import-file]').setInputFiles({ name: FEATURE_FILE, mimeType: 'text/plain', buffer: Buffer.from(FEATURE, 'utf8') })
+  await expect(form.locator('[data-import-summary]')).toHaveText('5 scenarios: 3 to create · 1 duplicate · 1 invalid')
+  await expect(form).toContainText(FEATURE_TEXT)
+  await expect(form).toContainText('Not imported: Feature description, Comments')
+  await expect(form.getByRole('columnheader', { name: 'Line', exact: true })).toBeVisible()
+  await expect(form.locator('[data-import-row="17"]')).toContainText('Refuse an expired <card>')
+  await expect(form.locator('[data-import-row="26"]')).toContainText('The scenario needs a name (3 to 500 characters).')
+  await expect(form.locator('[data-import-row="30"]')).toContainText('Duplicate of line 9')
+  await expect(form.getByRole('button', { name: 'Map columns and values' })).toHaveCount(0)
+  await form.getByRole('button', { name: 'Import 3 cases', exact: true }).click()
+  await expect(form.locator('[data-import-summary]')).toHaveText('3 cases imported as Draft. 2 scenarios were not imported.')
+  await networkQuiet(page, api)
+  expect(importPosts(world).map((one) => (one.body as { fileName: string }).fileName)).toEqual([FEATURE_FILE, FEATURE_FILE])
+  await form.getByRole('button', { name: 'Pay by bank transfer', exact: true }).click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('case')).toBe(importedCaseId(13))
+  assertHermetic(api, errors)
+})
+
+/** `FEATURE_FILES` as a folder on disk, for the browser to read as a chosen folder. */
+function featuresFolder(): string {
+  const folder = test.info().outputPath(FEATURES_FOLDER)
+  for (const [path, text] of Object.entries(FEATURE_FILES)) {
+    mkdirSync(dirname(join(folder, path)), { recursive: true })
+    writeFileSync(join(folder, path), text, 'utf8')
+  }
+  return folder
+}
+
+const uploads = (world: ReturnType<typeof importWorld>) =>
+  importPosts(world).map((one) => one.body as { fileName: string; zipped?: string[] })
+
+test('TM-1 I6 a folder of feature files is imported in one go, and updates the cases it made before', async ({ page }) => {
+  const { world, api, errors } = await open(page, 'TESTER', { answer: (mode, applied) => featuresAnswer(mode, applied) })
+  await importButton(page).click()
+  const form = section(page)
+  await expect(form.getByRole('button', { name: 'Choose a folder', exact: true })).toBeVisible()
+  await form.locator('[data-import-folder-input]').setInputFiles(featuresFolder())
+  await expect(form.locator('[data-import-summary]')).toHaveText('7 rows: 4 to create · 1 duplicate · 2 invalid')
+  await expect(form.locator('[data-import-packed]')).toHaveText(`3 feature files from the folder ${FEATURES_FOLDER}`)
+  // The feature files of the folder and no other file, under their paths in it.
+  expect(uploads(world)).toEqual([expect.objectContaining({ fileName: FEATURES_ZIP, zipped: FEATURE_PATHS })])
+  await expect(form).toContainText(FEATURE_TEXT)
+  await expect(form).toContainText('Not imported: Feature description, Comments, 2 other files')
+  await expect(form.getByRole('columnheader', { name: 'Row', exact: true })).toBeVisible()
+  await expect(form.locator('[data-import-row="1"] [data-import-source]')).toHaveText('login.feature, line 3')
+  await expect(form.locator('[data-import-row="2"]')).toContainText(SCENARIO_DIFFERS)
+  await expect(form.locator('[data-import-row="6"]')).toContainText(SAME_NAME)
+  await expect(form.locator('[data-import-row="7"] [data-import-source]')).toHaveText('shop/returns.feature')
+  await expect(form.locator('[data-import-row="7"]')).toContainText(NOT_READ)
+
+  await form.getByRole('radio', { name: /^Update existing cases/ }).check()
+  await expect(form.locator('[data-import-summary]')).toHaveText('7 rows: 4 to create · 1 to update · 0 unchanged · 0 conflicts · 0 duplicates · 2 invalid')
+  await expect(form).toContainText(FEATURE_TEXT_UPSERT)
+  await expect(form.locator('[data-import-upsert-help]')).toHaveCount(0)
+  const changed = form.locator('[data-import-row="2"]')
+  await expect(changed.locator('[data-import-source]')).toHaveText('shop/checkout.feature, line 9')
+  await changed.locator('[data-import-changes-toggle]').click()
+  await expect(changed).toContainText('When I pay with the saved card')
+
+  await form.getByRole('button', { name: 'Update 1 and add 4 cases', exact: true }).click()
+  await expect(form.locator('[data-import-summary]')).toHaveText('4 cases imported as Draft. 1 case updated. 2 rows were not applied.')
+  await networkQuiet(page, api)
+  const checks = `POST ${IMPORT_API}?project_id=${PROJECT_ID}&dry_run=true`
+  expect(importPosts(world).map((one) => one.line)).toEqual([
+    checks, `${checks}&mode=upsert`, `POST ${IMPORT_API}?project_id=${PROJECT_ID}&dry_run=false&mode=upsert`,
+  ])
+  // The same packed folder each time: nothing is read from the disk again.
+  expect(uploads(world).map((one) => [one.fileName, one.zipped])).toEqual(Array(3).fill([FEATURES_ZIP, FEATURE_PATHS]))
+  await form.getByRole('button', { name: 'Pay with a saved card', exact: true }).first().click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('case')).toBe(CHECKOUT_CASE_ID)
+  assertHermetic(api, errors)
+})
+
+test('TM-1 I6 several feature files chosen together go as one file; a mixed choice says why it does not', async ({ page }) => {
+  const { world, api, errors } = await open(page, 'TESTER', { answer: (mode, applied) => featuresAnswer(mode, applied, LOOSE_ZIP) })
+  await importButton(page).click()
+  const form = section(page)
+  const feature = (path: string) => ({ name: path.split('/').pop() as string, mimeType: 'text/plain', buffer: Buffer.from(FEATURE_FILES[path], 'utf8') })
+  await form.locator('[data-import-file]').setInputFiles([feature('login.feature'), FILE()])
+  await expect(form).toContainText('Choose one CSV, Excel or .zip file, or feature files only.')
+  expect(importPosts(world), 'a mixed choice sends nothing').toEqual([])
+
+  await form.locator('[data-import-file]').setInputFiles(FEATURE_PATHS.map(feature))
+  await expect(form.locator('[data-import-summary]')).toHaveText('7 rows: 4 to create · 1 duplicate · 2 invalid')
+  await expect(form).not.toContainText('Choose one CSV, Excel or .zip file, or feature files only.')
+  await expect(form.locator('[data-import-packed]')).toHaveText('3 feature files')
+  // Chosen one by one, the files have no folder: each is under its own name.
+  expect(uploads(world)).toEqual([expect.objectContaining({ fileName: LOOSE_ZIP, zipped: ['checkout.feature', 'login.feature', 'returns.feature'] })])
+  await form.getByRole('button', { name: 'Import 4 cases', exact: true }).click()
+  await expect(form.locator('[data-import-summary]')).toHaveText('4 cases imported as Draft. 3 rows were not imported.')
+  await networkQuiet(page, api)
+  assertHermetic(api, errors)
+})
+
 async function openImports(page: Page, options: CaseImportsWorldOptions = {}) {
   const world = caseImportsWorld(options)
   const rollout = await openRollout(page, '/test-management', { handlers: world.handlers, ready: tmReady, user: LIBRARY_USERS[options.role ?? 'TESTER'] })
@@ -172,7 +280,7 @@ async function openImports(page: Page, options: CaseImportsWorldOptions = {}) {
 test('TM-1 I3 a large file is checked and imported in the background, with its progress', async ({ page }) => {
   const { world, api, errors } = await openImports(page)
   const form = section(page)
-  await form.locator('input[type="file"]').setInputFiles({ ...FILE(), name: BIG_FILE })
+  await form.locator('[data-import-file]').setInputFiles({ ...FILE(), name: BIG_FILE })
   await expect(form.getByText('Checking the file: 6,000 rows checked')).toBeVisible()
   await expect(form).toContainText('You can leave this page')
   await expect(form.getByRole('alert')).toHaveCount(0)
@@ -262,7 +370,7 @@ async function openMapping(page: Page, options: Parameters<typeof importMappingW
 test('TM-1 I4 a file with its own columns and words is mapped in the page, checked again, and imported with that mapping', async ({ page }) => {
   const { world, api, errors } = await openMapping(page)
   const form = section(page)
-  await form.locator('input[type="file"]').setInputFiles(TOOL())
+  await form.locator('[data-import-file]').setInputFiles(TOOL())
   await expect(form.getByRole('alert')).toHaveText(NO_TITLE)
   const step = form.getByRole('region', { name: 'Map columns and values' })
   await expect(step).toContainText('Choose the column that holds the titles: a case needs one.')
@@ -307,7 +415,7 @@ test('TM-1 I4 a mapping is saved for the project, used for the next file, change
   const step = form.getByRole('region', { name: 'Map columns and values' })
   const saved = form.getByLabel('Saved mapping', { exact: true })
   await expect(saved.locator('option')).toHaveText(['None', 'Spreadsheet of the payments team'])
-  await form.locator('input[type="file"]').setInputFiles(TOOL())
+  await form.locator('[data-import-file]').setInputFiles(TOOL())
   await step.getByLabel('Import the column Case name as').selectOption('Title')
   await step.getByRole('button', { name: 'Save this mapping', exact: true }).click()
   await step.getByLabel('Name', { exact: true }).fill('Old tool')
@@ -315,7 +423,7 @@ test('TM-1 I4 a mapping is saved for the project, used for the next file, change
   await expect(page.getByText('Saved the mapping “Old tool”', { exact: true })).toBeVisible()
   await expect(saved.locator('option:checked')).toHaveText('Old tool')
 
-  await form.locator('input[type="file"]').setInputFiles(TOOL('next-month.csv'))
+  await form.locator('[data-import-file]').setInputFiles(TOOL('next-month.csv'))
   await expect(form.locator('[data-import-summary]')).toHaveText('5 rows: 5 to create · 0 duplicates · 0 invalid')
   await form.getByRole('button', { name: 'Map columns and values', exact: true }).click()
   await step.getByLabel('Import the column Kind as').selectOption('Type')

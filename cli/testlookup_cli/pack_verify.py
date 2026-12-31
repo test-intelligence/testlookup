@@ -14,13 +14,14 @@ from __future__ import annotations
 
 import base64
 import binascii
+import copy
 import hashlib
 import io
 import json
 import zipfile
 from collections import Counter
 from datetime import datetime, timezone
-from typing import Any, Mapping, Optional
+from typing import Any, Iterator, Mapping, Optional
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
@@ -77,12 +78,39 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+#: The packing methods a member may use (the backend's ``safe_archive.BOUNDED_METHODS``): only a stored or
+#: a deflated member is read in bounded pieces by every Python this runs on (a bzip2 or LZMA member only
+#: from 3.11.18, 3.12.16, 3.13.18 and 3.14.8).
+_BOUNDED_METHODS = frozenset({zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED})
+_READ_CHUNK = 1024 * 1024
+
+
+def _member_chunks(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> Iterator[bytes]:
+    """What a member HOLDS, in bounded pieces (the backend's ``safe_archive.member_chunks``).
+
+    ``zipfile`` cuts a member to the size the pack states only after it has
+    unpacked all that the member holds, so a pack of a few kilobytes could ask
+    for gigabytes. The member is opened as if it stated one byte more: one
+    that gives that byte holds more than it states and is not read.
+    """
+    if info.compress_type not in _BOUNDED_METHODS:
+        raise zipfile.BadZipFile("a member is packed with a method that is not read")
+    one_more = copy.copy(info)
+    one_more.file_size = info.file_size + 1
+    held = 0
+    with zf.open(one_more) as handle:
+        while chunk := handle.read(_READ_CHUNK):
+            held += len(chunk)
+            if held > info.file_size:
+                raise zipfile.BadZipFile("a member holds more than the pack states for it")
+            yield chunk
+
+
 def _member_sha256(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> Optional[str]:
     digest = hashlib.sha256()
     try:
-        with zf.open(info) as handle:
-            for chunk in iter(lambda: handle.read(65_536), b""):
-                digest.update(chunk)
+        for chunk in _member_chunks(zf, info):
+            digest.update(chunk)
     except Exception:  # noqa: BLE001 - an unreadable member is a changed member
         return None
     return digest.hexdigest()
@@ -92,7 +120,7 @@ def _read_small(zf: zipfile.ZipFile, info: zipfile.ZipInfo, limit: int) -> Optio
     if info.file_size > limit:
         return None
     try:
-        return zf.read(info)
+        return b"".join(_member_chunks(zf, info))
     except Exception:  # noqa: BLE001
         return None
 
