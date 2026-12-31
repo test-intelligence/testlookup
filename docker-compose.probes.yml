@@ -1,0 +1,31 @@
+# Opt-in after docker-compose.monitoring.yml: outside-in HTTP probes of the API
+# and the UI, and of the addresses a site lists. See
+# docs/operations/synthetic-probes.md.
+services:
+  prometheus:
+    volumes:
+      - ./infra/monitoring/blackbox/probe-scrape.yml:/etc/prometheus/telemetry-scrape-probes.yml:ro
+      - ${PROBE_SITE_TARGETS_DIR:-./infra/monitoring/blackbox/site-targets}:/etc/prometheus/probe-targets:ro
+    depends_on:
+      - blackbox-exporter
+
+  blackbox-exporter:
+    image: docker.io/prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/blackbox/blackbox.yml
+      - --web.listen-address=:9115
+      - --log.level=warn
+    volumes:
+      - ./infra/monitoring/blackbox/blackbox.yml:/etc/blackbox/blackbox.yml:ro
+    networks: [testlookup_net]
+    # No host port: /probe requests any URL it is given, from inside the
+    # compose network. Only Prometheus needs to reach it.
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9115/-/healthy"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

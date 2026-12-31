@@ -635,3 +635,53 @@ spec:
         summary: Sign-out and token revocation cannot be checked or recorded
         description: The revocation store (Valkey) could not be read or written. While it cannot be read, requests are refused with 503 unless AUTH_REVOCATION_FAIL_OPEN is set, in which case a revoked token keeps working. While it cannot be written, a sign-out or a deactivation may not have taken effect. Restore the store, then repeat any revocation made during the outage.
         runbook_url: https://github.com/test-intelligence/testlookup/blob/main/docs/operations/alert-routing.md
+  - name: testlookup.probes
+    rules:
+    - alert: TestLookupProbeFailing
+      expr: 'probe_success{job=~"testlookup-probe.*"} == 0
+
+        '
+      for: 2m
+      labels:
+        severity: critical
+      annotations:
+        summary: '{{ $labels.probe }} does not answer a request from outside the process'
+        description: 'An HTTP request to {{ $labels.instance }} has failed for two minutes: no connection, a status other than 200, a certificate that does not verify, or no answer in time. The service''s own metrics can look healthy while this fires, because they are produced inside the process. Open the probe''s debug output on the exporter to see which step failed.'
+        runbook_url: https://github.com/test-intelligence/testlookup/blob/main/docs/operations/synthetic-probes.md#testlookupprobefailing
+    - alert: TestLookupProbeSlow
+      expr: 'avg_over_time(probe_duration_seconds{job=~"testlookup-probe.*"}[5m]) > 2
+
+        and
+
+        min_over_time(probe_success{job=~"testlookup-probe.*"}[5m]) == 1
+
+        '
+      for: 10m
+      labels:
+        severity: warning
+      annotations:
+        summary: '{{ $labels.probe }} answers, but takes more than two seconds'
+        description: Requests to {{ $labels.instance }} have succeeded and averaged over two seconds for ten minutes. The phase series on the Alert signals dashboard shows whether the time goes to name resolution, connecting, TLS or waiting for the response.
+        runbook_url: https://github.com/test-intelligence/testlookup/blob/main/docs/operations/synthetic-probes.md#testlookupprobeslow
+    - alert: TestLookupProbeCertificateExpiring
+      expr: '(probe_ssl_earliest_cert_expiry{job=~"testlookup-probe.*"} - time()) < 14 * 86400
+
+        '
+      for: 1h
+      labels:
+        severity: warning
+      annotations:
+        summary: The certificate {{ $labels.probe }} serves expires within 14 days
+        description: The earliest-expiring certificate in the chain served at {{ $labels.instance }} has under 14 days left. After it expires every browser and API client refuses the connection. Renew it, or find out why automatic renewal has not run.
+        runbook_url: https://github.com/test-intelligence/testlookup/blob/main/docs/operations/synthetic-probes.md#testlookupprobecertificateexpiring
+    - alert: TestLookupProbeExporterDown
+      expr: 'up{job=~"testlookup-probe.*"} == 0
+
+        '
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: The probe exporter cannot be scraped, so no probe is running
+        description: 'Prometheus has not been able to reach the blackbox exporter for {{ $labels.probe }} for five minutes. While this fires TestLookupProbeFailing cannot: a missing probe result is not a passing one.'
+        runbook_url: https://github.com/test-intelligence/testlookup/blob/main/docs/operations/synthetic-probes.md#testlookupprobeexporterdown
