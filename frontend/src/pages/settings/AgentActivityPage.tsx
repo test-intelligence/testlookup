@@ -263,7 +263,7 @@ export default function AgentActivityPage() {
       )}
 
       {/* Fix Attempts (AI-2) — the Fixer's per-test attempt ledger. */}
-      {scopedProjectId && <FixAttemptsSection projectId={scopedProjectId} />}
+      {scopedProjectId && <FixAttemptsSection projectId={scopedProjectId} aboveSettled={!isLoading} />}
     </div>
   )
 }

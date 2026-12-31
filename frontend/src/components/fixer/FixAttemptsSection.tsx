@@ -184,7 +184,14 @@ function AttemptRow({ attempt }: { attempt: FixAttempt }) {
   )
 }
 
-export default function FixAttemptsSection({ projectId }: { projectId: string }) {
+export default function FixAttemptsSection({
+  projectId,
+  aboveSettled = true,
+}: {
+  projectId: string
+  /** False while content above this section is still loading (the ledger): it will move the section when it arrives. */
+  aboveSettled?: boolean
+}) {
   const [offset, setOffset] = useState(0)
   const { data, isLoading, error } = useFixAttempts(projectId, { limit: PAGE_SIZE, offset })
   const { data: config } = useFixerConfig(projectId)
@@ -192,9 +199,19 @@ export default function FixAttemptsSection({ projectId }: { projectId: string })
   // `#fix-attempts`. The key makes a second click on the same link work too.
   const { hash, key } = useLocation()
   const section = useRef<HTMLElement>(null)
+  // A link followed from outside (the Fixer's pull requests) arrives before the ledger above has loaded. The
+  // section was scrolled to at once and the ledger's rows then pushed it off the screen, so it is brought into
+  // view again when the page has settled. Once per arrival: paging the ledger later must not jump down here.
+  const settled = aboveSettled && !isLoading
+  const arriving = useRef(false)
   useEffect(() => {
-    if (hash === '#fix-attempts') section.current?.scrollIntoView?.({ block: 'start' })
+    arriving.current = hash === '#fix-attempts'
   }, [hash, key])
+  useEffect(() => {
+    if (!arriving.current) return
+    section.current?.scrollIntoView?.({ block: 'start' })
+    if (settled) arriving.current = false
+  }, [hash, key, settled])
 
   const items = data?.items ?? []
   const total = data?.total ?? 0

@@ -65,10 +65,13 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 - Deep investigation page, **Run configuration** (2026-12-31, `claude/ecstatic-rubin-uqisth`, issue 998 follow-up): **Estimate** and **Run on selection** sit together on a row under **Tier** and **Max failures**. With the readable tier names the four no longer fit one line on wider fonts, and **Run on selection** was left alone on a second row. `tests/visual/prod-agent-ops-b.visual.spec.ts` checks the two rows.
 - Run page, **Tests** tab: sorting by a column now orders the whole run, not the 25 rows on screen (2026-12-31, `claude/ecstatic-rubin-uqisth`, issue 982). On a 60-test run, **Duration** put the slowest test of the page first and left the slowest test of the run on another page. The list route takes the order (`GET /api/v1/runs/{run_id}/tests?sort=duration_ms&order=desc`; `sort` is one of `test_name`, `suite_name`, `status`, `duration_ms`, `failure_category`) and applies it before the page is cut; tests with no value come last in both directions, and the name and id break ties so no test repeats across pages. The first click on **Duration** shows the slowest first, and a new order starts at page 1. Tests: `backend/tests/routers/test_run_tests_listing_sort_routes.py`, `frontend/src/pages/run/RunTestsTab.sort.test.tsx`.
 - A refused password on the forced "set a new password" page shows the server's reason once. It was shown twice, by the page and by the shared error handler.
+- Settings → Agent activity: a link to the fix attempts followed from outside the page (the Fixer's pull requests link there) now ends on the fix attempts. The section was scrolled to before the ledger above it had loaded, and the ledger's rows then pushed it off the screen.
+- Settings → Seed data (development builds): a refused or failed Load, Reset or Delete shows the server's reason once. It was shown twice, by the page and by the shared error handler.
 
 ### Tests
 
 - Browser tests without a server for pages that had none: invitation, forgotten and reset passwords, the forced password change, the second step of sign-in and its refusals, the single sign-on return, the consent page for assistants (`/oauth/authorize`), two-factor set-up and the MFA policy page, the in-app guide with its deep links, and background exports of test cases.
+- Browser tests without a server for two Settings pages that had none. Seed data: the three status lines, each action's request, the page while an action runs, and a refusal. Agent activity: the ledger's columns, an opened line, the agent filter, paging, "All Projects", the fix attempts and an opened attempt, the 5-second refresh while an attempt is in progress, and the link to the fix attempts.
 
 ## [0.2.0] - 2026-12-30
 

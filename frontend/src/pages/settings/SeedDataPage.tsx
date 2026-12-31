@@ -36,13 +36,15 @@ function SeedDataPageBody() {
     setRunning(action)
     setLastOutput(null)
     try {
+      // The catch below reports a refusal, so the shared error toast stays out of it (it showed the reason twice).
+      const quiet = { suppressToast: true }
       let res
       if (action === 'load') {
-        res = await api.post('/api/v1/dev/seed')
+        res = await api.post('/api/v1/dev/seed', undefined, quiet)
       } else if (action === 'reset') {
-        res = await api.post('/api/v1/dev/seed/reset')
+        res = await api.post('/api/v1/dev/seed/reset', undefined, quiet)
       } else {
-        res = await api.delete('/api/v1/dev/seed')
+        res = await api.delete('/api/v1/dev/seed', quiet)
       }
       toast.success(res.data.message)
       setLastOutput(res.data.output || null)
