@@ -1361,6 +1361,19 @@ _CRAFTED: list[tuple[str, Callable[[bytes], bytes], str, str]] = [
     ("unsafe-index-suffix", lambda a: _with_suffix(a, _UP + _UP + "outside/k.json"), "tampered", "an unsafe object key"),
     ("ratio-bomb", lambda a: _rezip({**_members(a), "bomb.bin": b"\x00" * (4 * 1024 * 1024)}), "unsafe_archive",
      "compression ratio"),
+    # A run's attached file may be a ZIP and may deflate past the ratio; nothing else may, and a member that only
+    # has such a file's NAME is still nothing the object index lists.
+    ("nested-archive-in-a-member-the-import-reads", lambda a: _rezip({**_members(a), "README.txt": _a_zip({"x": b"x"})}),
+     "unsafe_archive", "is a nested archive"),
+    ("nested-archive-beside-the-objects", lambda a: _rezip({**_members(a), f"objects/{_run_key(a)}/000001.zip":
+                                                             _a_zip({"x": b"x"})}),
+     "unsafe_archive", "is a nested archive"),
+    ("ratio-bomb-in-a-document-part", lambda a: _rezip({**_members(a), "documents/run_summaries/part-0002.jsonl":
+                                                         b" " * (4 * 1024 * 1024)}),
+     "unsafe_archive", "compression ratio"),
+    ("unlisted-archive-under-an-attached-files-name", lambda a: _rezip({
+        **_members(a), f"objects/{_run_key(a)}/999999.bin": _a_zip({"x": b"\x00" * (4 * 1024 * 1024)})}),
+     "tampered", "an unexpected member"),
     ("forty-thousand-and-one-members", _too_many, "unsafe_archive", "the limit is 40000"),
     ("schema-5", lambda a: _rezip(_members(a), manifest=lambda m: m.update(schema_version=5)), "schema_newer",
      "(schema 5); this deployment reads schema 1, 2, 3, 4"),
@@ -1406,3 +1419,108 @@ async def test_an_assembled_upload_that_is_not_the_starts_file_is_refused(env):
     job_id = await _upload(env, env.archive, sha="0" * 64)          # every part right, the whole-file digest wrong
     job = await _refused_run(env, job_id)
     assert (job.status, job.error_code) == ("failed", "upload_digest_mismatch")
+
+
+# ── 8. attachments the safe scan once refused ────────────────────────────────
+
+_LOG_LINE = b"2026-12-31T00:00:00Z INFO retrying the connection to the payment gateway\n"
+
+
+def _a_zip(files: dict[str, bytes]) -> bytes:
+    """A real ZIP file, as a test run attaches one (a Playwright trace, a workbook)."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, data in files.items():
+            zf.writestr(name, data)
+    return buf.getvalue()
+
+
+async def test_a_zip_attachment_and_a_file_that_packs_very_well_arrive_byte_for_byte(env):
+    """An export with run history wrote an archive that the import then refused ("Entry N is a nested archive",
+    "Entry N has a compression ratio of 341x"): a run's attachment that is itself a ZIP — kept as stored bytes when
+    its key ends in ``.zip``, deflated when it is a ZIP under another name (a workbook) — and a log of one repeated
+    line. Each is exported through the real runner, imported through the parted routes and the real runner, and
+    read back from the copy's storage: the same bytes."""
+    from app.services import project_export_vocab as vocab
+    from app.services.project_export_objects import rebuild_prefix
+
+    source = env.seeded.project_id
+    prefixes = await _values(env, "test_runs", "minio_prefix", source)
+    root = next(p for p in prefixes.values() if p and p.startswith(f"{source}/") and p.endswith("-failed/"))
+    trace = _a_zip({"trace.trace": b'{"type":"context-options"}\n', "resources/page.html": b"<html></html>"})
+    workbook = _a_zip({"[Content_Types].xml": b"<Types/>", "xl/workbook.xml": b"<workbook/>"})
+    log = _LOG_LINE * (4 * 1024 * 1024 // len(_LOG_LINE))
+    attached = {
+        "playwright/trace.zip": (trace, "application/zip"),
+        "reports/summary.xlsx": (workbook, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        "logs/console.log": (log, "text/plain"),
+    }
+    try:
+        for suffix, (content, content_type) in attached.items():
+            await env.storage.inner.put_object(root + suffix, content, content_type=content_type)
+        _job_row, archive = await _export(env.sessions, env.storage, env.runner, project_id=source, actor=env.admin,
+                                          history=True)
+        # The archive is the one the scan refused: the ZIPs as they are, the log deflated past the ratio limit.
+        members = {line["suffix"]: line["member"] for line in _index_lines(archive)}
+        with zipfile.ZipFile(io.BytesIO(archive)) as zf:
+            packed = {suffix: zf.getinfo(members[suffix]) for suffix in attached}
+            assert packed["playwright/trace.zip"].compress_type == zipfile.ZIP_STORED
+            assert packed["reports/summary.xlsx"].compress_type == zipfile.ZIP_DEFLATED
+            assert zf.read(packed["reports/summary.xlsx"])[:4] == b"PK\x03\x04"
+            assert packed["logs/console.log"].compress_type == zipfile.ZIP_DEFLATED
+            assert len(log) / packed["logs/console.log"].compress_size > vocab.IMPORT_HISTORY_MAX_RATIO
+
+        job = await _import_parted(env, archive)
+        assert job.status == "succeeded", (job.error_code, job.error)
+        copy = job.project_id
+        new_root = rebuild_prefix(root, source_project_id=source, new_project_id=copy)
+        assert new_root and new_root.startswith(f"{copy}/")
+        for suffix, (content, _content_type) in attached.items():
+            arrived = await env.storage.get_object_content(new_root + suffix)
+            assert arrived == content, f"{suffix}: {len(arrived)} bytes arrived, {len(content)} were attached"
+        assert job.report["history"]["objects"] == len(members)
+        assert len(await env.storage.list_objects(f"{copy}/")) == len(members)
+    finally:                                  # the module's other tests export this source again
+        for suffix in attached:
+            await env.storage.inner.delete_object(root + suffix)
+
+
+async def test_a_stored_document_that_packs_very_well_travels_in_a_part_the_import_accepts(env):
+    """The same limit met a JSONL part: a stored HTTP exchange whose body is one repeated line makes its part
+    deflate several hundred times. The export writes such a part uncompressed, so the import's ratio check, which
+    still applies to every part it reads, accepts it, and the document arrives whole."""
+    from app.db.mongo import Collections
+    from app.services import project_export_vocab as vocab
+
+    source = env.seeded.project_id
+    prefixes = await _values(env, "test_runs", "minio_prefix", source)
+    run = next(str(i) for i, p in prefixes.items() if p and p.startswith(f"{source}/") and p.endswith("-failed/"))
+    body = (_LOG_LINE * (1024 * 1024 // len(_LOG_LINE))).decode("ascii")
+    exchanges = env.mongo[Collections.REST_API_PAYLOADS]
+    marker = {"test_run_id": run, "seq": 4242}
+    try:
+        await exchanges.insert_one({
+            **marker, "v": 1, "project_id": str(source), "build_number": "packs-very-well",
+            "request": {"method": "GET", "url": "https://api.example.test/log"},
+            "response": {"status": 200, "body": body},
+        })
+        _job_row, archive = await _export(env.sessions, env.storage, env.runner, project_id=source, actor=env.admin,
+                                          history=True)
+        name = f"documents/{Collections.REST_API_PAYLOADS}/part-0001.jsonl"
+        with zipfile.ZipFile(io.BytesIO(archive)) as zf:
+            part = zf.getinfo(name)
+            raw = zf.read(part)
+            # deflated, this part is what the import refuses; the export stored it instead
+            assert len(raw) / len(_a_zip({name: raw})) > vocab.IMPORT_HISTORY_MAX_RATIO
+            assert part.compress_type == zipfile.ZIP_STORED and part.compress_size == part.file_size == len(raw)
+            others = [i for i in zf.infolist() if i.filename.endswith(".jsonl") and i.filename != name]
+            assert others and all(i.compress_type == zipfile.ZIP_DEFLATED for i in others)
+
+        job = await _import_parted(env, archive)
+        assert job.status == "succeeded", (job.error_code, job.error)
+        copy_runs = [str(i) for i in await _ids(env, "test_runs", job.project_id)]
+        arrived = await exchanges.find_one({"test_run_id": {"$in": copy_runs}, "seq": 4242})
+        assert arrived is not None and arrived["project_id"] == str(job.project_id)
+        assert arrived["response"] == {"status": 200, "body": body}
+    finally:
+        await exchanges.delete_many(marker)
