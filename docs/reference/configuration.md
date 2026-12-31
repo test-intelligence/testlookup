@@ -342,6 +342,9 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `Optional[str]` | `None` |
 | `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` | `str` | `''` |
 | `OTEL_LOGS_ROLE` | `Literal['api', 'worker', 'worker-children', 'beat']` | `'api'` |
+| `PROFILING_ENABLED` | `bool` | `False` |
+| `PROFILING_SERVER_ADDRESS` | `str` | `''` |
+| `PROFILING_SAMPLE_RATE` | `int` | `Field(default=100, ge=1, le=250)` |
 | `API_KEY_MAX_LIFETIME_DAYS` | `int` | `Field(default=0, ge=0, le=3650)` |
 | `API_KEY_REQUIRE_SCOPES` | `bool` | `False` |
 | `API_KEY_AI_SCOPE_REQUIRED` | `bool` | `False` |

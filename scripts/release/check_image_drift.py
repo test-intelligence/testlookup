@@ -44,6 +44,7 @@ TELEMETRY_COMPOSE_FILES = (
     "docker-compose.telemetry.yml",
     "docker-compose.alerting.yml",
     "docker-compose.probes.yml",
+    "docker-compose.profiling.yml",
 )
 OPENSHIFT_KUSTOMIZATION = "k8s/overlays/openshift-artifactory/kustomization.yaml"
 OPENSHIFT_SCRIPTS = (
@@ -126,7 +127,7 @@ def load_manifest(path: Path) -> list[Row]:
                 or not re.fullmatch(r"[^\s@]+:[^\s@:]+@sha256:[a-f0-9]{64}", row.ref)
             ):
                 raise SystemExit(f"{path}:{lineno}: telemetry images need an immutable optional infra reference")
-        if row.name in {"grafana/grafana", "grafana/loki"} and row.bundle != "telemetry-external":
+        if row.name in {"grafana/grafana", "grafana/loki", "grafana/pyroscope"} and row.bundle != "telemetry-external":
             raise SystemExit(f"{path}:{lineno}: Grafana Labs OSS images must stay external to shipment")
         rows.append(row)
     if not rows:

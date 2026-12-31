@@ -246,6 +246,7 @@ They are listed for your own license review.
 | `grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e` | see upstream |  |
 | `docker.io/prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36` | see upstream |  |
 | `docker.io/prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e` | see upstream |  |
+| `grafana/pyroscope:2.5.1@sha256:ffa320ec820b7d0b3c4f043d50c322172a7efad3c66a2eb3e2b3d18b9f58ecbd` | see upstream |  |
 
 **MongoDB** is licensed under the Server Side Public License (SSPL-1.0), which
 is not an OSI-approved license. TestLookup only connects to it with the

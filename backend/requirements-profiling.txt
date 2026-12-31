@@ -1,0 +1,13 @@
+# Optional: continuous profiling of the API and the Celery task processes
+# (docs/operations/continuous-profiling.md).
+#
+# NOT installed by default. Build the backend image with
+#   --build-arg INSTALL_PROFILING=1
+# Without it, PROFILING_ENABLED=true logs `profiling_not_started`
+# (reason `client_not_installed`) once per process and nothing else changes.
+#
+# The client is one package with no Python dependencies: a compiled sampler
+# (about 5 MB) that reads this process's own stacks. Apache-2.0. It publishes
+# wheels for Linux and macOS only, so it is not part of requirements.txt, which
+# must also install on Windows development machines.
+pyroscope-io==2.0.1

@@ -513,6 +513,9 @@ Setup steps for each integration are in [Integrations](integrations.md). Values 
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | str (optional) | unset | OTLP/HTTP collector, for example `http://otel-collector:4318`. Unset: spans go to stdout in development only; elsewhere nothing is exported and one warning is logged. |
 | `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` | str | unset | Full OTLP/HTTP URL ending in `/v1/logs` for selected API or worker events. Use HTTPS outside the private Compose or loopback hop. |
 | `OTEL_LOGS_ROLE` | literal | `api` | Use `worker` or `worker-children` for task outcomes. See the [durable telemetry contract](durable-telemetry.md). |
+| `PROFILING_ENABLED` | bool | `false` | Start the continuous profiler in each API worker and Celery task process. Needs `PROFILING_SERVER_ADDRESS` and an image built with `INSTALL_PROFILING=1`. See [continuous profiling](continuous-profiling.md). |
+| `PROFILING_SERVER_ADDRESS` | str | unset | `http` or `https` address of a Pyroscope-compatible server, for example `http://pyroscope:4040`. An address with a user name, password, query string or fragment is refused. |
+| `PROFILING_SAMPLE_RATE` | int, 1–250 | `100` | Stack samples per second in each profiled process. |
 | `TESTLOOKUP_OTLP_LOGS_ENDPOINT` | str | unset | Full OTLP/HTTP `/v1/logs` URL for selected MCP HTTP and tool events. |
 | `TESTLOOKUP_OTLP_TRACES_ENDPOINT` | str | unset | Full OTLP/HTTP `/v1/traces` URL for MCP tool spans. |
 | `TESTLOOKUP_OTLP_METRICS_ENDPOINT` | str | unset | Full OTLP/HTTP `/v1/metrics` URL for MCP completion counts and durations. |
@@ -578,6 +581,8 @@ The MCP server (`TESTLOOKUP_API_URL`, `TESTLOOKUP_USERNAME`, `TESTLOOKUP_PASSWOR
 | `VITE_PROXY_TARGET` | Vite dev server only | `http://localhost:8000` | Backend the dev server proxies to. |
 | `BACKEND_UPSTREAM` | container start (nginx template) | `backend:8000` | `host:port` the frontend container's nginx proxies `/api/`, `/ws/` and `/webhooks/` to. Set `testlookup-backend:8000` (or your service name) in Kubernetes. |
 | `INSTALL_EXTRA_CA` | build time (backend and frontend Dockerfiles) | `0` | `1` trusts the `.crt` files placed in `backend/certs/` or `frontend/certs/` during the image build (for builds behind a TLS-intercepting proxy). Does not affect the running app; use `HTTP_CA_BUNDLE` for that. |
+| `INSTALL_PROFILING` | build time (backend Dockerfile) | `0` | `1` installs the continuous-profiling client from `backend/requirements-profiling-lock.txt`. Without it `PROFILING_ENABLED` has no effect. |
+| `PROFILING_RETENTION` | `docker-compose.profiling.yml` | `7d` | How long the optional Pyroscope server keeps profiles. |
 
 ### Keys in `.env.example` that only Docker Compose reads
 
