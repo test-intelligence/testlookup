@@ -238,7 +238,7 @@ export default function EmailReportDialog({
             ) : null}
           </p>
         ) : !availability ? (
-          <p role="status" data-email-availability="unknown" className="mt-3 text-xs text-[var(--status-broken)]">
+          <p role="status" data-email-availability="unknown" className="mt-3 text-xs text-[var(--status-broken-ink)]">
             {availabilityError ? 'The mail relay could not be checked, so the report cannot be sent right now.' : 'Not available'}
           </p>
         ) : null}
@@ -248,7 +248,7 @@ export default function EmailReportDialog({
           {membersLoading ? (
             <p className="text-xs text-[var(--color-text-secondary)]">Loading members…</p>
           ) : membersError ? (
-            <p className="text-xs text-[var(--status-broken)]">The member list is not available.</p>
+            <p className="text-xs text-[var(--status-broken-ink)]">The member list is not available.</p>
           ) : members.length === 0 ? (
             <p className="text-xs text-[var(--color-text-secondary)]">No members can receive email.</p>
           ) : (
@@ -305,7 +305,7 @@ export default function EmailReportDialog({
               Add
             </button>
           </div>
-          {draftProblem ? <p className="m-0 text-xs text-[var(--status-broken)]">{draftProblem}</p> : null}
+          {draftProblem ? <p className="m-0 text-xs text-[var(--status-broken-ink)]">{draftProblem}</p> : null}
           {typed.length > 0 ? (
             <ul data-email-typed="" className="m-0 mt-1 flex list-none flex-wrap gap-1 p-0">
               {typed.map((address) => (
@@ -326,10 +326,10 @@ export default function EmailReportDialog({
         </div>
 
         {recipients > MAX_RECIPIENTS ? (
-          <p className="mt-2 text-xs text-[var(--status-broken)]">Choose at most {MAX_RECIPIENTS} recipients.</p>
+          <p className="mt-2 text-xs text-[var(--status-broken-ink)]">Choose at most {MAX_RECIPIENTS} recipients.</p>
         ) : null}
         {refusal ? (
-          <p role="alert" data-email-refusal="" className="mt-2 text-xs text-[var(--status-failed)] break-words">
+          <p role="alert" data-email-refusal="" className="mt-2 text-xs text-[var(--status-failed-ink)] break-words">
             {refusal}
           </p>
         ) : null}

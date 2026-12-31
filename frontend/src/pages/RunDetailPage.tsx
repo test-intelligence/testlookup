@@ -15,15 +15,25 @@
  *             slowest tests and the duration regressions (`RunTimingTab`).
  *
  * One PageHeader: build, job · branch · date, the status pill, suite and
- * release chips; every action (trigger, deep investigation, refresh, PDF,
- * evidence bundle, compare, release gate) is in its ⋯ menu. The tab is
- * `?tab=`; a tab that is not open is not rendered and asks for nothing.
+ * release chips. Its actions (issue 995; they were up to nine items in one ⋯
+ * menu, with no primary action):
+ *   - ONE primary button by the run's state: "Analyse failures" while the run
+ *     has failures and no verdict yet (it opens the workflow picker, as
+ *     the **Analyse** item does), "Open run gate" otherwise;
+ *   - two named menus: **Analyse** (Analyse, Deep investigation,
+ *     Refresh analysis, Compare to previous run, Release gate, Ask AI about
+ *     this run) and **Export** (Export PDF, Download evidence bundle, Export
+ *     analysis history). Every former ⋯ item is in one of the two.
+ * The three sit at the right end of the tab bar's row (beside the header's
+ * facts they wrapped onto a second line at 1280 and 1440 px).
+ * The tab is `?tab=`; a tab that is not open is not rendered and asks for
+ * nothing.
  * Deleted here (§5): the duplicated header buttons and counts (now the
  * chips), the "Run Intelligence" button (now a tab), the breadcrumb (the
  * Runs section tabs lead back to the list).
  */
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Check, FileDown, GitCompare, MessageSquare, Package, PencilLine, RefreshCw, ShieldCheck, Stethoscope, X, Zap } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { appMutate } from '@/utils/swrCacheMutate'
@@ -31,7 +41,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import PageHeader from '@/components/ui/PageHeader'
 import Tabs, { type TabItem } from '@/components/ui/Tabs'
 import { useTabParam } from '@/components/ui/useTabParam'
-import type { OverflowItem } from '@/components/ui/OverflowMenu'
+import OverflowMenu, { type OverflowItem } from '@/components/ui/OverflowMenu'
 import StatusBadge from '@/components/ui/StatusBadge'
 import SuiteBadge from '@/components/ui/SuiteBadge'
 import { SectionErrorBoundary } from '@/components/ui/SectionErrorBoundary'
@@ -105,7 +115,7 @@ function ReleaseTag({ releaseName, onSet, canEdit, canOpen = true }: {
           onKeyDown={e => { if (e.key === 'Enter') handleSave(); if (e.key === 'Escape') setEditing(false) }}
           className="bg-[var(--color-bg-hover)] border border-[var(--color-border-light)] rounded px-2 py-0.5 text-xs text-[var(--color-text)] placeholder-[var(--color-text-faint)] w-44 focus:outline-none focus:border-[var(--color-border)]"
         />
-        <button onClick={handleSave} disabled={saving} aria-label="Save release" className="text-[var(--status-passed)] hover:text-[var(--status-passed)] disabled:opacity-50">
+        <button onClick={handleSave} disabled={saving} aria-label="Save release" className="text-[var(--status-passed-ink)] hover:text-[var(--status-passed-ink)] disabled:opacity-50">
           <Check className="h-4 w-4" />
         </button>
         <button onClick={() => setEditing(false)} aria-label="Cancel" className="text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]">
@@ -121,7 +131,7 @@ function ReleaseTag({ releaseName, onSet, canEdit, canOpen = true }: {
         {canOpen ? (
           <button
             onClick={() => navigate('/releases')}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--status-flaky-bg)]/40 text-[var(--status-flaky)] hover:bg-[var(--status-flaky-bg)]/50 transition-colors"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--status-flaky-bg)]/40 text-[var(--status-flaky-ink)] hover:bg-[var(--status-flaky-bg)]/50 transition-colors"
           >
             <Package className="h-3 w-3" />
             {releaseName}
@@ -267,7 +277,7 @@ export default function RunDetailPage() {
   // so this costs no request).
   const chatFlagEnabled = useFeatureEnabled('ask_ai_chat')
   const { data: aiConfig } = useAIConfig()
-  // W14 AGT-08: the ⋯ "Trigger pipeline" item opens the in-page workflow
+  // W14 AGT-08: the **Analyse** item (it read "Trigger pipeline") opens the in-page workflow
   // picker under the header (the same strip as /agents' Choose workflow);
   // queuing happens there.
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -323,11 +333,13 @@ export default function RunDetailPage() {
   // W04 AIC-01: no "Deep investigation" item while Settings › AI has it off or
   // the mode is Rules (the server would answer 422). While the mode loads it is offered.
   const deepAvailable = deepInvestigationAvailability(aiConfig).available
-  const overflow: OverflowItem[] = [
+  // Issue 995: the former ⋯ menu's items, in two named menus. Nothing was dropped: Analyse holds what
+  // starts, refreshes or opens an analysis; Export holds the three downloads.
+  const analyseItems: OverflowItem[] = [
     ...(isQaEngineer
       ? [
           {
-            label: 'Trigger pipeline',
+            label: 'Analyse',
             icon: <Zap className="h-3.5 w-3.5" />,
             onClick: () => setPickerOpen(true),
             disabled: busy || !run,
@@ -349,6 +361,26 @@ export default function RunDetailPage() {
       disabled: refreshing || !run,
     },
     {
+      label: 'Compare to previous run',
+      icon: <GitCompare className="h-3.5 w-3.5" />,
+      onClick: () => void handleCompareWithPrevious(),
+      disabled: !run?.primary_suite_name,
+    },
+    ...(run && runId
+      ? [{ label: 'Run gate', icon: <ShieldCheck className="h-3.5 w-3.5" />, href: `/release-gate/${runId}` }]
+      : []),
+    // Ask AI, with the question about this run already written (the reader
+    // sends it): what failed, why, and whether it is new.
+    ...(run && chatAvailable
+      ? [{
+          label: 'Ask AI about this run',
+          icon: <MessageSquare className="h-3.5 w-3.5" />,
+          href: askAboutRunHref(run),
+        }]
+      : []),
+  ]
+  const exportItems: OverflowItem[] = [
+    {
       label: 'Export PDF',
       icon: <FileDown className="h-3.5 w-3.5" />,
       onClick: () => { if (runId) void downloadRunPdf(runId) },
@@ -367,25 +399,37 @@ export default function RunDetailPage() {
       onClick: () => { if (runId) void downloadAIHistory(runId, run?.build_number ?? null) },
       disabled: !run,
     },
-    {
-      label: 'Compare to previous run',
-      icon: <GitCompare className="h-3.5 w-3.5" />,
-      onClick: () => void handleCompareWithPrevious(),
-      disabled: !run?.primary_suite_name,
-    },
-    ...(run && runId
-      ? [{ label: 'Release gate', icon: <ShieldCheck className="h-3.5 w-3.5" />, href: `/release-gate/${runId}` }]
-      : []),
-    // Ask AI, with the question about this run already written (the reader
-    // sends it): what failed, why, and whether it is new.
-    ...(run && chatAvailable
-      ? [{
-          label: 'Ask AI about this run',
-          icon: <MessageSquare className="h-3.5 w-3.5" />,
-          href: askAboutRunHref(run),
-        }]
-      : []),
   ]
+
+  // The one primary button. "Analysed" is the run's stored verdict (`ai_recommendation`, the projection
+  // of its analysis snapshot, sent with the run): a run with failures and no verdict is offered the
+  // analysis; any other run (analysed, or with nothing failed to analyse) is offered its release gate.
+  const failures = (run?.failed_tests ?? 0) + (run?.broken_tests ?? 0)
+  const needsAnalysis = Boolean(run) && !run?.ai_recommendation && failures > 0
+  const primaryAction = !run || !runId ? null : needsAnalysis ? (
+    <button
+      type="button"
+      data-run-primary="analyse"
+      className="btn-primary inline-flex items-center gap-1.5 disabled:opacity-50"
+      onClick={() => setPickerOpen(true)}
+      disabled={!isQaEngineer || busy}
+      title={isQaEngineer
+        ? 'Choose a workflow and queue the analysis of this run\'s failures'
+        : 'QA Engineer role required'}
+    >
+      <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+      Analyse failures
+    </button>
+  ) : (
+    <Link
+      to={`/release-gate/${runId}`}
+      data-run-primary="release-gate"
+      className="btn-primary inline-flex items-center gap-1.5"
+    >
+      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+      Open run gate
+    </Link>
+  )
 
   const tabs: TabItem<RunTab>[] = [
     { id: 'tests', label: 'Tests', count: run?.total_tests },
@@ -436,8 +480,19 @@ export default function RunDetailPage() {
             </div>
           )
         }
-        overflow={overflow}
-        tabs={<Tabs items={tabs} value={tab} onChange={setTab} ariaLabel="Run sections" />}
+        // The two menus and the primary button share the tab bar's row, at its right end: beside the
+        // facts above they wrapped onto a second line at 1280 and 1440 px and pushed the table down.
+        // On a phone the three are wider than the page (339 px at 320), so they wrap inside its width.
+        tabs={
+          <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
+            <Tabs items={tabs} value={tab} onChange={setTab} ariaLabel="Run sections" className="min-w-0 flex-1" />
+            <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 pb-1" data-run-actions="">
+              <OverflowMenu items={analyseItems} text="Analyse" />
+              <OverflowMenu items={exportItems} text="Export" />
+              {primaryAction}
+            </div>
+          </div>
+        }
       />
 
       {isQaEngineer && pickerOpen && runId && (

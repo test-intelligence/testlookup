@@ -14,6 +14,7 @@ import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { Table, Td, Th, Tr } from '@/components/ui/Table'
 import { usePipelineCompare } from '@/hooks/useAgentOps'
 import { formatNumber } from '@/utils/formatters'
+import { decisionLabel } from '@/components/ui/statusVocabulary'
 import {
   COMPARE_COLUMNS,
   COMPARE_LOAD_ERROR,
@@ -45,7 +46,7 @@ function SideFacts({ title, side }: { title: string; side: SideLike }) {
       <div className="eyebrow">{title}</div>
       <div>workflow <span className="font-mono text-[var(--color-text)]">{side.workflow_ref ?? side.workflow_type}</span></div>
       <div>mode <span className="text-[var(--color-text)]">{side.analysis_mode_resolved ?? '—'}</span></div>
-      <div>release verdict <span data-release-verdict="" className="text-[var(--color-text)]">{side.release_verdict ?? '—'}</span></div>
+      <div>release verdict <span data-release-verdict="" className="text-[var(--color-text)]">{side.release_verdict ? decisionLabel(side.release_verdict) : '—'}</span></div>
       <div>{formatNumber(side.total_tokens)} tokens · {cost}</div>
       {side.stages_truncated && <div>Only the first 200 stages are compared.</div>}
       <Link to={`/agents?run=${encodeURIComponent(side.test_run_id)}`} className="text-[var(--color-text-secondary)] underline">

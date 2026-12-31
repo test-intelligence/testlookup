@@ -2,7 +2,7 @@
 
 TestLookup can generate test cases **from your own documents** — a requirements spec, an API doc, a runbook — instead of from a blank prompt. You register the documents as **knowledge sources**, and the AI drafts test cases grounded in them. Each draft lists the passages the model named as its evidence, so you can check a case against its source before you rely on it.
 
-> This is part of the **optional AI stack** (ChromaDB and a language model). Turn it on with **Enable Knowledge RAG** under **Settings → AI → AI configuration** (administrators); that switch is the global switch of the `knowledge_rag` feature flag (to turn generation off for one project, see [Pausing generation for a project](#pausing-generation-for-a-project)). Generation needs a reachable language model: without one the request is refused ("test case generation provider is unavailable") and nothing is saved. On Compose, start the local-LLM profile ([GETTING_STARTED](../GETTING_STARTED.md), `make dev-llm`). `AI_OFFLINE_MODE` keeps the model and URL fetches on your own network. Internals: [architecture/KNOWLEDGE_RAG.md](../architecture/KNOWLEDGE_RAG.md).
+> This is part of the **optional AI stack** (ChromaDB and a language model). Turn it on with **Enable Knowledge RAG** under **Admin → AI → AI configuration** (administrators); that switch is the global switch of the `knowledge_rag` feature flag (to turn generation off for one project, see [Pausing generation for a project](#pausing-generation-for-a-project)). Generation needs a reachable language model: without one the request is refused ("test case generation provider is unavailable") and nothing is saved. On Compose, start the local-LLM profile ([GETTING_STARTED](../GETTING_STARTED.md), `make dev-llm`). `AI_OFFLINE_MODE` keeps the model and URL fetches on your own network. Internals: [architecture/KNOWLEDGE_RAG.md](../architecture/KNOWLEDGE_RAG.md).
 
 ## Registering knowledge sources
 
@@ -38,7 +38,7 @@ The message appears beside the form. Nothing is saved in any of these cases.
 | The selected sources returned no usable evidence | `409` (generate) | "No usable evidence was retrieved from the selected sources". **Preview Evidence** says "No usable evidence was retrieved" instead |
 | The knowledge index is unreachable or slow | `503` | "Knowledge retrieval is temporarily unavailable" or "Knowledge retrieval timed out" (`KNOWLEDGE_RETRIEVAL_TIMEOUT_SECONDS`, 30 seconds) |
 | The model is unreachable or slow | `503` | "test case generation provider is unavailable" or "test case generation timed out" (**Timeout (seconds)** in the AI configuration) |
-| Generation is paused for the project | `503` | "Knowledge RAG feature is not enabled. Enable it from Settings > AI Configuration." |
+| Generation is paused for the project | `503` | `Knowledge RAG feature is not enabled. Enable it from Settings > AI Configuration.` (that is **Admin → AI → AI configuration**) |
 
 ## Reviewing generated drafts
 
@@ -63,7 +63,7 @@ When a sync finds that a knowledge source's content has changed, the citations s
 
 ## Pausing generation for a project
 
-There is no separate pause switch. Generation is paused by turning the `knowledge_rag` feature flag off for the project. Only an administrator can do it, under **Settings → Feature flags** (**Edit** on `knowledge_rag`) or with `PATCH /api/v1/feature-flags/knowledge_rag`.
+There is no separate pause switch. Generation is paused by turning the `knowledge_rag` feature flag off for the project. Only an administrator can do it, under **Admin → System → Feature flags** (**Edit** on `knowledge_rag`) or with `PATCH /api/v1/feature-flags/knowledge_rag`.
 
 - **One project.** Under **Enabled projects (JSON array of UUIDs — empty = all)**, list the projects that keep generation and leave the paused project out. An empty list means every project, so removing the last id turns generation on everywhere.
 - **Every project.** Turn the flag's **Global** switch off, or clear **Enable Knowledge RAG** in the AI configuration.

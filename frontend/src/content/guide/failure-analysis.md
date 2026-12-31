@@ -19,7 +19,7 @@ flowchart TD
   OUT --> YOU[You confirm or correct]
 ```
 
-**In words:** a failed or broken execution has its evidence gathered — error text, stack trace, metadata — then its history is looked up by fingerprint and it is grouped with similar failures. The router picks rules, a trained model, or a language model, and the result is presented as a category with its evidence and a confidence indication. You confirm or correct it, and that judgement is recorded.
+**In words:** a failed or broken execution has its evidence gathered — error text, stack trace, metadata — then its history is looked up by [fingerprint](/docs/concepts#f) and it is grouped with similar failures. The router picks rules, a trained model, or a language model, and the result is presented as a category with its evidence and a confidence indication. You confirm or correct it, and that judgement is recorded.
 
 ## What you see on a failure
 
@@ -64,16 +64,16 @@ If the first read fails, the panel says **Unable to load triage evidence. Review
 
 ## The Failures page
 
-**Failures** (`/failures`, titled **Failure Analysis**) is the project-wide view of what is failing in the window (24h to 90d), optionally limited to one suite.
+**Failures** (`/failures`) is the project-wide view of what is failing in the window (24h to 90d), optionally limited to one suite.
 
 - **The verdict banner** sums up the window: **Repeat failure**, **Flaky**, **First-time failure**, **Stable** or **Pending**, with stability, pass rate and the latest failing suite. **Compare to previous window** shows the change against the window before.
-- **KPIs**: **Repeat failures**, **Flaky tests**, **Uncategorized**, **Total executions** and **Median time to fix**: the median time from a test's first failure to its next pass, over the window, with how many tests were fixed (`1.8 d`, `23 fixed`; hover for the rule). Tests flagged flaky (an open quarantine, or a human **Flaky test** triage) and tests that failed and recovered three or more times in the window are left out; a failure already open when the window starts counts from its first failure inside it. With fewer than 5 fixes in the window the tile reads **Not measured** with the reason. In **How this score is computed**, **Time to fix** scores that median (0 hours → 100, a week or more → 0), or reads **—** when it is not measured and the score uses the other three parts.
+- **KPIs**: **Repeat failures**, **Flaky tests**, **Uncategorized**, **Total executions** and **Median time to fix**: the median time from a test's first failure to its next pass, over the window, with how many tests were fixed (`1.8 d`, `23 fixed`; hover for the rule). Tests flagged flaky (an open [quarantine](/docs/concepts#q), or a human **Flaky test** triage) and tests that failed and recovered three or more times in the window are left out; a failure already open when the window starts counts from its first failure inside it. With fewer than 5 fixes in the window the tile reads **Not measured** with the reason. In **How this score is computed**, **Time to fix** scores that median (0 hours → 100, a week or more → 0), or reads **—** when it is not measured and the score uses the other three parts.
 - **Top failing tests**: each test's kind, failure count, signal and when it last failed. With one project selected, the arrow before a test's name opens its **latest failure**: when and in which build it happened, the first line of its error (or **No message recorded**), the first 20 lines of its stack trace (secrets are redacted), its **Owner** (`Priya Nair · assignee`, a team `· ownership rule`, `· component map` or `· owner label`, or **Unassigned**) and **Open in run**, which opens that test in that run. In **All Projects** the row reads **Select a project to see failure detail**. Each row has three actions:
   - **Mute** — opens a form under the row that proposes the test for quarantine, with a required reason. A QA lead decides the proposal under **Flaky tests → Proposed**. Needs quarantine to be on for the project; see [Flaky tests](/docs/flaky#quarantine-on-the-flaky-tests-page).
   - **Jira** — opens **Create Jira issue** under the row (see [Promoting to a defect](#promoting-to-a-defect)).
-  - **Suspects** — opens **Who / what changed** under the row: the commits that landed since the last green run, ranked by how much their changed files overlap with the failing test. They are suspects to check, never a verdict. Needs the run to carry a commit range.
+  - **Suspects** — opens **Who / what changed** under the row: the commits that landed since the last green run, ranked by how much their changed files overlap with the failing test. They are suspects to check, never a [verdict](/docs/concepts#v). Needs the run to carry a commit range.
 - **Tabs**: **Groups** (failure groups, and **Systemic flake clusters** — flaky failures that share a cause, each with an optional [epic action](#epics-for-recurring-clusters)), **By suite** (drill down from suite to status to test to execution), **Scatter** (test duration against failure rate) and **Categories** (the split by failure category).
-- **⋯ menu**: **Export CSV**; **Notify suite owner**; and **Classify uncategorised failures**, offered when half or more of the window's failures have no category, which applies one category you choose to all of them (pick a single suite first).
+- **⋯ menu**: **Export CSV**; **Notify suite owner**, which emails the owner of the test that fails most and asks first, naming that test; and **Classify uncategorised failures**, offered when half or more of the window's failures have no category, which applies one category you choose to all of them (pick a single suite first). Choosing a category asks first and names how many failures it would tag ("Tag 37 uncategorised failures in the last 30 days as Infrastructure?"); nothing is written until you confirm. The tags are not undone in one step.
 - **Open triage queue** opens the Inbox (**Assigned to me**): the failures waiting for triage, over at most the last 30 days.
 
 A test you marked as **Flaky test** in your Inbox shows a **Flagged** pill here.
@@ -82,16 +82,16 @@ In **All Projects**, the actions ask you to pick a project first.
 
 ### Epics for recurring clusters
 
-A project can offer a Jira epic for a systemic flake cluster that keeps coming back. A QA lead turns it on with **Suggest Jira epics for recurring failure clusters** in the project's **Edit** on **Projects** (see [Settings and administration](/docs/administration#projects)). It is off for every project by default, and while it is off the **Systemic flake clusters** tab shows no epic action at all.
+A project can offer a Jira epic for a systemic flake [cluster](/docs/concepts#c) that keeps coming back. A QA lead turns it on with **Suggest Jira epics for recurring failure clusters** in the project's **Edit** on **Projects** (see [Settings and administration](/docs/administration#projects)). It is off for every project by default, and while it is off the **Systemic flake clusters** tab shows no epic action at all.
 
 - **When it is offered**: a cluster recurs when its tests failed together in **3 or more runs** (the "runs failing together" on its stats line). A cluster below 3 has no action. The clusters keep no night-by-night history, so this count is what "recurring" means.
 - **Create epic for this cluster** (`QA_ENGINEER` or higher) opens a form under the cluster. The summary (`[TestLookup] Recurring failure cluster: <label>`) and the Jira project key are filled in and can be changed; the key starts as the project's own Jira key, else the Jira integration's default project. The description (the label, cause family, runs failing together, cohesion and the member tests) and the labels (`testlookup`, `systemic-cluster-epic`) are shown as they will be sent. **Create epic** files it.
 - **Nothing is filed until someone clicks it**: no schedule, agent or webhook files an epic.
 - **Epic PAY-101**: once filed, the cluster shows a link to its epic in Jira in place of the button. Filing again for the same cluster returns that epic; it never files a second one.
-- **Disabled, with the reason**: when Jira is not available (offline mode, the integration turned off, or not set up) or the Jira project has no Epic issue type, the button is greyed out and the reason is written beside it.
+- **Disabled, with the reason**: when Jira is not available ([offline mode](/docs/concepts#o), the integration turned off, or not set up) or the Jira project has no Epic issue type, the button is greyed out and the reason is written beside it.
 - **Jira may already have this epic**: when an earlier attempt's outcome is unknown, the form names the Jira label to search for. If Jira has no issue with it, **I checked Jira, file it** files the epic, exactly as **Create Jira issue** does.
 
-An epic belongs to the cluster's exact set of tests. When a test joins or leaves, the nightly clustering sees a new cluster: it has no epic yet (it can be offered one), and the old epic stays in Jira. Filing an epic creates no defect in TestLookup, so **Defects**, the KPIs and the release gate do not change.
+An epic belongs to the cluster's exact set of tests. When a test joins or leaves, the nightly clustering sees a new cluster: it has no epic yet (it can be offered one), and the old epic stays in Jira. Filing an epic creates no defect in TestLookup, so **Defects**, the KPIs and the [release gate](/docs/concepts#r) do not change.
 
 ## Correcting a classification
 
@@ -140,7 +140,8 @@ Jira ticket creation needs Jira to be configured and offline mode to be off. A d
 - **KPIs**: **Open defects**, **P0 / P1 open** and **Time to resolve**, each with a sparkline over the window (**7d**, **14d**, **30d** or **90d** in the header; hover a point for that day's opened and closed defects), **Escape rate** and **Oldest open P0**. The values count every defect in scope, not only the rows the table loads.
 - **Escape rate** is the share of the defects reported in the window that were filed after a release they affect went live. With fewer than 5 such defects it reads **Not measured** and says why, never 0 %. Its hover adds the incidents and rollbacks marked on releases in the window.
 - **All defects**: filter by status (**All**, **Open**, **In progress**, **Resolved**, **Closed / invalid**; **Closed / invalid** holds the **Invalid** ones) or search titles, Jira keys and owners. The table's heading names the status you picked and counts the rows it shows (**Closed / invalid defects 1**, or **1 of 3** while a search narrows the list). Severity shows as **P0**–**P3** (critical to low). **Owner** is the assigned person (with their team), else the defect's team, else the team the project's ownership rules give it (marked *from ownership rules*, *from the component map* or *from the test's owner label*), else **Unassigned**. **Open** goes to the Jira issue. A defect approved while Jira was off reads **not filed (offline)** in the Jira column.
-- **Only this release** (in the header, with one release picked in the top bar) narrows the table, the tiles and the sparklines to the defects that affect that release, by the release gate's own rule: the releases a defect says it affects, else the one it was found in. The banner then reads **Affecting {release}**. The suite select narrows to defects whose failing test ran in that suite. Both are kept in the URL and in saved views.
+- **A defect's title** opens its detail under the row: the **linked test** (with **Open test result**), the **run** it failed in, the **cluster** it was promoted from (with the run's analysis), and **Open in Failures**, which opens the Failures page on the group of failures with the same error. A part the defect does not have says so; a defect typed in by hand with no test has none of them.
+- **Only this release** (in the header, with one release picked in the top bar) narrows the table, the tiles and the sparklines to the defects that affect that release, by the release gate's own rule: the releases a defect says it affects, else the one it was found in. The banner then reads **Affecting {release}**. The suite select narrows to defects whose failing test ran in that suite. Both are kept in the URL and in [saved views](/docs/concepts#s).
 - **Jira status** is mirrored from Jira about every 15 minutes. **closed in Jira but still failing** marks a defect whose Jira issue is done while the same test kept failing in the last 7 days.
 - Tabs: **Where defects live** (by component) and **Jira bridge** (how the defects map to Jira).
 - **How queue health is computed** weighs four dimensions: P0 throughput, Jira coverage, fix velocity and **Ownership** (20 %: open defects with an assignee or a team).
@@ -157,11 +158,11 @@ Every change is recorded in the [activity log](/docs/administration#activity-log
 
 ## Root cause: deep investigation
 
-**Failures → Root cause** (`/deep-investigate`, titled **Deep Investigation**) runs a deeper analysis of one run's failures (with a language model when one is configured): it clusters them semantically, investigates each cluster against the available evidence sources, and records a finding per cluster.
+**Failures → Root cause** (`/deep-investigate`) runs a deeper analysis of one run's failures (with a language model when one is configured): it clusters them semantically, investigates each cluster against the available evidence sources, and records a finding per cluster.
 
 1. The page picks the newest run; choose another from **Recent runs**, or narrow by suite.
 2. Read the verdict: **Ready to investigate**, **Nothing to investigate**, **No evidence sources**, **Investigation running**, **Last run failed** or **Awaiting runs**, with how many failures are eligible.
-3. **Run Deep Analysis** (or **Run on all N failures**, or **Run on selection** in the run configuration) starts it. It needs the `QA_ENGINEER` role and works in every analysis mode, **Rules** included. The buttons appear only when the server would accept the run: while **Deep Investigation** is turned off in **Settings › AI**, a note says so in their place.
+3. **Deep analyse** (or **Run on all N failures**, or **Run on selection** in the run configuration) starts it. It needs the `QA_ENGINEER` role and works in every analysis mode, **Rules** included. The buttons appear only when the server would accept the run: while **Deep Investigation** is turned off in **Admin → AI → AI configuration**, a note says so in their place.
 4. **Proposed clusters** fills in as it works: for each cluster, the failure count, a likely severity, and when an investigation finding exists, the suggested root cause with its confidence and where it came from (**the deep-analysis pipeline**, or **seeded demo data** on a demo install). A cluster without one says "No AI finding recorded for this cluster yet."
 
 The page also shows five KPIs: **Eligible** (eligible failures), **Clusters** (the last analysis's clusters and their average confidence), **Analyzed** (the last analysis), **Confidence** (average cluster confidence) and **Spend MTD**. Hover a label to see its full name.
@@ -183,17 +184,17 @@ The **Pre-scan** facet groups the run's failing (failed and broken) results by e
 QA engineers and above see **Run configuration** above Proposed clusters; other roles see the pre-scan groups only.
 
 - Tick pre-scan groups to analyse only their failures (at most 500 failures in one run).
-- **Model tier**: the project's tier for the Root Cause agent, or a cheaper one (**deterministic** calls no model).
-- **Failures analysed at most**: up to the project's cap.
+- **Tier**: the project's model tier for the Root Cause agent, or a cheaper one (**Rules only** calls no model). Each option names its cost or speed.
+- **Max failures**: the failures analysed at most, up to the project's cap.
 - **Evidence sources**: fewer of the Root Cause agent's evidence tools, when the project's agent settings allow narrowing.
 
-**Estimate** re-reads Cost & time for that configuration without starting anything; **Run on selection** starts the run. A configuration can only tighten the project's agent settings (**Settings › Agents**): a looser value is refused with the reasons, before anything is queued. The configuration is fixed when the run starts and a retry keeps it; if a QA lead tightened the project's settings in between, the stricter project value wins and the run says so in its record. Starting a run while one of the same run is in progress returns that one ("Deep investigation already in progress") instead of a second. Every start is recorded in the [activity log](/docs/administration#activity-log).
+**Estimate** re-reads Cost & time for that configuration without starting anything; **Run on selection** starts the run. A configuration can only tighten the project's agent settings (**Admin → AI → AI agents**): a looser value is refused with the reasons, before anything is queued. The configuration is fixed when the run starts and a retry keeps it; if a QA lead tightened the project's settings in between, the stricter project value wins and the run says so in its record. Starting a run while one of the same run is in progress returns that one ("Deep investigation already in progress") instead of a second. Every start is recorded in the [activity log](/docs/administration#activity-log).
 
 ### LLM and offline mode
 
-A deep investigation needs **Deep Investigation** turned on in **Settings › AI**. It runs in every analysis mode and does not need a language model. In **Rules** mode, or in **Auto** when neither a trained ML model nor a language model is available, rules classify the failures. Other stages, such as the summary, still use a language model when one is configured and answers, and a built-in fallback when none does. With offline mode on (the default) only a local model can be used: a tier whose only endpoint is a cloud model shows "No model endpoint is allowed for tier …" in Cost & time. The pre-scan, the history and the estimate need neither a model nor the embedding store, so they work on every install.
+A deep investigation needs **Deep Investigation** turned on in **Admin → AI → AI configuration**. It runs in every analysis mode and does not need a language model. In **Rules** mode, or in **Auto** when neither a trained ML model nor a language model is available, rules classify the failures. Other stages, such as the summary, still use a language model when one is configured and answers, and a built-in fallback when none does. With offline mode on (the default) only a local model can be used: a tier whose only endpoint is a cloud model shows "No model endpoint is allowed for tier …" in Cost & time. The pre-scan, the history and the estimate need neither a model nor the embedding store, so they work on every install.
 
-The same clusters, for one run, are on that run's **Analysis** tab (**Analyze failures**), which is where old `/deep-investigate/<run id>` links open. To turn a cluster into a defect, use **File defect** there.
+The same clusters, for one run, are on that run's **Analysis** tab (**Deep analyse**), which is where old `/deep-investigate/<run id>` links open. To turn a cluster into a defect, use **File defect** there.
 
 ## Limitations
 

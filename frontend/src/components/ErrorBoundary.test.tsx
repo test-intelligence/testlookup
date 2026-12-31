@@ -79,7 +79,7 @@ describe('ErrorBoundary', () => {
       </ErrorBoundary>,
     )
 
-    expect(screen.getByText('boom').className).toContain('text-[var(--status-failed)]')
+    expect(screen.getByText('boom').className).toContain('text-[var(--status-failed-ink)]')
     expect(container.innerHTML).not.toMatch(
       /(text|bg|border)-(emerald|green|red|amber|yellow|orange|purple|blue)-[0-9]{2,3}/,
     )

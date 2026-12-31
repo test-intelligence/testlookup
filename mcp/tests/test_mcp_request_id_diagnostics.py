@@ -277,7 +277,8 @@ def test_real_sdk_normal_tool_preserves_safe_backend_diagnostic_on_the_wire(monk
     from tools import projects
 
     def handler(request):
-        body = [] if status == 200 else {"detail": "synthetic-body-must-stay-private"}
+        # Issue 983: the API's ``detail`` is shown, marked as data. Nothing else of the body is.
+        body = [] if status == 200 else {"detail": "synthetic `reason`", "debug": "synthetic-body-must-stay-private"}
         return httpx.Response(status, headers={"X-Request-ID": request_id}, json=body)
 
     async def exercise():
@@ -304,5 +305,6 @@ def test_real_sdk_normal_tool_preserves_safe_backend_diagnostic_on_the_wire(monk
                 else:
                     assert "request_id=" not in text and request_id not in text
                 assert "http://fixture" not in text and "synthetic-body-must-stay-private" not in text
+                assert "Reason: <test-output>synthetic 'reason'</test-output>" in text and "Next step: " in text
 
     asyncio.run(exercise())

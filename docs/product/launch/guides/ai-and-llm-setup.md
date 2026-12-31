@@ -18,7 +18,7 @@ TestLookup is an open-source software test intelligence product. It classifies t
 
 **Three engines.** The rules engine matches error patterns and run history. It needs nothing and always answers. The ML classifier is trained on your own instance from your team's reviewed results and runs on the CPU. The language model adds written explanations and the features in the table under [What needs a language model](#what-needs-a-language-model).
 
-**One engine per analysis.** The **Analysis Engine** card has four modes. An explicit mode (**LLM (AI Agent)**, **Machine Learning**, **Rules-Based**) is used as chosen. **Auto** picks one engine when an analysis starts, in this order: a trained ML classifier, then the language model, then rules. Auto probes only Ollama before it picks. With any other provider it picks the language model whenever no ML classifier is trained. The probe is made when a pipeline starts, in the worker. **Re-analyse** on one test does not probe: it tries the model and falls back to rules.
+**One engine per analysis.** The **Analysis Engine** card has four modes. An explicit mode (**LLM (AI Agent)**, **Machine Learning**, **Rules-Based**) is used as chosen. **Auto** picks one engine when an analysis starts, in this order: a trained ML classifier, then the language model, then rules. Auto probes only Ollama before it picks. With any other provider it picks the language model whenever no ML classifier is trained. The probe is made when a pipeline starts, in the worker. **Analyse again** on one test does not probe: it tries the model and falls back to rules.
 
 **Fallback.** If the chosen engine fails for one test, that test is classified by rules, and the result records where it fell back from and why (for example `llm_error: TimeoutError`, `llm_model_not_available`, `context_window_exceeded` or `ml_model_unavailable`). Analysis does not stop because a model is down.
 
@@ -41,7 +41,7 @@ You can move between setups later. Results already stored keep the engine that p
 
 ## 2. Read the AI configuration page
 
-Open **Admin**, then **AI configuration** (`/settings/ai`). The page has seven cards and one **Save Configuration** button, which only administrators see. A save stores every field on the page at once. Next to a value, **Set here** means it is stored and **Server default** means it comes from the environment.
+Open **Admin → AI → AI configuration** (`/settings/ai`). The page has seven cards and one **Save Configuration** button, which only administrators see. A save stores every field on the page at once. Next to a value, **Set here** means it is stored and **Server default** means it comes from the environment.
 
 ![The Analysis Engine card with Auto selected, the LLM mode marked Unreachable, Machine Learning marked Not Trained, and the ML classifier panel showing 234 of 200 samples and a Train now button](images/ai-and-llm-setup-analysis-engine.png)
 
@@ -160,7 +160,7 @@ The ML classifier needs no language model. It learns from two sources on your in
 | `ML_ACCURACY_THRESHOLD` | 0.80 | The bar a new model must reach on held-out samples. |
 | `ML_RETRAIN_ENABLED` | `true` | Set `false` to stop the nightly run. **Train now** still works. |
 
-To keep one project out of training, a QA lead opens **Admin**, then **Projects**, edits the project and ticks **Keep this project out of model training**. The project's failures are still classified. A model already trained keeps what it learned until the next run.
+To keep one project out of training, a QA lead opens **Admin → Project → Projects**, edits the project and ticks **Keep this project out of model training**. The project's failures are still classified. A model already trained keeps what it learned until the next run.
 
 Fine-tuning a language model on your data is a separate, operator-only path that is off by default (`FINETUNE_ENABLED=false`). See [fine-tuning](../../../operations/fine-tuning.md). **AI evaluation** (`/settings/ai-eval`) measures the engines against datasets built from your team's feedback. QA leads can read it and administrators can run evaluations. See [AI configuration](../../../../user-guide/ai-features.md#ai-evaluation).
 

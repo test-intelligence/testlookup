@@ -59,18 +59,19 @@ describe('AIAnalysisCompareSection', () => {
     const current = section.querySelector('[data-ai-compare-side="current"]') as HTMLElement
     expect(baseline).toHaveTextContent('Baseline')
     expect(baseline).toHaveTextContent('Build #238')
-    expect(baseline.querySelector('[data-ai-compare-verdict]')).toHaveTextContent('GO')
+    // Issue 992: the one verdict vocabulary, never the stored value.
+    expect(baseline.querySelector('[data-ai-compare-verdict]')).toHaveTextContent(/^Go$/)
     expect(baseline).toHaveTextContent('rules')
     expect(baseline).toHaveTextContent('deterministic')
     expect(baseline).toHaveTextContent('INFRASTRUCTURE 6')
     expect(current).toHaveTextContent('Target')
-    expect(current.querySelector('[data-ai-compare-verdict]')).toHaveTextContent('NO_GO')
+    expect(current.querySelector('[data-ai-compare-verdict]')).toHaveTextContent(/^No-Go$/)
     expect(current).toHaveTextContent('LLM llama3.1')
     expect(current).toHaveTextContent('risk 72/100')
     expect(within(current).getByText('Timeout in checkout')).toBeInTheDocument()
     const diff = section.querySelector('[data-ai-diff]') as HTMLElement
     expect(diff).toHaveAttribute('data-ai-diff-mode', 'cross_run')
-    expect(diff).toHaveTextContent('Verdict GO -> NO_GO')
+    expect(diff).toHaveTextContent('Verdict Go -> No-Go')
     // A resolved test belongs to the baseline run: it opens there.
     expect(diff.querySelector('[data-test-fingerprint="fp-gone"]')).toHaveAttribute('href', `/runs/${PREV_RUN_ID}/tests/old-tc-gone`)
     expect(diff.querySelector('[data-test-fingerprint="fp-pay"]')).toHaveAttribute('href', `/runs/${RUN_ID}/tests/tc-pay`)

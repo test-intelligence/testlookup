@@ -79,6 +79,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     # not read-only because it changes which identity later calls use. It refuses on a network session.
     "login": _write("Sign in (local stdio only)", idempotent=True),
     "health_check": _read("Check TestLookup health"),
+    "whoami": _read("Who am I, and what may I do"),
     # ── Projects ──────────────────────────────────────────────────────────────
     "list_projects": _read("List projects"),
     "get_project": _read("Get project"),
@@ -133,6 +134,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "get_agent_invocation": _read("Get agent invocation"),
     "list_agent_actions": _read("List agent actions"),
     # ── Release readiness and reports ─────────────────────────────────────────
+    "list_releases": _read("List releases"),
     "check_release_readiness": _read("Check release readiness"),
     "check_run_release_readiness": _read("Check run release readiness"),
     # Reads the stored verdict; with ``evaluate=true`` it records a fresh evaluation.
@@ -155,8 +157,9 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "promote_ready_quarantines": _write("Release recovered quarantines", destructive=True),
     # ── Defects ───────────────────────────────────────────────────────────────
     "list_defects": _read("List defects"),
-    # From MCP this only previews: a person files the defect in TestLookup.
-    "create_defect": _read("Preview defect"),
+    # Shows what a defect would say and where a person files it; it files nothing (``create_defect`` until
+    # issue 989: a tool that never creates must not be named as if it did).
+    "preview_defect": _read("Preview a defect (files nothing)"),
     # ── LLM cost ──────────────────────────────────────────────────────────────
     "get_billing_overview": _read("Get LLM cost overview"),
     "get_project_llm_usage": _read("Get project LLM usage"),

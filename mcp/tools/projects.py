@@ -41,10 +41,17 @@ def register(mcp) -> None:  # noqa: ANN001
     @mcp.tool()
     async def get_project(project_id: str) -> str:
         """
-        Get full details for a specific project including all integration configuration.
+        One project's settings: id, name, slug, whether it is active, description, the Jira project key,
+        Splunk index and OpenShift namespace it is connected with, the stored Jenkins job pattern (not
+        used), and when it was created and last changed.
+
+        Use it to check how a project is set up. `list_projects` gives every project's id and name in one
+        call and is enough to find an id. Neither reports test results: `get_dashboard_metrics` does.
+
+        `project_id` is a project's id or exact name from `list_projects`.
 
         Args:
-            project_id: The project UUID (from list_projects).
+            project_id: The project id, or its exact name (from list_projects).
         """
         data = await api.get(api.path("/api/v1/projects/{project_id}", project_id=api.uuid_id(project_id)))
 
@@ -78,7 +85,13 @@ def register(mcp) -> None:  # noqa: ANN001
         jenkins_job_pattern: Optional[str] = None,
     ) -> str:
         """
-        Register a new project in TestLookup for test monitoring.
+        Creates a project and returns its id, name, slug and creation time. This changes TestLookup: the
+        API allows it for a QA lead or above, and refuses a slug that another project already has.
+
+        Use it only when a new project is wanted. `list_projects` shows the projects that exist, and
+        `get_project` one project's settings. It uploads no test results.
+
+        It takes no id. The id in the answer is the `project_id` that the other tools take.
 
         Args:
             name: Human-readable project name (e.g., "Payments Service").

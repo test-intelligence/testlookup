@@ -210,7 +210,7 @@ describe('MfaPolicyPage', () => {
     renderPage()
     await screen.findByLabelText(/require mfa to sign in/i)
 
-    expectTemplateHeader('MFA & Lockout Policy', '/settings/mfa-policy')
+    expectTemplateHeader('MFA & lockout', '/settings/mfa-policy')
   })
 
   it('puts the requirement and the lockout side by side at >= 1280 px, Save and the confirmation under both', async () => {

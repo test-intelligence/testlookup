@@ -33,17 +33,13 @@ state, so check the original run before uploading the report again.
 
 Ticking **Skip analysis** makes the upload faster: the run gets no analysis, no suite comparison report and no automatic Investigator run. Transition notifications are still sent. You can start the analysis later from the run's page.
 
-The **Upload report** button is controlled by the `manual_upload` feature flag. It is **on** for a new install; an administrator can turn it off under **Settings → System → Feature flags**, for example to make CI the only way in. If the button is missing, that flag is off. If it is greyed out with "QA Engineer role required", your role is below `QA_ENGINEER`.
+The **Upload report** button is controlled by the `manual_upload` feature flag. It is **on** for a new install; an administrator can turn it off under **Admin → System → Feature flags**, for example to make CI the only way in. If the button is missing, that flag is off. If it is greyed out with "QA Engineer role required", your role is below `QA_ENGINEER`.
 
 ## API keys
 
-Scripts, CI jobs and SDKs authenticate with an API key in the `X-API-Key` header:
+Main source: [API keys](/docs/administration#api-keys), which defines the two kinds of key and says which one each client uses.
 
-- **My API keys** (`/settings/my-api-keys`; open **My profile** from the account menu and pick it from the side navigation) — keys you own, for your own scripts and pipelines. Any `QA_ENGINEER` or above can create them. Choose a name, an optional expiry (1–365 days) and optional scopes (`project:read` for reads only, `stream:write`, `project:write`, `project:admin`; none means full access).
-- **Streaming API keys** (**Admin → Project → Streaming API keys**) — keys bound to one project that can only send results (`stream:write`): by streaming, file upload or JSON batch. They expire after 90 days by default. Only an administrator can generate them; QA leads can see their own.
-- Or `POST /api/v1/keys`.
-
-A key is shown **once**; store it in your CI secret store straight away. It carries the permissions of the user who created it, narrowed by its scopes. Revoke a key from the page that lists it.
+Scripts, CI jobs and SDKs authenticate with an API key in the `X-API-Key` header. A **personal key** (**Admin → Account → My API keys**) acts as you and suits the CLI and your own scripts. A **project key** (**Admin → Project → Streaming API keys**) is bound to one project and can only send results: by streaming, file upload or JSON batch. The reporters need a project key. `POST /api/v1/keys` creates either kind. A key is shown **once**; store it in your CI secret store straight away.
 
 ## Streaming while tests run
 
@@ -63,7 +59,7 @@ The run appears on **Runs** within about two minutes. A background sweep (the *d
 - **Use a new build folder for every run.** A folder is picked up once; writing `upload_complete.json` again in the same folder does not process it again.
 - **Earlier folders are not processed.** Folders that already had `upload_complete.json` when the watcher first ran are recorded and skipped.
 - **A folder without `upload_complete.json` stops being checked after 24 hours.** Write it within a day of the first file.
-- The watcher runs in the beat and worker processes. It refuses storage access unless `DROP_FOLDER_PRINCIPAL_ISOLATION=true`, and the `drop_folder_watcher` feature flag is off by default under **Settings → System → Feature flags**. The minimal `docker-compose.dev-lite.yml` stack has no beat process, so the drop folder does nothing there.
+- The watcher runs in the beat and worker processes. It refuses storage access unless `DROP_FOLDER_PRINCIPAL_ISOLATION=true`, and the `drop_folder_watcher` feature flag is off by default under **Admin → System → Feature flags**. The minimal `docker-compose.dev-lite.yml` stack has no beat process, so the drop folder does nothing there.
 - An external MinIO can also notify `POST /webhooks/minio` for an immediate pick-up.
 
 Anyone who can write to another prefix can file a run in that project, because the folder names the project. Never give CI the bundled `MINIO_ACCESS_KEY`; use the authenticated API there.
@@ -139,7 +135,7 @@ sequenceDiagram
   AN->>DB: categories, scores, summaries
 ```
 
-**In words:** the endpoint authenticates and validates, records the upload, puts it on the queue and returns **202 Accepted** with a `task_id` and a `run_id`: the work is queued, not done. If it cannot confirm that the queue took the upload, it answers `503` with the task ID instead. A worker picks it up, detects the format, parses it, normalises each result, resolves the suite name, computes a fingerprint per test, creates the run and upserts the test cases, then finalises the run totals. Finalisation triggers the analysis pipeline, which writes categories, scores and summaries back.
+**In words:** the endpoint authenticates and validates, records the upload, puts it on the queue and returns **202 Accepted** with a `task_id` and a `run_id`: the work is queued, not done. If it cannot confirm that the queue took the upload, it answers `503` with the task ID instead. A worker picks it up, detects the format, parses it, normalises each result, resolves the suite name, computes a [fingerprint](/docs/concepts#f) per test, creates the run and upserts the test cases, then finalises the run totals. Finalisation triggers the [analysis pipeline](/docs/concepts#a), which writes categories, scores and summaries back.
 
 > **Important.** `202` means *accepted*, not *stored*. A report that parses to zero results still returned 202. Always verify — see [Confirming it worked](#confirming-it-worked).
 
@@ -229,15 +225,14 @@ The SDKs and the CLI also attach **CI context** (repository, pull-request number
 
 ## Troubleshooting
 
-| Symptom | Likely cause | Check |
-|---|---|---|
-| 202 but no run | Still queued, or the report held no test cases (`empty_report`) | Wait, refresh; open the report and check it is not a summary-only file |
-| 400 "empty" | Zero-byte file, usually a wrong path | `ls -l` the file locally |
-| Wrong format detected | Missing a distinctive marker | Send with an explicit format, or convert to JUnit |
-| Suite names wrong | Suite absent from the report | See suite resolution above |
-| 401 | Bad or missing key | Confirm the header is `X-API-Key` |
-| 503 with `X-Upload-Task-ID` | The upload was recorded but the queue did not confirm it | Do not upload again; poll `/api/v1/ingest/uploads/<task_id>`, or repeat the same request with the same `Idempotency-Key` |
-| 409 on a repeated upload | The same `Idempotency-Key` was sent with a different file or settings | Use a new key for a different upload |
+Main source: [Troubleshooting](/docs/troubleshooting#ingestion), the index of symptoms. The ones met while sending results:
+
+- [Upload answers 202, but no run appears](/docs/troubleshooting#upload-answers-202-but-no-run-appears)
+- [Upload answers 400, 409, 413, 422 or 429](/docs/troubleshooting#upload-answers-400-409-413-422-or-429)
+- [Upload answers 503](/docs/troubleshooting#upload-answers-503)
+- [401 or "Invalid API key"](/docs/troubleshooting#401-or-invalid-api-key)
+- [Wrong format detected](/docs/troubleshooting#wrong-format-detected)
+- [Suite names look wrong](/docs/troubleshooting#suite-names-look-wrong)
 
 ## Related
 

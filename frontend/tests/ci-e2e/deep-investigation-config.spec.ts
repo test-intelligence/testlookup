@@ -70,7 +70,7 @@ test('the estimate\'s gate refuses: no Run CTA anywhere, the gate\'s sentence, n
   const world = deepConfigWorld({ gate: 'refused' })
   const { api, errors } = await openRollout(page, DEEP_PAGE, { handlers: world.handlers, ready: verdict })
   await expect(page.getByTestId('deep-disabled-note')).toHaveText([GATE_REFUSAL_SENTENCE, GATE_REFUSAL_SENTENCE])
-  await expect(page.getByRole('button', { name: 'Run Deep Analysis' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Deep analyse', exact: true })).toHaveCount(0)
   await expect(verdict(page).getByRole('button', { name: /Run on all/ })).toHaveCount(0)
   await expect(config(page).getByRole('button', { name: 'Run on selection' })).toHaveCount(0)
   await expect(config(page).getByTestId('deep-config-gate-note')).toHaveText(GATE_REFUSAL_SENTENCE)

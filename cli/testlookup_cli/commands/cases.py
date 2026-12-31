@@ -42,10 +42,12 @@ from typing import Any, Optional
 
 import typer
 
-from testlookup_cli import client, output, release_resolver
+from testlookup_cli import client, options, output, release_resolver
 from testlookup_cli.errors import EXIT_ERROR, EXIT_TIMEOUT, EXIT_VALIDATION, CLIError, exit_code_for
 
-cases_app = typer.Typer(name="cases", help="A project's authored test cases (Test Management).")
+cases_app = typer.Typer(
+    name="cases", help="A project's authored test cases (Test Management). For the results inside a run, see `tests`.",
+)
 
 #: --all stops after this many pages, and says so.
 MAX_PAGES = 50
@@ -372,26 +374,32 @@ def _automated(c: dict) -> str:
     return "yes" if c.get("is_automated") else "no"
 
 
-@cases_app.command("list")
+@cases_app.command("list", epilog=options.examples(
+    "testlookup cases list -p Payments",
+    "testlookup cases list -p Payments --status approved --priority high --all -o json",
+))
 def list_cases(
-    project: str = typer.Option(..., "--project", "-p", help="Project id or name (required)."),
+    project: str = typer.Option(..., "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name (required)."),
     statuses: list[str] = typer.Option(None, "--status", help="Repeatable lifecycle state: draft, review_requested, under_review, approved, active, rejected, needs_update, deprecated, archived."),
     test_types: list[str] = typer.Option(None, "--type", help="Repeatable test type, e.g. functional, regression."),
     priorities: list[str] = typer.Option(None, "--priority", help="Repeatable: critical, high, medium, low (or P0-P3)."),
     suite: str = typer.Option(None, "--suite", help=SUITE_HELP),
     search: str = typer.Option(None, "--search", help="Title, description, tags, a TC- id prefix, or a requirement key."),
     owner: str = typer.Option(None, "--owner", help="'me' or a user id."),
-    automation: str = typer.Option(None, "--automation", help="automated|not_automated"),
+    automation: str = typer.Option(None, "--automation", metavar="[automated|not_automated]", help="Only cases that are, or are not, automated."),
     requirement: str = typer.Option(None, "--requirement", help="Only cases linked to this requirement key."),
     ai_generated: Optional[bool] = typer.Option(None, AI_GENERATED_FLAGS, help=AI_GENERATED_HELP),
     include_archived: bool = typer.Option(False, "--include-archived", help="Also list archived cases (deprecated ones need --status deprecated)."),
     page: int = typer.Option(1, "--page", help="Page to read (from 1)."),
     size: int = typer.Option(None, "--size", help=f"Cases per page (1-{MAX_SIZE}; default {DEFAULT_SIZE}, or {MAX_SIZE} with --all)."),
     fetch_all: bool = typer.Option(False, "--all", help=f"Read every page from --page on (stops after {MAX_PAGES} pages, and says so)."),
-    output_format: str = typer.Option("table", "--format", "--output", "-o", help="table|json|yaml"),
-    profile_name: str = typer.Option(None, "--profile"),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
+    legacy_format: Optional[str] = options.format_alias(),
+    profile_name: str = options.profile(),
 ):
     """The project's authored cases, newest first — the Test Management list."""
+    output_format = options.resolve_output(output_format, as_json, legacy_format)
     _check_format(output_format)
     size = size if size is not None else (MAX_SIZE if fetch_all else DEFAULT_SIZE)
     if not 1 <= size <= MAX_SIZE or page < 1:
@@ -450,14 +458,20 @@ def _case_lines(c: dict) -> list[str]:
     return lines
 
 
-@cases_app.command("get")
+@cases_app.command("get", epilog=options.examples(
+    "testlookup cases get TC-42 -p Payments",
+    "testlookup cases get <case-id> -o json",
+))
 def get_case(
     case_id: str = typer.Argument(..., help="Case id, or its TC- short id (needs --project)."),
-    project: str = typer.Option(None, "--project", "-p", help="Project id or name (needed for a TC- short id)."),
-    output_format: str = typer.Option("table", "--format", "--output", "-o", help="table|json|yaml"),
-    profile_name: str = typer.Option(None, "--profile"),
+    project: str = typer.Option(None, "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name (needed for a TC- short id)."),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
+    legacy_format: Optional[str] = options.format_alias(),
+    profile_name: str = options.profile(),
 ):
     """One authored case with its steps."""
+    output_format = options.resolve_output(output_format, as_json, legacy_format)
     _check_format(output_format)
 
     async def go():
@@ -476,14 +490,20 @@ def get_case(
     typer.echo("\n".join(clean(line) for line in _case_lines(case)))
 
 
-@cases_app.command("history")
+@cases_app.command("history", epilog=options.examples(
+    "testlookup cases history TC-42 -p Payments",
+    "testlookup cases history <case-id> -o json",
+))
 def case_history(
     case_id: str = typer.Argument(..., help="Case id, or its TC- short id (needs --project)."),
-    project: str = typer.Option(None, "--project", "-p", help="Project id or name (needed for a TC- short id)."),
-    output_format: str = typer.Option("table", "--format", "--output", "-o", help="table|json|yaml"),
-    profile_name: str = typer.Option(None, "--profile"),
+    project: str = typer.Option(None, "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name (needed for a TC- short id)."),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
+    legacy_format: Optional[str] = options.format_alias(),
+    profile_name: str = options.profile(),
 ):
     """The case's saved versions, newest first (at most 100)."""
+    output_format = options.resolve_output(output_format, as_json, legacy_format)
     _check_format(output_format)
 
     async def go():
@@ -508,10 +528,14 @@ def case_history(
                        title=f"Case history ({len(rows)})")
 
 
-@cases_app.command("export")
+@cases_app.command("export", epilog=options.examples(
+    "testlookup cases export -p Payments --out-file cases.xlsx",
+    "testlookup cases export -p Payments --out-file cases.json --format json --status approved",
+    "testlookup cases export -p Payments --out-file history.csv --history -o json",
+))
 def export_cases(
-    project: str = typer.Option(..., "--project", "-p", help="Project id or name (required)."),
-    out: Path = typer.Option(..., "--output", "-o", help="Where to write the file."),
+    project: str = typer.Option(..., "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name (required)."),
+    out_file: Optional[Path] = options.out_file(),
     file_format: str = typer.Option(
         None, "--format", "-f",
         help="xlsx (the page's workbook) | xlsx-v2 | csv | json (lossless: every step's expected result, test data, "
@@ -528,7 +552,7 @@ def export_cases(
     suite: str = typer.Option(None, "--suite", help=SUITE_HELP),
     search: str = typer.Option(None, "--search", help="As on `cases list`."),
     owner: str = typer.Option(None, "--owner", help="'me' or a user id."),
-    automation: str = typer.Option(None, "--automation", help="automated|not_automated"),
+    automation: str = typer.Option(None, "--automation", metavar="[automated|not_automated]", help="Only cases that are, or are not, automated."),
     requirement: str = typer.Option(None, "--requirement", help="Only cases linked to this requirement key."),
     ai_generated: Optional[bool] = typer.Option(None, AI_GENERATED_FLAGS, help=AI_GENERATED_HELP),
     background: bool = typer.Option(
@@ -539,9 +563,13 @@ def export_cases(
     timeout: float = typer.Option(
         BACKGROUND_TIMEOUT_SECONDS, "--timeout", help="Seconds to wait for a background export (default 1800).",
     ),
-    profile_name: str = typer.Option(None, "--profile"),
+    profile_name: str = options.profile(),
+    output_format: str = options.output(file_alias=True),
+    as_json: bool = options.json_flag(),
 ):
     """The project's cases as a file (the page's Export), or their version history. Without --status: every status."""
+    out, output_format = options.resolve_out_file(out_file, output_format, as_json)
+
     async def go():
         fmt = export_format(file_format, out, history=history)
         if background and not history and fmt not in BACKGROUND_CASE_FORMATS:
@@ -570,10 +598,17 @@ def export_cases(
     except Exception as e:
         _fail(e)
     what = "test case history" if history else "test cases"
+    structured = output_format in options.STRUCTURED
     if job is not None:
+        if structured:
+            output.print_structured({"file": str(out), "bytes": data, "format": fmt, "job": job}, output_format)
+            return
         output.print_success(f"Saved {data} bytes of {what} ({fmt}, {_rows(job)}) to {out}.")
         return
     out.write_bytes(data)
     if not data:
         output.print_warning("The server answered an empty file: the project is not in your scope.")
+    if structured:
+        output.print_structured({"file": str(out), "bytes": len(data), "format": fmt}, output_format)
+        return
     output.print_success(f"Saved {len(data)} bytes of {what} ({fmt}) to {out}.")

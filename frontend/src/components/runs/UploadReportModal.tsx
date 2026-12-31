@@ -393,7 +393,7 @@ export default function UploadReportModal({
             {lost ? (
               <AlertTriangle className="h-10 w-10 text-[var(--ui-warning-ink)]" />
             ) : result ? (
-              <CheckCircle2 className="h-10 w-10 text-[var(--status-passed)]" />
+              <CheckCircle2 className="h-10 w-10 text-[var(--status-passed-ink)]" />
             ) : (
               <Clock className="h-10 w-10 text-[var(--color-text-muted)]" />
             )}
@@ -486,7 +486,7 @@ export default function UploadReportModal({
             {needsProjectChoice && (
               <div>
                 <label htmlFor="upload-field-0" className="block text-xs font-medium text-[var(--color-text-muted)] mb-1">
-                  Project <span className="text-[var(--status-failed)]">*</span>
+                  Project <span className="text-[var(--status-failed-ink)]">*</span>
                 </label>
                 <select id="upload-field-0"
                   value={chosenProjectId}
@@ -586,7 +586,7 @@ export default function UploadReportModal({
 
             {/* Error */}
             {phase === 'error' && errorMsg && (
-              <div className="flex items-start gap-2 text-xs text-[var(--status-failed)] bg-[var(--status-failed-bg)]/20 border border-[var(--status-failed-bd)]/40 rounded-lg px-3 py-2">
+              <div className="flex items-start gap-2 text-xs text-[var(--status-failed-ink)] bg-[var(--status-failed-bg)]/20 border border-[var(--status-failed-bd)]/40 rounded-lg px-3 py-2">
                 <AlertTriangle className="h-4 w-4 shrink-0 mt-px" />
                 <span>{errorMsg}</span>
               </div>

@@ -23,7 +23,7 @@
     "credential": {
       "type": "string",
       "title": "TestLookup API key or access token",
-      "description": "Sent as the bearer credential on every request. Use a TestLookup API key (Settings > API Keys) scoped to project:read when the server has TESTLOOKUP_MCP_API_KEY_AUTH=true; otherwise a TestLookup access token, which lasts 30 minutes.",
+      "description": "Sent as the bearer credential on every request. Use a TestLookup API key (Admin > Account > My API keys) scoped to project:read when the server has TESTLOOKUP_MCP_API_KEY_AUTH=true; otherwise a TestLookup access token, which lasts 30 minutes.",
       "sensitive": true,
       "required": true
     }

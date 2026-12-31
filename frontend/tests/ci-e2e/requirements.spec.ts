@@ -17,7 +17,7 @@ test('tester reviews a contradiction and saves linked draft cases', async ({ pag
   const checks: unknown[] = []
   const { api, errors } = await openRollout(page, '/test-management', {
     user: TESTER,
-    ready: p => p.getByRole('heading', { name: 'Test Case Management', level: 1 }),
+    ready: p => p.getByRole('heading', { name: 'Test cases', level: 1 }),
     handlers: [
       [CASES_API + '/ai-requirements/async', () => ({ task_id: 'extract', status: 'queued' }), 'POST'],
       [CASES_API + '/ai-task/extract', () => ({ status: 'success', result: { requirements: items, open_questions: [] } })],

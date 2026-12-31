@@ -194,7 +194,7 @@ export default function SSOSettingsPage() {
   if (!isAdmin) {
     return (
       <div className="space-y-4">
-        <PageHeader compact title="SSO & Identity Management" helpTopic={HELP_TOPIC} />
+        <PageHeader compact title="SSO & identity" helpTopic={HELP_TOPIC} />
         <EmptyState
           title="Admin access required"
           description="Only administrators can manage single sign-on, SCIM provisioning and identity events."
@@ -207,7 +207,7 @@ export default function SSOSettingsPage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="SSO & Identity Management"
+        title="SSO & identity"
         subtitle="Configure SAML or OIDC single sign-on, manage SCIM provisioning tokens, and monitor identity events."
         helpTopic={HELP_TOPIC}
       />
@@ -231,9 +231,9 @@ export default function SSOSettingsPage() {
 
       {/* An action's failure: Dismiss clears it. */}
       {error && (
-        <div className="bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed)] text-sm">
+        <div className="bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed-ink)] text-sm">
           {error}
-          <button onClick={() => setError(null)} className="ml-2 text-[var(--status-failed)] hover:text-[var(--status-failed)]">Dismiss</button>
+          <button onClick={() => setError(null)} className="ml-2 text-[var(--status-failed-ink)] hover:text-[var(--status-failed-ink)]">Dismiss</button>
         </div>
       )}
 
@@ -241,7 +241,7 @@ export default function SSOSettingsPage() {
           configurations" it could not read, and Retry asks again (Dismiss could
           not clear it: it cleared the action error only). */}
       {loadError ? (
-        <div data-sso-load-error="" className="bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed)] text-sm">
+        <div data-sso-load-error="" className="bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed-ink)] text-sm">
           Could not load this tab: {loadError}
           <button onClick={() => void refresh()} className="ml-2 underline">Retry</button>
         </div>
@@ -416,7 +416,7 @@ export default function SSOSettingsPage() {
                           <p>OIDC | Issuer: {config.oidc_issuer}</p>
                           <p>
                             Client: {config.oidc_client_id} · secret{' '}
-                            <span className={config.oidc_client_secret_set ? 'text-[var(--status-passed)]' : 'text-[var(--ui-danger)]'}>
+                            <span className={config.oidc_client_secret_set ? 'text-[var(--status-passed-ink)]' : 'text-[var(--ui-danger)]'}>
                               {config.oidc_client_secret_set ? '(set)' : '(not set)'}
                             </span>
                             {' '}· scopes: {config.oidc_scopes || 'openid email profile'}
@@ -441,10 +441,10 @@ export default function SSOSettingsPage() {
                       )}
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className={`px-2 py-0.5 rounded text-xs ${config.is_active ? 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed)]' : 'bg-[var(--color-bg-card)] text-[var(--color-text-muted)]'}`}>
+                      <span className={`px-2 py-0.5 rounded text-xs ${config.is_active ? 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed-ink)]' : 'bg-[var(--color-bg-card)] text-[var(--color-text-muted)]'}`}>
                         {config.is_active ? 'Active' : 'Inactive'}
                       </span>
-                      <span className={`px-2 py-0.5 rounded text-xs ${config.enforcement_mode === 'SSO_REQUIRED' ? 'bg-[var(--status-skipped-bg)]/40 text-[var(--status-skipped)]' : 'bg-[var(--color-bg-card)] text-[var(--color-text-muted)]'}`}>
+                      <span className={`px-2 py-0.5 rounded text-xs ${config.enforcement_mode === 'SSO_REQUIRED' ? 'bg-[var(--status-skipped-bg)]/40 text-[var(--status-skipped-ink)]' : 'bg-[var(--color-bg-card)] text-[var(--color-text-muted)]'}`}>
                         {config.enforcement_mode === 'SSO_REQUIRED' ? 'Enforced' : 'Optional'}
                       </span>
                     </div>
@@ -466,7 +466,7 @@ export default function SSOSettingsPage() {
                     <button onClick={() => handleTestConnection(config.id)} className="px-3 py-1 text-xs bg-[var(--color-bg-hover)] rounded hover:text-[var(--color-text)] text-[var(--color-text-secondary)]">
                       Test Connection
                     </button>
-                    <button onClick={() => setConfirming({ id: config.id, action: 'delete' })} className="px-3 py-1 text-xs bg-[var(--status-failed-bg)]/50 rounded hover:bg-[var(--status-failed-bg)] text-[var(--status-failed)]">
+                    <button onClick={() => setConfirming({ id: config.id, action: 'delete' })} className="px-3 py-1 text-xs bg-[var(--status-failed-bg)]/50 rounded hover:bg-[var(--status-failed-bg)] text-[var(--status-failed-ink)]">
                       Delete
                     </button>
                   </div>
@@ -527,7 +527,7 @@ export default function SSOSettingsPage() {
                   {config.last_test_at && (
                     <p className="text-xs text-[var(--color-text-muted)]">
                       Last test: {formatCompactDateTime(config.last_test_at)} —{' '}
-                      <span className={config.last_test_success ? 'text-[var(--status-passed)]' : 'text-[var(--status-failed)]'}>
+                      <span className={config.last_test_success ? 'text-[var(--status-passed-ink)]' : 'text-[var(--status-failed-ink)]'}>
                         {config.last_test_success ? 'Passed' : `Failed: ${config.last_test_error}`}
                       </span>
                     </p>
@@ -536,7 +536,7 @@ export default function SSOSettingsPage() {
               ))}
 
               {testResult && (
-                <div className={`rounded-lg p-3 text-sm ${testResult.success ? 'bg-[var(--status-passed-bg)]/30 border border-[var(--status-passed-bd)] text-[var(--status-passed)]' : 'bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] text-[var(--status-failed)]'}`}>
+                <div className={`rounded-lg p-3 text-sm ${testResult.success ? 'bg-[var(--status-passed-bg)]/30 border border-[var(--status-passed-bd)] text-[var(--status-passed-ink)]' : 'bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] text-[var(--status-failed-ink)]'}`}>
                   <strong>Test Result:</strong> {testResult.message}
                   <button onClick={() => setTestResult(null)} className="ml-2 underline text-xs">Dismiss</button>
                 </div>
@@ -562,7 +562,7 @@ export default function SSOSettingsPage() {
               </div>
 
               {newToken && (
-                <div className="bg-[var(--status-skipped-bg)]/30 border border-[var(--status-skipped-bd)] rounded-lg p-3 text-sm text-[var(--status-skipped)]">
+                <div className="bg-[var(--status-skipped-bg)]/30 border border-[var(--status-skipped-bd)] rounded-lg p-3 text-sm text-[var(--status-skipped-ink)]">
                   <strong>New token created.</strong> Copy it now — it won't be shown again:
                   <code className="block mt-1 bg-[var(--color-bg)] p-2 rounded text-xs font-mono break-all">{newToken.raw_token}</code>
                   <button onClick={() => setNewToken(null)} className="mt-2 text-xs underline">Dismiss</button>
@@ -585,11 +585,11 @@ export default function SSOSettingsPage() {
                         )}
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className={`px-2 py-0.5 rounded text-xs ${token.is_active ? 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed)]' : 'bg-[var(--status-failed-bg)]/40 text-[var(--status-failed)]'}`}>
+                        <span className={`px-2 py-0.5 rounded text-xs ${token.is_active ? 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed-ink)]' : 'bg-[var(--status-failed-bg)]/40 text-[var(--status-failed-ink)]'}`}>
                           {token.is_active ? 'Active' : 'Revoked'}
                         </span>
                         {token.is_active && (
-                          <button onClick={() => setConfirming({ id: token.id, action: 'revoke' })} className="px-2 py-1 text-xs bg-[var(--status-failed-bg)]/50 rounded hover:bg-[var(--status-failed-bg)] text-[var(--status-failed)]">
+                          <button onClick={() => setConfirming({ id: token.id, action: 'revoke' })} className="px-2 py-1 text-xs bg-[var(--status-failed-bg)]/50 rounded hover:bg-[var(--status-failed-bg)] text-[var(--status-failed-ink)]">
                             Revoke
                           </button>
                         )}
@@ -628,7 +628,8 @@ export default function SSOSettingsPage() {
                 {events.map(event => (
                   <div key={event.id} className="bg-[var(--color-bg-secondary)] rounded px-3 py-2 flex justify-between items-center text-sm">
                     <div className="flex items-center gap-3">
-                      <span className={`w-2 h-2 rounded-full ${event.success ? 'bg-[var(--status-passed-bg)]' : 'bg-[var(--status-failed-bg)]'}`} />
+                      <span aria-hidden="true" className={`w-2 h-2 shrink-0 rounded-full ${event.success ? 'bg-[var(--ui-success)]' : 'bg-[var(--ui-danger)]'}`} />
+                      <span className="text-xs text-[var(--color-text-muted)]">{event.success ? 'Succeeded' : 'Failed'}</span>
                       <span className="text-[var(--color-text-secondary)] font-mono text-xs">{event.event_type}</span>
                       {event.actor_name && <span className="text-[var(--color-text-muted)] text-xs">by {event.actor_name}</span>}
                     </div>
@@ -653,19 +654,19 @@ export default function SSOSettingsPage() {
                   <div className="text-xs text-[var(--color-text-muted)] mt-1">Federated Users</div>
                 </div>
                 <div className="bg-[var(--color-bg-secondary)] rounded-lg p-4 text-center">
-                  <div className="text-2xl font-bold text-[var(--status-passed)]">
+                  <div className="text-2xl font-bold text-[var(--status-passed-ink)]">
                     {syncStatus.last_sso_login_at ? formatDay(syncStatus.last_sso_login_at) : 'Never'}
                   </div>
                   <div className="text-xs text-[var(--color-text-muted)] mt-1">Last SSO Login</div>
                 </div>
                 <div className="bg-[var(--color-bg-secondary)] rounded-lg p-4 text-center">
-                  <div className="text-2xl font-bold text-[var(--status-flaky)]">
+                  <div className="text-2xl font-bold text-[var(--status-flaky-ink)]">
                     {syncStatus.last_scim_sync_at ? formatDay(syncStatus.last_scim_sync_at) : 'Never'}
                   </div>
                   <div className="text-xs text-[var(--color-text-muted)] mt-1">Last SCIM Sync</div>
                 </div>
                 <div className="bg-[var(--color-bg-secondary)] rounded-lg p-4 text-center">
-                  <div className={`text-2xl font-bold ${syncStatus.recent_failures > 0 ? 'text-[var(--status-failed)]' : 'text-[var(--status-passed)]'}`}>
+                  <div className={`text-2xl font-bold ${syncStatus.recent_failures > 0 ? 'text-[var(--status-failed-ink)]' : 'text-[var(--status-passed-ink)]'}`}>
                     {syncStatus.recent_failures}
                   </div>
                   <div className="text-xs text-[var(--color-text-muted)] mt-1">Failures (24h)</div>
@@ -679,7 +680,8 @@ export default function SSOSettingsPage() {
                     {syncStatus.recent_events.map(event => (
                       <div key={event.id} className="bg-[var(--color-bg-secondary)] rounded px-3 py-2 flex justify-between items-center text-xs">
                         <div className="flex items-center gap-2">
-                          <span className={`w-1.5 h-1.5 rounded-full ${event.success ? 'bg-[var(--status-passed-bg)]' : 'bg-[var(--status-failed-bg)]'}`} />
+                          <span aria-hidden="true" className={`w-1.5 h-1.5 shrink-0 rounded-full ${event.success ? 'bg-[var(--ui-success)]' : 'bg-[var(--ui-danger)]'}`} />
+                          <span className="text-[var(--color-text-muted)]">{event.success ? 'Succeeded' : 'Failed'}</span>
                           <span className="text-[var(--color-text-secondary)] font-mono">{event.event_type}</span>
                         </div>
                         <span className="text-[var(--color-text-muted)]">{formatCompactDateTime(event.created_at)}</span>

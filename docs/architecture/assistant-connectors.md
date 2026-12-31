@@ -125,7 +125,7 @@ What Anthropic's connector documentation requires of a server, and where TestLoo
 
 ### The Claude Desktop extension
 
-An [`.mcpb` file](https://github.com/modelcontextprotocol/mcpb) is a ZIP archive with a manifest. [The build script](../../scripts/release/claude_desktop_extension.py) puts the MCP server's source in it, with [the manifest](../../integrations/assistants/claude-desktop/manifest.json), the icon and the licence texts. Claude Desktop asks for three settings, passes them to the server as environment variables and starts it over stdio.
+An [`.mcpb` file](https://github.com/modelcontextprotocol/mcpb) is a ZIP archive with a manifest. [The build script](../../scripts/release/claude_desktop_extension.py) puts the MCP server's source in it, with [the manifest](../../integrations/assistants/claude-desktop/manifest.json), the icon and the licence texts. Claude Desktop asks for four settings (the address, the key, read only and the tool sets), passes them to the server as environment variables and starts it over stdio.
 
 | Decision | Reason |
 |---|---|

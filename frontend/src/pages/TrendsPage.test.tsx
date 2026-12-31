@@ -601,6 +601,7 @@ describe('TrendsPage on the chart kit', () => {
     expect(meter).toHaveAttribute('aria-valuemin', '0')
     expect(meter).toHaveAttribute('aria-valuemax', '100')
     expect(meter.getAttribute('aria-valuetext')).toMatch(/^\d+ of 100, (Low|Moderate|High)$/)
+    expect(document.querySelector('[data-score-meter] [data-score-direction]')).toHaveTextContent(/^higher is better$/) // issue 992
   })
 
   it('shows a PENDING window as not measured on the meter, never a 0 score', async () => {

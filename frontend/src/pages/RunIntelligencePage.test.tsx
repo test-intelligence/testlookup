@@ -317,7 +317,8 @@ function renderRunIntel() {
 // UX redesign P4: the score's working and the evidence are collapsed
 // Disclosures below What failed; their content is not rendered until opened.
 const openScore = () => fireEvent.click(screen.getByRole('button', { name: /^How this score is computed/ }))
-const openEvidence = () => fireEvent.click(screen.getByRole('button', { name: /^Evidence behind the verdict/ }))
+// Issue 995: the section was named "Evidence behind the verdict"; it is "Why this verdict" now.
+const openEvidence = () => fireEvent.click(screen.getByRole('button', { name: /^Why this verdict/ }))
 
 describe('RunIntelligencePage', () => {
   beforeEach(() => {
@@ -659,9 +660,11 @@ describe('RunIntelligencePage', () => {
     const bar = screen.getByRole('meter', { name: 'Composite risk score' })
     expect(bar).toHaveAttribute('aria-valuenow', '68')
     expect(bar.getAttribute('aria-valuetext')).toMatch(/^68 of 100, No-Go$/i)
+    expect(document.querySelector('[data-score-direction="lower-is-better"]')).toHaveTextContent(/^lower is better$/) // issue 992
     expect(bar).toHaveAttribute('data-gauge-bar', 'fill')
     expect((bar.querySelector('[data-gauge-fill]') as HTMLElement).style.backgroundImage).toBe('var(--gradient-risk)')
-    for (const tick of ['Safe · 0', 'Conditional · 30', 'Block · 70', '100']) expect(within(bar).getByText(tick)).toBeInTheDocument()
+    // Issue 992: the one risk scale (Go under 20, No-Go from 55), not this page's own 30 / 70.
+    for (const tick of ['Go · 0', 'Conditional · 20', 'No-Go · 55', '100']) expect(within(bar).getByText(tick)).toBeInTheDocument()
   })
 
   it('a PENDING gate draws no reading even when a score exists: the header says "—" and the bar agrees', () => {
@@ -1020,7 +1023,7 @@ describe('RunIntelligenceBody — the page template (P4)', () => {
     const disclosures = Array.from(container.querySelectorAll('[data-disclosure]'))
     expect(disclosures.map((d) => d.querySelector('button')?.textContent)).toEqual([
       expect.stringMatching(/^How this score is computed/),
-      expect.stringMatching(/^Evidence behind the verdict/),
+      expect.stringMatching(/^Why this verdict/),
     ])
     const follows = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
     expect(follows(banner, primary)).toBe(true)
@@ -1031,6 +1034,49 @@ describe('RunIntelligenceBody — the page template (P4)', () => {
     }
     // No tab bar of its own (the persona tabs were removed).
     expect(screen.queryByRole('tablist')).toBeNull()
+  })
+
+  // Issue 995: what to do about the verdict was behind a click, inside "Evidence behind the verdict".
+  it('Recommended actions sit directly under the verdict, before What failed, with nothing to open', () => {
+    mockHooks({ intelligence: { ...MOCK_INTELLIGENCE, role_actions: { QA: 'Re-run the failed suites.', DEVELOPER: 'Review the pool config.' } } })
+    const { container } = renderBody()
+    const banner = container.querySelector('[data-status-banner]') as HTMLElement
+    const actions = container.querySelector('[data-recommended-actions]') as HTMLElement
+    const primary = container.querySelector('[data-primary]') as HTMLElement
+    const follows = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(within(actions).getByRole('heading', { level: 3, name: 'Recommended actions' })).toBeInTheDocument()
+    expect(within(actions).getByText('Re-run the failed suites.')).toBeInTheDocument()
+    expect(follows(banner, actions)).toBe(true)
+    expect(follows(actions, primary)).toBe(true)
+    // Not inside a collapsed section, and every disclosure is still closed.
+    expect(actions.closest('[data-disclosure]')).toBeNull()
+    for (const d of container.querySelectorAll('[data-disclosure]')) expect(d).toHaveAttribute('data-open', 'false')
+    // Nothing but the review banner and the (closed) decision trail may come between the verdict and the actions.
+    const between = Array.from(container.querySelector('[data-run-analysis]')?.children ?? [])
+      .filter((el) => follows(banner.closest('[aria-label="Release verdict"]') ?? banner, el) && follows(el, actions) && !el.contains(banner))
+    expect(between.map((el) => el.getAttribute('data-primary') ?? el.getAttribute('data-disclosure'))).toEqual(between.map(() => null))
+  })
+
+  it('"Why this verdict" is closed at first and opens on a click; it holds the evidence, and the actions are not repeated in it', () => {
+    mockHooks({ intelligence: MOCK_INTELLIGENCE })
+    renderBody()
+    const toggle = screen.getByRole('button', { name: /^Why this verdict/ })
+    expect(screen.queryByRole('button', { name: /Evidence behind the verdict/ })).toBeNull()
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('heading', { name: 'Test outcome' })).toBeNull()
+    expect(screen.getAllByRole('heading', { name: 'Recommended actions' })).toHaveLength(1)
+
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const section = toggle.closest('[data-disclosure]') as HTMLElement
+    for (const name of ['Test outcome', 'Confidence', 'Failure category']) {
+      expect(within(section).getByRole('heading', { name })).toBeInTheDocument()
+    }
+    expect(within(section).queryByRole('heading', { name: 'Recommended actions' })).toBeNull()
+    expect(screen.getAllByRole('heading', { name: 'Recommended actions' })).toHaveLength(1)
+
+    fireEvent.click(toggle)
+    expect(screen.queryByRole('heading', { name: 'Test outcome' })).toBeNull()
   })
 
   // Browser E2E pass (2026-10-08): with no clusters, any run with failures
@@ -1092,12 +1138,13 @@ describe('RunIntelligenceBody — the page template (P4)', () => {
     expect(screen.queryByRole('group', { name: /^Stage \d+:/ })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Confidence' })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Failure category' })).toBeNull()
+    // Issue 995: the actions are no longer part of the collapsed evidence; they are on screen from the start.
+    expect(screen.getByRole('heading', { name: 'Recommended actions' })).toBeInTheDocument()
     openScore()
     expect(screen.getByText('Composite risk score')).toBeInTheDocument()
     openEvidence()
     expect(screen.getByRole('heading', { name: 'Confidence' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Test outcome' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Recommended actions' })).toBeInTheDocument()
   })
 
   // W29b UIX-09: the ONE panel and the ONE KPI tile.
@@ -1251,7 +1298,7 @@ describe('RunIntelligencePage — File defect is QA engineer and above (E2E 2026
 })
 
 // ── GATE-01: the run page's gate decisions, persisted through the override ──
-describe('RunIntelligenceBody — Hold / Approve with conditions / Override (GATE-01)', () => {
+describe('RunIntelligenceBody — Set No-Go / Set Conditional / Set Go (GATE-01; named after the outcome, issue 992)', () => {
   function storedCouncil(overrides: Partial<ReleaseCouncilDecision> = {}): ReleaseCouncilDecision {
     return {
       run_id: 'run-abc',
@@ -1327,8 +1374,8 @@ describe('RunIntelligenceBody — Hold / Approve with conditions / Override (GAT
     renderBody()
     expect(screen.getByRole('region', { name: 'Release verdict' })).toBeInTheDocument()
     expect(decisionGroup()).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Hold' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Approve with conditions' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Set No-Go' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Set Conditional' })).toBeNull()
   })
 
   it('Hold opens the shared form on No-Go and posts NO_GO with the reason, then re-reads the council and the analysis', async () => {
@@ -1338,13 +1385,13 @@ describe('RunIntelligenceBody — Hold / Approve with conditions / Override (GAT
     renderBody()
 
     const group = decisionGroup() as HTMLElement
-    expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(['Hold', 'Approve with conditions', 'Override → Go'])
-    fireEvent.click(within(group).getByRole('button', { name: 'Hold' }))
+    expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(['Set No-Go', 'Set Conditional', 'Set Go'])
+    fireEvent.click(within(group).getByRole('button', { name: 'Set No-Go' }))
     expect(screen.getByRole('heading', { name: 'QA Lead Override' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'No-Go' })).toHaveAttribute('aria-pressed', 'true')
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Reason for override' }), { target: { value: '  perf soak pending  ' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Apply Override' }))
+    fireEvent.click(within(document.querySelector('[data-override-form]') as HTMLElement).getByRole('button', { name: 'Set No-Go' }))
 
     await waitFor(() => expect(override).toHaveBeenCalledWith('run-abc', 'NO_GO', 'perf soak pending'))
     await waitFor(() => expect(refreshCouncil).toHaveBeenCalled())
@@ -1353,11 +1400,11 @@ describe('RunIntelligenceBody — Hold / Approve with conditions / Override (GAT
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'QA Lead Override' })).toBeNull())
   })
 
-  it('Approve with conditions opens the form on Conditional', () => {
+  it('Set Conditional opens the form on Conditional', () => {
     asRole('QA_LEAD')
     withCouncil(storedCouncil())
     renderBody()
-    fireEvent.click(screen.getByRole('button', { name: 'Approve with conditions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Set Conditional' }))
     expect(screen.getByRole('button', { name: 'Conditional' })).toHaveAttribute('aria-pressed', 'true')
   })
 
@@ -1368,9 +1415,9 @@ describe('RunIntelligenceBody — Hold / Approve with conditions / Override (GAT
       response: { status: 403, data: { detail: 'Override reason must be at least 20 characters' } },
     })
     renderBody()
-    fireEvent.click(screen.getByRole('button', { name: 'Hold' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Set No-Go' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Reason for override' }), { target: { value: 'short' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Apply Override' }))
+    fireEvent.click(within(document.querySelector('[data-override-form]') as HTMLElement).getByRole('button', { name: 'Set No-Go' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Override reason must be at least 20 characters')
   })
 
@@ -1379,11 +1426,11 @@ describe('RunIntelligenceBody — Hold / Approve with conditions / Override (GAT
     withCouncil(storedCouncil({ synthesized: true, created_at: null }))
     const override = vi.spyOn(releaseCouncilService, 'override')
     renderBody()
-    for (const name of ['Hold', 'Approve with conditions', 'Override → Go']) {
+    for (const name of ['Set No-Go', 'Set Conditional', 'Set Go']) {
       expect(screen.getByRole('button', { name })).toBeDisabled()
     }
     expect(screen.getByText(/Run deep investigation first: there is no stored release decision to override yet/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Hold' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Set No-Go' }))
     expect(screen.queryByRole('heading', { name: 'QA Lead Override' })).toBeNull()
     expect(override).not.toHaveBeenCalled()
   })
@@ -1394,7 +1441,7 @@ describe('RunIntelligenceBody — Hold / Approve with conditions / Override (GAT
     withCouncil(storedCouncil({ synthesized: true, created_at: null }))
     renderBody()
     const sentence = 'There is no stored release decision to override, and deep investigation, which stores one, is turned off in Settings › AI.'
-    for (const name of ['Hold', 'Approve with conditions', 'Override → Go']) {
+    for (const name of ['Set No-Go', 'Set Conditional', 'Set Go']) {
       const button = screen.getByRole('button', { name })
       expect(button).toBeDisabled()
       expect(button).toHaveAttribute('title', sentence)
@@ -1439,7 +1486,7 @@ describe('RunIntelligenceBody — Recommended actions puts my role first (FAIL-0
         <Routes><Route path="/runs/:runId" element={<RunIntelligenceBody runId="run-abc" />} /></Routes>
       </MemoryRouter>,
     )
-    openEvidence()
+    // Issue 995: the card is under the verdict; nothing is opened to reach it (this helper opened the evidence section).
     const card = screen.getByRole('heading', { name: 'Recommended actions' }).closest('div.overflow-hidden') as HTMLElement
     return { ...utils, card }
   }

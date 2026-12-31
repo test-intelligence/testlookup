@@ -10,6 +10,7 @@ import MfaSecuritySection from '@/components/mfa/MfaSecuritySection'
 import MyDataCard from '@/components/subjectRights/MyDataCard'
 import { newestExport } from '@/components/subjectRights/myDataModel'
 import { useMyExports } from '@/hooks/useSubjectRights'
+import { roleLabel } from '@/content/roles'
 import { useAuthStore } from '@/store/authStore'
 import { serverReason } from '@/services/apiErrors'
 import { api } from '@/services/api'
@@ -157,7 +158,7 @@ export default function ProfilePage() {
       <PageHeader
         compact
         helpTopic={HELP_TOPIC}
-        title="My Profile"
+        title="Profile"
         subtitle="Update your display name, avatar, password, and two-factor authentication"
       />
 
@@ -259,7 +260,7 @@ export default function ProfilePage() {
           <div className="flex items-center gap-2 text-sm text-[var(--color-text-muted)]">
             <span>Role:</span>
             <span className="px-2 py-0.5 rounded text-xs font-medium bg-[var(--color-bg-secondary)] text-[var(--color-text)] border border-[var(--color-border)]">
-              {user.role}
+              {roleLabel(user.role)}
             </span>
           </div>
 
@@ -351,7 +352,7 @@ export default function ProfilePage() {
                 </div>
                 <ul className="grid grid-cols-2 gap-x-4 gap-y-0.5">
                   {strength.checks.map(c => (
-                    <li key={c.label} className={`flex items-center gap-1 text-xs ${c.ok ? 'text-[var(--status-passed)]' : 'text-[var(--color-text-faint)]'}`}>
+                    <li key={c.label} className={`flex items-center gap-1 text-xs ${c.ok ? 'text-[var(--status-passed-ink)]' : 'text-[var(--color-text-faint)]'}`}>
                       <Check className={`h-3 w-3 ${c.ok ? 'opacity-100' : 'opacity-0'}`} />
                       {c.label}
                     </li>
@@ -387,7 +388,7 @@ export default function ProfilePage() {
               </button>
             </div>
             {confirmPw && newPw !== confirmPw && (
-              <p className="text-xs text-[var(--status-failed)] mt-1">Passwords do not match</p>
+              <p className="text-xs text-[var(--status-failed-ink)] mt-1">Passwords do not match</p>
             )}
           </div>
 
@@ -414,7 +415,7 @@ export default function ProfilePage() {
       <MySessionsCard />
 
       {/* ── Assistants allowed through OAuth sign-in: listed on request, disconnected one at a time ── */}
-      <ConnectedAssistantsCard />
+      <ConnectedAssistantsCard connectTo="/settings/my-assistants" />
     </div>
   )
 }

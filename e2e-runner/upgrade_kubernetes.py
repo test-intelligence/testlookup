@@ -188,6 +188,8 @@ class KubernetesUpgrade:
                             self._env(container, TESTLOOKUP_MCP_ALLOWED_HOSTS=(
                                 "127.0.0.1:*,localhost:*,testlookup-mcp:8002,testlookup-mcp." +
                                 self.namespace + ".svc.cluster.local:8002"))
+                            # Every tool, as on the Compose stack (ephemeral.py): the default is `core` only.
+                            self._env(container, TESTLOOKUP_MCP_TOOLSETS="all")
                     elif service in self.INFRA_IMAGES:
                         container["image"] = self.INFRA_IMAGES[service]
                     if service == "mongo":

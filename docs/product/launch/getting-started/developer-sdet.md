@@ -25,7 +25,7 @@ There are two kinds of key. Pick the first one for now.
 | Kind | Where | Who can create it | Use it for |
 |---|---|---|---|
 | Personal key | Account menu, **My profile**, then **My API keys** (`/settings/my-api-keys`) | QA engineer and above | Your scripts, the CLI, CI uploads, the pytest plugin. The key acts as you, in every project you belong to. |
-| Project streaming key | **Admin**, then **Streaming API keys** (`/settings/api-keys`) | Administrator only | A CI credential bound to one project. Required by `POST /api/v1/stream/ingest`, which the Python `LiveStream` class uses. |
+| Project streaming key | **Admin → Project → Streaming API keys** (`/settings/api-keys`) | Administrator only | A CI credential bound to one project. Required by `POST /api/v1/stream/ingest`, which the Python `LiveStream` class uses. |
 
 To create a personal key:
 
@@ -61,7 +61,7 @@ export TESTLOOKUP_API_KEY="qai_your_api_key_here"
 
 The form shows "Processed 8 tests" with the passed, failed and broken counts, and a **View run** button. The run also appears at the top of the Runs table with an **Uploaded** tag.
 
-The **Upload report** button depends on the `manual_upload` feature flag. It is on for a new install. An install upgraded from an older version keeps its old setting, which may be off. An administrator can turn it on under **Admin**, then **Feature flags**.
+The **Upload report** button depends on the `manual_upload` feature flag. It is on for a new install. An install upgraded from an older version keeps its old setting, which may be off. An administrator can turn it on under **Admin → System → Feature flags**.
 
 ## 3. Upload with curl and follow the receipt
 

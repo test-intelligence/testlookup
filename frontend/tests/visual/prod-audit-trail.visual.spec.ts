@@ -26,7 +26,7 @@ const blur = (page: Page) => page.evaluate(() => (document.activeElement as HTML
 for (const theme of THEMES) {
   test(`an audit entry with its old and new values — ${theme}`, async ({ page }) => {
     const { api, errors } = await openRollout(page, '/test-management?tab=audit', {
-      theme, handlers: auditTrailWorld().handlers, ready: heading('Test Case Management'), user: LIBRARY_USERS.QA_LEAD,
+      theme, handlers: auditTrailWorld().handlers, ready: heading('Test cases'), user: LIBRARY_USERS.QA_LEAD,
       flags: { test_case_lifecycle_v2: true },
     })
     await page.locator(`[data-audit-entry="${entryId(1)}"]`).click()
@@ -40,7 +40,7 @@ for (const theme of THEMES) {
   test(`a file that updates cases, one row open — ${theme}`, async ({ page }) => {
     const world = importWorld({ role: 'ADMIN', dryRun: importUpdateDryRun() })
     const { api, errors } = await openRollout(page, '/test-management', {
-      theme, handlers: world.handlers, ready: heading('Test Case Management'), user: LIBRARY_USERS.ADMIN,
+      theme, handlers: world.handlers, ready: heading('Test cases'), user: LIBRARY_USERS.ADMIN,
     })
     await page.getByRole('button', { name: 'Import', exact: true }).click()
     const section = page.locator('[data-tm-import]')
@@ -57,7 +57,7 @@ for (const theme of THEMES) {
 
   test(`a check that found missing audit records — ${theme}`, async ({ page }) => {
     const { api, errors } = await openRollout(page, '/settings/audit', {
-      theme, ready: heading('Audit Dashboard'), user: LIBRARY_USERS.ADMIN,
+      theme, ready: heading('Audit dashboard'), user: LIBRARY_USERS.ADMIN,
       handlers: [
         [AUDIT_PROTECTION_API, () => protectionOn(isoAgo(2))],
         [AUDIT_INTEGRITY_API, () => integrityBroken(isoAgo(0, 1))],

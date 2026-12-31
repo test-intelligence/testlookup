@@ -2,8 +2,9 @@
  * GAP-D06 (test-coverage round 2026-11-18, card TEST-D), hermetic: `/live` (Runs › Live, every role) had nine vitest
  * files and no browser journey. As a VIEWER and as a TESTER (one browser context each):
  *
- *  - with no session in the window, the table says exactly "No sessions in the last 30 days. Start a test run with
- *    the client SDK." (D-94: it said "No active execution sessions") and the header "No active runs" / "Stream is
+ *  - with no session in the window, the table says "No sessions in the last 30 days. A run appears here while a test
+ *    runner sends it.", holds the "Connect a test runner" button and names the key (issue 987; D-94: it said
+ *    "No active execution sessions") and the header "No active runs" / "Stream is
  *    connected — waiting for the first run";
  *  - with one running and one completed session, both rows are listed (by build label, linked to the run; D-88: the
  *    running one has no "Run #N" yet, the finished one keeps it as a muted ordinal), the header counts
@@ -111,7 +112,7 @@ async function openLive(page: Page, sessions: Session[], user: typeof USER): Pro
   )
   await page.goto('/live')
   expect(new URL(page.url()).pathname, 'the route redirected').toBe('/live')
-  await expect(page.getByRole('heading', { level: 1, name: 'Live Execution', exact: true })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Live', exact: true })).toBeVisible({ timeout: 20_000 })
   return { api, errors, frames }
 }
 
@@ -137,7 +138,14 @@ for (const user of [VIEWER, TESTER]) {
   test(`/live as ${user.role} with no session: the empty line tells how to start a run`, async ({ page }) => {
     const opened = await openLive(page, [], user)
     await expect(bodyRows(page)).toHaveCount(1)
-    await expect(bodyRows(page)).toHaveText('No sessions in the last 30 days. Start a test run with the client SDK.')
+    await expect(bodyRows(page)).toContainText('No runs in the last 30 days. A run appears here while a test runner sends it.')
+    await expect(bodyRows(page)).toContainText("The runner's reporter needs a project key. An administrator creates one under Admin → Project → Streaming API keys.")
+    // Issue 987: the empty table opens the guide that sat collapsed at the bottom of the page.
+    const guide = page.locator('#connect-a-test-runner details')
+    await expect(guide).not.toHaveAttribute('open', '')
+    await bodyRows(page).getByRole('button', { name: 'Connect a test runner' }).click()
+    await expect(guide).toHaveAttribute('open', '')
+    await expect(page.locator('#connect-a-test-runner')).toBeInViewport()
     await expect(page.getByText('No active runs', { exact: true })).toBeVisible()
     await expect(page.getByText('Stream is connected — waiting for the first run', { exact: true })).toBeVisible()
     await expectCleanEnd(page, opened, user.role)
@@ -146,7 +154,7 @@ for (const user of [VIEWER, TESTER]) {
   test(`/live as ${user.role} with sessions: both rows listed, one active run; a search with no match says so`, async ({ page }) => {
     const opened = await openLive(page, [RUNNING, COMPLETED], user)
     await expect(bodyRows(page)).toHaveCount(2)
-    await expect(page.getByText('No sessions in the last 30 days. Start a test run with the client SDK.')).toHaveCount(0)
+    await expect(page.getByText('No runs in the last 30 days.', { exact: false })).toHaveCount(0)
     // Newest first (sorted by start): the running run, then the finished one, each linked to its run.
     await expect(bodyRows(page).nth(0).getByRole('link', { name: 'build-1042', exact: true })).toHaveAttribute('href', `/runs/${RUNNING.test_run_id}`)
     await expect(bodyRows(page).nth(1).getByRole('link', { name: 'build-1041', exact: true })).toHaveAttribute('href', `/runs/${COMPLETED.test_run_id}`)
@@ -160,7 +168,7 @@ for (const user of [VIEWER, TESTER]) {
 
     await page.getByPlaceholder('Search runs…').fill('no-such-build-zzz')
     await expect(bodyRows(page)).toHaveCount(1)
-    await expect(bodyRows(page)).toHaveText('No sessions match the current filter.')
+    await expect(bodyRows(page)).toHaveText('No runs match the current filter.')
     await page.getByPlaceholder('Search runs…').fill('')
     await expect(bodyRows(page)).toHaveCount(2)
     await expectCleanEnd(page, opened, user.role)

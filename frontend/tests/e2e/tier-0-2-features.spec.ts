@@ -40,7 +40,7 @@ test.describe('Tier 0-2 feature pages', () => {
       // user) the "Admin access required" gate. e2e runs as admin, so
       // the header is the expected path but we tolerate both.
       const heading = page
-        .locator('text=/Feature Flags|Admin access required/')
+        .locator('text=/Feature flags|Admin access required/')
         .first();
       await expect(heading).toBeVisible({ timeout: 10000 });
     });
@@ -140,7 +140,7 @@ test.describe('Tier 0-2 feature pages', () => {
       // "Pick two different runs" message that lands when only one is
       // pre-selected via query params.
       const signal = page
-        .locator('text=/Run Compare|Pick two/i')
+        .locator('text=/Compare|Pick two/i')
         .first();
       await expect(signal).toBeVisible({ timeout: 10000 });
     });

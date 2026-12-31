@@ -57,6 +57,18 @@ Migration `0321` adds the empty column `test_baselines.source_content_digest`. N
 - **An import checks every attached file again.** What the archive says about a file's type is not relied on, and its scan result is not in the archive. Each file must have a type that can be attached, content that matches the type, and a size within this install's `EVIDENCE_MAX_FILE_BYTES`. When `MALWARE_SCAN_ADDRESS` is set, the scanner checks it too; when it is not, the file is stored as not scanned, like an upload. A file that fails is left out and listed in the import report, and its test case or result arrives without it. When the scanner is set and does not answer, the import stops before it writes anything. The files are written to the object store under `test-case-files/<project>/` and `test-evidence/<project>/` after all rows are in; when an import fails after that, they are removed again.
 - **Still not in an archive:** the links from a result to a defect, and the files attached to results when the export has the test plan runs without the attached files. The archive says how many there were (`left_out` in `manifest.json`), and the import report has a line for each.
 
+### Defaults, names and addresses that changed (issues 981 to 1000)
+
+Nothing here needs a migration. Each item is a default or a name that a script, a bookmark or an assistant's configuration may rely on.
+
+- **The MCP server lists 24 tools by default.** It listed every tool (91). The 24 are the read-only `core` set. To keep what you had, set `TESTLOOKUP_MCP_TOOLSETS=all` on the MCP server; to add one set, name it (`triage`, `test-management`, `admin`; `core` is always loaded). Docker Compose and the Kubernetes base manifest pass the variable through. A call to a tool that is not loaded is answered with its set and the exact setting.
+- **The MCP tool `create_defect` is now `preview_defect`.** It never filed anything, and it has no `dry_run` argument. A prompt or an allow-list that names `create_defect` has to name `preview_defect`.
+- **An assistant's change has two time limits.** A person has 5 minutes to approve, and the assistant then has 10 minutes from the approval to make the change. One 5-minute limit covered both before.
+- **CLI: an unknown `--output` value exits 2.** Most commands used to print something and exit 0. A file to write is `--out-file`; `--format` as the output format, `-o <file>` and `reports pdf --out` still work and print one note on standard error.
+- **CLI: an upload in CI sends the branch and the commit.** When `--branch` or `--commit` is absent, `upload` reads `TESTLOOKUP_BRANCH` / `TESTLOOKUP_COMMIT`, then the CI system's own variables, then git. A project with pull-request checks or comments configured can therefore start to receive them. `--no-commit-range` stops the git lookups.
+- **Web: the selected project and time window are in the address** (`?project=<id>`, `?window=<days>`), beside `?release=`. Old links open as before, in the reader's own stored project and window. A script or a test that compares a whole address after choosing a project has to allow for the two parameters.
+- **Web: page names.** The sidebar item **Release gate** is **Run gate** (the address `/release-gate` is unchanged), and about 36 pages have the title of the menu item that leads to them (**Home**, **Runs**, **Failures**, **Root cause**, **Test cases**, **Admin** and others). The browser tab titles follow. A test or a script that finds a page by its heading or tab title has to use the new name.
+
 ## 0.2.0
 
 0.2.0 is a minor release and contains breaking changes. Take a backup and read

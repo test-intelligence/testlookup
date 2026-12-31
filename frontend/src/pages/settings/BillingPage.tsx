@@ -76,7 +76,7 @@ export default function BillingPage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="LLM Cost Budget"
+        title="LLM cost budget"
         helpTopic={HELP_TOPIC}
         actions={<ExperimentalBadge />}
         subtitle={`Current period: ${formatDate(overview.period_start)} — ${formatPeriodEnd(overview.period_end)}`}
@@ -282,11 +282,11 @@ function ProjectRow({
 function StatusPill({ status }: { status: UsageStatus }) {
   const toneClass =
     status === 'CAPPED'
-      ? 'border-[var(--status-failed-bd)]/40 text-[var(--status-failed)] bg-[var(--status-failed-bg)]/10'
+      ? 'border-[var(--status-failed-bd)]/40 text-[var(--status-failed-ink)] bg-[var(--status-failed-bg)]/10'
       : status === 'SOFT_WARN'
-      ? 'border-[var(--status-broken-bd)]/40 text-[var(--status-broken)] bg-[var(--status-broken-bg)]/10'
+      ? 'border-[var(--status-broken-bd)]/40 text-[var(--status-broken-ink)] bg-[var(--status-broken-bg)]/10'
       : status === 'OK'
-      ? 'border-[var(--status-passed-bd)]/40 text-[var(--status-passed)] bg-[var(--status-passed-bg)]/10'
+      ? 'border-[var(--status-passed-bd)]/40 text-[var(--status-passed-ink)] bg-[var(--status-passed-bg)]/10'
       : 'border-[var(--color-border)] text-[var(--color-text-muted)]'
   return (
     <span className={`text-xs px-2 py-0.5 rounded border ${toneClass}`}>{status}</span>
@@ -413,7 +413,7 @@ function QuotaEditor({
           <LoadingSpinner />
         ) : readFailed ? (
           // W27b F-6: never the defaults over a failed read. No field and no Save until a read succeeds.
-          <div role="alert" data-billing-quota-error="" className="flex flex-wrap items-center gap-3 rounded border border-[var(--status-broken-bd)]/40 bg-[var(--status-broken-bg)]/10 px-3 py-2 text-xs text-[var(--status-broken)]">
+          <div role="alert" data-billing-quota-error="" className="flex flex-wrap items-center gap-3 rounded border border-[var(--status-broken-bd)]/40 bg-[var(--status-broken-bg)]/10 px-3 py-2 text-xs text-[var(--status-broken-ink)]">
             <AlertTriangle className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
             <span className="min-w-0 flex-1">
               The budget for this project could not be read, so it cannot be shown or changed. Nothing was saved.

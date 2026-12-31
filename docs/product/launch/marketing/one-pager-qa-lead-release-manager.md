@@ -14,7 +14,7 @@ The release call is made from a spreadsheet, a chat thread and whichever CI jobs
 
 - **Releases that collect their runs.** An upload that names a release is linked to it: add `--release "v1.0.1 Card Controls"` to `testlookup upload file`. Attribution rules, a cut-off window and the active release catch the runs that do not name one.
 - **A release gate with one fixed rule.** **Evaluate gate** on the **Releases** page records Go, No-Go or Not evaluated. A test whose latest result is failed or broken and not quarantined gives No-Go, with one line for each test. So does an open Critical or High defect that affects the release.
-- **A recommendation for each run.** The **Release gate** page shows `GO`, `CONDITIONAL_GO` or `NO_GO` for one run, with a risk score from 0 to 100 built from seven dimensions. On a stored decision, **Override decision** takes a reason and the **History** tab keeps the original.
+- **A recommendation for each run.** The **Run gate** page shows `GO`, `CONDITIONAL_GO` or `NO_GO` for one run, with a risk score from 0 to 100 built from seven dimensions. On a stored decision, **Override decision** takes a reason and the **History** tab keeps the original.
 - **Quarantine that you approve.** Proposals wait in **Inbox**, **Approvals**. A quarantined test still runs and is recorded. Approval lasts 14 days by default and is then rechecked.
 - **Reports and a signed evidence pack.** **Reports** exports the Summary Report as PDF or Excel. **Generate pack** on a release stores a ZIP of the evidence with a SHA-256 manifest and a signature.
 

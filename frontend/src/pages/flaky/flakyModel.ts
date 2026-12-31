@@ -155,7 +155,7 @@ export function percentToRate(percent: number): number {
 }
 
 /**
- * `Using defaults: SLA 14 days, promote after 20 passes, detection 20 % over 10 runs.`
+ * `Using defaults: SLA 14 days, end quarantine after 20 passes, detection 20 % over 10 runs.`
  * Built from the answer (the project has no row yet), never from literals.
  */
 export function policyDefaultsText(policy: {
@@ -165,7 +165,7 @@ export function policyDefaultsText(policy: {
   detection_min_runs: number
 }): string {
   return (
-    `Using defaults: SLA ${policy.sla_days} days, promote after ${policy.promote_after_passes} passes, ` +
+    `Using defaults: SLA ${policy.sla_days} days, end quarantine after ${policy.promote_after_passes} passes, ` +
     `detection ${rateToPercent(policy.detection_flip_rate_threshold)} % over ${policy.detection_min_runs} runs.`
   )
 }

@@ -202,6 +202,10 @@ def _release(
         TL_RELEASE_BASE=(tmp_path / "served" / "releases").as_uri(),
         TL_DIR="install",
         TL_NO_UP="1",
+        # Issue 987: after `up` the installer waits for the app to answer. Nothing
+        # is started here, so ask once, at an address inside this test's folder.
+        TL_READY_TIMEOUT="0",
+        TL_APP_URL=(tmp_path / "served" / "app").as_uri(),
         FAKE_GH_LOG=str(tmp_path / "gh.log"),
         FAKE_DOCKER_LOG=str(tmp_path / "docker.log"),
     )

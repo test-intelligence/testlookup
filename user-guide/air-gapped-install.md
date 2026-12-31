@@ -724,6 +724,8 @@ and that no comment or status was sent to the host.
 
 ## 10. Troubleshooting
 
+This section is listed in the one index of symptoms, [Troubleshooting](../frontend/src/content/guide/troubleshooting.md#index-by-symptom) in the in-app guide; look there for a symptom that is not below.
+
 | Symptom | Cause / fix |
 |---|---|
 | `CHECKSUM MISMATCH` on import | The bundle was corrupted or altered in transit. Re-transfer; do not install it. |

@@ -3,16 +3,20 @@ import asyncio
 
 import typer
 
-from testlookup_cli import client, output
+from testlookup_cli import client, options, output
 from testlookup_cli.errors import exit_code_for
 
-health_app = typer.Typer(name="health", help="Check server health", invoke_without_command=True)
+health_app = typer.Typer(
+    name="health", help="Check server health", invoke_without_command=True,
+    epilog=options.examples("testlookup health", "testlookup health -o json"),
+)
 
 
 @health_app.callback(invoke_without_command=True)
 def health(
-    profile_name: str = typer.Option(None, "--profile"),
-    output_format: str = typer.Option("table", "--output", "-o"),
+    profile_name: str = options.profile(),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
 ):
     """Check TestLookup server health.
 
@@ -30,6 +34,7 @@ def health(
     server left to ask" both surface as 503, and an operator needs to tell them
     apart: the first is degraded, the second is an outage.
     """
+    output_format = options.resolve_output(output_format, as_json)
     try:
         # raise_for_status=False so a 503 "not_ready" body survives to render;
         # a genuinely unreachable server still raises a mapped CLIError below.

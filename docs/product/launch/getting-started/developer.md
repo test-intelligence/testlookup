@@ -25,10 +25,10 @@ For an action that changes something, your account and your project membership m
 ## 1. Sign in and find your run
 
 1. Sign in and choose your project in the project selector in the top bar.
-2. Click **Runs**. The page title is **Test Runs**. The tabs at the top are **History**, **Live** and **Compare**.
+2. Click **Runs**. The tabs at the top are **History**, **Live** and **Compare**.
 3. Click the build for your change.
 
-The sidebar shows **Home** and **Inbox**, then **Runs**, **Failures**, **Flaky tests**, **Trends**, **Suites**, **Test cases**, **Reports** and **Release gate**. **Ask AI** appears only when its flag is on and the analysis mode uses a language model. **Releases** and **Admin** are not shown to you: Releases needs the QA Engineer rank and Admin needs QA Lead. If you open `/releases` directly, you are sent back to the dashboard.
+The sidebar shows **Home** and **Inbox**, then **Runs**, **Failures**, **Flaky tests**, **Trends**, **Suites**, **Test cases**, **Reports** and **Run gate**. **Ask AI** appears only when its flag is on and the analysis mode uses a language model. **Releases** and **Admin** are not shown to you: Releases needs the QA Engineer rank and Admin needs QA Lead. If you open `/releases` directly, you are sent back to the dashboard.
 
 On the Runs page, **Upload report** (shown when the `manual_upload` flag is on) and the buttons that start a pipeline are disabled for you, with the tooltip "QA Engineer role required".
 
@@ -43,7 +43,7 @@ What you do not get on a single test: its full stored analysis, with the evidenc
 
 The run-level **Analysis** tab is different. It has no rank check, so you can read it.
 
-In the run's **⋯** menu you do not see **Trigger pipeline** or **Deep investigation**. Both need the QA Engineer rank. **Compare to previous run** is there, and is disabled when the run has no suite.
+In the run's **Analyse** menu you do not see **Trigger pipeline** or **Deep investigation**, and the **Analyse failures** button, when the run shows it, is disabled. Both need the QA Engineer rank. **Compare to previous run** is there, and is disabled when the run has no suite.
 
 ## 3. See what changed since the last good run
 
@@ -66,7 +66,7 @@ Below the first card are **Likely affected tests** (this run's tests ranked agai
 
 ## 4. Check the Failures page
 
-Click **Failures**. The page title is **Failure Analysis**. It has four tabs: **Groups**, **By suite**, **Scatter** and **Categories**. **Groups** puts failures with the same first error line together (ignoring values that change from run to run, such as ids and counts), so one group with many tests usually has one cause.
+Click **Failures**. It has four tabs: **Groups**, **By suite**, **Scatter** and **Categories**. **Groups** puts failures with the same first error line together (ignoring values that change from run to run, such as ids and counts), so one group with many tests usually has one cause.
 
 The row actions on a failing test:
 
@@ -84,7 +84,7 @@ You can read every tab. You do not see the **Refresh** button, which needs the Q
 
 ## 6. Compare two runs and request a comparison report
 
-Click **Runs**, then the **Compare** tab. The page title is **Run Compare**. There are two ways to pick the runs:
+Click **Runs**, then the **Compare** tab. There are two ways to pick the runs:
 
 - **Latest suite comparison.** Choose a **Suite name** and click **Compare latest**. It compares the latest completed run of the suite with the previous completed run on the same branch. One project must be selected in the top bar.
 - **Manual historical comparison.** Choose a **Left run (baseline)** and a **Right run (target)**, then click **Compare**. **Suite scope** limits both pickers to one suite.

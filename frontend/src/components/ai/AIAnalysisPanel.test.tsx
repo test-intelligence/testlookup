@@ -9,7 +9,7 @@
  * - Fast-path (empty tools_used) shows classifier message
  * - Re-analyse button resets to idle state
  */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import AIAnalysisPanel from './AIAnalysisPanel'
 import type { AnalysisResult } from '@/types/ai'
@@ -150,6 +150,13 @@ describe('AIAnalysisPanel', () => {
     await waitFor(() => expect(screen.getByText(/%/)).toBeInTheDocument())
   }
 
+  // Issue 995: the method ("Confidence + Why") and the Investigation Trail are inside the closed
+  // "How this was worked out" section. The tests that read them open it first.
+  async function renderOpened(analysis: Partial<AnalysisResult> = {}) {
+    await renderResolvedResult(analysis)
+    fireEvent.click(screen.getByRole('button', { name: 'How this was worked out' }))
+  }
+
   describe('idle state', () => {
     it('shows Analyse Root Cause button', async () => {
       render(<AIAnalysisPanel {...DEFAULT_PROPS} />)
@@ -250,7 +257,7 @@ describe('AIAnalysisPanel', () => {
     })
 
     it('renders actual investigation steps from tools_used', async () => {
-      await renderResolvedResult()
+      await renderOpened()
       // TOOL_LABELS['fetch_allure_stacktrace'] = 'Fetched stack trace'
       expect(screen.getByText('Fetched stack trace')).toBeInTheDocument()
       // TOOL_LABELS['query_splunk_logs'] = 'Queried Splunk logs'
@@ -258,13 +265,13 @@ describe('AIAnalysisPanel', () => {
     })
 
     it('labels the memory recall step like the other tools, not with its raw name', async () => {
-      await renderResolvedResult({ tools_used: ['recall_similar_failures'] })
+      await renderOpened({ tools_used: ['recall_similar_failures'] })
       expect(screen.getByText('Recalled similar failures')).toBeInTheDocument()
       expect(screen.queryByText('recall similar failures')).not.toBeInTheDocument()
     })
 
     it('shows fast-path message when tools_used is empty', async () => {
-      await renderResolvedResult({
+      await renderOpened({
         tools_used: [],
         confidence_why: { evidence_count: 0, data_sources: [], is_llm_inference: false, investigation_depth: 'fast_path' },
       })
@@ -279,12 +286,12 @@ describe('AIAnalysisPanel', () => {
 
     // D-157: this test used to pin the bug ("Re-analyse button resets to idle state"): the click only
     // cleared the result and the user had to press "Analyse Root Cause" as well.
-    it('D-157: Re-analyse on a stored analysis sends the analysis request in one click', async () => {
+    it('D-157: Analyse again (it read Re-analyse until issue 991) on a stored analysis sends the analysis request in one click', async () => {
       const { aiService } = await import('@/services/aiService')
       ;(aiService.getAnalysis as ReturnType<typeof vi.fn>).mockResolvedValueOnce(MOCK_ANALYSIS)
       ;(aiService.analyze as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise(() => {}))
       render(<AIAnalysisPanel {...DEFAULT_PROPS} />)
-      fireEvent.click(await screen.findByRole('button', { name: /Re-analyse/i }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Analyse again' }))
       expect(aiService.analyze).toHaveBeenCalledTimes(1)
       expect(aiService.analyze).toHaveBeenCalledWith(expect.objectContaining({ test_case_id: 'tc-1' }))
       expect(await screen.findByText(/Investigating/i)).toBeInTheDocument()
@@ -311,17 +318,25 @@ describe('AIAnalysisPanel', () => {
 
   describe('ConfidencePanel', () => {
     it('shows "Confidence + Why" heading', async () => {
-      await renderResolvedResult()
+      await renderOpened()
       expect(screen.getByText('Confidence + Why')).toBeInTheDocument()
     })
 
+    it('the chip reads "Confidence: high" for 92%, in the one wording (issue 992)', async () => {
+      await renderOpened()
+      expect(screen.getByText('Confidence: high')).toBeInTheDocument()
+      cleanup()
+      await renderOpened({ confidence_score: 65 })
+      expect(screen.getByText('Confidence: medium')).toBeInTheDocument()
+    })
+
     it('shows Investigation Trail heading', async () => {
-      await renderResolvedResult()
+      await renderOpened()
       expect(screen.getByText('Investigation Trail')).toBeInTheDocument()
     })
 
     it('sizes the trail steps from the panel, not the screen, and keeps each label inside its box', async () => {
-      await renderResolvedResult()
+      await renderOpened()
       const steps = screen.getByTestId('investigation-trail-steps')
       // xl:grid-cols-4 made four ~70 px columns in the run page's ~450 px test pane at 1280.
       expect(steps.className).toContain('grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]')
@@ -335,17 +350,17 @@ describe('AIAnalysisPanel', () => {
     })
 
     it('counts the trail evidence in the plural for anything but one', async () => {
-      await renderResolvedResult({ confidence_why: { ...MOCK_ANALYSIS.confidence_why, investigation_depth: 'standard', evidence_count: 3 } })
+      await renderOpened({ confidence_why: { ...MOCK_ANALYSIS.confidence_why, investigation_depth: 'standard', evidence_count: 3 } })
       expect(screen.getAllByText('3 evidence items')).toHaveLength(3)
     })
 
     it('shows Standard ReAct investigation label for standard depth', async () => {
-      await renderResolvedResult()
+      await renderOpened()
       expect(screen.getByText('Standard ReAct investigation')).toBeInTheDocument()
     })
 
     it('shows Fast-path classifier label when investigation_depth is fast_path', async () => {
-      await renderResolvedResult({
+      await renderOpened({
         tools_used: [],
         confidence_why: { evidence_count: 0, data_sources: [], is_llm_inference: false, investigation_depth: 'fast_path' },
       })
@@ -353,19 +368,19 @@ describe('AIAnalysisPanel', () => {
     })
 
     it('shows Deep ReAct investigation label for deep depth', async () => {
-      await renderResolvedResult({
+      await renderOpened({
         confidence_why: { ...MOCK_ANALYSIS.confidence_why, investigation_depth: 'deep' },
       })
       expect(screen.getByText('Deep ReAct investigation')).toBeInTheDocument()
     })
 
     it('shows LLM inference label when is_llm_inference is true', async () => {
-      await renderResolvedResult()
+      await renderOpened()
       expect(screen.getByText(/LLM inference used/i)).toBeInTheDocument()
     })
 
     it('shows Deterministic label when is_llm_inference is false', async () => {
-      await renderResolvedResult({
+      await renderOpened({
         tools_used: [],
         confidence_why: { evidence_count: 0, data_sources: [], is_llm_inference: false, investigation_depth: 'fast_path' },
       })
@@ -373,19 +388,19 @@ describe('AIAnalysisPanel', () => {
     })
 
     it('shows evidence count badge', async () => {
-      await renderResolvedResult()
+      await renderOpened()
       // This badge, the trail's evidence step and the trail's chip: all three in the singular.
       expect(screen.getAllByText('1 evidence item')).toHaveLength(3)
       expect(screen.queryByText('1 evidence items')).not.toBeInTheDocument()
     })
 
     it('shows data source badge for splunk', async () => {
-      await renderResolvedResult()
+      await renderOpened()
       expect(screen.getByText('Splunk')).toBeInTheDocument()
     })
 
     it('shows "No evidence gathered" when evidence_count is 0 and no data_sources', async () => {
-      await renderResolvedResult({
+      await renderOpened({
         tools_used: [],
         confidence_why: { evidence_count: 0, data_sources: [], is_llm_inference: false, investigation_depth: 'fast_path' },
       })
@@ -393,7 +408,7 @@ describe('AIAnalysisPanel', () => {
     })
 
     it('shows high-confidence explanation for score >= 80', async () => {
-      await renderResolvedResult()
+      await renderOpened()
       // US-15.1 copy audit: this used to read "the root cause is
       // well-supported", asserting the cause was known.
       expect(screen.getByText(/High confidence.*suggestion is well-supported/i)).toBeInTheDocument()
@@ -409,6 +424,7 @@ describe('AIAnalysisPanel', () => {
       render(<AIAnalysisPanel {...DEFAULT_PROPS} />)
       fireEvent.click(await screen.findByRole('button', { name: /Analyse Root Cause/i }))
       await waitFor(() => expect(screen.getByText('65%')).toBeInTheDocument())
+      fireEvent.click(screen.getByRole('button', { name: 'How this was worked out' }))
       expect(screen.getByText(/Medium confidence.*some evidence gathered/i)).toBeInTheDocument()
     })
 
@@ -421,6 +437,7 @@ describe('AIAnalysisPanel', () => {
       render(<AIAnalysisPanel {...DEFAULT_PROPS} />)
       fireEvent.click(await screen.findByRole('button', { name: /Analyse Root Cause/i }))
       await waitFor(() => expect(screen.getByText('40%')).toBeInTheDocument())
+      fireEvent.click(screen.getByRole('button', { name: 'How this was worked out' }))
       expect(screen.getByText(/Low confidence.*insufficient telemetry/i)).toBeInTheDocument()
     })
 
@@ -431,6 +448,7 @@ describe('AIAnalysisPanel', () => {
       render(<AIAnalysisPanel {...DEFAULT_PROPS} />)
       fireEvent.click(await screen.findByRole('button', { name: /Analyse Root Cause/i }))
       await waitFor(() => expect(screen.getByText('92%')).toBeInTheDocument())
+      fireEvent.click(screen.getByRole('button', { name: 'How this was worked out' }))
       // Should still render — no crash, confidence score visible
       expect(screen.getByText('Confidence + Why')).toBeInTheDocument()
     })
@@ -654,6 +672,103 @@ describe('AIAnalysisPanel', () => {
       fireEvent.click(await screen.findByRole('button', { name: /Analyse Root Cause/i }))
       await waitFor(() => expect(screen.getByText('92%')).toBeInTheDocument())
       expect(screen.queryByText('Role-Aware Actions')).not.toBeInTheDocument()
+    })
+  })
+  // Issue 995: the pane leads with the cause, one confidence figure and the next action; how the
+  // result was reached (the method, the trail, the host's step-flip report) is one closed section.
+  describe('the answer first, the working collapsed (issue 995)', () => {
+    const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    const section = () => screen.getByRole('button', { name: 'How this was worked out' })
+
+    it('the cause, the one confidence figure and the next action come before the collapsed section', async () => {
+      await renderResolvedResult()
+      const figure = screen.getByTestId('ai-confidence')
+      const cause = screen.getByText('Database connection pool exhausted at test execution time.')
+      const next = screen.getByTestId('next-action')
+      expect(next).toHaveTextContent('Next action')
+      expect(next).toHaveTextContent('Investigate DB connection pool')
+      expect(follows(figure, cause)).toBe(true)
+      expect(follows(cause, next)).toBe(true)
+      expect(follows(next, section())).toBe(true)
+      // What follows the section: the per-role actions, the other actions, the evidence.
+      expect(follows(section(), screen.getByText('Role-Aware Actions'))).toBe(true)
+      expect(follows(section(), screen.getByTestId('other-actions'))).toBe(true)
+      expect(follows(section(), screen.getByTestId('ai-evidence'))).toBe(true)
+    })
+
+    it('is closed at first, so one confidence statement is on screen; a click opens the method, the trail and the step-flip report', async () => {
+      const { aiService } = await import('@/services/aiService')
+      ;(aiService.analyze as ReturnType<typeof vi.fn>).mockResolvedValue(MOCK_ANALYSIS)
+      render(<AIAnalysisPanel {...DEFAULT_PROPS} stepFlakiness={<p>step 3 flips</p>} />)
+      fireEvent.click(await screen.findByRole('button', { name: /Analyse Root Cause/i }))
+      await waitFor(() => expect(screen.getByText('92%')).toBeInTheDocument())
+
+      expect(section()).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.getAllByTestId('ai-confidence')).toHaveLength(1)
+      expect(screen.queryByText('Confidence + Why')).toBeNull()
+      expect(screen.queryByText(/High confidence/)).toBeNull()
+      expect(screen.queryByText('Investigation Trail')).toBeNull()
+      expect(screen.queryByText('step 3 flips')).toBeNull()
+
+      fireEvent.click(section())
+      expect(section()).toHaveAttribute('aria-expanded', 'true')
+      const inside = within(screen.getByTestId('how-worked-out'))
+      expect(inside.getByText('Confidence + Why')).toBeInTheDocument()
+      expect(inside.getByText('Standard ReAct investigation')).toBeInTheDocument()
+      expect(inside.getByText('Investigation Trail')).toBeInTheDocument()
+      expect(inside.getByText('Cross-run step flakiness')).toBeInTheDocument()
+      expect(inside.getByText('step 3 flips')).toBeInTheDocument()
+      // Still one figure: the opened method says the level in words.
+      expect(screen.getAllByText('92%')).toHaveLength(1)
+
+      fireEvent.click(section())
+      expect(screen.queryByText('Investigation Trail')).toBeNull()
+    })
+
+    it('without a step-flip report from the host the section holds the method and the trail only', async () => {
+      await renderOpened()
+      expect(screen.queryByText('Cross-run step flakiness')).toBeNull()
+      expect(screen.getByText('Investigation Trail')).toBeInTheDocument()
+    })
+
+    it('the next action is the first recommended action, and the list below holds the others only', async () => {
+      await renderResolvedResult()
+      const others = screen.getByTestId('other-actions')
+      expect(others).toHaveTextContent('Other recommended actions')
+      expect(within(others).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Check recent infra changes'])
+      expect(screen.getAllByText('Investigate DB connection pool')).toHaveLength(1)
+    })
+
+    it('one recommended action: it is the next action and there is no list of others', async () => {
+      await renderResolvedResult({ recommended_actions: ['Guard the pool size'] })
+      expect(screen.getByTestId('next-action')).toHaveTextContent('Guard the pool size')
+      expect(screen.queryByTestId('other-actions')).toBeNull()
+    })
+
+    it('no recommended action: the next action is the first role action; none at all shows no block', async () => {
+      await renderResolvedResult({ recommended_actions: [], role_actions: { qa: '', developer: 'Review the pool config.', sre: 'Check limits.', release_manager: '' } })
+      expect(screen.getByTestId('next-action')).toHaveTextContent('Review the pool config.')
+      cleanup()
+      await renderResolvedResult({ recommended_actions: [], role_actions: { qa: '', developer: '', sre: '', release_manager: '' } })
+      expect(screen.queryByTestId('next-action')).toBeNull()
+      expect(section()).toBeInTheDocument()
+    })
+
+    it('tells the host when the section is on screen: not before an analysis, yes with one, not while the card is folded', async () => {
+      const onExplained = vi.fn()
+      const { aiService } = await import('@/services/aiService')
+      ;(aiService.analyze as ReturnType<typeof vi.fn>).mockResolvedValue(MOCK_ANALYSIS)
+      render(<AIAnalysisPanel {...DEFAULT_PROPS} onExplained={onExplained} />)
+      const analyse = await screen.findByRole('button', { name: /Analyse Root Cause/i })
+      expect(onExplained).toHaveBeenLastCalledWith(false)
+      expect(onExplained).not.toHaveBeenCalledWith(true)
+      fireEvent.click(analyse)
+      await waitFor(() => expect(screen.getByText('92%')).toBeInTheDocument())
+      expect(onExplained).toHaveBeenLastCalledWith(true)
+      // The card's own fold (the chevron beside "Triage result") takes the section off the screen.
+      fireEvent.click(document.querySelector('button.btn-ghost') as HTMLElement)
+      expect(screen.queryByRole('button', { name: 'How this was worked out' })).toBeNull()
+      expect(onExplained).toHaveBeenLastCalledWith(false)
     })
   })
 })

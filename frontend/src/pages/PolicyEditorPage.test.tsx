@@ -151,8 +151,8 @@ const numbers = () => screen.getAllByRole('spinbutton') as HTMLInputElement[]
 const goThreshold = () => numbers()[0]
 
 const DIMENSION_LABELS = [
-  'User Impact', 'Env Sensitivity', 'Reproducibility', 'Regression Likely',
-  'Hist. Recurrence', 'Blast Radius', 'Diagnosis Conf',
+  'User impact', 'Environment sensitivity', 'Reproducibility', 'Likely regression',
+  'Historical recurrence', 'Blast radius', 'Diagnosis uncertainty',
 ]
 const disclosure = (title: string) => screen.getByRole('button', { name: new RegExp(`^${title}`) })
 /** The seven weights, by their labels, after opening their disclosure. */
@@ -190,7 +190,7 @@ describe('creating a policy is reachable', () => {
   it('still renders the list at /policies', () => {
     renderAt('/policies')
 
-    expect(screen.getByRole('heading', { name: /release gate policies/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Gate policies' })).toBeInTheDocument()
     expect(screen.queryByPlaceholderText(/policy name/i)).not.toBeInTheDocument()
   })
 
@@ -207,7 +207,7 @@ describe('creating a policy is reachable', () => {
 describe('threshold semantics are described accurately', () => {
   it('says NO_GO triggers AT the threshold, not only above it', () => {
     renderAt('/policies/new')
-    expect(screen.getByText(/composite at or above this → NO_GO/i)).toBeInTheDocument()
+    expect(screen.getByText('A risk score at or above this is a No-Go.')).toBeInTheDocument()
   })
 
   it('says a hard cap forces No-Go and which verdict each cap applies to (D-132, D-136)', () => {
@@ -223,7 +223,7 @@ describe('threshold semantics are described accurately', () => {
     renderAt('/policies/new')
     // `composite < go_threshold -> GO`; AT the value it is CONDITIONAL_GO, so
     // "below this" is the correct word for this one.
-    expect(screen.getByText(/composite below this → GO/i)).toBeInTheDocument()
+    expect(screen.getByText('A risk score under this can be a Go (lower is better).')).toBeInTheDocument()
   })
 
   it('ships defaults that satisfy its own ordering rule', () => {
@@ -257,7 +257,7 @@ describe('save-time validation refuses incoherent policies', () => {
 
     await waitFor(() =>
       expect(mockToastError).toHaveBeenCalledWith(
-        expect.stringMatching(/GO threshold must be less than NO_GO threshold/i),
+        '"Go below risk score" must be less than "No-Go from risk score"',
       ),
     )
     expect(mockCreatePolicy).not.toHaveBeenCalled()
@@ -301,12 +301,12 @@ describe('the editor layout (UX redesign P5 item 6)', () => {
       expect(disclosure(title)).toHaveAttribute('aria-expanded', 'false')
     }
     // Collapsed means not rendered: the caps' and weights' fields are absent.
-    expect(screen.queryByLabelText('Max P0 defects')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('User Impact')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('P0 defects allowed')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('User impact')).not.toBeInTheDocument()
     expect(numbers()).toHaveLength(7) // four thresholds, three bands
 
     fireEvent.click(disclosure('Hard caps'))
-    expect(screen.getByLabelText('Max P0 defects')).toHaveValue(0)
+    expect(screen.getByLabelText('P0 defects allowed')).toHaveValue(0)
   })
 
   it('puts the open sections before the disclosures, inside the primary content', () => {
@@ -332,7 +332,7 @@ describe('the editor layout (UX redesign P5 item 6)', () => {
     renderAt('/policies/new')
     fireEvent.change(weightInputs()[0], { target: { value: '0.5' } })
     fireEvent.click(disclosure('Dimension weights')) // close it again
-    expect(screen.queryByLabelText('User Impact')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('User impact')).not.toBeInTheDocument()
     expect(disclosure('Dimension weights')).toHaveTextContent('Sum: 1.25 (must be 1.00)')
   })
 
@@ -403,15 +403,17 @@ describe('the editor layout (UX redesign P5 item 6)', () => {
     })
     renderAt('/policies/new')
     fireEvent.change(goThreshold(), { target: { value: '15' } })
-    fireEvent.change(screen.getByLabelText('Run ID'), { target: { value: 'run-42' } })
+    fireEvent.change(screen.getByLabelText('Past run'), { target: { value: 'run-42' } })
     fireEvent.click(screen.getByRole('button', { name: 'Simulate' }))
 
-    await waitFor(() => expect(screen.getByText('The lower NO_GO threshold changes the verdict.')).toBeInTheDocument())
+    // Issue 998: the server's sentence keeps its meaning; its stored verdict reads as the verdict's word.
+    await waitFor(() => expect(screen.getByText('The lower No-Go threshold changes the verdict.')).toBeInTheDocument())
     expect(simulatePolicy).toHaveBeenCalledWith(
       'run-42',
       expect.objectContaining({ thresholds: expect.objectContaining({ go_threshold: 15 }) }),
     )
-    expect(screen.getByText('CONDITIONAL_GO')).toBeInTheDocument()
+    expect(screen.getByText('Conditional')).toHaveAttribute('data-decision', 'conditional')
+    expect(screen.queryByText(/NO_GO|CONDITIONAL_GO|Composite:/)).toBeNull()
   })
 
   // D-139: the toast read Axios's "Request failed with status code 404" and dropped the server's sentence.
@@ -423,7 +425,7 @@ describe('the editor layout (UX redesign P5 item 6)', () => {
     )
     mockToastError.mockClear()
     renderAt('/policies/new')
-    fireEvent.change(screen.getByLabelText('Run ID'), { target: { value: 'run-54' } })
+    fireEvent.change(screen.getByLabelText('Past run'), { target: { value: 'run-54' } })
     fireEvent.click(screen.getByRole('button', { name: 'Simulate' }))
     await waitFor(() => expect(mockToastError).toHaveBeenCalledWith(detail))
     expect(mockToastError).not.toHaveBeenCalledWith(expect.stringMatching(/status code/))
@@ -434,7 +436,7 @@ describe('the list (UX redesign P5)', () => {
   it('has a compact header with the help topic and New Policy as its one action', () => {
     const { container } = renderAt('/policies')
     expect(container.querySelector('[data-page-header]')).toHaveAttribute('data-compact', 'true')
-    expect(screen.getByRole('button', { name: 'Help: Release Gate Policies' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Help: Gate policies' })).toHaveAttribute(
       'data-help-anchor',
       'the-decision-rules-in-order',
     )
@@ -530,7 +532,7 @@ describe('a refused publish', () => {
     expect(mockToastError).not.toHaveBeenCalledWith(expect.stringMatching(/status code/))
     // The list is revalidated and shown: the winner's Active badge, not this draft's stale editor.
     expect(mockAppMutate).toHaveBeenCalledWith(['release-gate-policies'])
-    await waitFor(() => expect(screen.getByRole('heading', { name: /release gate policies/i })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Gate policies' })).toBeInTheDocument())
     expect(listHook.enabledCalls[listHook.enabledCalls.length - 1]).toBe(true)
   })
 
@@ -743,7 +745,7 @@ describe('a published policy: its versions, a new version from it, the simulator
     fireEvent.click(screen.getByRole('checkbox', { name: 'Compare v3' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'Compare v4' }))
     fireEvent.click(screen.getByRole('button', { name: 'Compare v3 → v4' }))
-    expect(screen.getByRole('list', { name: 'Changed settings' })).toHaveTextContent('Pass-rate band yellow_min 95 → 97')
+    expect(screen.getByRole('list', { name: 'Changed settings' })).toHaveTextContent('Go starts at: 95% → 97%')
   })
 
   it('the simulator picks a run of the POLICY\'s project', () => {

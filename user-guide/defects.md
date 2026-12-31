@@ -4,7 +4,7 @@ How TestLookup files and tracks issues in Jira (or your own tracker through a we
 
 ## Connecting Jira
 
-1. Under **Settings → Integrations → Integrations** (the Jira card), an administrator fills in the Jira **Domain**, **Email**, **Default Project Key** and **API Token**, and ticks **Enabled** (or sets the equivalent `JIRA_*` environment variables; see the [integrations reference](../docs/operations/integrations.md)).
+1. Under **Admin → Integrations → Integrations** (the Jira card), an administrator fills in the Jira **Domain**, **Email**, **Default Project Key** and **API Token**, and ticks **Enabled** (or sets the equivalent `JIRA_*` environment variables; see the [integrations reference](../docs/operations/integrations.md)).
 2. Set each project's **Jira Project Key** on **Projects** if it differs from the default.
 3. Turn off `AI_OFFLINE_MODE`, or the Jira target stays disabled: offline mode is a hard switch above every integration setting.
 4. Check **Integration health** shows Jira as healthy.
@@ -39,7 +39,7 @@ The create form also offers **Webhook event** as the delivery target: instead of
 }
 ```
 
-Subscribe a receiver to that event (**Settings → Integrations → Outbound webhooks**; needs the `outbound_webhooks` flag on and offline mode off) and open tickets anywhere. A minimal GitHub-Issues receiver sketch:
+Subscribe a receiver to that event (**Admin → Integrations → Outbound webhooks**; needs the `outbound_webhooks` flag on and offline mode off) and open tickets anywhere. A minimal GitHub-Issues receiver sketch:
 
 ```python
 # flask receiver: defect.create_requested → GitHub issue
@@ -99,7 +99,9 @@ The API (prefix `/api/v1/projects/{project_id}`):
 
 ## Triage a defect
 
-On **Defects** (`/defects`), a QA engineer, QA lead or administrator gets a **⋯ Defect actions** menu on every row. Viewers and testers see the rows (and **Open** for a linked Jira issue) without the menu. Every change is recorded in the activity log (**Activity**, category *quality*: "Defect … changed: status → In progress", "Defect … linked to Jira ABC-123"), and the row updates in place.
+On **Defects** (`/defects`), a defect's title opens its detail under the row, for every role: the linked test (**Open test result**), the run, the cluster it was promoted from, and **Open in Failures**, which opens the Failures page on the group of failures with the same error (the list, `GET /api/v1/analytics/defects`, carries these as `test_case_id`, `run_id`, `run_build_number`, `cluster_id`, `cluster_label`, `cluster_size` and `error_signature`; each is `null` when the defect has none).
+
+On the same page, a QA engineer, QA lead or administrator gets a **⋯ Defect actions** menu on every row. Viewers and testers see the rows (and **Open** for a linked Jira issue) without the menu. Every change is recorded in the activity log (**Activity log**, category *quality*: "Defect … changed: status → In progress", "Defect … linked to Jira ABC-123"), and the row updates in place.
 
 - **Change status…** — **Open**, **In progress**, **Resolved** or **Invalid**, with an optional note for the activity log. **Resolved** and **Invalid** stamp the time it closed (the trend and Time to resolve read it); re-opening clears it. A test can have only one live defect: re-opening a defect whose test already has an open one is refused with the other defect's key, so close that one first or link the failure to it. A defect **In progress** is still live: it blocks the release gate and counts as open exactly like an **Open** one.
 - **Assign…** — a person of the project (an administrator may be assigned without being a member; service accounts, the synthetic per-project QA lead and deactivated users are not offered and are refused), and a **Team**. Clearing the person leaves the defect unassigned.
@@ -128,7 +130,7 @@ The API: `GET /api/v1/analytics/defects/trend?project_id=…&days=30` (`points` 
 
 ## Automatic promotion (`defect_commander`)
 
-The deep pipeline's `defect_commander` stage can create defects from clusters on its own. Its defects always wait for a QA lead in **Inbox › Approvals** ([Approving a promoted defect](#approving-a-promoted-defect)); a ticket is filed only when one is approved with Jira reachable. It is the only pipeline stage that changes state outside its own records, and it runs only when two switches are on for the project: the feature flag `defect_commander` and the agent itself, enabled in **Act** mode under **Settings → AI agents** (a mutating agent starts disabled, in Shadow mode). The flag is listed under **Settings → Feature flags** (group "Agent stages (deep pipeline)", marked MUTATING) and is **off** on every install. To try it on one project first, an administrator switches it on and, under **Edit**, lists that project: the flag is then on for that project only. A deep investigation started while the flag is off skips the stage, and its plan says why ("DefectCommander feature flag is off for this project", or, with the flag on, "agent agent.defect_commander.v1 is disabled in this project's agent configuration"); a run keeps the value it started with, also when it is resumed.
+The deep pipeline's `defect_commander` stage can create defects from clusters on its own. Its defects always wait for a QA lead in **Inbox › Approvals** ([Approving a promoted defect](#approving-a-promoted-defect)); a ticket is filed only when one is approved with Jira reachable. It is the only pipeline stage that changes state outside its own records, and it runs only when two switches are on for the project: the feature flag `defect_commander` and the agent itself, enabled in **Act** mode under **Admin → AI → AI agents** (a mutating agent starts disabled, in Shadow mode). The flag is listed under **Admin → System → Feature flags** (group "Agent stages (deep pipeline)", marked MUTATING) and is **off** on every install. To try it on one project first, an administrator switches it on and, under **Edit**, lists that project: the flag is then on for that project only. A deep investigation started while the flag is off skips the stage, and its plan says why ("DefectCommander feature flag is off for this project", or, with the flag on, "agent agent.defect_commander.v1 is disabled in this project's agent configuration"); a run keeps the value it started with, also when it is resumed.
 
 ## Duplicate detection
 

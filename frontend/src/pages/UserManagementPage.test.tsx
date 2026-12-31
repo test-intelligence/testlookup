@@ -80,9 +80,9 @@ beforeEach(() => {
 describe('UserManagementPage — template header', () => {
   it('renders a compact PageHeader with the administration help topic, not a bare <h1>', () => {
     renderAt('/users')
-    expect(screen.getByRole('heading', { level: 1, name: 'User Management' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Users' })).toBeInTheDocument()
     expect(document.querySelector('[data-page-header]')).toHaveAttribute('data-compact', 'true')
-    expect(screen.getByRole('button', { name: 'Help: User Management' })).toHaveAttribute('data-help-topic', 'administration')
+    expect(screen.getByRole('button', { name: 'Help: Users' })).toHaveAttribute('data-help-topic', 'administration')
   })
 })
 
@@ -94,9 +94,9 @@ describe('UserManagementPage — tabs in ?tab=', () => {
     expect(screen.queryByTestId('project-members-tab')).toBeNull()
   })
 
-  it('opens Project access from ?tab=project-members (the sub-nav\'s "Members & access" link)', () => {
+  it('opens Members & access from ?tab=project-members (the sub-nav\'s "Members & access" link)', () => {
     renderAt('/users?tab=project-members')
-    expect(tab('Project access')).toHaveAttribute('aria-selected', 'true')
+    expect(tab('Members & access')).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByTestId('project-members-tab')).toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: 'Filter by role' })).toBeNull()
   })
@@ -108,7 +108,7 @@ describe('UserManagementPage — tabs in ?tab=', () => {
 
   it('writes the chosen tab to the URL, and drops it for the default', () => {
     renderAt('/users')
-    fireEvent.click(tab('Project access'))
+    fireEvent.click(tab('Members & access'))
     expect(screen.getByTestId('search').textContent).toBe('?tab=project-members')
     expect(screen.getByTestId('project-members-tab')).toBeInTheDocument()
 

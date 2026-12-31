@@ -213,16 +213,18 @@ describe('/agents — the Graph switch (AGT-06)', () => {
     renderAgents()
     openStages()
     expect(screen.getByText('Could not load the pipeline graph.')).toBeInTheDocument()
-    expect(screen.getByText('decision_report_critic')).toBeInTheDocument()
+    // Issue 998 (changed on purpose): a stage this page has no name for reads in words; its stored name is the title.
+    expect(screen.getByText('Decision report critic')).toHaveAttribute('title', 'decision_report_critic')
+    expect(screen.queryByText('decision_report_critic')).toBeNull()
   })
 })
 
 describe('/agents — Choose workflow (AGT-08)', () => {
-  it('Trigger pipeline keeps one combobox; the chevron opens the in-page picker with the second', () => {
+  it('Analyse (it read Trigger pipeline until issue 991) keeps one combobox; the chevron opens the in-page picker with the second', () => {
     setup()
     renderAgents()
     expect(screen.getAllByRole('combobox')).toHaveLength(1)
-    expect(screen.getByRole('button', { name: /trigger pipeline/i })).toHaveAttribute('title', "Queue the project's default pipeline for the run picked here")
+    expect(screen.getByRole('button', { name: 'Analyse' })).toHaveAttribute('title', "Queue the project's default pipeline for the run picked here")
     expect(vi.mocked(useWorkflowChoices)).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Choose workflow' }))
     expect(screen.getByRole('region', { name: 'Trigger a pipeline' })).toBeInTheDocument()

@@ -122,7 +122,7 @@ function SuiteBodyState({ body, days, children }: { body: SuiteBody; days: numbe
   if (body.error) {
     return (
       <EmptyState
-        icon={<AlertTriangle className="h-8 w-8 text-[var(--status-failed)]" />}
+        icon={<AlertTriangle className="h-8 w-8 text-[var(--status-failed-ink)]" />}
         title="Could not load suite details"
         description="Check the console for errors or try again"
       />

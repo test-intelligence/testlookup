@@ -137,10 +137,16 @@ function AttemptRow({ attempt }: { attempt: FixAttempt }) {
         aria-expanded={expanded}
       >
         <td className="px-3 py-2.5">
-          <span className="inline-flex items-center gap-1.5 text-sm text-[var(--color-text)] max-w-[360px]">
+          {/* Issue 1000: the name is a real button (it shows or hides the attempt, as the row does). */}
+          <button
+            type="button"
+            aria-expanded={expanded}
+            className="inline-flex items-center gap-1.5 text-left text-sm text-[var(--color-text)] hover:underline max-w-[360px]"
+            onClick={(e) => { e.stopPropagation(); setExpanded((was) => !was) }}
+          >
             {expanded ? <ChevronDown className="h-3.5 w-3.5 flex-shrink-0 text-[var(--color-text-muted)]" /> : <ChevronRight className="h-3.5 w-3.5 flex-shrink-0 text-[var(--color-text-muted)]" />}
             <span className="truncate font-mono text-xs" title={attempt.test_name}>{attempt.test_name}</span>
-          </span>
+          </button>
         </td>
         <td className="px-3 py-2.5"><AttemptStatusChip status={attempt.status} /></td>
         <td className="px-3 py-2.5 text-right text-xs tabular-nums text-[var(--color-text-secondary)]">{attempt.attempt_no}</td>

@@ -24,8 +24,8 @@ testng_smoke/
    mvn -f client/java/pom.xml install -DskipTests
    ```
 
-2. **Generate an API key.** As an ADMIN, TestLookup → *Settings → Streaming
-   API keys*. Copy the `testlookup.properties` content from the dialog that
+2. **Generate an API key.** As an ADMIN, open
+   **Admin → Project → Streaming API keys** in TestLookup. Copy the `testlookup.properties` content from the dialog that
    shows the new key and replace the placeholder file at
    `src/test/resources/testlookup.properties`.
 

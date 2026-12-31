@@ -1,6 +1,6 @@
 # AI configuration
 
-For [pull request drafts](pull-request-drafts.md), check the provider and model shown under **Settings → GitHub**. The model can receive selected source lines, PR text and related project context. Paid generation stops if verified pricing is unavailable. Inspect usage after a timeout before requesting another attempt. A description-based evaluation does not establish the quality of PR drafts.
+For [pull request drafts](pull-request-drafts.md), check the provider and model shown under **Admin → Integrations → GitHub**. The model can receive selected source lines, PR text and related project context. Paid generation stops if verified pricing is unavailable. Inspect usage after a timeout before requesting another attempt. A description-based evaluation does not establish the quality of PR drafts.
 
 How to configure and govern the AI parts of TestLookup: the analysis engine and its models, Ask AI, the LLM cost budget, AI evaluation, and the human review gate for AI reports. How these features look to an end user (the run's Analysis tab, Root cause (AI), Pipeline runs, Ask AI, the Inbox Approvals tab) is in the in-app guide: `/docs/ai-agents`, `/docs/ask-ai`, `/docs/failure-analysis` and `/docs/inbox` (sources under [frontend/src/content/guide/](../frontend/src/content/guide/ai-agents.md)).
 
@@ -11,7 +11,7 @@ Two rules hold everywhere:
 
 ## Configuring the AI tier (`/settings/ai`, `/settings/ai-eval`)
 
-**Settings → AI → AI configuration** (`/settings/ai`). QA leads can open it and read the configuration; only administrators can change it (**Save Configuration**).
+**Admin → AI → AI configuration** (`/settings/ai`). QA leads can open it and read the configuration; only administrators can change it (**Save Configuration**).
 
 | Card | What you set |
 |---|---|
@@ -19,7 +19,7 @@ Two rules hold everywhere:
 | **Model Availability & Fallback Chain** | Read-only: offline mode, provider, mode, whether Ollama answers, whether each **Required model** is **Installed** or **Missing**, and the order the engines will be tried. **Re-check** probes again |
 | **LLM Provider** | **Provider** (`ollama`, `lmstudio`, `localai`, `vllm`, `openai`, `gemini`, `anthropic`, `openrouter`), **Model**, **Temperature** and **Max Tokens** |
 | **Embedding** | The embedder behind every vector collection (semantic search, similar failures, the semantic analysis cache, agent memory, knowledge-grounded generation): **Provider** **Bundled MiniLM** (`default`, ChromaDB's bundled `all-MiniLM-L6-v2`), **Ollama** or **OpenAI** (refused while offline mode is on), and **Model**. **In use** says which embedder the collections were built with; a change re-embeds into new collections first ([Changing the embedder](#changing-the-embedder)) |
-| **Pipeline Settings** | **Confidence Threshold (0-100)**, **Timeout (seconds)** (5 to 1800), **Offline** (shows **Pinned by environment** when the server pins it), **Deep Investigation** |
+| **Pipeline Settings** | **Confidence threshold (%)**, **Timeout (seconds)** (5 to 1800), **Offline** (shows **Pinned by environment** when the server pins it), **Deep Investigation** |
 | **Knowledge-Grounded Generation** | **Enable Knowledge RAG** for [test generation from your documents](knowledge-base.md); while the `rag_faithfulness_gate` flag is on, **Faithfulness evaluator** picks the single-prompt judge or Ragas and shows which one is in use |
 | **Cloud API Keys** | OpenAI, Google, Anthropic and OpenRouter keys, stored encrypted. Only used when offline mode is off |
 
@@ -28,11 +28,11 @@ Defaults on a new install: provider `ollama`, model `qwen2.5:7b-instruct`, confi
 **What you save here is what runs.** Each value on the page says where it comes from: **Set here** (stored on this page) or **Server default** (nothing stored; the server's environment value applies, for example `DEEP_INVESTIGATION_ENABLED` or `AI_TIMEOUT_SECONDS`). A stored value wins over the environment in both directions; only **Offline Mode** is different (the environment can pin it on, and this page can then not turn it off). The form saves every field, so after the first **Save Configuration** every value reads **Set here**. A change applies on every server within a minute; pipelines already running keep the values they started with.
 
 - **Analysis mode** is kept until you change it: a cache restart or the passing of time never sends the app back to the server default.
-- **Deep Investigation** off: the deep-investigation buttons (**Run Deep Analysis** on `/deep-investigate`, **Analyze failures** on the run's Analysis tab, **Deep investigation** in the run's ⋯ menu) are replaced by *Deep investigation is turned off in Settings › AI.*, and a direct API call answers `422` *Deep investigation is disabled in Settings › AI. Ask an administrator to enable it.* The analysis mode does not matter: an investigation starts in **Rules** mode too. Resuming a failed investigation (**Retry from last successful stage**) is not a new investigation and stays allowed, unless the configuration changed since it started (the retry then starts a new run, which the switch refuses).
+- **Deep Investigation** off: the deep-investigation buttons (**Deep analyse** on `/deep-investigate` and on the run's Analysis tab, **Deep investigation** in the run's **Analyse** menu) are replaced by `Deep investigation is turned off in Settings › AI.`, and a direct API call answers `422` `Deep investigation is disabled in Settings › AI. Ask an administrator to enable it.` (both messages mean **Admin → AI → AI configuration**) The analysis mode does not matter: an investigation starts in **Rules** mode too. Resuming a failed investigation (**Retry from last successful stage**) is not a new investigation and stays allowed, unless the configuration changed since it started (the retry then starts a new run, which the switch refuses).
 - **Learning from your corrections** happens in the **ML classifier** card under **Analysis Engine**: confirmed and corrected verdicts train it nightly, or when an administrator presses **Train now** ([how the ML classifier activates](#how-the-ml-classifier-activates)). Fine-tuning a language model is not on this page: it is off by default, needs a GPU or a hosted provider, and an operator switches it on through the API ([Fine-tuning (operator path)](../docs/operations/fine-tuning.md)). Saving this page never changes that switch.
 - **Timeout (seconds)** bounds every language-model call: the analysis stages, the summary, release-risk and regression-watchman stages, Ask AI's history compression and knowledge-grounded generation. A project's agent configuration may set a lower limit for one agent, and a few stages have a lower ceiling of their own (summary 120 s, release risk and regression watchman 90 s). A pipeline keeps the timeout it started with. An analysis that times out falls back to a faster classifier, then to rules, and records `llm_timeout: LLM timed out after N s` in its decision trail. A very low value on a slow model also counts against the language model's circuit breaker, which then pauses calls for a while.
 
-**Settings → AI → AI evaluation** (`/settings/ai-eval`) measures the AI tier itself; see [AI evaluation](#ai-evaluation) below.
+**Admin → AI → AI evaluation** (`/settings/ai-eval`) measures the AI tier itself; see [AI evaluation](#ai-evaluation) below.
 
 ### How the ML classifier activates
 
@@ -48,7 +48,7 @@ The card reads `GET /api/v1/settings/ai/ml/status` (QA lead and above); **Train 
 
 ### Changing the embedder
 
-Vectors made by one embedding model cannot be compared with another's, so TestLookup never mixes them. The embedder and the **Collection prefix** (**Settings → Data & storage**) together make a **generation** of vector collections. The generation **in use** serves every read and write; changing either setting (or **Re-embed now**) builds a new generation in the background and switches to it only when it is complete.
+Vectors made by one embedding model cannot be compared with another's, so TestLookup never mixes them. The embedder and the **Collection prefix** (**Admin → System → Data & storage**) together make a **generation** of vector collections. The generation **in use** serves every read and write; changing either setting (or **Re-embed now**) builds a new generation in the background and switches to it only when it is complete.
 
 - **Bundled MiniLM** (`default`) is ChromaDB's own `all-MiniLM-L6-v2`, run on the CPU inside the API and the workers. Offline it never downloads its weights: they come from the image or from `CHROMA_ONNX_MODEL_DIR` ([Offline model pack](offline-model-pack.md#embeddings-the-bundled-model-and-ollama)). Its collections keep the names earlier versions used (`test_case_search`, `knowledge_chunks`, …).
 - **Ollama** uses a model on your Ollama server (`nomic-embed-text:v1.5`, `mxbai-embed-large`, …); offline, the server must be on your own network, as for the language model. The model must be pulled (**Model Availability** lists it as required while it is in use or being built).
@@ -67,7 +67,7 @@ Every analysis carries a 0–100 **confidence score**, but its meaning depends o
 
 ## The confidence gate
 
-Automation acts on an AI conclusion only when its confidence clears the **Confidence Threshold** on `/settings/ai` (default `AI_CONFIDENCE_THRESHOLD`, 80). Below it, the automation does not act: the result is held for human review and marked **"low confidence — needs human review"** as a field of the API contract. The comparison is `confidence >= threshold`; a missing confidence never passes and is reported as *not evaluated*.
+Automation acts on an AI conclusion only when its confidence clears the **Confidence threshold (%)** on `/settings/ai` (default `AI_CONFIDENCE_THRESHOLD`, 80). Below it, the automation does not act: the result is held for human review and marked **"low confidence — needs human review"** as a field of the API contract. The comparison is `confidence >= threshold`; a missing confidence never passes and is reported as *not evaluated*.
 
 Each check is recorded (`{threshold, observed_confidence, passed, source}`, where `source` is `ai_config` for a stored override or `env_default`) and rolled up in the run's decision trail.
 
@@ -97,9 +97,9 @@ A provider that cannot take tool calls still answers, from the latest-runs data 
 
 ## LLM cost budget
 
-**Settings → AI → LLM cost budget** (`/settings/billing`) caps what each project spends on language-model calls.
+**Admin → AI → LLM cost budget** (`/settings/billing`) caps what each project spends on language-model calls.
 
-> **On for a new install.** Enforcement is behind the `llm_cost_budget` feature flag, which is on for a new install; an install upgraded from an earlier version keeps the state it had (off unless an administrator turned it on). With it off, no usage is recorded and no cap applies; the page still opens and shows zero spend and **UNLIMITED**. Turn the flag on or off under **Settings → System → Feature flags** ([feature-flag reference](../docs/operations/feature-flags.md)).
+> **On for a new install.** Enforcement is behind the `llm_cost_budget` feature flag, which is on for a new install; an install upgraded from an earlier version keeps the state it had (off unless an administrator turned it on). With it off, no usage is recorded and no cap applies; the page still opens and shows zero spend and **UNLIMITED**. Turn the flag on or off under **Admin → System → Feature flags** ([feature-flag reference](../docs/operations/feature-flags.md)).
 
 The page shows the current period's **Total spend**, **LLM calls**, **Projects over soft-warn** and **Projected overage charge**, and a row per project with spend, **Covered**, **Overage**, **Charge** (with a month-end projection under it, *proj. $X by month end*), cap, utilisation, status (**OK**, **SOFT_WARN**, **CAPPED** or **UNLIMITED**) and cap hits. Administrators edit a project's budget (**Edit**); others can **View** it:
 
@@ -120,7 +120,7 @@ Costs are computed from a built-in price table; `LLM_PRICE_OVERRIDES` (JSON, `{"
 
 ## AI evaluation
 
-**Settings → AI → AI evaluation** (`/settings/ai-eval`) has six tabs; `?tab=` keeps the one you are on (`overview`, `datasets`, `gate`, `stack`, `tiers`, `reviewer`). QA leads can read every tab; running an evaluation, the agent-stack gate or a pre-release gate, setting a baseline, creating datasets and reading a run's per-item outputs need an administrator (those controls are shown disabled, **Needs an administrator.**). **Tiers** and **Reviewer** are per project and for its QA leads: pick a project you lead in the top bar.
+**Admin → AI → AI evaluation** (`/settings/ai-eval`) has six tabs; `?tab=` keeps the one you are on (`overview`, `datasets`, `gate`, `stack`, `tiers`, `reviewer`). QA leads can read every tab; running an evaluation, the agent-stack gate or a pre-release gate, setting a baseline, creating datasets and reading a run's per-item outputs need an administrator (those controls are shown disabled, **Needs an administrator.**). **Tiers** and **Reviewer** are per project and for its QA leads: pick a project you lead in the top bar.
 
 - **Overview** — runtime evaluation provenance, **Human-AI Agreement (30d)**, **Training Label Health** (how much of the ML training pool is human-verified), decision-report evaluation, **Quality Drift**, recent evaluation runs (each marked **Legacy label agreement** or **Replay · rules / ml / llm**) and model version history.
 - **Datasets** — **Generate from Feedback** builds a dataset from your team's confirmations and corrections; **Seed Golden Datasets** loads the reference sets. Each dataset has **Run label agreement** (the old **Run Evaluation**) and **Evaluate candidate** (below); **Runs** lists its evaluation runs.
@@ -131,7 +131,7 @@ Costs are computed from a built-in price table; `LLM_PRICE_OVERRIDES` (JSON, `{"
 
 **Two metrics, kept apart.** Every evaluation run is one of two kinds. A **legacy label-agreement** run (every run before this release, the nightly scheduled run, and **Run label agreement**) scores the labels already stored in the dataset; it is kept and labelled as such, never recomputed, and **Quality Drift** averages only these. A **replay** run sends each dataset item through the real engine of a candidate and scores what comes back: classification and root cause through the classifier (rules, ML or the configured language model, with the same fallbacks as live analysis), duplicate detection through the defect detector's title-similarity check, release decisions through the project's release policy. A replay item whose engine fell back to another tier, timed out or failed is an **error**, never a correct answer; an item without an expected label is **unscored**; a metric over no scored items reads **Not measured**, never 0 %. The gate compares a replay only with a replay baseline measured on the same dataset; otherwise it answers **Not enough evidence** and says why.
 
-**Evaluate candidate** (administrators): pick a tier and up to 200 items, with a project chosen in the top bar (its LLM call budget and release policy apply). Only tiers the deployment can run are offered: ML needs a trained model; a language-model candidate is the configured model (configure a different one under **Settings → AI** first), with the current prompts, and under offline mode only a local provider (Ollama, LM Studio, LocalAI, vLLM). Duplicate detection and release decisions replay the rules engine only. One evaluation per dataset and tier runs at a time; the run is queued and processed in the background, item by item, and stops early (**partial**) when the project's LLM call budget for a run is used up or the worker stops. **Items** shows each item's expected and candidate output side by side (administrators only: a dataset built from feedback can contain text from every project).
+**Evaluate candidate** (administrators): pick a tier and up to 200 items, with a project chosen in the top bar (its LLM call budget and release policy apply). Only tiers the deployment can run are offered: ML needs a trained model; a language-model candidate is the configured model (configure a different one under **Admin → AI → AI configuration** first), with the current prompts, and under offline mode only a local provider (Ollama, LM Studio, LocalAI, vLLM). Duplicate detection and release decisions replay the rules engine only. One evaluation per dataset and tier runs at a time; the run is queued and processed in the background, item by item, and stops early (**partial**) when the project's LLM call budget for a run is used up or the worker stops. **Items** shows each item's expected and candidate output side by side (administrators only: a dataset built from feedback can contain text from every project).
 
 **Live shadow pairs** (QA leads and administrators of the project, signed in interactively; API keys and synthetic accounts are refused): while an agent runs in shadow mode with a local SLM and a language model both answering, sampled cases are recorded as pairs of the two tiers' outputs. **Label live pairs** shows the pending ones; **Incumbent correct**, **Candidate correct**, **Both correct** or **Neither** (and, for root-cause pairs, the right failure category) records a final label and an activity entry. A root-cause pair whose test someone already confirmed or corrected on **Failures** is labelled automatically each night. With **Include live labels**, a tier comparison counts the labelled pairs as extra evidence, each marked with where its label came from. Unlabelled pairs are deleted after 30 days (see [Retention and purge](administration.md)); labelled ones are kept as evidence. A deployment without local models (a rules-only install, or one that only uses a hosted model) records no pairs, and the tab says so: it can still evaluate rules and ML candidates and run every gate.
 
@@ -145,7 +145,7 @@ Settling a review needs the `QA_LEAD` role and membership of the project (or `AD
 
 ### The review gate date
 
-Whether an unreviewed report may leave the app is decided by an **enforcement date** an administrator sets on **Settings › AI › Review gate** (`/settings/review-gate`, `ADMIN` only). No date is set after an upgrade, which means **audit only**: nothing is withheld. A date in the future schedules enforcement; once it has passed (or when you set a past date, which the page asks you to confirm) the gate is enforced for every project. **Clear date** goes back to audit only.
+Whether an unreviewed report may leave the app is decided by an **enforcement date** an administrator sets on **Admin → AI → Review gate** (`/settings/review-gate`, `ADMIN` only). No date is set after an upgrade, which means **audit only**: nothing is withheld. A date in the future schedules enforcement; once it has passed (or when you set a past date, which the page asks you to confirm) the gate is enforced for every project. **Clear date** goes back to audit only.
 
 | | Audit only (no date, or a date still in the future) | Enforced (the date has passed) |
 |---|---|---|
@@ -156,7 +156,7 @@ Whether an unreviewed report may leave the app is decided by an **enforcement da
 - **What would have been withheld.** The page counts the `ai_report.distribution_would_refuse` audit rows of the last 30 days: the number of **runs** whose AI report would have been withheld and the number of **distribution attempts** (one per channel per attempt, so attempts outnumber runs), broken down by channel. When the audit log has less than 30 days of rows, the page says since when it counts. When the audit log cannot be read it says **Not measured**, never 0. Pick the date from these numbers, once reviewers are keeping up with the Approvals queue.
 - **The server override.** The environment variable **`REVIEW_GATE_ENFORCED=true`** enforces the gate whatever the date (the page says so and the date does not apply while it is on). `false`, the default, lets the date decide.
 - **When a change takes effect.** The server you saved on applies it at once; every other server and worker picks it up **within 30 seconds**.
-- **Who changed it.** Each change of the date is recorded on **Settings › Audit** (setting `review_gate`). API keys of an administrator can read the page's data (`GET /api/v1/settings/review-gate`) but only an administrator signed in interactively can change it (`PUT`).
+- **Who changed it.** Each change of the date is recorded on **Admin → Security & access → Audit dashboard** (setting `review_gate`). API keys of an administrator can read the page's data (`GET /api/v1/settings/review-gate`) but only an administrator signed in interactively can change it (`PUT`).
 
 ### The PR / MR comment after a review is accepted
 
@@ -164,7 +164,7 @@ When a QA lead accepts a run's AI report, TestLookup updates the run's existing 
 
 - It **edits** the comment TestLookup posted when the run was ingested; it never adds a new comment to the request. A run of the same request that is newer than the accepted one owns the comment, so accepting an older run's report leaves it alone.
 - It goes through the same switches as every GitHub / GitLab post: offline mode, the `github_checks` / `gitlab` flags, the integration's comment mode, the address safety check.
-- Each attempt leaves one row on **Activity** (category Integrations, and on the run's own activity), for example "PR comment updated with the reviewed AI labels. — Build 1042", "PR comment re-post skipped: offline mode (AI_OFFLINE_MODE=true). — Build 1042" or "PR comment re-post skipped: no GitHub integration for this project. — Build 7". A git host that does not answer in time is retried up to three times and then recorded as timed out (not as a failure); a refusal by the host is recorded with its status and also shows on Integration Health.
+- Each attempt leaves one row on **Activity log** (category Integrations, and on the run's own activity), for example "PR comment updated with the reviewed AI labels. — Build 1042", "PR comment re-post skipped: offline mode (AI_OFFLINE_MODE=true). — Build 1042" or "PR comment re-post skipped: no GitHub integration for this project. — Build 7". A git host that does not answer in time is retried up to three times and then recorded as timed out (not as a failure); a refusal by the host is recorded with its status and also shows on Integration Health.
 - A run with no PR / MR context in a project with no GitHub or GitLab integration has nothing to update and records nothing.
 
 ## AI history: every analysis is kept
@@ -179,7 +179,7 @@ The diff itself never needs a language model. Its one-paragraph narrative is wri
 
 **The Comparison Report** on Run Compare is a saved report. Opening a comparison shows it when it exists and never starts a model call. One is written after an analysed ingest (each suite of the run against the previous finished run of that suite on the same branch) and when a user who may trigger analysis clicks **Generate comparison report** (`POST /api/v1/runs/compare/report`: the `analysis.trigger` permission in the project, and `project:write` for a scoped API key). The **Advisory test evidence** panel on the same page makes no model call.
 
-How many versions are kept (by default 20 per run and kind, 10 per test result; version 1 and any version cited by a published decision report are never pruned) is part of the project's retention policy: see [Administration & settings](administration.md). **Export AI history** in a run's ⋯ menu downloads them as JSON; like other AI report exports it goes through the [human review gate](#the-human-review-gate-for-ai-reports) (`409` while enforced and unreviewed).
+How many versions are kept (by default 20 per run and kind, 10 per test result; version 1 and any version cited by a published decision report are never pruned) is part of the project's retention policy: see [Administration & settings](administration.md). **Export analysis history** in a run's **Export** menu downloads them as JSON; like other AI report exports it goes through the [human review gate](#the-human-review-gate-for-ai-reports) (`409` while enforced and unreviewed).
 
 ## How the ML classifier learns
 

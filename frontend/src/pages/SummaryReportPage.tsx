@@ -278,7 +278,7 @@ export default function SummaryReportPage() {
       <>
         <PageHeader
           compact
-          title="Summary Report"
+          title="Reports"
           subtitle="Consolidated pass / fail / skip / flaky across every test suite for the active project."
           helpTopic={HELP_TOPIC}
         />
@@ -295,7 +295,7 @@ export default function SummaryReportPage() {
   if (reportError && !data) {
     return (
       <>
-        <PageHeader compact title="Summary Report" subtitle={`Project: ${project.name}`} helpTopic={HELP_TOPIC} />
+        <PageHeader compact title="Reports" subtitle={`Project: ${project.name}`} helpTopic={HELP_TOPIC} />
         <DataUnavailable error={reportError} onRetry={() => void retryReport()} testId="summary-data-unavailable" />
       </>
     )
@@ -304,7 +304,7 @@ export default function SummaryReportPage() {
   if (isLoading && !data) {
     return (
       <>
-        <PageHeader compact title="Summary Report" subtitle={`Project: ${project.name}`} helpTopic={HELP_TOPIC} />
+        <PageHeader compact title="Reports" subtitle={`Project: ${project.name}`} helpTopic={HELP_TOPIC} />
         <div className="flex items-center justify-center py-16"><LoadingSpinner size="lg" /></div>
       </>
     )
@@ -358,7 +358,7 @@ export default function SummaryReportPage() {
           what each aggregation counts is the toggle's tooltip, §2). */}
       <PageHeader
         compact
-        title="Summary Report"
+        title="Reports"
         subtitle={data ? runFactsLine(data) : `Project: ${project.name}`}
         helpTopic={HELP_TOPIC}
         actions={viewsMenu ? <SavedViewsMenu {...viewsMenu} variant="ghost" /> : undefined}
@@ -498,7 +498,7 @@ export default function SummaryReportPage() {
                         <td className="px-4 py-2.5 text-[var(--color-text)] font-medium text-xs truncate max-w-[420px]" title={t.test_name}>{t.test_name}</td>
                         <td className="px-4 py-2.5 text-[var(--color-text-muted)] text-xs">{t.suite_name ?? '—'}</td>
                         <td className="px-4 py-2.5 text-[var(--color-text-muted)] text-xs">{t.class_name ?? '—'}</td>
-                        <td className="px-4 py-2.5 text-right text-xs tabular-nums text-[var(--status-failed)] font-medium">{fmtInt(t.failures)}</td>
+                        <td className="px-4 py-2.5 text-right text-xs tabular-nums text-[var(--status-failed-ink)] font-medium">{fmtInt(t.failures)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -786,10 +786,10 @@ function SuiteTable({ rows }: { rows: SummarySuiteRow[] }) {
                 </Link>
               </td>
               <td className="px-4 py-2.5 text-right text-xs tabular-nums">{fmtInt(s.total)}</td>
-              <td className="px-4 py-2.5 text-right text-xs tabular-nums text-[var(--status-passed)]">{fmtInt(s.passed)}</td>
-              <td className="px-4 py-2.5 text-right text-xs tabular-nums text-[var(--status-failed)]">{fmtInt(s.failed)}</td>
-              <td className="px-4 py-2.5 text-right text-xs tabular-nums text-[var(--status-skipped)]">{fmtInt(s.skipped)}</td>
-              <td className="px-4 py-2.5 text-right text-xs tabular-nums text-[var(--status-broken)]">{fmtInt(s.broken)}</td>
+              <td className="px-4 py-2.5 text-right text-xs tabular-nums text-[var(--status-passed-ink)]">{fmtInt(s.passed)}</td>
+              <td className="px-4 py-2.5 text-right text-xs tabular-nums text-[var(--status-failed-ink)]">{fmtInt(s.failed)}</td>
+              <td className="px-4 py-2.5 text-right text-xs tabular-nums text-[var(--status-skipped-ink)]">{fmtInt(s.skipped)}</td>
+              <td className="px-4 py-2.5 text-right text-xs tabular-nums text-[var(--status-broken-ink)]">{fmtInt(s.broken)}</td>
               <td className="px-4 py-2.5 text-right text-xs tabular-nums">
                 {/* W29d fit remedy 4: `leading-tight` keeps the 11 px chip inside the row's 12 px line
                     (its own 16 px line made each row 1.3 px taller: /reports/summary has 1 px of fold slack). */}

@@ -7,7 +7,7 @@ import { SWRConfig } from 'swr'
 import App from './App'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { installGlobalErrorHandlers, setReportContext, setTelemetrySuppressed } from './utils/errorReporting'
-import { recentFailedRequestIds } from './services/apiErrors'
+import { recentFailedRequestIds } from './services/apiErrorsCore'
 import './index.css'
 import './store/themeStore' // Apply saved theme on load (before first paint)
 import { useAuthStore } from './store/authStore'
@@ -59,3 +59,9 @@ ReactDOM.createRoot(rootElement).render(
 // D-0019: one account per browser profile. The cross-tab listeners (and the note saying why a tab reloaded) load
 // after the first render, off the eager bundle; the write guard is already in the auth store.
 void import('./store/authCrossTab').then(({ installAuthCrossTab }) => installAuthCrossTab())
+
+// What is only shown when something has failed is not in the eager bundle either: the sentences a failed request
+// reads as (issue 983) and the banner for a service that is down. Both load here, after the first render, so they
+// are there before anything fails; `api.ts` and `AppLayout` fetch them themselves if something fails sooner.
+void import('./services/apiErrors')
+void import('./components/layout/DegradedBanner')

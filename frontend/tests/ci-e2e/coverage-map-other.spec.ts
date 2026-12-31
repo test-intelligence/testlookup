@@ -21,6 +21,7 @@ import { landmark, type ApiHandlers } from '../lib/production-pages'
 import { assertHermetic, expectDrawn, expectNoErrorFrame, networkQuiet, openRollout, queryOf, section, sectionFrame } from '../lib/rollout'
 import { COVERAGE_MAP_PATH, COVERAGE_ON } from '../visual/production/fixtures'
 import { NEEDS_REVIEW_MAP, WIDE_MAP, WIDE_SUITES } from '../visual/production/fixtures-trends-coverage'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ viewport: { width: 1280, height: 4000 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
@@ -111,5 +112,5 @@ test('a suite with tests that need review: the action row, the table view, and t
     if (((await focused(page).textContent()) ?? '').trim() === 'Payments') break
   }
   await section(page, MAP.id).locator('[data-coverage-needs-review]').click()
-  await expect(page).toHaveURL(/\/test-management\?tab=suites&suite=Payments$/)
+  await expect(page).toHaveURL((url) => /\/test-management\?tab=suites&suite=Payments$/.test(withoutScope(url)))
 })

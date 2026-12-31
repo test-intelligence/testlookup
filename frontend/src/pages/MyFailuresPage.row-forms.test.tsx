@@ -86,14 +86,17 @@ describe('Inbox: Update status', () => {
     open('TESTER')
     expect(await screen.findByText('assigned')).toHaveTextContent('2 assigned')
     await press('test refunds', 'Update status')
-    pick(/^Defect created/)
+    // Issue 994: "Defect created" now continues to the defect form (`MyFailuresPage.triage.test.tsx`),
+    // so the status sent straight from this form is another one; and what changed is said in the bar
+    // above the table, which carries Undo, in place of a toast.
+    pick(/^Won't fix/)
     fireEvent.change(within(form()).getByRole('textbox'), { target: { value: '  SHOP-12  ' } })
     fireEvent.click(inForm('Update status'))
     expect(inForm('Saving…')).toBeDisabled()
     await act(async () => answer())
 
-    expect(service.updateTriageStatus.mock.calls).toEqual([['refunds', { status: 'DEFECT_CREATED', notes: 'SHOP-12' }]])
-    expect(toast.success).toHaveBeenCalledWith('Status updated to defect created')
+    expect(service.updateTriageStatus.mock.calls).toEqual([['refunds', { status: 'WONT_FIX', notes: 'SHOP-12' }]])
+    expect(screen.getByTestId('inbox-triage-report')).toHaveTextContent('"test refunds" set to "Won\'t fix".')
     await formGone()
     await waitFor(() => expect(screen.queryByText('test refunds')).toBeNull())
     expect(screen.getByText('test pays')).toBeInTheDocument()
@@ -103,11 +106,14 @@ describe('Inbox: Update status', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/my-failures')
   })
 
-  it('starts on "Reviewed & approved" with no notes, and offers no way back to pending', async () => {
+  // Issue 994: the first choice is named "No action needed" (it was "Reviewed & approved"); the value sent is the same.
+  it('starts on "No action needed" with no notes, and offers no way back to pending', async () => {
     service.updateTriageStatus.mockResolvedValue(failure('pays'))
     open()
     await press('test pays', 'Update status')
     expect(within(form()).getAllByRole('radio').map((r) => (r as HTMLInputElement).checked)).toEqual([true, false, false, false, false])
+    expect(within(form()).getByRole('radio', { name: /^No action needed/ })).toBeChecked()
+    expect(within(form()).queryByText(/Reviewed & approved/)).toBeNull()
     expect(within(form()).queryByRole('radio', { name: /pending/i })).toBeNull()
     fireEvent.change(within(form()).getByRole('textbox'), { target: { value: '   ' } })
     fireEvent.click(inForm('Update status'))

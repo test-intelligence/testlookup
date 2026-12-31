@@ -142,7 +142,7 @@ export default function MfaChallengePanel({
       {error && !expired && (
         <p
           role="alert"
-          className="rounded border border-[var(--status-failed-bd)] bg-[var(--status-failed-bg-soft)] px-3 py-2 text-xs text-[var(--status-failed)]"
+          className="rounded border border-[var(--status-failed-bd)] bg-[var(--status-failed-bg-soft)] px-3 py-2 text-xs text-[var(--status-failed-ink)]"
         >
           {error.message}
         </p>

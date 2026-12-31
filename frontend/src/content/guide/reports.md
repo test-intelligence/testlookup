@@ -14,8 +14,8 @@ Everything TestLookup can produce, what generates it, and where it lands: the ru
 | **Release decision** | `release_risk` | Deep pipeline | Narrative only | Release gate |
 | **Defect** | `defect_commander` or manual | Gated / manual | Title + description | Defects |
 | **Run comparison** | Compare | On request | Yes — narrative | Runs → Compare |
-| **Run report PDF** | Run page **⋯ → Export PDF** | On request | Mixed | Download |
-| **Evidence bundle** | Run page **⋯ → Download evidence bundle** | On request | Mixed | Download |
+| **Run report PDF** | Run page **Export → Export PDF** | On request | Mixed | Download |
+| **Evidence bundle** | Run page **Export → Download evidence bundle** | On request | Mixed | Download |
 | **Release gate PDF / shared link** | Release gate **⋯** menu | On request | Mixed | Download / read-only link |
 | **Chart exports** | Each chart's **Export** menu | On request | No | Download: PNG, SVG or CSV |
 | **Summary report files** | Summary report | On request, or in the background | No | Download: PDF or Excel |
@@ -30,7 +30,7 @@ The rule of thumb: **counts, scores and verdicts are computed; prose is generate
 
 - A run summary's *numbers* are arithmetic; its *sentences* may be model-written.
 - A release decision's *recommendation and risk score* are computed; the explanation around them may be generated.
-- Flaky scores and cluster memberships involve **no** generative AI at all.
+- Flaky scores and [cluster](/docs/concepts#c) memberships involve **no** generative AI at all.
 
 > **A summary is not always model-written.** When a stage falls back, its result carries `fallback_used: true` and a reason. The wording you are reading may be deterministic text produced without a model — the contract on the result tells you which, so a fallback is never presented as a model's judgement.
 
@@ -48,7 +48,7 @@ Reports reflect the run they were generated from. Re-running analysis produces a
 
 ## The summary report
 
-**Reports → Summary** (`/reports/summary`, titled **Summary Report**) rolls up one project over a window (1, 7, 14, 30 or 90 days); it asks you to pick a single project. It shows **Total tests**, **Pass %**, **Fail %**, **Broken %** and **Flaky**, a per-suite breakdown, the trend and the top failing tests.
+**Reports → Summary** (`/reports/summary`, titled **Reports**) rolls up one project over a window (1, 7, 14, 30 or 90 days); it asks you to pick a single project. It shows **Total tests**, **Pass %**, **Fail %**, **Broken %** and **Flaky**, a per-suite breakdown, the trend and the top failing tests.
 
 Its **aggregation** setting decides what is counted:
 
@@ -67,7 +67,7 @@ The Summary report's **⋯** menu offers **Export PDF**, **Export Excel**, **Exp
 - Your access is checked again when the file is generated and when it is downloaded: losing project access stops both.
 - Every export is recorded in the audit log with its scope and size.
 
-The **analysis report** is one self-contained HTML file (`testlookup-report-<project>-<date>.html`) that works offline: an executive summary, the runs, new and recurring failures, flaky tests and quarantines, the slowest tests, the latest release-gate verdict, linked defects and failures by owning team, for the last day or the last 7 days. The same file can be attached to a daily or weekly email digest (**Admin → Integrations → Digests & views**).
+The **analysis report** is one self-contained HTML file (`testlookup-report-<project>-<date>.html`) that works offline: an executive summary, the runs, new and recurring failures, flaky tests and [quarantines](/docs/concepts#q), the slowest tests, the latest release-gate [verdict](/docs/concepts#v), linked defects and failures by owning team, for the last day or the last 7 days. The same file can be attached to a daily or weekly email [digest](/docs/concepts#d) (**Admin → Integrations → Digests & views**).
 
 To export one chart instead, use its **Export** menu: see [Charts and visual analysis](/docs/charts).
 
@@ -79,11 +79,11 @@ The **Trends** page's **⋯** menu, beside its filters, offers the page as a rep
 - **Email report…** (QA leads and administrators) opens a form under the page header that states what will be sent (for example `Trends · last 14 days · suite payments · release 2.4`). Tick project members — service accounts, synthetic accounts and deactivated users are not listed — and add up to 5 other addresses, at most 10 recipients in all. **Send** sends each recipient their own message (a project member gets the report sections chosen for them), and confirms "Sent to 2 recipients". The numbers in the email are the page's numbers, from the same data.
 - **Compare runs** opens [Run compare](/docs/runs#comparing-two-runs) for the latest two runs of the suite you selected (or the empty comparison when no suite is selected). It needs one project selected.
 
-The email goes through the mail server saved in **Settings › Notifications** ([Email (SMTP) and channels](/docs/administration#email-smtp-and-channels)). The form checks it before you send: when no relay is configured it says `Email is not configured — Settings › Notifications.` and **Send** stays disabled. With **offline mode** on (the default), a relay outside your network is refused, and so is any recipient outside the domains your administrator allows; the form shows the refusal's own text. A relay that does not answer within 20 seconds is reported as such — the report may still arrive, so check before sending again. Each email sent is recorded in the project's activity log with the number of recipients (never their addresses); each PDF export is recorded in the audit log.
+The email goes through the mail server saved in **Admin → Integrations → Email (SMTP) & channels** ([Email (SMTP) and channels](/docs/administration#email-smtp-and-channels)). The form checks it before you send: when no relay is configured it says `Email is not configured — Settings › Notifications.` and **Send** stays disabled. With **offline mode** on (the default), a relay outside your network is refused, and so is any recipient outside the domains your administrator allows; the form shows the refusal's own text. A relay that does not answer within 20 seconds is reported as such — the report may still arrive, so check before sending again. Each email sent is recorded in the project's activity log with the number of recipients (never their addresses); each PDF export is recorded in the audit log.
 
 ## Value metrics
 
-**Reports → Value** (`/value-metrics`, titled **Value Metrics**) answers "what is this saving us": an estimate of **engineer-hours saved** over the window you pick (7, 14, 30 or 90 days, or a year), its full-time equivalent, a monthly trend, and the counters behind it (**Defects grouped**, **Duplicates avoided**, **Flaky tests found**, **Releases blocked**, **Run reports**). The headline follows the window picker like the counters do, and says which window it covers (`Eng-hours saved · last 14 days`). **How is this calculated?** opens the full method.
+**Reports → Value** (`/value-metrics`) answers "what is this saving us": an estimate of **engineer-hours saved** over the window you pick (7, 14, 30 or 90 days, or a year), its full-time equivalent, a monthly trend, and the counters behind it (**Defects grouped**, **Duplicates avoided**, **Flaky tests found**, **Releases blocked**, **Run reports**). The headline follows the window picker like the counters do, and says which window it covers (`Eng-hours saved · last 14 days`). **How is this calculated?** opens the full method.
 
 ### How the hours are estimated
 
@@ -113,7 +113,7 @@ The page shows "Not enough data yet to estimate engineering hours saved." with t
 
 ## Sharing and retention
 
-**⋯ → Share report** on the release gate opens a form. Choose the layout and how long the link lasts (1, 7, 14 or 30 days; 7 is the default), press **Create link**, then **Copy**. The link is shown only once. Anyone with it can open the decision report without signing in, as a web page or a PDF, until it expires or is revoked; the form lists the run's links and can revoke them. Every access is recorded in the audit log. If human review of AI reports is mandatory, an unreviewed report cannot be shared.
+**⋯ → Share report** on the [release gate](/docs/concepts#r) opens a form. Choose the layout and how long the link lasts (1, 7, 14 or 30 days; 7 is the default), press **Create link**, then **Copy**. The link is shown only once. Anyone with it can open the decision report without signing in, as a web page or a PDF, until it expires or is revoked; the form lists the run's links and can revoke them. Every access is recorded in the audit log. If human review of AI reports is mandatory, an unreviewed report cannot be shared.
 
 How long runs, artifacts and audit records are kept is an administrative setting; see [Settings and administration](/docs/administration#retention-and-purge).
 

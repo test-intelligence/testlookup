@@ -127,3 +127,46 @@ describe('DefectIntakeModal — severity chips', () => {
     expect(chip('P0').style.color).toBe('var(--ui-danger-ink)')
   })
 })
+
+// Issue 994: the Inbox opens this form from a failure, already filled in.
+describe('DefectIntakeModal — opened from a failure', () => {
+  it('starts with the failure written in, and hands the new defect to onCreated before it closes', async () => {
+    const order: string[] = []
+    const onCreated = vi.fn(async () => { order.push('created') })
+    const onClose = vi.fn(() => { order.push('closed') })
+    render(
+      <DefectIntakeModal
+        projectId="p-1"
+        prefillTitle="test_pay: TimeoutError"
+        prefillDescription={'Test: test_pay\nError: TimeoutError'}
+        prefillTestName="test_pay"
+        prefillSuiteName="Checkout"
+        intro="This failure is filled in."
+        onCreated={onCreated}
+        onClose={onClose}
+      />,
+    )
+    expect(screen.getByLabelText(/^Title/)).toHaveValue('test_pay: TimeoutError')
+    expect(screen.getByLabelText(/^Description/)).toHaveValue('Test: test_pay\nError: TimeoutError')
+    expect(screen.getByLabelText(/^Test name/)).toHaveValue('test_pay')
+    expect(screen.getByLabelText(/^Suite name/)).toHaveValue('Checkout')
+    expect(screen.getByText('This failure is filled in.')).toBeInTheDocument()
+    // Already valid: no typing needed before Create defect.
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Create defect' })) })
+    expect(analytics.createDefect).toHaveBeenCalledWith(expect.objectContaining({
+      project_id: 'p-1', title: 'test_pay: TimeoutError', description: 'Test: test_pay\nError: TimeoutError',
+      test_name: 'test_pay', suite_name: 'Checkout',
+    }))
+    expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 'd-123456789' }))
+    expect(order).toEqual(['created', 'closed'])
+  })
+
+  it('a refused defect never reaches onCreated', async () => {
+    analytics.createDefect.mockRejectedValue({ response: { status: 403, data: { detail: 'QA engineer role required' } } })
+    const onCreated = vi.fn()
+    render(<DefectIntakeModal projectId="p-1" prefillTitle="test_pay fails" onCreated={onCreated} onClose={vi.fn()} />)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Create defect' })) })
+    expect(await screen.findByText('QA engineer role required')).toBeInTheDocument()
+    expect(onCreated).not.toHaveBeenCalled()
+  })
+})

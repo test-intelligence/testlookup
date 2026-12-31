@@ -1,6 +1,6 @@
 # System health page
 
-**Settings → System health** (`/settings/system-health`) is one page for an administrator who needs to know whether TestLookup is working and where to look next. It reads what TestLookup already measures and links to the monitoring tools you run. It does not replace them.
+**Admin → System → System health** (`/settings/system-health`) is one page for an administrator who needs to know whether TestLookup is working and where to look next. It reads what TestLookup already measures and links to the monitoring tools you run. It does not replace them.
 
 Only an administrator can open it. Anyone else who opens the address is told so, and the page requests nothing for them.
 
@@ -37,7 +37,7 @@ The reference Compose profile publishes Grafana on port 3001 and the Jaeger sear
 
 ## Active alerts
 
-The alert list comes from the Prometheus named by `PROMETHEUS_URL`, the same server **Settings → Performance** uses. The page lists the alerts Prometheus reports as firing or pending, firing first and the most severe first. It shows at most 50 and says how many there are in all.
+The alert list comes from the Prometheus named by `PROMETHEUS_URL`, the same server **Admin → System → Performance** uses. The page lists the alerts Prometheus reports as firing or pending, firing first and the most severe first. It shows at most 50 and says how many there are in all.
 
 An alert shows its `summary` annotation, or its `description` when it has no summary, and a **Runbook** link when its `runbook_url` annotation is an `http://` or `https://` address without credentials.
 

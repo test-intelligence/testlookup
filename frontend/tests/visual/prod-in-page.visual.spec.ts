@@ -101,7 +101,7 @@ for (const theme of THEMES) {
     const { api, errors } = await openRollout(page, `/release-gate/${RUN_ID}`, {
       theme,
       handlers: [[`/api/v1/reports/runs/${RUN_ID}/share-links`, () => []], ...releaseGateOn({ clusters: GATE_CLUSTERS })],
-      ready: (p) => p.getByRole('meter', { name: 'Risk Score' }),
+      ready: (p) => p.getByRole('meter', { name: 'Risk score' }),
     })
     await page.getByRole('button', { name: 'More actions' }).click()
     await page.getByRole('menuitem', { name: /Share report/ }).click()
@@ -249,7 +249,7 @@ for (const theme of THEMES) {
       .filter({ has: page.getByText('test_checkout_step_1', { exact: true }) })
     await row.getByRole('button', { name: 'Update status' }).click()
     const triage = opened(page, 'Update triage status')
-    await expect(triage.getByRole('radio', { name: /^Reviewed & approved/ })).toBeChecked()
+    await expect(triage.getByRole('radio', { name: /^No action needed/ })).toBeChecked()
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await networkQuiet(page, api)
     await visualRegion(page, 'inbox-row-triage', theme, triage)

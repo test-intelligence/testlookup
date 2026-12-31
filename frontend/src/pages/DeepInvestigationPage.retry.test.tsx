@@ -234,13 +234,13 @@ describe('RunDeepClusters — the run page\'s Analysis tab', () => {
       </MemoryRouter>,
     )
 
-  it('a failed investigation offers "Retry from last successful stage" beside "Analyze failures"; it retries, never re-triggers', async () => {
+  it('a failed investigation offers "Retry from last successful stage" beside "Deep analyse"; it retries, never re-triggers', async () => {
     let resolve: (v: unknown) => void = () => {}
     retryPipeline.mockReturnValue(new Promise((r) => { resolve = r }))
     renderClusters()
     const section = screen.getByRole('region', { name: 'Deep investigation' })
     expect(within(section).getByText('last investigation failed')).toBeInTheDocument()
-    expect(within(section).getByRole('button', { name: /Analyze failures/ })).toBeInTheDocument()
+    expect(within(section).getByRole('button', { name: 'Deep analyse' })).toBeInTheDocument()
     const retry = within(section).getByTestId('deep-retry')
     fireEvent.click(retry)
     expect(within(section).getByTestId('deep-retry')).toBeDisabled()

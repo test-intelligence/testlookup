@@ -50,7 +50,7 @@ test.describe('Activity tab', () => {
     // Admin. The sidebar must still say where the reader is: Admin, the place
     // that owns /activity, is the active item.
     await page.goto('/activity');
-    await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible({
+    await expect(page.getByRole('heading', { level: 1, name: 'Activity log' })).toBeVisible({
       timeout: 15_000,
     });
 

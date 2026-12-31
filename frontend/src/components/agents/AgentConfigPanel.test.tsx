@@ -125,6 +125,23 @@ describe('AgentConfigPanel', () => {
     expect(screen.getByText(/Version/)).toBeInTheDocument()
   })
 
+  // Issue 998: tiers and tools read in words; the stored name is the option's value and the tool's tooltip.
+  it('prints no stored tier or tool name', async () => {
+    await mockConfigs([view('agent.summary.v1')])
+    render(<AgentConfigPanel projectId="proj-1" />)
+    const panel = screen.getByTestId('agent-config-agent.summary.v1')
+    const tier = screen.getByLabelText('Model tier') as HTMLSelectElement
+    expect(Array.from(tier.options, (o) => o.value).sort()).toEqual(['auto', 'deterministic', 'llm', 'slm'])
+    expect(Array.from(tier.options, (o) => o.text)).toEqual(expect.arrayContaining([
+      'Rules only, no model, fastest', 'Small model, fast, low cost', 'Large model, most thorough, higher cost',
+    ]))
+    const logs = screen.getByLabelText('Logs')
+    expect(logs).toBeChecked()
+    expect(logs.parentElement?.querySelector('[title="query_splunk_logs"]')).toHaveTextContent('Logs')
+    const { expectNoStoredValues } = await import('@/test/storedValues')
+    expectNoStoredValues(panel)
+  })
+
   it('switching agents re-seeds the form, so edits never carry over to another agent', async () => {
     const triage = view('agent.triage.v1', { source: 'project', config_version: 1 })
     triage.config.retry.max_attempts = 2
@@ -150,8 +167,8 @@ describe('AgentConfigPanel', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Suggest' }))
     fireEvent.change(screen.getByLabelText('Max attempts'), { target: { value: '3' } })
     fireEvent.change(screen.getByLabelText('Model tier'), { target: { value: 'slm' } })
-    fireEvent.click(screen.getByLabelText('query_splunk_logs'))
-    fireEvent.click(screen.getByLabelText('fetch_app_metrics'))
+    fireEvent.click(screen.getByLabelText('Logs'))
+    fireEvent.click(screen.getByLabelText('Application metrics'))
     fireEvent.change(screen.getByLabelText('Max cost (USD) / run'), { target: { value: '1.25' } })
     fireEvent.click(save)
 

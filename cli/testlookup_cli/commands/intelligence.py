@@ -3,24 +3,29 @@ import asyncio
 
 import typer
 
-from testlookup_cli import client, output
-from testlookup_cli.commands.ai_history import ai_history
+from testlookup_cli import client, options, output
+from testlookup_cli.commands.ai_history import AI_HISTORY_EXAMPLES, ai_history
 from testlookup_cli.errors import exit_code_for
 
 intelligence_app = typer.Typer(name="intelligence", help="Run intelligence and AI analysis")
 
 
-@intelligence_app.command("show")
+@intelligence_app.command("show", epilog=options.examples(
+    "testlookup intelligence show <run-id>",
+    "testlookup intelligence show <run-id> -o json",
+))
 def show(
     run_id: str = typer.Argument(..., help="Run ID"),
-    profile_name: str = typer.Option(None, "--profile"),
-    output_format: str = typer.Option("table", "--output", "-o"),
+    profile_name: str = options.profile(),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
 ):
     """Show run intelligence summary."""
+    output_format = options.resolve_output(output_format, as_json)
     try:
         data = asyncio.run(client.request("GET", f"/api/v1/runs/{run_id}/intelligence", profile_name=profile_name))
-        if output_format == "json":
-            output.print_json(data)
+        if output_format in options.STRUCTURED:
+            output.print_structured(data, output_format)
         else:
             run = data.get("run", {})
             # Every value below comes from the server (the summary from an AI
@@ -49,19 +54,30 @@ def show(
         raise typer.Exit(exit_code_for(e))
 
 
-@intelligence_app.command("refresh")
+@intelligence_app.command("refresh", epilog=options.examples(
+    "testlookup intelligence refresh <run-id>",
+    "testlookup intelligence refresh <run-id> -o json",
+))
 def refresh(
     run_id: str = typer.Argument(..., help="Run ID"),
-    profile_name: str = typer.Option(None, "--profile"),
+    profile_name: str = options.profile(),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
 ):
     """Force refresh the intelligence snapshot."""
+    output_format = options.resolve_output(output_format, as_json)
     try:
-        asyncio.run(client.request("POST", f"/api/v1/runs/{run_id}/intelligence/refresh", profile_name=profile_name))
+        data = asyncio.run(client.request("POST", f"/api/v1/runs/{run_id}/intelligence/refresh", profile_name=profile_name))
+        if output_format in options.STRUCTURED:
+            # The server's answer when it sent one, else the fact itself: always one document.
+            output.print_structured(data if data else {"run_id": run_id, "refreshed": True}, output_format)
+            return
         output.print_success(f"Intelligence refreshed for run {run_id}")
     except Exception as e:
         output.print_error(str(e))
         raise typer.Exit(exit_code_for(e))
 
 
-# AIH-07: ``testlookup intelligence history <run>`` is ``testlookup ai-history``.
-intelligence_app.command("history")(ai_history)
+# AIH-07: ``testlookup intelligence history <run>`` is ``testlookup ai-history``. One name is
+# shown (issue 991): this one still works and is left out of help.
+intelligence_app.command("history", hidden=True, epilog=AI_HISTORY_EXAMPLES)(ai_history)

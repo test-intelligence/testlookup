@@ -180,6 +180,9 @@ const EnvironmentsSection = lazyWithRetry(() => import('@/pages/test-management/
 
 const HELP_TOPIC = helpTopicParam('/test-management')
 
+/** The results a tester can record for a plan's test case (the server's own list; issue 981 added Skipped here). */
+const RECORDABLE_RESULTS = ['passed', 'failed', 'blocked', 'skipped'] as const
+
 const PLAN_STATUS_COLORS: Record<string, string> = {
   draft:       'bg-[var(--color-bg-hover)] text-[var(--color-text-secondary)] border border-[var(--color-border-light)]',
   active:      'bg-[var(--color-bg-secondary)]/80 text-[var(--color-text-secondary)] border border-[var(--color-border-light)]',
@@ -789,7 +792,7 @@ function CaseDetailPanel({
                     </div>
                     {aiResult.grade && (
                       <div className="text-center">
-                        <p className="text-3xl font-bold text-[var(--status-passed)]">{aiResult.grade}</p>
+                        <p className="text-3xl font-bold text-[var(--status-passed-ink)]">{aiResult.grade}</p>
                         <p className="text-xs text-[var(--color-text-muted)]">Grade</p>
                       </div>
                     )}
@@ -802,7 +805,7 @@ function CaseDetailPanel({
                         {aiResult.issues.map((issue, i) => (
                           <div key={i} className="flex items-start gap-2 bg-[var(--color-bg-secondary)] rounded p-2.5">
                             <AlertCircle className={clsx('h-3.5 w-3.5 mt-0.5 flex-shrink-0',
-                              issue.severity === 'critical' ? 'text-[var(--status-failed)]' : issue.severity === 'major' ? 'text-[var(--status-broken)]' : 'text-[var(--status-broken)]'
+                              issue.severity === 'critical' ? 'text-[var(--status-failed-ink)]' : issue.severity === 'major' ? 'text-[var(--status-broken-ink)]' : 'text-[var(--status-broken-ink)]'
                             )} />
                             <div>
                               <p className="text-xs font-medium text-[var(--color-text-secondary)]">{issue.category}{issue.step ? ` (Step #${issue.step})` : ''}</p>
@@ -831,8 +834,8 @@ function CaseDetailPanel({
                       <p className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-2">Positive Aspects</p>
                       <ul className="space-y-1">
                         {aiResult.positive_aspects.map((p, i) => (
-                          <li key={i} className="flex items-center gap-2 text-xs text-[var(--status-passed)]">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-passed)] flex-shrink-0" />
+                          <li key={i} className="flex items-center gap-2 text-xs text-[var(--status-passed-ink)]">
+                            <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-passed-ink)] flex-shrink-0" />
                             {p}
                           </li>
                         ))}
@@ -1734,7 +1737,7 @@ export function TestCasesTab({
                       aria-label="AI Generate"
                       title="AI Generate"
                       className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-sm rounded-md border transition-colors"
-                      style={{ color: 'var(--status-flaky)', borderColor: 'color-mix(in srgb, var(--status-flaky) 30%, transparent)', background: 'color-mix(in srgb, var(--status-flaky) 6%, transparent)' }}
+                      style={{ color: 'var(--status-flaky-ink)', borderColor: 'color-mix(in srgb, var(--status-flaky) 30%, transparent)', background: 'color-mix(in srgb, var(--status-flaky) 6%, transparent)' }}
                     >
                       <Sparkles className="h-3.5 w-3.5" />{!activeCase && ' AI Generate'}
                     </button>
@@ -2207,8 +2210,17 @@ function CaseRow({
               className={SELECT_BOX}
             />
           )}
-          <span className="text-sm font-medium text-[var(--color-text)] truncate" title={tc.title}>{tc.title}</span>
-          {tc.ai_generated && <Sparkles className="h-3 w-3 text-[var(--status-flaky)] flex-shrink-0" aria-label="AI generated" />}
+          {/* Issue 1000: the title is a real button (it opens the case, as the row does). */}
+          <button
+            type="button"
+            data-case-open=""
+            title={tc.title}
+            className="min-w-0 truncate text-left text-sm font-medium text-[var(--color-text)] hover:underline"
+            onClick={(event) => { event.stopPropagation(); onRowClick(tc) }}
+          >
+            {tc.title}
+          </button>
+          {tc.ai_generated && <Sparkles className="h-3 w-3 text-[var(--status-flaky-ink)] flex-shrink-0" aria-label="AI generated" />}
           {tc.source === 'automation' && (
             <span
               title="Discovered via an automation run — not authored in the test catalog"
@@ -2277,7 +2289,7 @@ function CaseRow({
             disabled={!deprecateAllowed}
             title={deprecateAllowed ? (lifecycleV2 ? 'Deprecate' : 'Delete') : 'Deprecation is not allowed from the current state'}
             aria-label={`${lifecycleV2 ? 'Deprecate' : 'Delete'} ${tc.title}`}
-            className="text-[var(--color-text-faint)] transition-colors p-1 enabled:hover:text-[var(--status-failed)] disabled:cursor-not-allowed disabled:opacity-40"
+            className="text-[var(--color-text-faint)] transition-colors p-1 enabled:hover:text-[var(--status-failed-ink)] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
@@ -2408,10 +2420,10 @@ function LastRunCell({ status, at }: { status: string | undefined; at: string | 
   const isPass = /pass/i.test(s)
   const isFail = /fail|error|broken/i.test(s)
   if (isFail) {
-    return <span className="text-xs" style={{ color: 'var(--status-failed)' }}>FAIL · {ageLabel}</span>
+    return <span className="text-xs" style={{ color: 'var(--status-failed-ink)' }}>FAIL · {ageLabel}</span>
   }
   if (isPass) {
-    return <span className="text-xs" style={{ color: 'var(--status-passed)' }}>PASS · {ageLabel}</span>
+    return <span className="text-xs" style={{ color: 'var(--status-passed-ink)' }}>PASS · {ageLabel}</span>
   }
   // Only a person records this one, in a test plan.
   if (s === 'blocked') {
@@ -2471,7 +2483,7 @@ function EmptyStateBlock({
             <button
               onClick={onAiGenerate}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-sm rounded-md border"
-              style={{ color: 'var(--status-flaky)', borderColor: 'color-mix(in srgb, var(--status-flaky) 30%, transparent)', background: 'color-mix(in srgb, var(--status-flaky) 6%, transparent)' }}
+              style={{ color: 'var(--status-flaky-ink)', borderColor: 'color-mix(in srgb, var(--status-flaky) 30%, transparent)', background: 'color-mix(in srgb, var(--status-flaky) 6%, transparent)' }}
             >
               <Sparkles className="h-3.5 w-3.5" /> AI Generate
             </button>
@@ -2534,10 +2546,14 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false, r
     }
   }
 
+  // Issue 981: which row's "Record result" choice is open (one at a time).
+  const [recordFor, setRecordFor] = useState<string | null>(null)
+
   const handleExecute = async (itemId: string, execStatus: string) => {
     setExecuting(itemId)
     try {
       await testManagementService.executeItem(planId, itemId, { execution_status: execStatus })
+      setRecordFor(null)
       mutate()
       onMutate()
       if (runs) void planRuns.mutate()
@@ -2556,11 +2572,11 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false, r
 
   const EXEC_COLORS: Record<string, string> = {
     not_run: 'text-[var(--color-text-muted)]',
-    passed:  'text-[var(--status-passed)]',
-    failed:  'text-[var(--status-failed)]',
-    blocked: 'text-[var(--status-broken)]',
+    passed:  'text-[var(--status-passed-ink)]',
+    failed:  'text-[var(--status-failed-ink)]',
+    blocked: 'text-[var(--status-broken-ink)]',
     // W29a UIX-03: a skipped RESULT is the skipped hue (was muted grey).
-    skipped: 'text-[var(--status-skipped)]',
+    skipped: 'text-[var(--status-skipped-ink)]',
   }
   // S-E-3: the stored status in words, not the enum with its underscores replaced.
   const EXEC_LABELS: Record<string, string> = {
@@ -2670,25 +2686,50 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false, r
                 />
               </td>
               <td className="td text-right">
-                <div className="flex items-center justify-end gap-1">
-                  {canRecord && !item.record_refusal && ['passed','failed','blocked'].map(s => (
-                    <button
-                      key={s}
-                      disabled={executing === item.id}
-                      onClick={() => handleExecute(item.id, s)}
-                      className={clsx(
-                        'text-xs px-2 py-0.5 rounded transition-colors',
-                        s === 'passed'  ? 'bg-[var(--status-passed-bg)] text-[var(--status-passed-ink)] hover:bg-[var(--status-passed-bd)]' :
-                        s === 'failed'  ? 'bg-[var(--status-failed-bg)] text-[var(--status-failed-ink)] hover:bg-[var(--status-failed-bd)]' :
-                                          'bg-[var(--status-broken-bg)] text-[var(--status-broken-ink)] hover:bg-[var(--status-broken-bd)]'
-                      )}
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
+                {/* Issue 981: ONE button that opens the choice under the row. The three result buttons used to
+                    sit here, coloured like status chips: one click on what read as a status recorded a result. */}
+                {canRecord && !item.record_refusal && (
+                  <button
+                    type="button"
+                    className="btn-secondary whitespace-nowrap text-xs"
+                    aria-expanded={recordFor === item.id}
+                    disabled={executing === item.id}
+                    onClick={() => setRecordFor((open) => (open === item.id ? null : item.id))}
+                    data-plan-item-record={item.id}
+                  >
+                    Record result
+                  </button>
+                )}
               </td>
             </tr>
+            {recordFor === item.id && canRecord && !item.record_refusal && (
+              <InlineRowSection colSpan={6} dataAttributes={{ 'data-plan-item-record-row': item.id }}>
+                <div role="group" aria-label={`Record a result for ${item.test_case_title || 'this test case'}`} className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="text-[var(--color-text-secondary)]">
+                    Record a result for <strong>{item.test_case_title || 'this test case'}</strong>:
+                  </span>
+                  {RECORDABLE_RESULTS.map((result) => (
+                    <button
+                      key={result}
+                      type="button"
+                      className="btn-secondary text-xs"
+                      disabled={executing === item.id}
+                      onClick={() => void handleExecute(item.id, result)}
+                    >
+                      {EXEC_LABELS[result]}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)] px-2 py-1 disabled:opacity-50"
+                    disabled={executing === item.id}
+                    onClick={() => setRecordFor(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </InlineRowSection>
+            )}
             {(openVersion === `${item.id}:ran` || openVersion === `${item.id}:pinned`) && (
               <InlineRowSection colSpan={6} dataAttributes={{ 'data-plan-item-version-row': item.id }}>
                 <PlanItemVersionSteps item={item} kind={openVersion === `${item.id}:pinned` ? 'pinned' : 'ran'} />
@@ -2871,6 +2912,8 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
   const [expandedPlan, setExpandedPlan] = useState<string | null>(linkedPlan.id)
   // TM-3 V1 / TM-5: what the open plan shows under its buttons: its test cases, its runs, or its history.
   const [planView, setPlanView] = useState<'history' | 'items' | 'runs'>('items')
+  /** Open or close a plan's card (its name, its chevron and its header all do this). */
+  const togglePlan = (planId: string) => { setExpandedPlan(expandedPlan === planId ? null : planId); setPlanView('items') }
   // TM-8: the plan whose Delete was clicked; the question shows under its buttons.
   const [deletingPlan, setDeletingPlan] = useState<string | null>(null)
   // TM-5: a run opens in place of the plans (`?planRun=<id>`); the list keeps its page and its open plan.
@@ -3051,12 +3094,23 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
               <div key={plan.id} className="card p-0">
                 <div
                   className="p-4 cursor-pointer hover:bg-[var(--color-bg-hover)]/50 transition-colors rounded-xl"
-                  onClick={() => { setExpandedPlan(expandedPlan === plan.id ? null : plan.id); setPlanView('items') }}
+                  onClick={() => togglePlan(plan.id)}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-3 mb-1">
-                        <h3 className="text-sm font-semibold text-[var(--color-text)] truncate">{plan.name}</h3>
+                        <h3 className="text-sm font-semibold text-[var(--color-text)] truncate">
+                          {/* Issue 1000: the name is a real button (it opens the plan, as the card's header does). */}
+                          <button
+                            type="button"
+                            data-plan-open={plan.id}
+                            aria-expanded={expandedPlan === plan.id}
+                            className="max-w-full truncate text-left hover:underline"
+                            onClick={(e) => { e.stopPropagation(); togglePlan(plan.id) }}
+                          >
+                            {plan.name}
+                          </button>
+                        </h3>
                         {/* Status selector — click stops propagation so it doesn't toggle expand */}
                         {!canWritePlans ? (
                           <span
@@ -3110,9 +3164,9 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
                       <div className="space-y-1">
                         <PlanProgressBar plan={plan} />
                         <div className="flex items-center gap-4 text-xs text-[var(--color-text-muted)]">
-                          <span className="text-[var(--status-passed)]">{plan.passed_cases} passed</span>
-                          <span className="text-[var(--status-failed)]">{plan.failed_cases} failed</span>
-                          <span className="text-[var(--status-broken)]">{plan.blocked_cases} blocked</span>
+                          <span className="text-[var(--status-passed-ink)]">{plan.passed_cases} passed</span>
+                          <span className="text-[var(--status-failed-ink)]">{plan.failed_cases} failed</span>
+                          <span className="text-[var(--status-broken-ink)]">{plan.blocked_cases} blocked</span>
                           <span>{plan.total_cases - plan.executed_cases} not run</span>
                           <span className="ml-auto">{plan.executed_cases}/{plan.total_cases} executed</span>
                         </div>
@@ -3123,10 +3177,19 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
                         {plan.planned_start_date && <p>Start: {fmtPlannedDay(plan.planned_start_date)}</p>}
                         {plan.planned_end_date && <p>End: {fmtPlannedDay(plan.planned_end_date)}</p>}
                       </div>
-                      {expandedPlan === plan.id
-                        ? <ChevronUp className="h-4 w-4 text-[var(--color-text-muted)]" />
-                        : <ChevronDown className="h-4 w-4 text-[var(--color-text-muted)]" />
-                      }
+                      <button
+                        type="button"
+                        aria-expanded={expandedPlan === plan.id}
+                        aria-label={`${expandedPlan === plan.id ? 'Hide' : 'Show'} ${plan.name}`}
+                        title={expandedPlan === plan.id ? 'Hide the plan' : 'Show the plan'}
+                        className="flex-shrink-0 rounded p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]"
+                        onClick={(e) => { e.stopPropagation(); togglePlan(plan.id) }}
+                      >
+                        {expandedPlan === plan.id
+                          ? <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                          : <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                        }
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -3531,12 +3594,12 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
   }
 
   const CASE_STATUS_COLORS: Record<string, string> = {
-    passed:  'text-[var(--status-passed)]',
-    failed:  'text-[var(--status-failed)]',
-    error:   'text-[var(--status-failed)]',
+    passed:  'text-[var(--status-passed-ink)]',
+    failed:  'text-[var(--status-failed-ink)]',
+    error:   'text-[var(--status-failed-ink)]',
     // W29a UIX-03: a skipped RESULT is the skipped hue (was muted grey).
-    skipped: 'text-[var(--status-skipped)]',
-    pending: 'text-[var(--status-broken)]',
+    skipped: 'text-[var(--status-skipped-ink)]',
+    pending: 'text-[var(--status-broken-ink)]',
   }
 
   // Add-suite handler. Refreshes the list on success so the user sees their
@@ -3662,7 +3725,16 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
                       >
                         {suite.suite_name}
                       </Link>
-                    ) : suite.suite_name}
+                    ) : isEmpty ? suite.suite_name : (
+                      // Issue 1000: no page to link to, so the name is the button that shows the suite's cases.
+                      <button
+                        type="button"
+                        className="max-w-full truncate text-left hover:underline"
+                        onClick={e => { e.stopPropagation(); void handleExpandSuite(suite.suite_name) }}
+                      >
+                        {suite.suite_name}
+                      </button>
+                    )}
                   </h3>
                   {isEmpty ? (
                     <span className="text-xs px-1.5 py-0.5 rounded font-medium bg-[var(--ui-info-bg)] text-[var(--ui-info-ink)]">
@@ -3729,10 +3801,10 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
                           <span className="text-[var(--color-text-faint)]"> · {authoredText}</span>
                         )}
                       </span>
-                      <span className="text-[var(--status-passed)]">{displayPassed} passed</span>
-                      <span className="text-[var(--status-failed)]">{displayFailed} failed</span>
+                      <span className="text-[var(--status-passed-ink)]">{displayPassed} passed</span>
+                      <span className="text-[var(--status-failed-ink)]">{displayFailed} failed</span>
                       {displayPassRate != null && (
-                        <span className={displayPassRate >= 80 ? 'text-[var(--status-passed)] font-medium' : displayPassRate >= 60 ? 'text-[var(--status-broken)] font-medium' : 'text-[var(--status-failed)] font-medium'}>
+                        <span className={displayPassRate >= 80 ? 'text-[var(--status-passed-ink)] font-medium' : displayPassRate >= 60 ? 'text-[var(--status-broken-ink)] font-medium' : 'text-[var(--status-failed-ink)] font-medium'}>
                           {displayPassRate.toFixed(1)}% pass rate
                         </span>
                       )}
@@ -3750,10 +3822,10 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
                     >
                       {suite.run_count} run{suite.run_count === 1 ? '' : 's'}
                       {(suite.total_skipped ?? 0) > 0 && (
-                        <span className="text-[var(--status-skipped)]/80 ml-2">{suite.total_skipped} skipped</span>
+                        <span className="text-[var(--status-skipped-ink)]/80 ml-2">{suite.total_skipped} skipped</span>
                       )}
                       {(suite.total_broken ?? 0) > 0 && (
-                        <span className="text-[var(--status-broken)]/80 ml-2">{suite.total_broken} broken</span>
+                        <span className="text-[var(--status-broken-ink)]/80 ml-2">{suite.total_broken} broken</span>
                       )}
                     </span>
                   )}
@@ -3774,7 +3846,7 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
                     {isEditingOwner ? (
                       ownerCandidates.length === 0 ? (
                         <span
-                          className="text-2xs italic text-[var(--status-broken)]"
+                          className="text-2xs italic text-[var(--status-broken-ink)]"
                           title="Add a project member with the QA Lead role before assigning."
                         >
                           No QA Leads on this project
@@ -3840,10 +3912,22 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
                   </div>
                 )}
               </div>
-              {isEmpty ? null : expandedSuite === suite.suite_name
-                ? <ChevronUp className="h-4 w-4 text-[var(--color-text-muted)] flex-shrink-0" />
-                : <ChevronDown className="h-4 w-4 text-[var(--color-text-muted)] flex-shrink-0" />
-              }
+              {isEmpty ? null : (
+                <button
+                  type="button"
+                  data-suite-toggle=""
+                  aria-expanded={expandedSuite === suite.suite_name}
+                  aria-label={`${expandedSuite === suite.suite_name ? 'Hide' : 'Show'} the test cases of ${suite.suite_name}`}
+                  title={expandedSuite === suite.suite_name ? 'Hide test cases' : 'Show test cases'}
+                  className="flex-shrink-0 rounded p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]"
+                  onClick={e => { e.stopPropagation(); void handleExpandSuite(suite.suite_name) }}
+                >
+                  {expandedSuite === suite.suite_name
+                    ? <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                    : <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                  }
+                </button>
+              )}
             </div>
           </div>
           {!isEmpty && expandedSuite === suite.suite_name && (
@@ -3998,13 +4082,13 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
               {/* Deleted Tests (needs_review) */}
               {(suiteDeleted[suite.suite_name] ?? []).length > 0 && (
                 <div className="border-t border-[var(--status-failed-bd)] bg-[var(--status-failed-bg)] px-4 py-3">
-                  <p className="text-xs font-medium text-[var(--status-failed)] uppercase tracking-wider mb-2">
+                  <p className="text-xs font-medium text-[var(--status-failed-ink)] uppercase tracking-wider mb-2">
                     Deleted from Suite ({(suiteDeleted[suite.suite_name] ?? []).length} tests need review)
                   </p>
                   <div className="space-y-1">
                     {(suiteDeleted[suite.suite_name] ?? []).map(d => (
                       <div key={d.id} className="flex items-center gap-2 text-xs">
-                        <span className="text-[var(--status-failed)]">✕</span>
+                        <span className="text-[var(--status-failed-ink)]">✕</span>
                         <span className="text-[var(--color-text-secondary)]">{d.test_name}</span>
                         {d.review_tag && (
                           <span className="bg-[var(--status-broken-bg)] text-[var(--status-broken-ink)] px-1.5 py-0.5 rounded text-2xs font-medium">{d.review_tag}</span>
@@ -4109,7 +4193,7 @@ function AddTestSuiteModal({
         <div className="max-w-lg space-y-3">
           <div>
             <label htmlFor="tm-field-18" className="block text-xs text-[var(--color-text-muted)] mb-1">
-              Suite name <span className="text-[var(--status-failed)]">*</span>
+              Suite name <span className="text-[var(--status-failed-ink)]">*</span>
             </label>
             <input id="tm-field-18"
               type="text"
@@ -4121,7 +4205,7 @@ function AddTestSuiteModal({
               maxLength={500}
             />
             {isDuplicate && (
-              <p className="text-2xs text-[var(--status-failed)] mt-1">
+              <p className="text-2xs text-[var(--status-failed-ink)] mt-1">
                 A suite named “{trimmedName}” already exists in this project.
               </p>
             )}
@@ -4240,7 +4324,7 @@ export default function TestManagementPage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="Test Case Management"
+        title="Test cases"
         subtitle={`Manage test cases, suites, plans and approvals${project ? ` for ${project.name}` : ' — All Projects'}`}
         helpTopic={HELP_TOPIC}
         tabs={<TestCasesTabBar value={activeTab} onChange={setTab} hidden={hiddenTabs} />}

@@ -33,7 +33,7 @@ export default function DigestViewRow({
         <div className="flex items-center">
           <span className="text-[var(--color-text)] text-sm font-medium truncate">{view.name}</span>
           {view.is_shared && <span className={`${CHIP} bg-[var(--color-bg-secondary)]/60 text-[var(--color-text)]`}>Shared</span>}
-          {view.is_default && <span className={`${CHIP} bg-[var(--status-passed-bg)]/40 text-[var(--status-passed)]`}>Default</span>}
+          {view.is_default && <span className={`${CHIP} bg-[var(--status-passed-bg)]/40 text-[var(--status-passed-ink)]`}>Default</span>}
         </div>
         <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
           {page ? `${page} · ` : ''}
@@ -46,7 +46,7 @@ export default function DigestViewRow({
             Edit
           </button>
         )}
-        <button type="button" onClick={onDelete} className="px-2 py-1 text-xs bg-[var(--status-failed-bg)]/50 rounded text-[var(--status-failed)] hover:bg-[var(--status-failed-bg)]">
+        <button type="button" onClick={onDelete} className="px-2 py-1 text-xs bg-[var(--status-failed-bg)]/50 rounded text-[var(--status-failed-ink)] hover:bg-[var(--status-failed-bg)]">
           Delete
         </button>
       </div>

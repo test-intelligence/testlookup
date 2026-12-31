@@ -60,7 +60,7 @@ import {
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const importButton = (p: Page) => p.getByRole('button', { name: 'Import', exact: true })
 const section = (p: Page) => opened(p, 'Import test cases')
 const FILE = () => ({ name: IMPORT_FILE_NAME, mimeType: 'text/csv', buffer: Buffer.from(importCsv(), 'utf8') })

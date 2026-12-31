@@ -311,6 +311,21 @@ def test_ordinary_release_preparation_preserves_fixture_default(tmp_path, monkey
     assert configure.call_args.args[3] == MANIFEST["images"]["backend"]["source_ref"]
 
 
+def test_the_disposable_stack_starts_the_mcp_server_with_every_toolset(tmp_path, monkeypatch):
+    # The MCP server offers only `core` by default. The release-decision specs
+    # call `get_release_gate`, which is in `admin`, so the stack must name the
+    # sets, once: two entries would leave the choice to the Compose engine.
+    monkeypatch.setattr(harness.ephemeral, "configure_fixtures", lambda *args: None)
+    harness.ephemeral.prepare(tmp_path, MANIFEST, PROJECT, "podman")
+    environment = json.loads((tmp_path / "compose.json").read_text(encoding="utf-8"))["services"]["mcp"]["environment"]
+    assert [entry for entry in environment if entry.startswith("TESTLOOKUP_MCP_TOOLSETS=")] == [
+        "TESTLOOKUP_MCP_TOOLSETS=all"
+    ]
+    # The release file itself passes the operator's value through, and empty means the default set.
+    release = harness.yaml.safe_load((harness.ROOT / "docker-compose.release.yml").read_text(encoding="utf-8"))
+    assert "TESTLOOKUP_MCP_TOOLSETS=${TESTLOOKUP_MCP_TOOLSETS:-}" in release["services"]["mcp"]["environment"]
+
+
 @pytest.mark.parametrize("engine,expected", [("podman", {"driver": "k8s-file"}), ("docker", None)])
 def test_release_stack_keeps_the_scanned_services_lines_in_a_file_on_podman(tmp_path, monkeypatch, engine, expected):
     monkeypatch.setattr(harness.ephemeral, "configure_fixtures", lambda *args: None)

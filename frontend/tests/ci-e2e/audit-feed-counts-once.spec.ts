@@ -46,7 +46,7 @@ const WORLD: ApiHandlers = [
   ...LAYOUT,
 ]
 
-const ready = (p: Page) => p.getByRole('heading', { name: 'Audit Dashboard', level: 1 })
+const ready = (p: Page) => p.getByRole('heading', { name: 'Audit dashboard', level: 1 })
 const shareViews = (p: Page) => p.getByText('report_share_accessed', { exact: true })
 const count = (p: Page) => p.getByText(/^\d+ events$/)
 /** The page's category filter (the top bar has comboboxes too). */

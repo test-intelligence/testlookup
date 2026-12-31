@@ -259,7 +259,7 @@ describe('AIConfigPage — live model status', () => {
     })
     await renderPage()
 
-    await waitFor(() => expect(screen.getByTestId('ollama-not-used')).toHaveTextContent('Ollama is not used: the provider is openai.'))
+    await waitFor(() => expect(screen.getByTestId('ollama-not-used')).toHaveTextContent('Ollama is not used: the provider is OpenAI.'))
     expect(screen.queryByText(/Ollama unreachable/)).not.toBeInTheDocument()
   })
 
@@ -335,6 +335,40 @@ describe('AIConfigPage — live model status', () => {
 
     // Rules still shown as the terminal fallback.
     expect(chainRow('rules')).toHaveTextContent('available')
+  })
+
+  it('issue 998: Test connection beside the Unreachable badge runs the live check again, without choosing the engine', async () => {
+    mockGetModelStatus.mockResolvedValue(unreachableStatus())
+    await renderPage()
+
+    const badge = await screen.findByText('Unreachable')
+    const link = screen.getByRole('button', { name: 'Test connection' })
+    expect(badge.parentElement).toContainElement(link)
+    const calls = mockGetModelStatus.mock.calls.length
+    const chosen = (screen.getByRole('radio', { name: /^LLM \(AI Agent\)/ }) as HTMLInputElement).checked
+    fireEvent.click(link)
+    await waitFor(() => expect(mockGetModelStatus.mock.calls.length).toBeGreaterThan(calls))
+    expect((screen.getByRole('radio', { name: /^LLM \(AI Agent\)/ }) as HTMLInputElement).checked).toBe(chosen)
+    // The engines are described by outcome, not by how they are built.
+    expect(screen.getByText('Best explanations; needs a model connection.')).toBeInTheDocument()
+    expect(screen.queryByText(/LangChain|zero dependencies|first available tier/)).not.toBeInTheDocument()
+  })
+
+  // Issue 998's acceptance check on this page, with a healthy backend and with an unreachable one.
+  it.each([
+    ['healthy', () => healthyStatus()],
+    ['unreachable', () => unreachableStatus()],
+    ['a hosted provider', () => ({ ...unreachableStatus(), ollama_error: 'not_used', llm_provider: 'openai', required: [] })],
+  ])('issue 998: prints no stored value (%s)', async (_name, status) => {
+    mockGetModelStatus.mockResolvedValue(status())
+    const { container } = await renderPage()
+    await waitFor(() => expect(screen.getByText('Model Availability & Fallback Chain')).toBeInTheDocument())
+    // Positive controls: the engines are named and described by outcome.
+    expect(screen.getByText('Best explanations; needs a model connection.')).toBeInTheDocument()
+    expect(chainRow('llm')).toHaveTextContent('LLM (AI Agent)')
+    expect(chainRow('rules')).toHaveTextContent('Rules-Based')
+    const { expectNoStoredValues } = await import('@/test/storedValues')
+    expectNoStoredValues(container)
   })
 
   it('W40 F-6: the tier badge on its danger tint reads --ui-danger-ink, never the raw status hue', async () => {
@@ -492,7 +526,7 @@ describe('AIConfigPage — layout', () => {
 
   it('renders the compact header with the route help topic', async () => {
     await renderPage()
-    const heading = await screen.findByRole('heading', { level: 1, name: 'AI Configuration' })
+    const heading = await screen.findByRole('heading', { level: 1, name: 'AI configuration' })
     expect(heading).toHaveAttribute('data-compact', 'true')
     expect(heading).toHaveAttribute('data-help-topic', helpTopicParam('/settings/ai'))
   })

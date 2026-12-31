@@ -145,7 +145,9 @@ import { scopeArg, type ScopeValue } from '@/lib/scopeParams'
 import { snapToAllowed, useTimeWindowStore } from '@/store/timeWindowStore'
 import DayStrip from '@/components/charts/DayStrip'
 import { countTones, type DayStripCell } from '@/components/charts/dayStrip.model'
-import GaugeBar, { type GaugeTone } from '@/components/charts/GaugeBar'
+import type { GaugeTone } from '@/components/charts/GaugeBar'
+import ScoreMeter from '@/components/charts/ScoreMeter'
+import { healthBand, scoreBandName } from '@/components/charts/scoreScale'
 import Sparkline from '@/components/charts/Sparkline'
 import StackedColumnChartFrame from '@/components/charts/StackedColumnChartFrame'
 import { buildStackedColumnModel, STATUS_STACK_SERIES, utcDayLabel } from '@/components/charts/stackedColumnModel'
@@ -328,10 +330,9 @@ interface CadenceModel {
   previousRunIso: string | null
 }
 
+/** A dimension's band: the one health scale (33 / 66), the same on every page (issue 992). */
 function toneFor(score: number): 'good' | 'warn' | 'bad' {
-  if (score >= 70) return 'good'
-  if (score >= 33) return 'warn'
-  return 'bad'
+  return healthBand(score)
 }
 
 function buildCadenceCells(trend: TrendPoint[], days: number): CadenceCell[] {
@@ -463,50 +464,23 @@ const VERDICT_GAUGE_TONE: Record<Verdict, GaugeTone> = {
   PENDING: 'neutral',
 }
 
-// The same band edges the pill reads (33 / 66), as real text under the track.
-const CONFIDENCE_TICKS = [
-  { value: 0, label: 'Low' },
-  { value: 33, label: 'Moderate' },
-  { value: 66, label: 'High' },
-  { value: 100 },
-] as const
+/** Trend confidence's words for the three bands of the one health scale (`scoreScale.ts`: 33 / 66). */
+const CONFIDENCE_BAND_NAMES = ['Low', 'Moderate', 'High'] as const
 
+/** Issue 992: the one score component; the edges, the scale and "higher is better" are its own. */
 function ConfidenceMeter({ score, verdict }: { score: number; verdict: Verdict }) {
-  const t = VERDICT_THEME[verdict]
-  const pillLabel = score >= 66 ? 'High' : score >= 33 ? 'Moderate' : 'Low'
+  // A PENDING verdict has no score, so the track is empty rather than marked at 0.
   return (
-    <div>
-      <div className="eyebrow uppercase mb-1.5 text-[var(--color-text-muted)]">
-        Trend confidence
-      </div>
-      <div className="flex items-end justify-between">
-        <div>
-          <span className="font-bold tabular-nums leading-none" style={{ fontSize: 'var(--text-display-lg)', color: t.meter, letterSpacing: '-0.02em' }}>
-            {verdict === 'PENDING' ? '—' : score}
-          </span>
-          <span className="text-sm text-[var(--color-text-muted)] ml-1">/ 100</span>
-        </div>
-        <span
-          className="inline-flex items-center px-2.5 py-1 rounded-full text-2xs font-semibold"
-          style={{ background: t.pillBg, border: `1px solid ${t.pillBd}`, color: t.pillFg }}
-        >
-          {pillLabel}
-        </span>
-      </div>
-      {/* The kit's marker meter (VIZ-104 G1): the whole track is the
-          red-to-green scale and a ring marks the score. A PENDING verdict has
-          no score, so the track is empty rather than marked at 0. */}
-      <GaugeBar
-        className="mt-3"
-        variant="marker"
-        gradient="health"
-        tone={VERDICT_GAUGE_TONE[verdict]}
-        value={verdict === 'PENDING' ? null : score}
-        label="Trend confidence"
-        valueText={verdict === 'PENDING' ? undefined : `${score} of 100, ${pillLabel}`}
-        ticks={CONFIDENCE_TICKS}
-      />
-    </div>
+    <ScoreMeter
+      kind="health"
+      label="Trend confidence"
+      score={verdict === 'PENDING' ? null : score}
+      bandNames={CONFIDENCE_BAND_NAMES}
+      pill={scoreBandName(score, 'health', CONFIDENCE_BAND_NAMES)}
+      theme={VERDICT_THEME[verdict]}
+      tone={VERDICT_GAUGE_TONE[verdict]}
+      variant="marker"
+    />
   )
 }
 

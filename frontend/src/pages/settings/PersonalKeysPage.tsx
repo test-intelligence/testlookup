@@ -130,7 +130,7 @@ function ApiKeysTab({ canGenerateApiKeys }: { canGenerateApiKeys: boolean }) {
               <Fragment key={k.id}>
               <tr className="hover:bg-[var(--color-bg-hover)]/30 transition-colors">
                 <td className="px-4 py-3 font-medium text-[var(--color-text)]">{k.name}</td>
-                <td className="px-4 py-3"><code className="text-xs text-[var(--status-passed)] bg-[var(--color-bg-card)] px-2 py-0.5 rounded">{k.key_hint}</code></td>
+                <td className="px-4 py-3"><code className="text-xs text-[var(--status-passed-ink)] bg-[var(--color-bg-card)] px-2 py-0.5 rounded">{k.key_hint}</code></td>
                 <td className="px-4 py-3">
                   <div className="flex flex-wrap gap-1">
                     {k.scopes.length > 0 ? k.scopes.map((s) => (
@@ -146,7 +146,7 @@ function ApiKeysTab({ canGenerateApiKeys }: { canGenerateApiKeys: boolean }) {
                     onClick={() => setConfirmingRevoke(k.id)}
                     aria-label={`Revoke key ${k.name}`}
                     title={`Revoke key ${k.name}`}
-                    className="text-[var(--status-failed)] hover:text-[var(--status-failed)] hover:bg-[var(--status-failed-bg)]/20 p-1 rounded transition-colors"
+                    className="text-[var(--status-failed-ink)] hover:text-[var(--status-failed-ink)] hover:bg-[var(--status-failed-bg)]/20 p-1 rounded transition-colors"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -226,12 +226,12 @@ function CreateApiKeyModal({ onClose, slot }: { onClose: () => void; slot?: Inli
       <div className="max-w-2xl">
         {createdKey ? (
           <div className="space-y-3">
-            <div className="flex items-center gap-2 p-3 bg-[var(--status-broken-bg)]/30 border border-[var(--status-broken-bd)]/50 rounded text-[var(--status-broken)] text-xs">
+            <div className="flex items-center gap-2 p-3 bg-[var(--status-broken-bg)]/30 border border-[var(--status-broken-bd)]/50 rounded text-[var(--status-broken-ink)] text-xs">
               <RefreshCw className="h-4 w-4 flex-shrink-0" />
               <span>Copy this key now — it will not be shown again.</span>
             </div>
             <div className="bg-[var(--color-bg-card)] border border-[var(--color-border)] rounded p-3">
-              <code className="text-xs text-[var(--status-passed)] break-all">{createdKey}</code>
+              <code className="text-xs text-[var(--status-passed-ink)] break-all">{createdKey}</code>
             </div>
             <div className="flex justify-end gap-2">
               <button onClick={async () => {

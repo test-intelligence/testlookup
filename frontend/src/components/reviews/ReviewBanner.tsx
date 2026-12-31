@@ -8,19 +8,19 @@ import { formatCompactDateTime } from '@/utils/formatters'
 const TONE: Record<ReviewState, { box: string; icon: string; Icon: LucideIcon; title: string }> = {
   pending_review: {
     box: 'border-[var(--status-broken)]/40 bg-[var(--status-broken)]/10',
-    icon: 'text-[var(--status-broken)]',
+    icon: 'text-[var(--status-broken-ink)]',
     Icon: AlertTriangle,
     title: 'Draft: awaiting human review',
   },
   accepted: {
     box: 'border-[var(--status-passed)]/40 bg-[var(--status-passed)]/10',
-    icon: 'text-[var(--status-passed)]',
+    icon: 'text-[var(--status-passed-ink)]',
     Icon: CheckCircle2,
     title: 'Reviewed and accepted',
   },
   rejected: {
     box: 'border-[var(--status-failed)]/40 bg-[var(--status-failed)]/10',
-    icon: 'text-[var(--status-failed)]',
+    icon: 'text-[var(--status-failed-ink)]',
     Icon: XCircle,
     title: 'Rejected by a reviewer',
   },

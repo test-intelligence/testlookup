@@ -22,6 +22,7 @@ import { assertHermetic, networkQuiet, openRollout, requestsTo } from '../lib/ro
 import { NOW, PROJECT_ID } from '../visual/production/fixtures'
 import { ADMIN } from '../visual/production/fixtures-releases'
 import { insightsCadenceWorld, worldInsight, worldInsightRows } from '../visual/production/fixtures-insights-cadence'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ viewport: { width: 1280, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
@@ -36,7 +37,8 @@ const insightQueries = (api: Parameters<typeof requestsTo>[0]) =>
     return [q.get('range'), q.get('include_dismissed'), q.get('limit')]
   })
 const pathAndSearch = (p: Page) => {
-  const url = new URL(p.url())
+  // Issue 993: the page's own address, without the shared scope the shell keeps beside it.
+  const url = new URL(withoutScope(p.url()))
   return `${url.pathname}${url.search}`
 }
 

@@ -55,11 +55,11 @@ describe('PackLifecycleControls', () => {
     perms.isQaLead = false
     perms.isAdmin = false
     controls()
-    expect(button('Hold')).toBeNull()
+    expect(button('Legal hold')).toBeNull()
 
     perms.isQaLead = true
     controls()
-    expect(button('Hold')).not.toBeNull()
+    expect(button('Legal hold')).not.toBeNull()
     expect(button('Retire')).toBeNull()
     expect(button('Delete')).toBeNull()
   })
@@ -70,12 +70,12 @@ describe('PackLifecycleControls', () => {
       expect(button(name)).toBeDisabled()
       expect(button(name)).toHaveAttribute('title', `Held: ${SENTINEL_REASON}`)
     }
-    expect(button('Hold')).toBeEnabled()
+    expect(button('Legal hold')).toBeEnabled()
   })
 
   it('shows the On hold chip only for a live covering hold', () => {
     const { container, rerender } = render(<PackHoldChip pack={pack({ holds: [holdRef()] })} />)
-    expect(screen.getByText('On hold')).toHaveAttribute('title', `Held: ${SENTINEL_REASON}`)
+    expect(screen.getByText('On legal hold')).toHaveAttribute('title', `Held: ${SENTINEL_REASON}`)
     rerender(<PackHoldChip pack={pack({ holds: [holdRef({ expires_at: '2000-01-01T00:00:00Z' })] })} />)
     expect(container).toBeEmptyDOMElement()
     rerender(<PackHoldChip pack={pack({ holds: undefined })} />)
@@ -139,9 +139,9 @@ describe('PackLifecycleControls', () => {
   it('places a hold on the pack itself', async () => {
     mocks.place.mockResolvedValue({ id: 'hold-new' })
     const onChanged = controls()
-    fireEvent.click(button('Hold') as HTMLElement)
+    fireEvent.click(button('Legal hold') as HTMLElement)
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: SENTINEL_REASON } })
-    fireEvent.click(button('Place hold') as HTMLElement)
+    fireEvent.click(button('Place legal hold') as HTMLElement)
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
     expect(mocks.place).toHaveBeenCalledWith(HOLD_PROJECT_ID, {
       entity_type: 'compliance_pack', entity_id: PACK_ID, reason: SENTINEL_REASON,

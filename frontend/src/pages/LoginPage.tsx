@@ -33,10 +33,10 @@ import { pathAcrossSingleSignOn } from '@/utils/oauthRequest';
 const MfaEnrollPanel = lazyWithRetry(() => import('@/components/mfa/MfaEnrollPanel'));
 
 const DEV_ROLES = [
-  { label: 'Admin',       value: 'admin',       colour: 'text-[var(--status-failed)]' },
-  { label: 'QA Lead',     value: 'qa_lead',     colour: 'text-[var(--status-flaky)]' },
+  { label: 'Admin',       value: 'admin',       colour: 'text-[var(--status-failed-ink)]' },
+  { label: 'QA Lead',     value: 'qa_lead',     colour: 'text-[var(--status-flaky-ink)]' },
   { label: 'QA Engineer', value: 'qa_engineer', colour: 'text-[var(--color-text)]' },
-  { label: 'Tester',      value: 'tester',      colour: 'text-[var(--status-passed)]' },
+  { label: 'Tester',      value: 'tester',      colour: 'text-[var(--status-passed-ink)]' },
   { label: 'Viewer',      value: 'viewer',      colour: 'text-[var(--color-text-muted)]' },
 ];
 
@@ -312,7 +312,7 @@ export default function LoginPage() {
         {/* ── Dev quick-login panel (Vite dev mode only) ── */}
         {isDev && mode === 'login' && (
           <div className="bg-[var(--status-broken-bg)]/40 border border-[var(--status-broken-bd)]/50 rounded-lg px-4 py-3">
-            <p className="text-xs font-semibold text-[var(--status-broken)] uppercase tracking-wide mb-2">
+            <p className="text-xs font-semibold text-[var(--status-broken-ink)] uppercase tracking-wide mb-2">
               Dev environment — quick login (no password required)
             </p>
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
@@ -328,7 +328,7 @@ export default function LoginPage() {
                     <LoadingSpinner size="sm" />
                   ) : (
                     <>
-                      <Zap className="h-3 w-3 text-[var(--status-broken)]" />
+                      <Zap className="h-3 w-3 text-[var(--status-broken-ink)]" />
                       <span className={colour}>{label}</span>
                     </>
                   )}
@@ -346,7 +346,7 @@ export default function LoginPage() {
               role="alert"
               className="mb-5 flex items-start gap-2 rounded-md border border-[var(--status-broken-bd)] bg-[var(--status-broken-bg-soft)] px-3 py-2 text-xs text-[var(--color-text)]"
             >
-              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-[var(--status-broken)]" />
+              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-[var(--status-broken-ink)]" />
               <span>{notice}</span>
             </div>
           )}
@@ -527,7 +527,7 @@ export default function LoginPage() {
                     {ssoStatus.display_name ? `Sign in with ${ssoStatus.display_name}` : 'Sign in with SSO'}
                   </button>
                   {ssoStatus.enforcement_mode === 'SSO_REQUIRED' && (
-                    <p className="text-xs text-[var(--status-broken)] mt-1.5 text-center">
+                    <p className="text-xs text-[var(--status-broken-ink)] mt-1.5 text-center">
                       SSO is required. Password login is only available for admin accounts.
                     </p>
                   )}
@@ -546,7 +546,7 @@ export default function LoginPage() {
 
               <div>
                 <label htmlFor="reg-email" className="block text-sm font-medium text-[var(--color-text-secondary)]">
-                  Email <span className="text-[var(--status-failed)]">*</span>
+                  Email <span className="text-[var(--status-failed-ink)]">*</span>
                 </label>
                 <input
                   id="reg-email"
@@ -561,7 +561,7 @@ export default function LoginPage() {
 
               <div>
                 <label htmlFor="reg-username" className="block text-sm font-medium text-[var(--color-text-secondary)]">
-                  Username <span className="text-[var(--status-failed)]">*</span>
+                  Username <span className="text-[var(--status-failed-ink)]">*</span>
                 </label>
                 <input
                   id="reg-username"
@@ -592,7 +592,7 @@ export default function LoginPage() {
 
               <div>
                 <label htmlFor="reg-password" className="block text-sm font-medium text-[var(--color-text-secondary)]">
-                  Password <span className="text-[var(--status-failed)]">*</span>
+                  Password <span className="text-[var(--status-failed-ink)]">*</span>
                 </label>
                 <input
                   id="reg-password"
@@ -608,7 +608,7 @@ export default function LoginPage() {
 
               <div>
                 <label htmlFor="reg-confirm" className="block text-sm font-medium text-[var(--color-text-secondary)]">
-                  Confirm Password <span className="text-[var(--status-failed)]">*</span>
+                  Confirm Password <span className="text-[var(--status-failed-ink)]">*</span>
                 </label>
                 <input
                   id="reg-confirm"
@@ -630,7 +630,7 @@ export default function LoginPage() {
                   <p
                     id="reg-confirm-error"
                     role="alert"
-                    className="mt-1 text-xs text-[var(--status-failed)]"
+                    className="mt-1 text-xs text-[var(--status-failed-ink)]"
                   >
                     Passwords do not match.
                   </p>

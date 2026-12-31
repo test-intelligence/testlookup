@@ -666,6 +666,7 @@ describe('DefectsPage — KPI glyphs draw only real numbers', () => {
     openHealthDetails()
     const meter = screen.getByRole('meter', { name: 'Queue health' })
     expect(meter.getAttribute('aria-valuetext')).toMatch(/^\d+ of 100, (Healthy|At risk|Blocked)$/)
+    expect(document.querySelector('[data-score-direction="higher-is-better"]')).toHaveTextContent(/^higher is better$/) // issue 992
   })
 })
 

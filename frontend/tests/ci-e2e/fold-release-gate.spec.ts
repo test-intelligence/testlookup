@@ -24,7 +24,7 @@ import { withGateBlockers as withBlockers } from '../visual/production/fixtures-
 const FOLD_BUDGET_PX = 300
 
 const PATH = `/release-gate/${RUN_ID}`
-const ready = (p: Page) => p.getByRole('meter', { name: 'Risk Score' })
+const ready = (p: Page) => p.getByRole('meter', { name: 'Risk score' })
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
@@ -48,7 +48,7 @@ async function foldGeometry(page: Page): Promise<FoldGeometry> {
     }
     const primaries = document.querySelectorAll('[data-primary]')
     const primary = primaries[0] as HTMLElement | undefined
-    const ring = document.querySelector('[role="meter"][aria-label="Risk Score"]')
+    const ring = document.querySelector('[role="meter"][aria-label="Risk score"]')
     const card = ring?.closest('.card, [data-primary]')
     return {
       scrollHeight: main.scrollHeight,
@@ -84,7 +84,7 @@ test('the verdict card starts within the fold budget at 1440 x 900, before the t
   const verdict = page.locator('[data-primary]')
   await expect(verdict).toContainText('No-Go')
   await expect(verdict).toContainText('Pass rate: 44.4%')
-  await expect(verdict.getByRole('meter', { name: 'Risk Score' })).toBeInViewport()
+  await expect(verdict.getByRole('meter', { name: 'Risk score' })).toBeInViewport()
   await expect(verdict.getByRole('list', { name: 'Top blockers' }).getByRole('listitem')).toHaveCount(3)
   await expect(verdict.getByRole('button', { name: 'Override decision' })).toBeInViewport()
 
@@ -254,9 +254,10 @@ test('the gate card states the thresholds and the pass-rate bands the verdict us
   })
   const card = page.locator('[data-primary]')
   await expect(card.locator('[data-verdict-thresholds]')).toHaveText(
-    'Go under risk 20 and at 90% or more · No-Go at risk 55 or under 63% · Pass-rate bands: No-Go under 90%, Conditional under 95%',
+    'All the lines: Go under risk 20 and at 90% or more · No-Go at risk 55 or under 63% · Pass-rate bands: No-Go under 90%, Conditional under 95%',
   )
-  await expect(card.locator('[data-band-hold]')).toHaveText('Held back by the pass-rate band: 92.0% is under 95% (Conditional).')
+  // Issue 992: the hold is said once, as the rule that decided.
+  await expect(card.locator('[data-band-hold]')).toHaveText('Conditional because the pass rate 92.0% is under the 95% pass-rate band.')
   await networkQuiet(page, api)
   expect(api.unhandled).toEqual([])
   expect(errors).toEqual([])

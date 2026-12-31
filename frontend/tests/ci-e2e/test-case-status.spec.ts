@@ -52,7 +52,7 @@ test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'e
 
 const CASES = '/api/v1/test-management/cases'
 const V2 = { test_case_lifecycle_v2: true }
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const caseRow = (p: Page, i: number) => p.locator(`[data-primary] tbody tr[data-case-row="${tmCaseId(i)}"]:not([data-in-page-row])`)
 const pane = (p: Page) => p.locator('[data-case-panel]')
 const toolbar = (p: Page) => pane(p).getByRole('group', { name: 'Case actions' })

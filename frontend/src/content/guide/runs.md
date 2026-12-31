@@ -4,11 +4,11 @@ A **run** is one execution of a suite: a CI job, a local `pytest`, a TestNG sess
 
 ## The run list
 
-**Runs** in the sidebar opens `/runs`, titled **Test Runs**. Its tabs are **History** (this page), **Live** (runs streaming right now, see [Watching runs live](/docs/live)) and **Compare**.
+**Runs** in the sidebar opens `/runs`. Its tabs are **History** (this page), **Live** (runs streaming right now, see [Watching runs live](/docs/live)) and **Compare**.
 
-**Filters.** The window picker (24h to 90d), a status filter (**All statuses**, **Failed**, **Passed**, **In progress**), a suite filter, a **search** box (a build number, branch or CI job, or the start of a commit hash), a **Branch** select (with one project selected) and a **Verdict** select (**Any verdict**, **Go**, **Conditional**, **No-Go**, **No verdict**). The status, search, branch and verdict are kept in the address (`/runs?status=failed&q=239&branch=main&verdict=NO_GO`), so a reload or a shared link restores them, and old `/intelligence?branch=main` links open the filtered list. When nothing matches, the table says **No runs match these filters.** with **Clear filters**.
+**Filters.** The window picker (24h to 90d), a status filter (**All statuses**, **Failed**, **Passed**, **In progress**), a suite filter, a **search** box (a build number, branch or CI job, or the start of a commit hash), a **Branch** select (with one project selected) and a **Verdict** select (**Any verdict**, **Go**, **Conditional**, **No-Go**, **No verdict**). The status, search, branch and [verdict](/docs/concepts#v) are kept in the address (`/runs?status=failed&q=239&branch=main&verdict=NO_GO`), so a reload or a shared link restores them, and old `/intelligence?branch=main` links open the filtered list. When nothing matches, the table says **No runs match these filters.** with **Clear filters**.
 
-**The status banner** sums up the window: **Pipeline broken**, **Mixed**, **Pipeline healthy** or **Pending** (**Pipeline broken** needs at least three finished builds in the window; one or two failed builds read **Mixed**, as in `1 build, with failures`), with the **Last green** run, the **Red streak** (how many runs in a row have failed) and the **Avg pass rate**. When the window holds a failing run, the banner offers **Bisect from last green** (**Bisect the latest failure** when the window has no green run; see [Bisect from last green](#bisect-from-last-green)).
+**The status banner** sums up the window: **Pipeline broken**, **Mixed**, **Pipeline healthy** or **Pending** (**Pipeline broken** needs at least three finished runs in the window; one or two failed runs read **Mixed**, as in `1 run, with failures`), with the **Last green** run, the **Red streak** (how many runs in a row have failed) and the **Avg pass rate**. When the window holds a failing run, the banner offers **Bisect from last green** (**Bisect the latest failure** when the window has no green run; see [Bisect from last green](#bisect-from-last-green)).
 
 **The table** shows 25 runs per page, newest first (by when TestLookup received each run):
 
@@ -22,7 +22,7 @@ A **run** is one execution of a suite: a CI job, a local `pytest`, a TestNG sess
 | **Timing** | When it ran and how long it took: the **wall clock** ("9.0s wall") when the run reported one, otherwise the **summed** test time ("17.4s summed"); hover for both. Click the header to sort |
 | **Actions** | Icon buttons: **Re-trigger standard pipeline**, **Trigger deep investigation**, and **Compare to the previous run** of the same suite |
 
-The first two actions, and the bulk controls (tick rows, then **Bulk trigger** or **Bulk deep**), need the `QA_ENGINEER` role or above. The **⋯** menu offers **Trigger all failed (N)** and **Deep all failed (N)** for every failed run in the window, and **Re-trigger all matching (N)** for every run the current filters match. Each bulk action is one request, tracked as a [bulk job](#bulk-jobs) with its own progress panel.
+The first two actions, and the bulk controls (tick rows, then **Bulk trigger** or **Bulk deep**), need the `QA_ENGINEER` role or above. The **⋯** menu offers **Trigger all failed (N)** and **Deep all failed (N)** for every failed run in the window, and **Re-trigger all matching (N)** for every run the current filters match. Each bulk action asks first: a question above the table names how many runs it would start ("Start the analysis again for 12 selected runs?"), and nothing is sent until you confirm it. A confirmed bulk action is one request, tracked as a [bulk job](#bulk-jobs) with its own progress panel.
 
 **Failure signatures** (next to the page title, when the window has a failed build, or a row's signature chip) opens a section above the runs table that groups the window's failed builds by the error most of their failing tests share. Each group is titled by that error's first line (**No message recorded** when the failures carry none), lists its builds, and says when one test fails with that error in all of them. Two builds with the same pass and fail counts but different errors are different groups. With more than 50 failed builds in the window, the newest 50 are grouped and the section says so. Its **Close panel** button closes it.
 
@@ -48,35 +48,44 @@ When the job finishes, the runs list refreshes once. A queued pipeline that neve
 
 **Re-trigger all matching (N)** re-runs the standard pipeline for every run the current filters match — the project, the global release, the window, status, suite, search, branch and verdict — exactly the runs the table lists, newest first. N is the list's total, and a confirmation names the count before anything is queued.
 
-**Bulk deep** and **Deep all failed** are refused as a whole, with the reason shown in the panel's place, while deep investigation is off under **Settings › AI**: nothing is queued.
+**Bulk deep** and **Deep all failed** are refused as a whole, with the reason shown in the panel's place, while deep investigation is off under **Admin → AI → AI configuration**: nothing is queued.
 
 Only the person who started a job, or an administrator, can open or cancel it. Starting and cancelling a job are recorded in the project's activity.
 
 ## One run's page
 
-Click a build to open `/runs/<run id>`, titled with its build label (as in the **Build** column). Under the title: the run's status, suite and release, and its timing: **Wall clock** (or **not reported** when the report carried no timestamps), **Test time (summed)** and, when both are known, **Parallelism**. See [Concepts](/docs/concepts#definitions) for the three terms. A run that no release claims reads **Unattributed** where the release would be: the [attribution ladder](/docs/releases#getting-runs-into-a-release) did not link it (hover for why). Click **Unattributed** to give the run a release by name, creating the release if it does not exist yet; the pencil next to an existing release (**Change release**) moves the run to another. Both need the `QA_LEAD` role.
+Click a build to open `/runs/<run id>`, titled with its build label (as in the **Build** column). Under the title: the run's status, suite and release, and its timing: **Wall clock** (or **not reported** when the report carried no timestamps), **Test time (summed)** and, when both are known, **Parallelism**. See [Concepts](/docs/concepts#glossary) for the three terms. A run that no release claims reads **Unattributed** where the release would be: the [attribution ladder](/docs/releases#getting-runs-into-a-release) did not link it (hover for why). Click **Unattributed** to give the run a release by name, creating the release if it does not exist yet; the pencil next to an existing release (**Change release**) moves the run to another. Both need the `QA_LEAD` role.
 
-A run that does not exist, or that is in a project you are not a member of, opens as **Run not found**, with no tabs and no actions; the two cases look the same on purpose. While the run is still loading, the ⋯ menu's actions are disabled.
+A run that does not exist, or that is in a project you are not a member of, opens as **Run not found**, with no tabs and no actions; the two cases look the same on purpose. While the run is still loading, the actions in the **Analyse** and **Export** menus are disabled.
 
-The **⋯** menu:
+At the right of the tab bar the page has one main button and two menus.
+
+The main button depends on the run. **Analyse failures** is shown while the run has failed or broken tests and no verdict yet: it opens the workflow picker under the header, the same one as **Analyse** in the **Analyse** menu (`QA_ENGINEER` or above; below that the button is disabled and says so). Once the run has a verdict, or when nothing in it failed, the button is **Open run gate**, which opens the gate view for this run (`/release-gate/<run id>`).
+
+The **Analyse** menu:
 
 | Action | Does |
 |---|---|
-| **Trigger pipeline** | Queues the standard analysis pipeline again; its report appears under **Evidence**. `QA_ENGINEER` or above |
+| **Analyse** | Queues the standard analysis pipeline again; its report appears under **Evidence**. `QA_ENGINEER` or above |
 | **Deep investigation** | Queues a deep investigation and opens the **Analysis** tab. `QA_ENGINEER` or above |
 | **Refresh analysis** | Recomputes the Analysis tab's report from the stored results, instead of showing the cached copy. It does not re-run the pipeline |
+| **Compare to previous run** | Opens Compare against the previous run of the same suite **on the same branch**: the newest run that finished before this one, whatever its outcome. The server picks it, so the Runs list, this menu and the Analysis tab's **vs previous run** always open the same pair. A run without suite attribution has no previous run |
+| **Run gate** | The run's own gate, the **Run gate** page (`/release-gate/<run id>`) |
+| **Ask AI about this run** | Opens [Ask AI](/docs/ask-ai) with the question "What failed in this build, and why?" written for you. Shown only when Ask AI is available |
+
+The **Export** menu:
+
+| Action | Does |
+|---|---|
 | **Export PDF** | The run report as a PDF |
 | **Download evidence bundle** | The run's evidence as a file |
 | **Export analysis history** | Every stored analysis of the run, the differences between consecutive versions and each test's versions, as `run-<build>-ai-history.json` (see [Analysis history](#analysis-history)) |
-| **Compare to previous run** | Opens Compare against the previous run of the same suite **on the same branch**: the newest run that finished before this one, whatever its outcome. The server picks it, so the Runs list, this menu and the Analysis tab's **vs previous run** always open the same pair. A run without suite attribution has no previous run |
-| **Release gate** | The release-gate view for this run (`/release-gate/<run id>`) |
-| **Ask AI about this run** | Opens [Ask AI](/docs/ask-ai) with the question "What failed in this build, and why?" written for you. Shown only when Ask AI is available |
 
 The page has five tabs. The tab is in the address (`?tab=`), so a link can open a specific one.
 
 ### Tests
 
-Every test result in the run. Filter chips (**All**, **failed**, **broken**, **passed**, **skipped**, and **unrecognised** when the report had statuses TestLookup could not map) and a suite filter narrow the list. Columns: test name, suite, status, duration and failure category.
+Every test result in the run. Filter chips (**All**, **failed**, **broken**, **passed**, **skipped**, and **unrecognised** when the report had statuses TestLookup could not map) and a suite filter narrow the list. Columns: test name, suite, status, duration and failure category. Click a column header to sort by it. The sort covers the whole run, not only the page on screen, so **Duration** puts the slowest test of the run first on page 1 (click again for the fastest); tests with no value in the column come last.
 
 Click a row to open the test beside the list, with **Previous failure** / **Next failure** to step through the failures on the page and **Open full page** for the test result page. The address carries the open test (`?test=`), so a refresh or a shared link opens it again, and **Back** closes it. Ctrl- or ⌘-click opens the full page directly.
 
@@ -88,23 +97,24 @@ The run's analysis report. Old links to `/runs/<id>/intelligence` and `/deep-inv
 
 - **vs previous run**: this run's analysis against the previous run's (the same pair as **Compare to previous run**): **Compared with #58 (Auth, main, 3 hours earlier)**, the verdict change (**Verdict GO -> NO_GO**), the suggested root causes that are new, resolved or persisting, and the tests whose AI conclusion changed (click one to open it). When the two runs were analysed by different engines (rules on one, a language model on the other) a note says so first: a category change may then reflect the engine, not the product. The summary under it is labelled **AI narrative** when a language model wrote it, or **deterministic summary** when it was built without one (offline, or over the cost budget). **Change baseline** compares with another run of the suite instead (`?ai_baseline=`). When nothing changed the card is one line; it also says when there is no previous run on the branch, or when one of the two runs has no AI analysis.
 - **Analysis history**: which analysis you are looking at, for example **v2 · LLM llama3.1 · about 2 hours ago**. See [Analysis history](#analysis-history) below.
-- **The verdict banner**: **Go · release cleared**, **Conditional Go · proceed with mitigation**, **No-Go · release blocked** or **Pending · awaiting evidence**, with the risk score, the number of blocking issues and the confidence. **Decision trail** shows how the verdict was reached, step by step.
+- **The verdict banner**: **Go · release cleared**, **Conditional Go · proceed with mitigation**, **No-Go · release blocked** or **Pending · awaiting evidence**, with the [risk score](/docs/concepts#r), the number of blocking issues and the confidence. **Decision trail** shows how the verdict was reached, step by step.
 - **The review banner**, when the report is waiting for or has had a human review. See [Your inbox and approvals](/docs/inbox#approvals).
+- **Recommended actions**, directly under the verdict: what each role should do, with your own role's row first and marked **· your role** (QA for testers, QA engineers and QA leads, Release Manager for administrators).
 - **What failed**: each failure, with **Open test case**, **Decision trail** and **File defect** (`QA_ENGINEER` or above).
-- **Proposed clusters**: the run's failures grouped by likely shared cause. **Analyze failures** starts a deep investigation of this run; it is disabled until the run itself has loaded, when the run has no failures, when one is already running, or for roles below `QA_ENGINEER`. See [Root cause](/docs/failure-analysis#root-cause-deep-investigation).
-- Two collapsed sections: **How this score is computed**, and **Evidence behind the verdict** (the pipeline stages that ran, the test outcome, recommended actions by role with your own role's row first and marked **· your role** — QA for testers, QA engineers and QA leads, Release Manager for administrators — the AI confidence, failure categories, step flips and provenance).
+- **Proposed clusters**: the run's failures grouped by likely shared cause. **Deep analyse** starts a deep investigation of this run; it is disabled until the run itself has loaded, when the run has no failures, when one is already running, or for roles below `QA_ENGINEER`. See [Root cause](/docs/failure-analysis#root-cause-deep-investigation).
+- Two collapsed sections: **How this score is computed**, and **Why this verdict** (the pipeline stages that ran, the test outcome, the AI confidence, failure categories, step flips and provenance).
 
 The verdict is computed, not written by a model; see [Releases and gates](/docs/releases#how-it-is-produced). The stages behind it are described in [AI agents and the pipeline](/docs/ai-agents).
 
 ### Analysis history
 
-Every time the pipeline analyses a run (**Trigger pipeline**, or the analysis that follows ingestion), TestLookup keeps that analysis as a new **version** instead of overwriting the last one: the verdict and risk, the failure categories and clusters, each analysed test's category, confidence and suggested root cause, and how it was produced (rules, ML or a language model, which model, whether it fell back). Single-test re-analyses, corrections and bulk reclassifications are kept per test (the test's **History** tab shows them).
+Every time the pipeline analyses a run (**Analyse**, or the analysis that follows ingestion), TestLookup keeps that analysis as a new **version** instead of overwriting the last one: the verdict and risk, the failure categories and [clusters](/docs/concepts#c), each analysed test's category, confidence and suggested root cause, and how it was produced (rules, ML or a language model, which model, whether it fell back). Single-test re-analyses, corrections and bulk reclassifications are kept per test (the test's **History** tab shows them).
 
 - The first select picks the version to view. **Current** is the live analysis above; an older version replaces it with a read-only **stored snapshot** (its verdict, the run summary written with it, categories, clusters and per-test conclusions, and how it was produced), with **Back to current** and, when that version published a decision report, **Open decision report v<n>**.
 - **Compare with…** opens what changed between two versions, or between a version and **Current data**: the engine change first, then the verdict, categories, failure clusters (added, removed, resized), the tests whose conclusion changed (category or confidence moves of 10 points or more first; a reworded root cause on its own is listed apart), and the recommended actions.
 - The choice is in the address (`?ai_version=`, `?ai_compare=`), and it moves the **Evidence** tab's **Report version** with it: picking a version shows the decision report that version published, and picking a report version there selects the version that published it. Old `?report_version=` links open the version that published that report.
 
-"First analysis of this run" means only one analysis exists so far. How many versions are kept, and for how long, is set on [Retention and purge](/docs/administration#retention-and-purge); **Export analysis history** in the ⋯ menu downloads them all.
+"First analysis of this run" means only one analysis exists so far. How many versions are kept, and for how long, is set on [Retention and purge](/docs/administration#retention-and-purge); **Export analysis history** in the **Export** menu downloads them all.
 
 ### Changes
 
@@ -112,7 +122,7 @@ Every time the pipeline analyses a run (**Trigger pipeline**, or the analysis th
 
 Each new failure has **Narrow**: it opens, under that test, the build it last passed in and the build it first failed in (see [Narrowing a failure](#narrowing-a-failure)). One is open at a time, and the address keeps it (`?bisect=<test fingerprint>`). A **Configuration drift** card under the main one lists what else changed against the same baseline: lockfiles, runtime versions, images, the environment, allowlisted environment variables, the branch (see [Configuration drift](#configuration-drift)).
 
-**The commits** are the project's own: the range fetched through the project's GitHub or GitHub Enterprise integration (**Settings › GitHub**), the same commits the **Suspects** panel shows, or the commits your CI sent with the run (`Commits supplied with the run (no GitHub call).`). The heading names the build the range starts after, `Commits since build #238 (3)`, and each commit's short hash links to it on GitHub. That build is usually the last green run of the branch; when the branch has none, the range starts at the last completed run and a line says so: `Counted from the last completed run, not the last green one: some of these may predate the failure.` The range is fetched when the tab is first opened, at most once every 6 hours per run, and never while offline mode is on.
+**The commits** are the project's own: the range fetched through the project's GitHub or GitHub Enterprise integration (**Admin → Integrations → GitHub**), the same commits the **Suspects** panel shows, or the commits your CI sent with the run (`Commits supplied with the run (no GitHub call).`). The heading names the build the range starts after, `Commits since build #238 (3)`, and each commit's short hash links to it on GitHub. That build is usually the last green run of the branch; when the branch has none, the range starts at the last completed run and a line says so: `Counted from the last completed run, not the last green one: some of these may predate the failure.` The range is fetched when the tab is first opened, at most once every 6 hours per run, and never while [offline mode](/docs/concepts#o) is on.
 
 When no commits can be listed, one line says why:
 
@@ -120,10 +130,10 @@ When no commits can be listed, one line says why:
 |---|---|
 | `Commit list unavailable: offline mode (AI_OFFLINE_MODE=true).` | Nothing: offline mode blocks GitHub. CI can still send the commits with the run |
 | `Commit list unavailable: GitHub checks are turned off for this project.` | An administrator turns on `github_checks` (**Feature flags**) |
-| `Commit list unavailable: this project has no GitHub integration.` | **Connect GitHub in Settings › GitHub** |
-| `Commit list unavailable: this project's GitHub integration is turned off.` | Turn it on in **Settings › GitHub** |
-| `Commit list unavailable: this run's repository is not the project's GitHub repository.` | The run came from another repository; check the repository in **Settings › GitHub** |
-| `Commit list unavailable: no GitHub token is stored for this project.` | Save a token in **Settings › GitHub** |
+| `Commit list unavailable: this project has no GitHub integration.` | **`Connect GitHub in Settings › GitHub`**, which opens **Admin → Integrations → GitHub** |
+| `Commit list unavailable: this project's GitHub integration is turned off.` | Turn it on in **Admin → Integrations → GitHub** |
+| `Commit list unavailable: this run's repository is not the project's GitHub repository.` | The run came from another repository; check the repository in **Admin → Integrations → GitHub** |
+| `Commit list unavailable: no GitHub token is stored for this project.` | Save a token in **Admin → Integrations → GitHub** |
 | `Commit list unavailable: this run carries no commit hash.` | Send the commit with the run (the SDKs and CLI read it from CI) |
 | `Commit list unavailable: no earlier run of this branch carries a commit hash to compare with.` | Nothing yet: the next run has this one to compare with |
 | `Commit list not resolved yet.` | Open the tab again shortly |
@@ -139,13 +149,13 @@ The detail behind the analysis. Old links to `/agents/run/<id>` open here.
 - **Decision intelligence** — the agentic decision report, with a **Report version** picker when the run has been analysed more than once. The picker and the Analysis tab's [Analysis history](#analysis-history) move together. Absent when no decision report exists for the run.
 - **The pipeline's run report** — **View report** to read it, and **Agent stages** to see each stage the pipeline ran. When the run has several pipeline runs, a **Pipeline** picker chooses between them.
 
-"No agent pipeline has analysed this run yet." means no pipeline has run; **Trigger pipeline** in the ⋯ menu starts one. The tab shows the run's own pipelines whichever of your projects is selected in the top bar. If the pipelines cannot be loaded, it says so instead.
+"No agent pipeline has analysed this run yet." means no pipeline has run; **Analyse** in the **Analyse** menu starts one. The tab shows the run's own pipelines whichever of your projects is selected in the top bar. If the pipelines cannot be loaded, it says so instead.
 
 ### Timing
 
 How long the run took and where the time went (`?tab=timing`).
 
-- **Execution time** — **Wall clock**, **Test time (summed)**, **Parallelism** (summed ÷ wall clock) and the setup / teardown share, with where the figures come from (the report's own run span, or its tests' start and finish times).
+- **Execution time** — **Wall clock**, **Test time (summed)**, **Parallelism** (summed ÷ [wall clock](/docs/concepts#w)) and the setup / teardown share, with where the figures come from (the report's own run span, or its tests' start and finish times).
 - **Setup, test and teardown** — the time the run's tests spent in each phase, when the report recorded them.
 - **Timeline** — one row per worker, one bar per test, coloured by status, so you can see what ran in parallel and where a worker sat idle. Click a bar (or a row of **Slowest tests**) to open that test beside the tab, as on **Tests**. A run with more than 2,000 timed tests shows the 2,000 longest and says so.
 - **Workers**, **Suites** — per worker and per suite: tests, wall clock and summed time.
@@ -162,11 +172,11 @@ When a report format does not record start times (a JUnit file without timestamp
 Open a test from the Tests tab (**Open full page**) to reach `/runs/<run id>/tests/<test id>`. It shows the suite, class, status, duration and tags, then:
 
 - **Error and stack trace** as recorded.
-- **Root cause**, for failed and broken tests only. **Analyse Root Cause** runs the analysis on demand; the result shows the suggested root cause, actions for your role and all recommended actions.
+- **Root cause**, for failed and broken tests only. **Analyse Root Cause** runs the analysis on demand. The result leads with the suggested root cause, one confidence figure and the **Next action**. **How this was worked out** is closed until you click it: it holds the method (**Confidence + why**), the **Investigation trail** and **Cross-run step flakiness**. Under it are the actions for each role and the other recommended actions. In the test opened beside the Tests list, the error comes first, then the root cause, then the stack trace.
   - **Confirm** records that the analysis was right; **Correct** opens **Correct classification**, where you pick the right category (Flaky, Product Bug, Infrastructure, Test Data, Automation Defect) and **Record correction**. Corrections are kept alongside the original and are applied the next time the same test is analysed. See [Investigating failures](/docs/failure-analysis#correcting-a-classification).
   - When the result needs human review, a review control (**Pending Human Review**, **Reviewed**, **Defect filed**, **False positive**, **Reproducible**) records what a person concluded.
   - **Create Jira Defect** files a ticket when the project has a Jira project key configured and the result does not need review first. Once filed, it becomes **View Jira Ticket**.
-- Tabs: **History** (this test's recent runs, oldest to newest, its flakiness, and **Cross-run step flakiness**: which step flips between pass and fail across runs, for step-based tests), **Steps**, **Details** (result id, run, time, severity, feature, owner, failure category) and **HTTP exchanges** (see [Capturing HTTP exchanges](/docs/ingestion#capturing-http-exchanges)). A failed or broken result also has **Similar failures** (see [Search and discovery](/docs/search#similar-failures)) and, for a QA engineer or higher, **Triage evidence** (see [Investigating failures](/docs/failure-analysis#review-triage-evidence)). The test opened beside the Tests list has **History**, **Steps** and **Details**, and **Triage evidence** on a failed or broken result.
+- Tabs: **History** (this test's recent runs, oldest to newest, its flakiness, and **Cross-run step flakiness**: which step flips between pass and fail across runs, for step-based tests; while the root cause shows an analysis, that report is in **How this was worked out** instead), **Steps**, **Details** (result id, run, time, severity, feature, owner, failure category) and **HTTP exchanges** (see [Capturing HTTP exchanges](/docs/ingestion#capturing-http-exchanges)). A failed or broken result also has **Similar failures** (see [Search and discovery](/docs/search#similar-failures)) and, for a QA engineer or higher, **Triage evidence** (see [Investigating failures](/docs/failure-analysis#review-triage-evidence)). The test opened beside the Tests list has **History**, **Steps** and **Details**, and **Triage evidence** on a failed or broken result.
 
 ## Comparing two runs
 
@@ -196,7 +206,7 @@ At most 60 differences are listed, with the total.
 
 ## Likely affected tests
 
-The **Changes** tab's **Likely affected tests** card ranks this run's tests by how likely the run's changes touched them. It is advisory only: it never selects or skips a test, and nothing in TestLookup reads it to decide what runs, what is quarantined or what the release gate says. Its footer says so in every state.
+The **Changes** tab's **Likely affected tests** card ranks this run's tests by how likely the run's changes touched them. It is advisory only: it never selects or skips a test, and nothing in TestLookup reads it to decide what runs, what is quarantined or what the [release gate](/docs/concepts#r) says. Its footer says so in every state.
 
 - **The score** (0 to 1, with a bar) measures how well the test's name and location (the file in its stack trace, its class and package, its name) match the run's changed files. Words that appear in most of the run's test names, such as your organisation's package name, don't count as a match. Once the project has enough commit history it adds how often the test failed in past runs that changed the same files: 60 % path overlap and 40 % past co-failures, with full co-failure credit at 5 such runs. A very large change is compared on its first 2,000 changed files; the count shown is the real one.
 - **Each row** names up to 5 matched files and says `failed with these files in 2 of 7 past runs`: of this project's runs in the last 90 days that changed at least one of the same files, how many there were and in how many this test failed or broke. When no earlier run changed those files, it says `no earlier run changed these files`. A test tagged **flaky** keeps its path match, but its past co-failures add nothing to its score, because its flakiness alone explains them. At most 20 tests are listed.
@@ -245,10 +255,10 @@ For an eligible pair the panel shows the counts it compared (`42 baseline tests,
 | **Missing suite results** | A baseline suite has no results at all in the target. One signal per suite, with the number of tests affected |
 | **Passed after a retry** | The target result passed, and the reporter recorded at least one retry and marked the result as flaky in that run. It appears only when the reporter sends retry data |
 | **Quarantine approved** | A quarantine of the test was approved after the baseline finished and no later than the target finished |
-| **Quarantine released** | A person released a quarantine of the test in the same interval. A release made automatically by the quarantine policy is not listed |
+| **Quarantine ended** | A person ended a quarantine of the test in the same interval. An end made automatically by the quarantine policy is not listed |
 | **Confirmed inventory retirement** | A baseline test missing from the target had its retirement confirmed in the test catalog in the same interval. The missing result or suite is still listed |
 
-Quarantine and retirement signals are recorded actions, not proof of what the test runner did: check the linked results.
+[Quarantine](/docs/concepts#q) and retirement signals are recorded actions, not proof of what the test runner did: check the linked results.
 
 **Review one signal.** Click a signal to see its recorded results (`PASSED / SKIPPED`), the time of a recorded event, reported retries, the number of affected tests, a **Review check**, and **Open baseline result** / **Open target result** (**Open sample baseline result** for a missing suite). Choose a **Reviewer disposition**: **Needs investigation**, **Expected change** or **False positive**. The disposition is not saved in TestLookup. It is written into the brief you copy and is cleared when you pick another signal or refresh the evidence.
 
@@ -260,7 +270,7 @@ Quarantine and retirement signals are recorded actions, not proof of what the te
 2. **Bisect from last green** and read each new failure's last pass and first failure, the commits between them and the **Configuration drift** card.
 3. Genuinely new failures: find the change between the two builds, then file a defect from the failure (see [Investigating failures](/docs/failure-analysis#promoting-to-a-defect)).
 4. Failures that alternate with green runs: treat them as [flaky](/docs/flaky) instead.
-5. A large, messy run: **Analyze failures** on the Analysis tab, or **Deep all failed**, and let the investigation group them.
+5. A large, messy run: **Deep analyse** on the Analysis tab, or **Deep all failed**, and let the investigation group them.
 
 ## Related
 

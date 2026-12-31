@@ -107,7 +107,7 @@ export default function TestAIVersionsPopover({
     )
   } else if (error && !data) {
     body = (
-      <p data-test-ai-versions-state="error" className="text-[var(--status-failed)]">
+      <p data-test-ai-versions-state="error" className="text-[var(--status-failed-ink)]">
         Could not load the stored versions.{' '}
         <button type="button" className="underline" onClick={() => void mutate()}>
           Retry
@@ -159,7 +159,7 @@ export default function TestAIVersionsPopover({
             <span className="text-[var(--color-text-muted)]">{engineText(ai.analysis_mode, ai.model)}</span>
             {ai.is_flaky && <span className="badge-flaky">flaky</span>}
             {ai.requires_human_review && (
-              <span className="rounded border border-[var(--status-broken)]/40 px-1 text-2xs text-[var(--status-broken)]">
+              <span className="rounded border border-[var(--status-broken)]/40 px-1 text-2xs text-[var(--status-broken-ink)]">
                 needs human review
               </span>
             )}

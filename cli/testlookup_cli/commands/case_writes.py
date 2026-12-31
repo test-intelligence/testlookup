@@ -28,7 +28,7 @@ from typing import Any, Optional
 
 import typer
 
-from testlookup_cli import client, output, release_resolver
+from testlookup_cli import client, options, output, release_resolver
 from testlookup_cli.commands import case_import_mapping as mappings
 from testlookup_cli.commands.case_import_job import DIRECT_MAX_BYTES, TIMEOUT_SECONDS, background_import
 from testlookup_cli.commands.cases import _check_format, _detail, _fail, cases_app, resolve_case, short_id
@@ -161,13 +161,18 @@ _SUITE = typer.Option(None, "--suite", help="Suite name; the suite is made when 
 _TAG = typer.Option(None, "--tag", help="Repeatable.")
 _MINUTES = typer.Option(None, "--duration", help="Estimated duration in minutes.")
 _FILE = typer.Option(None, "--file", "-f", help="One case as JSON, as `cases get -o json` prints it; - reads standard input.")
-_FORMAT = typer.Option("table", "--format", "--output", "-o", help="table|json|yaml")
-_PROFILE = typer.Option(None, "--profile")
+_FORMAT = options.output()
+_JSON = options.json_flag()
+_LEGACY_FORMAT = options.format_alias()
+_PROFILE = options.profile()
 
 
-@cases_app.command("create")
+@cases_app.command("create", epilog=options.examples(
+    "testlookup cases create -p Payments --title \"Refund a card payment\" --step \"Open the order => The order page shows\" --priority high",
+    "testlookup cases create -p Payments --file case.json -o json",
+))
 def create_case(
-    project: str = typer.Option(..., "--project", "-p", help="Project id or name (required)."),
+    project: str = typer.Option(..., "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name (required)."),
     title: str = _TITLE,
     steps: list[str] = _STEP,
     objective: str = _OBJECTIVE,
@@ -184,9 +189,12 @@ def create_case(
     duration: int = _MINUTES,
     file: str = _FILE,
     output_format: str = _FORMAT,
+    as_json: bool = _JSON,
+    legacy_format: Optional[str] = _LEGACY_FORMAT,
     profile_name: str = _PROFILE,
 ):
     """Add a test case to the project's library. It is a draft until a person approves it."""
+    output_format = options.resolve_output(output_format, as_json, legacy_format)
     _check_format(output_format)
 
     async def go() -> dict:
@@ -213,10 +221,13 @@ def create_case(
     output.print_success(f"Created {_named(case)} as a {case.get('status')}. Id: {case.get('id')}")
 
 
-@cases_app.command("update")
+@cases_app.command("update", epilog=options.examples(
+    "testlookup cases update TC-42 -p Payments --priority critical --summary \"Raised after the outage\"",
+    "testlookup cases update <case-id> --file case.json --expected-version 3 -o json",
+))
 def update_case(
     case_id: str = typer.Argument(..., help="Case id, or its TC- short id (needs --project)."),
-    project: str = typer.Option(None, "--project", "-p", help="Project id or name (needed for a TC- short id)."),
+    project: str = typer.Option(None, "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name (needed for a TC- short id)."),
     expected_version: int = typer.Option(
         None, "--expected-version", min=1,
         help="The version your edit is based on; refused when the case is at another one. "
@@ -239,9 +250,12 @@ def update_case(
     duration: int = _MINUTES,
     file: str = _FILE,
     output_format: str = _FORMAT,
+    as_json: bool = _JSON,
+    legacy_format: Optional[str] = _LEGACY_FORMAT,
     profile_name: str = _PROFILE,
 ):
     """Edit a test case. The edit is saved as its next version; the earlier versions stay."""
+    output_format = options.resolve_output(output_format, as_json, legacy_format)
     _check_format(output_format)
 
     async def go() -> tuple[dict, int]:
@@ -376,13 +390,17 @@ def _count(number: Any, one: str, many: str) -> str:
     return f"{int(number or 0):,} {one if number == 1 else many}"
 
 
-@cases_app.command("import")
+@cases_app.command("import", epilog=options.examples(
+    "testlookup cases import cases.csv -p Payments --dry-run",
+    "testlookup cases import cases.xlsx -p Payments --map \"Case name=Title\" --map-value \"Priority:Must have=high\"",
+    "testlookup cases import cases.csv -p Payments --update --partial -o json",
+))
 def import_cases(
     file: Path = typer.Argument(
         ..., exists=True, readable=True,
         help="A .csv, .xlsx or Gherkin .feature file, as the page's Import takes it; or a folder of feature files, or a .zip of them.",
     ),
-    project: str = typer.Option(..., "--project", "-p", help="Project id or name (required)."),
+    project: str = typer.Option(..., "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name (required)."),
     update: bool = typer.Option(
         False, "--update",
         help="Also update the case that a row's ID column names, when its Version column is the case's version. "
@@ -417,9 +435,12 @@ def import_cases(
     ),
     timeout: float = typer.Option(TIMEOUT_SECONDS, "--timeout", help="Seconds to wait for a background import (default 1800)."),
     output_format: str = _FORMAT,
+    as_json: bool = _JSON,
+    legacy_format: Optional[str] = _LEGACY_FORMAT,
     profile_name: str = _PROFILE,
 ):
     """Import test cases from a CSV or Excel file, or from Gherkin feature files (one, a folder or a .zip). New cases are drafts unless --apply-status is given; a row whose case the project already has is skipped."""
+    output_format = options.resolve_output(output_format, as_json, legacy_format)
     _check_format(output_format)
     upload = file                                          # a folder is sent as one .zip of its feature files
 

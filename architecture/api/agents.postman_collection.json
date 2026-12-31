@@ -355,7 +355,7 @@
                 }
               ]
             },
-            "description": "The project's review queue, newest first. ``?state=pending_review`` for the open queue.\n\nThe body stays a bare list cut at ``limit``; the number of reviews\nmatching the filter is the ``X-Total-Count`` header."
+            "description": "The project's review queue, newest first. ``?state=pending_review`` for the open queue.\n\nThe body stays a bare list cut at ``limit``; the number of reviews\nmatching the filter is the ``X-Total-Count`` header.\n\nEach row carries its run's build, suite, verdict and failure count\n(``run_*``, issue 994), read in one statement for the page."
           }
         },
         {

@@ -30,7 +30,7 @@ describe('AIDigestDiff', () => {
     const banner = root.querySelector('[data-ai-diff-section="provenance"]') as HTMLElement
     expect(banner).toHaveAttribute('role', 'note')
     expect(banner).toHaveTextContent('The analysis engine changed between these versions (rules -> llm).')
-    expect(within(root).getByText('Verdict CONDITIONAL_GO -> NO_GO')).toBeInTheDocument()
+    expect(within(root).getByText('Verdict Conditional -> No-Go')).toBeInTheDocument()
     expect(root.querySelector('[data-ai-diff-category="PRODUCT_BUG"]')).toHaveTextContent('PRODUCT_BUG +3')
     expect(within(root).getByText('v1 · rules')).toBeInTheDocument()
   })
@@ -67,7 +67,7 @@ describe('AIDigestDiff', () => {
     expect(within(root).getAllByText(/^Resolved/).length).toBeGreaterThan(0)
     expect(within(root).getByText(/^Persisting/)).toBeInTheDocument()
     expect(within(root).getByText(/^New failing/)).toBeInTheDocument()
-    expect(within(root).getByText('Verdict GO -> NO_GO')).toBeInTheDocument()
+    expect(within(root).getByText('Verdict Go -> No-Go')).toBeInTheDocument()
   })
 
   it('says "No differences" (identical) when there is nothing to show', () => {

@@ -237,6 +237,8 @@ Name every override the install runs with (`docker-compose.gcp-vm.yml`, `docker-
 
 ## Troubleshooting
 
+This section is listed in the one index of symptoms, [Troubleshooting](../../frontend/src/content/guide/troubleshooting.md#index-by-symptom) in the in-app guide; look there for a symptom that is not below.
+
 - `make` fails with `CreateProcess ... docker compose`: Docker is not on `PATH`, or you are on Podman without `DOCKER_COMPOSE="podman compose"`.
 - Compose aborts with `... must be set`: a required variable is missing from `.env`. Regenerate with `bash scripts/gen-dev-env.sh --force` (this replaces all secrets) or add the variable.
 - Port already in use: another stack or a local PostgreSQL/Valkey is using 3000, 8000, 5433, 6379 or 9000.

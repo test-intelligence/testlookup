@@ -54,7 +54,7 @@ export function Chip({ label, value, warning, onRemove, removeLabel, removeRef, 
           <AlertTriangle
             role="img"
             aria-label={`Warning: ${warning}`}
-            className="h-3.5 w-3.5 text-[var(--status-broken)]"
+            className="h-3.5 w-3.5 text-[var(--status-broken-ink)]"
           />
         </span>
       )}

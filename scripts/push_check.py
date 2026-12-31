@@ -306,6 +306,16 @@ def build_checks() -> list[Check]:
              "-q", "-p", "no:testlookup"],
             BACKEND, "docs",
         ),
+        Check(
+            "docs: menu paths are on screen",
+            [py, "scripts/check_doc_menu_paths.py"], REPO, "docs",
+        ),
+        Check(
+            "docs: menu path check tests",
+            [py, "-m", "pytest", str(REPO / "scripts" / "test_doc_menu_paths.py"),
+             "-q", "-p", "no:testlookup"],
+            BACKEND, "docs",
+        ),
         # Before the slow suites, so a baseline slip costs ~1 minute, not 16.
         Check("backend: mypy ratchet (touched modules)", [], BACKEND, "backend",
               fn=check_mypy_touched),

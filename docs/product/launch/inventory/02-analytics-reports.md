@@ -360,13 +360,13 @@ Note: the menu items sit on the Summary page, which every member can open; the e
 
 ### 15.4 Share links (read-only, no sign-in)
 `POST /api/v1/reports/runs/{run_id}/share` (`reports.py:504-617`; body limits `:467-468`): QA_LEAD+ (or a project-bound API key); layout executive | engineering; `expiry_days` default 7, range 1-30; the token is shown once and stored hashed; a warning is returned when the run has no intelligence snapshot yet. List: `GET …/share-links`. Revoke: `DELETE /reports/share-links/{id}`. Public view: `GET /api/v1/shared/reports/{token}` (HTML) and `/pdf` (`backend/app/routers/shared_reports.py:60-132`); each access is audited as `anonymous_share`.
-UI: the Share dialog is on the **Release gate page only** ("⋯ > Share report"). There is no share button on the Run page, Summary report, Trends or any dashboard. The UI uses the default 7 days; 30 days is reachable through the API.
+UI: the Share dialog is on the **Run gate page only** ("⋯ > Share report"). There is no share button on the Run page, Summary report, Trends or any dashboard. The UI uses the default 7 days; 30 days is reachable through the API.
 Do not claim: shareable links for dashboards or charts (a saved view or a URL with filters is shareable only between signed-in members).
 
 ### 15.5 Report approval / review gate
 AI-generated run reports carry a review state and enter Inbox > Approvals > "Run reports" as awaiting review; QA_LEAD/ADMIN accept or reject (reject reasons per guide: Wrong category, Unsupported claim, Missing evidence, Contradiction, Stale data, Other).
 Distribution policy (`backend/app/services/report_distribution_policy.py:1-31`): when the gate is enforced, an unreviewed report leaving the system (PDF, evidence bundle, share link, CI gate value, email) is refused or watermarked "DRAFT - AI-generated, not human-reviewed"; rejected or superseded reports are never distributed as drafts.
-Default: `REVIEW_GATE_ENFORCED = False` (`backend/app/core/config.py:597`), i.e. audit-only: it records `ai_report.distribution_would_refuse` and lets the report through. An admin sets an enforcement date at Admin > AI > Review gate (`/settings/review-gate`, admin only). A project can set `allow_unreviewed_distribution`.
+Default: `REVIEW_GATE_ENFORCED = False` (`backend/app/core/config.py:597`), i.e. audit-only: it records `ai_report.distribution_would_refuse` and lets the report through. An admin sets an enforcement date at **Admin → AI → Review gate** (`/settings/review-gate`, admin only). A project can set `allow_unreviewed_distribution`.
 Do not claim: "reports cannot leave without human approval" as default behaviour. It is opt-in.
 
 ### 15.6 Trends PDF and Trends email
@@ -493,7 +493,7 @@ Flags are database rows with a 30 s cache and global / project / role / percenta
 8. **Insights "four checks".** Resolved since `ff9f251`: the `user-guide/dashboards.md` heading now says five checks, matching its five rows. The code has four insight kinds; perf drift has a suite row and a test row (`insight_vocab.py:19`).
 9. **Expected runs access.** `App.tsx` opens `/settings/expected-runs` to every role (read), but the settings index lists it for QA_LEAD+ only (`settingsNav.ts:70`), so lower roles reach it only by link (for example from the Trends callout).
 10. **My API keys.** Route `/settings/my-api-keys` is open to all roles; the settings index shows it to QA_ENGINEER+ only (`settingsNav.ts:55`).
-11. **Page names.** Sidebar "Home" opens a page titled "Dashboard"; README and older docs say "Overview". Sidebar "Inbox" is route `/my-failures`. Use the sidebar labels in user-facing copy.
+11. **Page names.** A page is titled as its sidebar item or tab is (sidebar "Home" opens a page titled "Home"); README and older docs say "Overview" or "Dashboard". Sidebar "Inbox" is route `/my-failures`. Use the sidebar labels in user-facing copy.
 12. **`flaky_test_detected`** is in the notification enum but is never produced or offered.
 13. **Digests.** The API is per user; the only UI is a QA_LEAD+ page. Do not say "every user can subscribe to digests in the app".
 
@@ -502,7 +502,7 @@ Flags are database rows with a 30 s cache and global / project / role / percenta
 - **Requirements traceability from automated runs.** A requirements matrix now exists in Test cases (flag-gated, off on upgraded installs), with an export and an optional tracker look-up. It reads links entered on test cases and results of closed test plan runs; automated test runs are not counted (`requirement_matrix_service.py:13`). It is not part of the Coverage page.
 - **ML failure clustering on the Failures page.** Signature groups are text normalisation of the first error line. Systemic clusters are co-failure groups. (AI pipeline clusters are separate; see the AI inventory.)
 - **A global time-window control in the top bar.** It is per page with one shared setting.
-- **Share links for dashboards, runs page or Summary report.** The only share-link UI is on the Release gate page; expiry default 7 days, max 30 via API.
+- **Share links for dashboards, runs page or Summary report.** The only share-link UI is on the Run gate page; expiry default 7 days, max 30 via API.
 - **Mandatory human approval of AI reports by default.** The review gate is audit-only until an admin enforces it.
 - **Value metrics as measured savings or money.** It is a three-part estimate with default minutes 20/30/15; hidden under 14 days of data; export is JSON only; no currency.
 - **Scheduled PDF/Excel reports.** Scheduled delivery is the digest (email/Slack/Teams) with an optional HTML attachment, dispatched at 07:00 UTC.

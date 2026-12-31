@@ -1,7 +1,7 @@
 /**
  * UX redesign P4 (§5 "Flaky tests" — Delete: `window.prompt` notes): a
  * quarantine decision's notes are typed into an inline form under the row,
- * never a browser prompt; Cancel records nothing; Promote out stays one click;
+ * never a browser prompt; Cancel records nothing; End quarantine now stays one click;
  * every decision refreshes the list AND the counts beside it.
  *
  * W09 FLK-02: the Quarantined view shows each live quarantine's `SLA due`
@@ -176,20 +176,20 @@ describe('quarantine decisions record their notes inline', () => {
     expect(prompt).not.toHaveBeenCalled()
   })
 
-  it('releases an active quarantine through the form; Promote out stays one click', async () => {
+  it('ends an active quarantine through the form; End quarantine now stays one click', async () => {
     hooks.requests = [row('b', 'QUARANTINED', { ready_to_promote: true, consecutive_passes: 6 })]
     renderBody('active')
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Promote out/ }))
+      fireEvent.click(screen.getByRole('button', { name: 'End quarantine now' }))
     })
     expect(service.release).toHaveBeenCalledWith('b', {
-      notes: 'Promoted out of quarantine after 6 consecutive passing runs',
+      notes: 'Quarantine ended after 6 consecutive passing runs',
     })
 
     fireEvent.click(screen.getByTestId('quarantine-release'))
     fireEvent.change(screen.getByTestId('quarantine-notes'), { target: { value: 'fixed upstream' } })
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Confirm release' }))
+      fireEvent.click(screen.getByRole('button', { name: 'End quarantine' }))
     })
     expect(service.release).toHaveBeenLastCalledWith('b', { notes: 'fixed upstream' })
     expect(prompt).not.toHaveBeenCalled()
@@ -297,7 +297,7 @@ describe('File Jira opens under its row', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
 
     // The row's own decision form opens below the Jira form.
-    fireEvent.click(within(rowOf('b')).getByRole('button', { name: /Release/ }))
+    fireEvent.click(within(rowOf('b')).getByRole('button', { name: 'End quarantine' }))
     expect(formRow.nextElementSibling).toHaveAttribute('data-testid', 'quarantine-decision-form')
   })
 

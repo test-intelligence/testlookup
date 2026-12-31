@@ -11,6 +11,7 @@ import { InlineRowSection } from '@/components/ui/inPage/InlineRowSection'
 import { useDetailParam } from '@/components/ui/inPage/useDetailParam'
 import type { FlakyCoachEntry } from '@/services/testHealthService'
 import { formatDay } from '@/utils/formatters'
+import { confidenceText } from '@/components/charts/scoreScale'
 import ChipFilter from './inbox/ChipFilter'
 import {
   INSUFFICIENT_NOTE,
@@ -77,7 +78,10 @@ export function RecommendationPill({ value }: { value: Recommendation }) {
   )
 }
 
-/** The confidence band's chip (low / medium / high), in the existing status tokens; the words read the hue's -ink. */
+/**
+ * The confidence band's chip, in the existing status tokens; the words read the hue's -ink. It says what it
+ * is ("Confidence: high"): a bare "high" beside a flakiness score of 0.14 read as "highly flaky" (issue 992).
+ */
 const BAND_TONE: Record<string, string> = {
   low: 'text-[var(--status-skipped-ink)] bg-[var(--status-skipped-bg)] border-[var(--color-border)]',
   medium: 'text-[var(--status-broken-ink)] bg-[var(--status-broken-bg)] border-[var(--status-broken-bd)]/40',
@@ -90,7 +94,7 @@ function BandChip({ band }: { band: string }) {
       data-score-band={band}
       className={clsx('rounded border px-1.5 text-2xs leading-4', BAND_TONE[band] ?? 'border-[var(--color-border)] text-[var(--color-text-muted)]')}
     >
-      {band}
+      {confidenceText(band)}
     </span>
   )
 }
@@ -132,7 +136,9 @@ function FlakyScoreSection({ entry }: { entry: FlakyCoachEntry }) {
   if (!brief) return null
   return (
     <section aria-label="Flakiness score (4 signals)" data-flaky-score-section="" className="space-y-2">
-      <p className="text-xs text-[var(--color-text-muted)]">Flakiness score (4 signals)</p>
+      <p className="text-xs text-[var(--color-text-muted)]">
+        Flakiness score (4 signals) <span data-score-direction="lower-is-better">· 0 to 1, lower is better</span>
+      </p>
       {brief.status === 'scored' && brief.score !== null ? (
         <>
           <div className="flex items-center gap-3">
@@ -189,7 +195,7 @@ export function FlakyEntryDetails({ entry }: { entry: FlakyCoachEntry }) {
         </div>
         <div>
           <p className="text-xs text-[var(--color-text-muted)]">Failed Runs</p>
-          <p className="text-[var(--status-failed)] font-mono">{entry.failed_runs}</p>
+          <p className="text-[var(--status-failed-ink)] font-mono">{entry.failed_runs}</p>
         </div>
         <div>
           <p className="text-xs text-[var(--color-text-muted)]">Flaky Since</p>
@@ -225,8 +231,8 @@ export function FlakyEntryDetails({ entry }: { entry: FlakyCoachEntry }) {
           <p
             className={clsx(
               'font-mono text-xs',
-              entry.is_flaky_confidence >= 0.7 ? 'text-[var(--status-broken)]' :
-              entry.is_flaky_confidence <= 0.3 ? 'text-[var(--status-passed)]' :
+              entry.is_flaky_confidence >= 0.7 ? 'text-[var(--status-broken-ink)]' :
+              entry.is_flaky_confidence <= 0.3 ? 'text-[var(--status-passed-ink)]' :
               'text-[var(--color-text-secondary)]',
             )}
           >
@@ -253,7 +259,7 @@ export function FlakyEntryDetails({ entry }: { entry: FlakyCoachEntry }) {
             <span className="text-[var(--color-text-faint)]">(latest run)</span>
           </p>
           <p className="text-[var(--color-text-secondary)] text-xs">
-            <span className="font-mono text-2xs text-[var(--status-broken)]">{entry.failing_step}</span>
+            <span className="font-mono text-2xs text-[var(--status-broken-ink)]">{entry.failing_step}</span>
             {entry.failing_step_detail && (
               <span className="block text-[var(--color-text-muted)] mt-0.5">{entry.failing_step_detail}</span>
             )}
@@ -429,7 +435,7 @@ export function FlakyCoachBody({
                     <Td>
                       <StatusHistoryBar history={entry.status_history} />
                     </Td>
-                    <Td numeric className="font-mono text-[var(--status-failed)]">
+                    <Td numeric className="font-mono text-[var(--status-failed-ink)]">
                       {(entry.failure_rate * 100).toFixed(0)}%
                     </Td>
                     <Td>

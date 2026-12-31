@@ -143,6 +143,16 @@ describe('ProjectMembersTab — Default QA Lead', () => {
     expect(optionLabels.some(o => o.includes('qa_lead@x.test'))).toBe(true)
   })
 
+  // Issue 998: the role is shown in words; the stored key is what the picker sends.
+  it('names each member\'s role in words, for a manager (picker) and for a reader (chip)', async () => {
+    await renderAndPickProject({ isAdmin: true, members: [makeMember('QA_LEAD'), makeMember('QA_ENGINEER')] })
+    const row = (await screen.findByText('QA_ENGINEER User')).closest('tr') as HTMLElement
+    const picker = within(row).getAllByRole('combobox')[0] as HTMLSelectElement
+    expect(picker.value).toBe('QA_ENGINEER')
+    expect(picker.selectedOptions[0].text).toBe('QA Engineer')
+    for (const option of Array.from(picker.options)) expect(option.text).not.toMatch(/^[A-Z]+(_[A-Z]+)*$/)
+  })
+
   it('marks a membership granted through a SCIM group (W20 ADM-09)', async () => {
     await renderAndPickProject({
       isAdmin: true,

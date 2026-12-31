@@ -14,12 +14,14 @@ Every project-scoped action must satisfy membership, role and key binding. Do no
 
 ### Credential types
 
+Main source for the two kinds of API key, where to create each and which client uses which: [API keys](../../frontend/src/content/guide/administration.md#api-keys) in the in-app guide. The table below is the API's view of every credential.
+
 | Credential | How you get it | Header | Lifetime | Use it for |
 |---|---|---|---|---|
 | JWT access token | `POST /api/v1/auth/login` (form fields), then `POST /api/v1/auth/mfa/verify` when MFA applies; SAML SSO also issues one | `Authorization: Bearer <token>` | `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` (default 30 minutes); refresh with `POST /api/v1/auth/refresh` (refresh token valid `JWT_REFRESH_TOKEN_EXPIRE_DAYS`, default 7 days, rotated on each use); `POST /api/v1/auth/logout` revokes (`?all=true` signs out every device) | Interactive users, the CLI after `testlookup auth login`, the MCP server |
-| Personal API key | `POST /api/v1/keys` (QA_ENGINEER and above) or Settings, Account, My API keys | `X-API-Key: <key>` | Optional `expires_days` (1-365); revoke with `DELETE /api/v1/keys/{id}` | Scripts and CI acting as you, across your projects |
-| Project API key | `POST /api/v1/keys` with `project_id` (ADMIN only) or Settings, API keys | `X-API-Key: <key>` | Same as above | CI ingestion and streaming for one project; required for `/api/v1/stream/*` and live events |
-| SCIM token | `POST /api/v1/scim-tokens` (ADMIN) or Settings, SSO and identity | `Authorization: Bearer <token>` | Optional `expires_days` (1-365) | Only `/api/v1/scim/v2/*`, and only while `SCIM_ENABLED=true` |
+| Personal key | `POST /api/v1/keys` (QA_ENGINEER and above) or **Admin → Account → My API keys** | `X-API-Key: <key>` | Optional `expires_days` (1-365); revoke with `DELETE /api/v1/keys/{id}` | Scripts and CI acting as you, across your projects |
+| Project key (streaming key) | `POST /api/v1/keys` with `project_id` (ADMIN only) or **Admin → Project → Streaming API keys** | `X-API-Key: <key>` | Same as above | CI ingestion and streaming for one project; required for `/api/v1/stream/*` and live events |
+| SCIM token | `POST /api/v1/scim-tokens` (ADMIN) or **Admin → Security & access → SSO & identity** | `Authorization: Bearer <token>` | Optional `expires_days` (1-365) | Only `/api/v1/scim/v2/*`, and only while `SCIM_ENABLED=true` |
 | Shared webhook secret | `WEBHOOK_SECRET` in the backend environment | `Authorization: Bearer <secret>` or `X-Webhook-Secret` | Until rotated | Only `POST /webhooks/minio` (and live events, if `LIVE_EVENTS_REQUIRE_PROJECT_KEY=false`) |
 | Jira webhook signature | `JIRA_WEBHOOK_SECRET`, configured on the Jira webhook | `X-Hub-Signature: sha256=<hmac>` | Until rotated | Only `POST /api/v1/feedback/jira-webhook` |
 
@@ -43,7 +45,7 @@ For rollout, reissue automation credentials that both upload and call ordinary r
 
 **Precedence.** When a request carries both headers, the bearer token is tried first; only a 401 from it falls through to `X-API-Key`. Sending an API key as `Authorization: Bearer` does not work: send it as `X-API-Key`.
 
-**MCP server.** The MCP server is a client of this API, not a credential type of its own. On stdio it signs in with `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD` and holds the resulting JWT; on its SSE transport each MCP client must send its own `Authorization: Bearer <JWT access token>`, which the server checks against `GET /api/v1/auth/me` on every request. API keys and SCIM tokens are not accepted by the MCP server. See [mcp/README.md](../../mcp/README.md).
+**MCP server.** Main source: [mcp/README.md](../../mcp/README.md). In short: the MCP server is a client of this API, not a credential type of its own. On stdio it sends `TESTLOOKUP_API_KEY` as `X-API-Key`, or signs in with `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD`. On its network transports each client sends its own `Authorization: Bearer` credential: an access token, an API key when the server has `TESTLOOKUP_MCP_API_KEY_AUTH=true`, or an OAuth token when OAuth sign-in is on. SCIM tokens are not accepted.
 
 **WebSocket and SSE.** `/ws/live/{project_id}` takes the JWT in its first frame, live-session SSE takes it in an `Authorization: Bearer` header (a `token` query parameter is refused with 400), and invocation SSE uses short-lived single-use tickets; see [Streaming and operational routes](#streaming-and-operational-routes).
 

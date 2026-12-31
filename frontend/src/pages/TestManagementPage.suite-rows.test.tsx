@@ -460,3 +460,31 @@ describe('the suites list', () => {
     await waitFor(() => expect(card('Checkout')).not.toBeNull())
   })
 })
+
+describe('a suite\'s card: its name and chevron are real controls (issue 1000)', () => {
+  it('the chevron is a button that shows and hides the cases, once per click', async () => {
+    await renderSuites()
+    const chevron = () => card('Checkout').querySelector('[data-suite-toggle]') as HTMLElement
+    expect(chevron().tagName).toBe('BUTTON')
+    expect(chevron()).toHaveAccessibleName('Show the test cases of Checkout')
+    expect(chevron()).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(chevron())
+    await screen.findByText('test_a')
+    expect(chevron()).toHaveAccessibleName('Hide the test cases of Checkout')
+    expect(service.getSuiteCases).toHaveBeenCalledTimes(1)
+    fireEvent.click(chevron())
+    expect(screen.queryByText('test_a')).toBeNull()
+  })
+
+  it('a suite with no page of its own names itself in a button that shows its cases; one with a page links to it', async () => {
+    vi.mocked(suitesService.list).mockResolvedValue({ items: [{ id: 'suite-9', name: 'Cart' }], total: 1 } as never)
+    await renderSuites()
+    const name = within(card('Checkout')).getByRole('button', { name: 'Checkout' })
+    expect(name.className).toContain('hover:underline')
+    fireEvent.click(name)
+    await screen.findByText('test_a')
+    expect(service.getSuiteCases).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(within(card('Cart')).getByRole('link', { name: 'Cart' })).toHaveAttribute('href', '/suites/suite-9'))
+    expect(within(card('Cart')).queryByRole('button', { name: 'Cart' })).toBeNull()
+  })
+})

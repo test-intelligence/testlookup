@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { clsx } from 'clsx'
 import { Bot, Cog, KeyRound, Server, User as UserIcon } from 'lucide-react'
 
+import { activityCategoryLabel, actorTypeLabel, plainLabel } from '@/content/labels'
 import type { ActivityEvent, ActorType } from '@/services/activityService'
 import { formatCompactDateTime, shortAgo } from '@/utils/formatters'
 
@@ -17,12 +18,12 @@ import { formatCompactDateTime, shortAgo } from '@/utils/formatters'
 /** Category tints. Semantic, not decorative: `release` and `quality` are the
  *  two a lead scans for, so they get the strongest values. */
 const CATEGORY_STYLE: Record<string, string> = {
-  runs: 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed)]',
+  runs: 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed-ink)]',
   analysis: 'bg-[var(--color-accent-muted)]/40 text-[var(--color-accent)]',
-  release: 'bg-[var(--status-failed-bg)]/40 text-[var(--status-failed)]',
-  quality: 'bg-[var(--status-flaky-bg)]/40 text-[var(--status-flaky)]',
+  release: 'bg-[var(--status-failed-bg)]/40 text-[var(--status-failed-ink)]',
+  quality: 'bg-[var(--status-flaky-bg)]/40 text-[var(--status-flaky-ink)]',
   configuration: 'bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)]',
-  membership: 'bg-[var(--status-skipped-bg)]/40 text-[var(--status-skipped)]',
+  membership: 'bg-[var(--status-skipped-bg)]/40 text-[var(--status-skipped-ink)]',
   test_management: 'bg-[var(--color-accent-muted)]/30 text-[var(--color-accent)]',
   integration: 'bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)]',
   agent: 'bg-[var(--color-accent-muted)]/50 text-[var(--color-accent)]',
@@ -35,14 +36,6 @@ const ACTOR_ICON: Record<ActorType, typeof UserIcon> = {
   service_account: Server,
   system: Cog,
   agent: Bot,
-}
-
-const ACTOR_LABEL: Record<ActorType, string> = {
-  user: 'person',
-  api_key: 'API key',
-  service_account: 'service account',
-  system: 'system',
-  agent: 'agent',
 }
 
 interface Props {
@@ -72,12 +65,12 @@ export default function ActivityRow({ event, onOpen, compact = false, meta, onEn
       {!compact && (
         <span
           className={clsx(
-            'shrink-0 mt-0.5 px-2 py-0.5 rounded text-2xs font-medium capitalize',
+            'shrink-0 mt-0.5 px-2 py-0.5 rounded text-2xs font-medium',
             CATEGORY_STYLE[event.category] ??
               'bg-[var(--color-bg-card)] text-[var(--color-text-muted)]',
           )}
         >
-          {event.category.replace('_', ' ')}
+          {activityCategoryLabel(event.category)}
         </span>
       )}
 
@@ -104,9 +97,9 @@ export default function ActivityRow({ event, onOpen, compact = false, meta, onEn
             {event.actor.type !== 'user' && (
               <span
                 className="px-1 rounded bg-[var(--color-bg-secondary)]"
-                title={`Acted as a ${ACTOR_LABEL[event.actor.type]}`}
+                title={`Acted as: ${actorTypeLabel(event.actor.type)}`}
               >
-                {ACTOR_LABEL[event.actor.type]}
+                {actorTypeLabel(event.actor.type)}
               </span>
             )}
           </span>
@@ -124,7 +117,7 @@ export default function ActivityRow({ event, onOpen, compact = false, meta, onEn
               onClick={onEntityClick ? () => onEntityClick(event) : undefined}
               className="text-[var(--color-accent)] hover:underline"
             >
-              {event.entity.label || event.entity.type}
+              {event.entity.label || plainLabel(event.entity.type)}
             </Link>
           ) : (
             event.entity.label && (

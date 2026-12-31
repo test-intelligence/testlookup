@@ -7,12 +7,12 @@ import { formatCompactDateTime, formatDay } from '@/utils/formatters'
 
 export const STATUS_COLORS: Record<string, string> = {
   draft:            'bg-[var(--color-bg-hover)] text-[var(--color-text-secondary)] border border-[var(--color-border-light)]',
-  review_requested: 'bg-[var(--status-broken-bg)] text-[var(--status-broken)] border border-[var(--status-broken-bd)]',
+  review_requested: 'bg-[var(--status-broken-bg)] text-[var(--status-broken-ink)] border border-[var(--status-broken-bd)]',
   under_review:     'bg-[var(--color-bg-secondary)]/80 text-[var(--color-text-secondary)] border border-[var(--color-border-light)]',
-  approved:         'bg-[var(--status-passed-bg)] text-[var(--status-passed)] border border-[var(--status-passed-bd)]',
-  active:           'bg-[var(--status-passed-bg)] text-[var(--status-passed)] border border-[var(--status-passed-bd)]',
-  rejected:         'bg-[var(--status-failed-bg)] text-[var(--status-failed)] border border-[var(--status-failed-bd)]',
-  needs_update:     'bg-[var(--status-broken-bg)] text-[var(--status-broken)] border border-[var(--status-broken-bd)]',
+  approved:         'bg-[var(--status-passed-bg)] text-[var(--status-passed-ink)] border border-[var(--status-passed-bd)]',
+  active:           'bg-[var(--status-passed-bg)] text-[var(--status-passed-ink)] border border-[var(--status-passed-bd)]',
+  rejected:         'bg-[var(--status-failed-bg)] text-[var(--status-failed-ink)] border border-[var(--status-failed-bd)]',
+  needs_update:     'bg-[var(--status-broken-bg)] text-[var(--status-broken-ink)] border border-[var(--status-broken-bd)]',
   deprecated:       'bg-[var(--color-bg-secondary)] text-[var(--color-text-muted)] border border-[var(--color-border)]',
   archived:         'bg-[var(--color-bg-secondary)] text-[var(--color-text-faint)] border border-[var(--color-border)]',
 }

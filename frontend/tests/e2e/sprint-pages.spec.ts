@@ -272,7 +272,7 @@ test.describe('Sprint pages — smoke', () => {
       await expect(page).toHaveURL(/.*\/value-metrics/)
       await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible({ timeout: 10000 })
 
-      const heading = page.locator('text=/Value Metrics|Select a project/i').first()
+      const heading = page.locator('text=/Value|Select a project/i').first()
       await expect(heading).toBeVisible({ timeout: 10000 })
     })
   })
@@ -304,7 +304,7 @@ test.describe('Sprint pages — smoke', () => {
 
       // List view header is fixed string. "New Policy" CTA is present
       // for the admin user the e2e suite logs in as.
-      await expect(page.locator('text=Release Gate Policies').first())
+      await expect(page.locator('text=Gate policies').first())
         .toBeVisible({ timeout: 10000 })
       await expect(
         page.getByRole('button', { name: /new policy/i }).first(),
@@ -379,7 +379,7 @@ test.describe('Sprint pages — smoke', () => {
       await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible({ timeout: 10000 })
       // Page must not crash to a blank screen with bad params.
       const signal = page
-        .locator('text=/Run Compare|Pick two|select.*run/i')
+        .locator('text=/Compare|Pick two|select.*run/i')
         .first()
       await expect(signal).toBeVisible({ timeout: 10000 })
     })

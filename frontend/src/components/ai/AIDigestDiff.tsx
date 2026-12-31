@@ -21,8 +21,8 @@ import { buildDiffModel, type DiffClusterGroup, type DiffTestGroup, type DiffTes
 import { runTestHref } from './aiHistoryUrl'
 
 const DIRECTION_TONE: Record<string, string> = {
-  worse: 'text-[var(--status-failed)]',
-  better: 'text-[var(--status-passed)]',
+  worse: 'text-[var(--status-failed-ink)]',
+  better: 'text-[var(--status-passed-ink)]',
 }
 
 function More({ hidden }: { hidden: number }) {

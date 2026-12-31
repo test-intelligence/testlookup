@@ -64,7 +64,7 @@ function InboxBadge({ collapsed }: { collapsed: boolean }) {
       )}
       style={{
         background: 'color-mix(in srgb, var(--status-failed) 18%, transparent)',
-        color: 'var(--status-failed)',
+        color: 'var(--status-failed-ink)',
         border: '1px solid color-mix(in srgb, var(--status-failed) 30%, transparent)',
       }}
       // D-37: every project, the server's default 30 days; the Inbox lists one

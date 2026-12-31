@@ -66,7 +66,7 @@ describe('OutboundWebhooksPage', () => {
 
   it('has the template header: compact, with the integrations help topic', async () => {
     renderPage()
-    const help = await screen.findByRole('button', { name: 'Help: Outbound Webhooks' })
+    const help = await screen.findByRole('button', { name: 'Help: Outbound webhooks' })
     expect(help).toHaveAttribute('data-help-topic', 'integrations')
     expect(document.querySelector('[data-page-header]')).toHaveAttribute('data-compact', 'true')
   })

@@ -101,7 +101,7 @@ function world(source: typeof OLD_RUN[], runs: (request: ApiRequest) => unknown 
   ]
 }
 
-const heading = (page: Page) => page.getByRole('heading', { level: 1, name: 'Dashboard' })
+const heading = (page: Page) => page.getByRole('heading', { level: 1, name: 'Home' })
 
 test('a project whose newest run is 36 days old gets the Dashboard and the run\'s age, never the first-run guide', async ({ page }) => {
   const { api, errors } = await openRollout(page, '/overview', {

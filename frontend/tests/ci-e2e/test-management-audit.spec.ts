@@ -22,7 +22,7 @@ async function open(page: Page, role: LibraryRole = 'QA_LEAD') {
   const world = auditTrailWorld({ role })
   const opened = await openRollout(page, '/test-management?tab=audit', {
     handlers: world.handlers, user: LIBRARY_USERS[role], flags: { test_case_lifecycle_v2: true },
-    ready: (p) => p.getByRole('heading', { name: 'Test Case Management', level: 1 }),
+    ready: (p) => p.getByRole('heading', { name: 'Test cases', level: 1 }),
   })
   await expect(page.locator('[data-audit-entry]')).toHaveCount(4)
   return { world, ...opened }

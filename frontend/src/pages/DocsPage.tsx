@@ -17,11 +17,16 @@
  * the product is the same defect class as a field reporting a value nothing
  * produces.
  *
+ * Search (issue 999): typing in the sidebar's box replaces the topic list with
+ * ranked results (`components/help/docSearch.ts`): a topic or heading whose
+ * name matches first, each result with the words around its match and a link
+ * to the heading it sits under.
+ *
  * Routing: `/docs` shows the default page, `/docs/:docId` deep-links one. Both
  * are served by the SPA — the ingress sends the API reference to `/api-docs`.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Search as SearchIcon } from 'lucide-react'
 
 import PageHeader from '@/components/ui/PageHeader'
@@ -36,6 +41,57 @@ import {
 import { DOC_SOURCES } from '@/content/guide/sources'
 import { DocMarkdown } from '@/components/help/DocArticle'
 import { headingsOf } from '@/components/help/docLinks'
+import { searchDocs, type DocSearchResult } from '@/components/help/docSearch'
+
+const MARK = 'bg-transparent font-semibold text-[var(--color-text)] underline underline-offset-2'
+
+/** `text` with the searched words marked where they are (any case). */
+function Marked({ text, q }: { text: string; q: string }) {
+  const at = q ? text.toLowerCase().indexOf(q) : -1
+  if (at < 0) return <>{text}</>
+  return (
+    <>
+      {text.slice(0, at)}
+      <mark className={MARK}>{text.slice(at, at + q.length)}</mark>
+      {text.slice(at + q.length)}
+    </>
+  )
+}
+
+/**
+ * One search result (issue 999): the topic, the heading it opens at, and the
+ * words around the match. A real link to `/docs/<topic>#<heading>`; the page's
+ * own effect on the fragment scrolls the heading into view.
+ */
+function DocResult({ result, q }: { result: DocSearchResult; q: string }) {
+  const { page, heading, snippet } = result
+  return (
+    <li>
+      <Link
+        to={result.href}
+        data-doc-result={page.id}
+        data-doc-result-kind={result.kind}
+        className="block rounded-lg px-3 py-2 hover:bg-[var(--color-bg-hover)]"
+      >
+        <span data-doc-result-title="" className="block text-sm font-medium text-[var(--color-text)]">
+          <Marked text={page.label} q={q} />
+          {heading && (
+            <>
+              <span aria-hidden="true" className="text-[var(--color-text-faint)]"> › </span>
+              <span className="sr-only">, </span>
+              <Marked text={heading.text} q={q} />
+            </>
+          )}
+        </span>
+        <span data-doc-result-snippet="" className="mt-0.5 block text-xs text-[var(--color-text-muted)]">
+          {snippet.before}
+          {snippet.match && <mark className={MARK}>{snippet.match}</mark>}
+          {snippet.after}
+        </span>
+      </Link>
+    </li>
+  )
+}
 
 export default function DocsPage() {
   const { docId } = useParams<{ docId?: string }>()
@@ -83,16 +139,10 @@ export default function DocsPage() {
     }
   }, [hash, active.id, source])
 
-  const matches = useMemo(() => {
-    const q = filter.trim().toLowerCase()
-    if (!q) return DOC_PAGES
-    return DOC_PAGES.filter((p) => {
-      const haystack = [p.label, p.summary, ...p.keywords, DOC_SOURCES[p.id] ?? '']
-        .join(' ')
-        .toLowerCase()
-      return haystack.includes(q)
-    })
-  }, [filter])
+  // Issue 999: while something is typed the sidebar is the search's results (best match first, each with the
+  // words around its match and a link to its heading); with the box empty it is the guide's topics, by group.
+  const q = filter.trim().toLowerCase()
+  const results = useMemo(() => searchDocs(filter), [filter])
 
   return (
     <>
@@ -119,15 +169,26 @@ export default function DocsPage() {
             />
           </label>
 
-          {matches.length === 0 && (
+          {q && results.length === 0 && (
             <p className="px-2 py-3 text-sm text-[var(--color-text-muted)]">
               No topic matches “{filter}”. Try a feature name such as “flaky”, “ingest” or
               “release gate”.
             </p>
           )}
 
-          {DOC_GROUPS.map((group) => {
-            const pages = matches.filter((p) => p.group === group)
+          {q && results.length > 0 && (
+            <>
+              <p data-doc-result-count="" role="status" className="px-3 pt-2 eyebrow uppercase text-[var(--color-text-muted)]">
+                {results.length === 1 ? '1 topic' : `${results.length} topics`}
+              </p>
+              <ol data-doc-results="" className="m-0 flex list-none flex-col gap-0.5 p-0">
+                {results.map((result) => <DocResult key={result.page.id} result={result} q={q} />)}
+              </ol>
+            </>
+          )}
+
+          {!q && DOC_GROUPS.map((group) => {
+            const pages = DOC_PAGES.filter((p) => p.group === group)
             if (pages.length === 0) return null
             return (
               <div key={group}>

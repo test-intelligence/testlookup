@@ -431,7 +431,8 @@ def test_compare_ai_sends_the_rest_parameter_names(api):
     assert "Review state: pending_review" in result.stderr
 
 
-@pytest.mark.parametrize("argv", [("--baseline", RUN), ("-o", "yaml")])
+# Issue 996: `-o yaml` is a format on every command now, so the unknown format here is csv.
+@pytest.mark.parametrize("argv", [("--baseline", RUN), ("-o", "csv")])
 def test_compare_ai_usage_error_exits_2_without_a_request(api, argv):
     calls, _ = api
     result = _run("compare-ai", RUN, *argv)

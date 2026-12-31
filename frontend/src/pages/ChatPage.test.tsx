@@ -242,6 +242,21 @@ describe('ChatPage', () => {
       confirmSpy.mockRestore()
     })
 
+    // Issue 1000: delete was `opacity-0 group-hover:opacity-100`, and the title was text in a clickable div.
+    it('issue 1000: delete is always shown, and the title is a button that opens the conversation (once)', () => {
+      const selectSession = vi.fn()
+      state.conversation = conversation({ sessions: SESSIONS, selectSession })
+      renderPage()
+      const row = item('Flaky checkout tests')
+      const del = within(row).getByRole('button', { name: 'Delete conversation' })
+      expect(del.className).not.toMatch(/opacity-0|group-hover/)
+      expect(row.className).not.toMatch(/(^|\s)group(\s|$)/)
+      const title = within(row).getByRole('button', { name: 'Flaky checkout tests' })
+      expect(title.className).toContain('hover:underline')
+      fireEvent.click(title)
+      expect(selectSession.mock.calls).toEqual([['s-2']])
+    })
+
     it('Cancel and Escape send nothing; one strip at a time', () => {
       const removeSession = vi.fn()
       state.conversation = conversation({ sessions: SESSIONS, removeSession })

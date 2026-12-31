@@ -111,7 +111,7 @@ async def test_no_route_exists_while_the_feature_is_off_or_everyone_shares_one_a
     """
     admin = await make_user(sessions, UserRole.ADMIN)
     routes = _oauth_routes()
-    assert len(routes) == 13, routes
+    assert len(routes) == 14, routes  # 13, and GET /connect-details (the address a person pastes)
     for name, value in off.items():
         monkeypatch.setattr(settings, name, value)
 

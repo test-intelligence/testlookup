@@ -27,6 +27,19 @@ codex mcp add testlookup --url http://localhost:8002/mcp --bearer-token-env-var 
 
 `TESTLOOKUP_MCP_TOKEN` holds a TestLookup API key with the `project:read` scope (the server needs `TESTLOOKUP_MCP_API_KEY_AUTH=true` to accept a key) or an access token, which lasts 30 minutes. The `claude` command stores the value it is given, so prefer the plugin, which asks for the credential and stores it as a secret.
 
+## Tool sets
+
+The server has 92 tools (69 read-only, 23 that write). By default it loads the `core` set only: 24 read-only tools. `TESTLOOKUP_MCP_TOOLSETS`, a setting of the server and not of the assistant, adds `triage`, `test-management` or `admin`, or `all` ([Toolsets](../../mcp/README.md#toolsets)). What each entry here needs:
+
+| Entry | `TESTLOOKUP_MCP_TOOLSETS` on the server | Tools it names outside `core` |
+|---|---|---|
+| Plugin skill `testlookup-triage-run` | `core,triage`; add `admin` for the two agent tools | `triage`: `get_deep_findings`, `compare_ai_with_previous`, `get_run_timing`, `get_decision_trail`, `get_pipeline_status`, `get_investigation`, `trigger_ai_analysis`, `trigger_deep_analysis`, `start_investigation`, `refresh_intelligence`. `admin`: `invoke_agent`, `get_agent_invocation` |
+| Plugin skill `testlookup-release-readiness` | `core,triage,admin` | `admin`: `get_release_gate`, `list_release_gate_policies`, `list_compliance_packs`, `verify_compliance_pack`. `triage`: `list_quarantine_requests`, `get_ai_analysis_summary` |
+| Plugin skill `testlookup-flaky-tests` | `core,triage` | `triage`: `get_test_step_flips`, `get_execution_metrics`, `list_quarantine_requests`, `get_quarantine_stats`, `propose_quarantine`, `approve_quarantine`, `reject_quarantine`, `release_quarantine`, `promote_ready_quarantines`, `record_fix_outcome`, `correct_classification` |
+| [api/](api/README.md) examples | `core,admin` | `admin`: `get_release_gate` |
+| Claude Desktop extension | Its **Tool sets** field; `core` unless changed | None of its own. It hides `login`, `search` and `fetch` |
+| [codex/](codex/config.toml.example) | Unset is enough to connect | Its commented `disabled_tools` line names `invoke_agent` (`admin`) and `create_share_link` (`triage`), which are only loaded with those sets |
+
 ## Keeping this in step with the server
 
 [mcp/tests/test_assistant_packaging.py](../../mcp/tests/test_assistant_packaging.py) fails when a skill names a tool, prompt or argument the server no longer has, when an example sets a variable the server does not read, when the plugin's version differs from `VERSION`, or when an example key would trip the secret scanner.

@@ -86,6 +86,12 @@ describe('DeepRunConfigurationCard', () => {
     const tier = screen.getByRole('combobox', { name: 'Model tier' })
     expect(Array.from((tier as HTMLSelectElement).options, (o) => o.value)).toEqual(['deterministic', 'slm'])
     expect(tier).toHaveValue('slm')
+    // Issue 998: the options read as a name with a cost or speed hint; the stored tier is only the value.
+    expect(Array.from((tier as HTMLSelectElement).options, (o) => o.text)).toEqual([
+      'Rules only, no model, fastest',
+      'Small model, fast, low cost',
+    ])
+    expect(screen.getByText('Max failures')).toBeInTheDocument()
     fireEvent.change(tier, { target: { value: 'deterministic' } })
     expect(last(changes)?.modelTier).toBe('deterministic')
     fireEvent.change(tier, { target: { value: 'slm' } })
@@ -99,14 +105,14 @@ describe('DeepRunConfigurationCard', () => {
     expect(last(changes)?.maxFailures).toBe(50)
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Failures analysed at most' }), { target: { value: '5' } })
     expect(last(changes)?.maxFailures).toBe(5)
-    fireEvent.click(screen.getByRole('checkbox', { name: 'logs' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Logs' }))
     expect(last(changes)?.evidenceSources).toEqual(['history'])
-    expect(screen.getByRole('checkbox', { name: 'history' })).toBeDisabled()
+    expect(screen.getByRole('checkbox', { name: 'Run history' })).toBeDisabled()
   })
 
   it('a project that does not allow narrowing the tools: the source boxes are disabled with the reason', () => {
     render(<Harness configuration={{ ...ESTIMATE_FIXTURE.configuration, tool_narrowing_allowed: false }} />)
-    const logs = screen.getByRole('checkbox', { name: 'logs' })
+    const logs = screen.getByRole('checkbox', { name: 'Logs' })
     expect(logs).toBeDisabled()
     expect(logs.closest('label')).toHaveAttribute('title', 'This project does not allow narrowing the evidence sources')
   })

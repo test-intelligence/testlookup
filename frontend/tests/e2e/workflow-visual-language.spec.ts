@@ -28,7 +28,7 @@ test.describe('Workflow visual language', () => {
 
   test('ai evaluation uses the shared workflow timeline', async ({ page }) => {
     await page.goto('/settings/ai-eval')
-    await expect(page.getByText('AI Evaluation Dashboard')).toBeVisible({ timeout: 15000 })
+    await expect(page.getByRole('heading', { level: 1, name: 'AI evaluation' })).toBeVisible({ timeout: 15000 })
     await expect(page.getByText('Evaluation workflow')).toHaveCount(0)
     await openPipeline(page)
     await expect(page.getByText('Evaluation workflow')).toBeVisible()

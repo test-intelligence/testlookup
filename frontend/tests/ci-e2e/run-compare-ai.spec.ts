@@ -25,25 +25,25 @@ test('Run Compare shows both runs\' AI analyses side by side and what changed be
   const baseline = section.locator('[data-ai-compare-side="baseline"]')
   const current = section.locator('[data-ai-compare-side="current"]')
   await expect(baseline).toContainText('Build #238')
-  await expect(baseline.locator('[data-ai-compare-verdict]')).toHaveText('GO')
+  await expect(baseline.locator('[data-ai-compare-verdict]')).toHaveText('Go')
   await expect(baseline).toContainText('rules')
   await expect(baseline).toContainText('deterministic')
   await expect(baseline).toContainText(HOSTILE_NAME)
   await expect(current).toContainText('Build #240')
-  await expect(current.locator('[data-ai-compare-verdict]')).toHaveText('NO_GO')
+  await expect(current.locator('[data-ai-compare-verdict]')).toHaveText('No-Go')
   await expect(current).toContainText('LLM llama3.1')
   await expect(current).toContainText('Session token expiry before MFA')
 
   const diff = section.locator('[data-ai-diff]')
   await expect(diff).toHaveAttribute('data-ai-diff-mode', 'cross_run')
   await expect(diff.locator('[data-ai-diff-section]').first()).toHaveAttribute('data-ai-diff-section', 'provenance')
-  await expect(diff.locator('[data-ai-diff-section="verdict"]')).toContainText('Verdict GO -> NO_GO')
+  await expect(diff.locator('[data-ai-diff-section="verdict"]')).toContainText('Verdict Go -> No-Go')
   await expect(diff.locator('[data-ai-diff-group="added"]').first()).toContainText('Session token expiry before MFA')
   await expect(diff.locator('[data-ai-diff-section="tests"]')).toContainText(`${TEST_CASE_NAME}`)
   await expect(section.locator('[data-ai-compare-narrative-label]')).toHaveText('deterministic summary')
 
   // The results report lists the v2 AI analysis changes.
-  await expect(page.locator('[data-ai-report-changes]')).toContainText('Verdict GO -> NO_GO (risk 35 -> 72)')
+  await expect(page.locator('[data-ai-report-changes]')).toContainText('Verdict Go -> No-Go (risk 35 -> 72)')
 
   // Text, never markup.
   expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined()

@@ -10,7 +10,7 @@ test result.
    repository root: `mvn -f client/java/pom.xml install -DskipTests`.
 2. Replace `src/test/resources/testlookup.properties` with the
    `testlookup.properties` block TestLookup shows when an ADMIN creates a key
-   under *Settings → Streaming API keys*.
+   under **Admin → Project → Streaming API keys**.
 3. Run:
 
 ```bash

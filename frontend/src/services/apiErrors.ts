@@ -1,57 +1,16 @@
-// Pure helpers for the shared Axios error interceptor (services/api.ts).
-// Extracted so the toast-visibility policy + message extraction are unit-tested
-// without wrangling the module-level axios instance / auth store.
+// What a failed request is shown as: the server's reason, or a sentence for what happened (issue 983).
+// Pure, so it is unit-tested without the module-level axios instance or the auth store.
+//
+// This module is NOT in the bundle every route loads first: the shared interceptor (services/api.ts) fetches it
+// when it needs a sentence (`failureSentence`), and `main.tsx` fetches it just after the first render. What the
+// interceptor needs before anything has failed (the toast rule, the two quiet refusals, the reference id) is in
+// `apiErrorsCore.ts`. Do not import this module from the app shell: that would put every sentence back in the
+// eager bundle (`scripts/check-bundle-budget.mjs`).
 
 /** A FastAPI/Pydantic 422 validation-error item: ``{ loc, msg, type }``. */
 interface ValidationErrorItem {
   msg?: unknown
   loc?: unknown
-}
-
-/**
- * Whether the response interceptor should surface a toast for this status.
- *
- * Suppresses only:
- *   - 401 — handled by the single-flight token-refresh flow (a toast here would
- *     be noise during a normal expiry/refresh).
- *   - 404 — frequently an EXPECTED "no data yet" from optional reads.
- *
- * Notably 422 is now surfaced. A silent 422 (typically a strict Pydantic enum
- * over a ``String(N)`` column) was the documented "empty page, no error toast"
- * footgun — the request failed, SWR yielded ``undefined``, and the page rendered
- * a blank state with zero feedback. Surfacing it makes the failure diagnosable.
- *
- * ``request.suppressToast`` (the axios request config, see ``services/api.ts``)
- * silences the toast for that one request — its caller owns the message.
- */
-export function shouldToastError(
-  status: number | undefined,
-  request?: { suppressToast?: boolean } | null,
-): boolean {
-  // A caller that renders the failure itself (a chart frame: VIZ-107) opts out
-  // per request, so six failing charts do not raise six toasts. Every request
-  // that does not set the flag keeps exactly the policy below.
-  if (request?.suppressToast === true) return false
-  return status !== 401 && status !== 404
-}
-
-/**
- * Whether a 403 is the API refusing a session on a temporary password
- * (``password_change_required``, enforced server-side since 2026-10-10).
- */
-export function isPasswordChangeRequired(detail: unknown): boolean {
-  return !!detail && typeof detail === 'object'
-    && (detail as { code?: unknown }).code === 'password_change_required'
-}
-
-/**
- * Whether a 403 is the public demo refusing a write (``demo_read_only``,
- * server-side ``DEMO_MODE``). Every save button on the demo hits it, so the
- * client shows it as one reused toast rather than a stack of identical ones.
- */
-export function isDemoReadOnly(detail: unknown): boolean {
-  return !!detail && typeof detail === 'object'
-    && (detail as { code?: unknown }).code === 'demo_read_only'
 }
 
 function readableDetail(detail: unknown): string | undefined {
@@ -63,7 +22,7 @@ function readableDetail(detail: unknown): string | undefined {
         const msg = 'msg' in item && item.msg != null ? String(item.msg) : ''
         if (!msg) return ''
         const loc = Array.isArray(item.loc)
-          ? item.loc.filter((p) => p !== 'body').join('.')
+          ? item.loc.filter((p, i) => !(i === 0 && (p === 'body' || p === 'query' || p === 'path'))).join('.')
           : ''
         return loc ? `${loc} — ${msg}` : msg
       })
@@ -111,54 +70,77 @@ function readableDetail(detail: unknown): string | undefined {
  * "Validation error: body.status — value is not a valid enumeration member".
  */
 export function extractErrorMessage(detail: unknown, fallback: string): string {
-  return readableDetail(detail) ?? (fallback || 'Request failed')
+  return readableDetail(detail) ?? (plainLibraryText(fallback) || 'The request failed. Try again.')
 }
 
 /**
- * The server's name for a response's request: the `X-Request-ID` header, else `request_id` in an error body.
+ * Issue 983: what a failed request reads as when the server gave no reason, by what happened.
  *
- * The same rule as `requestIdOf` in `chartHeaders.ts`, restated here because this module is in the bundle every route
- * loads first and that one is not; `api.referenceId.test.ts` holds the two to the same answers. Only an id made of
- * `A-Z a-z 0-9 . _ : -` (at most 128) is one: the text is shown to the reader and pasted into a ticket, and a proxy
- * in front of the API controls it.
+ * The toast used to fall back to the HTTP library's own text: "Network Error", "timeout of 120000ms exceeded",
+ * "Request failed with status code 502". Each sentence here says what happened and what to do next.
  */
-export function referenceIdOf(
-  response: { headers?: unknown; data?: unknown } | undefined | null,
-): string | null {
-  const clean = (value: unknown): string | null => {
-    const id = typeof value === 'string' ? value.trim() : ''
-    return /^[A-Za-z0-9._:-]{1,128}$/.test(id) ? id : null
+export function plainFailure(status: number | undefined, code?: string, retryAfter?: unknown): string {
+  if (status === undefined) {
+    if (code === 'ECONNABORTED' || code === 'ETIMEDOUT') {
+      return 'The server did not answer in time. Try again; if it happens again, choose a shorter time window or fewer filters.'
+    }
+    return 'Cannot reach the TestLookup server. Check your connection, then try again.'
   }
-  return (
-    clean((response?.headers as Record<string, unknown> | undefined)?.['x-request-id']) ??
-    clean((response?.data as { request_id?: unknown } | null | undefined)?.request_id)
-  )
+  if (status === 401) return 'Your session has ended. Sign in again.'
+  if (status === 403) return 'You do not have permission for this. Ask an administrator of the project for access.'
+  if (status === 404) return 'That was not found. It may have been deleted, or the link is out of date.'
+  if (status === 409) return 'This conflicts with a change made in the meantime. Reload the page and try again.'
+  if (status === 413) return 'That is too large for the server to accept. Send a smaller file or fewer items.'
+  if (status === 422 || status === 400) return 'The server did not accept the request. Check the values and try again.'
+  if (status === 429) return `Too many requests. ${waitSentence(retryAfter)}`
+  if (status >= 500) {
+    return `The server had an error (HTTP ${status}). Try again in a moment; if it happens again, give the reference ID to whoever runs TestLookup.`
+  }
+  return `The request failed (HTTP ${status}). Try again.`
+}
+
+/** "Wait 30 seconds, then try again." from a `Retry-After` header in seconds; a plain sentence without one. */
+function waitSentence(retryAfter: unknown): string {
+  return timedWait(retryAfter) ?? 'Wait a moment, then try again.'
+}
+
+function timedWait(retryAfter: unknown): string | undefined {
+  const seconds = typeof retryAfter === 'string' || typeof retryAfter === 'number' ? Number(retryAfter) : Number.NaN
+  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 3600) return undefined
+  const n = Math.ceil(seconds)
+  return `Wait ${n} second${n === 1 ? '' : 's'}, then try again.`
+}
+
+/** The HTTP library's own failure texts, as the sentences above; any other text is returned as it came. */
+function plainLibraryText(text: string): string {
+  const message = (text ?? '').trim()
+  const status = /^Request failed with status code (\d{3})$/.exec(message)
+  if (status) return plainFailure(Number(status[1]))
+  if (message === 'Network Error') return plainFailure(undefined)
+  if (/^timeout of \d+ms exceeded$/.test(message)) return plainFailure(undefined, 'ECONNABORTED')
+  return message
 }
 
 /**
- * The toast text for a failed request, with the server's request id when the failure is the server's (5xx).
- *
- * The id is what a person quotes to whoever runs the deployment: it finds the request's log lines and trace. A 4xx
- * is the request's own fault and its message already says what to change, so it stays as it was.
+ * The one sentence for a failed request: the server's reason when it gave one (a 429 adds how long to wait),
+ * else what happened and the next step. Never the HTTP library's text.
  */
-export function withReferenceId(message: string, status: number | undefined, requestId: string | null): string {
-  return requestId && status !== undefined && status >= 500 ? `${message} (Reference ID: ${requestId})` : message
-}
-
-/** How many failed requests' ids are kept for the next error report. */
-const MAX_RECENT_FAILURES = 5
-const recentFailures: string[] = []
-
-/** Remember a failed request's id, oldest dropped first. `null` (no id on the response) is ignored. */
-export function noteFailedRequest(requestId: string | null): void {
-  if (!requestId) return
-  recentFailures.push(requestId)
-  if (recentFailures.length > MAX_RECENT_FAILURES) recentFailures.shift()
-}
-
-/** The ids of the most recent failed requests, oldest first. `main.tsx` hands them to the error reporter. */
-export function recentFailedRequestIds(): string[] {
-  return [...recentFailures]
+export function failureMessage(err: unknown): string {
+  const error = (err ?? {}) as {
+    message?: string
+    code?: string
+    response?: { status?: number; data?: { detail?: unknown }; headers?: unknown }
+  }
+  const status = error.response?.status
+  const retryAfter = (error.response?.headers as Record<string, unknown> | undefined)?.['retry-after']
+  const reason = readableDetail(error.response?.data?.detail)
+  if (reason) {
+    // The server's words say what to change; a 429 adds how long to wait when the server said how long.
+    const wait = status === 429 ? timedWait(retryAfter) : undefined
+    return wait ? `${reason} ${wait}` : reason
+  }
+  if (error.response || error.code) return plainFailure(status, error.code, retryAfter)
+  return plainLibraryText(error.message ?? '') || 'The request failed. Try again.'
 }
 
 /**

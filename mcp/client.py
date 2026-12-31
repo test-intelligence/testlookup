@@ -12,7 +12,9 @@ Handles authentication automatically:
 
 from __future__ import annotations
 
+import asyncio
 import contextvars
+import functools
 import hashlib
 import hmac
 import ipaddress
@@ -25,6 +27,8 @@ from urllib.parse import quote
 
 import httpx
 
+import backend_errors  # type: ignore[import]
+import find_api  # type: ignore[import]
 from config import resource_url, settings  # type: ignore[import]
 from telemetry_context import mark_backend_failure, note_backend_error, outgoing_operation_headers
 
@@ -88,16 +92,316 @@ class BackendHTTPError(httpx.HTTPStatusError, _ToolError, _ResourceError):
     """
 
 
+class BackendUnreachable(httpx.TransportError, _ToolError, _ResourceError):
+    """Nothing answered at the configured API address.
+
+    A tool error, so a tool that lets it through still tells the caller what
+    happened; a transport error, so every ``except httpx.HTTPError`` and
+    ``error_payload`` treats it as before. ``original`` is the httpx class name.
+    """
+
+    original = "TransportError"
+
+
+class BackendTimeout(httpx.TimeoutException, _ToolError, _ResourceError):
+    """The configured API address did not answer in time. See ``BackendUnreachable``."""
+
+    original = "TimeoutException"
+
+
+#: The longest configured address a message repeats.
+_ADDRESS_SHOWN = 200
+_CHECK_THE_ADDRESS = (
+    "Check TESTLOOKUP_API_URL: it must be the address of the TestLookup API, not the address of the web page."
+)
+_NEXT_STEP_UNREACHABLE = f"{_CHECK_THE_ADDRESS} Then run `health_check`."
+#: Plain words for the httpx failures that mean "no answer". Fixed text: nothing from the failure itself is shown.
+_TRANSPORT_REASONS = {
+    "ConnectError": "the connection was refused or the host was not found",
+    "ConnectTimeout": "the connection was not accepted in time",
+    "ReadTimeout": "the connection was accepted but no answer came in time",
+    "WriteTimeout": "the request could not be sent in time",
+    "PoolTimeout": "every connection to it was busy",
+    "ReadError": "the connection broke before an answer came",
+    "WriteError": "the connection broke while the request was sent",
+    "CloseError": "the connection did not close cleanly",
+    "RemoteProtocolError": "what answered did not speak HTTP, or closed the connection",
+    "LocalProtocolError": "the request could not be formed for this address",
+    "ProxyError": "the proxy in front of it refused or failed",
+    "UnsupportedProtocol": "the address must start with http:// or https://",
+}
+
+
+def api_address(address: Optional[str] = None) -> str:
+    """The API address in use (or ``address``) as a message may show it: scheme, host, port and path.
+
+    Never the user name or password an address can hold, and never a query string.
+    """
+    try:
+        url = httpx.URL(settings.api_url if address is None else address)
+    except Exception:  # noqa: BLE001 - an address httpx cannot read is described, not repeated
+        return "the address in TESTLOOKUP_API_URL"
+    if not url.host:
+        return "the address in TESTLOOKUP_API_URL"
+    host = f"[{url.host}]" if ":" in url.host else url.host
+    port = f":{url.port}" if url.port else ""
+    scheme = f"{url.scheme}://" if url.scheme else ""
+    return f"{scheme}{host}{port}{url.path.rstrip('/')}"[:_ADDRESS_SHOWN]
+
+
+def no_answer(exc: httpx.TransportError, *, reading_health: bool = False) -> httpx.TransportError:
+    """The deliberate tool error for a request nothing answered, written for the caller.
+
+    One sentence for what happened, the reason in plain words, and the next
+    step. The address is the configured one without credentials; nothing else
+    of the failure is repeated. ``health_check`` passes ``reading_health``: it
+    is not told to run itself, and it changed nothing.
+    """
+    if isinstance(exc, (BackendUnreachable, BackendTimeout)):
+        return exc
+    name = type(exc).__name__
+    reason = _TRANSPORT_REASONS.get(name, "the request failed before any answer")
+    if "CERTIFICATE_VERIFY_FAILED" in str(exc):
+        reason = "its TLS certificate was not trusted"
+    timed_out = isinstance(exc, httpx.TimeoutException)
+    message = (
+        f"The TestLookup API at {api_address()} did not answer{' in time' if timed_out else ''} "
+        f"({name}: {reason}). {_CHECK_THE_ADDRESS if reading_health else _NEXT_STEP_UNREACHABLE}"
+    )
+    if timed_out and not reading_health and not isinstance(exc, httpx.ConnectTimeout):
+        message += (
+            " If this call changes something, it may or may not have been applied: "
+            "read the record back before repeating it."
+        )
+    request = getattr(exc, "_request", None)
+    deliberate = (BackendTimeout if timed_out else BackendUnreachable)(message, request=request)
+    deliberate.original = name
+    return deliberate
+
+
+def brief_error(exc: Exception) -> str:
+    """A few words for a part of a result that could not be read: the status, or that nothing answered."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"HTTP {exc.response.status_code}"
+    if isinstance(exc, httpx.TransportError):
+        name = getattr(exc, "original", None) or type(exc).__name__
+        return f"{name}: the TestLookup API did not answer; check TESTLOOKUP_API_URL and run `health_check`"
+    return type(exc).__name__
+
+
+async def _answered(sending: Any) -> httpx.Response:
+    """Await one request; a failure to get any answer becomes ``no_answer``'s tool error.
+
+    Every request helper sends through here, so a tool that lets the failure
+    through shows the caller this text and not the SDK's "Error executing tool".
+    """
+    try:
+        return await sending
+    except httpx.TransportError as exc:
+        raise no_answer(exc) from exc
+
+
+class NotTheApi(httpx.DecodingError, _ToolError, _ResourceError, ValueError):
+    """Something answered at the configured address, but not with the API's JSON.
+
+    The usual cause is TESTLOOKUP_API_URL holding the address people open in a
+    browser: the web server answers every path with its page. Still a
+    ``ValueError``, as the JSON error it replaces was.
+    """
+
+
+def _json_body(response: httpx.Response) -> Any:
+    """The JSON body of an accepted answer, or ``NotTheApi`` when it is not JSON. The body is never repeated."""
+    try:
+        return response.json()
+    except ValueError as exc:
+        kind = (response.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+        looks = "a web page" if kind == "text/html" else "not JSON"
+        raise NotTheApi(
+            f"{api_address()} answered HTTP {response.status_code}, but the answer was {looks}, so it is not the "
+            f"TestLookup API. {_NEXT_STEP_UNREACHABLE}",
+            request=getattr(response, "_request", None),
+        ) from exc
+
+
+def _credential_kind() -> str:
+    """How this request is signed in, for a 401's advice. Never the credential itself."""
+    if _request_access_token() is not None:
+        return backend_errors.NETWORK_CALLER
+    if settings.api_key:
+        return backend_errors.CONFIGURED_KEY
+    if settings.username:
+        return backend_errors.CONFIGURED_LOGIN
+    return backend_errors.NO_CREDENTIAL
+
+
+def refusal_text(response: httpx.Response) -> str:
+    """What happened, the API's reason, the next step and the request id (``backend_errors``)."""
+    return backend_errors.refusal_text(
+        response, request_id=backend_request_id(response), credential=_credential_kind()
+    )
+
+
 def _raise_for_status(response: httpx.Response) -> None:
     try:
         response.raise_for_status()
     except httpx.HTTPStatusError as exc:
         note_backend_error()
-        request_id = backend_request_id(response)
-        message = f"TestLookup API returned HTTP {response.status_code}"
-        if request_id:
-            message += f" [request_id={request_id}]"
-        raise BackendHTTPError(message, request=exc.request, response=response) from None
+        raise BackendHTTPError(refusal_text(response), request=exc.request, response=response) from None
+
+
+# ── The web address in place of the API address (issue 990) ──────────────────
+#
+# People enter the address they open TestLookup at. When what answers there is
+# a web page, the API it belongs to is looked for once (``find_api``), without
+# any credential, and used from then on.
+
+#: What TESTLOOKUP_API_URL held, once another address is in use; ``None`` while the configured one is.
+_entered_api_url: Optional[str] = None
+#: How the address in use was learned, in words, for ``health_check`` and ``whoami``.
+_address_found_how: Optional[str] = None
+#: True when the address passes ``/api`` on to the API but not ``/health``.
+_health_routes_missing = False
+#: When the API was last looked for and not found (``time.monotonic``), so a wrong address is not searched on every call.
+_address_searched_at: Optional[float] = None
+#: How long a failed search stands.
+ADDRESS_SEARCH_EVERY_SECONDS = 60.0
+#: How many times the address in use has changed. A request that failed before a change is simply sent again.
+_address_changes = 0
+#: One search at a time: a second request that meets the web page waits for the first one's answer.
+_address_search = asyncio.Lock()
+#: Clients built for an address no longer in use. Kept open: a request sent before the change may still be reading.
+_retired_clients: list[httpx.AsyncClient] = []
+
+#: The one sentence for an address that is not the API's and from which the API's could not be worked out.
+WHAT_TO_ENTER = (
+    "The API's address could not be worked out from it: set TESTLOOKUP_API_URL (the \"TestLookup address\" "
+    "field of the Claude Desktop extension) to the address of the TestLookup API, which for Docker Compose on "
+    "this computer is http://localhost:8000."
+)
+
+
+def entered_address() -> Optional[str]:
+    """The address TESTLOOKUP_API_URL holds when the server uses another one; ``None`` otherwise. No credentials."""
+    return None if _entered_api_url is None else api_address(_entered_api_url)
+
+
+def address_note() -> str:
+    """" (worked out from ...)" for the line that shows the API address; empty when it is the configured one."""
+    entered = entered_address()
+    if entered is None:
+        return ""
+    return f" (worked out from {entered} in TESTLOOKUP_API_URL: {_address_found_how})"
+
+
+def health_routes_missing() -> bool:
+    """Whether the address in use is a web address that passes on ``/api`` but not ``/health``."""
+    return _health_routes_missing
+
+
+def answered_by_a_web_page(exc: Exception) -> bool:
+    """Whether a request was answered by something that is not the API: a page, or a web server's own 404/405."""
+    if isinstance(exc, NotTheApi):
+        return True
+    response = getattr(exc, "response", None)
+    if not isinstance(exc, BackendHTTPError) or response is None or response.status_code not in (404, 405):
+        return False
+    kind = (response.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+    return kind == "text/html"
+
+
+def _use_address(found: find_api.Found) -> None:
+    """Send every later request to ``found``. The clients built for the old address are set aside, not closed."""
+    global _client, _auth_client, _entered_api_url, _address_found_how, _plain_http_warned, _health_routes_missing
+    global _address_changes
+    if _entered_api_url is None:
+        _entered_api_url = settings.api_url
+    _address_found_how = found.how
+    _health_routes_missing = False
+    settings.api_url = found.address
+    _plain_http_warned = False
+    _retired_clients.extend(old for old in (_client, _auth_client) if old is not None and not old.is_closed)
+    _client = _auth_client = None
+    _address_changes += 1
+
+
+async def _address_corrected(exc: Exception, sent_after: int) -> bool:
+    """After an answer that was not the API's: find the API and switch to it. True when the request can be repeated.
+
+    ``sent_after`` is ``_address_changes`` as it was when the request was
+    sent: if the address has changed since, another request already found
+    the API and this one only has to be repeated.
+
+    False when there is nothing to correct. When the search ran and found no
+    API, the error raised says what to enter. A network caller's credential
+    is only ever sent to the configured address, so nothing is looked for then.
+    """
+    if not settings.mcp_find_api_address or not answered_by_a_web_page(exc):
+        return False
+    if _request_access_token() is not None:
+        return False
+    async with _address_search:
+        return await _search_for_the_api(exc, sent_after)
+
+
+async def _search_for_the_api(exc: Exception, sent_after: int) -> bool:
+    global _address_searched_at, _health_routes_missing
+    if _address_changes != sent_after:
+        return True
+    now = time.monotonic()
+    if _address_searched_at is not None and now - _address_searched_at < ADDRESS_SEARCH_EVERY_SECONDS:
+        return False
+    was = api_address()
+    found = await find_api.work_out(settings.api_url, timeout=settings.auth_timeout)
+    if found is not None and found.address.rstrip("/") != settings.api_url.rstrip("/"):
+        _use_address(found)
+        logger.warning(
+            "TESTLOOKUP_API_URL holds %s, which answers with a web page. The TestLookup API was found at %s (%s) "
+            "and is used from now on. Set TESTLOOKUP_API_URL to that address to skip this search.",
+            was, api_address(), found.how,
+        )
+        return True
+    _address_searched_at = now
+    if found is not None and not found.health_routes:
+        # The web address hands /api to the API: every tool but the health details works through it.
+        _health_routes_missing = True
+        return False
+    if found is not None:
+        return False
+    what_happened = str(exc)
+    for advice in (_NEXT_STEP_UNREACHABLE, _CHECK_THE_ADDRESS, backend_errors.WEB_PAGE_HINT):
+        what_happened = what_happened.replace(advice, "").rstrip()
+    raise NotTheApi(f"{what_happened} {WHAT_TO_ENTER}", request=getattr(exc, "_request", None)) from exc
+
+
+def _on_the_api(*, repeat: bool):
+    """Wrap a request helper: an answer from a web page starts the search for the API it belongs to.
+
+    A read is sent again to the address found. A request that changes
+    something is not: the caller is told that the page answered it, that
+    nothing was changed, and to repeat it.
+    """
+
+    def wrap(send):
+        @functools.wraps(send)
+        async def sending(*args: Any, **kwargs: Any) -> Any:
+            sent_after = _address_changes
+            try:
+                return await send(*args, **kwargs)
+            except (NotTheApi, BackendHTTPError) as exc:
+                if not await _address_corrected(exc, sent_after):
+                    raise
+                if not repeat:
+                    raise NotTheApi(
+                        f"{entered_address()} answered this request with a web page, so nothing was changed. The "
+                        f"TestLookup API was found at {api_address()} and is used from now on: repeat this call.",
+                        request=getattr(exc, "_request", None),
+                    ) from exc
+            return await send(*args, **kwargs)
+
+        return sending
+
+    return wrap
 
 
 class ApiPath(str):
@@ -278,6 +582,7 @@ def _get_auth_client() -> httpx.AsyncClient:
     return _auth_client
 
 
+@_on_the_api(repeat=True)
 async def authenticate() -> Optional[str]:
     """Login for the single-client stdio transport and cache its access token."""
     global _stdio_access_token
@@ -287,13 +592,13 @@ async def authenticate() -> Optional[str]:
     client = _get_client()
     warn_if_credentials_leave_in_plain_http()
     # Backend expects OAuth2 form-encoded data, not JSON
-    resp = await client.post(
+    resp = await _answered(client.post(
         "/api/v1/auth/login",
         data={"username": settings.username, "password": settings.password},
         headers=outgoing_operation_headers(),
-    )
+    ))
     _raise_for_status(resp)
-    _stdio_access_token = access_token_from_login(resp.json())
+    _stdio_access_token = access_token_from_login(_json_body(resp))
     return _stdio_access_token
 
 
@@ -466,6 +771,7 @@ async def backend_ready() -> bool:
     return response.status_code == 200
 
 
+@_on_the_api(repeat=True)
 async def public_health() -> dict[str, Any]:
     """Version and readiness from the two public probes, with no credential.
 
@@ -475,10 +781,10 @@ async def public_health() -> dict[str, Any]:
     client = _get_client()
     merged: dict[str, Any] = {}
     for probe in (path("/health/version"), path("/health/ready")):
-        resp = await client.get(_checked_path(client, probe), headers=outgoing_operation_headers())
+        resp = await _answered(client.get(_checked_path(client, probe), headers=outgoing_operation_headers()))
         if resp.status_code not in (200, 503):
             _raise_for_status(resp)
-        body = resp.json()
+        body = _json_body(resp)
         if isinstance(body, dict):
             merged.update(body)
     return merged
@@ -529,21 +835,22 @@ def _with_extra_headers(headers: dict[str, str], extra_headers: Optional[dict]) 
     return {**extras, **headers}
 
 
+@_on_the_api(repeat=True)
 async def get(path: ApiPath, params: Optional[dict] = None) -> Any:
     client = _get_client()
     path = _checked_path(client, path)
     headers, caller_scoped = await _auth_context()
-    resp = await client.get(path, params=_clean_params(params), headers=headers)
+    resp = await _answered(client.get(path, params=_clean_params(params), headers=headers))
 
     if resp.status_code == 401 and not caller_scoped and settings.username:
         global _stdio_access_token
         _stdio_access_token = None
         headers, _ = await _auth_context()
-        resp = await client.get(path, params=_clean_params(params), headers=headers)
+        resp = await _answered(client.get(path, params=_clean_params(params), headers=headers))
 
     _raise_for_status(resp)
     _last_total.set(_header_total(resp))
-    return resp.json()
+    return _json_body(resp)
 
 
 #: ``X-Total-Count`` of this task's most recent ``get`` (a bare-list route's
@@ -598,6 +905,7 @@ def _refuse_write_in_read_only(method: str, path: object) -> None:
     )
 
 
+@_on_the_api(repeat=False)
 async def post(
     path: ApiPath,
     json_body: Optional[dict] = None,
@@ -610,25 +918,26 @@ async def post(
     client = _get_client()
     path = _checked_path(client, path)
     headers, caller_scoped = await _auth_context()
-    resp = await client.post(
+    resp = await _answered(client.post(
         path, json=json_body, params=_clean_params(params), headers=_with_extra_headers(headers, extra_headers),
-    )
+    ))
 
     if resp.status_code == 401 and not caller_scoped and settings.username:
         global _stdio_access_token
         _stdio_access_token = None
         headers, _ = await _auth_context()
-        resp = await client.post(
+        resp = await _answered(client.post(
             path, json=json_body, params=_clean_params(params), headers=_with_extra_headers(headers, extra_headers),
-        )
+        ))
 
     _raise_for_status(resp)
     # Handle 204 No Content responses (empty body) gracefully.
     if resp.status_code == 204 or not resp.content:
         return None
-    return resp.json()
+    return _json_body(resp)
 
 
+@_on_the_api(repeat=False)
 async def patch(
     path: ApiPath,
     json_body: Optional[dict] = None,
@@ -639,24 +948,25 @@ async def patch(
     client = _get_client()
     path = _checked_path(client, path)
     headers, caller_scoped = await _auth_context()
-    resp = await client.patch(
+    resp = await _answered(client.patch(
         path, json=json_body, headers=_with_extra_headers(headers, extra_headers)
-    )
+    ))
 
     if resp.status_code == 401 and not caller_scoped and settings.username:
         global _stdio_access_token
         _stdio_access_token = None
         headers, _ = await _auth_context()
-        resp = await client.patch(
+        resp = await _answered(client.patch(
             path, json=json_body, headers=_with_extra_headers(headers, extra_headers)
-        )
+        ))
 
     _raise_for_status(resp)
     if resp.status_code == 204 or not resp.content:
         return None
-    return resp.json()
+    return _json_body(resp)
 
 
+@_on_the_api(repeat=False)
 async def put(
     path: ApiPath,
     json_body: Optional[dict] = None,
@@ -667,22 +977,22 @@ async def put(
     client = _get_client()
     path = _checked_path(client, path)
     headers, caller_scoped = await _auth_context()
-    resp = await client.put(
+    resp = await _answered(client.put(
         path, json=json_body, headers=_with_extra_headers(headers, extra_headers)
-    )
+    ))
 
     if resp.status_code == 401 and not caller_scoped and settings.username:
         global _stdio_access_token
         _stdio_access_token = None
         headers, _ = await _auth_context()
-        resp = await client.put(
+        resp = await _answered(client.put(
             path, json=json_body, headers=_with_extra_headers(headers, extra_headers)
-        )
+        ))
 
     _raise_for_status(resp)
     if resp.status_code == 204 or not resp.content:
         return None
-    return resp.json()
+    return _json_body(resp)
 
 
 def error_text(exc: Exception) -> str:
@@ -699,6 +1009,11 @@ def error_text(exc: Exception) -> str:
         detail = str(detail)[:500]
     if status:
         text = f"HTTP {status}" + (f": {detail}" if detail else "")
+        if isinstance(exc, BackendHTTPError):
+            # A refusal this client raised: add what to do about it (issue 983).
+            said = backend_errors.reason(exc.response)
+            step = backend_errors.next_step(status, said, payload.get("retry_after_seconds"), _credential_kind())
+            text += f"{'' if text.endswith(('.', '!', '?')) else '.'} Next step: {step}"
         return text + (f" [request_id={payload['request_id']}]" if payload.get("request_id") else "")
     said = " ".join(str(part) for part in (payload.get("error"), detail) if part)
     return said or type(exc).__name__
@@ -722,7 +1037,9 @@ def error_payload(exc: Exception) -> dict[str, Any]:
         # ``error: ""``. A timed-out write may still have been applied.
         payload.update(
             code="timeout",
-            error=f"The TestLookup API did not answer in time ({type(exc).__name__}).",
+            # ``BackendTimeout`` already says where, why and what to check.
+            error=str(exc) if isinstance(exc, BackendTimeout)
+            else f"The TestLookup API did not answer in time ({type(exc).__name__}).",
             detail="No answer was received. If this was a write it may or may not have been applied: "
             "read the record back before retrying.",
         )
@@ -736,6 +1053,10 @@ def error_payload(exc: Exception) -> dict[str, Any]:
         request_id = backend_request_id(exc.response)
         if request_id:
             payload["request_id"] = request_id
+        if exc.response.status_code == 429 or exc.response.status_code >= 500:
+            wait = backend_errors.retry_after_seconds(exc.response)
+            if wait is not None:
+                payload["retry_after_seconds"] = wait
         try:
             detail = exc.response.json().get("detail")
         except Exception:
@@ -745,19 +1066,20 @@ def error_payload(exc: Exception) -> dict[str, Any]:
     return payload
 
 
+@_on_the_api(repeat=False)
 async def delete(path: ApiPath) -> None:
     """DELETE helper — most endpoints return 204 No Content."""
     _refuse_write_in_read_only("DELETE", path)
     client = _get_client()
     path = _checked_path(client, path)
     headers, caller_scoped = await _auth_context()
-    resp = await client.delete(path, headers=headers)
+    resp = await _answered(client.delete(path, headers=headers))
 
     if resp.status_code == 401 and not caller_scoped and settings.username:
         global _stdio_access_token
         _stdio_access_token = None
         headers, _ = await _auth_context()
-        resp = await client.delete(path, headers=headers)
+        resp = await _answered(client.delete(path, headers=headers))
 
     _raise_for_status(resp)
     return None

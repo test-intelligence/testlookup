@@ -56,7 +56,7 @@ beforeEach(() => {
   })
 })
 
-const feed = () => screen.getByRole('complementary', { name: 'Pipeline events' })
+const feed = () => screen.getByRole('complementary', { name: 'Run events' })
 
 describe('LiveExecutionPage — the feed under batched frames (W25e E-3)', () => {
   it('renders the omitted row as "More results" with "2 more results not listed"', () => {

@@ -80,7 +80,7 @@ export default function RunEvidenceTab({ runId }: { runId: string }) {
             <div>
               <p className="m-0 font-medium text-[var(--color-text)]">No agent pipeline has analysed this run yet.</p>
               <p className="m-0 mt-1 text-xs text-[var(--color-text-muted)]">
-                Pipelines are recorded once a run finalises; a QA engineer can start one from this page&apos;s ⋯ menu (Trigger pipeline).
+                Pipelines are recorded once a run finalises; a QA engineer can start one from this page&apos;s <strong>Analyse</strong> menu.
               </p>
             </div>
           </div>

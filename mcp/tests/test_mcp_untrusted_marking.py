@@ -358,7 +358,7 @@ def test_project_name_in_billing_overview_is_inside_the_delimiter(surface):
         ("get_ai_history", {"run_id": RUN}),
         ("compare_ai_with_previous", {"run_id": RUN}),
         ("get_run_timing", {"run_id": RUN}),
-        ("create_defect", {"project_id": PROJECT, "fingerprint": "f", "dry_run": True}),
+        ("preview_defect", {"project_id": PROJECT, "fingerprint": "f"}),
     ],
 )
 def test_a_structured_result_states_that_its_text_is_data(surface, name, arguments):

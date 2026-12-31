@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { reportPageScope } from '@/store/pageScopeStore'
 
 /** What a page with a suite dropdown needs. */
 export interface PageSuiteFilter {
@@ -25,6 +26,8 @@ export interface PageSuiteFilter {
  */
 export function usePageSuiteFilter(): PageSuiteFilter {
   const [localSuite, setLocalSuite] = useState('')
+  // Issue 993: the scope strip under the top bar names the suite this page is filtered by.
+  useEffect(() => reportPageScope({ suite: localSuite }), [localSuite])
   return useMemo<PageSuiteFilter>(
     () => ({
       selectedSuite: localSuite,

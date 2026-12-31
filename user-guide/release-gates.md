@@ -24,12 +24,12 @@ When signals disagree, the gate takes the *worse* answer. The one exception is *
 **New Policy** opens the editor. A policy has:
 
 - **Metadata** — name, project (or **System default (every project)**; fixed once created), description.
-- **Thresholds** — **GO Threshold** and **NO_GO Threshold** on the composite risk score (GO must be below NO_GO), **Pass Rate Minimum**, and **Hard Floor Factor** (the catastrophic floor is minimum × factor).
-- **Pass-Rate Bands** — the orange, yellow and green lower bounds, increasing.
+- **Thresholds** — **Go below risk score** and **No-Go from risk score** on the composite risk score (the first must be below the second), **Pass rate needed for Go (%)**, and **No-Go pass-rate factor** (the catastrophic floor is the pass rate needed for Go × the factor).
+- **Pass-Rate Bands** — **Conditional starts at** (the orange lower bound, `orange_min`), **Go starts at** (the yellow lower bound, `yellow_min`) and **Green starts at** (`green_min`), increasing.
 - Under **Rules**, **+ Add Rule** offers five rule types in every policy. Project policies also offer a sixth rule for pull requests.
-  - **Flaky Recurrence Limit**, **Open Defect Limit** and **Performance regression** take **BLOCK**, **WARN** or **INFO**. **Performance regression** is opt-in and checks the run's duration findings. It never triggers on a run with no measured durations. Use `INFO` to record findings without changing the verdict.
-  - **Dimension Ceiling** takes **BLOCK** or **WARN**. For rules with a choice of action, start at `WARN`, watch a few runs, then decide whether to switch to `BLOCK`.
-  - **Override Restrictions** has no action and sets whether a NO_GO may be overridden to GO and how long the override reason must be.
+  - **Flaky test limit**, **Open defect limit** and **Performance regression** take **Block**, **Warn** or **Note only** under **When it fails** (stored as `BLOCK`, `WARN`, `INFO`). **Performance regression** is opt-in and checks the run's duration findings. It never triggers on a run with no measured durations. Use `INFO` to record findings without changing the verdict.
+  - **Risk dimension limit** takes **Block** or **Warn**. For rules with a choice of action, start at `WARN`, watch a few runs, then decide whether to switch to `BLOCK`.
+  - **Override restrictions** has no action and sets whether a NO_GO may be overridden to GO and how long the override reason must be.
   - **PR test review (release only)** makes [pull request evidence](pull-request-drafts.md) mandatory when an administrator publishes the project policy with this rule enabled. Pending draft decisions, unapproved cases, failed tests and unresolved possible bugs block release. Missing evidence, including a pull request without an approved passing test, prevents a Go. The rule leaves phase gates and run simulations unchanged.
 - **Hard caps**, **Failure-kind weighting** and **Dimension weights** (the weights must sum to 1.0).
 - **Test plan runs** — whether a release's test plan runs count for its verdict; see [below](#test-plan-runs-in-a-releases-verdict).
@@ -68,11 +68,11 @@ Which release a run belongs to decides which release gate it feeds, so attributi
 
 ## Digests carry the release verdict
 
-Daily and weekly digests, and the per-release digest emails, include the release-level gate verdict of their release: the release the subscription names (a per-release subscription, or a saved view that names exactly one release), else the project's active release. It is the release's **recorded** verdict (the last **Evaluate gate**), never recomputed and never the run-level decision, which keeps its own line: `Release 2026.11 — No-Go (2 blockers) · decided 2026-10-21 14:05 UTC · the project's active release`. A release nobody has evaluated reads `not evaluated yet`, never Go. The preview on **Settings → Digests** shows the same line.
+Daily and weekly digests, and the per-release digest emails, include the release-level gate verdict of their release: the release the subscription names (a per-release subscription, or a saved view that names exactly one release), else the project's active release. It is the release's **recorded** verdict (the last **Evaluate gate**), never recomputed and never the run-level decision, which keeps its own line: `Release 2026.11 — No-Go (2 blockers) · decided 2026-10-21 14:05 UTC · the project's active release`. A release nobody has evaluated reads `not evaluated yet`, never Go. The preview on **Admin → Integrations → Digests & views** shows the same line.
 
 ## Overrides
 
-A QA lead or administrator can override a verdict from the release gate (**Override decision** → choose GO, CONDITIONAL GO or NO GO → a written reason → **Apply Override**; API: `POST /api/v1/release-readiness/{run_id}/override`). It needs a stored decision, so on a quick-look recommendation (no deep investigation yet) the button is disabled and says so. The override:
+A QA lead or administrator can override a verdict from the release gate (**Override decision** → choose **Go**, **Conditional** or **No-Go** → a written reason → **Set Go**, **Set Conditional** or **Set No-Go**; API: `POST /api/v1/release-readiness/{run_id}/override`). It needs a stored decision, so on a quick-look recommendation (no deep investigation yet) the button is disabled and says so. The override:
 
 - requires a **written reason**,
 - is recorded **alongside** the computed verdict (the machine's opinion is never erased), listed in the gate's **History** tab, and audit-logged,
@@ -100,7 +100,7 @@ Generating a compliance pack for a release needs the `release_compliance_pack` f
 The verdict is available over the REST API, so a pipeline can block a deploy step on it:
 
 1. Upload the results with `--wait`, so the run exists before the next step, and keep the `run_id` ([Connecting CI and test frameworks](getting-results-in.md)).
-2. Start a deep investigation of the run, which produces the release decision: `POST /api/v1/deep-investigate/{run_id}` (needs `QA_ENGINEER`; refused while **Deep Investigation** is off in **Settings → AI**).
+2. Start a deep investigation of the run, which produces the release decision: `POST /api/v1/deep-investigate/{run_id}` (needs `QA_ENGINEER`; refused while **Deep Investigation** is off in **Admin → AI → AI configuration**).
 3. Poll `GET /api/v1/release-readiness/{run_id}` until `synthesized` is `false`, then read `recommendation`. Until the investigation has stored its decision, the answer is a quick look with `synthesized: true`. Do not gate on that one.
 4. Fail the job on `NO_GO` (and on `PENDING_REVIEW`, which appears when the human review gate is enforced and the report has not been accepted yet; see [AI configuration](ai-features.md#the-human-review-gate-for-ai-reports)).
 

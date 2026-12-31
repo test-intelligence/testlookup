@@ -1,5 +1,5 @@
 /**
- * ConnectedAssistantsCard — "Connected assistants" on Settings › Profile.
+ * ConnectedAssistantsCard — "Connected assistants" on Admin › Account › My assistants and on Profile.
  *
  * Each entry is an assistant the reader allowed on the consent page (`/oauth/authorize`): which one, for which project,
  * with which permissions, and when it was last used. Disconnecting one refuses its next request.
@@ -7,6 +7,7 @@
  * It follows the session list above it: nothing is requested until the reader asks, and ending one asks once, in place.
  */
 import { useState } from 'react'
+import { Link, useInRouterContext } from 'react-router-dom'
 import { Plug } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -19,10 +20,13 @@ import { scopeText } from './assistantScopes'
 
 type Shown = 'not-asked' | 'loading' | 'failed' | 'off' | ConnectedAssistant[]
 
-export default function ConnectedAssistantsCard() {
+/** `connectTo`: where the reader connects one (My assistants), for the copy of this card that is not on that page. */
+export default function ConnectedAssistantsCard({ connectTo }: { connectTo?: string }) {
   const [shown, setShown] = useState<Shown>('not-asked')
   const [confirming, setConfirming] = useState<string | null>(null)
   const [ending, setEnding] = useState<string | null>(null)
+  // A link needs the app's router; a place that renders the card without one shows the card without the link.
+  const routed = useInRouterContext()
 
   const load = async () => {
     setShown('loading')
@@ -57,6 +61,12 @@ export default function ConnectedAssistantsCard() {
       <p className="text-sm text-[var(--color-text-muted)]">
         Assistants such as ChatGPT or Claude that you allowed to use a project as you. Disconnecting one stops its next
         request. API keys are separate and are not listed here.
+        {connectTo && routed && (
+          <>
+            {' '}To connect one, open{' '}
+            <Link to={connectTo} className="text-[var(--color-accent-ink)] hover:underline">My assistants</Link>.
+          </>
+        )}
       </p>
 
       {(shown === 'not-asked' || shown === 'loading' || shown === 'failed') && (

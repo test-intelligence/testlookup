@@ -762,7 +762,7 @@ with ``Held: <reason>`` FIRST in ``blockers`` (the hold read lives in
 202 also lists the links the delete breaks (``references_broken``, a
 warning) and says the keep-last floor does not apply to explicit deletes.
 
-Source: [backend/app/routers/runs.py:1035](../../../backend/app/routers/runs.py#L1035).
+Source: [backend/app/routers/runs.py:1049](../../../backend/app/routers/runs.py#L1049).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `require_run_access.<locals>._check`.
 
@@ -973,7 +973,7 @@ disagree or are too thin — not a failure to decide.
 a newly-flaky test reflects a real bug often enough that suppression is the
 one irreversible mistake available.
 
-Source: [backend/app/routers/runs.py:430](../../../backend/app/routers/runs.py#L430).
+Source: [backend/app/routers/runs.py:444](../../../backend/app/routers/runs.py#L444).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -1156,7 +1156,7 @@ check could be made -- an empty list never stands in for "no
 regressions". A live run still streaming answers the same way instead of
 404, as ``/regression-diff`` does.
 
-Source: [backend/app/routers/runs.py:707](../../../backend/app/routers/runs.py#L707).
+Source: [backend/app/routers/runs.py:721](../../../backend/app/routers/runs.py#L721).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -1346,7 +1346,7 @@ re-checks whether work is already done before inserting.
 Returns 422 when the run isn't recoverable (already populated / not a
 live run / no buffer left in Redis).
 
-Source: [backend/app/routers/runs.py:853](../../../backend/app/routers/runs.py#L853).
+Source: [backend/app/routers/runs.py:867](../../../backend/app/routers/runs.py#L867).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `require_run_access.<locals>._check`.
 
@@ -1450,7 +1450,7 @@ broken error toast. (Bug 2026-05-19 — Run Detail page hit 404s for
 sessions clicked during the first ~30s before the drainer
 materialised the TestRun row.)
 
-Source: [backend/app/routers/runs.py:654](../../../backend/app/routers/runs.py#L654).
+Source: [backend/app/routers/runs.py:668](../../../backend/app/routers/runs.py#L668).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -1544,7 +1544,7 @@ Set Run Release
 
 
 
-Source: [backend/app/routers/runs.py:745](../../../backend/app/routers/runs.py#L745).
+Source: [backend/app/routers/runs.py:759](../../../backend/app/routers/runs.py#L759).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `require_run_access.<locals>._check`.
 
@@ -1658,7 +1658,7 @@ ratchet); the underlying read is project-scoped. No DB writes. Returns 404
 when ``run_id`` has no run; otherwise a roll-up listing only the tests with at
 least one step flip (``truncated`` flags a run larger than the analysis cap).
 
-Source: [backend/app/routers/runs.py:630](../../../backend/app/routers/runs.py#L630).
+Source: [backend/app/routers/runs.py:644](../../../backend/app/routers/runs.py#L644).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -1753,7 +1753,8 @@ List the run's tests.
 
 On a run that is still streaming, tests that are in the live buffer and have
 no stored row yet follow the stored rows, and `total` and `pages` count both.
-The `status` and `suite` filters apply to both.
+The `status` and `suite` filters apply to both. `sort` orders the stored
+rows; the buffered tests still follow them.
 
 Source: [backend/app/routers/runs.py:393](../../../backend/app/routers/runs.py#L393).
 
@@ -1762,7 +1763,7 @@ Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_curren
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-run_id: uuid.UUID, page: int=Query(1, ge=1), size: int=Query(50, ge=1, le=200), status: Annotated[list[str] | None, Query(description='Test status to keep (PASSED, FAILED, BROKEN, SKIPPED, UNKNOWN; case-insensitive). Repeat it for several: `status=FAILED&status=BROKEN` returns their union, ordered, paged and counted as one list.', max_length=len(TestStatus))]=None, suite: str | None=None, db: AsyncSession=Depends(get_db), _: User=Depends(require_run_access())
+run_id: uuid.UUID, page: int=Query(1, ge=1), size: int=Query(50, ge=1, le=200), status: Annotated[list[str] | None, Query(description='Test status to keep (PASSED, FAILED, BROKEN, SKIPPED, UNKNOWN; case-insensitive). Repeat it for several: `status=FAILED&status=BROKEN` returns their union, ordered, paged and counted as one list.', max_length=len(TestStatus))]=None, suite: str | None=None, sort: Annotated[Literal['test_name', 'suite_name', 'status', 'duration_ms', 'failure_category'] | None, Query(description='Column to order the whole list by before it is paged. Without it the list is ordered by status, then name. Tests with no value in the column come last.')]=None, order: Annotated[Literal['asc', 'desc'], Query(description='Direction of `sort`: `asc` (the default) or `desc`. Ignored without `sort`.')]='asc', db: AsyncSession=Depends(get_db), _: User=Depends(require_run_access())
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -1851,6 +1852,47 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       }
     },
     {
+      "description": "Column to order the whole list by before it is paged. Without it the list is ordered by status, then name. Tests with no value in the column come last.",
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "enum": [
+              "test_name",
+              "suite_name",
+              "status",
+              "duration_ms",
+              "failure_category"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Column to order the whole list by before it is paged. Without it the list is ordered by status, then name. Tests with no value in the column come last.",
+        "title": "Sort"
+      }
+    },
+    {
+      "description": "Direction of `sort`: `asc` (the default) or `desc`. Ignored without `sort`.",
+      "in": "query",
+      "name": "order",
+      "required": false,
+      "schema": {
+        "default": "asc",
+        "description": "Direction of `sort`: `asc` (the default) or `desc`. Ignored without `sort`.",
+        "enum": [
+          "asc",
+          "desc"
+        ],
+        "title": "Order",
+        "type": "string"
+      }
+    },
+    {
       "in": "header",
       "name": "X-API-Key",
       "required": false,
@@ -1903,7 +1945,7 @@ Get Test Case
 
 
 
-Source: [backend/app/routers/runs.py:473](../../../backend/app/routers/runs.py#L473).
+Source: [backend/app/routers/runs.py:487](../../../backend/app/routers/runs.py#L487).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -2014,7 +2056,7 @@ leakage), the computed flakiness value (reusing
 ``analytics_service``/``test_health_coach`` thresholds), and identity
 metadata (owner / first-last seen / suite / timestamps). No DB writes.
 
-Source: [backend/app/routers/runs.py:579](../../../backend/app/routers/runs.py#L579).
+Source: [backend/app/routers/runs.py:593](../../../backend/app/routers/runs.py#L593).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -2117,7 +2159,7 @@ Mongo read filters on the run's project, the run and the case — all server
 values. Reads only. A Mongo failure is a 503, never an empty list that would
 read as "nothing captured".
 
-Source: [backend/app/routers/runs.py:514](../../../backend/app/routers/runs.py#L514).
+Source: [backend/app/routers/runs.py:528](../../../backend/app/routers/runs.py#L528).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -2219,7 +2261,7 @@ Access is checked against the supplied run before the service query. The
 endpoint is separate from the legacy flat detail route so existing clients
 retain their response shape during gradual rollout.
 
-Source: [backend/app/routers/runs.py:555](../../../backend/app/routers/runs.py#L555).
+Source: [backend/app/routers/runs.py:569](../../../backend/app/routers/runs.py#L569).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -2325,7 +2367,7 @@ verdict. Resolves the test's ``test_fingerprint`` + project via the PROVIDED
 read is project-scoped. No DB writes. Returns 404 when ``test_id`` doesn't
 belong to ``run_id``; an empty-window "insufficient history" report otherwise.
 
-Source: [backend/app/routers/runs.py:604](../../../backend/app/routers/runs.py#L604).
+Source: [backend/app/routers/runs.py:618](../../../backend/app/routers/runs.py#L618).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -2433,7 +2475,7 @@ stays unchanged and clients fetch steps on demand. Guarded by
 ``require_run_access`` which verifies the PROVIDED ``run_id`` (IDOR ratchet).
 Returns the ordered, nested step tree with per-step + test-level attachments.
 
-Source: [backend/app/routers/runs.py:492](../../../backend/app/routers/runs.py#L492).
+Source: [backend/app/routers/runs.py:506](../../../backend/app/routers/runs.py#L506).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 

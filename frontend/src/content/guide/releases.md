@@ -20,13 +20,13 @@ The list shows each release's **recorded** gate verdict: **Go**, **No-Go**, **No
 
 ### Evaluating the release gate
 
-A verdict is a **snapshot**: TestLookup does not re-evaluate a release when new runs arrive. A QA lead records a fresh one with **Evaluate gate** on a release (**Re-evaluate** once it has one), or **Evaluate all in progress** above the list, which evaluates every in-progress release in turn and says how many came out Go, No-Go or not evaluated. Everyone else sees the verdict but not the buttons. Check **Evaluated …** on a release before relying on it: a Go from last week says nothing about the runs since.
+A verdict is a **snapshot**: TestLookup does not re-evaluate a release when new runs arrive. A QA lead records a fresh one with **Evaluate gate** on a release (**Re-evaluate** once it has one), or **Evaluate all in progress** above the list, which evaluates every in-progress release in turn and says how many came out Go, No-Go or not evaluated. Everyone else sees the [verdict](/docs/concepts#v) but not the buttons. Check **Evaluated …** on a release before relying on it: a Go from last week says nothing about the runs since.
 
 On a release's page, **Release gate** shows the verdict, its scorecard (pass rate, evidence, tests in scope, runs and the count per status), every blocking test, and how the release compares with its **baseline** (the previous release, or the one it names): the pass-rate change in percentage points and the change in tests in scope and evidence, or the reason no comparison is meaningful (no baseline, or too little evidence on either side).
 
-In a project with [test plan runs](/docs/test-management#plans-strategy-and-duplicates), the panel also lists the **Test plan runs** that name the release: the newest run of each plan and environment, with its counts. They are for information and change no verdict, unless the gate policy counts them. Then a failed or blocked test case in a closed run makes the release **No-Go**, and a run that is open or has test cases without a result leaves it **Not evaluated**. An administrator sets this in the policy: **Test plan runs › Test plan runs block the release**.
+In a project with [test plan runs](/docs/test-management#plans-strategy-and-duplicates), the panel also lists the **Test plan runs** that name the release: the newest run of each plan and environment, with its counts. They are for information and change no verdict, unless the [gate policy](/docs/concepts#g) counts them. Then a failed or blocked test case in a closed run makes the release **No-Go**, and a run that is open or has test cases without a result leaves it **Not evaluated**. An administrator sets this in the policy: **Test plan runs › Test plan runs block the release**.
 
-Daily and weekly digests, and per-release digest emails, carry this recorded verdict for their release: the release the digest names (a per-release subscription, or a saved view that names exactly one release), else the project's active release. The line reads `Release 2026.11 — No-Go (2 blockers) · decided 2026-10-21 14:05 UTC · the project's active release`, or `Release 2026.11 — not evaluated yet` for a release nobody has evaluated (never a Go it did not earn). It sits apart from the digest's latest run decision, which is one run's recommendation, not the release gate.
+Daily and weekly [digests](/docs/concepts#d), and per-release digest emails, carry this recorded verdict for their release: the release the digest names (a per-release subscription, or a [saved view](/docs/concepts#s) that names exactly one release), else the project's active release. The line reads `Release 2026.11 — No-Go (2 blockers) · decided 2026-10-21 14:05 UTC · the project's active release`, or `Release 2026.11 — not evaluated yet` for a release nobody has evaluated (never a Go it did not earn). It sits apart from the digest's latest run decision, which is one run's recommendation, not the [release gate](/docs/concepts#r).
 
 ### Owner
 
@@ -36,7 +36,7 @@ A release can have an **owner**: a person who can work on its project. A release
 
 A project's **active** release (marked **ACTIVE**) is where a run lands when nothing else names its release. A QA lead makes another release active with **Release actions** (**⋯** on the release) → **Set as active release**, then **Make active** in the question that appears under the release; a released or cancelled release cannot be made active. **Delete** (a release) and **Remove phase** ask the same way, in place, and change nothing until you confirm.
 
-**Sync releases** (QA lead, one project selected) pulls releases in from **GitHub milestones** or **Jira fix versions** (optionally with a **Jira project key**; empty uses the configured default). It brings names and links only; phases, gate policy and run attribution stay in TestLookup. A synced release links to its milestone or fix version. While the deployment runs offline (`AI_OFFLINE_MODE`), or the integration has no credential, the sync says why and changes nothing; **Open Settings › Integrations** goes to the integration settings.
+**Sync releases** (QA lead, one project selected) pulls releases in from **GitHub milestones** or **Jira fix versions** (optionally with a **Jira project key**; empty uses the configured default). It brings names and links only; phases, gate policy and run [attribution](/docs/concepts#a) stay in TestLookup. A synced release links to its milestone or fix version. While the deployment runs offline (`AI_OFFLINE_MODE`), or the integration has no credential, the sync says why and changes nothing; **`Open Settings › Integrations`** goes to **Admin → Integrations → Integrations**.
 
 ### Getting runs into a release
 
@@ -75,7 +75,7 @@ A release's page lists **Release Phases**. **Add Phase** adds one, with a name a
 While a planning or in-progress release has no phases yet, a QA lead can build its first schedule in one step, from its card in the list (**No phases scoped yet**) or beside **Add Phase** in its detail:
 
 - **Copy phases from…** opens **Copy phases**. Pick **From release**: another release of the same project that has phases (`2026.10 · 4 phases`). Check the preview of its phases (name, type, days), and set **First phase starts** (shown when the source's phases have dates; filled in with the release's cut-off start, else its planned date minus the source's span, else today, and never earlier than today; when it is moved to today the form says `The copied schedule ends after the planned date.`). **Copy phases** copies every phase in order (name, type, description, notes and exit criteria), all **Pending**, with every planned date moved by the same number of days so that the first phase starts on the date you chose.
-- **Draft from a PRD…** opens **Draft phases from a PRD**. Paste the product requirements document into **PRD text**, or **Choose file** (`.md`, `.txt` or `.docx`, up to 200 KB), and **Draft phases**. The heading parser always drafts one phase per heading (`##` headings work best; sections such as Overview, Goals, Scope, Requirements or Appendix are skipped), with a type from the heading's words (smoke, regression or UAT, for example; fix, bug fix, code review, refactor and review headings draft as Development; a heading that names none is drafted as QA testing and the draft names those headings), a duration when the heading or its text names one (`5 days`; `2 weeks` counts as 10 working days) and any `Exit criteria:` lines. When the deployment's AI analysis mode is **LLM** or **Auto**, the configured AI model drafts instead and the badge names it (`Drafted by qwen2.5:7b`). In **Rules** mode, or when the model cannot be used (offline mode refuses its provider, it is not available, it does not answer within 45 seconds, or its answer cannot be read or holds no phases), you get the parser's draft and the badge says why after `Drafted by rules —`: `the deployment is offline (AI_OFFLINE_MODE)`, `AI analysis mode is set to rules`, `the AI model is not available`, `the AI model did not answer in time`, `the AI model call failed`, `the AI model's answer could not be read` or `the AI model drafted no phases` (for example `Drafted by rules — AI analysis mode is set to rules`). A plain `Drafted by rules` names no reason. Edit the draft (**Name**, **Type**, **Days**, **Description**, **Remove**, **Add a row**), optionally set **First phase starts** (the phases then get back-to-back windows of their days, a row without days counting as 5), and **Create N phases**. Nothing is saved before **Create**, and the document itself is never stored.
+- **Draft from a PRD…** opens **Draft phases from a PRD**. Paste the product requirements document into **PRD text**, or **Choose file** (`.md`, `.txt` or `.docx`, up to 200 KB), and **Draft phases**. The heading parser always drafts one phase per heading (`##` headings work best; sections such as Overview, Goals, Scope, Requirements or Appendix are skipped), with a type from the heading's words (smoke, regression or UAT, for example; fix, bug fix, code review, refactor and review headings draft as Development; a heading that names none is drafted as QA testing and the draft names those headings), a duration when the heading or its text names one (`5 days`; `2 weeks` counts as 10 working days) and any `Exit criteria:` lines. When the deployment's AI analysis mode is **LLM** or **Auto**, the configured AI model drafts instead and the badge names it (`Drafted by qwen2.5:7b`). In **Rules** mode, or when the model cannot be used ([offline mode](/docs/concepts#o) refuses its provider, it is not available, it does not answer within 45 seconds, or its answer cannot be read or holds no phases), you get the parser's draft and the badge says why after `Drafted by rules —`: `the deployment is offline (AI_OFFLINE_MODE)`, `AI analysis mode is set to rules`, `the AI model is not available`, `the AI model did not answer in time`, `the AI model call failed`, `the AI model's answer could not be read` or `the AI model drafted no phases` (for example `Drafted by rules — AI analysis mode is set to rules`). A plain `Drafted by rules` names no reason. Edit the draft (**Name**, **Type**, **Days**, **Description**, **Remove**, **Add a row**), optionally set **First phase starts** (the phases then get back-to-back windows of their days, a row without days counting as 5), and **Create N phases**. Nothing is saved before **Create**, and the document itself is never stored.
 
 Both build a release's **first** schedule: a release that already has phases grows one phase at a time with **Add Phase**. Each is recorded in the activity feed (`Release 2026.12: 4 phases copied from 2026.10`, `Release 2026.13: 3 phases created (rules)`).
 
@@ -85,10 +85,10 @@ When every phase is completed or skipped, **Mark as Released** sets the release 
 
 ### Also on a release's page
 
-- **Runs**, **Tests**, **Passed**, **Failed** and **Pass Rate** across its linked runs, and the **Linked Test Runs** list.
+- **Runs**, **Tests**, **Passed**, **Failed** and **All executions** across its linked runs, and the **Linked Test Runs** list. **All executions** is the pass rate averaged over the linked runs, so a test that ran three times counts three times. The release's headline **Pass rate**, on its card and in the **Release gate** panel, counts each test once by its latest result (**latest result per test**); that is the one the gate uses.
 - **Release gate**: the recorded verdict and its evidence (see [Evaluating the release gate](#evaluating-the-release-gate)).
 - **Production outcome**: after release, **Mark incident** or **Record rollback** with a reason, so the release's history records how it went.
-- **Compliance Pack**: **Generate pack** (`QA_LEAD` or higher) builds a downloadable ZIP of the evidence behind the release decision. Compliance packs are on by default on a new installation (`release_compliance_pack` flag); with the flag off, generating says the feature is disabled. The packs that exist are also listed beside the release list, with their size, checksum and a **Download**. Each new pack is **signed** by the deployment's key (`Signed · k-1a2b3c4d`); a pack generated before signing existed reads `Unsigned (tamper-evident only)`. **Verify** re-reads a stored pack and checks every file against its manifest, the manifest against the digest recorded when the pack was generated, and the signature: `Verified · 12 files match the manifest, plus manifest.json and signature.json · signed by key k-1a2b3c4d5e6f7a8b`, or the file that does not match (`Tampered: decision.json does not match the manifest`). **Public key** downloads the key that checks the signature. What signing does and does not prove, and verifying a pack offline with the CLI, are in the repository's compliance guide (`user-guide/compliance.md`).
+- **Compliance Pack**: **Generate pack** (`QA_LEAD` or higher) builds a downloadable ZIP of the evidence behind the release decision. [Compliance packs](/docs/concepts#c) are on by default on a new installation (`release_compliance_pack` flag); with the flag off, generating says the feature is disabled. The packs that exist are also listed beside the release list, with their size, checksum and a **Download**. Each new pack is **signed** by the deployment's key (`Signed · k-1a2b3c4d`); a pack generated before signing existed reads `Unsigned (tamper-evident only)`. **Verify** re-reads a stored pack and checks every file against its manifest, the manifest against the digest recorded when the pack was generated, and the signature: `Verified · 12 files match the manifest, plus manifest.json and signature.json · signed by key k-1a2b3c4d5e6f7a8b`, or the file that does not match (`Tampered: decision.json does not match the manifest`). **Public key** downloads the key that checks the signature. What signing does and does not prove, and verifying a pack offline with the CLI, are in the repository's compliance guide (`user-guide/compliance.md`).
 - **Release workflow**: the release's pipeline status.
 
 ### Schedule and calendar
@@ -116,20 +116,20 @@ Two captions sum up the 12 weeks, each a count over its own denominator: **Ready
 
 **Releases → Gate policies** (`/policies`) holds the rules the gate applies. Each project uses one active policy, or the system default.
 
-A policy has **thresholds** (**GO Threshold**, **NO_GO Threshold**, **Pass Rate Minimum**, **Hard Floor Factor**), **pass-rate bands** (orange, yellow and green lower bounds), **rules**, and optional hard caps and weights.
+A policy has **thresholds** (**Go below risk score**, **No-Go from risk score**, **Pass rate needed for Go (%)**, **No-Go pass-rate factor**), **pass-rate bands** (**Conditional starts at**, **Go starts at**, **Green starts at**), **rules**, and optional hard caps and weights. Each field has a one-line meaning under it.
 
 Use **+ Add Rule** to choose from five rules in any policy. Project policies offer a sixth rule for pull requests.
 
-- **Flaky Recurrence Limit**, **Open Defect Limit** and **Performance regression** take an action of **BLOCK**, **WARN** or **INFO**. **Performance regression** is off until you add it. It checks for slower tests and suites and never triggers on a run with no measured durations.
-- **Dimension Ceiling** takes **BLOCK** or **WARN**.
-- **Override Restrictions** has no action and sets whether a NO_GO may be overridden to GO and how long the override reason must be.
+- **Flaky test limit**, **Open defect limit** and **Performance regression** say what happens **When it fails**: **Block** (the verdict is No-Go), **Warn** (a Go becomes Conditional) or **Note only**. **Performance regression** is off until you add it. It checks for slower tests and suites and never triggers on a run with no measured durations.
+- **Risk dimension limit** takes **Block** or **Warn**.
+- **Override restrictions** has no action and sets whether a No-Go may be overridden to Go and how long the override reason must be.
 - **PR test review (release only)** makes pull request evidence mandatory when an administrator publishes the project policy with this rule enabled. Pending draft decisions, unapproved cases, failed tests and unresolved possible bugs block the release. Missing evidence, including a pull request without an approved passing test, prevents a Go. The rule leaves phase gates and run simulations unchanged.
 
 **Policy Simulator** shows what a policy would decide for a run before you publish it. Choose a run from the policy's project or use **Paste run ID**. For the system default, the list shows runs from the project selected in the top bar.
 
 Policies are versioned: **New Policy** or editing creates a draft, **Save Draft** keeps it, and **Publish** makes it active and deactivates the previous version. Published versions are read-only, and past verdicts keep the policy version they were decided with. The list shows active policies and drafts first; older versions sit under **Past versions**, and when nothing is active it says `No active policy: the built-in rule applies.` A draft that was never published can be removed with **Delete**, which asks in place; a version that was ever published, or that a verdict names, is kept (deactivate it instead). Creating, publishing, deleting drafts and simulating policies needs an **administrator**; QA leads can read them. Writing good policies is covered in the operator guide in the repository (`user-guide/release-gates.md`).
 
-**Versions**, a closed section under a policy's header, lists every version of that policy's scope, newest first (`v4 · Active`, `v3 · Published`, `v5 · Draft`), with its name, who created it and when, and when it was activated. **Open** goes to a version; the one you are on reads **This version**. Tick **Compare** on two versions and **Compare v3 → v4** lists each setting that differs (`GO threshold 20 → 25`, `Pass-rate band yellow_min 95 → 97`, `Hard cap max_flaky_count 10 → 5`, `Rule "Block on P0" added`), or `No settings differ.` Versions and Compare are read-only, for everyone who can open the policy. On a published version an administrator also has **New version from this**: after **Create draft** in the question that appears, it creates a draft with the same scope, name, description and settings, as the next version number, and opens it, so a change starts from what is in force (`Draft v5 created from v4.`).
+**Versions**, a closed section under a policy's header, lists every version of that policy's scope, newest first (`v4 · Active`, `v3 · Published`, `v5 · Draft`), with its name, who created it and when, and when it was activated. **Open** goes to a version; the one you are on reads **This version**. Tick **Compare** on two versions and **Compare v3 → v4** lists each setting that differs (`Go below risk score: 20 → 25`, `Go starts at: 95% → 97%`, `Flaky tests allowed: 10 → 5`, `Rule "Block on P0" added`), or `No settings differ.` Versions and Compare are read-only, for everyone who can open the policy. On a published version an administrator also has **New version from this**: after **Create draft** in the question that appears, it creates a draft with the same scope, name, description and settings, as the next version number, and opens it, so a change starts from what is in force (`Draft v5 created from v4.`).
 
 ### Which line is the target
 
@@ -144,14 +144,14 @@ Earlier versions drew a fixed 90% target on Trends and Live. The line is now the
 
 ## The release gate
 
-**Release gate** in the sidebar (`/release-gate`) opens the newest finished run's gate; `/release-gate/<run id>` opens a specific run's (also **⋯ → Release gate** on a run's page). In **All Projects** it lists recent runs with **View Gate →**.
+**Run gate** in the sidebar (`/release-gate`) opens the newest finished run's gate; `/release-gate/<run id>` opens a specific run's (also **Analyse → Run gate** on a run's page, and its **Open run gate** button once the run has a verdict). The page is about one run: the line under the title **Run gate** names the run, and **Run** in the header picks another one. A release's own gate is the **Release gate** panel on the release's page. In **All Projects** it lists recent runs with **Open run gate →**.
 
 With a release chosen in the top bar the page follows it: choosing another release opens that release's newest finished run (choosing **All releases** does the same for the project), and a line under the title gives the **release's** recorded gate verdict beside the run's, `Release 2026.11 (top bar) · release gate: No-Go · 2 blockers · decided 2 h ago` with **Open release →**, or `release gate: not evaluated yet`. The card below it stays the run's own recommendation; the line is the release gate (see [Evaluating the release gate](#evaluating-the-release-gate)).
 
-The verdict card shows the **Recommendation** (**GO**, **CONDITIONAL GO**, **NO GO** or **PENDING**), the pass rate, the risk score, the top blockers or the conditions for GO, and which policy it was evaluated with. Below it, three tabs:
+The verdict card shows the **Recommendation** (**Go**, **Conditional**, **No-Go** or **Pending**), the pass rate, the one rule that decided (for example `No-Go because the pass rate 44.4% is under the 63% floor.`), every line the gate has under it, the **Risk score** (lower is better), the top blockers or the conditions for Go, and which policy it was evaluated with. Below it, three tabs:
 
-- **Why** — blocking issues, conditions for GO, the policy rules evaluated, the reasoning, open defects by component, and the **Risk Dimension Breakdown**.
-- **Context** — charts and the linked failure clusters.
+- **Why** — blocking issues, conditions for Go, the policy rules evaluated, the reasoning, open defects by component, and the **Risk Dimension Breakdown**.
+- **Context** — charts and the linked failure [clusters](/docs/concepts#c).
 - **History** — the override history.
 
 **Run analysis** re-runs the analysis; **⋯ → Export PDF** downloads the decision; **⋯ → Share report** creates a read-only link (see [Reports and outputs](/docs/reports#sharing-and-retention)).
@@ -162,9 +162,11 @@ For one run, the release-risk stage produces one of three values, plus the reaso
 
 | Value | Means |
 |---|---|
-| **GO** | No blocking signals found in what was assessed |
-| **CONDITIONAL_GO** | Proceed only if the listed conditions are handled |
-| **NO_GO** | Blocking issues present |
+| **Go** | No blocking signals found in what was assessed |
+| **Conditional** | Proceed only if the listed conditions are handled |
+| **No-Go** | Blocking issues present |
+
+Every page prints these three words. The API and exports store them as `GO`, `CONDITIONAL_GO` and `NO_GO`.
 
 Alongside it you get a **risk score**, **dimension scores**, **blocking issues**, **conditions for go**, and the **version of the scoring model** used — so a recommendation from last month can be read in the terms that produced it.
 
@@ -172,7 +174,7 @@ When the administrator has made human review of run reports mandatory, a run who
 
 ## The seven risk dimensions
 
-The composite risk score is built from seven dimensions. Each is scored from the run's own evidence:
+The composite [risk score](/docs/concepts#r) is built from seven dimensions. Each is scored from the run's own evidence:
 
 | Dimension | Reads as |
 |---|---|
@@ -192,11 +194,13 @@ The engine evaluates these in sequence and takes the first that matches:
 
 | Condition | Result |
 |---|---|
-| Pass rate below **70% of your configured bar** | **NO-GO** — catastrophic, whatever the composite says |
-| Composite risk at or above the NO-GO threshold | **NO-GO** |
-| Composite risk at or above the GO threshold | **CONDITIONAL GO** |
-| Pass rate below your configured bar | **CONDITIONAL GO** |
-| Otherwise | **GO** |
+| Pass rate below **70% of your configured bar** | **No-Go** — catastrophic, whatever the risk score says |
+| Risk score at or above the No-Go threshold | **No-Go** |
+| Risk score at or above the Go threshold | **Conditional** |
+| Pass rate below your configured bar | **Conditional** |
+| Otherwise | **Go** |
+
+The run gate prints the row that applied as one sentence under the verdict (`Conditional because the risk score 35 is 20 or more: Go is under 20 (lower is better).`).
 
 The first rule is a hard floor. A catastrophic pass rate produces NO-GO regardless of how the composite scored — no combination of otherwise-healthy dimensions can talk the gate out of it.
 
@@ -205,7 +209,7 @@ Two floors then hold the result down, whatever the score says:
 - An open **Critical** or **High** defect anywhere in the project makes it **NO-GO**.
 - A failed test that is not quarantined, and not classed as flaky or infrastructure, allows at most **CONDITIONAL GO**.
 
-Policy rules then apply on top: a **BLOCK** rule that fires forces NO-GO, and a **WARN** rule turns a GO into a CONDITIONAL GO. Rules only ever make the verdict stricter.
+Policy rules then apply on top: a **Block** rule that fires forces No-Go, and a **Warn** rule turns a Go into a Conditional. Rules only ever make the verdict stricter.
 
 ## Pass-rate bands can only make it stricter
 
@@ -219,7 +223,7 @@ When a gate policy is in force (the project's, or the system default), its pass-
 
 More open Critical defects than the policy's **Max P0 defects** hard cap also forces **NO-GO**. A band can never unblock a NO-GO or lift a CONDITIONAL GO to GO.
 
-Tests in active quarantine are left out of the failure signal, so a known-flaky test that is being fixed does not hold the gate at NO-GO; see [Flaky tests](/docs/flaky#quarantine-on-the-flaky-tests-page).
+Tests in active [quarantine](/docs/concepts#q) are left out of the failure signal, so a known-flaky test that is being fixed does not hold the gate at NO-GO; see [Flaky tests](/docs/flaky#quarantine-on-the-flaky-tests-page).
 
 ## How it is produced
 
@@ -235,7 +239,7 @@ Scoring is deterministic: dimensions are scored, combined into a risk score, and
 
 ## Overrides
 
-A recommendation can be overridden. On the release gate, **Override decision** opens **QA Lead Override**: choose **Go**, **Conditional** or **No-Go**, write the reason (required), and **Apply Override**. The override is recorded alongside the computed verdict, with who made it and why, and listed under **History** — the point is an auditable decision, not a silent one. A policy's **Override Restrictions** rule can forbid some overrides. On a quick-look recommendation (no deep investigation has run for the run yet) **Override decision** is disabled and says to run deep investigation first: there is no stored decision to override.
+A recommendation can be overridden. On the release gate, **Override decision** opens **QA Lead Override**: choose **Go**, **Conditional** or **No-Go**, write the reason (required), and press the button named after your choice (**Set Go**, **Set Conditional** or **Set No-Go**). The override is recorded alongside the computed verdict, with who made it and why, and listed under **History** — the point is an auditable decision, not a silent one. A policy's **Override restrictions** rule can forbid some overrides. On a quick-look recommendation (no deep investigation has run for the run yet) **Override decision** is disabled and says to run deep investigation first: there is no stored decision to override.
 
 Required role: `QA_LEAD` or higher to override. If you override the same rule week after week, change the policy instead.
 

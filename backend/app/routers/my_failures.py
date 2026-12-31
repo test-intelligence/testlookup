@@ -32,7 +32,7 @@ from typing import Annotated, Any, Literal, Optional, cast
 
 import structlog
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query
-from sqlalchemy import desc, func, or_, select
+from sqlalchemy import asc, desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import (
@@ -118,6 +118,65 @@ def _suite_predicate(suites) -> list:
     return [] if clause is None else [clause]
 
 
+#: Issue 994: the inbox table's search box, its "Triaged" filter and its sort.
+#: ``Annotated`` so a direct call that omits one gets ``None``.
+MAX_SEARCH_LENGTH = 100
+_Triage = Literal["pending", "triaged"]
+_Sort = Literal["newest", "oldest", "suite_asc", "suite_desc", "recently_triaged"]
+_SearchParam = Annotated[
+    Optional[str],
+    Query(
+        max_length=MAX_SEARCH_LENGTH,
+        description="Only failures whose test, class, suite or error message contains this text (any case).",
+    ),
+]
+_TriageParam = Annotated[
+    Optional[_Triage],
+    Query(description=(
+        "'pending' (default) = failures nobody has triaged yet; 'triaged' = the ones that have a "
+        "triage status, so a row that was just triaged can be found again."
+    )),
+]
+_SortParam = Annotated[
+    Optional[_Sort],
+    Query(description=(
+        "Row order. Default: newest failure first for 'pending', most recently triaged first for "
+        "'triaged'. age_* sorts by when the failure was recorded, suite_* by suite name (any case)."
+    )),
+]
+
+
+def _search_predicate(q: Optional[str]) -> list:
+    """The search box's clause as a splat-able list: ``[]`` for no text."""
+    text_ = (q or "").strip()
+    if not text_:
+        return []
+    from app.services.runs_service import _like_escape  # noqa: PLC0415
+
+    like = f"%{_like_escape(text_)}%"
+    return [or_(
+        TestCase.test_name.ilike(like, escape="\\"),
+        TestCase.class_name.ilike(like, escape="\\"),
+        TestCase.suite_name.ilike(like, escape="\\"),
+        TestCase.error_message.ilike(like, escape="\\"),
+    )]
+
+
+def _row_order(sort: Optional[str], triaged: bool) -> list:
+    """The list's ORDER BY. No ``sort`` on the pending list is the order it always had."""
+    chosen = sort or ("recently_triaged" if triaged else "newest")
+    if chosen == "oldest":
+        return [asc(TestCase.created_at), TestCase.id]
+    if chosen in ("suite_asc", "suite_desc"):
+        suite = func.lower(func.coalesce(TestCase.suite_name, ""))
+        # A failure with no suite sorts last either way.
+        no_suite = TestCase.suite_name.is_(None)
+        return [no_suite, suite if chosen == "suite_asc" else desc(suite), desc(TestCase.created_at), TestCase.id]
+    if chosen == "recently_triaged":
+        return [desc(TestCase.triage_updated_at).nulls_last(), desc(TestCase.created_at), TestCase.id]
+    return [desc(TestCase.created_at)]
+
+
 def _parse_project_id(raw: Optional[str]) -> Optional[uuid.UUID]:
     """Honour the All-Projects sentinel — ``"all"`` and empty both mean unscoped."""
     if not raw or raw == "all":
@@ -179,18 +238,24 @@ async def list_my_assigned_failures(
             "instance, or ADMIN) and their own in the others; `scope` in the answer says which applied"
         ),
     )] = "mine",
+    q: _SearchParam = None,
+    triage: _TriageParam = None,
+    sort: _SortParam = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
     """Return the caller's FAILED/BROKEN TestCase rows, newest first.
 
+    Issue 994: ``q`` searches them, ``sort`` orders them and ``triage=triaged``
+    lists the ones that already have a triage status (same scope, same
+    authorisation: only whose rows and which projects decide what is read).
+
     Pagination notes:
-      * ``unresolved_total`` is the same-filter total without pagination so
-        the sidebar badge stays accurate while the user is on page 2.
-      * ``total`` is the paginated total (matches ``items`` count summed
-        across pages) — currently equal to ``unresolved_total`` because we
-        don't yet have a "resolved" concept; future-proofed by keeping both
-        fields distinct now.
+      * ``total`` counts the rows the list holds: every filter, ``q`` and
+        ``triage`` included.
+      * ``unresolved_total`` is what the sidebar badge counts: the PENDING rows
+        of the same scope, whatever ``q`` and ``triage`` say. The two are equal
+        (one statement) when neither is sent.
     """
     scoped_project_id = _parse_project_id(project_id)
     period_start = datetime.now(timezone.utc) - timedelta(days=days)
@@ -263,13 +328,19 @@ async def list_my_assigned_failures(
         TestCase.created_at >= period_start,
         _live_projects_only(),
     ]
-    base_filters = [
-        TestCase.triage_status == TriageStatus.PENDING_REVIEW.value,
-    ]
+    triaged = triage == "triaged"
+    search = _search_predicate(q)
+    #: Whose rows (the viewer's scope), without the triage status and the search.
+    viewer_filters: list = []
     if effective_scope == "mine":
-        base_filters.append(TestCase.assigned_to_user_id == current_user.id)
+        viewer_filters.append(TestCase.assigned_to_user_id == current_user.id)
     elif team_rows is not None:
-        base_filters.append(team_rows)
+        viewer_filters.append(team_rows)
+    pending_only = TestCase.triage_status == TriageStatus.PENDING_REVIEW.value
+    base_filters = [
+        TestCase.triage_status != TriageStatus.PENDING_REVIEW.value if triaged else pending_only,
+        *viewer_filters,
+    ]
     # The release axis. Appended to `base_filters`, which BOTH the count and
     # the list query use — so the badge and the table cannot end up scoped
     # differently, which is the "one response, two scopes" defect this epic
@@ -287,8 +358,11 @@ async def list_my_assigned_failures(
         # meaningful — a user who belongs to nothing must match nothing.
         occurrence_filters.append(TestRun.project_id.in_(list(allowed_project_ids)))
     base_filters.extend(occurrence_filters)
+    # The search narrows the rows and ``total`` only: the per-test "failed N
+    # times" count and the badge's number stay what they are without it.
+    base_filters.extend(search)
 
-    # Total count for pagination + badge.
+    # Total count for pagination.
     count_stmt = (
         select(func.count(TestCase.id))
         .join(TestRun, TestRun.id == TestCase.test_run_id)
@@ -296,9 +370,23 @@ async def list_my_assigned_failures(
     )
     total = int((await db.execute(count_stmt)).scalar() or 0)
 
+    # The badge's number. With no search and the pending list it IS ``total``
+    # (no second statement, as before); otherwise the pending rows of the same
+    # scope are counted on their own, so the tab label does not shrink to the
+    # search's matches or grow to the triaged rows.
+    unresolved_total = total
+    if triaged or search:
+        unresolved_stmt = (
+            select(func.count(TestCase.id))
+            .join(TestRun, TestRun.id == TestCase.test_run_id)
+            .where(pending_only, *viewer_filters, *occurrence_filters)
+        )
+        unresolved_total = int((await db.execute(unresolved_stmt)).scalar() or 0)
+
     if total == 0:
         return MyFailureListResponse(
-            items=[], total=0, page=page, size=size, pages=0, unresolved_total=0, scope=effective_scope,
+            items=[], total=0, page=page, size=size, pages=0,
+            unresolved_total=unresolved_total, scope=effective_scope,
         )
 
     # Fetch the page. Pull TestRun + Project columns inline so we don't
@@ -319,6 +407,7 @@ async def list_my_assigned_failures(
             TestCase.canonical_test_case_id,
             TestCase.triage_status,
             TestCase.triage_notes,
+            TestCase.triage_updated_at,
             # US-8.4: assignee + stack trace drive the read-time "via
             # CODEOWNERS: …" reason derivation below.
             TestCase.assigned_to_user_id,
@@ -330,7 +419,7 @@ async def list_my_assigned_failures(
         .join(TestRun, TestRun.id == TestCase.test_run_id)
         .join(Project, Project.id == TestRun.project_id)
         .where(*base_filters)
-        .order_by(desc(TestCase.created_at))
+        .order_by(*_row_order(sort, triaged))
         .offset((page - 1) * size)
         .limit(size)
     )
@@ -419,6 +508,7 @@ async def list_my_assigned_failures(
             navigation_url=f"/runs/{r.test_run_id}/tests/{r.id}",
             triage_status=r.triage_status,
             triage_notes=r.triage_notes,
+            triage_updated_at=r.triage_updated_at,
             run_seq=run_seq_map.get(str(r.test_run_id)),
             failure_count=count_by_key.get(key, 1),
             last_failure_step=step_by_canonical.get(r.canonical_test_case_id),
@@ -432,7 +522,7 @@ async def list_my_assigned_failures(
         page=page,
         size=size,
         pages=pages,
-        unresolved_total=total,
+        unresolved_total=unresolved_total,
         scope=effective_scope,
     )
 

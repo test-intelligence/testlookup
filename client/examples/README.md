@@ -27,7 +27,7 @@ Every sample needs:
    `https://testlookup.example.com`; change it to your server
    (`http://localhost:8000` for a local backend).
 2. **A project-scoped API key with the `stream:write` scope.** An ADMIN
-   mints it under *Settings → Streaming API keys* in the TestLookup UI. The
+   mints it under **Admin → Project → Streaming API keys** in the TestLookup UI. The
    dialog that shows the new key has a copy-pasteable `testlookup.properties`
    block that replaces the placeholder file in each sample.
 3. **The reporter, installed from this repository.** The Python samples
@@ -57,6 +57,8 @@ After the test command exits:
   **Defects** a minute or two later.
 
 ## Troubleshooting
+
+This section is listed in the one index of symptoms, [Troubleshooting](../../frontend/src/content/guide/troubleshooting.md#index-by-symptom) in the in-app guide; look there for a symptom that is not below.
 
 - **"401 Unauthorized" on the first batch**: the API key is wrong, revoked or
   expired. Re-generate it. (The reporters send a `qai_` key as `X-API-Key`;

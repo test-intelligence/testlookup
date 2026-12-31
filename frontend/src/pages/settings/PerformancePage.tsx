@@ -30,7 +30,7 @@ export default function PerformancePage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="Performance Budgets"
+        title="Performance"
         subtitle="Codified latency targets, search configuration, and scale scenarios."
         helpTopic={HELP_TOPIC}
       />
@@ -104,15 +104,15 @@ export default function PerformancePage() {
                   <div className="text-2xs text-[var(--color-text-muted)]">Projects</div>
                 </div>
                 <div className="text-center">
-                  <div className="text-lg font-bold text-[var(--status-passed)]">{s.runs_per_day}</div>
+                  <div className="text-lg font-bold text-[var(--status-passed-ink)]">{s.runs_per_day}</div>
                   <div className="text-2xs text-[var(--color-text-muted)]">Runs/Day</div>
                 </div>
                 <div className="text-center">
-                  <div className="text-lg font-bold text-[var(--status-flaky)]">{s.tests_per_run}</div>
+                  <div className="text-lg font-bold text-[var(--status-flaky-ink)]">{s.tests_per_run}</div>
                   <div className="text-2xs text-[var(--color-text-muted)]">Tests/Run</div>
                 </div>
                 <div className="text-center">
-                  <div className="text-lg font-bold text-[var(--status-broken)]">{s.concurrent_users}</div>
+                  <div className="text-lg font-bold text-[var(--status-broken-ink)]">{s.concurrent_users}</div>
                   <div className="text-2xs text-[var(--color-text-muted)]">Concurrent Users</div>
                 </div>
               </div>

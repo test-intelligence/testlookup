@@ -1,5 +1,7 @@
 # Manage test cases
 
+Main source: for what each control on **Test cases** does, the in-app guide's [Test management](../../../../frontend/src/content/guide/test-management.md) page (`/docs/test-management` on your instance); for the rules, file formats and API, the operator guide's [test-management.md](../../../../user-guide/test-management.md). This guide is the tutorial: one pass through the job, with screenshots.
+
 This guide is for the people who keep a team's test cases: testers who write and run them, QA engineers who review them, and QA leads who decide the rules. TestLookup is an open-source software test intelligence product. It collects the results of your automated tests, and it also holds the test cases your team writes by hand. This guide covers both kinds of test case and how they relate, the **Test cases** page, writing and editing a case, the review lifecycle, versions, import and export, test plans with manual results, requirement keys, ownership, and what each role can do.
 
 ![The review lifecycle of a test case when a project requires review: Draft, Review requested, Under review, Approved and Active, with the role that makes each move, and Rejected and Needs update on the side. Request changes sends a case under review back to Draft. A QA lead or administrator can deprecate or archive a case with a reason, and either one can return to Draft.](../diagrams/test-case-management.webp)
@@ -84,7 +86,7 @@ Three more rules:
 
 ## 1. Read the Test cases page
 
-Open **Test cases** in the sidebar. The page title is **Test Case Management**. It has four tabs and a **More** menu.
+Open **Test cases** in the sidebar. It has four tabs and a **More** menu.
 
 | Tab | What it holds |
 |---|---|
@@ -104,7 +106,7 @@ Open **Test cases** in the sidebar. The page title is **Test Case Management**. 
 
 **Views.** **My drafts**, **My P0/P1**, **Unautomated** and **AI drafts** apply a set of filters in one click. **Save view** stores the current filters under a name, for you or for every member of the project.
 
-**Your own fields.** A QA lead adds fields in **Settings**, **Test case fields**: text, number, date, single choice, multiple choice or person, optional or required, up to 30 per project. They appear in the forms, on the test case and in its history. **Fields** above the list filters by them, and the exports with all fields and the import have a column for each one. On the same page a QA engineer adds templates. **New test case** then has a **Template** list, and choosing one fills in the type, priority, steps, tags and fields.
+**Your own fields.** A QA lead adds fields in **Admin → Project → Test case fields**: text, number, date, single choice, multiple choice or person, optional or required, up to 30 per project. They appear in the forms, on the test case and in its history. **Fields** above the list filters by them, and the exports with all fields and the import have a column for each one. On the same page a QA engineer adds templates. **New test case** then has a **Template** list, and choosing one fills in the type, priority, steps, tags and fields.
 
 **Shared steps.** Steps that many test cases need, such as logging in, are kept once in **More**, **Shared steps**. **Add shared steps** in the form of a test case puts them among its steps. When the shared steps change, their page lists the test cases that have an older version, and you choose which ones to update. Each update is a new version of that test case.
 
@@ -225,7 +227,7 @@ There is no import of test plans and no import from another test management tool
 
 A test plan is a named set of authored cases with one current result for each. It is the only place where a manual result is recorded.
 
-The steps below describe a plan with **test plan runs** off, which is how an upgraded install starts. On a new install they are on. An open plan then has **Runs** beside **Test cases**: **Start a run** copies the plan's cases into a new run, you give each step a result and a note, and earlier runs keep their results. An administrator turns this on or off with the `test_plan_runs` flag in **Settings › Feature flags**.
+The steps below describe a plan with **test plan runs** off, which is how an upgraded install starts. On a new install they are on. An open plan then has **Runs** beside **Test cases**: **Start a run** copies the plan's cases into a new run, you give each step a result and a note, and earlier runs keep their results. An administrator turns this on or off with the `test_plan_runs` flag in **Admin → System → Feature flags**.
 
 1. Open the **Plans** tab and press **New Plan** (`TESTER`). Fill in **Plan Name** (required), **Description**, **Objective**, **Planned Start** and **Planned End**, then press **Create Plan**.
 2. Click the plan to open it and press **Link Suite**. Pick a suite. This adds the suite's Approved and Active authored cases. Tick **Also add cases that are not Approved or Active** to add its Draft and in-review cases too. Deprecated and archived cases are never added. The message says how many were linked and how many were left out. One link reads at most 500 cases of a suite and warns when the suite has more.
@@ -267,7 +269,7 @@ A QA lead, a product manager or an administrator can add a requirement, give a t
 
 On **Insights** the **Requirement coverage** card reads, for example, **Requirements covered 7 of 9**, and lists the gaps with the reason: "No case links it.", "Only "related" links: no case verifies it." or "Only partly covered.".
 
-**The flag.** It is on for a new install and off for an install that was upgraded from a version without it. An administrator turns it on under **Settings**, **Feature flags**. While it is off the page shows none of this and the API routes answer 404.
+**The flag.** It is on for a new install and off for an install that was upgraded from a version without it. An administrator turns it on under **Admin → System → Feature flags**. While it is off the page shows none of this and the API routes answer 404.
 
 ## 7. Set owners
 
@@ -345,7 +347,7 @@ The API accepts more than the page offers: `skipped` as a result, notes and a du
 testlookup cases list --project "Checkout Service" --status review_requested --status under_review
 testlookup cases get TC-1A2B3C --project "Checkout Service"
 testlookup cases history TC-1A2B3C --project "Checkout Service"
-testlookup cases export --project "Checkout Service" --priority P0 -o p0-cases.xlsx
+testlookup cases export --project "Checkout Service" --priority P0 --out-file p0-cases.xlsx
 ```
 
 Write them, start a run of a plan and record a result:

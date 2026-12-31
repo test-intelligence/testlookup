@@ -250,15 +250,24 @@ def test_the_unpacked_extension_starts_read_only_and_answers_with_the_key(instal
             names = {tool.name for tool in (await session.list_tools()).tools}
             projects = (await session.call_tool("list_projects", {})).content[0].text
             change = (await session.call_tool("create_project", {"name": "Nope", "slug": "nope"})).content[0].text
-            return names, projects, change
+            me = (await session.call_tool("whoami", {})).content[0].text
+            return names, projects, change, me
 
     try:
-        names, projects, change = asyncio.run(asyncio.wait_for(use(), 60))
+        names, projects, change, me = asyncio.run(asyncio.wait_for(use(), 60))
     finally:
         api.shutdown()
         api.server_close()
 
-    assert names == set(TOOL_HINTS) - HIDDEN
+    # Issue 989: the manifest sets no TESTLOOKUP_MCP_TOOLSETS, so the extension offers the default set, `core`
+    # (24 read tools), less the tools it hides. It used to offer every tool of the server less those.
+    import toolsets
+
+    assert names == set(toolsets.TOOLSETS[toolsets.CORE]) - HIDDEN
+    assert len(names) <= 25 and all(TOOL_HINTS[name].annotations().read_only_hint for name in names)
     assert "Checkout" in projects
-    assert "read-only" in change.lower()
+    # A write tool is in no set the extension loads, so the call is answered with the setting that would load
+    # it. (That read-only mode refuses a write of a loaded set before it is sent: tests/test_mcp_toolsets.py.)
+    assert "`admin` toolset" in change and "TESTLOOKUP_MCP_TOOLSETS=core,admin" in change
+    assert "**Read-only mode:** on." in me and "`login`" in me
     assert seen and {(method, key) for method, _, key in seen} == {("GET", "qai_example")}, "no write left the machine"

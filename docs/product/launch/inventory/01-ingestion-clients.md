@@ -400,8 +400,8 @@ Jenkins support is: CI-context detection (`JENKINS_URL`, `CHANGE_ID`, `BUILD_URL
 
 | Kind | UI location | Who can create | Bound to |
 |---|---|---|---|
-| Personal ("My API keys") | **Settings → Account → My API keys**, `/settings/my-api-keys` | `QA_ENGINEER` and above | The owner; carries the owner's role and project memberships |
-| Project streaming key ("Streaming API keys") | **Settings → Project → Streaming API keys**, `/settings/api-keys` | `ADMIN` only (project-scoped keys) | One project; required by `POST /api/v1/stream/ingest` |
+| Personal ("My API keys") | **Admin → Account → My API keys**, `/settings/my-api-keys` | `QA_ENGINEER` and above | The owner; carries the owner's role and project memberships |
+| Project streaming key ("Streaming API keys") | **Admin → Project → Streaming API keys**, `/settings/api-keys` | `ADMIN` only (project-scoped keys) | One project; required by `POST /api/v1/stream/ingest` |
 
 **Key endpoints.** `POST /api/v1/keys`, `GET /api/v1/keys`, `DELETE /api/v1/keys/{key_id}` (all `QA_ENGINEER`+). CLI: `testlookup keys create|list|revoke`.
 
@@ -436,7 +436,9 @@ Jenkins support is: CI-context detection (`JENKINS_URL`, `CHANGE_ID`, `BUILD_URL
 
 **What it does.** A Model Context Protocol server that lets an AI assistant or agent query TestLookup and propose changes. Every tool call becomes a REST call as a TestLookup user, so role and project checks are the API's own.
 
-**Counts (verified by counting decorators): 90 tools, 11 resources, 7 prompts.**
+**Counts (verified by counting decorators): 92 tools (69 read-only, 23 that write), 11 resources, 7 prompts. 24 read-only tools are loaded by default.**
+
+**Toolsets.** `TESTLOOKUP_MCP_TOOLSETS` chooses which tools are registered (`mcp/toolsets.py`): `core` (24, all read-only, always loaded and the only set by default), `triage` (37), `test-management` (10), `admin` (21), separated by commas, or `all`. A call to a tool of a set that is not loaded is answered with the set and the setting that loads it; nothing is sent to TestLookup.
 
 **How it is run.** Not published to a registry; run from a clone. The container image and CI use Python 3.14.
 ```bash
@@ -449,16 +451,16 @@ docker compose up -d mcp                 # or: make mcp-sse-docker; published on
 The `mcp` Compose service is part of the default stack, so `make quickstart` starts it (Streamable HTTP at `http://localhost:8002/mcp`, SSE at `/sse`).
 
 **Authentication.** A TestLookup user with a JWT, or a TestLookup API key: `TESTLOOKUP_API_KEY` on stdio, and a network caller's bearer value only when `TESTLOOKUP_MCP_API_KEY_AUTH=true` (off by default).
-- stdio: `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD`; the server logs in on the first call. The `login` tool can sign in for the session.
+- stdio: `TESTLOOKUP_API_KEY`, or `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD`, with which the server logs in on the first call. The `login` tool (in the `admin` toolset) can sign in for the session.
 - Network transports (Streamable HTTP and SSE): every request carries `Authorization: Bearer <access token>`, validated against the API on each request. With `TESTLOOKUP_MCP_OAUTH=true` (off by default) a token from the OAuth sign-in is accepted too.
 
-**Settings (`TESTLOOKUP_` prefix).** `TESTLOOKUP_API_URL` (default `http://localhost:8000`), `TESTLOOKUP_USERNAME`, `TESTLOOKUP_PASSWORD`, `TESTLOOKUP_REQUEST_TIMEOUT` (120 s), `TESTLOOKUP_AUTH_TIMEOUT` (5 s), `TESTLOOKUP_AUTH_MAX_CONNECTIONS` (50), `TESTLOOKUP_MCP_ALLOWED_HOSTS` (default loopback only: `127.0.0.1:*,localhost:*,[::1]:*`), `TESTLOOKUP_MCP_ALLOWED_ORIGINS`, `TESTLOOKUP_MCP_READ_ONLY` (default `false`), `TESTLOOKUP_MCP_MAX_RESULT_CHARS` (default `50000`; a longer tool result or resource is cut and says so; `0` turns the limit off), `TESTLOOKUP_MCP_DISABLED_TOOLS`, `TESTLOOKUP_WEB_URL` (the browser address used for links in `search` and `fetch` results), `TESTLOOKUP_MCP_OAUTH` (default `false`; needs `TESTLOOKUP_MCP_RESOURCE_URL`, `TESTLOOKUP_MCP_OAUTH_ISSUER` and `TESTLOOKUP_MCP_RESOURCE_SECRET`), `TESTLOOKUP_ENV_FILE`. The server reads `.env` only from next to `server.py` (or the file `TESTLOOKUP_ENV_FILE` names), never from the working directory.
+**Settings (`TESTLOOKUP_` prefix).** `TESTLOOKUP_API_URL` (default `http://localhost:8000`; the address people open TestLookup at works too, unless `TESTLOOKUP_MCP_FIND_API_ADDRESS=false`), `TESTLOOKUP_API_KEY`, `TESTLOOKUP_USERNAME`, `TESTLOOKUP_PASSWORD`, `TESTLOOKUP_MCP_TOOLSETS` (default empty, which loads `core`), `TESTLOOKUP_REQUEST_TIMEOUT` (120 s), `TESTLOOKUP_AUTH_TIMEOUT` (5 s), `TESTLOOKUP_AUTH_MAX_CONNECTIONS` (50), `TESTLOOKUP_MCP_ALLOWED_HOSTS` (default loopback only: `127.0.0.1:*,localhost:*,[::1]:*`), `TESTLOOKUP_MCP_ALLOWED_ORIGINS`, `TESTLOOKUP_MCP_READ_ONLY` (default `false`), `TESTLOOKUP_MCP_MAX_RESULT_CHARS` (default `50000`; a longer tool result or resource is cut and says so; `0` turns the limit off), `TESTLOOKUP_MCP_DISABLED_TOOLS`, `TESTLOOKUP_WEB_URL` (the browser address used for links in `search` and `fetch` results), `TESTLOOKUP_MCP_OAUTH` (default `false`; needs `TESTLOOKUP_MCP_RESOURCE_URL`, `TESTLOOKUP_MCP_OAUTH_ISSUER` and `TESTLOOKUP_MCP_RESOURCE_SECRET`), `TESTLOOKUP_ENV_FILE`. The server reads `.env` only from next to `server.py` (or the file `TESTLOOKUP_ENV_FILE` names), never from the working directory.
 
-**The 90 tools by module.**
+**The 92 tools by module.**
 
 | Module | Tools |
 |---|---|
-| auth (2) | `login`, `health_check` |
+| auth (3) | `login`, `health_check`, `whoami` |
 | projects (3) | `list_projects`, `get_project`, `create_project` |
 | runs (6) | `list_test_runs`, `get_run_details`, `list_test_cases`, `get_test_case`, `get_test_step_flips`, `get_run_timing` |
 | metrics (2) | `get_dashboard_metrics`, `get_test_trends` |
@@ -472,7 +474,7 @@ The `mcp` Compose service is part of the default stack, so `make quickstart` sta
 | reviews (1) | `list_pending_reviews` |
 | search (2) | `search_test_cases`, `global_search` |
 | search_fetch (2) | `search`, `fetch` |
-| release (2) | `get_release_gate`, `check_release_readiness` |
+| release (3) | `get_release_gate`, `check_release_readiness`, `list_releases` |
 | reports (2) | `check_run_release_readiness`, `create_share_link` |
 | activity (2) | `list_project_activity`, `get_activity_event` |
 | test_management (2) | `list_managed_test_cases`, `get_managed_test_case` |
@@ -483,7 +485,7 @@ The `mcp` Compose service is part of the default stack, so `make quickstart` sta
 | compliance_pack (3) | `list_compliance_packs`, `generate_compliance_pack`, `verify_compliance_pack` |
 | quarantine (7) | `list_quarantine_requests`, `get_quarantine_stats`, `approve_quarantine`, `reject_quarantine`, `propose_quarantine`, `release_quarantine`, `promote_ready_quarantines` |
 | billing (3) | `get_billing_overview`, `get_project_llm_usage`, `get_project_llm_quota` |
-| defects (2) | `list_defects`, `create_defect` |
+| defects (2) | `list_defects`, `preview_defect` |
 | governance (6) | `list_release_gate_policies`, `list_saved_views`, `list_digest_subscriptions`, `list_ownership_rules`, `list_feature_flags`, `check_feature_flag` |
 | feedback (2) | `correct_classification`, `record_fix_outcome` |
 | assignments (2) | `get_assignment_options`, `assign_failure` |
@@ -492,8 +494,8 @@ The `mcp` Compose service is part of the default stack, so `make quickstart` sta
 **Read vs write.**
 - **Browser-approved writes (16 tools take `approval_id`):** `invoke_agent`, `assign_failure`, `generate_compliance_pack`, `correct_classification`, `record_fix_outcome`, `set_transition_policy`, `approve_quarantine`, `reject_quarantine`, `release_quarantine`, `promote_ready_quarantines` (when `dry_run=false`), `get_release_gate` (only with `evaluate=true`), `create_share_link`, `create_draft_test_case`, `propose_test_case_edit`, `record_test_result`, `request_pr_drafts`.
 - **Writes sent directly, with no approval handoff (6):** `create_project`, `trigger_ai_analysis`, `trigger_deep_analysis`, `refresh_intelligence`, `start_investigation`, `propose_quarantine` (a proposal that still needs a QA lead's approval in TestLookup).
-- **`create_defect` is preview-only:** it returns the server's preview and a TestLookup link with status `pending_human_review`; MCP never files the Jira issue. A signed-in person submits it in the app.
-- `verify_compliance_pack` uses POST but writes nothing. Everything else is a read.
+- **`preview_defect` is preview-only** (named `create_defect` before, with a `dry_run` argument it no longer takes): it returns the server's preview, the status `pending_human_review` and `file_defect_url`, the address of the TestLookup page where a signed-in person submits it; MCP never files the Jira issue.
+- `verify_compliance_pack` uses POST but writes nothing. `login` signs a stdio session in; the server does not mark it read-only, which makes 23 tools that write (16 + 6 + `login`). Everything else is a read: 69 tools.
 
 **The write-approval safety model.**
 1. The first call of an approved-write tool creates a proposal (`POST /api/v1/mcp/write-approvals`) and returns `approval_id`, `review_url`, `expires_at`. Nothing is changed.
@@ -587,8 +589,8 @@ In development mode the login page shows a panel titled "Dev environment — qui
 
 1. **JS/TS frameworks.** Corrected: `user-guide/getting-results-in.md:131`, `user-guide/cli-sdk-mcp.md:77` and the table in `client/README.md:9` now name all six adapters (Jest, Mocha, Playwright, Vitest, Cypress, Cucumber JS), as the code and package exports do (`client/js/src/*.ts`, `client/js/package.json`). Content may claim all six. Qualify Cypress: results arrive per spec, not per test.
 2. **Python Robot Framework listener.** Corrected: the user guides' SDK summaries now name it (`user-guide/getting-results-in.md:131`, `user-guide/cli-sdk-mcp.md:77`); it exists (`client/testlookup_robot_listener.py`).
-3. **MCP and Jira.** Corrected: `user-guide/cli-sdk-mcp.md:145` now says `create_defect` only previews. In code `create_defect` is preview-only and never files the issue (`mcp/tools/defects.py`). Do not claim an agent can file Jira tickets through MCP. (The CLI's `defects jira create` is a separate path.)
-4. **MCP write approval.** Corrected: `user-guide/cli-sdk-mcp.md:137,145` now describes the browser plus MFA approval step that 16 write tools require. Do not describe MCP writes as running unattended; an approver needs MFA enrolled.
+3. **MCP and Jira.** Corrected: `user-guide/cli-sdk-mcp.md:164` now says `preview_defect` only previews. In code `preview_defect` (named `create_defect` before) is preview-only and never files the issue (`mcp/tools/defects.py`). Do not claim an agent can file Jira tickets through MCP. (The CLI's `defects jira create` is a separate path.)
+4. **MCP write approval.** Corrected: `user-guide/cli-sdk-mcp.md:156,164` now describes the browser plus MFA approval step that 16 write tools require. Do not describe MCP writes as running unattended; an approver needs MFA enrolled.
 5. **JWT lifetime.** Corrected: `client/js/README.md:30` and `client/go/README.md:29` now say 30 minutes. The default is **30 minutes** (`backend/app/core/config.py:805`). The lifetime matters for the Go SDK, which is JWT-only: a suite longer than 30 minutes needs a fresh token or a server-side setting change.
 6. **Python module count.** Corrected: `client/README.md:37` now says six modules; `client/pyproject.toml:36` lists six (`testlookup_reporter`, `ci_context`, `commit_range`, `testlookup_robot_listener`, `run_context`, `http_capture`).
 7. **"Everything else installs from a clone".** Corrected: `user-guide/cli-sdk-mcp.md:11` now says the deployment serves the CLI wheel and the SDK downloads at `GET /api/v1/sdk/{python,java,js,go}`, and the Live page has download buttons.

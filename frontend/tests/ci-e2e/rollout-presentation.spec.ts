@@ -45,7 +45,7 @@ import {
 const STORAGE_KEY = 'testlookup-presentation'
 /** A Recharts drawing (the selector of `tests/lib/chart-gallery-page.ts`). */
 const CHART_SVG = '.recharts-wrapper > svg.recharts-surface'
-const overviewReady = (p: Page) => p.getByRole('heading', { level: 1, name: 'Dashboard' })
+const overviewReady = (p: Page) => p.getByRole('heading', { level: 1, name: 'Home' })
 
 /**
  * The presentation toggle, in the account menu since the UX redesign P1 (it
@@ -238,7 +238,7 @@ const PAGES: RoutePage[] = [
     // UX redesign P4 item 6: the gate's charts are its Context tab.
     name: 'Release gate',
     path: `/release-gate/${RUN_ID}?tab=context`,
-    ready: (p) => p.getByRole('meter', { name: 'Risk Score' }),
+    ready: (p) => p.getByRole('meter', { name: 'Risk score' }),
     handlers: releaseGateOn({ clusters: GATE_CLUSTERS }),
     frames: 2,
   },
@@ -271,9 +271,9 @@ test.describe('presentation mode, every catalogue section drawn (1280 x 4000)', 
       // The gate's one metric is the ring's number (R1-5, K2): the ring doubles
       // in presentation mode, so its value reads at a room size too.
       if (report.name === 'Release gate') {
-        const risk = page.getByRole('meter', { name: 'Risk Score' }).locator('span').first()
+        const risk = page.getByRole('meter', { name: 'Risk score' }).locator('span').first()
         const px = parseFloat(await risk.evaluate((node) => getComputedStyle(node).fontSize))
-        expect(px, 'the Risk Score number in presentation mode').toBeGreaterThanOrEqual(36)
+        expect(px, 'the Risk score number in presentation mode').toBeGreaterThanOrEqual(36)
       }
       await expectNoHorizontalOverflow(page, `${report.name} in presentation mode`)
       const escapes: string[] = []

@@ -40,14 +40,14 @@ describe('SuiteDetailPage palette-token ratchet (regression)', () => {
   })
 
   it('renders status surfaces through per-theme status tokens', () => {
-    expect(pageSource).toContain('var(--status-passed)')
-    expect(pageSource).toContain('var(--status-failed)')
-    expect(pageSource).toContain('var(--status-broken)')
-    expect(pageSource).toContain('var(--status-skipped)')
+    // Issue 986: text reads each status's -ink token; the bright hue is kept for fills.
+    for (const status of ['passed', 'failed', 'broken', 'skipped']) {
+      expect(pageSource).toMatch(new RegExp(`var\\(--status-${status}(-ink)?\\)`))
+    }
   })
 
   it('routes the flaky pill to the flaky status token', () => {
-    expect(pageSource).toContain('var(--status-flaky)')
+    expect(pageSource).toContain('var(--status-flaky-ink)')
     expect(pageSource).toContain('var(--status-flaky-bg)')
     expect(pageSource).toContain('var(--status-flaky-bd)')
   })

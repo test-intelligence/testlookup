@@ -2,6 +2,8 @@
 
 This walkthrough takes you from nothing to your own test results in TestLookup on one machine, with demo projects so the first dashboard is not empty. It uses the same two options as the README and the website's [quick start](https://testlookup.app/docs/next/quickstart/). To run TestLookup for a team afterwards, pick a mode in the [deployment guide](docs/operations/deployment.md).
 
+This is the document for **evaluating** TestLookup. Installing it for a team, or joining an instance that already runs as a QA engineer, QA lead or administrator? The README's [Start here](README.md#start-here) table names the one document for each situation.
+
 ## 1. Check the prerequisites
 
 - Docker Engine or Docker Desktop with Compose v2 (`docker compose version`), and Bash. On Windows, run every command from Git Bash or WSL.
@@ -56,7 +58,7 @@ Worth a look first:
 - **Overview**: pass rate, new failures, flaky tests and the latest verdict for the selected project.
 - **Runs**: every imported run; open one to see its results, AI verdict and risk score.
 - **Failures**: failing tests grouped by error signature and classified by kind.
-- **Release gate**: the GO / CONDITIONAL_GO / NO_GO recommendation and why.
+- **Run gate**: the GO / CONDITIONAL_GO / NO_GO recommendation and why.
 - **Ask AI**: questions about a run or project, answered from its stored evidence (needs a model; see step 5).
 
 The in-app guide at [localhost:3000/docs](http://localhost:3000/docs) explains every page. The API reference is at [localhost:3000/api-docs](http://localhost:3000/api-docs).
@@ -65,7 +67,7 @@ The in-app guide at [localhost:3000/docs](http://localhost:3000/docs) explains e
 
 Any of these formats work: JUnit XML, TestNG, NUnit, xUnit.net, TRX, pytest, Robot Framework, Cucumber, Allure, Cypress and Playwright. `format=auto` detects the format from the content. Limits and format details: [ingestion guide](docs/pipelines/ingestion.md).
 
-**From the UI.** On **Runs**, choose **Upload**, pick the project, the file and a build label. If there is no Upload button, an admin can turn on the `manual_upload` feature flag under **Settings → Feature flags**.
+**From the UI.** On **Runs**, choose **Upload**, pick the project, the file and a build label. If there is no Upload button, an admin can turn on the `manual_upload` feature flag under **Admin → System → Feature flags**.
 
 **From the CLI.** The CLI is not on PyPI. A deployment serves its wheel: the Overview's getting-started guide shows
 the exact command, and `GET /api/v1/sdk/cli/info` returns the file name and its `download_url`. Or install it from a clone of this repository:
@@ -74,11 +76,11 @@ the exact command, and `GET /api/v1/sdk/cli/info` returns the file name and its 
 pip install "http://<your-deployment>/api/v1/sdk/cli/<filename from /api/v1/sdk/cli/info>"
 # or, from a clone:
 pip install -e cli/
-export TESTLOOKUP_URL=http://localhost:8000
-export TESTLOOKUP_API_KEY=qai_your_api_key_here   # Settings › Account › My API keys
-testlookup projects list
-testlookup upload file results.xml -p <project-id> -b <build>
+testlookup init --url http://localhost:8000   # asks for an API key (Admin → Account → My API keys) and the project
+testlookup upload results.xml                 # one report, or a directory of reports
 ```
+
+`init` checks the address and the key against the server and saves a profile with a default project, so `upload` needs only the path. The build number, branch and commit come from the CI system's variables or from git; where there is neither, add `-b <build>`. In a script nothing is asked: set `TESTLOOKUP_URL`, `TESTLOOKUP_API_KEY` and `TESTLOOKUP_PROJECT` and skip `init`. Add `--wait` to have `upload` wait until the server has stored the run.
 
 **From CI with curl.** The file-ingest endpoint is `POST /api/v1/ingest/file`, a multipart form with `file`, `project_id`, `build_number` and `format`, authenticated with a project API key:
 
@@ -88,7 +90,7 @@ curl -sS --fail-with-body -X POST http://localhost:8000/api/v1/ingest/file \
   -F file=@results.xml -F project_id=<project-id> -F build_number=<build> -F format=auto
 ```
 
-The empty dashboard of a new project shows the same commands with its project ID filled in. HTTP 202 means the upload was accepted and queued, not finished: the response carries a `task_id`, and `GET /api/v1/ingest/uploads/{task_id}` reports parsing progress. The run appears under **Runs** when the workers have stored it. For JSON batches, live streaming from test SDKs and authentication options, see the [API guide](docs/api/README.md) and the [CLI, SDK and MCP guide](user-guide/cli-sdk-mcp.md).
+The empty dashboard of a new project shows upload commands with its project ID filled in (`testlookup upload file results.xml -p <project-id> -b <build>` is the long spelling of the upload above). HTTP 202 means the upload was accepted and queued, not finished: the response carries a `task_id`, and `GET /api/v1/ingest/uploads/{task_id}` reports parsing progress. The run appears under **Runs** when the workers have stored it. For JSON batches, live streaming from test SDKs and authentication options, see the [API guide](docs/api/README.md) and the [CLI, SDK and MCP guide](user-guide/cli-sdk-mcp.md).
 
 ## 5. Optional: local models
 

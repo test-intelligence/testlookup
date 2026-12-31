@@ -33,12 +33,18 @@
  * (it already ends where it starts), and the Help icon's question mark is a
  * new curve (`M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3` →
  * `M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5`); same elements, classes and
- * attributes. Any other change at desktop width fails here. The drawer's own
+ * attributes; and once more for issue 993's scope strip: one new row between
+ * the top bar and the page (`[data-scope-strip]`, with Project, Release,
+ * Window and Suite on a report page and one sentence on a settings page), and
+ * a visible "Project" label before the project select, which gains the `id`
+ * the label points at (the label shows from 1440 px: its `max-[1439px]:hidden`
+ * applies above 1024 px too, so it stays in the shape). The strip's words are a lazy chunk, so every case
+ * waits for them. Any other change at desktop width fails here. The drawer's own
  * styling lives ONLY in `max-lg:` utilities, which apply below 1024 px, so
  * they are removed before the comparison. `AppLayout.drawer.test.tsx` covers
  * the narrow shell itself.
  */
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AppLayout from './AppLayout'
@@ -169,6 +175,8 @@ describe('AppLayout at 1024 px and above: the shell origin/main shipped', () => 
     // 10 s: the first load of a lazy chunk under a loaded machine took past
     // findBy's 1 s default (the P5 push gate, beside other sessions' builds).
     if (path.startsWith('/settings')) await screen.findByRole('navigation', { name: 'Settings' }, { timeout: 10_000 })
+    // The scope strip's words are a lazy chunk too (issue 993): the shape is the one with them in.
+    await waitFor(() => expect(container.querySelector('[data-scope-strip]')?.textContent).not.toBe(''), { timeout: 10_000 })
     const root = container.firstElementChild
     if (!root) throw new Error('AppLayout rendered nothing')
     expect(desktopShape(root).join('\n')).toMatchSnapshot()

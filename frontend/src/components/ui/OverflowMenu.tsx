@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { MoreHorizontal } from 'lucide-react'
+import { ChevronDown, MoreHorizontal } from 'lucide-react'
 import { clsx } from 'clsx'
 import { HeaderPopover } from './HeaderPopover'
 
@@ -24,8 +24,18 @@ const ITEM =
  * the one primary and one secondary button (Export, Saved views, PDF, Share,
  * …). Built on `HeaderPopover`, so it renders above page content and closes on
  * an outside click; picking an item closes it.
+ *
+ * `text` makes it a NAMED menu (the run page's **Export** and **Analyse**, issue 995): the trigger is
+ * a button with that word and a chevron instead of the ⋯ icon, and the word is its accessible name.
  */
-export default function OverflowMenu({ items, label = 'More actions' }: { items: readonly OverflowItem[]; label?: string }) {
+export default function OverflowMenu({
+  items, label = 'More actions', text,
+}: {
+  items: readonly OverflowItem[]
+  label?: string
+  /** A visible name for the trigger, in place of the ⋯ icon. */
+  text?: string
+}) {
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   if (items.length === 0) return null
@@ -35,19 +45,30 @@ export default function OverflowMenu({ items, label = 'More actions' }: { items:
       <button
         ref={triggerRef}
         type="button"
-        aria-label={label}
+        aria-label={text ? undefined : label}
         aria-haspopup="menu"
         aria-expanded={open}
         data-overflow-trigger=""
+        data-named-menu={text ?? undefined}
         onClick={() => setOpen((was) => !was)}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--color-border)] text-[var(--color-text-muted)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]"
+        className={clsx(
+          'inline-flex h-8 items-center justify-center rounded-md border border-[var(--color-border)] text-[var(--color-text-muted)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]',
+          text ? 'gap-1 px-2.5 text-sm font-medium' : 'w-8',
+        )}
       >
-        <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
+        {text ? (
+          <>
+            {text}
+            <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
+          </>
+        ) : (
+          <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
+        )}
       </button>
-      <HeaderPopover anchorRef={triggerRef} open={open} onClose={close} width={220} ariaLabel={label}>
+      <HeaderPopover anchorRef={triggerRef} open={open} onClose={close} width={220} ariaLabel={text ?? label}>
         <div className="p-1">
           {items.map((item) => {
-            const tone = item.danger ? 'text-[var(--status-failed)]' : 'text-[var(--color-text)]'
+            const tone = item.danger ? 'text-[var(--status-failed-ink)]' : 'text-[var(--color-text)]'
             if (item.href && !item.disabled) {
               return (
                 <Link key={item.label} role="menuitem" to={item.href} onClick={close} className={clsx(ITEM, tone)}>

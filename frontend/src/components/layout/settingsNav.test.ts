@@ -153,14 +153,14 @@ describe('settings sub-nav: who sees what', () => {
   it('a viewer sees their own pages and the AI pipeline pages anyone can open, nothing that would redirect them', () => {
     const groups = settingsGroupsFor({ canAccessManagement: false, isAdmin: false, canOwnApiKeys: false, isDev: false })
     expect(groups.map((g) => [g.label, g.items.map((i) => i.id)])).toEqual([
-      ['Account', ['profile', 'my-notifications']],
+      ['Account', ['profile', 'my-notifications', 'my-assistants']],
       ['AI', ['workflows', 'pipeline-runs']],
     ])
   })
 
   it('a QA engineer also sees My API keys: the API lets them own keys (the Users page it lived on is QA lead+)', () => {
     const groups = settingsGroupsFor({ canAccessManagement: false, isAdmin: false, canOwnApiKeys: true, isDev: false })
-    expect(groups[0].items.map((i) => i.id)).toEqual(['profile', 'my-notifications', 'my-api-keys'])
+    expect(groups[0].items.map((i) => i.id)).toEqual(['profile', 'my-notifications', 'my-api-keys', 'my-assistants'])
   })
 
   it('seed data is listed in development builds only', () => {

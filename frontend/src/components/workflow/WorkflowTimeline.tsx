@@ -423,15 +423,15 @@ function eventTime(timestamp: string | null): { text: string; iso: string } | nu
 
 function EventIcon({ event }: { event: WorkflowEventNode }) {
   const type = event.event_type
-  if (type === 'stage_completed' || type === 'pipeline_completed') return <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-passed)]" />
-  if (type === 'stage_failed') return <XCircle className="h-3.5 w-3.5 text-[var(--status-failed)]" />
+  if (type === 'stage_completed' || type === 'pipeline_completed') return <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-passed-ink)]" />
+  if (type === 'stage_failed') return <XCircle className="h-3.5 w-3.5 text-[var(--status-failed-ink)]" />
   if (type === 'stage_skipped') return <ChevronRight className="h-3.5 w-3.5 text-[var(--color-text-muted)]" />
   if (type === 'stage_started') return <ArrowRight className="h-3.5 w-3.5 text-[var(--color-text)]" />
-  if (type === 'llm_called') return <Bot className="h-3.5 w-3.5 text-[var(--status-flaky)]" />
+  if (type === 'llm_called') return <Bot className="h-3.5 w-3.5 text-[var(--status-flaky-ink)]" />
   if (type === 'tool_invoked') return <Cpu className="h-3.5 w-3.5 text-[var(--color-accent)]" />
-  if (type === 'cache_hit') return <Database className="h-3.5 w-3.5 text-[var(--status-passed)]" />
-  if (type === 'checkpoint_restored') return <Shield className="h-3.5 w-3.5 text-[var(--status-broken)]" />
-  if (type === 'decision_overridden') return <UserRound className="h-3.5 w-3.5 text-[var(--status-broken)]" />
+  if (type === 'cache_hit') return <Database className="h-3.5 w-3.5 text-[var(--status-passed-ink)]" />
+  if (type === 'checkpoint_restored') return <Shield className="h-3.5 w-3.5 text-[var(--status-broken-ink)]" />
+  if (type === 'decision_overridden') return <UserRound className="h-3.5 w-3.5 text-[var(--status-broken-ink)]" />
   return <AlertCircle className="h-3.5 w-3.5 text-[var(--color-text-muted)]" />
 }
 

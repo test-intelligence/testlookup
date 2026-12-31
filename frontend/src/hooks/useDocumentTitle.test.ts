@@ -22,7 +22,7 @@ import {
 
 describe('formatDocumentTitle', () => {
   it('appends the brand suffix to a page title', () => {
-    expect(formatDocumentTitle('Release Gate')).toBe('Release Gate · TestLookup')
+    expect(formatDocumentTitle('Run gate')).toBe('Run gate · TestLookup')
   })
 
   it('trims surrounding whitespace before composing', () => {
@@ -63,21 +63,22 @@ describe('useDocumentTitle', () => {
 
 describe('route document titles', () => {
   it('covers static and dynamic routes that do not render PageHeader', () => {
-    expect(routeDocumentTitle('/overview')).toBe('Dashboard')
-    expect(routeDocumentTitle('/live')).toBe('Live Execution')
-    expect(routeDocumentTitle('/runs/run-1/tests/test-2')).toBe('Test Case')
+    // The names are the labels that lead to the pages (issue 991; routeNames.test.ts holds every route).
+    expect(routeDocumentTitle('/overview')).toBe('Home')
+    expect(routeDocumentTitle('/live')).toBe('Live')
+    expect(routeDocumentTitle('/runs/run-1/tests/test-2')).toBe('Test result')
     expect(routeDocumentTitle('/unknown')).toBe(BASE_DOCUMENT_TITLE)
   })
 
   it('gives a legacy redirect no title of its own; the page it lands on titles the tab', () => {
     // These paths only redirect (routing/legacyRedirects), so a title for them is never seen.
-    for (const path of ['/intelligence', '/flaky-coach', '/quarantine', '/reviews', '/agents/run/r1', '/runs/r1/intelligence']) {
+    for (const path of ['/intelligence', '/flaky-coach', '/quarantine', '/reviews', '/agents/run/r1', '/runs/r1/intelligence', '/coverage/suite', '/deep-investigate/r1']) {
       expect(routeDocumentTitle(path)).toBe(BASE_DOCUMENT_TITLE)
     }
     // The real pages beside them keep theirs.
-    expect(routeDocumentTitle('/deep-investigate')).toBe('Deep Investigation')
+    expect(routeDocumentTitle('/deep-investigate')).toBe('Root cause')
     expect(routeDocumentTitle('/flaky')).toBe('Flaky tests')
-    expect(routeDocumentTitle('/runs/r1')).toBe('Run Details')
+    expect(routeDocumentTitle('/runs/r1')).toBe('Run')
   })
 
   it('replaces a previous page title when navigation reaches a custom-header route', () => {
@@ -90,8 +91,8 @@ describe('route document titles', () => {
       return navigate
     }, { wrapper })
 
-    expect(document.title).toBe('Failure Analysis · TestLookup')
+    expect(document.title).toBe('Failures · TestLookup')
     act(() => result.current('/live'))
-    expect(document.title).toBe('Live Execution · TestLookup')
+    expect(document.title).toBe('Live · TestLookup')
   })
 })

@@ -37,6 +37,7 @@ import {
   trendsReportWorld,
   VIEWER,
 } from '../visual/production/fixtures-trends-coverage'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
@@ -172,7 +173,7 @@ test('TRND-02: suite Auth → Compare runs opens the latest two Auth runs', asyn
   await openMenu(page)
   await expect(menuItem(page, 'Compare runs')).toHaveAttribute('href', '/runs/compare?mode=latest&suite=Auth')
   await menuItem(page, 'Compare runs').click()
-  await expect(page).toHaveURL(/\/runs\/compare\?mode=latest&suite=Auth$/)
+  await expect(page).toHaveURL((url) => /\/runs\/compare\?mode=latest&suite=Auth$/.test(withoutScope(url)))
   // The latest-suite form drew its comparison: the server's latest two Auth runs.
   await expect(page.locator('[data-runs-in-suite]')).toBeVisible()
   await expect.poll(() => requestsTo(api, '/api/v1/runs/compare/latest').length).toBeGreaterThan(0)

@@ -39,6 +39,7 @@ import type { TestRun } from '@/types/runs'
 import { describeLoadError } from '@/utils/loadError'
 import { runIdent } from '@/utils/runOption'
 import { measuredRunPassRate, noPassRateReason } from '@/utils/runPassRate'
+import { aiChangeText } from '@/components/ai/aiDigestDiff.model'
 
 /**
  * Two-run compare page — Tier 2 item 8.
@@ -159,7 +160,7 @@ export default function RunComparePage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Run Compare"
+        title="Compare"
         subtitle="Side-by-side diff of suite or run results"
       />
 
@@ -193,7 +194,7 @@ export default function RunComparePage() {
           </button>
         </div>
         {!selectedProjectId && (
-          <p className="text-2xs text-[var(--status-broken)] m-0">
+          <p className="text-2xs text-[var(--status-broken-ink)] m-0">
             Select a single project in the top project selector to compare latest suite runs.
           </p>
         )}
@@ -546,7 +547,7 @@ function SelectionNotice({
             {compare.suite_name && <span>suite: <code>{compare.suite_name}</code></span>}
             <span>left branch: <code>{leftBranch}</code></span>
             <span>right branch: <code>{rightBranch}</code></span>
-            <span className={sameBranch ? 'text-[var(--status-passed)]' : 'text-[var(--status-broken)]'}>
+            <span className={sameBranch ? 'text-[var(--status-passed-ink)]' : 'text-[var(--status-broken-ink)]'}>
               {sameBranch ? 'same branch' : 'branch differs'}
             </span>
           </div>
@@ -589,7 +590,7 @@ function AIReportPanel({ report }: { report: RunCompareAIReport }) {
           {/* W03 AIH-03: the v2 report's AI-analysis changes (computed server-side, deterministic). */}
           {(report.ai_changes ?? []).length > 0 && (
             <div data-ai-report-changes="">
-              <MiniList title="Analysis changes" items={report.ai_changes ?? []} max={12} />
+              <MiniList title="Analysis changes" items={(report.ai_changes ?? []).map(aiChangeText)} max={12} />
             </div>
           )}
         </>
@@ -645,12 +646,12 @@ function SideCard({
       {detail === 'empty' && <p className="mt-2 text-xs text-[var(--color-text-muted)]">No test cases in this scope</p>}
       {available ? (
         <div className="mt-2 flex items-center gap-3 text-xs">
-          <span className="text-[var(--status-passed)]">✓ {run.passed_tests}</span>
-          <span className="text-[var(--status-failed)]">✗ {run.failed_tests}</span>
-          <span className="text-[var(--status-broken)]">⚠ {run.broken_tests}</span>
+          <span className="text-[var(--status-passed-ink)]">✓ {run.passed_tests}</span>
+          <span className="text-[var(--status-failed-ink)]">✗ {run.failed_tests}</span>
+          <span className="text-[var(--status-broken-ink)]">⚠ {run.broken_tests}</span>
           <span className="text-[var(--color-text-muted)]">◯ {run.skipped_tests}</span>
           {(run.unknown_tests ?? 0) > 0 && (
-            <span className="text-[var(--status-broken)]" title="Unrecognised status">
+            <span className="text-[var(--status-broken-ink)]" title="Unrecognised status">
               ? {run.unknown_tests}
             </span>
           )}
@@ -681,9 +682,9 @@ function DeltaTile({
   const Icon = trend === 'up' ? TrendingUp : trend === 'down' ? TrendingDown : Clock
   const tone =
     trend === 'up'
-      ? 'border-[var(--status-passed-bd)]/40 text-[var(--status-passed)]'
+      ? 'border-[var(--status-passed-bd)]/40 text-[var(--status-passed-ink)]'
       : trend === 'down'
-      ? 'border-[var(--status-failed-bd)]/40 text-[var(--status-failed)]'
+      ? 'border-[var(--status-failed-bd)]/40 text-[var(--status-failed-ink)]'
       : 'border-[var(--color-border)] text-[var(--color-text-muted)]'
   return (
     <div className={`rounded-md border ${tone} bg-[var(--color-bg-card)] p-3`}>
@@ -847,9 +848,9 @@ function DeltaTable({
 function StatusIcon({ status }: { status: string | null }) {
   if (!status) return <MinusCircle className="h-3.5 w-3.5 text-[var(--color-text-faint)] inline" />
   const s = status.toUpperCase()
-  if (s === 'PASSED') return <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-passed)] inline" />
-  if (s === 'FAILED') return <XCircle className="h-3.5 w-3.5 text-[var(--status-failed)] inline" />
-  if (s === 'BROKEN') return <AlertTriangle className="h-3.5 w-3.5 text-[var(--status-broken)] inline" />
+  if (s === 'PASSED') return <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-passed-ink)] inline" />
+  if (s === 'FAILED') return <XCircle className="h-3.5 w-3.5 text-[var(--status-failed-ink)] inline" />
+  if (s === 'BROKEN') return <AlertTriangle className="h-3.5 w-3.5 text-[var(--status-broken-ink)] inline" />
   if (s === 'SKIPPED')
     return <MinusCircle className="h-3.5 w-3.5 text-[var(--color-text-muted)] inline" />
   return <span className="text-xs text-[var(--color-text-muted)]">{status}</span>
@@ -858,11 +859,11 @@ function StatusIcon({ status }: { status: string | null }) {
 function ClassificationBadge({ c }: { c: RunCompareClassification }) {
   const map: Record<RunCompareClassification, { label: string; tone: string }> = {
     new_failure: { label: 'new failure', tone: 'border-[var(--status-failed-bd)]/40 text-[var(--status-failed-ink)] bg-[var(--status-failed-bg)]/10' },
-    regressed: { label: 'regressed', tone: 'border-[var(--status-failed-bd)]/40 text-[var(--status-failed)]' },
-    still_failing: { label: 'still failing', tone: 'border-[var(--status-broken-bd)]/40 text-[var(--status-broken)]' },
-    duration_spike: { label: 'duration spike', tone: 'border-[var(--status-broken-bd)]/40 text-[var(--status-broken)]' },
+    regressed: { label: 'regressed', tone: 'border-[var(--status-failed-bd)]/40 text-[var(--status-failed-ink)]' },
+    still_failing: { label: 'still failing', tone: 'border-[var(--status-broken-bd)]/40 text-[var(--status-broken-ink)]' },
+    duration_spike: { label: 'duration spike', tone: 'border-[var(--status-broken-bd)]/40 text-[var(--status-broken-ink)]' },
     fixed: { label: 'fixed', tone: 'border-[var(--status-passed-bd)]/40 text-[var(--status-passed-ink)] bg-[var(--status-passed-bg)]/10' },
-    improved: { label: 'improved', tone: 'border-[var(--status-passed-bd)]/40 text-[var(--status-passed)]' },
+    improved: { label: 'improved', tone: 'border-[var(--status-passed-bd)]/40 text-[var(--status-passed-ink)]' },
     new_test: { label: 'new test', tone: 'border-[var(--color-accent)]/40 text-[var(--color-accent)]' },
     removed_test: { label: 'removed', tone: 'border-[var(--color-border)] text-[var(--color-text-muted)]' },
     coverage_change: { label: 'coverage change', tone: 'border-[var(--color-border)] text-[var(--color-text-muted)]' },

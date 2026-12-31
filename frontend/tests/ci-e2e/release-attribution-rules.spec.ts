@@ -35,6 +35,7 @@ import {
   RULE_IDS,
   RULES_PATH,
 } from '../visual/production/fixtures-release-planning'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
@@ -69,7 +70,7 @@ for (const width of [1280, 1440]) {
       await networkQuiet(page, api)
       await page.locator('[data-page-header]').getByRole('button', { name: 'More actions' }).click()
       await page.getByRole('menuitem', { name: 'Attribution rules' }).click()
-      await expect(page).toHaveURL(new URL(ROUTE, page.url()).href)
+      await expect(page).toHaveURL((url) => withoutScope(url) === new URL(ROUTE, url).href)
       await expect(h1(page)).toBeVisible()
       await networkQuiet(page, api)
       expect(requestsTo(api, RULES_PATH), 'the rules, once').toEqual([`GET ${RULES_PATH}`])

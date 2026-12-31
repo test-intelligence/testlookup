@@ -68,22 +68,22 @@ for (const [width, height] of [[1440, 900], [1280, 900]] as const) {
       watchNativeDialogs(page)
       const { api, errors, world } = await openRelease(page, { role: 'QA_LEAD' })
       await expect(strip(page)).toHaveAttribute('data-release-hold', 'none')
-      await expect(strip(page).getByRole('button')).toHaveText(['Place hold'])
+      await expect(strip(page).getByRole('button')).toHaveText(['Place legal hold'])
       expect(requestsTo(api, HOLDS_PATH), 'the release page reads no hold list').toEqual([])
 
-      await strip(page).getByRole('button', { name: 'Place hold' }).click()
+      await strip(page).getByRole('button', { name: 'Place legal hold' }).click()
       const form = strip(page).locator('[data-place-hold-form="release"]')
       await form.getByLabel('Reason').fill(AUDIT_REASON)
-      await form.getByRole('button', { name: 'Place hold' }).click()
+      await form.getByRole('button', { name: 'Place legal hold' }).click()
       await expect(form).toHaveCount(0)
       expect(world.writes.filter((w) => w.line === `POST ${HOLDS_PATH}`).map((w) => w.body)).toEqual([
         { entity_type: 'release', entity_id: HOLD_RELEASE_ID, reason: AUDIT_REASON },
       ])
 
       await expect(strip(page)).toHaveAttribute('data-release-hold', 'held')
-      await expect(strip(page).locator('[data-release-hold-chip]')).toHaveText('On hold')
+      await expect(strip(page).locator('[data-release-hold-chip]')).toHaveText('On legal hold')
       await expect(strip(page)).toContainText(`Held: ${AUDIT_REASON}`)
-      await expect(packPanel(page).locator('[data-pack-hold]')).toHaveText('On hold')
+      await expect(packPanel(page).locator('[data-pack-hold]')).toHaveText('On legal hold')
 
       const slack = await rowSlack(strip(page).locator('[data-release-hold-header]'))
       inPageLine('/releases hold strip header', width, { slack })
@@ -105,7 +105,7 @@ for (const [width, height] of [[1440, 900], [1280, 900]] as const) {
         await expect(button).toBeDisabled()
         await expect(button).toHaveAttribute('title', `Held: ${AUDIT_REASON}`)
       }
-      await expect(packPanel(page).getByRole('button', { name: 'Hold', exact: true })).toBeEnabled()
+      await expect(packPanel(page).getByRole('button', { name: 'Legal hold', exact: true })).toBeEnabled()
       expect(await ownOverflow(packPanel(page))).toBe(0)
       await expectMainFits(page, `/releases held pack @${width}`)
       assertHermetic(api, errors)

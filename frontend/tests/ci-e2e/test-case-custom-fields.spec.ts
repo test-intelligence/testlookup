@@ -34,7 +34,7 @@ const fieldRow = (page: Page, key: string) => page.locator(`[data-case-field-row
 async function open(page: Page, path: string, options: CaseFieldsOptions = {}, flags: Record<string, boolean> = ON) {
   watchNativeDialogs(page)
   const world = caseFieldsWorld(options)
-  const ready = heading(path.startsWith('/settings') ? 'Test case fields' : 'Test Case Management')
+  const ready = heading(path.startsWith('/settings') ? 'Test case fields' : 'Test cases')
   const result = await openRollout(page, path, { handlers: world.handlers, ready, user: LIBRARY_USERS[options.role ?? 'QA_LEAD'], flags })
   const lastList = () => {
     const urls = requestsTo(result.api, CASES_API).filter((line) => line.startsWith('GET'))

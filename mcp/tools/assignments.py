@@ -63,6 +63,8 @@ def register(mcp) -> None:  # noqa: ANN001
             new_assignee_user_id: User UUID of the new owner (validate
                 via get_assignment_options first).
             approval_id: Browser-approved handoff id returned by the first call.
+                The review lasts about 5 minutes from the first call: the person must
+                approve and this call must be repeated within that time.
         """
         try:
             item = await write_approval.approved(

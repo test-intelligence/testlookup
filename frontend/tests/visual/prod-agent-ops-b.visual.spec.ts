@@ -58,6 +58,14 @@ for (const theme of THEMES_WITH_PAPER) {
     await config.getByRole('checkbox', { name: /^Select 7 failures/ }).check()
     await config.getByRole('checkbox', { name: /^Select 5 failures/ }).check()
     await expect(config).toContainText('2 groups · 12 failures selected')
+    // The two actions share a row, under the two settings (one wrapping row left Run on selection alone below).
+    const estimateBox = await config.getByRole('button', { name: 'Estimate', exact: true }).boundingBox()
+    const runBox = await config.getByRole('button', { name: 'Run on selection', exact: true }).boundingBox()
+    const tierBox = await config.getByRole('combobox', { name: 'Model tier' }).boundingBox()
+    if (!estimateBox || !runBox || !tierBox) throw new Error('the run controls are not drawn')
+    expect(Math.abs(estimateBox.y - runBox.y), 'Estimate and Run on selection share a row').toBeLessThan(4)
+    expect(runBox.x, 'Run on selection follows Estimate').toBeGreaterThan(estimateBox.x + estimateBox.width)
+    expect(estimateBox.y, 'the actions are under the settings').toBeGreaterThan(tierBox.y + tierBox.height - 1)
     await blur(page)
     await visualRegion(page, 'deep-run-configuration', theme, config)
 

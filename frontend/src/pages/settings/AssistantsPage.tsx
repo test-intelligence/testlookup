@@ -53,7 +53,7 @@ export default function AssistantsPage() {
       <EmptyState
         icon={<Lock className="h-6 w-6" />}
         title="Admin access required"
-        description="Everybody's connected assistants are restricted to platform administrators. Yours are on your profile."
+        description="Everybody's connected assistants are restricted to platform administrators. Yours are under Admin, Account, My assistants."
       />
     )
   }

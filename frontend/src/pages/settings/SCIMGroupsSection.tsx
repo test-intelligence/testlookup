@@ -78,7 +78,7 @@ function GroupCard({ group, projects, roles, onSaved }: {
         <button type="button" onClick={save} disabled={busy} className="btn-primary btn-sm disabled:opacity-50">
           {busy ? 'Saving…' : 'Save grants'}
         </button>
-        {message && <span role={message.ok ? 'status' : 'alert'} className={`text-xs ${message.ok ? 'text-[var(--status-passed)]' : 'text-[var(--ui-danger)]'}`}>{message.text}</span>}
+        {message && <span role={message.ok ? 'status' : 'alert'} className={`text-xs ${message.ok ? 'text-[var(--status-passed-ink)]' : 'text-[var(--ui-danger)]'}`}>{message.text}</span>}
       </div>
     </div>
   )

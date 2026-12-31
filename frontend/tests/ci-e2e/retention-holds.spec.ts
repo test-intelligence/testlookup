@@ -52,7 +52,7 @@ function standardWorld(overrides: RetentionHoldsWorldOptions = {}) {
 }
 
 async function openAsAdmin(page: Page, world: ReturnType<typeof retentionHoldsWorld>) {
-  const opened = await openRollout(page, '/settings/retention', { handlers: world.handlers, ready: h1('Retention & Purge'), user: world.user })
+  const opened = await openRollout(page, '/settings/retention', { handlers: world.handlers, ready: h1('Retention & purge'), user: world.user })
   await expect(card(page)).toBeVisible()
   return opened
 }
@@ -99,12 +99,12 @@ for (const [width, height] of [[1440, 900], [1280, 900]] as const) {
     test(`Place hold sends a project hold and the new row appears — ${width}`, async ({ page }) => {
       const { world } = standardWorld()
       const { api, errors } = await openAsAdmin(page, world)
-      await card(page).getByRole('button', { name: 'Place hold' }).click()
+      await card(page).getByRole('button', { name: 'Place legal hold' }).click()
       const form = card(page).locator('[data-retention-hold-form]')
       await expect(form).toContainText('Whole project (')
       await form.getByLabel(/Reason/).fill('Litigation sentinel')
       await form.getByLabel(/Expires/).fill('2026-12-31')
-      await form.getByRole('button', { name: 'Place hold' }).click()
+      await form.getByRole('button', { name: 'Place legal hold' }).click()
       await expect(form).toHaveCount(0)
       const placed = world.writes.filter((w) => w.line === `POST ${HOLDS_PATH}`)
       expect(placed.map((w) => w.body)).toEqual([{ entity_type: 'project', reason: 'Litigation sentinel', expires_at: '2026-12-31T23:59:59.000Z' }])
@@ -117,10 +117,10 @@ for (const [width, height] of [[1440, 900], [1280, 900]] as const) {
     test(`a scripted 422 is shown inline in the form — ${width}`, async ({ page }) => {
       const { world } = standardWorld({ placeError: { status: 422, code: 'expiry_too_far' } })
       const { api, errors } = await openAsAdmin(page, world)
-      await card(page).getByRole('button', { name: 'Place hold' }).click()
+      await card(page).getByRole('button', { name: 'Place legal hold' }).click()
       const form = card(page).locator('[data-retention-hold-form]')
       await form.getByLabel(/Reason/).fill('Litigation sentinel')
-      await form.getByRole('button', { name: 'Place hold' }).click()
+      await form.getByRole('button', { name: 'Place legal hold' }).click()
       await expect(form.getByRole('alert')).toHaveText('expires_at may be at most 3650 days ahead.')
       await expect(rows(page)).toHaveCount(2)
       await networkQuiet(page, api)

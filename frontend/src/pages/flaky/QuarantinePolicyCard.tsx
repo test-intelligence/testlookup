@@ -4,7 +4,7 @@
  *
  * What it edits is what the server reads: the SLA an approved quarantine gets
  * (`stale_at = approved_at + SLA`), the internal defect filed on approval, the
- * pass streak that releases (or only flags "Ready to promote"), the detection
+ * pass streak that releases (or only flags "Ready to end quarantine"), the detection
  * floor the flaky sentinel proposes from, and the cap past which the
  * Quarantined tab warns. Save sends the WHOLE policy (the PUT replaces every
  * field, `max_active_quarantined` included).
@@ -20,6 +20,7 @@ import toast from 'react-hot-toast'
 import { AlertTriangle, CheckCircle, ShieldAlert } from 'lucide-react'
 import Field from '@/components/ui/Field'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
+import GlossaryLink from '@/components/help/GlossaryLink'
 import { useQuarantinePolicy } from '@/hooks/useQuarantinePolicy'
 import { extractErrorMessage } from '@/services/apiErrors'
 import {
@@ -36,7 +37,7 @@ export const POLICY_READ_ONLY_TEXT = 'Only a QA lead can change the quarantine p
 const LABEL = 'block text-xs font-medium text-[var(--color-text-muted)] mb-1.5'
 const HINT = 'mt-1 text-xs text-[var(--color-text-muted)]'
 /** The range beside a field whose value is outside it. */
-const RANGE = 'text-xs text-[var(--status-failed)]'
+const RANGE = 'text-xs text-[var(--status-failed-ink)]'
 
 type RequestError = { response?: { data?: { detail?: unknown } } }
 
@@ -208,7 +209,9 @@ function PolicyForm({
         </div>
 
         <div>
-          <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--color-text)]">
+          {/* Two rows on purpose: the switch, then its number. On one wrapping row the longer words of issue 991
+              ("End quarantine automatically after") left "consecutive passes" alone on a second line. */}
+          <div className="space-y-2 text-sm text-[var(--color-text)]" data-policy-auto-end="">
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
@@ -216,26 +219,29 @@ function PolicyForm({
                 checked={autoPromote}
                 disabled={disabled}
                 onChange={(e) => setAutoPromote(e.target.checked)}
-                aria-label="Release automatically after the consecutive passes below"
+                aria-label="End quarantine automatically after the consecutive passes below"
               />
-              <span aria-hidden>Release automatically after</span>
+              <span aria-hidden>End quarantine automatically</span>
             </label>
-            <input
-              type="number"
-              min={1}
-              max={1000}
-              step={1}
-              value={passes}
-              disabled={disabled}
-              onChange={(e) => setPasses(e.target.value)}
-              aria-label="Release after this many consecutive passes"
-              aria-invalid={values.passes === null ? true : undefined}
-              className="input w-24 text-sm disabled:opacity-60"
-            />
-            <span>consecutive passes</span>
-            {values.passes === null && <span className={RANGE} data-policy-range="">1-1000 passes</span>}
+            <div className="flex flex-wrap items-center gap-2 pl-6">
+              <span aria-hidden>after</span>
+              <input
+                type="number"
+                min={1}
+                max={1000}
+                step={1}
+                value={passes}
+                disabled={disabled}
+                onChange={(e) => setPasses(e.target.value)}
+                aria-label="End quarantine after this many consecutive passes"
+                aria-invalid={values.passes === null ? true : undefined}
+                className="input w-24 text-sm disabled:opacity-60"
+              />
+              <span>consecutive passes</span>
+              {values.passes === null && <span className={RANGE} data-policy-range="">1-1000 passes</span>}
+            </div>
           </div>
-          <p className={HINT}>Off: the test is only flagged “Ready to promote” for a person to release.</p>
+          <p className={HINT}>Off: the test is only flagged “Ready to end quarantine” for a person to end it.</p>
         </div>
 
         <div className="grid grid-cols-2 gap-4">
@@ -293,7 +299,7 @@ function PolicyForm({
         </div>
       )}
       {saveError && (
-        <p role="alert" className="text-sm text-[var(--status-failed)]" data-policy-save-error="">
+        <p role="alert" className="text-sm text-[var(--status-failed-ink)]" data-policy-save-error="">
           {saveError}
         </p>
       )}
@@ -343,7 +349,7 @@ export default function QuarantinePolicyCard({
       <div
         role="alert"
         data-policy-unavailable=""
-        className="flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm border-[var(--status-broken-bd)] bg-[var(--status-broken-bg)] text-[var(--status-broken)]"
+        className="flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm border-[var(--status-broken-bd)] bg-[var(--status-broken-bg)] text-[var(--status-broken-ink)]"
       >
         <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden />
         <span className="flex-1">{POLICY_UNREADABLE_TEXT}</span>
@@ -383,7 +389,7 @@ export default function QuarantinePolicyCard({
         <div className="flex-1 min-w-0">
           <h2 className="font-semibold text-[var(--color-text)]">Quarantine policy</h2>
           <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-            How long a quarantine lasts, what approving one files, when a test is released, and what the detector proposes.
+            How long a <GlossaryLink term="Quarantine">quarantine</GlossaryLink> lasts, what approving one files, when a quarantine ends, and what the detector proposes.
           </p>
         </div>
       </div>

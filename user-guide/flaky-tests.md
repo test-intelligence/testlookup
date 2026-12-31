@@ -14,7 +14,7 @@ With the flag off for a project:
 - **Existing quarantines are not enforced**: the release gate counts their failures again, and the quarantine manifest that `testlookup ci-verdict` reads is **empty**, so every failure counts as real.
 - Proposals do not expire.
 
-To turn it off, or limit it, use **Settings → System → Feature flags** (administrators): switch `enabled_global` off for the whole instance, or keep it on and list the projects that may use it (`enabled_projects`, an allow-list; a project left out reads off). See the [feature-flag reference](../docs/operations/feature-flags.md) for how project lists and rollout combine; the change applies within 30 seconds. Migration 0219's downgrade turns the flag back off only where 0219 itself turned it on and nobody has edited it since.
+To turn it off, or limit it, use **Admin → System → Feature flags** (administrators): switch `enabled_global` off for the whole instance, or keep it on and list the projects that may use it (`enabled_projects`, an allow-list; a project left out reads off). See the [feature-flag reference](../docs/operations/feature-flags.md) for how project lists and rollout combine; the change applies within 30 seconds. Migration 0219's downgrade turns the flag back off only where 0219 itself turned it on and nobody has edited it since.
 
 ## The quarantine workflow
 
@@ -23,7 +23,7 @@ With the flag on, quarantine is a reviewed, audited holding state:
 1. **Propose** — a QA lead proposes a test (**Propose quarantine** on Flaky tests, **Mute** on Failures, the MCP `propose_quarantine` tool, or Ask AI's suggested action). The flaky sentinel also proposes tests whose verdict is flaky.
 2. **Review** — a QA lead approves or rejects each proposal under **Flaky tests → Proposed** or **Inbox → Approvals**. Proposals nobody decides **expire after 7 days** (the nightly maintenance at 04:00 UTC).
 3. **Quarantined** — approval quarantines the test for the policy's SLA (**14 days** by default). It still runs and still records results; it is excluded from the release-gate failure signal and listed in the CI manifest.
-4. **Release** — when the fix lands, a QA lead releases it (**Release**, or **Promote out** once it has passed often enough). It counts again. If nobody releases it, the nightly maintenance rechecks it one day before its quarantine window ends (14 days unless the approval set another length). With at least 10 passed, failed or broken results since the quarantine started and under 10% of them failed or broken, it is released automatically. With fewer than 10 results the quarantine is extended by 7 days. Otherwise it is quarantined again for a new window.
+4. **End quarantine** — when the fix lands, a QA lead ends it (**End quarantine**, or **End quarantine now** once it has passed often enough). It counts again. If nobody releases it, the nightly maintenance rechecks it one day before its quarantine window ends (14 days unless the approval set another length). With at least 10 passed, failed or broken results since the quarantine started and under 10% of them failed or broken, it is released automatically. With fewer than 10 results the quarantine is extended by 7 days. Otherwise it is quarantined again for a new window.
 
 Every transition is audit-logged. All quarantine writes need `QA_LEAD`.
 
@@ -35,7 +35,7 @@ Each project has a quarantine policy, on the **Policy** tab of **Flaky tests** (
 |---|---|---|
 | Quarantine SLA (1-365 days) | `sla_days` | 14 days |
 | File an internal TestLookup defect when a quarantine is approved (no Jira issue) | `auto_create_defect` | off |
-| Release automatically after the consecutive passes below (off: the row is only flagged "Ready to promote") | `auto_promote` | off |
+| End quarantine automatically after the consecutive passes below (off: the row is only flagged "Ready to end quarantine") | `auto_promote` | off |
 | Consecutive passes before a test is ready to promote out (1-1000) | `promote_after_passes` | 20 |
 | Detection threshold: the failure rate (0-1; failed or broken results divided by all of the test's recent results, despite the field's name) over at least the minimum runs (1-1000) at which the flaky sentinel proposes a test | `detection_flip_rate_threshold`, `detection_min_runs` | 20% over 10 runs |
 | Warn when more than this many tests are quarantined (0-1000, `0` = no limit) | `max_active_quarantined` | 8 |
@@ -118,5 +118,5 @@ The GitHub integration's check run follows a wider rule: it counts tests the fla
 
 - **Weekly**: clear **Flaky tests → Proposed** — approve the genuinely flaky, reject the rest. An un-reviewed queue silently expires after 7 days.
 - **Per quarantine**: treat **Quarantined** as a to-fix list with an owner, not a parking lot. The test page's **Cross-run step flakiness** usually points at the exact wait, retry or assertion to fix. Rows marked **stale** have outlived their SLA.
-- **On release**: check a few green runs in the test's history before releasing it — releasing a still-flaky test puts the noise straight back into the gate. **Ready to promote** marks tests that have passed often enough. To see whether an approval or a release was recorded between two runs, load **Advisory test evidence** on **Runs → Compare** (in-app guide: `/docs/runs#advisory-test-evidence`); it lists recorded actions, not what the runner enforced.
+- **On release**: check a few green runs in the test's history before releasing it — releasing a still-flaky test puts the noise straight back into the gate. **Ready to end quarantine** marks tests that have passed often enough. To see whether an approval or a release was recorded between two runs, load **Advisory test evidence** on **Runs → Compare** (in-app guide: `/docs/runs#advisory-test-evidence`); it lists recorded actions, not what the runner enforced.
 - **Fix the step, not the test**, and remember quarantine is for flaky tests only. A red test that is not flaky needs a fix, a defect, or a reasoned gate override — see [Gate policies and CI gating](release-gates.md).

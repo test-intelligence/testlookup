@@ -9,7 +9,7 @@ Reporters stream test results to a TestLookup server while the tests run, so a r
 | JavaScript / TypeScript | [client/js](js/README.md) | Jest reporter, Mocha reporter, Playwright reporter, Vitest reporter, Cypress plugin (per spec), Cucumber JS formatter | [client/js/README.md](js/README.md) |
 | Go | [client/go](go/README.md) | Go `testing` helpers | [client/go/README.md](go/README.md) |
 
-None of the reporters is published to a package registry yet (PyPI, Maven Central, npm): install them from a clone of [github.com/test-intelligence/testlookup](https://github.com/test-intelligence/testlookup). The Go module is the exception: `go get` fetches it straight from this repository (see [client/go](go/README.md#module-and-install)). Runnable sample projects are in [client/examples](examples/README.md). The reporters do not share one configuration mechanism; [user-guide/cli-sdk-mcp.md](../user-guide/cli-sdk-mcp.md#configuration-discovery-per-sdk) compares them.
+None of the reporters is published to a package registry yet (PyPI, Maven Central, npm): install them from a clone of [github.com/test-intelligence/testlookup](https://github.com/test-intelligence/testlookup). The Go module is the exception: `go get` fetches it straight from this repository (see [client/go](go/README.md#module-and-install)). Runnable sample projects are in [client/examples](examples/README.md). The reporters do not share one configuration mechanism: [Setting names](#setting-names) below lists the name of each setting in every reporter, and [user-guide/cli-sdk-mcp.md](../user-guide/cli-sdk-mcp.md#configuration-discovery-per-sdk) compares where each reporter looks.
 
 ## Credentials
 
@@ -22,7 +22,30 @@ Two kinds of credential reach the streaming API, and the Python reporter has a c
 
 The token and the key resolve as a pair, the same way in every bundled reporter: one passed explicitly (argument or command-line option) wins; otherwise the first source holding either one wins, environment variables before the configuration file; within one source the API key wins. A value that starts with `qai_` is always sent as an API key, whichever option carries it.
 
-An ADMIN creates a project-scoped streaming key under **Settings → Streaming API keys** (`/settings/api-keys`; the dialog that shows the new key also offers a ready-made `testlookup.properties` block), or with `POST /api/v1/keys` and a `project_id`. Keys start with `qai_` and are shown once. See [docs/api/README.md](../docs/api/README.md#credential-types) for scopes and expiry.
+The reporters need a project key ([which key for which client](../frontend/src/content/guide/administration.md#api-keys)). An ADMIN creates one under **Admin → Project → Streaming API keys** (`/settings/api-keys`; the dialog that shows the new key also offers a ready-made `testlookup.properties` block), or with `POST /api/v1/keys` and a `project_id`. Keys start with `qai_` and are shown once. See [docs/api/README.md](../docs/api/README.md#credential-types) for scopes and expiry.
+
+## Setting names
+
+One table for all four reporters, taken from their source. Use the recommended name; the older names keep working. An empty variable counts as not set. Where both variables for one setting are set, the recommended one wins.
+
+| Setting | Recommended variable | `testlookup.properties` key | YAML key | Also accepted (older names) | Where a reporter differs |
+|---|---|---|---|---|---|
+| Server address | `TESTLOOKUP_ENDPOINT` | `testlookup.endpoint` | `server.url` | `TESTLOOKUP_URL`, `testlookup.url` (all four) | **Python:** `--testlookup-url`, `base_url=`, Robot `url=`. **JS:** option `baseUrl` (Jest, programmatic client), `testlookupUrl` (Mocha, Playwright, Vitest, Cypress, Cucumber). **Java:** `-Dtestlookup.endpoint` or `-Dtestlookup.url`; TestNG suite parameter `testlookup.url`; `Builder.baseUrl`. **Go:** `Config.BaseURL`; `New` and `NewFromEnv` read only `TESTLOOKUP_URL`; `LoadConfig()` reads both variables and the properties file |
+| API key | `TESTLOOKUP_API_KEY` | `testlookup.api.key` | `auth.api_key` | `testlookup.api_key` (all four); `testlookup.apiKey` (JS, Java, Go; **not Python**) | **Python:** `--testlookup-api-key`, `api_key=`. **JS:** `apiKey` / `testlookupApiKey`. **Java:** `-Dtestlookup.api.key`, `-Dtestlookup.apiKey` or `-Dtestlookup.api-key`; TestNG suite parameter `testlookup.apiKey`; `Builder.apiKey`. **Go:** the client has no API-key setting (`LoadConfig()` returns the value, `Config` cannot take it); use a token |
+| Token (JWT) | `TESTLOOKUP_TOKEN` | `testlookup.token` | `auth.token` | none | **Python:** `--testlookup-token`, `token=`. **JS:** `token` / `testlookupToken`. **Java:** `-Dtestlookup.token`; TestNG suite parameter `testlookup.token`; `Builder.token`. **Go:** `Config.Token` (the only credential) |
+| Project | `TESTLOOKUP_PROJECT` | `testlookup.project` | `project.id` | `TESTLOOKUP_PROJECT_ID` (all four) | **Python:** `--testlookup-project`, `project_id=`, Robot `project=`; `LiveStream` takes the project from the key. **JS:** `projectId` / `testlookupProject`. **Java:** `-Dtestlookup.project` or `-Dtestlookup.projectId`; TestNG suite parameter `testlookup.projectId`; `Builder.projectId`. **Go:** `Config.ProjectID`; `New` and `NewFromEnv` read only `TESTLOOKUP_PROJECT_ID` |
+| Build | `TESTLOOKUP_BUILD` | `testlookup.build` | `ci.build_number` | none | **Python:** `--testlookup-build`, `build_number=`; pytest default `pytest-<unix time>`. **JS:** `buildNumber` / `testlookupBuild`; default `<runner>-<ms>`. **Java:** `-Dtestlookup.build`, the same name as a TestNG suite parameter, `SessionOptions.buildNumber`; default `testng-<ms>` or `junit5-<ms>`. **Go:** `SessionOptions.BuildNumber`; `New` does not read the variable, and `SessionOptionsFromEnv()` reads `CI_BUILD_NUMBER`, `BUILD_NUMBER` or `GITHUB_RUN_NUMBER` instead |
+| Branch | `TESTLOOKUP_BRANCH` | `testlookup.branch` | `ci.branch` | none | **Python:** `--testlookup-branch`, `branch=`. **JS:** `branch` / `testlookupBranch`. **Java:** `-Dtestlookup.branch`, TestNG suite parameter, `SessionOptions.branch`. **Go:** `SessionOptions.Branch`; `SessionOptionsFromEnv()` reads `CI_COMMIT_BRANCH`, `GIT_BRANCH` or `GITHUB_REF_NAME` instead |
+| Commit | `TESTLOOKUP_COMMIT` | `testlookup.commit` | `ci.commit_hash` | none | **Python:** `commit_hash=` (no pytest option). **JS:** `commitHash` / `testlookupCommit`. **Java:** `-Dtestlookup.commit`, TestNG suite parameter, `SessionOptions.commitHash`. **Go:** `SessionOptions.CommitHash`; `SessionOptionsFromEnv()` reads `CI_COMMIT_SHA`, `GIT_COMMIT` or `GITHUB_SHA` instead |
+| Environment (for example staging) | none | none | none | none | No reporter has this setting. Put the environment in the launch label (`TESTLOOKUP_LAUNCH`) or the build if you need it on the run |
+| Enabled (on/off switch) | none | none | none | none | No reporter has a switch. A reporter is on when a server address, a credential and a project resolve, and off otherwise. To turn one off, leave those unset; for pytest, `-p no:testlookup` also works |
+
+Notes:
+
+- YAML is read by the Python, JS and Java reporters when a YAML parser is installed (PyYAML, the `yaml` package, `jackson-dataformat-yaml`; the Java `-all` jar bundles one), not by Go. A `testlookup.*` key written into a YAML file is not read; use the YAML key.
+- Beyond this table, every reporter reads `TESTLOOKUP_LAUNCH`, `TESTLOOKUP_SUITE`, `TESTLOOKUP_RELEASE`, `TESTLOOKUP_FRAMEWORK` (in Go, the framework only through `LoadConfig()`) and the five CI-context variables. `TESTLOOKUP_CA_CERT`, `TESTLOOKUP_INSECURE` and `TESTLOOKUP_CAPTURE_HTTP` are read by Python and Java only. The commit-range and run-context variables and `TESTLOOKUP_STRICT` are read by Python only. The full Python list is under [Configuration](#configuration).
+- The CLI reads `TESTLOOKUP_URL`, `TESTLOOKUP_API_KEY` and `TESTLOOKUP_PROFILE`. The first two mean the same in every reporter, so a job that runs the CLI and a reporter can set them once; no reporter reads `TESTLOOKUP_PROFILE`.
+- The pytest plugin names a misspelt `TESTLOOKUP_*` variable or an unread config-file key in its header (see [What the plugin prints](#what-the-plugin-prints)). The JS, Java and Go reporters do not warn yet.
 
 ## Python
 
@@ -96,8 +119,51 @@ With the package installed, the plugin activates when it can resolve a server UR
 | `--testlookup-build` | `TESTLOOKUP_BUILD` | Build number (default `pytest-<unix time>`) |
 | `--testlookup-branch` | `TESTLOOKUP_BRANCH` | Git branch |
 | `--testlookup-launch` | `TESTLOOKUP_LAUNCH` | Launch label |
+| `--testlookup-capture-http` | `TESTLOOKUP_CAPTURE_HTTP` | Send each test's HTTP exchanges (off by default; see [below](#capturing-http-exchanges---testlookup-capture-http)) |
+| `--testlookup-strict` | `TESTLOOKUP_STRICT` | Exit non-zero when results were meant to be sent and were not (off by default; see [Strict mode](#strict-mode)) |
 
 An option left unset falls back to its environment variable and then the configuration file, exactly as in the next section; commit, suite, release, framework (default `pytest`) and the TLS settings come from there too. The plugin reports each test as `PASSED`, `FAILED`, `SKIPPED` or `BROKEN` (a setup or teardown error), with the test file as the suite, and closes the session when pytest finishes.
+
+#### What the plugin prints
+
+The plugin adds one line under pytest's header and one closing line before pytest's own count, so a run says whether its results reached TestLookup. No line shows a key or a token; a password or query string in the server address is left out.
+
+```text
+testlookup: live reporting ON -> https://testlookup.example.com, project EverGreen, build build-42
+...
+testlookup: 120 results sent, 0 failed to send (run 7c9e6679-7425-40de-944b-e07fc1f90ae7)
+```
+
+| Situation | Header line | Closing line |
+|---|---|---|
+| Reporting works | `testlookup: live reporting ON -> <server address>, project <project>, build <build>` | `testlookup: <n> results sent, 0 failed to send (run <run id>)` |
+| A setting is missing | `testlookup: reporting OFF: TESTLOOKUP_PROJECT is not set` (every missing one of `TESTLOOKUP_ENDPOINT`, `TESTLOOKUP_API_KEY`, `TESTLOOKUP_PROJECT` is listed) | none |
+| The server cannot be reached | `testlookup: reporting OFF: the server at <server address> is unreachable. The tests run as normal.` | `testlookup: no results sent: the server at <server address> is unreachable. The test run itself was not affected.` |
+| The server rejects the key or token | the same, with `rejected the API key or token (401)` | the same, with `rejected the API key or token (401)` |
+| Another refusal | the same, with `refused the request (403)` or `answered HTTP <status>` | the same |
+| Results lost during the run | the `ON` line | `testlookup: <n> results sent, <m> failed to send (run <run id>): <reason>. The test run itself was not affected.` |
+| The reporter cannot start (for example `TESTLOOKUP_CA_CERT` names a missing file) | `testlookup: reporting OFF: the reporter could not start (<error type>)` | none |
+
+- **Nothing configured, nothing printed.** A project that only has the package installed, with no `--testlookup-*` option, no reporter variable and no configuration file, gets no line at all. Variables of other TestLookup tools (`TESTLOOKUP_PROFILE`, `TESTLOOKUP_MCP_*` and so on) do not count.
+- **`pytest -q`** shows no header, so an `OFF` line moves to the end of the run. `--no-summary` hides the closing line.
+- **Misspelt settings.** A set variable whose name is close to a setting, such as `TESTLOOKUP_APIKEY`, gets its own line: `testlookup: unknown setting TESTLOOKUP_APIKEY (did you mean TESTLOOKUP_API_KEY?)`. So does a `testlookup.*` key in `testlookup.properties`, or a key in the YAML file, that the Python reporter does not read. A variable that resembles no setting is left alone, because the server and its other tools use many `TESTLOOKUP_*` names. At most five such lines are printed.
+- The closing line gives the run id; the plugin does not know the run's web address, because the server does not send one.
+
+#### Strict mode
+
+By default a reporting problem never changes pytest's exit status. With strict mode on, a run that would have exited 0 exits **1** when it was meant to report and did not:
+
+- reporting was on, and the session could not be started or any result failed to send; or
+- reporting is off although a TestLookup option, variable or configuration file is present (the half-configured case, for example a misspelt variable).
+
+A run whose tests failed keeps its own exit status. The closing line then ends with `Strict mode is on, so pytest exits with status 1.` Turn it on with `pytest --testlookup-strict`, `TESTLOOKUP_STRICT=1` (`1` / `true` / `yes` / `on`), `testlookup.strict=true` (`reporting.strict: true` in YAML), or in `pytest.ini`:
+
+```ini
+[pytest]
+testlookup_strict = true
+```
+
+The ini option on its own does not make an unconfigured machine fail: a developer with no TestLookup setting at all still gets a normal run with no extra line.
 
 ### Robot Framework listener
 
@@ -153,12 +219,16 @@ testlookup.launch=Smoke suite
 | `testlookup.commit_range`, `testlookup.commit_range_base` | `TESTLOOKUP_COMMIT_RANGE`, `TESTLOOKUP_COMMIT_RANGE_BASE` | Commit-range collection (see below) |
 | `testlookup.run_context`, `testlookup.run_context_root` | `TESTLOOKUP_RUN_CONTEXT`, `TESTLOOKUP_RUN_CONTEXT_ROOT` | Run context on/off and the lockfile directory (see below) |
 | — | `TESTLOOKUP_RUNTIME`, `TESTLOOKUP_IMAGE_DIGESTS` | Runtimes and image digests to record in the run context (see below) |
+| `testlookup.capture_http` | `TESTLOOKUP_CAPTURE_HTTP` | pytest plugin only: send each test's HTTP exchanges (see below) |
+| `testlookup.strict` | `TESTLOOKUP_STRICT` | pytest plugin only: [strict mode](#strict-mode) |
 
-Every variable applies the same way to `TestLookupReporter`, the pytest plugin and `LiveStream` (except the token and project, which `LiveStream` does not use). An empty environment variable counts as unset. Keep keys and tokens in environment variables or CI secrets rather than in a committed file.
+The YAML file uses nested keys instead of `testlookup.*`: `server.url`, `auth.api_key`, `auth.token`, `auth.ca_cert_path`, `auth.insecure`, `project.id`, `reporting.launch_name`, `reporting.suite_name`, `reporting.release_name`, `reporting.framework`, `reporting.capture_http`, `reporting.strict`, `ci.build_number`, `ci.branch`, `ci.commit_hash`, `ci.provider`, `ci.repo`, `ci.pr_number`, `ci.actor`, `ci.run_url`, `ci.collect_commit_range`, `ci.commit_range_base`, `ci.collect_run_context`, `ci.run_context_root`, `ci.runtime` and `ci.image_digests`. Three more keys exist only in YAML, for `TestLookupReporter`: `reporting.client_name` (default the host name), `reporting.batch_size` (default 50) and `reporting.batch_interval_ms` (default 100).
+
+Every variable except the two marked pytest plugin only applies the same way to `TestLookupReporter`, the pytest plugin and `LiveStream` (except the token and project, which `LiveStream` does not use). The names for the main settings in the other reporters are in [Setting names](#setting-names). An empty environment variable counts as unset. Keep keys and tokens in environment variables or CI secrets rather than in a committed file.
 
 ### CI context and commit range
 
-The reporter detects the CI provider, repository, pull/merge request number, actor and run URL from the standard variables of GitHub Actions, GitLab CI, Jenkins, Azure DevOps and CircleCI (`ci_context.py`); configuration and `TESTLOOKUP_CI_*` variables override detection, and explicit arguments override both. Branch, build number and commit are not detected; set them yourself.
+The reporter detects the CI provider, repository, pull/merge request number, actor and run URL from the standard variables of GitHub Actions, GitLab CI, Jenkins, Azure DevOps and CircleCI (`ci_context.py`); configuration and `TESTLOOKUP_CI_*` variables override detection, and explicit arguments override both. Branch, build number and commit are not detected by the reporter; set them yourself. The CLI's `upload` does detect them: it reads the build number, the branch and the commit from the same CI systems' variables, and from the local git checkout outside CI (see [CI context and commit ranges](../cli/README.md#ci-context-and-commit-ranges)).
 
 It also collects the commit range (base..`HEAD`, up to 100 commits with their changed files) from the local git checkout (`commit_range.py`) so the server can attribute failures to commits. Pin the base with `commit_range_base=` / `TESTLOOKUP_COMMIT_RANGE_BASE`, or turn collection off with `collect_commit_range=False` / `TESTLOOKUP_COMMIT_RANGE=0`. Both are best-effort and never fail a run; a shallow clone yields a head-only range. Details: [user-guide/getting-results-in.md](../user-guide/getting-results-in.md#commit-range-who-changed-what).
 

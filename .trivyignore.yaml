@@ -38,6 +38,11 @@ vulnerabilities:
   #    Thirteen more, eleven for node-forge and two for tar, were reported by the scan of 2026-12-30
   #    (PR #945, job 163616148560) and added that day, again with the same expiry, so that all
   #    twenty are reviewed together.
+  #    Five more, one for js-yaml and four for ws, were reported by the scan of 2026-12-31 (PR #1003,
+  #    job 164186797714), an hour after the same scan had passed, and added that day with the same
+  #    expiry, so that all twenty-five are reviewed together. The copies of both packages that
+  #    e2e-runner/reporters/js/package-lock.json installs were moved to the fixed releases in the same
+  #    pull request (js-yaml 3.15.3, ws 7.5.16) and are not covered by these entries.
   #    Every entry is scoped to that one directory: the same id anywhere else (another image, a
   #    lockfile, a later Cypress) still fails the scan. scripts/test_ci_security.py ties the path to
   #    the Cypress version e2e-runner/reporters/js/package-lock.json installs, so a Cypress bump
@@ -108,4 +113,17 @@ vulnerabilities:
   - {id: CVE-2026-162048, statement: *cypress-bundle, expired_at: 2027-01-07,
       paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
   - {id: CVE-2026-162092, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  # js-yaml 3.15.2 (fixed in 3.15.3), in the binary's own node_modules
+  - {id: CVE-2026-162278, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  # ws 7.5.14 under chrome-remote-interface and webpack-bundle-analyzer (all four, fixed in 7.5.16)
+  # and ws 8.23.2 in the binary's own node_modules (162250 and 162251, fixed in 8.23.4)
+  - {id: CVE-2026-162250, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-162251, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-162252, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-162253, statement: *cypress-bundle, expired_at: 2027-01-07,
       paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}

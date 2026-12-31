@@ -63,7 +63,7 @@ export default function RecoveryCodesPanel({
       className="space-y-4 rounded-lg border border-[var(--status-broken-bd)] bg-[var(--status-broken-bg-soft)] p-4"
     >
       <div className="flex items-start gap-2">
-        <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-[var(--status-broken)]" />
+        <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-[var(--status-broken-ink)]" />
         <div className="space-y-1">
           <h3 className="text-sm font-semibold text-[var(--color-text)]">
             Save your recovery codes now
@@ -75,7 +75,7 @@ export default function RecoveryCodesPanel({
             phone.
           </p>
           {variant === 'regenerated' && (
-            <p className="text-xs font-medium text-[var(--status-broken)]">
+            <p className="text-xs font-medium text-[var(--status-broken-ink)]">
               Your previous recovery codes have just been invalidated — delete any old copy
               you kept.
             </p>
@@ -101,7 +101,7 @@ export default function RecoveryCodesPanel({
           className="flex items-center gap-1.5 rounded border border-[var(--color-border)] px-3 py-1.5 text-xs text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-hover)]"
         >
           {copied ? (
-            <Check className="h-3.5 w-3.5 text-[var(--status-passed)]" />
+            <Check className="h-3.5 w-3.5 text-[var(--status-passed-ink)]" />
           ) : (
             <Copy className="h-3.5 w-3.5" />
           )}

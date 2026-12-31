@@ -45,7 +45,7 @@ type Open = (page: Page) => Promise<unknown>
 
 const PAGES: Record<string, Open> = {
   '/overview': (page) =>
-    openRollout(page, '/overview', { handlers: OVERVIEW_ON, ready: (p) => p.getByRole('heading', { level: 1, name: 'Dashboard' }) }),
+    openRollout(page, '/overview', { handlers: OVERVIEW_ON, ready: (p) => p.getByRole('heading', { level: 1, name: 'Home' }) }),
   '/failures': (page) => openRollout(page, '/failures', { handlers: FAILURES_ON, ready: (p) => landmark(p, 'Failure verdict') }),
   '/defects': (page) => openRollout(page, '/defects', { handlers: DEFECTS, ready: (p) => landmark(p, 'Defect KPIs') }),
   '/trends': (page) => openRollout(page, '/trends', { handlers: TRENDS_ON, ready: (p) => landmark(p, 'Trend metrics') }),

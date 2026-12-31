@@ -67,10 +67,10 @@ export default function AppVersionBadge() {
         {rev ? <span className="text-[var(--color-text-muted)]"> · {shortRevision(rev)}</span> : null}
       </span>
       {status === 'copied' && (
-        <Check className="h-3 w-3 shrink-0 text-[var(--status-passed)]" aria-hidden />
+        <Check className="h-3 w-3 shrink-0 text-[var(--status-passed-ink)]" aria-hidden />
       )}
       {status === 'failed' && (
-        <AlertTriangle className="h-3 w-3 shrink-0 text-[var(--status-broken)]" aria-hidden />
+        <AlertTriangle className="h-3 w-3 shrink-0 text-[var(--status-broken-ink)]" aria-hidden />
       )}
     </button>
   )

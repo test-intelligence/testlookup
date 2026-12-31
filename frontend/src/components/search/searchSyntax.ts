@@ -8,6 +8,9 @@
  * `{ key: '<key>', example: '<example>', appliesTo: ['<entity_type>', …] },`.
  * An entity type that cannot apply a key is NOT searched when the key is used
  * (the page says so under the chips).
+ *
+ * Issue 999: the same list is what the search box shows before any search (`SearchSyntaxRow`) and what it
+ * suggests while a key is being typed (`suggestKeys`), so the box can only offer a key the server applies.
  */
 
 export interface SyntaxKey {
@@ -50,4 +53,56 @@ export function appliesToLabel(row: Pick<SyntaxKey, 'appliesTo'>): string {
   const all = Object.keys(SYNTAX_ENTITY_LABELS)
   if (all.every((entity) => row.appliesTo.includes(entity))) return 'Every kind'
   return row.appliesTo.map((entity) => SYNTAX_ENTITY_LABELS[entity] ?? entity).join(', ')
+}
+
+/** The box's one example (issue 999): a word and a filter, as the server parses them. */
+export const SEARCH_EXAMPLE = 'checkout status:failed'
+export const SEARCH_PLACEHOLDER = `Search test names, errors, builds, branches… Example: ${SEARCH_EXAMPLE}`
+
+export interface KeySuggestion {
+  /** Where the word being typed starts and ends (the caret) in the box's text. */
+  start: number
+  end: number
+  /** The keys that word begins, in the table's order. */
+  keys: readonly SyntaxKey[]
+}
+
+/**
+ * The filter keys the word under the caret could become (issue 999): `sta` → `status:`.
+ *
+ * Words are split as the server splits them (whitespace outside double quotes). Nothing is suggested inside a
+ * quoted value, once the word has its colon, in the middle of a word, or for a word no key begins with. Keys are
+ * not case-sensitive on the server, so `STA` suggests `status:` too.
+ */
+export function suggestKeys(value: string, caret: number = value.length): KeySuggestion | null {
+  const end = Math.max(0, Math.min(caret, value.length))
+  let start = 0
+  let inQuote = false
+  for (let i = 0; i < end; i += 1) {
+    const ch = value[i]
+    if (ch === '"') inQuote = !inQuote
+    else if (/\s/.test(ch) && !inQuote) start = i + 1
+  }
+  if (inQuote) return null
+  if (end < value.length && !/\s/.test(value[end])) return null
+  const word = value.slice(start, end)
+  if (!word || /[:"]/.test(word)) return null
+  const lowered = word.toLowerCase()
+  const keys = SEARCH_SYNTAX.filter((row) => row.key.startsWith(lowered))
+  return keys.length > 0 ? { start, end, keys } : null
+}
+
+/**
+ * The box's text with `key:` put in: in place of the word being typed when that word begins the key (`sta` →
+ * `status:`), else at the end. `caret` is where the reader goes on typing the value.
+ */
+export function insertKey(value: string, caret: number, key: string): { value: string; caret: number } {
+  const typed = suggestKeys(value, caret)
+  if (typed && typed.keys.some((row) => row.key === key)) {
+    const next = `${value.slice(0, typed.start)}${key}:${value.slice(typed.end)}`
+    return { value: next, caret: typed.start + key.length + 1 }
+  }
+  const kept = value.replace(/\s+$/, '')
+  const next = `${kept}${kept ? ' ' : ''}${key}:`
+  return { value: next, caret: next.length }
 }

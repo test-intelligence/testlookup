@@ -327,7 +327,7 @@ describe('W04 AIC-06: covered, overage, charge and the month-end projection', ()
 describe('the settings page template (UX redesign P5)', () => {
   it('has the compact header with the route help topic; the table needs no layout change', () => {
     renderWith([project()])
-    expectTemplateHeader('LLM Cost Budget', '/settings/billing')
+    expectTemplateHeader('LLM cost budget', '/settings/billing')
     expect(screen.getByRole('table')).toBeInTheDocument()
   })
 })

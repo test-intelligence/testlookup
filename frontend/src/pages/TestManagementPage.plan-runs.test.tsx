@@ -102,7 +102,7 @@ describe('an open plan with test plan runs on', () => {
     service.listPlanRuns.mockResolvedValue(runs([]))
     await openPlan()
     expect(await screen.findByText('No run yet. The first result you record starts one.')).toBeInTheDocument()
-    expect(within(row()).getByRole('button', { name: 'passed' })).toBeInTheDocument()
+    expect(within(row()).getByRole('button', { name: 'Record result' })).toBeInTheDocument()
   })
 
   it('while the newest run is closed the plan takes no result and leads to a new run', async () => {
@@ -112,7 +112,7 @@ describe('an open plan with test plan runs on', () => {
     expect(await screen.findByRole('button', { name: 'Start a run' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Test cases' }))
     await screen.findByText('Pay by card')
-    expect(within(row()).queryByRole('button', { name: 'passed' })).toBeNull()
+    expect(within(row()).queryByRole('button', { name: 'Record result' })).toBeNull()
   })
 
   it('a run closed meanwhile: one toast with the server\'s sentence, and the buttons go', async () => {
@@ -120,9 +120,10 @@ describe('an open plan with test plan runs on', () => {
     await openPlan()
     await screen.findByText(/Results of/)
     service.listPlanRuns.mockResolvedValue(runs([planRun({ state: 'closed', closed_at: '2026-12-21T08:00:00Z' })]))
-    fireEvent.click(within(row()).getByRole('button', { name: 'passed' }))
+    fireEvent.click(within(row()).getByRole('button', { name: 'Record result' }))
+    fireEvent.click(within(screen.getByRole('group', { name: /^Record a result for/ })).getByRole('button', { name: 'Passed' }))
     await waitFor(() => expect(vi.mocked(toast.error).mock.calls).toEqual([['"Run 2" is closed, so its results cannot change. Start a new run, or ask a QA lead to reopen this one.']]))
-    await waitFor(() => expect(within(row()).queryByRole('button', { name: 'passed' })).toBeNull())
+    await waitFor(() => expect(within(row()).queryByRole('button', { name: 'Record result' })).toBeNull())
   })
 })
 
@@ -133,7 +134,7 @@ describe('a test case that is assigned', () => {
     await openPlan()
     await screen.findByText(/Results of/)
     expect(row()).toHaveTextContent('Assigned to Tess Tester')
-    expect(within(row()).queryByRole('button', { name: 'passed' })).toBeNull()
+    expect(within(row()).queryByRole('button', { name: 'Record result' })).toBeNull()
   })
 
   it('assigned while the plan was open: the sentence is the server\'s, and the buttons go', async () => {
@@ -142,9 +143,10 @@ describe('a test case that is assigned', () => {
     await openPlan()
     await screen.findByText(/Results of/)
     service.getPlanItems.mockResolvedValue([{ ...ITEM, assigned_to_id: 'u-9', assigned_to_name: 'Tess Tester', record_refusal: held }])
-    fireEvent.click(within(row()).getByRole('button', { name: 'passed' }))
+    fireEvent.click(within(row()).getByRole('button', { name: 'Record result' }))
+    fireEvent.click(within(screen.getByRole('group', { name: /^Record a result for/ })).getByRole('button', { name: 'Passed' }))
     await waitFor(() => expect(vi.mocked(toast.error).mock.calls).toEqual([[held]]))
-    await waitFor(() => expect(within(row()).queryByRole('button', { name: 'passed' })).toBeNull())
+    await waitFor(() => expect(within(row()).queryByRole('button', { name: 'Record result' })).toBeNull())
   })
 })
 

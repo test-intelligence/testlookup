@@ -20,7 +20,7 @@ import { OVERVIEW_ON } from '../visual/production/fixtures'
 /** Spec §2: the primary content's top, px below `#main-content`'s top. */
 const FOLD_BUDGET_PX = 300
 
-const ready = (p: Page) => p.getByRole('heading', { level: 1, name: 'Dashboard' })
+const ready = (p: Page) => p.getByRole('heading', { level: 1, name: 'Home' })
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 

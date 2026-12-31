@@ -30,13 +30,14 @@ import asyncio
 import typer
 from rich.text import Text
 
-from testlookup_cli import client, config, output
+from testlookup_cli import client, config, options, output
 from testlookup_cli.errors import CLIError, EXIT_AUTH
 
 doctor_app = typer.Typer(
     name="doctor",
     help="Diagnose your setup — profile, server reachability, and auth.",
     invoke_without_command=True,
+    epilog=options.examples("testlookup doctor", "testlookup doctor --profile staging -o json"),
 )
 
 # Status vocabulary. Only ``fail`` drives a non-zero exit; ``warn``/``skip`` are
@@ -57,7 +58,12 @@ async def _gather_checks(profile_name: str | None) -> list[dict]:
     results: list[dict] = []
 
     # 1. Profile / config resolved.
-    profile = config.get_profile(profile_name)
+    try:
+        profile = config.get_profile(profile_name)
+    except CLIError as exc:
+        # ``--profile`` names a profile nobody made: say so, check nothing else.
+        results.append({"name": "profile", "status": _STATUS_FAIL, "detail": str(exc)})
+        return results
     url = (profile.get("url") or "").strip()
     resolved_name = profile.get("name") or config.get_active_profile_name()
     if not url:
@@ -72,13 +78,30 @@ async def _gather_checks(profile_name: str | None) -> list[dict]:
             }
         )
         return results
-    results.append(
-        {
-            "name": "profile",
-            "status": _STATUS_OK,
-            "detail": f"'{resolved_name}' -> {url}",
-        }
-    )
+    source = profile.get("source")
+    if source == config.SOURCE_DEFAULT:
+        # Not a tick: the user never made this profile, and the URL is the
+        # built-in default (issue 983). A warning, so a local server that
+        # answers still passes.
+        results.append(
+            {
+                "name": "profile",
+                "status": _STATUS_WARN,
+                "detail": (
+                    f"no profile configured; using the default {url}. Set TESTLOOKUP_URL and "
+                    "TESTLOOKUP_API_KEY, or run 'testlookup auth login --url <url>'."
+                ),
+            }
+        )
+    else:
+        from_env = " (no saved profile; from TESTLOOKUP_URL / TESTLOOKUP_API_KEY)" if source == config.SOURCE_ENV else ""
+        results.append(
+            {
+                "name": "profile",
+                "status": _STATUS_OK,
+                "detail": f"'{resolved_name}' -> {url}{from_env}",
+            }
+        )
 
     # 2. Reachability + server build identity (unauthenticated, probe-free).
     reachable = False
@@ -168,14 +191,16 @@ def _print_human(results: list[dict]) -> None:
 
 @doctor_app.callback(invoke_without_command=True)
 def doctor(
-    profile_name: str = typer.Option(None, "--profile"),
-    output_format: str = typer.Option("table", "--output", "-o"),
+    profile_name: str = options.profile(),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
 ):
     """Diagnose the local TestLookup setup end-to-end.
 
     Exits non-zero if any check hard-fails (no URL, unreachable server, or
     rejected credentials), so it doubles as a CI preflight.
     """
+    output_format = options.resolve_output(output_format, as_json)
     results = asyncio.run(_gather_checks(profile_name))
 
     if output_format in ("json", "yaml"):

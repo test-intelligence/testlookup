@@ -28,7 +28,7 @@ test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'e
 const ON = { test_case_lifecycle_v2: true, test_plan_runs: true }
 const CASE_API = `/api/v1/test-management/cases/${tmCaseId(OWN_CASE)}`
 const RUN_PAGE = `/test-management?tab=plans&planRun=${RUN_2}`
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const pane = (p: Page) => p.locator('[data-case-panel]')
 const signed = (p: Page) => p.locator('[data-signatures] [data-signature]')
 const closing = (p: Page) => p.getByTestId('plan-run-close')

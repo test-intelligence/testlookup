@@ -20,7 +20,7 @@ import { OVERVIEW_ON } from '../visual/production/fixtures'
 /** The acceptance: the other tab follows within a second. */
 const FOLLOWS_WITHIN_MS = 1_000
 
-const overviewReady = (p: Page) => p.getByRole('heading', { level: 1, name: 'Dashboard' })
+const overviewReady = (p: Page) => p.getByRole('heading', { level: 1, name: 'Home' })
 
 /**
  * The presentation toggle, in the account menu since the UX redesign P1

@@ -73,12 +73,14 @@ test('a second job is cancelled through its own question; its reads stop', async
   const world = bulkJobWorld({ steps: [{ completed: 0, failed: 0, running: 1 }] })
   const { api, errors } = await openRollout(page, '/runs', { handlers: world.handlers, ready })
   await moreActions(page, `Trigger all failed (${failedRuns.length})`)
+  await page.getByTestId('runs-bulk-confirm').getByRole('button', { name: /^Start/ }).click()
   await expect(panel(page)).toContainText(`${failedRuns.length} requested`)
 
   // A second job: two selected runs. The panel follows the newest job.
   await page.getByRole('checkbox', { name: `Select #${failedRuns[0].build_number}` }).check()
   await page.getByRole('checkbox', { name: `Select #${failedRuns[1].build_number}` }).check()
   await page.getByRole('button', { name: 'Bulk trigger' }).click()
+  await page.getByTestId('runs-bulk-confirm').getByRole('button', { name: /^Start/ }).click()
   await expect(panel(page)).toContainText('2 requested · 2 queued · 0 already running · 0 not found')
   await expect(page).toHaveURL(new RegExp(`bulk_job=${BULK_JOB_IDS[1]}`))
 
@@ -106,6 +108,7 @@ test('bulk deep refused by the server gate: ONE refused request, the server\'s s
     await page.getByRole('checkbox', { name: `Select #${run.build_number}` }).check()
   }
   await page.getByRole('button', { name: 'Bulk deep' }).click()
+  await page.getByTestId('runs-bulk-confirm').getByRole('button', { name: /^Start/ }).click()
   const note = page.locator('[data-bulk-note]')
   await expect(note).toHaveText(GATE_REFUSAL_SENTENCE)
   await expect(note).toHaveAttribute('role', 'note')

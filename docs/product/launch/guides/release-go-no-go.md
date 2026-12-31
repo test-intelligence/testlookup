@@ -172,16 +172,16 @@ Every evaluation is kept. A notification is sent when a release moves into No-Go
 
 Only a run recommendation can be overridden. There is no override for the release gate. To change a release verdict, fix the failing tests, or quarantine them and send a new run, close or re-scope the defects, and re-evaluate. A result is marked quarantined when it is ingested, so a failure already stored keeps blocking until the test runs again.
 
-1. Open **Release gate** in the sidebar and choose the run. A run that shows a quick-look decision needs **Run deep investigation** first, because an override needs a stored decision.
+1. Open **Run gate** in the sidebar and choose the run. A run that shows a quick-look decision needs **Run deep investigation** first, because an override needs a stored decision.
 2. Press **Override decision**, choose **Go**, **Conditional** or **No-Go**, type a reason and press **Apply Override**.
 
-![The Release gate page for build rg-2.4.0-b102. The recommendation reads Conditional with risk score 35. Below it: Original recommendation NO_GO (score 35) and the override reason. The History tab lists one override, No-Go to Conditional, by QA Lead.](images/release-go-no-go-run-override.png)
+![The Run gate page for build rg-2.4.0-b102. The recommendation reads Conditional with risk score 35. Below it: Original recommendation NO_GO (score 35) and the override reason. The History tab lists one override, No-Go to Conditional, by QA Lead.](images/release-go-no-go-run-override.png)
 
 *An overridden run. The original recommendation stays on the page, and the History tab keeps every override with its author and reason.*
 
 **Approvals.** By default an override applies at once. Set `RELEASE_OVERRIDE_REQUIRED_APPROVALS` from 1 to 5 (default 0) to require that many other QA leads to approve first. You cannot approve your own request. A published gate policy can set its own number, which wins. With approvals required, your override becomes a request that expires after `RELEASE_OVERRIDE_REQUEST_TTL_HOURS` (default 72). Approvers must be signed in. One rejection closes the request, and you can withdraw your own.
 
-**Share it.** The **⋯** menu on the Release gate page has **Export PDF** and **Share report**. Share report creates a read-only link to this run's report with an **Executive** or **Engineering** layout and an expiry that you choose. The default is 7 days.
+**Share it.** The **⋯** menu on the Run gate page has **Export PDF** and **Share report**. Share report creates a read-only link to this run's report with an **Executive** or **Engineering** layout and an expiry that you choose. The default is 7 days.
 
 ## 6. Mark the release Released and keep the evidence
 
@@ -195,7 +195,7 @@ Marking a release Released checks the phases only. If a phase is Pending, In Pro
 - `release.json`, `release_gate_decision.json`, `run.json`, `decision.json`, `decision_trail.json` and `policy_snapshot.json`.
 - `clusters.json`, `defects.json`, `audit_events.json`, `ai_history.json` and `agent_activity.json`.
 
-Each pack row has **Verify**, **ZIP** and **Hold**, and **Public key** when the pack is signed. Administrators also get **Retire** and **Delete**. A pack is kept for seven years by default. It records what was decided and on what evidence. It does not make a release compliant with any standard. See [Compliance](../../../../user-guide/compliance.md).
+Each pack row has **Verify**, **ZIP** and **Legal hold**, and **Public key** when the pack is signed. Administrators also get **Retire** and **Delete**. A pack is kept for seven years by default. It records what was decided and on what evidence. It does not make a release compliant with any standard. See [Compliance](../../../../user-guide/compliance.md).
 
 **After release.** Under **Production outcome**, **Mark incident** or **Record rollback** stores what happened in production, with a reason of at least 3 characters.
 
@@ -215,7 +215,7 @@ Each pack row has **Verify**, **ZIP** and **Hold**, and **Public key** when the 
 | Against the baseline | Gate panel | Pass rate, tests in scope and evidence, minus the baseline's | Current runs of both releases |
 | Gate: Go / No-Go / Not evaluated | Phase row | The release test rule on that phase's runs | Live |
 | DATE | Linked Test Runs | The day the run was uploaded, not the day the tests ran | n/a |
-| Risk Score | Release gate page | Weighted sum of the seven dimensions, 0 to 100 | One run |
+| Risk Score | Run gate page | Weighted sum of the seven dimensions, 0 to 100 | One run |
 
 ## Automate it
 

@@ -26,7 +26,7 @@ async function open(page: Page, fixture = aiConfigHandlers()) {
   const opened = await openRollout(page, '/settings/ai', {
     handlers: fixture.handlers,
     user: ADMIN,
-    ready: (p) => p.getByRole('heading', { level: 1, name: 'AI Configuration' }),
+    ready: (p) => p.getByRole('heading', { level: 1, name: 'AI configuration' }),
   })
   await expect(page.getByRole('checkbox', { name: 'Deep Investigation' })).toBeVisible()
   return { ...opened, fixture }

@@ -89,7 +89,7 @@ export default function OtpAuthQr({
             className="flex items-center gap-1 rounded border border-[var(--color-border)] px-2.5 py-2 text-xs text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-hover)]"
           >
             {copied ? (
-              <Check className="h-3.5 w-3.5 text-[var(--status-passed)]" />
+              <Check className="h-3.5 w-3.5 text-[var(--status-passed-ink)]" />
             ) : (
               <Copy className="h-3.5 w-3.5" />
             )}

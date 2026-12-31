@@ -80,7 +80,7 @@ All estimates — multiply by your real failure rate and stack-trace verbosity. 
 - **Object storage** grows only with what you attach: screenshots/videos/HTML reports uploaded alongside results, compliance packs, RAG documents. A Playwright shop attaching failure screenshots can easily outgrow the databases here — budget it from your attachment policy, not from result counts.
 - **Backups** (`make backup`) are compressed; expect an archive at roughly 20–40% of the live Postgres+Mongo footprint **(estimate)**. Keep at least 2× the newest archive free on the backup destination.
 
-When disk pressure arrives, the levers are per-project retention (**Settings → Project → Retention & purge**), a project reset (**Project data**) and pruning old backups. Keep free headroom above **2× the Postgres volume size** so restores and migration table rewrites always have working room (`make preflight` checks this for you).
+When disk pressure arrives, the levers are per-project retention (**Admin → Project → Retention & purge**), a project reset (**Project data**) and pruning old backups. Keep free headroom above **2× the Postgres volume size** so restores and migration table rewrites always have working room (`make preflight` checks this for you).
 
 ## Related
 

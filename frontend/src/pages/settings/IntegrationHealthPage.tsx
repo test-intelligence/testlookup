@@ -94,7 +94,7 @@ export default function IntegrationHealthPage() {
       <div className="space-y-4">
         <PageHeader
           compact
-          title="Integration Health"
+          title="Integration health"
           subtitle="Active health probes for Jira, Splunk, GitHub, Slack, Teams, SMTP, and more."
           helpTopic={HELP_TOPIC}
         />
@@ -107,7 +107,7 @@ export default function IntegrationHealthPage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="Integration Health"
+        title="Integration health"
         subtitle="Active health probes for Jira, Splunk, GitHub, Slack, Teams, SMTP, and more."
         helpTopic={HELP_TOPIC}
         actions={
@@ -146,7 +146,7 @@ export default function IntegrationHealthPage() {
                     {s.response_ms != null && <p>Latency: <span className="text-[var(--color-text-secondary)]">{s.response_ms}ms</span></p>}
                     {s.message && <p className="truncate" title={s.message}>{s.message}</p>}
                     {s.consecutive_failures > 0 && (
-                      <p className="text-[var(--status-failed)]">Consecutive failures: {s.consecutive_failures}</p>
+                      <p className="text-[var(--status-failed-ink)]">Consecutive failures: {s.consecutive_failures}</p>
                     )}
                     {s.last_checked_at && <p>Last checked: {formatCompactDateTime(s.last_checked_at)}</p>}
                   </div>
@@ -172,14 +172,14 @@ export default function IntegrationHealthPage() {
               {trends.map(t => (
                 <div key={t.provider} className="bg-[var(--color-bg-secondary)] rounded-lg px-4 py-3 grid grid-cols-8 gap-2 items-center text-sm">
                   <span className="text-[var(--color-text)] capitalize font-medium">{t.provider}</span>
-                  <span className={clsx('font-mono', t.uptime_pct >= 99 ? 'text-[var(--status-passed)]' : t.uptime_pct >= 90 ? 'text-[var(--ui-warning)]' : 'text-[var(--status-failed)]')}>
+                  <span className={clsx('font-mono', t.uptime_pct >= 99 ? 'text-[var(--status-passed-ink)]' : t.uptime_pct >= 90 ? 'text-[var(--ui-warning)]' : 'text-[var(--status-failed-ink)]')}>
                     {t.uptime_pct}%
                   </span>
-                  <span className="text-[var(--status-passed)] text-xs">{t.healthy}</span>
+                  <span className="text-[var(--status-passed-ink)] text-xs">{t.healthy}</span>
                   <span className="text-[var(--ui-warning)] text-xs">{t.degraded}</span>
-                  <span className="text-[var(--status-failed)] text-xs">{t.down}</span>
-                  <span className="text-[var(--status-broken)] text-xs">{t.timeout ?? 0}</span>
-                  <span className="text-[var(--status-broken)] text-xs">{t.auth_error ?? 0}</span>
+                  <span className="text-[var(--status-failed-ink)] text-xs">{t.down}</span>
+                  <span className="text-[var(--status-broken-ink)] text-xs">{t.timeout ?? 0}</span>
+                  <span className="text-[var(--status-broken-ink)] text-xs">{t.auth_error ?? 0}</span>
                   <span className="text-[var(--color-text-muted)] text-xs">{t.avg_response_ms}ms</span>
                 </div>
               ))}
@@ -203,7 +203,7 @@ export default function IntegrationHealthPage() {
                   <div className="flex items-center gap-3">
                     <span className={clsx('px-2 py-0.5 rounded text-xs', STATUS_COLORS[h.status] || STATUS_COLORS.unknown)}>{h.status}</span>
                     <span className="text-[var(--color-text-muted)] text-xs">{h.response_ms != null ? `${h.response_ms}ms` : '—'}</span>
-                    {h.auth_valid === false && <span className="text-[var(--status-failed)] text-xs">Auth failed</span>}
+                    {h.auth_valid === false && <span className="text-[var(--status-failed-ink)] text-xs">Auth failed</span>}
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="text-[var(--color-text-muted)] text-xs truncate max-w-64">{h.message}</span>

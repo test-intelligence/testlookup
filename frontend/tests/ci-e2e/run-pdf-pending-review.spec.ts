@@ -28,7 +28,8 @@ async function exportPdf(page: Page, pdf: ApiHandler) {
   const handlers: ApiHandlers = [[PDF, pdf], ...RUN_PAGE]
   const opened = await openRollout(page, `/runs/${RUN_ID}`, { handlers, ready })
   await networkQuiet(page, opened.api)
-  await page.locator('[data-page-header]').getByRole('button', { name: 'More actions' }).click()
+  // Issue 995: the downloads are in the header's Export menu (they were in the ⋯ menu).
+  await page.locator('[data-page-header]').getByRole('button', { name: 'Export', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Export PDF' }).click()
   return opened
 }

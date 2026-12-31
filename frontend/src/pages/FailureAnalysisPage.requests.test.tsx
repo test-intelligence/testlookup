@@ -80,38 +80,91 @@ const menu = (item: string) => { click('More actions'); fireEvent.click(screen.g
 const refused = (detail?: string) => (detail ? { response: { status: 409, data: { detail } } } : new Error('Network Error'))
 const everyProject = () => useProjectStore.setState({ activeProjectId: ALL_PROJECTS_ID, activeProject: null } as never)
 
+const PREVIEW = '/api/v1/analytics/classify-uncategorized/preview'
+const WRITE = '/api/v1/analytics/classify-uncategorized'
+/** The server's count of what the write would tag, then the write's own answer. */
+const classifyServer = (count: number | Error, write: () => Promise<unknown>) => post.mockImplementation(async (url) => {
+  if (url === PREVIEW) { if (count instanceof Error) throw count; return { data: { would_update: count } } }
+  return write()
+})
+const writes = () => post.mock.calls.filter(([url]) => url === WRITE)
+/** Issue 981: the question a category button opens; only its confirm button writes. */
+const question = () => screen.findByTestId('classify-confirm')
+const confirmClassify = async (label: RegExp) => {
+  const strip = await question()
+  await waitFor(() => expect(within(strip).getByRole('button', { name: label })).toBeEnabled())
+  fireEvent.click(within(strip).getByRole('button', { name: label }))
+}
+
 describe('Classify uncategorised failures', () => {
   const open = async () => { await show(); await row('pay by card'); menu('Classify uncategorised failures') }
+
+  it('one click on a category writes nothing: it asks, with the count the server would tag', async () => {
+    classifyServer(37, async () => ({ data: { updated: 37, category: 'INFRASTRUCTURE' } }))
+    await open()
+    click(/^Infrastructure/)
+    const strip = await question()
+    await waitFor(() => expect(strip).toHaveTextContent('Tag 37 uncategorised failures in the last 7 days as Infrastructure?'))
+    expect(post).toHaveBeenCalledExactlyOnceWith(PREVIEW, { project_id: 'p1', category: 'INFRASTRUCTURE', days: 7 }, { suppressToast: true })
+    expect(writes()).toEqual([])
+    fireEvent.click(within(strip).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByTestId('classify-confirm')).toBeNull()
+    expect(writes()).toEqual([])
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it('a count that cannot be read still asks before writing; nothing uncategorised writes nothing', async () => {
+    classifyServer(new Error('Network Error'), async () => ({ data: { updated: 3, category: 'FLAKY' } }))
+    await open()
+    click(/^Flaky/)
+    await waitFor(async () => expect(await question()).toHaveTextContent('Tag every uncategorised failure in the last 7 days as Flaky?'))
+    expect(writes()).toEqual([])
+
+    classifyServer(0, async () => ({ data: { updated: 0, category: 'TEST_DATA' } }))
+    click(/^Test Data/i)
+    await waitFor(async () => expect(await question()).toHaveTextContent('No failure in the last 7 days is uncategorised, so there is nothing to tag.'))
+    await confirmClassify(/^OK$/)
+    expect(screen.queryByTestId('classify-confirm')).toBeNull()
+    expect(writes()).toEqual([])
+  })
 
   it.each<[number, string]>([
     [12, 'Tagged 12 failures as product bug.'],
     [1, 'Tagged 1 failure as product bug.'],
     [0, 'No uncategorised failures in this window.'],
-  ])('tags the window’s failures in this project; %i changed is said', async (updated, words) => {
-    post.mockResolvedValue({ data: { updated, category: 'PRODUCT_BUG' } })
+  ])('confirmed, it tags the window’s failures in this project; %i changed is said', async (updated, words) => {
+    // The count is read before the write, so the two can differ (a run arrived in between).
+    classifyServer(12, async () => ({ data: { updated, category: 'PRODUCT_BUG' } }))
     await open()
     click(/^Product Bug/i)
+    await confirmClassify(/^Tag as Product Bug$/)
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(words))
-    expect(post).toHaveBeenCalledExactlyOnceWith('/api/v1/analytics/classify-uncategorized', { project_id: 'p1', category: 'PRODUCT_BUG', days: 7 }, undefined)
+    expect(writes()).toEqual([[WRITE, { project_id: 'p1', category: 'PRODUCT_BUG', days: 7 }, undefined]])
     expect(screen.queryByText(/has no category yet will be tagged/)).not.toBeInTheDocument()
   })
 
   it('touches only the suite on the screen, and names it before anything is sent', async () => {
-    post.mockResolvedValue({ data: { updated: 2, category: 'FLAKY' } })
+    classifyServer(2, async () => ({ data: { updated: 2, category: 'FLAKY' } }))
     await show()
     fireEvent.change(await screen.findByLabelText('Test suite'), { target: { value: 'Checkout' } })
     await row('pay by card')
     menu('Classify uncategorised failures')
     expect(screen.getByText(/Every failing test in the last/)).toHaveTextContent('Every failing test in the last 7 days in Checkout that has no category yet will be tagged')
     click(/^Flaky/)
-    await waitFor(() => expect(post).toHaveBeenCalled())
-    expect(post.mock.calls[0][1]).toEqual({ project_id: 'p1', category: 'FLAKY', days: 7, suite_name: 'Checkout' })
+    await waitFor(async () => expect(await question()).toHaveTextContent('Tag 2 uncategorised failures in the last 7 days in Checkout as Flaky?'))
+    await confirmClassify(/^Tag as Flaky$/)
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    expect(post.mock.calls.map(([, body]) => body)).toEqual([
+      { project_id: 'p1', category: 'FLAKY', days: 7, suite_name: 'Checkout' },
+      { project_id: 'p1', category: 'FLAKY', days: 7, suite_name: 'Checkout' },
+    ])
   })
 
   it.each([['You do not have access to this project', 'You do not have access to this project'], [undefined, 'Network Error']])('refused (%s) says so and stays open for another try', async (detail, words) => {
-    post.mockRejectedValue(refused(detail))
+    classifyServer(4, async () => { throw refused(detail) })
     await open()
     click(/^Infrastructure/)
+    await confirmClassify(/^Tag as Infrastructure$/)
     expect(screen.getByRole('button', { name: /^Test Data/i })).toBeDisabled()
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(words))
     await waitFor(() => expect(screen.getByRole('button', { name: /^Test Data/i })).toBeEnabled())
@@ -127,16 +180,34 @@ describe('Classify uncategorised failures', () => {
   })
 
   it('shows the new categories once the failures are tagged', async () => {
-    post.mockImplementation(async () => { server.categories = [{ category: 'FLAKY', count: 10 }]; return { data: { updated: 9, category: 'FLAKY' } } })
+    classifyServer(9, async () => { server.categories = [{ category: 'FLAKY', count: 10 }]; return { data: { updated: 9, category: 'FLAKY' } } })
     await show('?tab=categories')
     fireEvent.click(await screen.findByRole('button', { name: /Classify them so owners can be auto-routed/ }))
     click(/^Flaky/)
+    await confirmClassify(/^Tag as Flaky$/)
     await waitFor(() => expect(toast.success).toHaveBeenCalled())
     await waitFor(() => expect(screen.queryByRole('button', { name: /Classify them so owners can be auto-routed/ })).not.toBeInTheDocument(), { timeout: 1000 })
   })
 })
 
+/** Issue 981: the menu item asks, naming the test; "Send email" sends. */
+const sendNotify = () => fireEvent.click(within(screen.getByTestId('notify-owner-confirm')).getByRole('button', { name: 'Send email' }))
+
 describe('Notify suite owner', () => {
+  it('one click sends nothing: it asks, naming the test the email is about', async () => {
+    server.top = [top('pay by card', 4), top('login', 2)]
+    await show()
+    await row('pay by card')
+    menu('Notify suite owner')
+    const strip = screen.getByTestId('notify-owner-confirm')
+    expect(strip).toHaveTextContent('Email the suite owner about pay by card? It failed 4 times in the last 7 days, more than any other test.')
+    expect(post).not.toHaveBeenCalled()
+    expect(toast.loading).not.toHaveBeenCalled()
+    fireEvent.click(within(strip).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByTestId('notify-owner-confirm')).toBeNull()
+    expect(post).not.toHaveBeenCalled()
+  })
+
   it.each<[string, object, string]>([
     ['the owner by name', { queued: true, sent_to: 'ana@example.com', owner_name: 'Ana', is_fallback_owner: false }, 'Notified Ana'],
     ['the project manager when the suite has no owner', { queued: true, sent_to: 'pm@example.com', owner_name: null, is_fallback_owner: true }, 'Notified pm@example.com (project manager — no explicit suite owner)'],
@@ -146,6 +217,7 @@ describe('Notify suite owner', () => {
     await show()
     await row('pay by card')
     menu('Notify suite owner')
+    sendNotify()
     expect(toast.loading).toHaveBeenCalledWith('Notifying suite owner for "pay by card"…')
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(words, expect.anything()))
     expect(post).toHaveBeenCalledExactlyOnceWith('/api/v1/analytics/notify-owner', { project_id: 'p1', test_name: 'pay by card', days: 7, fail_count: 4 }, undefined)
@@ -157,6 +229,7 @@ describe('Notify suite owner', () => {
     await show()
     await row('pay by card')
     menu('Notify suite owner')
+    sendNotify()
     await waitFor(() => expect(toast).toHaveBeenCalledWith(words, expect.anything()))
     expect(toast.success).not.toHaveBeenCalled()
   })
@@ -167,6 +240,7 @@ describe('Notify suite owner', () => {
     await show()
     await row('pay by card')
     menu('Notify suite owner')
+    sendNotify()
     click('More actions')
     expect(screen.getByRole('menuitem', { name: 'Notify suite owner' })).toBeDisabled()
     refuse(refused('Too many messages'))
@@ -311,6 +385,7 @@ describe('a read that failed is not "none"', () => {
     unreadable(path)
     menu('Classify uncategorised failures')
     click(/^Flaky/)
+    await confirmClassify(/^Tag as Flaky$/)
     await waitFor(() => expect(get.mock.calls.slice(before).some(([url]) => url.endsWith(path))).toBe(true))
     await waitFor(() => expect(toast.success).toHaveBeenCalled())
     await there()

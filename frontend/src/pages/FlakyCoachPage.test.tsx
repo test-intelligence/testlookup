@@ -101,8 +101,9 @@ describe('FlakyCoachBody — the Flakiness score column (W09 FLK-03)', () => {
   it('prints each state on one line, and never 0.00 for a test without a score', () => {
     renderBody()
     const scored = scoreCellOf('scored')
-    expect(scored).toHaveTextContent('0.62medium')
-    expect(within(scored).getByText('medium')).toHaveAttribute('data-score-band', 'medium')
+    // Issue 992: the chip says it is a confidence ("0.62 medium" read as "medium flaky").
+    expect(scored).toHaveTextContent('0.62Confidence: medium')
+    expect(within(scored).getByText('Confidence: medium')).toHaveAttribute('data-score-band', 'medium')
     expect(scored.querySelector('[title="Flakiness score 0.62 · medium confidence · 23 observations"]')).not.toBeNull()
     expect(scoreCellOf('thin')).toHaveTextContent(/^insufficient$/)
     expect(scoreCellOf('thin').querySelector('[title="3 of 5 observations"]')).not.toBeNull()

@@ -139,7 +139,11 @@ describe('ReleaseGatePage run names (S-E-3)', () => {
     mockProjectState.activeProjectId = 'proj-1'
     await mount(`/release-gate/${RUN_ID}`, [{ id: RUN_ID, status: 'failed', build_number: 'main-1865', run_seq: 12 }])
     expect(await screen.findByText('No release decision found')).toBeInTheDocument()
-    expect(screen.getByText('main-1865')).toBeInTheDocument()
+    // Issue 992: the subtitle AND the header's run picker name the run (the picker by the run's name while its
+    // own label loads, never by a slice of its id).
+    expect(screen.getAllByText('main-1865')).toHaveLength(2)
+    expect(screen.getByTestId('run-gate-run')).toHaveTextContent('main-1865')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Run gate')
     expect(document.body.textContent).not.toMatch(/8d7073a5/)
   })
 
@@ -148,6 +152,7 @@ describe('ReleaseGatePage run names (S-E-3)', () => {
     await mount(`/release-gate/${RUN_ID}`, [])
     expect(await screen.findByText('this run')).toBeInTheDocument()
     expect(screen.queryByText('Unnamed run')).toBeNull()
+    expect(screen.getByTestId('run-gate-run')).toHaveTextContent('This run')
     expect(document.body.textContent).not.toMatch(/8d7073a5/)
   })
 })

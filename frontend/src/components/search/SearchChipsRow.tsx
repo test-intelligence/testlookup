@@ -8,8 +8,12 @@
  * (`font-mono text-xs`; the full source token in its title); its × removes
  * that token from the query and re-runs it. Each `parsed.notes` line renders
  * verbatim: an ignored token (unknown key, bad value, …) in muted ink, an
- * unsupported filter or an unresolved release in warning ink. **Syntax** (a
- * closed `Disclosure`, in the page) lists the eight keys.
+ * unsupported filter or an unresolved release in warning ink.
+ *
+ * **Syntax** (`SyntaxHelp`: a closed `Disclosure`, in the page) lists the eight
+ * keys. Issue 999: it is no longer part of this row (which exists only after a
+ * search that used a filter); `SearchSyntaxRow` shows it in the command bar
+ * always, so the keys can be read before any search.
  */
 import { X } from 'lucide-react'
 import Disclosure from '@/components/ui/Disclosure'
@@ -79,7 +83,6 @@ export default function SearchChipsRow({
             </button>
           </span>
         ))}
-        <SyntaxHelp />
       </div>
       {notes.length > 0 && (
         <ul data-search-notes="" className="m-0 mt-2 list-none space-y-0.5 p-0">

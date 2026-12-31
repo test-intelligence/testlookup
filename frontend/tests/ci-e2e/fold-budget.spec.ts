@@ -88,7 +88,7 @@ const ROUTES: FoldRoute[] = [
     route: '/overview',
     path: '/overview',
     handlers: () => OVERVIEW_ON,
-    ready: (p) => p.getByRole('heading', { level: 1, name: 'Dashboard' }),
+    ready: (p) => p.getByRole('heading', { level: 1, name: 'Home' }),
     settle: async (p) => {
       await expectDrawn(sectionFrame(p, 'overview-trend', 'Pass rate trend'), 'trend')
       await expectDrawn(sectionFrame(p, 'overview-donut', 'Status breakdown'), 'donut')
@@ -220,7 +220,7 @@ const ROUTES: FoldRoute[] = [
     route: '/release-gate',
     path: `/release-gate/${RUN_ID}`,
     handlers: () => withGateBlockers(releaseGateOn({ clusters: GATE_CLUSTERS })),
-    ready: (p) => p.getByRole('meter', { name: 'Risk Score' }),
+    ready: (p) => p.getByRole('meter', { name: 'Risk score' }),
     // 961 / 961.
     budget: 1_000,
     table: false,
@@ -229,7 +229,7 @@ const ROUTES: FoldRoute[] = [
     route: '/test-management',
     path: '/test-management',
     handlers: () => TEST_CASES,
-    ready: (p) => p.getByRole('heading', { name: 'Test Case Management', level: 1 }),
+    ready: (p) => p.getByRole('heading', { name: 'Test cases', level: 1 }),
     // 1,020 / 1,039; W13: 1,035 / 1,053 with the saved case views row inside the
     // Cases card (contract §4.1), still under the list-page target.
     budget: 1_100,

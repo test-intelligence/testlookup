@@ -54,7 +54,7 @@ import {
 
 test.use(PINNED_TALL)
 
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const h1 = (name: string) => (p: Page) => p.getByRole('heading', { level: 1, name, exact: true })
 const blur = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
 const caseRow = (p: Page, i: number) => p.locator(`[data-primary] tbody tr[data-case-row="${tmCaseId(i)}"]:not([data-in-page-row])`)
@@ -237,7 +237,7 @@ for (const theme of THEMES_WITH_PAPER) {
 
   test(`/suites: a suite's Edit form under its row with the rename note — ${theme}`, async ({ page }) => {
     const world = suitesEditWorld({ role: 'QA_ENGINEER' })
-    const { api, errors } = await openRollout(page, '/suites', { theme, handlers: world.handlers, ready: h1('Test Suites'), user: world.user })
+    const { api, errors } = await openRollout(page, '/suites', { theme, handlers: world.handlers, ready: h1('Suites'), user: world.user })
     await page.getByRole('button', { name: `Edit ${EMPTY_SUITE_NAME}`, exact: true }).click()
     const form = opened(page, 'Edit suite')
     await form.getByLabel('Name').fill(`${EMPTY_SUITE_NAME} v2`)

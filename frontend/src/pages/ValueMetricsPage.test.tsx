@@ -261,7 +261,7 @@ describe('ValueMetricsPage', () => {
   it('renders neither the decorative workflow ribbon nor the legacy triage-time hero', async () => {
     await renderPage()
 
-    expect(await screen.findByRole('heading', { name: 'Value Metrics' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Value' })).toBeInTheDocument()
     await screen.findByText(/Eng-Hours Saved · Last 30 Days/i)
     expect(screen.queryByText(/Value Realization Workflow/i)).toBeNull()
     expect(screen.queryByText(/Value Capture/i)).toBeNull()
@@ -778,7 +778,7 @@ describe('ValueMetricsPage — By team (W08 TRND-08)', () => {
     expect(within(unassigned).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Unassigned', '10', '—', '1', '2', '—', '1 h'])
     expect(screen.getByText(/Not attributable to a team: 2 h \(runs unblocked by quarantine are counted per run\)/)).toBeInTheDocument()
     expect(screen.getByText('Total 12 h — the headline for these 30 days')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Value Metrics' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Value' })).toBeInTheDocument()
     expect(screen.getByRole('radiogroup', { name: 'Time window' })).toBeInTheDocument()
     expect(screen.queryByText(/Eng-Hours Saved/i)).toBeNull()
   })
@@ -822,7 +822,7 @@ describe('ValueMetricsPage — By team (W08 TRND-08)', () => {
     team.answer = { teams: null, malformed: true, isLoading: false, error: undefined }
     await renderPage('/value-metrics?view=team')
     expect(await screen.findByText('Value by team is not available')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Value Metrics' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Value' })).toBeInTheDocument()
     expect(screen.getByRole('radiogroup', { name: 'View' })).toBeInTheDocument()
   })
 

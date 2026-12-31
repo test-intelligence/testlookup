@@ -191,7 +191,9 @@ describe('SuitesPage: the row', () => {
   it('opens the suite; its last-run link opens the run instead', async () => {
     vi.mocked(testManagementService.listSuites).mockResolvedValue([ran({ last_run_id: 'run-7' })])
     await open()
-    const link = await waitFor(() => row('Smoke').getByRole('link'))
+    // Issue 1000: the name is a link too, so the last-run link is asked for by its cell.
+    const lastRun = () => (screen.getByText('Smoke').closest('tr') as HTMLElement).querySelector('[data-col="last-run"]') as HTMLElement
+    const link = await waitFor(() => within(lastRun()).getByRole('link'))
     fireEvent.click(link)
     expect(where()).toBe('/runs/run-7')
     fireEvent.click(screen.getByText('Smoke'))
@@ -203,8 +205,11 @@ describe('SuitesPage: the row', () => {
     vi.mocked(testManagementService.listSuites).mockResolvedValue([ran({ last_run_id: null as never })])
     await open()
     await row('Smoke').findByText('90.0%')
-    expect(row('Smoke').queryByRole('link')).toBeNull()
-    expect((screen.getByText('Smoke').closest('tr') as HTMLElement).querySelector('[data-col="last-run"]')).toHaveTextContent(/ago$/)
+    // Issue 1000: the row's only link is its name (to the suite); the last run is text.
+    const lastRun = (screen.getByText('Smoke').closest('tr') as HTMLElement).querySelector('[data-col="last-run"]') as HTMLElement
+    expect(within(lastRun).queryByRole('link')).toBeNull()
+    expect(row('Smoke').getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/suites/s-smoke'])
+    expect(lastRun).toHaveTextContent(/ago$/)
   })
 
   it('Edit saves the changed field, closes, and the list shows the new name', async () => {

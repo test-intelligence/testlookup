@@ -287,7 +287,7 @@ export default function ComputeNode({ stage, selected, onSelect, position }: Com
 
       {/* Failed-state retry suffix */}
       {stage.status === 'failed' && (
-        <div className="mt-0.5 flex items-center gap-1.5 leading-tight" style={{ fontSize: CHART_FONT.tick, color: 'var(--status-failed)' }}>
+        <div className="mt-0.5 flex items-center gap-1.5 leading-tight" style={{ fontSize: CHART_FONT.tick, color: 'var(--status-failed-ink)' }}>
           <CircleAlert className="w-3 h-3" />
           retry 1/3 queued
         </div>

@@ -198,10 +198,13 @@ def test_recipes_ask_for_active_defects_not_only_open_ones(prompt):
 
 def test_defect_tools_document_the_statuses_the_api_has():
     tools = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
-    described = tools["get_defects"].description
+    # Issue 989: the statuses are the parameter's own description and list of values, not prose in the tool's.
+    parameter = tools["get_defects"].input_schema["properties"]["resolution_status"]
+    described = tools["get_defects"].description + parameter["description"]
 
     assert all(word in described for word in ("OPEN", "IN_PROGRESS", "RESOLVED", "INVALID", "ACTIVE"))
     assert "WONTFIX" not in described and "DUPLICATE" not in described
+    assert parameter["anyOf"][0]["enum"] == ["OPEN", "IN_PROGRESS", "RESOLVED", "INVALID", "ACTIVE"]
 
 
 def test_an_in_progress_defect_gets_its_own_icon(mcp_request):

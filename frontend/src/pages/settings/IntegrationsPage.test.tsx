@@ -111,7 +111,7 @@ describe('IntegrationsPage', () => {
 
     const badge = await screen.findByText('(set)')
     // Migrated to the per-theme success token so it stays legible in light mode.
-    expect(badge.className).toContain('text-[var(--status-passed)]')
+    expect(badge.className).toContain('text-[var(--status-passed-ink)]')
     expect(badge.className).not.toContain('emerald')
   })
 

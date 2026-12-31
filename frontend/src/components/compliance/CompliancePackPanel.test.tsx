@@ -242,8 +242,8 @@ describe('CompliancePackPanel — signing and verification (W11 REL-11)', () => 
     packsState.packs = [heldPack]
     render(<CompliancePackPanel releaseId="rel-1" />)
 
-    expect(screen.getByText('On hold')).toHaveAttribute('title', 'Held: Audit Q4 sentinel')
-    expect(screen.getByRole('button', { name: 'Hold' })).toBeEnabled()
+    expect(screen.getByText('On legal hold')).toHaveAttribute('title', 'Held: Audit Q4 sentinel')
+    expect(screen.getByRole('button', { name: 'Legal hold' })).toBeEnabled()
     for (const name of ['Retire', 'Delete']) {
       expect(screen.getByRole('button', { name })).toBeDisabled()
       expect(screen.getByRole('button', { name })).toHaveAttribute('title', 'Held: Audit Q4 sentinel')
@@ -256,8 +256,8 @@ describe('CompliancePackPanel — signing and verification (W11 REL-11)', () => 
     packsState.packs = [{ ...heldPack, holds: [] }]
     render(<CompliancePackPanel releaseId="rel-1" />)
 
-    expect(screen.queryByText('On hold')).toBeNull()
-    for (const name of ['Hold', 'Retire', 'Delete']) expect(screen.queryByRole('button', { name })).toBeNull()
+    expect(screen.queryByText('On legal hold')).toBeNull()
+    for (const name of ['Legal hold', 'Retire', 'Delete']) expect(screen.queryByRole('button', { name })).toBeNull()
     perms.extra = {}
   })
 })

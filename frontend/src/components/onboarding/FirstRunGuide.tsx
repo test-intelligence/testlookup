@@ -7,6 +7,7 @@ import { backendUrl } from '@/services/api'
 import { useCliWheel } from '@/hooks/useCliWheel'
 import { usePermissions } from '@/hooks/usePermissions'
 import { buildSteps } from './firstRunSteps'
+import { CLI_UPLOAD_PANEL_ID } from './cliUploadCommands'
 
 function CommandRow({ command }: { command: string }) {
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
@@ -29,13 +30,13 @@ function CommandRow({ command }: { command: string }) {
           aria-label={`Copy command: ${command}`}
           className="shrink-0 text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
         >
-          {status === 'copied' && <Check className="h-3.5 w-3.5 text-[var(--status-passed)]" />}
-          {status === 'failed' && <AlertTriangle className="h-3.5 w-3.5 text-[var(--status-broken)]" />}
+          {status === 'copied' && <Check className="h-3.5 w-3.5 text-[var(--status-passed-ink)]" />}
+          {status === 'failed' && <AlertTriangle className="h-3.5 w-3.5 text-[var(--status-broken-ink)]" />}
           {status === 'idle' && <Copy className="h-3.5 w-3.5" />}
         </button>
       </div>
       {status === 'failed' && (
-        <p role="status" className="mt-1 text-2xs text-[var(--status-broken)]">
+        <p role="status" className="mt-1 text-2xs text-[var(--status-broken-ink)]">
           Couldn't copy automatically — select the command above and press{' '}
           <kbd className="font-mono">Ctrl/⌘-C</kbd>.
         </p>
@@ -50,13 +51,18 @@ function CommandRow({ command }: { command: string }) {
  * Presentational + dismissible (the parent owns persistence via onDismiss).
  */
 /**
- * D-68: where the key for the ingest curl comes from depends on the role. The
- * project's keys (`/settings/api-keys`) are a QA lead's page; a QA engineer owns
- * keys of their own (`/settings/my-api-keys`); a viewer or tester can own none
- * (the API's floor is QA_ENGINEER), so they are told who can upload.
+ * D-68: where the key for the ingest curl comes from depends on the role. A
+ * viewer or tester can own none (the API's floor is QA_ENGINEER), so they are
+ * told who can upload.
+ *
+ * Issue 991: the links say the names on screen. Only an administrator can
+ * generate a project key (Admin → Project → Streaming API keys); a QA lead was
+ * sent there too and found no Generate button. A QA lead and a QA engineer use
+ * a key of their own (My API keys): under Admin → Account for a QA lead, and
+ * through My profile for a QA engineer, whose sidebar has no Admin item.
  */
 function KeyHint() {
-  const { canAccessManagement, hasRole } = usePermissions()
+  const { canAccessManagement, hasRole, isAdmin } = usePermissions()
   if (!hasRole('QA_ENGINEER')) {
     return (
       <p className="mt-1.5 text-2xs text-[var(--color-text-faint)]">
@@ -64,12 +70,12 @@ function KeyHint() {
       </p>
     )
   }
-  const [to, label] = canAccessManagement
-    ? ['/settings/api-keys', 'Settings → API Keys']
-    : ['/settings/my-api-keys', 'Settings → My API keys']
+  const [to, label] = isAdmin
+    ? ['/settings/api-keys', 'Admin → Project → Streaming API keys']
+    : ['/settings/my-api-keys', canAccessManagement ? 'Admin → Account → My API keys' : 'My profile → My API keys']
   return (
     <p className="mt-1.5 text-2xs text-[var(--color-text-faint)]">
-      {canAccessManagement ? 'Generate a project key under' : 'Generate a key of your own under'}{' '}
+      {isAdmin ? 'Generate a project key under' : 'Generate a key of your own under'}{' '}
       <ScopedLink to={to} hintInTitleOnly className="text-[var(--color-accent)] hover:underline">
         {label}
       </ScopedLink>{' '}
@@ -93,6 +99,23 @@ function UploadLink() {
         Upload a report
       </ScopedLink>{' '}
       on the Runs page.
+    </p>
+  )
+}
+
+/**
+ * Issue 987: the CLI command above works once the CLI knows this server and
+ * holds a key. Getting started's "Upload from the CLI" panel has that whole
+ * path (install, `testlookup init`, upload) with this server's address filled in.
+ */
+function CliPanelLink() {
+  return (
+    <p className="mt-2 text-sm text-[var(--color-text-muted)]" data-testid="first-run-cli-panel">
+      First time with the CLI?{' '}
+      <Link to={`/getting-started#${CLI_UPLOAD_PANEL_ID}`} className="text-[var(--color-accent)] hover:underline">
+        Upload from the CLI
+      </Link>{' '}
+      has the commands for this server, from install to a first run.
     </p>
   )
 }
@@ -170,6 +193,7 @@ export default function FirstRunGuide({
                       : 'The CLI is in the repo — install it once from a clone:'}
                   </p>
                   <CommandRow command={s.cliInstall} />
+                  <CliPanelLink />
                 </>
               )}
               {s.apiCommand && (
@@ -188,16 +212,16 @@ export default function FirstRunGuide({
 
       <div className="mt-5 flex flex-wrap gap-2">
         <Link to="/failures" className="btn-secondary text-sm inline-flex items-center gap-1.5">
-          Failure analysis <ArrowRight className="h-3.5 w-3.5" />
+          Failures <ArrowRight className="h-3.5 w-3.5" />
         </Link>
         <ScopedLink to="/flaky" className="btn-ghost text-sm inline-flex items-center gap-1.5">
-          Flaky coach <ArrowRight className="h-3.5 w-3.5" />
+          Flaky tests <ArrowRight className="h-3.5 w-3.5" />
         </ScopedLink>
         <Link to="/release-gate" className="btn-ghost text-sm inline-flex items-center gap-1.5">
-          Release gate <ArrowRight className="h-3.5 w-3.5" />
+          Run gate <ArrowRight className="h-3.5 w-3.5" />
         </Link>
         <Link to="/getting-started" className="btn-ghost text-sm inline-flex items-center gap-1.5">
-          <ListChecks className="h-3.5 w-3.5" /> Setup checklist
+          <ListChecks className="h-3.5 w-3.5" /> Getting started
         </Link>
         {/*
           The docs hand-off stays IN-APP (/docs/getting-started), not an

@@ -101,10 +101,10 @@ export const formatPassRate = (rate?: number | null): string =>
   rate != null ? `${rate.toFixed(1)}%` : '—'
 
 export const statusColor = (status: string): string => ({
-  PASSED:  'text-[var(--status-passed)]',
-  FAILED:  'text-[var(--status-failed)]',
-  BROKEN:  'text-[var(--status-broken)]',
-  SKIPPED: 'text-[var(--status-skipped)]',
+  PASSED:  'text-[var(--status-passed-ink)]',
+  FAILED:  'text-[var(--status-failed-ink)]',
+  BROKEN:  'text-[var(--status-broken-ink)]',
+  SKIPPED: 'text-[var(--status-skipped-ink)]',
   UNKNOWN: 'text-[var(--color-text-secondary)]',
 }[status?.toUpperCase()] ?? 'text-[var(--color-text-secondary)]')
 

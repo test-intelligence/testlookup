@@ -67,8 +67,8 @@ A third, cheaper count feeds the dashboard "Flaky" tile and hard caps: last 10 r
 - **Proposal expiry:** an undecided proposal becomes `EXPIRED` after 7 days (nightly maintenance, 04:00 UTC).
 - **Due dates:** on approval the quarantine window is 14 days by default (1 to 90 on the request), and the SLA "stale" date comes from the project policy (default 14 days). Past the SLA the row is marked stale and a one-time `test.quarantine_stale` notification is sent.
 - **Automatic recheck:** one day before the window ends the nightly job moves the row to `RECHECK_SCHEDULED` and evaluates results since quarantine start. Fewer than 10 results: extended 7 days. Failure ratio under 10%: `RELEASED` automatically ("auto-released after recheck"). Otherwise: `RE_QUARANTINED` with a fresh window and SLA clock.
-- **Release (QA_LEAD+ or project key):** **Release**, or **Promote out** when the row is "Ready to promote"; `POST /api/v1/quarantine/{id}/release`; MCP `release_quarantine`, `promote_ready_quarantines` (batch cap 10).
-- **Pass-streak tracking:** after each finalized run, consecutive fully passed runs are counted. At `promote_after_passes` (default 20): with `auto_promote` on the test is released; with it off (default) the row is flagged "Ready to promote".
+- **Release (QA_LEAD+ or project key):** **End quarantine**, or **End quarantine now** when the row is "Ready to end quarantine"; `POST /api/v1/quarantine/{id}/release`; MCP `release_quarantine`, `promote_ready_quarantines` (batch cap 10).
+- **Pass-streak tracking:** after each finalized run, consecutive fully passed runs are counted. At `promote_after_passes` (default 20): with `auto_promote` on the test is released; with it off (default) the row is flagged "Ready to end quarantine".
 - **Audit:** every transition writes to the settings audit log and the project activity feed.
 - **Evidence:** `backend/app/services/flaky_quarantine_service.py:59-77` (live vs active states), `:80` (7 days), `:83` (14 days), `:96` (10% recheck threshold), `:100-105` (policy defaults), `:890-915` (propose, flag no-op), `:1051-1110` (approve), `:1382-1390` (expiry), `:1445-1483` (recheck scheduling), `:1484-1620` (recheck cycle), `:1657-1700` (stale), `:1742-1760` (pass streak); `backend/app/routers/flaky_quarantine.py:297-333,335-376,379-383,631-655,234-262`; `backend/app/agents/flaky_sentinel_agent.py:125,199-204,241,346-375`; `backend/app/worker/nightly_schedule.py:15-17`; `backend/app/worker/tasks.py:5444-5477`; `backend/migrations/versions/0219_flaky_quarantine_on.py:44-52`; `backend/app/core/config.py:1209,1235`; `mcp/tools/quarantine.py:20,44,106,133,185,230,302,349`.
 
@@ -130,7 +130,7 @@ These are scheduled jobs and pipeline stages, not always-on agents.
 - **Defaults (exact):** `test_globs` = `tests/**`, `**/*.spec.*`, `**/*.test.*`; budgets `max_tests_per_run` 3, `max_attempts_per_test` 2, `validation_reruns` 5, `max_concurrent_open_prs` 2; schedules `daily` (06:00 UTC), `weekly` (Monday 06:15 UTC), `off`.
 - **Runners:** `none` (always errors "no runner configured"), `docker` (patch applied and rerun in an ephemeral container on the worker), `workflow_dispatch` (reruns the unpatched default branch, records a baseline-only result, never opens a PR). Only `docker` can lead to a PR.
 - **Prerequisites for a PR:** `AI_OFFLINE_MODE` off (it defaults to `True`, which blocks fix generation), a configured model, the GitHub integration, the Docker CLI reachable from the worker, a runner image and command template, suggest mode, at least one active quarantine.
-- **Where:** Settings, AI agents (`/settings/ai-agents`, Fixer card); attempts on `/settings/agent-activity`. `GET /api/v1/projects/{project_id}/fixer/config` (read), `POST /api/v1/projects/{project_id}/fixer/run` (project `QA_ENGINEER`+, returns 202), `GET /api/v1/projects/{project_id}/fixer/attempts`, `GET /api/v1/fixer/attempts/{attempt_id}`. Config is written at `/api/v1/projects/{project_id}/agent-configs/fixer` (QA lead).
+- **Where:** **Admin → AI → AI agents** (`/settings/ai-agents`, Fixer card); attempts on `/settings/agent-activity`. `GET /api/v1/projects/{project_id}/fixer/config` (read), `POST /api/v1/projects/{project_id}/fixer/run` (project `QA_ENGINEER`+, returns 202), `GET /api/v1/projects/{project_id}/fixer/attempts`, `GET /api/v1/fixer/attempts/{attempt_id}`. Config is written at `/api/v1/projects/{project_id}/agent-configs/fixer` (QA lead).
 - **Run refusals:** 403 disabled; 422 suggest mode with runner `none`; 409 a run already in flight; 503 broker unavailable.
 - **Attempt statuses:** `selected`, `diagnosing`, `generating`, `validating`, then `validated`, `rejected_globs`, `failed_validation`, `pr_opened`, `error`, `skipped_budget`.
 - **PR outcomes:** polled every 30 minutes; merged = `fixed`, closed unmerged = `not_fixed`.
@@ -145,7 +145,7 @@ These are scheduled jobs and pipeline stages, not always-on agents.
 
 | Level | Values | Where it appears | Source |
 |---|---|---|---|
-| **Run recommendation** (one test run) | `GO`, `CONDITIONAL_GO`, `NO_GO` | Release gate page (`/release-gate`), `GET /api/v1/release-readiness/{run_id}`, runs list filter | `backend/app/services/run_verdict.py:42`; `backend/app/models/postgres.py:3351` |
+| **Run recommendation** (one test run) | `GO`, `CONDITIONAL_GO`, `NO_GO` | Run gate page (`/release-gate`), `GET /api/v1/release-readiness/{run_id}`, runs list filter | `backend/app/services/run_verdict.py:42`; `backend/app/models/postgres.py:3351` |
 | Run recommendation under the review gate | `PENDING_REVIEW` (API), shown as **PENDING** in the UI; `ADVISORY_GO`, `ADVISORY_NO_GO`, `ADVISORY_CONDITIONAL_GO` with `allow_advisory=true` (QA lead or admin) | Only when `REVIEW_GATE_ENFORCED` is on (default `False`) and the report is unreviewed | `backend/app/routers/release_readiness.py:53-79`; `backend/app/services/report_distribution_policy.py:227-262`; `backend/app/core/config.py:597`; `frontend/src/pages/ReleaseGatePage.tsx:61,71` |
 | Run override | `GO`, `NO_GO`, `CONDITIONAL_GO` | Override form and API | `backend/app/routers/release_readiness.py:151-156`; `backend/app/models/postgres.py:10446` |
 | **Release gate** (one release) | `GO`, `NO_GO`, `NOT_EVALUATED`; UI words **Go**, **No-Go**, **Not evaluated**, and **Not evaluated yet** when nobody has evaluated it | Releases page, `GET /api/v1/releases/{id}/gate`, `testlookup release gate`, MCP `get_release_gate`, digests | `backend/app/services/release_gate_service.py:58`; `backend/app/services/release_rollup_service.py:522-566`; `frontend/src/components/releases/gateCopy.ts:14-21` |
@@ -213,7 +213,7 @@ The release-level decision table can store `CONDITIONAL_GO` (`backend/app/servic
   - **Stored decision:** produced by a deep investigation (`POST /api/v1/deep-investigate/{run_id}`, `QA_ENGINEER`+). Deep investigation is on by default (`DEEP_INVESTIGATION_ENABLED = True`) and runs without a language model (every stage has a deterministic fallback).
 - **Scorer failure:** the stage stores `CONDITIONAL_GO` at risk 50 with "manual review required" and logs the substitution.
 - **Model use:** the verdict is arithmetic. A model, when configured, only writes the reasoning text (`reasoning_source` is `llm` or `deterministic`).
-- **Where:** Release gate (`/release-gate`, `/release-gate/:runId`), tabs **Why**, **Context**, **History**; `GET /api/v1/release-readiness/{run_id}` (anyone with access to the run; `404` "No release decision found. Trigger deep investigation first." applies to the stored decision API contract described in the user guide).
+- **Where:** Run gate (`/release-gate`, `/release-gate/:runId`), tabs **Why**, **Context**, **History**; `GET /api/v1/release-readiness/{run_id}` (anyone with access to the run; `404` "No release decision found. Trigger deep investigation first." applies to the stored decision API contract described in the user guide).
 - **Evidence:** `backend/app/services/criticality_service.py:27,45-52,200-230,232-244,258-276`; `backend/app/core/config.py:1003-1004,1089-1095`; `backend/app/services/policy_evaluator_service.py:30,134-152,408-431,737-743`; `backend/app/services/release_council_service.py:85-230,408-472,709-722`; `backend/app/agents/release_risk_agent.py:86,130-146,363-411,741-791`; `backend/app/services/deep_investigation_gate.py:14-21,48-71`; `backend/app/routers/deep_investigation.py:125-143`; `backend/app/routers/release_readiness.py:53-121`; `frontend/src/App.tsx:190-191`.
 
 ### B7. The "council"
@@ -357,7 +357,7 @@ The release-level decision table can store `CONDITIONAL_GO` (`backend/app/servic
 4. Open **Flaky tests** → **Proposed** and approve or reject proposals, so known-flaky tests are quarantined before later runs arrive. Only results that arrive while a quarantine is active are excluded.
 5. Triage real failures and make sure open defects have a severity. An unrated open defect makes the gate Not evaluated; an open Critical or High defect makes it No-Go.
 6. Click **Evaluate gate**. TestLookup records Go, No-Go or Not evaluated with pass rate, evidence count, run count and the blocking list. If the project's own gate policy requires PR test review, or the gate policy in force makes test plan runs block, those count here too (B5).
-7. Read the blockers. For a single run's detail, open **Release gate** for that run; run a deep investigation if you need a stored run decision that can be overridden.
+7. Read the blockers. For a single run's detail, open **Run gate** for that run; run a deep investigation if you need a stored run decision that can be overridden.
 8. If the decision is to proceed against a run-level NO_GO or CONDITIONAL_GO, use **Override decision** with a reason (run level only). The release-level verdict itself cannot be overridden; fix or quarantine, then **Re-evaluate**.
 9. In CI, block the deploy step with `testlookup release gate "<release>"` (exit 0 Go, 1 No-Go, 3 no verdict, 2 error).
 10. Click **Generate pack** to store the evidence ZIP, then **Mark as Released** once every phase is completed or skipped. Afterwards record an incident or rollback if one happens.
@@ -372,7 +372,7 @@ The release-level decision table can store `CONDITIONAL_GO` (`backend/app/servic
 6. Someone fixes the test in the repository. TestLookup counts consecutive passing runs.
 7. Exit, whichever comes first:
    - A QA lead clicks **Release**.
-   - After 20 consecutive passing runs the row reads **Ready to promote** and a QA lead clicks **Promote out** (or it is released automatically if `auto_promote` is on).
+   - After 20 consecutive passing runs the row reads **Ready to end quarantine** and a QA lead clicks **End quarantine now** (or it is released automatically if `auto_promote` is on).
    - The nightly recheck, one day before the window ends, releases it automatically when it has at least 10 results since quarantine start and under 10% failures; otherwise it is re-quarantined for another window, or extended 7 days if there are fewer than 10 results.
 8. Status `RELEASED`; the row moves to **History**. The test counts again from its first untagged result. If it flakes again a new request is created.
 

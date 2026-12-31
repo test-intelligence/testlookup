@@ -12,7 +12,7 @@
 # `CI_MERGE_REQUEST_IID`, actor, and the job URL — so a run opened from a
 # merge request gets the sticky **MR note** and **commit status** once the
 # GitLab integration is configured in TestLookup
-# (Settings → GitLab Integration, `/settings/gitlab`). Nothing here needs a
+# (Admin → Integrations → GitLab, `/settings/gitlab`). Nothing here needs a
 # GitLab token: the MR note + commit status are posted server-side by
 # TestLookup using the PAT you store in that settings page.
 #

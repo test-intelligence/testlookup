@@ -17,6 +17,7 @@ from testlookup_cli.errors import CLIError, response_request_id, validated_reque
 _HTTP = httpx.AsyncClient
 TASK = "11111111-1111-4111-8111-111111111111"
 RUN = "22222222-2222-4222-8222-222222222222"
+PROJECT = "33333333-3333-4333-8333-333333333333"  # an id: a project NAME is looked up first (issue 988)
 
 
 def install(monkeypatch, handler, profiles=None):
@@ -220,7 +221,7 @@ def test_receipt_timeout_keeps_json_parseable_and_prints_request_id_once(monkeyp
     monkeypatch.setattr(upload, "_sleep", sleep)
     report = tmp_path / "report.xml"
     report.write_text("<testsuite/>", encoding="utf-8")
-    result = CliRunner().invoke(app, ["upload", "file", str(report), "-p", "project", "-b", "build", "--wait", "--wait-timeout", "1", "--no-commit-range", "--no-run-context", "-o", "json"])
+    result = CliRunner().invoke(app, ["upload", "file", str(report), "-p", PROJECT, "-b", "build", "--wait", "--wait-timeout", "1", "--no-commit-range", "--no-run-context", "-o", "json"])
     assert result.exit_code == 1
     payload = json.loads(result.stdout)
     assert (payload["task_id"], payload["run_id"], payload["request_id"]) == (TASK, RUN, "last-poll")

@@ -90,6 +90,16 @@ function renderAt(url: string) {
 }
 
 const chipsRow = () => document.querySelector('[data-search-chips]') as HTMLElement | null
+const keysRow = () => document.querySelector('[data-search-keys]') as HTMLElement
+const box = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Search across the workspace' })
+const suggestions = () => Array.from(document.querySelectorAll('[data-search-key-suggestion]')).map((row) => row.getAttribute('data-search-key-suggestion'))
+/** The searches that carried words (the page's own first read browses with an empty query). */
+const typedSearches = () => mockGlobalSearch.mock.calls.map(([params]) => (params as { q: string }).q).filter((q) => q !== '')
+/** Types into the box as a person does: the caret ends behind the text. */
+function typeInto(text: string) {
+  box().focus()
+  fireEvent.change(box(), { target: { value: text } })
+}
 
 beforeEach(() => {
   localStorage.clear()
@@ -137,7 +147,9 @@ describe('SearchPage — filter chips', () => {
     renderAt(`/search?q=${encodeURIComponent(Q)}&scope=all`)
     await screen.findByText('checkout total')
 
-    const toggle = within(chipsRow() as HTMLElement).getByRole('button', { name: /Syntax/ })
+    // Issue 999: Syntax is in the command bar's always-shown keys row, not in the chips row.
+    expect(within(chipsRow() as HTMLElement).queryByRole('button', { name: /Syntax/ })).toBeNull()
+    const toggle = within(keysRow()).getByRole('button', { name: /Syntax/ })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(document.querySelector('[data-search-syntax]')).toBeNull()
     expect(document.querySelector('[role="dialog"]')).toBeNull()
@@ -182,3 +194,88 @@ describe('SearchPage — filter chips', () => {
     expect(chipsRow()).toBeNull()
   })
 })
+
+// Issue 999: "The search box lists its filter keys before any search."
+describe('SearchPage — the filter keys, before any search (issue 999)', () => {
+  const KEYS = ['status', 'suite', 'branch', 'env', 'type', 'since', 'release', 'owner']
+
+  it('lists the eight keys and Syntax inside the command bar with the box empty and nothing searched', async () => {
+    // The page's own first read (an empty query) answers with no `parsed` block.
+    mockGlobalSearch.mockResolvedValue(answer())
+    renderAt('/search')
+    await screen.findByRole('textbox', { name: 'Search across the workspace' })
+    expect(typedSearches()).toEqual([])
+    const row = keysRow()
+    expect(screen.getByRole('region', { name: 'Search' }).contains(row)).toBe(true)
+    expect(within(row).getByText('Filter keys')).toHaveClass('eyebrow')
+    expect(Array.from(row.querySelectorAll('[data-search-key]')).map((key) => key.textContent)).toEqual(KEYS.map((key) => `${key}:`))
+    // Each key says what it looks like and where it applies.
+    expect(row.querySelector('[data-search-key="status"]')).toHaveAttribute('title', 'status:failed (Tests, Runs)')
+    const toggle = within(row).getByRole('button', { name: /Syntax/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
+    expect(Array.from(document.querySelectorAll('[data-syntax-key]')).map((tr) => tr.getAttribute('data-syntax-key'))).toEqual(KEYS)
+    expect(chipsRow()).toBeNull()
+  })
+
+  it('the placeholder has one example, and it uses a key the box accepts', async () => {
+    renderAt('/search')
+    const placeholder = (await screen.findByRole('textbox', { name: 'Search across the workspace' })).getAttribute('placeholder') ?? ''
+    expect(placeholder).toBe('Search test names, errors, builds, branches… Example: checkout status:failed')
+    expect(placeholder.match(/[a-z]+:[a-z]+/g)).toEqual(['status:failed'])
+  })
+
+  it('suggests the keys a word begins while it is typed, and a pick completes the word', async () => {
+    renderAt('/search')
+    await screen.findByRole('textbox', { name: 'Search across the workspace' })
+    expect(suggestions()).toEqual([])
+
+    typeInto('checkout s')
+    expect(suggestions()).toEqual(['status', 'suite', 'since'])
+    typeInto('checkout st')
+    expect(suggestions()).toEqual(['status'])
+    const list = document.querySelector('[data-search-key-suggestions]') as HTMLElement
+    expect(list).toHaveTextContent('status:failed')
+    expect(list).toHaveTextContent('Tests, Runs')
+    expect(list.closest('[role="dialog"]')).toBeNull()
+
+    fireEvent.click(document.querySelector('[data-search-key-suggestion="status"]') as HTMLElement)
+    expect(box()).toHaveValue('checkout status:')
+    await waitFor(() => expect(box().selectionStart).toBe('checkout status:'.length))
+    expect(box()).toHaveFocus()
+    // The key is complete: nothing more to suggest, and nothing was searched by picking.
+    expect(suggestions()).toEqual([])
+    expect(typedSearches()).toEqual([])
+  })
+
+  it('suggests nothing for a word no key begins, for a value, or inside quotes; a search puts the list away', async () => {
+    renderAt('/search')
+    await screen.findByRole('textbox', { name: 'Search across the workspace' })
+    for (const text of ['checkout', 'status:fa', 'suite:"API re', 'checkout ']) {
+      typeInto(text)
+      expect(suggestions(), text).toEqual([])
+    }
+    typeInto('rel')
+    expect(suggestions()).toEqual(['release'])
+    fireEvent.submit(box().closest('form') as HTMLFormElement)
+    expect(suggestions()).toEqual([])
+    await waitFor(() => expect(mockGlobalSearch).toHaveBeenCalledWith(expect.objectContaining({ q: 'rel' })))
+  })
+
+  it('a key in the row goes at the end of what is typed, or completes the word that begins it', async () => {
+    renderAt('/search')
+    await screen.findByRole('textbox', { name: 'Search across the workspace' })
+    const key = (name: string) => keysRow().querySelector(`[data-search-key="${name}"]`) as HTMLElement
+
+    fireEvent.click(key('since'))
+    expect(box()).toHaveValue('since:')
+    typeInto('since:7d checkout')
+    fireEvent.click(key('status'))
+    expect(box()).toHaveValue('since:7d checkout status:')
+    typeInto('since:7d checkout bra')
+    fireEvent.click(key('branch'))
+    expect(box()).toHaveValue('since:7d checkout branch:')
+    await waitFor(() => expect(box()).toHaveFocus())
+  })
+})
+

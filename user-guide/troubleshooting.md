@@ -1,14 +1,16 @@
 # Troubleshooting (operators)
 
-Symptoms that need someone with access to the deployment, configuration or settings pages. For symptoms an end user can check alone (an empty page, a project selector on All Projects, a narrow time window, counts that differ between pages), send them to **Troubleshooting** in the in-app guide (`/docs/troubleshooting`, source [troubleshooting.md](../frontend/src/content/guide/troubleshooting.md)).
+Main source: the one index of symptoms is **Troubleshooting** in the in-app guide (`/docs/troubleshooting` on your instance, source [troubleshooting.md](../frontend/src/content/guide/troubleshooting.md#index-by-symptom)). It lists every symptom the documentation answers and links to the one place with the answer.
+
+This page holds only the answers that need someone with access to the deployment, its configuration or the settings pages. For symptoms an end user can check alone (an empty page, a project selector on All Projects, a narrow time window, counts that differ between pages), send them to the in-app page.
 
 ## First checks
 
 For missing GitHub events, skipped drafts, model pricing or comment failures, see the [PR drafting checks](pull-request-drafts.md#troubleshooting).
 
 - **`/health/details`** on the API (for example `http://localhost:8000/health/details`) reports every dependency and the running build. `/health/ready` is the readiness probe; `/health/live` only says the process is up; `/health/version` is the build identity without probes.
-- **Settings → Integrations → Integration health** shows whether each configured integration is reachable and delivering.
-- **Settings → Security & access → Audit dashboard** shows whether an event or a settings change was recorded at all.
+- **Admin → Integrations → Integration health** shows whether each configured integration is reachable and delivering.
+- **Admin → Security & access → Audit dashboard** shows whether an event or a settings change was recorded at all.
 - The observability stack (metrics, traces, alerts) is described in [architecture/OBSERVABILITY.md](../architecture/OBSERVABILITY.md).
 
 ## A run shows totals but no per-test rows
@@ -24,17 +26,13 @@ Same root cause as above: the shard-queue subscription on the workers. It is not
 
 ## The Upload button is missing on Runs
 
-The `manual_upload` feature flag is off. It is on for a new install; an instance upgraded from an older version keeps its stored value. Turn it on under **Settings → System → Feature flags** (administrators only). See [Connecting CI and test frameworks](getting-results-in.md#1-upload-from-the-dashboard).
+Main source: [There is no Upload report button on Runs](../frontend/src/content/guide/troubleshooting.md#there-is-no-upload-report-button-on-runs). In short: the `manual_upload` feature flag is off; an instance upgraded from an older version keeps its stored value. See [Connecting CI and test frameworks](getting-results-in.md#1-upload-from-the-dashboard).
 
 ## A workflow page says it is turned off
 
 Several workflows sit behind feature flags. All of these are **on** for a new install: quarantine (`flaky_auto_quarantine`), outbound webhooks (`outbound_webhooks`), GitHub checks (`github_checks`), GitLab (`gitlab`), LLM cost-budget enforcement (`llm_cost_budget`), release phase enforcement (`release_phase_gate_enforcement`) and compliance packs (`release_compliance_pack`). An instance upgraded from an older version keeps its stored value for each, so any of them may still be off there. The one exception is `flaky_auto_quarantine`, which an upgrade turns on unless an administrator had changed it. The [feature-flag reference](../docs/operations/feature-flags.md) lists every flag and what it gates.
 
-A flag that "does nothing" after you set it is usually one of:
-
-- `enabled_global` is the master switch. A project list on its own does not turn the flag on.
-- `rollout_percent` is 0.
-- The flag value is cached for about 30 seconds; give it a moment.
+A flag that "does nothing" after you set it: see [A feature flag seems to do nothing](../frontend/src/content/guide/troubleshooting.md#a-feature-flag-seems-to-do-nothing).
 
 ## A webhook, Jira issue or chat notification did not fire
 
@@ -48,7 +46,7 @@ A flag that "does nothing" after you set it is usually one of:
 Rules and the ML classifier run offline by default. The **language-model** tier (Ask AI, narrative reports, generated test cases, investigation narratives) needs a reachable model:
 
 - **No local model running.** On Compose, start the local-LLM profile (`make dev-llm`); on an air-gapped install, side-load the models ([Offline model pack](offline-model-pack.md)).
-- **Analysis mode is Rules or ML.** Ask AI says so and stays hidden from the sidebar until **Settings → AI → AI configuration** uses LLM or Auto mode.
+- **Analysis mode is Rules or ML.** Ask AI says so and stays hidden from the sidebar until **Admin → AI → AI configuration** uses LLM or Auto mode.
 - **A hosted provider is configured while `AI_OFFLINE_MODE` is on.** Offline mode only lets the app reach a model endpoint whose address is loopback or private, so a hosted API is refused.
 
 Analysis never hard-fails on a missing model; it falls back from the language model to ML to rules and records why. See [AI configuration](ai-features.md).

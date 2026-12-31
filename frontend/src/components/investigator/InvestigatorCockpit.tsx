@@ -81,7 +81,7 @@ const HYPOTHESIS_META: Record<HypothesisId, { title: string; icon: typeof Server
 const TRIGGER_LABEL: Record<string, string> = {
   'manual':             'manual',
   'auto:newly_failing': 'auto · newly failing',
-  'auto:gate_no_go':    'auto · gate NO_GO',
+  'auto:gate_no_go':    'auto · gate No-Go',
 }
 
 // ── Small atoms ──────────────────────────────────────────────────────────
@@ -115,7 +115,7 @@ function HypothesisStatusIcon({ status }: { status: InvestigationHypothesis['sta
     )
   }
   if (status === 'validated') {
-    return <Check className="h-3.5 w-3.5" strokeWidth={3} style={{ color: 'var(--status-passed)' }} aria-label="validated" />
+    return <Check className="h-3.5 w-3.5" strokeWidth={3} style={{ color: 'var(--status-passed-ink)' }} aria-label="validated" />
   }
   if (status === 'invalidated') {
     return <X className="h-3.5 w-3.5" strokeWidth={3} style={{ color: 'var(--color-text-faint)' }} aria-label="invalidated" />

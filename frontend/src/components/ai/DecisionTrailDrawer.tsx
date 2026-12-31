@@ -383,11 +383,11 @@ function StatusPill({ status }: { status: string | null }) {
   if (!status) return null
   const tone =
     status === 'completed'
-      ? 'text-[var(--status-passed)] border-[var(--status-passed-bd)]/40'
+      ? 'text-[var(--status-passed-ink)] border-[var(--status-passed-bd)]/40'
       : status === 'failed'
-      ? 'text-[var(--status-failed)] border-[var(--status-failed-bd)]/40'
+      ? 'text-[var(--status-failed-ink)] border-[var(--status-failed-bd)]/40'
       : status === 'passed'
-      ? 'text-[var(--status-passed)] border-[var(--status-passed-bd)]/40'
+      ? 'text-[var(--status-passed-ink)] border-[var(--status-passed-bd)]/40'
       : 'text-[var(--color-text-muted)] border-[var(--color-border)]'
   return (
     <span
@@ -534,8 +534,8 @@ function StageCard({ stage }: { stage: StageDecisionSummary }) {
 }
 
 function StageIcon({ status }: { status: string }) {
-  if (status === 'completed') return <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-passed)]" />
-  if (status === 'failed') return <AlertTriangle className="h-3.5 w-3.5 text-[var(--status-failed)]" />
+  if (status === 'completed') return <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-passed-ink)]" />
+  if (status === 'failed') return <AlertTriangle className="h-3.5 w-3.5 text-[var(--status-failed-ink)]" />
   if (status === 'skipped') return <SkipForward className="h-3.5 w-3.5 text-[var(--color-text-muted)]" />
   return <Info className="h-3.5 w-3.5 text-[var(--color-text-muted)]" />
 }
@@ -549,9 +549,9 @@ function BadgePill({
 }) {
   const toneClass =
     tone === 'warn'
-      ? 'border-[var(--status-broken-bd)]/40 text-[var(--status-broken)]'
+      ? 'border-[var(--status-broken-bd)]/40 text-[var(--status-broken-ink)]'
       : tone === 'error'
-      ? 'border-[var(--status-failed-bd)]/40 text-[var(--status-failed)]'
+      ? 'border-[var(--status-failed-bd)]/40 text-[var(--status-failed-ink)]'
       : 'border-[var(--color-border)] text-[var(--color-text-muted)]'
   return (
     <span
@@ -610,7 +610,7 @@ function PerTestSection({
         label={`Per-test routing (${perTest.length})`}
       />
       {fallbackCount > 0 && (
-        <p className="text-2xs text-[var(--status-broken)]/90">
+        <p className="text-2xs text-[var(--status-broken-ink)]/90">
           {fallbackCount} test{fallbackCount === 1 ? '' : 's'} fell back from the requested engine —
           shown first below.
         </p>
@@ -639,7 +639,7 @@ function PerTestSection({
                 </td>
                 <td className="px-2 py-1.5 text-[var(--color-text-muted)]">
                   {row.fallback_from ? (
-                    <span className="text-[var(--status-broken)]">
+                    <span className="text-[var(--status-broken-ink)]">
                       {row.fallback_from} → {row.analysis_mode}
                     </span>
                   ) : (

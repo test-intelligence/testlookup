@@ -63,3 +63,15 @@ describe('the roles', () => {
     expect(container).toBeEmptyDOMElement()
   })
 })
+
+describe('the copy button (issue 1000)', () => {
+  it('is always shown, one per role, named for its role', () => {
+    render(<RoleActionCard roleActions={ACTIONS} />)
+    const copy = [screen.getByRole('button', { name: 'Copy the QA action' }), screen.getByRole('button', { name: 'Copy the SRE action' })]
+    for (const button of copy) {
+      // It was `opacity-0 group-hover:opacity-100`: drawn only while the pointer was over the card.
+      expect(button.className).not.toMatch(/opacity-0|group-hover/)
+      expect(button.closest('.group')).toBeNull()
+    }
+  })
+})

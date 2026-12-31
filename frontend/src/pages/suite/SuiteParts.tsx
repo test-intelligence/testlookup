@@ -33,10 +33,10 @@ export function PassRateBar({ rate }: { rate: number }) {
 export function LastStatusBadge({ status }: { status: string }) {
   const s = (status || '').toUpperCase()
   const cls =
-    s === 'PASSED'  ? 'bg-[var(--status-passed-bg)] text-[var(--status-passed)] ring-[var(--status-passed-bd)]' :
-    s === 'FAILED'  ? 'bg-[var(--status-failed-bg)] text-[var(--status-failed)] ring-[var(--status-failed-bd)]' :
-    s === 'BROKEN'  ? 'bg-[var(--status-broken-bg)] text-[var(--status-broken)] ring-[var(--status-broken-bd)]' :
-    s === 'SKIPPED' ? 'bg-[var(--status-skipped-bg)] text-[var(--status-skipped)] ring-[var(--status-skipped-bd)]' :
+    s === 'PASSED'  ? 'bg-[var(--status-passed-bg)] text-[var(--status-passed-ink)] ring-[var(--status-passed-bd)]' :
+    s === 'FAILED'  ? 'bg-[var(--status-failed-bg)] text-[var(--status-failed-ink)] ring-[var(--status-failed-bd)]' :
+    s === 'BROKEN'  ? 'bg-[var(--status-broken-bg)] text-[var(--status-broken-ink)] ring-[var(--status-broken-bd)]' :
+    s === 'SKIPPED' ? 'bg-[var(--status-skipped-bg)] text-[var(--status-skipped-ink)] ring-[var(--status-skipped-bd)]' :
                       'bg-[var(--color-bg-card)]/10 text-[var(--color-text-muted)] ring-[var(--color-border)]/20'
   return (
     <span className={clsx('inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ring-1 ring-inset', cls)}>
@@ -48,7 +48,7 @@ export function LastStatusBadge({ status }: { status: string }) {
 /** The "Flaky" pill beside a test name (the analytics' own flag: 3+ runs, 5-95 % failing). */
 export function FlakyPill() {
   return (
-    <span className="flex-shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs font-medium bg-[var(--status-flaky-bg)] text-[var(--status-flaky)] ring-1 ring-inset ring-[var(--status-flaky-bd)]">
+    <span className="flex-shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs font-medium bg-[var(--status-flaky-bg)] text-[var(--status-flaky-ink)] ring-1 ring-inset ring-[var(--status-flaky-bd)]">
       <AlertTriangle aria-hidden="true" className="h-3 w-3" />
       Flaky
     </span>
@@ -141,9 +141,9 @@ export function RecentRunsTable({
             <tr>
               <th className="th text-left">Build</th>
               <th className="th text-right">Date</th>
-              <th className="th text-right text-[var(--status-passed)]">Passed</th>
-              <th className="th text-right text-[var(--status-failed)]">Failed</th>
-              <th className="th text-right text-[var(--status-skipped)]">Skipped</th>
+              <th className="th text-right text-[var(--status-passed-ink)]">Passed</th>
+              <th className="th text-right text-[var(--status-failed-ink)]">Failed</th>
+              <th className="th text-right text-[var(--status-skipped-ink)]">Skipped</th>
               <th className="th min-w-[160px]">Pass Rate</th>
               {wallClocks ? (
                 <th className="th text-right" title="How long this suite took on the clock in the run (not the summed test time)">
@@ -158,9 +158,9 @@ export function RecentRunsTable({
               <tr key={r.test_run_id} className="table-row">
                 <td className="td font-mono text-[var(--color-text-secondary)] text-xs">{r.build_number ?? '—'}</td>
                 <td className="td text-right text-xs text-[var(--color-text-muted)]">{formatSuiteDate(r.run_date)}</td>
-                <td className="td text-right tabular-nums text-[var(--status-passed)]">{r.passed}</td>
-                <td className="td text-right tabular-nums text-[var(--status-failed)]">{r.failed}</td>
-                <td className="td text-right tabular-nums text-[var(--status-skipped)]">{r.skipped}</td>
+                <td className="td text-right tabular-nums text-[var(--status-passed-ink)]">{r.passed}</td>
+                <td className="td text-right tabular-nums text-[var(--status-failed-ink)]">{r.failed}</td>
+                <td className="td text-right tabular-nums text-[var(--status-skipped-ink)]">{r.skipped}</td>
                 <td className="td w-44">
                   <PassRateBar rate={Number(r.pass_rate ?? 0)} />
                 </td>

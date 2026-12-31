@@ -24,7 +24,7 @@ describe('buildDiffModel — sections', () => {
     expect(DIFF_SECTION_ORDER[0]).toBe('provenance')
     expect(model.provenance?.note).toBe('The analysis engine changed between these versions (rules -> llm).')
     expect(model.provenance?.changes).toEqual(['engine rules -> LLM', 'model none -> llama3.1', 'deterministic yes -> no'])
-    expect(model.verdict).toMatchObject({ text: 'Verdict CONDITIONAL_GO -> NO_GO', direction: 'worse', risk: 'risk 55 -> 72 (+17)' })
+    expect(model.verdict).toMatchObject({ text: 'Verdict Conditional -> No-Go', direction: 'worse', risk: 'risk 55 -> 72 (+17)' })
   })
 
   it('without a server note it never claims the engine changed, and a missing risk says "not reported"', () => {
@@ -57,7 +57,7 @@ describe('buildDiffModel — sections', () => {
   it('an unchanged verdict whose risk moved reads "(unchanged)" with the risk delta; nothing moved: no section', () => {
     const diff = versionsDiff()
     const riskOnly = buildDiffModel({ ...diff, verdict: { changed: false, from: 'NO_GO', to: 'NO_GO', direction: 'same', from_risk: 60, to_risk: 72, risk_delta: 12 } })
-    expect(riskOnly.verdict).toMatchObject({ text: 'Verdict NO_GO (unchanged)', risk: 'risk 60 -> 72 (+12)' })
+    expect(riskOnly.verdict).toMatchObject({ text: 'Verdict No-Go (unchanged)', risk: 'risk 60 -> 72 (+12)' })
     const still = buildDiffModel({ ...diff, verdict: { changed: false, from: 'NO_GO', to: 'NO_GO', direction: 'same', from_risk: 72, to_risk: 72, risk_delta: 0 } })
     expect(still.verdict).toBeNull()
   })

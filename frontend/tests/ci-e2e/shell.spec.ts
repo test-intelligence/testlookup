@@ -20,6 +20,7 @@ import { landmark, openProductionPage, type ApiHandlers } from '../lib/productio
 import { networkQuiet, openRollout, requestsTo } from '../lib/rollout'
 import { FAILURES_ON, LAYOUT, NOW, PROJECT_ID, USER } from '../visual/production/fixtures'
 import { RELEASES_PAGE } from '../visual/production/fixtures-pages'
+import { withoutScope } from '../lib/scope-address'
 
 const ready = (p: Page) => landmark(p, 'Failure verdict')
 const navIds = (p: Page) => p.locator('[data-nav-id]').evaluateAll((els) => els.map((el) => el.getAttribute('data-nav-id')))
@@ -72,7 +73,7 @@ test('? > Help for this page opens the Failures topic beside the page, and Open 
   await expect(help).toBeVisible()
   await expect(help.getByRole('heading', { name: 'The path a failure takes' })).toBeVisible()
   // Beside the page, not over it: the page is still Failures, still on screen.
-  await expect(page).toHaveURL(/\/failures$/)
+  await expect(page).toHaveURL((url) => /\/failures$/.test(withoutScope(url)))
   await expect(ready(page)).toBeInViewport()
 
   await page.getByRole('link', { name: /Open in full docs/ }).click()
@@ -155,7 +156,7 @@ test('an unknown path is "Page not found" inside the shell, and the URL stays as
   await expect(page.getByRole('button', { name: 'Help', exact: true })).toBeVisible()
   await expect(page).toHaveTitle('Page not found · TestLookup')
   const links = page.getByRole('navigation', { name: 'Where to go instead' }).getByRole('link')
-  await expect(links).toHaveText(['Overview', 'Search', 'Activity'])
+  await expect(links).toHaveText(['Home', 'Search', 'Activity log'])
   await networkQuiet(page, api)
   expect(api.unhandled).toEqual([])
   expect(errors).toEqual([])
@@ -167,8 +168,8 @@ test('/releases "View full audit log" opens Activity on its Release category, an
     ready: (p) => p.getByRole('heading', { level: 1, name: 'Releases' }),
   })
   await page.getByRole('link', { name: /View full audit log/ }).click()
-  await expect(page).toHaveURL(/\/activity\?category=release$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible()
+  await expect(page).toHaveURL((url) => /\/activity\?category=release$/.test(withoutScope(url)))
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity log' })).toBeVisible()
   await expect(page.getByRole('combobox', { name: 'Filter by category' })).toHaveValue('release')
   await expect(page.getByText('Release 2026.10 created')).toBeVisible()
   await expect.poll(() => requestsTo(api, /\/activity$/).some((line) => line.includes('category=release'))).toBe(true)
@@ -177,7 +178,7 @@ test('/releases "View full audit log" opens Activity on its Release category, an
 
   // A bookmark of the old href (it was linked, never routed) forwards the same way.
   await page.goto('/audit')
-  await expect(page).toHaveURL(/\/activity\?category=release$/)
+  await expect(page).toHaveURL((url) => /\/activity\?category=release$/.test(withoutScope(url)))
   await expect(page.getByRole('combobox', { name: 'Filter by category' })).toHaveValue('release')
   await networkQuiet(page, api)
   expect(api.unhandled).toEqual([])

@@ -54,7 +54,7 @@ const P = PROJECT_ID
 // draws no chart (`fold-release-gate.spec.ts` proves that load asks neither
 // the run nor chart-data). Every load here opens Context by its URL.
 const PATH = `/release-gate/${RUN_ID}?tab=context`
-const ready = (p: Page) => p.getByRole('meter', { name: 'Risk Score' })
+const ready = (p: Page) => p.getByRole('meter', { name: 'Risk score' })
 
 /** The five releases compared for the run in 2026.09: its own first, then the newest four with runs. */
 const COMPARED = [RELEASE_ID.current, RELEASE_ID.planned, RELEASE_ID.august, RELEASE_ID.hostile, RELEASE_ID.july]
@@ -105,12 +105,12 @@ async function holdContextChunk(page: Page) {
 
 /** The recommendation card (ring included), its text and the ring's reading. */
 async function verdict(page: Page) {
-  const card = cardAround(page.getByText('Risk Score', { exact: true }))
+  const card = cardAround(page.getByText('Risk score', { exact: true }))
   await expect(card).toContainText('Recommendation')
   return {
     markup: await normalisedMarkup(card),
     text: (await card.innerText()).trim(),
-    ring: await card.getByRole('meter', { name: 'Risk Score' }).getAttribute('aria-valuenow'),
+    ring: await card.getByRole('meter', { name: 'Risk score' }).getAttribute('aria-valuenow'),
   }
 }
 
@@ -142,9 +142,9 @@ test.describe('Release gate, everything on screen (1280 x 2400)', () => {
     )
 
     // Placement (rule 2.5.1): after the recommendation card, outside it, above the cluster list.
-    const card = cardAround(page.getByText('Risk Score', { exact: true }))
+    const card = cardAround(page.getByText('Risk score', { exact: true }))
     const order = await page.evaluate(() => {
-      const ring = document.querySelector('[role="meter"][aria-label="Risk Score"]') as Element
+      const ring = document.querySelector('[role="meter"][aria-label="Risk score"]') as Element
       const cardEl = ring.closest('.card, section, .rounded-xl') as Element
       const ctx = document.querySelector('[data-catalogue-section="gate-context"]') as Element
       const list = Array.from(document.querySelectorAll('h1,h2,h3')).find((h) => h.textContent?.trim() === 'Linked Failure Clusters') as Element

@@ -36,15 +36,21 @@ import { describeDowngrade } from '@/utils/passRateBands'
 import { isRunInProgress } from '@/utils/runPassRate'
 import RingGauge from '@/components/charts/RingGauge'
 import { bandsTone, formatGaugeNumber, type GaugeBands } from '@/components/charts/gaugeBar.model'
+import { RISK_SCORE_BANDS, riskBands, scoreDirectionText } from '@/components/charts/scoreScale'
+import RunPicker from '@/components/runs/RunPicker'
+import StatusBadge from '@/components/ui/StatusBadge'
 import { GateContextPending } from '@/components/reports/catalogue/GateContextHeader'
 import { lazyWithRetry } from '@/utils/lazyWithRetry'
 import { formatCompactDateTime, formatDay } from '@/utils/formatters'
 import { runName, runSeqLabel } from '@/utils/formatters'
-import { DECISION_LABEL } from '@/components/ui/statusVocabulary'
+import { DECISION_LABEL, decisionLabel } from '@/components/ui/statusVocabulary'
+import { policyWordsIn } from '@/content/labels'
 import {
   describeBandHold,
+  describeDecidingRule,
   describeVerdictThresholds,
   rulesNotChecked,
+  verdictThresholds,
   type AnalysisChanged,
   type BandFloor,
 } from './releaseGateModel'
@@ -62,13 +68,13 @@ type Recommendation = 'GO' | 'NO_GO' | 'CONDITIONAL_GO' | 'PENDING'
 
 // The decided words are the one vocabulary's (W29a UIX-03): Go / Conditional / No-Go.
 const REC_CONFIG: Record<Recommendation, { label: string; colour: string; bg: string; icon: React.ElementType }> = {
-  GO:              { label: DECISION_LABEL.go,          colour: 'text-[var(--status-passed)]', bg: 'bg-[var(--status-passed-bg)]/20 border-[var(--status-passed-bd)]/30', icon: CheckCircle },
-  NO_GO:           { label: DECISION_LABEL.no_go,       colour: 'text-[var(--status-failed)]',     bg: 'bg-[var(--status-failed-bg)]/20 border-[var(--status-failed-bd)]/30',         icon: XCircle     },
-  CONDITIONAL_GO:  { label: DECISION_LABEL.conditional, colour: 'text-[var(--status-broken)]',   bg: 'bg-[var(--status-broken-bg)]/20 border-[var(--status-broken-bd)]/30',     icon: AlertTriangle },
+  GO:              { label: DECISION_LABEL.go,          colour: 'text-[var(--status-passed-ink)]', bg: 'bg-[var(--status-passed-bg)]/20 border-[var(--status-passed-bd)]/30', icon: CheckCircle },
+  NO_GO:           { label: DECISION_LABEL.no_go,       colour: 'text-[var(--status-failed-ink)]',     bg: 'bg-[var(--status-failed-bg)]/20 border-[var(--status-failed-bd)]/30',         icon: XCircle     },
+  CONDITIONAL_GO:  { label: DECISION_LABEL.conditional, colour: 'text-[var(--status-broken-ink)]',   bg: 'bg-[var(--status-broken-bg)]/20 border-[var(--status-broken-bd)]/30',     icon: AlertTriangle },
   // Used when the decision has no test evidence to grade — backend can still
   // return GO/NO_GO from policy defaults, but the UI shouldn't surface a
   // verdict against zero data.
-  PENDING:         { label: 'PENDING',         colour: 'text-[var(--color-text-secondary)]', bg: 'bg-[var(--color-bg-secondary)]/40 border-[var(--color-border)]', icon: HelpCircle },
+  PENDING:         { label: 'Pending',         colour: 'text-[var(--color-text-secondary)]', bg: 'bg-[var(--color-bg-secondary)]/40 border-[var(--color-border)]', icon: HelpCircle },
 }
 
 /** The verdict card lists this many blockers; the rest are one click away in Why. */
@@ -79,13 +85,13 @@ const GATE_TABS = ['why', 'context', 'history'] as const
 type GateTab = (typeof GATE_TABS)[number]
 
 /**
- * The risk arc's bands follow the verdict's own thresholds: under 20 is GO, 55 and up is NO_GO, between is
- * CONDITIONAL_GO (`criticality_service._GO_THRESHOLD` / `_NO_GO_THRESHOLD`). They were 40 and 70, so a
+ * The risk arc's bands follow the verdict's own thresholds: under 20 is Go, 55 and up is No-Go, between is
+ * Conditional (`criticality_service._GO_THRESHOLD` / `_NO_GO_THRESHOLD`). They were 40 and 70, so a
  * Conditional risk of 30 drew green and a No-Go risk of 60 drew amber (S-B-1). LOWER is better — the reverse
- * of a pass rate — and the direction is said here, not buried in a colour ternary.
+ * of a pass rate — and the direction is printed under the ring (issue 992). The edges are the one risk
+ * scale's (`components/charts/scoreScale.ts`); a policy that moved the two lines passes its own.
  */
-export const RISK_SCORE_BANDS: GaugeBands = { direction: 'lower-is-better', thresholds: [20, 55] }
-const riskTone = bandsTone(RISK_SCORE_BANDS)
+export { RISK_SCORE_BANDS }
 
 /**
  * The kit's ring (OD-6). It replaced a hand-drawn semicircle whose track was
@@ -93,15 +99,20 @@ const riskTone = bandsTone(RISK_SCORE_BANDS)
  * light theme the score was white on a white card. Every colour is a token
  * now, and the ring is a named meter.
  */
-function RiskGauge({ score }: { score: number }) {
+function RiskGauge({ score, bands = RISK_SCORE_BANDS }: { score: number; bands?: GaugeBands }) {
   return (
-    <RingGauge
-      value={score}
-      caption="Risk Score"
-      format={formatGaugeNumber}
-      tone={riskTone}
-      size={120}
-    />
+    <div data-risk-gauge="" data-score-edges={bands.thresholds.join(',')} className="flex shrink-0 flex-col items-center">
+      <RingGauge
+        value={score}
+        caption="Risk score"
+        format={formatGaugeNumber}
+        tone={bandsTone(bands)}
+        size={120}
+      />
+      <span data-score-direction="lower-is-better" className="text-xs text-[var(--color-text-muted)]">
+        {scoreDirectionText('risk')}
+      </span>
+    </div>
   )
 }
 
@@ -132,11 +143,11 @@ function OverrideHistory({ entries }: { entries: OverrideAuditEntry[] }) {
             <div className="flex items-center gap-2">
               {/* D-101: "Go → No-Go", not the raw "GO → NO_GO". */}
               <span className={clsx('text-xs font-medium', REC_CONFIG[entry.before_recommendation as Recommendation]?.colour ?? 'text-[var(--color-text-muted)]')}>
-                {REC_CONFIG[entry.before_recommendation as Recommendation]?.label ?? entry.before_recommendation}
+                {REC_CONFIG[entry.before_recommendation as Recommendation]?.label ?? decisionLabel(entry.before_recommendation)}
               </span>
               <span className="text-[var(--color-text-faint)]">→</span>
               <span className={clsx('text-xs font-medium', REC_CONFIG[entry.after_recommendation as Recommendation]?.colour ?? 'text-[var(--color-text-muted)]')}>
-                {REC_CONFIG[entry.after_recommendation as Recommendation]?.label ?? entry.after_recommendation}
+                {REC_CONFIG[entry.after_recommendation as Recommendation]?.label ?? decisionLabel(entry.after_recommendation)}
               </span>
             </div>
             <p className="text-xs text-[var(--color-text-muted)] mt-1">{entry.reason}</p>
@@ -223,6 +234,26 @@ export default function ReleaseGatePage() {
 
   const { data: recentRunsData } = useRuns({ page: 1, size: 10 })
 
+  // Issue 992: this gate is about ONE run. The page opens on the newest finished run by itself (the effect
+  // below), so the header names the run and offers another one, from the same picker Run Compare uses.
+  // The name is the one the subtitle prints (the decision's build, else the recent list's): the picker makes
+  // no read of its own for it (the page's "no run read before Context is opened" budget, fold-release-gate).
+  const openRunName = decision?.build_number
+    ? `Build ${decision.build_number}`
+    : runName(recentRunsData?.items.find((r) => r.id === runId), 'This run')
+  const runPicker = runId ? (
+    <div className="w-72" data-run-gate-picker="">
+      <RunPicker
+        label="Run"
+        value={runId}
+        onChange={(picked) => { if (picked && picked !== runId) navigate(`/release-gate/${picked}`) }}
+        testId="run-gate-run"
+        align="right"
+        selectedLabel={openRunName}
+      />
+    </div>
+  ) : null
+
   useEffect(() => {
     if (runId || isAllProjects) return
     const recent = recentRunsData?.items ?? []
@@ -240,8 +271,8 @@ export default function ReleaseGatePage() {
       <div className="space-y-4">
         <PageHeader
           compact
-          title="Release Gate"
-          subtitle="Recent runs across all projects — select a run to view its gate decision"
+          title="Run gate"
+          subtitle="Recent runs across all projects: pick a run to see its gate decision"
           helpTopic={HELP_TOPIC}
         />
         {runs.length === 0 ? (
@@ -274,21 +305,15 @@ export default function ReleaseGatePage() {
                       {run.created_at ? formatDay(run.created_at) : '—'}
                     </td>
                     <td className="td">
-                      <span className={clsx(
-                        'inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ring-1 ring-inset',
-                        run.status === 'passed' ? 'bg-[var(--status-passed-bg)]/10 text-[var(--status-passed)] ring-[var(--status-passed)]/20' :
-                        run.status === 'failed' ? 'bg-[var(--status-failed-bg)]/10 text-[var(--status-failed)] ring-[var(--status-failed)]/20' :
-                        'bg-[var(--color-bg-card)]/10 text-[var(--color-text-muted)] ring-[var(--color-border)]/20',
-                      )}>
-                        {(run.status ?? 'unknown').toUpperCase()}
-                      </span>
+                      {/* Issue 992: the standard status pill and its words, never the stored value in capitals. */}
+                      <StatusBadge status={run.status ?? 'unknown'} />
                     </td>
                     <td className="td text-right">
                       <button
                         onClick={() => navigate(`/release-gate/${run.id}`)}
                         className="text-xs text-[var(--color-text)] hover:text-[var(--color-text-secondary)] transition-colors"
                       >
-                        View Gate →
+                        Open run gate →
                       </button>
                     </td>
                   </tr>
@@ -306,7 +331,7 @@ export default function ReleaseGatePage() {
       <EmptyState
         icon={<Shield className="h-10 w-10" />}
         title="No run selected"
-        description="Navigate to a test run to see the release gate decision."
+        description="Pick a run to see its gate decision."
       />
     )
   }
@@ -324,9 +349,10 @@ export default function ReleaseGatePage() {
       <div className="space-y-4">
         <PageHeader
           compact
-          title="Release Gate"
+          title="Run gate"
           subtitle={runName(recentRunsData?.items.find((r) => r.id === runId), 'this run')}
           helpTopic={HELP_TOPIC}
+          actions={runPicker}
         />
         {releaseStrip}
         <EmptyState
@@ -377,7 +403,7 @@ export default function ReleaseGatePage() {
   const conditions = decision.conditions_for_go
   const cardList = blockers.length > 0
     ? { label: 'Top blockers', items: blockers }
-    : conditions.length > 0 ? { label: 'Conditions for GO', items: conditions } : null
+    : conditions.length > 0 ? { label: `Conditions for ${DECISION_LABEL.go}`, items: conditions } : null
 
   // W11 GATE-04: the read-time band policy (no server change: the council
   // response has carried these fields since TL-2026-09-19-01-008).
@@ -390,6 +416,9 @@ export default function ReleaseGatePage() {
   const bandFloor = decision as ReleaseCouncilDecision & BandFloor
   const appliedBands = bandFloor.pass_rate_bands ?? null
   const thresholdsLine = describeVerdictThresholds(decision.input_snapshot, appliedBands)
+  // Issue 992: the ring's two edges are the lines this verdict was decided with (the defaults without a policy).
+  const lines = verdictThresholds(decision.input_snapshot)
+  const decidingRule = describeDecidingRule({ ...decision, ...bandFloor, band_downgrades: bandDowngrades })
   const bandHold = bandFloor.band_held_back
     ? describeBandHold(decision.pass_rate, bandFloor.release_readiness_band, appliedBands)
     : null
@@ -428,11 +457,12 @@ export default function ReleaseGatePage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="Release Gate"
+        title="Run gate"
         subtitle={`${decision.build_number ? `Build ${decision.build_number}` : runName(recentRunsData?.items.find((r) => r.id === runId), 'this run')} — ${decision.synthesized ? "quick look from this run's results" : 'release decision'}`}
         helpTopic={HELP_TOPIC}
         actions={
           <>
+            {runPicker}
             <SuiteBadge
               primary={(decision as unknown as { primary_suite_name?: string | null; suite_names?: string[] | null }).primary_suite_name}
               all={(decision as unknown as { suite_names?: string[] | null }).suite_names}
@@ -476,8 +506,8 @@ export default function ReleaseGatePage() {
           role="status"
           className="flex items-start justify-between gap-3 rounded-lg border border-[var(--status-broken-bd)]/40 bg-[var(--status-broken-bg)]/10 px-4 py-2.5"
         >
-          <div className="flex items-start gap-2 text-sm text-[var(--status-broken)]">
-            <Shield className="mt-0.5 h-4 w-4 flex-shrink-0 text-[var(--status-broken)]" />
+          <div className="flex items-start gap-2 text-sm text-[var(--status-broken-ink)]">
+            <Shield className="mt-0.5 h-4 w-4 flex-shrink-0 text-[var(--status-broken-ink)]" />
             <div>
               <strong className="font-semibold">Quick-look decision.</strong>{' '}
               Derived from this run&apos;s aggregates because deep investigation
@@ -517,10 +547,24 @@ export default function ReleaseGatePage() {
             {hasEvidence && decision.pass_rate != null && (
               <p className="text-sm text-[var(--color-text-muted)] mt-1">Pass rate: {decision.pass_rate.toFixed(1)}%</p>
             )}
-            {hasEvidence && thresholdsLine && (
-              <p data-verdict-thresholds="" className="text-xs text-[var(--color-text-muted)] mt-1">{thresholdsLine}</p>
+            {/* Issue 992: the ONE rule that decided, before the list of every line the gate has. When the
+                pass-rate band or a hard cap decided, this sentence is the band-hold line (it was a second
+                paragraph, "Held back by the pass-rate band: …", under the thresholds). */}
+            {hasEvidence && decidingRule && (
+              <p
+                data-deciding-rule=""
+                data-band-hold={bandFloor.band_held_back ? '' : undefined}
+                className="text-sm font-medium text-[var(--color-text)] mt-1"
+              >
+                {decidingRule}
+              </p>
             )}
-            {hasEvidence && bandHold && (
+            {hasEvidence && thresholdsLine && (
+              <p data-verdict-thresholds="" className="text-xs text-[var(--color-text-muted)] mt-1">
+                {decidingRule ? 'All the lines: ' : ''}{thresholdsLine}
+              </p>
+            )}
+            {hasEvidence && bandHold && !decidingRule && (
               <p data-band-hold="" className="text-xs text-[var(--ui-warning)] mt-1">{bandHold}</p>
             )}
             {analysisChanged && (
@@ -531,19 +575,20 @@ export default function ReleaseGatePage() {
               </p>
             )}
             {hasEvidence && decision.original_recommendation && decision.original_recommendation !== decision.recommendation && (
-              <p className="text-xs text-[var(--status-broken)] mt-1">
-                Original recommendation: {decision.original_recommendation}
-                {decision.original_risk_score != null && ` (score: ${decision.original_risk_score})`}
+              <p className="text-xs text-[var(--status-broken-ink)] mt-1">
+                {/* Issue 992: the verdict's word, never the stored "NO_GO (score: 35)". */}
+                Before the override: {decisionLabel(decision.original_recommendation)}
+                {decision.original_risk_score != null && ` (risk score ${decision.original_risk_score}, ${scoreDirectionText('risk')})`}
               </p>
             )}
             {decision.human_override && (
-              <p className="text-xs text-[var(--status-broken)] mt-1">
+              <p className="text-xs text-[var(--status-broken-ink)] mt-1">
                 <span className="uppercase tracking-wider">Human override applied:</span>{' '}
                 <span className="text-[var(--color-text-secondary)]">{decision.human_override}</span>
               </p>
             )}
           </div>
-          {hasEvidence && !scorerFailed && <RiskGauge score={decision.risk_score} />}
+          {hasEvidence && !scorerFailed && <RiskGauge score={decision.risk_score} bands={riskBands(lines.go, lines.noGo)} />}
           {hasEvidence && scorerFailed && (
             <p
               data-risk-not-scored=""
@@ -574,7 +619,7 @@ export default function ReleaseGatePage() {
             <ul aria-label={cardList.label} className="space-y-1">
               {cardList.items.slice(0, TOP_BLOCKERS).map((item, i) => (
                 <li key={i} className="flex items-start gap-2 text-sm text-[var(--color-text-secondary)]">
-                  <span className={clsx('mt-0.5 shrink-0', blockers.length > 0 ? 'text-[var(--status-failed)]' : 'text-[var(--status-broken)]')}>
+                  <span className={clsx('mt-0.5 shrink-0', blockers.length > 0 ? 'text-[var(--status-failed-ink)]' : 'text-[var(--status-broken-ink)]')}>
                     {blockers.length > 0 ? '✕' : '→'}
                   </span>
                   {item}
@@ -682,13 +727,13 @@ export default function ReleaseGatePage() {
               {blockers.length > 0 && (
                 <div className="card">
                   <h3 className="text-sm font-semibold text-[var(--color-text)] mb-3 flex items-center gap-2">
-                    <XCircle className="w-4 h-4 text-[var(--status-failed)]" />
+                    <XCircle className="w-4 h-4 text-[var(--status-failed-ink)]" />
                     Blocking Issues
                   </h3>
                   <ul className="space-y-2">
                     {blockers.map((issue, i) => (
                       <li key={i} className="flex items-start gap-2 text-sm text-[var(--color-text-secondary)]">
-                        <span className="text-[var(--status-failed)] mt-0.5 shrink-0">✕</span>
+                        <span className="text-[var(--status-failed-ink)] mt-0.5 shrink-0">✕</span>
                         {issue}
                       </li>
                     ))}
@@ -700,13 +745,13 @@ export default function ReleaseGatePage() {
               {conditions.length > 0 && (
                 <div className="card">
                   <h3 className="text-sm font-semibold text-[var(--color-text)] mb-3 flex items-center gap-2">
-                    <Zap className="w-4 h-4 text-[var(--status-broken)]" />
-                    Conditions for GO
+                    <Zap className="w-4 h-4 text-[var(--status-broken-ink)]" />
+                    Conditions for {DECISION_LABEL.go}
                   </h3>
                   <ul className="space-y-2">
                     {conditions.map((cond, i) => (
                       <li key={i} className="flex items-start gap-2 text-sm text-[var(--color-text-secondary)]">
-                        <span className="text-[var(--status-broken)] mt-0.5 shrink-0">→</span>
+                        <span className="text-[var(--status-broken-ink)] mt-0.5 shrink-0">→</span>
                         {cond}
                       </li>
                     ))}
@@ -727,10 +772,11 @@ export default function ReleaseGatePage() {
                 {decision.rule_evaluations.map((ev: { rule_id: string; rule_name: string; passed: boolean; action: string; message: string }) => (
                   <div key={ev.rule_id} className="flex items-center justify-between bg-[var(--color-bg-secondary)]/60 rounded-lg px-3 py-2 text-sm">
                     <div className="flex items-center gap-2">
-                      <span className={clsx('w-2 h-2 rounded-full', ev.passed ? 'bg-[var(--status-passed-bg)]' : ev.action === 'BLOCK' ? 'bg-[var(--status-failed-bg)]' : 'bg-[var(--status-broken-bg)]')} />
+                      <span aria-hidden="true" className={clsx('w-2 h-2 shrink-0 rounded-full', ev.passed ? 'bg-[var(--ui-success)]' : ev.action === 'BLOCK' ? 'bg-[var(--ui-danger)]' : 'bg-[var(--ui-warning)]')} />
+                      <span className="text-xs text-[var(--color-text-muted)]">{ev.passed ? 'Passed' : ev.action === 'BLOCK' ? 'Blocked' : 'Warning'}</span>
                       <span className="text-[var(--color-text-secondary)]">{ev.rule_name}</span>
                     </div>
-                    <span className={clsx('text-xs', ev.passed ? 'text-[var(--color-text-muted)]' : 'text-[var(--status-failed)]')}>{ev.message}</span>
+                    <span className={clsx('text-xs', ev.passed ? 'text-[var(--color-text-muted)]' : 'text-[var(--status-failed-ink)]')}>{policyWordsIn(ev.message)}</span>
                   </div>
                 ))}
               </div>
@@ -753,7 +799,7 @@ export default function ReleaseGatePage() {
                 {decision.open_defects_by_component.map((d) => (
                   <div key={d.component} className="flex items-center justify-between bg-[var(--color-bg-secondary)]/60 rounded-lg px-3 py-2">
                     <span className="text-sm text-[var(--color-text-secondary)]">{d.component}</span>
-                    <span className="text-sm font-mono text-[var(--status-failed)]">{d.count}</span>
+                    <span className="text-sm font-mono text-[var(--status-failed-ink)]">{d.count}</span>
                   </div>
                 ))}
               </div>

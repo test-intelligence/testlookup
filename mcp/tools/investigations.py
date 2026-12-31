@@ -165,11 +165,19 @@ def register(mcp) -> None:  # noqa: ANN001
     @mcp.tool()
     async def list_investigations(project_id: str, limit: int = 20) -> dict:
         """
-        Recent investigations for a project, newest first — id, run,
-        status, primary cause + confidence when complete.
+        A project's most recent Investigator runs, newest first, as `{ok, items, total}`. Each item has the
+        investigation's `id`, its `run_id` and build number, `status`, `mode`, who or what started it, the
+        start and completion times and, once it is complete, `primary_cause` and `confidence`.
+
+        Use it to find an investigation, or to see what was investigated before starting another.
+        `get_investigation` has one investigation in full (hypotheses, verdict, recommended actions);
+        `start_investigation` starts one for a run.
+
+        `project_id` is a project's id or exact name from `list_projects`. An item's `id` is the
+        `investigation_id` that `get_investigation` takes.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             limit: Max entries to return (1-100, default 20).
         """
         try:

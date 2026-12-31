@@ -123,7 +123,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
       { to: '/value-metrics', label: 'Value' },
     ],
   },
-  { id: 'release-gate', label: 'Release gate', icon: Shield, to: '/release-gate', section: 'RELEASE', owns: ['/release-gate'] },
+  // The gate of ONE run (issue 992). A release's own gate is a panel on Releases, titled "Release gate".
+  { id: 'release-gate', label: 'Run gate', icon: Shield, to: '/release-gate', section: 'RELEASE', owns: ['/release-gate'] },
   {
     id: 'releases',
     label: 'Releases',

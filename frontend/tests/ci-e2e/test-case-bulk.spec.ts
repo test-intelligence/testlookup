@@ -45,7 +45,7 @@ const CASES = '/api/v1/test-management/cases'
 const BULK = `${CASES}/bulk`
 const MEMBERS = `/api/v1/projects/${P}/members`
 const V2 = { test_case_lifecycle_v2: true }
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const caseRow = (p: Page, i: number) => p.locator(`[data-primary] tbody tr[data-case-row="${tmCaseId(i)}"]:not([data-in-page-row])`)
 const selectBox = (p: Page, i: number) => p.getByRole('checkbox', { name: `Select ${tmCaseTitle(i)}`, exact: true })
 const bar = (p: Page) => p.getByRole('toolbar', { name: 'Bulk edit' })
@@ -165,7 +165,7 @@ test('Ctrl+E opens the bar with its hint and focuses Action, never while typing 
   await page.keyboard.press('Control+e')
   await expect(bar(page), 'not while typing').toHaveCount(0)
 
-  await page.getByRole('heading', { name: 'Test Case Management', level: 1 }).click()
+  await page.getByRole('heading', { name: 'Test cases', level: 1 }).click()
   await page.keyboard.press('Control+e')
   await expect(bar(page)).toBeVisible()
   await expect(bar(page).getByText(HINT, { exact: true })).toBeVisible()
@@ -195,7 +195,7 @@ test('a viewer: no checkbox, no header box, no hint in the footer; Ctrl+E opens 
   const { world, api, errors } = await open(page, { user: VIEWER })
   await expect(page.getByRole('checkbox', { name: /^Select / })).toHaveCount(0)
   await expect(footer(page)).toHaveText('9 of 9')
-  await page.getByRole('heading', { name: 'Test Case Management', level: 1 }).click()
+  await page.getByRole('heading', { name: 'Test cases', level: 1 }).click()
   await page.keyboard.press('Control+e')
   await networkQuiet(page, api)
   await expect(bar(page)).toHaveCount(0)

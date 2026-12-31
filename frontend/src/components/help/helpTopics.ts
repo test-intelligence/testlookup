@@ -34,7 +34,7 @@ export const HELP_TOPICS: Readonly<Record<string, HelpTopic>> = {
   '/coverage': { topic: 'dashboards', anchor: 'coverage-means-executed-not-code' },
   '/explore': { topic: 'dashboards', anchor: 'explorer' },
   // Pinned by SuiteCasesPage.test.tsx (topic only).
-  '/suites': { topic: 'concepts', anchor: 'definitions' },
+  '/suites': { topic: 'concepts', anchor: 'glossary' },
   '/canonical-test-cases': { topic: 'test-management', anchor: 'an-observed-tests-page' },
   '/test-management': { topic: 'test-management', anchor: 'test-cases' },
   '/reports': { topic: 'reports', anchor: 'the-summary-report' },
@@ -68,6 +68,7 @@ export const HELP_TOPICS: Readonly<Record<string, HelpTopic>> = {
   '/settings/integration-health': { topic: 'administration', anchor: 'integration-health' },
   '/settings/api-keys': { topic: 'administration', anchor: 'api-keys' },
   '/settings/my-api-keys': { topic: 'administration', anchor: 'api-keys' },
+  '/settings/my-assistants': { topic: 'administration', anchor: 'my-assistants' },
   '/settings/retention': { topic: 'administration', anchor: 'retention-and-purge' },
   '/settings/expected-runs': { topic: 'administration', anchor: 'expected-runs' },
   '/settings/test-case-fields': { topic: 'administration', anchor: 'test-case-fields' },

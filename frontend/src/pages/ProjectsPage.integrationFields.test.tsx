@@ -64,7 +64,7 @@ async function openEdit() {
   storeState.refreshProjects.mockImplementation(async () => [PAYMENTS])
   render(<ProjectsPage />)
   await screen.findByText(PAYMENTS.name)
-  const card = screen.getByText(PAYMENTS.name, { selector: 'p' }).closest('.card') as HTMLElement
+  const card = screen.getByText(PAYMENTS.name, { selector: 'button' }).closest('.card') as HTMLElement
   fireEvent.click(within(card).getByTitle('Edit'))
   return screen.getByRole('region', { name: 'Edit Project' })
 }

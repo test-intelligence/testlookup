@@ -241,7 +241,7 @@ for (const viewport of VIEWPORTS) {
     test.use({ viewport })
 
     test('AI configuration pairs its cards; the API keys span both columns', async ({ page }) => {
-      const { api, errors } = await open(page, '/settings/ai', 'AI Configuration')
+      const { api, errors } = await open(page, '/settings/ai', 'AI configuration')
       await expect(page.getByText('Model Availability & Fallback Chain')).toBeVisible()
 
       await expectFillsContentColumn(page, page.locator('[data-settings-form-grid]'))
@@ -250,9 +250,9 @@ for (const viewport of VIEWPORTS) {
       await expectPair(page, 'Pipeline Settings', 'Knowledge-Grounded Generation')
       await expectFullWidth(page, 'Cloud API Keys')
 
-      // The wrapped "Confidence Threshold (0-100)" label must not push its input
+      // The wrapped "Confidence threshold (%)" label must not push its input
       // below its neighbour's (items-end on that field grid).
-      const threshold = await box(page.getByLabel('Confidence Threshold (0-100)'))
+      const threshold = await box(page.getByLabel('Confidence threshold (%)'))
       const timeout = await box(page.getByLabel('Timeout (seconds)'))
       expect(Math.abs(threshold.y - timeout.y), 'the two pipeline inputs are level').toBeLessThanOrEqual(TOLERANCE_PX)
 
@@ -266,7 +266,7 @@ for (const viewport of VIEWPORTS) {
     })
 
     test('Data & storage: the status strip across, the two stores side by side', async ({ page }) => {
-      const { api, errors } = await open(page, '/settings/storage', 'Data & Storage')
+      const { api, errors } = await open(page, '/settings/storage', 'Data & storage')
       await expect(page.getByLabel('Endpoint')).toHaveValue('minio:9000')
 
       await expectFillsContentColumn(page, page.locator('[data-settings-form-grid]'))
@@ -278,7 +278,7 @@ for (const viewport of VIEWPORTS) {
     })
 
     test('MFA & lockout: the requirement and the lockout side by side', async ({ page }) => {
-      const { api, errors } = await open(page, '/settings/mfa-policy', 'MFA & Lockout Policy')
+      const { api, errors } = await open(page, '/settings/mfa-policy', 'MFA & lockout')
       await expect(page.getByLabel('Failed attempts before lockout')).toHaveValue('5')
 
       await expectFillsContentColumn(page, page.locator('[data-settings-form-grid]'))
@@ -289,7 +289,7 @@ for (const viewport of VIEWPORTS) {
     })
 
     test('Retention & purge uses the whole content column; its fields stay two per row', async ({ page }) => {
-      const { api, errors } = await open(page, '/settings/retention', 'Retention & Purge')
+      const { api, errors } = await open(page, '/settings/retention', 'Retention & purge')
       const raw = page.locator('#retention-raw_events_days')
       await expect(raw).toHaveValue('90')
 

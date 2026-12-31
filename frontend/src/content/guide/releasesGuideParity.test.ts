@@ -14,16 +14,21 @@ import { describe, expect, it } from 'vitest'
 
 import { FALLBACK_REASON_TEXT } from '@/components/releases/draftPhasesModel'
 
+import { RULE_TYPE_LABEL } from '../labels'
 import { DOC_SOURCES } from './sources'
 
 const EDITOR = Object.values(
   import.meta.glob('/src/pages/PolicyEditorPage.tsx', { query: '?raw', import: 'default', eager: true }),
 )[0] as string
 
-/** The labels in `const RULE_TYPES = [...]`, the list **+ Add Rule** renders. */
+/**
+ * The labels of `const RULE_TYPES = [...]`, the list **+ Add Rule** renders. Since issue 998 each entry takes
+ * its label from the one label map (`label: RULE_TYPE_LABEL.flaky_recurrence`), so the scan reads the keys
+ * from the editor and the words from the map.
+ */
 function ruleTypeLabels(source: string): string[] {
   const block = /const RULE_TYPES = \[([\s\S]*?)\n\];/.exec(source)?.[1] ?? ''
-  return [...block.matchAll(/label: '([^']+)'/g)].map((m) => m[1])
+  return [...block.matchAll(/label: RULE_TYPE_LABEL\.(\w+)/g)].map((m) => RULE_TYPE_LABEL[m[1]])
 }
 
 const releases = DOC_SOURCES['releases'] ?? ''
@@ -31,7 +36,8 @@ const releases = DOC_SOURCES['releases'] ?? ''
 describe('Releases guide matches the policy editor and the draft badge', () => {
   it('reads the editor list (the scan finds the rule types)', () => {
     const labels = ruleTypeLabels(EDITOR)
-    expect(labels).toContain('Flaky Recurrence Limit')
+    expect(labels).toContain('Flaky test limit')
+    expect(labels).not.toContain(undefined)
     expect(labels.length).toBeGreaterThanOrEqual(5)
   })
 
@@ -41,8 +47,8 @@ describe('Releases guide matches the policy editor and the draft badge', () => {
   })
 
   it('does not say Override Restrictions takes an action (D-137)', () => {
-    expect(releases).not.toMatch(/Override Restrictions\*\*, each with an action/)
-    expect(releases).toContain('**Override Restrictions** has no action')
+    expect(releases).not.toMatch(/Override restrictions\*\*, each with an action/i)
+    expect(releases).toContain('**Override restrictions** has no action')
   })
 
   it('lists every reason the "Drafted by rules" badge can give (D-115)', () => {

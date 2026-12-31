@@ -385,4 +385,5 @@ def test_an_unknown_format_exits_2_without_a_request(api):
     result = _run("analytics", "trends", "--format", "xml")
     assert result.exit_code == 2
     assert calls == []
-    assert "table, csv, json" in result.stderr
+    # Issue 996: the fixed three first, then this command's own csv.
+    assert "table, json, yaml, csv" in " ".join(result.stderr.split())

@@ -174,3 +174,141 @@ async def test_a_second_distinct_defect_still_lists_twice(session) -> None:
     listed = await analytics_service.list_defects(session, str(project.id), None, 1, 20)
     assert sorted(str(item["id"]) for item in listed["items"]) == sorted([str(first.id), str(second.id)])
     assert listed["total"] == 2
+
+
+# ── Issue 994: a defect row names its evidence ───────────────────────────────
+#
+# The Defects page could not trace a defect back to anything: the list carried
+# no test case, no run and no cluster. With ``evidence=True`` (the page's own
+# read and the triage PATCH's row) each row names them, and the failure group
+# the Failures page files the linked failure under.
+
+
+async def test_a_defect_row_names_its_test_run_cluster_and_failure_group(session) -> None:
+    from datetime import datetime, timedelta, timezone
+
+    from sqlalchemy import event
+
+    from app.models.postgres import (
+        AgentPipelineRun,
+        Defect,
+        FailureCluster,
+        LaunchStatus,
+        Project,
+        TestCase,
+        TestRun,
+    )
+    from app.services import analytics_service
+    from app.services.flaky_signals import error_signature
+
+    token = uuid.uuid4().hex[:10]
+    project = Project(id=uuid.uuid4(), name=f"ev {token}", slug=f"ev-{token}")
+    other_project = Project(id=uuid.uuid4(), name=f"ev other {token}", slug=f"ev-other-{token}")
+    session.add_all([project, other_project])
+    await session.flush()
+    run = TestRun(id=uuid.uuid4(), project_id=project.id, build_number=f"b-{token}", status=LaunchStatus.FAILED)
+    second_run = TestRun(id=uuid.uuid4(), project_id=project.id, build_number=f"c-{token}", status=LaunchStatus.FAILED)
+    foreign_run = TestRun(id=uuid.uuid4(), project_id=other_project.id, build_number="secret-9", status=LaunchStatus.FAILED)
+    # A run analysed twice: it holds one set of clusters per analysis.
+    twice_run = TestRun(id=uuid.uuid4(), project_id=project.id, build_number=f"d-{token}", status=LaunchStatus.FAILED)
+    session.add_all([run, second_run, foreign_run, twice_run])
+    await session.flush()
+    first_analysis = AgentPipelineRun(id=uuid.uuid4(), test_run_id=twice_run.id)
+    second_analysis = AgentPipelineRun(id=uuid.uuid4(), test_run_id=twice_run.id)
+    session.add_all([first_analysis, second_analysis])
+    await session.flush()
+    message = "TimeoutError: gateway took 5012 ms at 0xDEADBEEF\n  at pay (checkout.py:41)"
+    case = TestCase(id=uuid.uuid4(), test_run_id=run.id, test_fingerprint=f"fp-{token}", test_name="test_pay",
+                    suite_name="payments", status="FAILED", error_message=message)
+    silent = TestCase(id=uuid.uuid4(), test_run_id=run.id, test_fingerprint=f"fq-{token}", test_name="test_quiet",
+                      suite_name="payments", status="FAILED", error_message="   ")
+    session.add_all([case, silent])
+    await session.flush()
+    now = datetime.now(timezone.utc)
+    session.add_all([
+        FailureCluster(id=uuid.uuid4(), test_run_id=run.id, cluster_id="cl_001", label="old label", size=2,
+                       member_test_ids=[], created_at=now - timedelta(hours=2)),
+        FailureCluster(id=uuid.uuid4(), test_run_id=run.id, cluster_id="cl_001", label="Gateway timeouts", size=7,
+                       member_test_ids=[], created_at=now - timedelta(hours=1)),
+        # The same ordinal in another run is another cluster.
+        FailureCluster(id=uuid.uuid4(), test_run_id=second_run.id, cluster_id="cl_001", label="Login redirects", size=3,
+                       member_test_ids=[], created_at=now),
+        FailureCluster(id=uuid.uuid4(), test_run_id=foreign_run.id, cluster_id="cl_001", label="Secret cluster", size=9,
+                       member_test_ids=[], created_at=now),
+        # Only the second analysis counts: its cl_001, and no cl_002 any more.
+        FailureCluster(id=uuid.uuid4(), test_run_id=twice_run.id, pipeline_run_id=first_analysis.id, cluster_id="cl_001",
+                       label="Cart total (first analysis)", size=5, member_test_ids=[], created_at=now - timedelta(hours=2)),
+        FailureCluster(id=uuid.uuid4(), test_run_id=twice_run.id, pipeline_run_id=first_analysis.id, cluster_id="cl_002",
+                       label="Rate service (first analysis)", size=4, member_test_ids=[], created_at=now - timedelta(hours=2)),
+        FailureCluster(id=uuid.uuid4(), test_run_id=twice_run.id, pipeline_run_id=second_analysis.id, cluster_id="cl_001",
+                       label="Cart total", size=6, member_test_ids=[], created_at=now - timedelta(hours=1)),
+    ])
+
+    def defect(title, **values):
+        return Defect(id=uuid.uuid4(), project_id=project.id, title=title, resolution_status="OPEN",
+                      promotion_source="manual", **values)
+
+    on_test = defect("on a test", test_case_id=case.id, cluster_id="cl_001")
+    on_quiet = defect("on a test with no message", test_case_id=silent.id)
+    promoted = defect("promoted from a cluster", cluster_id="cl_001",
+                      policy_evaluation={"source_run_id": str(second_run.id)})
+    foreign = defect("names another project's run", cluster_id="cl_001",
+                     policy_evaluation={"source_run_id": str(foreign_run.id)})
+    garbled = defect("names no run", cluster_id="cl_001", policy_evaluation={"source_run_id": "not-a-run"})
+    bare = defect("bare")
+    analysed_twice = defect("from a run analysed twice", cluster_id="cl_001",
+                            policy_evaluation={"source_run_id": str(twice_run.id)})
+    gone = defect("from a cluster the second analysis dropped", cluster_id="cl_002",
+                  policy_evaluation={"source_run_id": str(twice_run.id)})
+    session.add_all([on_test, on_quiet, promoted, foreign, garbled, bare, analysed_twice, gone])
+    await session.flush()
+
+    statements: list[str] = []
+    sync_engine = session.bind.sync_engine
+
+    @event.listens_for(sync_engine, "before_cursor_execute")
+    def _record(_conn, _cursor, statement, *_rest):
+        statements.append(statement)
+
+    try:
+        listed = await analytics_service.list_defects(session, str(project.id), None, 1, 20, evidence=True)
+    finally:
+        event.remove(sync_engine, "before_cursor_execute", _record)
+    rows = {item["title"]: item for item in listed["items"]}
+    assert listed["total"] == len(rows) == 8
+
+    def evidence(title):
+        row = rows[title]
+        return (row["test_case_id"], row["run_id"], row["run_build_number"], row["cluster_id"], row["cluster_label"],
+                row["cluster_size"], row["error_signature"])
+
+    signature = error_signature(message)
+    assert signature == "timeouterror: gateway took # ms at #"
+    assert evidence("on a test") == (case.id, run.id, f"b-{token}", "cl_001", "Gateway timeouts", 7, signature)
+    # A blank message has no failure group worth a link.
+    assert evidence("on a test with no message") == (silent.id, run.id, f"b-{token}", None, None, None, None)
+    assert evidence("promoted from a cluster") == (None, second_run.id, f"c-{token}", "cl_001", "Login redirects", 3, None)
+    # Another project's run, and its cluster, never show on this project's defect.
+    assert evidence("names another project's run") == (None, None, None, "cl_001", None, None, None)
+    assert evidence("names no run") == (None, None, None, "cl_001", None, None, None)
+    assert evidence("bare") == (None, None, None, None, None, None, None)
+    # The run's Analysis tab shows the second analysis, so the row names that set's cluster,
+    # and none for an id that set no longer has (the first analysis is history).
+    assert evidence("from a run analysed twice") == (None, twice_run.id, f"d-{token}", "cl_001", "Cart total", 6, None)
+    assert evidence("from a cluster the second analysis dropped") == (None, twice_run.id, f"d-{token}", "cl_002", None, None, None)
+    assert "first analysis" not in str(listed)
+    assert "secret-9" not in str(listed) and "Secret cluster" not in str(listed)
+    for row in rows.values():
+        assert not [key for key in row if key.startswith("ev_")], "the helper columns stay inside the service"
+    # Eight rows, a fixed number of statements: the page, its count, the owner rules
+    # (two), the runs named only by a promotion, the clusters. Never one per row.
+    assert len(statements) <= 6, statements
+
+    # The triage PATCH's row carries the same evidence, so the page's detail survives a status change.
+    patched = await analytics_service.defect_row(session, project.id, on_test.id)
+    assert (patched["run_id"], patched["cluster_label"], patched["error_signature"]) == (run.id, "Gateway timeouts", signature)
+
+    # Every other reader of the list (the analysis report) gets the rows it always did.
+    plain = await analytics_service.list_defects(session, str(project.id), None, 1, 20)
+    for row in plain["items"]:
+        assert not {"run_id", "error_signature", "cluster_label", "test_case_id"} & set(row)

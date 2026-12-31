@@ -38,7 +38,7 @@ import { QA_ENGINEER, VIEWER } from '../visual/production/fixtures-releases'
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
 const P = PROJECT_ID
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const headerReady = (p: Page) => p.locator('[data-page-header] h1')
 
 async function open(page: Page, path: string, ready: (p: Page) => ReturnType<Page['locator']>, options: LifecycleHostsOptions & { user?: typeof QA_ENGINEER } = {}) {

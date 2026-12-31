@@ -26,8 +26,8 @@ for (const theme of THEMES_WITH_PAPER) {
     })
     await networkQuiet(page, api)
     const subnav = page.getByRole('navigation', { name: 'Settings' })
-    // On the index, "All settings" is the current page.
-    await expect(subnav.getByRole('link', { name: 'All settings' })).toHaveAttribute('aria-current', 'page')
+    // On the index, "Admin" (the index's own name) is the current page.
+    await expect(subnav.getByRole('link', { name: 'Admin', exact: true })).toHaveAttribute('aria-current', 'page')
     await visualRegion(page, 'settings-subnav', theme, subnav)
     await visualRegion(page, 'settings-index', theme, page.locator('[data-settings-index]'))
     expect(api.unhandled).toEqual([])

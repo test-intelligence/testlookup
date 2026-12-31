@@ -20,13 +20,13 @@ test.describe('Settings pages', () => {
 
   const settingsRoutes: { name: string; path: string; expectText?: RegExp }[] = [
     { name: 'Profile',            path: '/settings/profile',           expectText: /profile|avatar|password/i },
-    { name: 'AI Configuration',   path: '/settings/ai',                expectText: /analysis|llm|engine|ml/i },
+    { name: 'AI configuration',   path: '/settings/ai',                expectText: /analysis|llm|engine|ml/i },
     { name: 'Notifications',      path: '/settings/notifications',     expectText: /notification|email|slack|teams/i },
     { name: 'Integrations',       path: '/settings/integrations',      expectText: /jira|splunk|integration/i },
     { name: 'Storage',            path: '/settings/storage',           expectText: /storage|minio|s3|bucket/i },
     { name: 'SSO',                path: '/settings/sso',               expectText: /sso|saml|identity|enforcement/i },
     { name: 'Digests',            path: '/settings/digests',           expectText: /digest|schedule|subscription/i },
-    { name: 'Integration Health', path: '/settings/integration-health',expectText: /health|probe|integration/i },
+    { name: 'Integration health', path: '/settings/integration-health',expectText: /health|probe|integration/i },
     { name: 'Audit',              path: '/settings/audit',             expectText: /audit|event|history/i },
     { name: 'AI Evaluation',      path: '/settings/ai-eval',           expectText: /eval|accuracy|drift|dataset/i },
     { name: 'Performance',        path: '/settings/performance',       expectText: /performance|latency|budget/i },

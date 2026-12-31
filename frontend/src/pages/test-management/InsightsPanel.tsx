@@ -18,6 +18,7 @@ import {
   automatedPctText,
 } from '@/pages/test-management/libraryHealthModel'
 import type { LibraryCaseList, LibraryHealth, ReviewQueueSummary, StrategyGapRead } from '@/types/test-library'
+import { scoreDirectionText } from '@/components/charts/scoreScale'
 
 /**
  * The Cases tab's "Insights" (UX redesign P4 item 7): what used to be the
@@ -121,6 +122,9 @@ export function LibraryHealthCard(p: LibraryHealthCardProps) {
             <div className="flex items-baseline gap-3">
               <span className={`text-3xl font-bold tabular-nums leading-none ${ink}`}>{h.score ?? '—'}</span>
               <span className="text-sm text-[var(--color-text-muted)] font-medium">/ 100</span>
+              {/* Issue 992: every health score says its direction. The tag and its colour are the server's
+                  (`core/test_library_vocab.py`: Healthy from 85, Needs attention from 70). */}
+              <span data-score-direction="higher-is-better" className="text-xs text-[var(--color-text-muted)]">{scoreDirectionText('health')}</span>
               {h.tag && <span className={`text-xs font-semibold ${ink}`}>{h.tag}</span>}
             </div>
             {h.tag === GETTING_STARTED_TAG && (

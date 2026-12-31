@@ -64,21 +64,21 @@ describe('the in-shell catch-all (HON-09)', () => {
     await waitFor(() => expect(document.title).toBe('Page not found · TestLookup'))
   })
 
-  it('offers Overview, Search and Activity, and Activity only to a role that can open it', async () => {
+  it('offers Home, Search and Activity log, and Activity log only to a role that can open it', async () => {
     renderAt('/this-route-does-not-exist')
     const nav = await screen.findByRole('navigation', { name: 'Where to go instead' })
     expect(Array.from(nav.querySelectorAll('a'), (a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
-      ['Overview', '/overview'],
+      ['Home', '/overview'],
       ['Search', '/search'],
-      ['Activity', '/activity'],
+      ['Activity log', '/activity'],
     ])
   })
 
-  it('leaves Activity out for a role it would bounce', async () => {
+  it('leaves Activity log out for a role it would bounce', async () => {
     permissions.canAccessManagement = false
     renderAt('/this-route-does-not-exist')
     const nav = await screen.findByRole('navigation', { name: 'Where to go instead' })
-    expect(Array.from(nav.querySelectorAll('a'), (a) => a.textContent?.trim())).toEqual(['Overview', 'Search'])
+    expect(Array.from(nav.querySelectorAll('a'), (a) => a.textContent?.trim())).toEqual(['Home', 'Search'])
   })
 
   it('shows a hostile path as text, never as markup', async () => {

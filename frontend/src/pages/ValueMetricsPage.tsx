@@ -91,7 +91,7 @@ function MethodologyModal({ open, onClose }: { open: boolean; onClose: () => voi
       <div className="space-y-4">
         {isLoading && <div className="flex justify-center py-6"><LoadingSpinner /></div>}
         {isError && (
-          <p className="text-sm text-[var(--status-failed)]">Could not load the methodology.</p>
+          <p className="text-sm text-[var(--status-failed-ink)]">Could not load the methodology.</p>
         )}
 
         {methodology && (
@@ -269,7 +269,7 @@ function AssumptionsEditor({ projectId, assumptions, onSaved }: {
               className="mt-1 w-full px-2 py-1.5 text-sm bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded"
             />
             {fieldErrors[key] ? (
-              <span className="mt-1 block text-[var(--status-failed)]">{fieldErrors[key]}</span>
+              <span className="mt-1 block text-[var(--status-failed-ink)]">{fieldErrors[key]}</span>
             ) : (
               <span className="mt-1 block text-[var(--color-text-faint)]">{help}</span>
             )}
@@ -465,7 +465,7 @@ export default function ValueMetricsPage() {
   const header = (
     <PageHeader
       compact
-      title="Value Metrics"
+      title="Value"
       helpTopic={HELP_TOPIC}
       actions={
         <>

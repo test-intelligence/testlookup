@@ -56,7 +56,10 @@ import {
 import { usePolicies, usePolicy } from '@/hooks/usePolicyEditor';
 import RunPicker from '@/components/runs/RunPicker';
 import PolicyVersions from '@/components/policies/PolicyVersions';
-import { POLICY_FIELD_LABELS } from '@/components/policies/policyDiff';
+import DecisionChip from '@/components/ui/DecisionChip';
+import {
+  POLICY_FIELD_LABELS, RULE_TYPE_LABEL, fieldLabel, policyWordsIn, ruleActionOption, ruleTypeLabel,
+} from '@/content/labels';
 import { usePermissions } from '@/hooks/usePermissions';
 import { extractErrorMessage } from '@/services/apiErrors';
 import { appMutate } from '@/utils/swrCacheMutate';
@@ -77,26 +80,23 @@ const POLICY_KEY = 'release-gate-policy';
 const ADMIN_REQUIRED = 'Admin role required';
 
 const RULE_TYPES = [
-  { type: 'pr_draft_review', label: 'PR test review (release only)', defaultParams: {} },
-  { type: 'flaky_recurrence', label: 'Flaky Recurrence Limit', defaultParams: { max_flaky_tests: 10, action: 'BLOCK' } },
-  { type: 'open_defect_limit', label: 'Open Defect Limit', defaultParams: { max_open_defects: 5, action: 'BLOCK' } },
-  { type: 'dimension_ceiling', label: 'Dimension Ceiling', defaultParams: { dimension: 'regression_likely', max_score: 70, action: 'BLOCK' } },
-  { type: 'override_rules', label: 'Override Restrictions', defaultParams: { allow_override_to_go_from_no_go: true, require_reason_min_length: 0 } },
+  { type: 'pr_draft_review', label: RULE_TYPE_LABEL.pr_draft_review, defaultParams: {} },
+  { type: 'flaky_recurrence', label: RULE_TYPE_LABEL.flaky_recurrence, defaultParams: { max_flaky_tests: 10, action: 'BLOCK' } },
+  { type: 'open_defect_limit', label: RULE_TYPE_LABEL.open_defect_limit, defaultParams: { max_open_defects: 5, action: 'BLOCK' } },
+  { type: 'dimension_ceiling', label: RULE_TYPE_LABEL.dimension_ceiling, defaultParams: { dimension: 'regression_likely', max_score: 70, action: 'BLOCK' } },
+  { type: 'override_rules', label: RULE_TYPE_LABEL.override_rules, defaultParams: { allow_override_to_go_from_no_go: true, require_reason_min_length: 0 } },
   // EXEC-05 (owner decision D44): the only way a slowdown can block a
   // release. Opt-in: no policy has it until it is added here. It reads the
   // run's duration findings; a run that was not measured never trips it.
-  { type: 'perf_regression', label: 'Performance regression', defaultParams: { max_spikes: 0, min_sigma: 3, suite_ratio: 1.5, max_suite_regressions: 0, action: 'BLOCK' } },
+  { type: 'perf_regression', label: RULE_TYPE_LABEL.perf_regression, defaultParams: { max_spikes: 0, min_sigma: 3, suite_ratio: 1.5, max_suite_regressions: 0, action: 'BLOCK' } },
 ];
 
-const DIMENSIONS = [
-  { key: 'user_impact', label: 'User Impact' },
-  { key: 'env_sensitivity', label: 'Env Sensitivity' },
-  { key: 'reproducibility', label: 'Reproducibility' },
-  { key: 'regression_likely', label: 'Regression Likely' },
-  { key: 'hist_recurrence', label: 'Hist. Recurrence' },
-  { key: 'blast_radius', label: 'Blast Radius' },
-  { key: 'diagnosis_conf', label: 'Diagnosis Conf' },
-];
+/** Issue 998: the seven risk dimensions with their full names and one-line meanings, from the one label map. */
+const DIMENSIONS = (Object.keys(POLICY_FIELD_LABELS.dimensions) as Array<keyof typeof POLICY_FIELD_LABELS.dimensions>)
+  .map((key) => ({ key, ...POLICY_FIELD_LABELS.dimensions[key] }));
+
+/** A failed rule's effect, in words ("Block: the verdict is No-Go"); the stored action stays the option's value. */
+const RULE_ACTIONS = ['BLOCK', 'WARN', 'INFO'] as const;
 
 function emptyDocument(): PolicyDocument {
   return {
@@ -128,12 +128,6 @@ const HINT = 'text-2xs text-[var(--color-text-muted)] mt-0.5';
 const SECTION = 'card space-y-3';
 // W40 F-1: each card's h2 is the panel title role (`PANEL_TITLE_CLASS`, was a local 13 px copy). Its `m-0` beats
 // SECTION's `space-y-3` (a zero-specificity margin), so an h2 that is the card's direct child adds `mb-3`.
-
-const recommendationTone = (recommendation: string) => ({
-  'text-[var(--status-passed)]': recommendation === 'GO',
-  'text-[var(--status-broken)]': recommendation === 'CONDITIONAL_GO',
-  'text-[var(--status-failed)]': recommendation === 'NO_GO',
-});
 
 /**
  * D-139: a failed request's toast carries the server's sentence ("No release
@@ -181,7 +175,7 @@ function PolicySimulator({
       className={clsx(SECTION, 'xl:sticky xl:top-4')}
     >
       <h2 id="policy-simulator-title" className={`${PANEL_TITLE_CLASS} mb-3`}>Policy Simulator</h2>
-      <p className="text-xs text-[var(--color-text-muted)]">Test this policy against a past test run to see how the decision would change.</p>
+      <p className="text-xs text-[var(--color-text-muted)]">Test this policy against a past run to see how the decision would change.</p>
       <div>
         <div className="flex items-end gap-2">
           <div className="min-w-0 flex-1">
@@ -189,7 +183,7 @@ function PolicySimulator({
                 column, and a left-aligned 420 px popover would run past the
                 page's right edge; right-aligned it opens over the form. */}
             <RunPicker
-              label="Run ID"
+              label="Past run"
               value={simRunId}
               onChange={setSimRunId}
               testId="policy-sim-run"
@@ -210,23 +204,27 @@ function PolicySimulator({
           <div className="grid grid-cols-2 gap-3 text-center">
             <div>
               <p className="text-xs text-[var(--color-text-muted)]">Original</p>
-              <p className={clsx('text-base font-bold break-words', recommendationTone(simResult.original_recommendation))}>{simResult.original_recommendation}</p>
-              <p className="text-xs text-[var(--color-text-muted)]">Composite: {simResult.original_composite.toFixed(1)}</p>
+              {/* Issue 998 / 992: the one verdict chip (Go / Conditional / No-Go), never the stored value; the
+                  number is the risk score, where lower is better. */}
+              <p className="my-1"><DecisionChip decision={simResult.original_recommendation} className="text-sm" /></p>
+              <p className="text-xs text-[var(--color-text-muted)]">Risk score {simResult.original_composite.toFixed(1)} (lower is better)</p>
             </div>
             <div>
               <p className="text-xs text-[var(--color-text-muted)]">Simulated</p>
-              <p className={clsx('text-base font-bold break-words', recommendationTone(simResult.simulated_recommendation))}>{simResult.simulated_recommendation}</p>
-              <p className="text-xs text-[var(--color-text-muted)]">Composite: {simResult.simulated_composite.toFixed(1)}</p>
+              <p className="my-1"><DecisionChip decision={simResult.simulated_recommendation} className="text-sm" /></p>
+              <p className="text-xs text-[var(--color-text-muted)]">Risk score {simResult.simulated_composite.toFixed(1)} (lower is better)</p>
             </div>
           </div>
-          <p className="text-sm text-[var(--color-text-secondary)]">{simResult.diff_summary}</p>
+          {/* The server's sentence, its stored words made readable ("NO_GO" → "No-Go"). */}
+          <p className="text-sm text-[var(--color-text-secondary)]">{policyWordsIn(simResult.diff_summary)}</p>
           {simResult.rule_evaluations.length > 0 && (
             <div className="space-y-1">
               {simResult.rule_evaluations.map((ev: RuleEvaluation) => (
                 <div key={ev.rule_id} className="flex items-start gap-2 text-xs">
-                  <span className={clsx('mt-1 w-1.5 h-1.5 shrink-0 rounded-full', ev.passed ? 'bg-[var(--status-passed-bg)]' : 'bg-[var(--status-failed-bg)]')} />
+                  <span aria-hidden="true" className={clsx('mt-1 w-1.5 h-1.5 shrink-0 rounded-full', ev.passed ? 'bg-[var(--ui-success)]' : 'bg-[var(--ui-danger)]')} />
+                  <span className="text-[var(--color-text-muted)]">{ev.passed ? 'Passed' : 'Failed'}</span>
                   <span className="text-[var(--color-text-secondary)]">{ev.rule_name}</span>
-                  <span className="text-[var(--color-text-muted)]">{ev.message}</span>
+                  <span className="text-[var(--color-text-muted)]">{policyWordsIn(ev.message)}</span>
                 </div>
               ))}
             </div>
@@ -339,12 +337,12 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
     if (!name.trim()) { toast.error('Name is required'); return; }
     if (!weightsValid) { toast.error('Dimension weights must sum to 1.0'); return; }
     if (doc.thresholds.go_threshold >= doc.thresholds.no_go_threshold) {
-      toast.error('GO threshold must be less than NO_GO threshold');
+      toast.error(`"${POLICY_FIELD_LABELS.thresholds.go_threshold.label}" must be less than "${POLICY_FIELD_LABELS.thresholds.no_go_threshold.label}"`);
       return;
     }
     const bands = doc.pass_rate_bands ?? DEFAULT_PASS_RATE_BANDS;
     if (!(bands.orange_min < bands.yellow_min && bands.yellow_min < bands.green_min)) {
-      toast.error('Pass-rate bands must be strictly increasing (orange < yellow < green)');
+      toast.error('Each pass-rate band must start above the one before it (Conditional, then Go, then green)');
       return;
     }
     setSaving(true);
@@ -489,8 +487,8 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
               <span className="text-[var(--color-text)] font-medium">{p.name}</span>
               <span className="text-[var(--color-text-muted)] text-xs">v{p.version}</span>
               <span className={clsx('px-2 py-0.5 rounded text-xs', {
-                'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed)]': p.is_active,
-                'bg-[var(--status-skipped-bg)]/40 text-[var(--status-skipped)]': p.is_draft && !p.is_active,
+                'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed-ink)]': p.is_active,
+                'bg-[var(--status-skipped-bg)]/40 text-[var(--status-skipped-ink)]': p.is_draft && !p.is_active,
                 'bg-[var(--color-bg-secondary)] text-[var(--color-text-muted)]': !p.is_draft && !p.is_active,
               })}>
                 {p.is_active ? 'Active' : p.is_draft ? 'Draft' : 'Inactive'}
@@ -506,7 +504,7 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
               {p.is_draft && isAdmin ? 'Edit' : 'View'}
             </button>
             {p.is_active && isAdmin && (
-              <button onClick={() => { setConfirmingDelete(null); setConfirmingDeactivate(p.id); }} className="px-3 py-1 text-xs bg-[var(--status-failed-bg)]/50 rounded hover:bg-[var(--status-failed-bg)] text-[var(--status-failed)]">
+              <button onClick={() => { setConfirmingDelete(null); setConfirmingDeactivate(p.id); }} className="px-3 py-1 text-xs bg-[var(--status-failed-bg)]/50 rounded hover:bg-[var(--status-failed-bg)] text-[var(--status-failed-ink)]">
                 Deactivate
               </button>
             )}
@@ -546,7 +544,7 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
       <div className="space-y-4">
         <PageHeader
           compact
-          title="Release Gate Policies"
+          title="Gate policies"
           subtitle="Define per-project release gate thresholds, rules, and override constraints."
           helpTopic={helpTopicParam('/policies')}
           actions={
@@ -561,7 +559,7 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
           }
         />
 
-        {displayError && <div className="bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed)] text-sm">{displayError}</div>}
+        {displayError && <div className="bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed-ink)] text-sm">{displayError}</div>}
 
         {noneActive && (
           <p data-policy-no-active="" className="text-sm text-[var(--color-text-secondary)]">
@@ -614,7 +612,7 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
       <div className="space-y-4">
         <PageHeader
           compact
-          title="Release Gate Policy"
+          title="Gate policy"
           helpTopic={helpTopicParam('/policies')}
           overflow={[{ label: 'Back to policies', href: '/policies', icon: <ArrowLeft className="h-4 w-4" /> }]}
         />
@@ -678,7 +676,7 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
         />
       )}
 
-      {displayError && <div className="bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed)] text-sm">{displayError}</div>}
+      {displayError && <div className="bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed-ink)] text-sm">{displayError}</div>}
 
       {!isAdmin && (
         <p data-policy-read-only="" className="text-xs text-[var(--color-text-muted)]">
@@ -738,7 +736,7 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
               {/* W11 GATE-02: the labels are the Compare list's too (one table). */}
               {THRESHOLD_KEYS.map((key) => (
                 <div key={key}>
-                  <label htmlFor={`policy-threshold-${key}`} className={LABEL}>{POLICY_FIELD_LABELS.thresholds[key].label}</label>
+                  <label htmlFor={`policy-threshold-${key}`} className={LABEL}>{fieldLabel(POLICY_FIELD_LABELS.thresholds[key])}</label>
                   <input id={`policy-threshold-${key}`} type="number" step="0.1"
                     value={doc.thresholds[key]}
                     onChange={e => setDoc(d => ({ ...d, thresholds: { ...d.thresholds, [key]: parseFloat(e.target.value) || 0 } }))}
@@ -753,22 +751,21 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
           <section className={SECTION}>
             <div className="flex justify-between items-center">
               <h2 className={PANEL_TITLE_CLASS}>Pass-Rate Bands</h2>
-              <span className={clsx('text-xs', bandsValid ? 'text-[var(--status-passed)]' : 'text-[var(--status-failed)]')}>
-                {bandsValid ? 'Bands valid' : 'Bands must be strictly increasing (orange < yellow < green)'}
+              <span className={clsx('text-xs', bandsValid ? 'text-[var(--status-passed-ink)]' : 'text-[var(--status-failed-ink)]')}>
+                {bandsValid ? 'Bands valid' : 'Each band must start above the one before it (Conditional, then Go, then green)'}
               </span>
             </div>
             <p className="text-2xs text-[var(--color-text-muted)]">
-              Build colour by pass rate. Verdict: green/yellow → GO · orange → CONDITIONAL · red → NO-GO.
-              Hard caps can downgrade the band one step at a time.
+              The verdict by pass rate: Go from &ldquo;{POLICY_FIELD_LABELS.bands.yellow_min.label}&rdquo;, Conditional
+              from &ldquo;{POLICY_FIELD_LABELS.bands.orange_min.label}&rdquo;, No-Go under it. A Go shows yellow until
+              &ldquo;{POLICY_FIELD_LABELS.bands.green_min.label}&rdquo;. Hard caps can move the verdict down one step at a time.
             </p>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {([
-                ['orange_min', 'Orange ≥ (%)', 'Below this → red'],
-                ['yellow_min', 'Yellow ≥ (%)', 'Range [orange, yellow) → orange'],
-                ['green_min',  'Green ≥ (%)',  'Range [yellow, green) → yellow; ≥ this → green'],
-              ] as const).map(([key, label, hint]) => (
+              {(['orange_min', 'yellow_min', 'green_min'] as const).map((key) => {
+                const { hint } = POLICY_FIELD_LABELS.bands[key];
+                return (
                 <div key={key}>
-                  <label htmlFor={`policy-band-${key}`} className={LABEL}>{label}</label>
+                  <label htmlFor={`policy-band-${key}`} className={LABEL}>{fieldLabel(POLICY_FIELD_LABELS.bands[key])}</label>
                   <input id={`policy-band-${key}`} type="number" step="0.1" min={0} max={100}
                     value={bands[key]}
                     onChange={e => setDoc(d => ({
@@ -782,7 +779,8 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
                     disabled={!editable} />
                   <p className={HINT}>{hint}</p>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </section>
 
@@ -809,10 +807,10 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
                       onChange={e => updateRule(idx, { enabled: e.target.checked })} disabled={!editable} />
                     <input aria-label="Rule name" value={rule.name} onChange={e => updateRule(idx, { name: e.target.value })}
                       className="bg-transparent text-[var(--color-text)] text-sm font-medium border-none outline-none" disabled={!editable} />
-                    <span className="text-xs text-[var(--color-text-muted)] font-mono">{rule.type}</span>
+                    <span className="text-xs text-[var(--color-text-muted)]" title={rule.type}>{ruleTypeLabel(rule.type)}</span>
                   </div>
                   {editable && (
-                    <button onClick={() => removeRule(idx)} className="text-xs text-[var(--status-failed)] hover:text-[var(--status-failed)]">Remove</button>
+                    <button onClick={() => removeRule(idx)} className="text-xs text-[var(--status-failed-ink)] hover:text-[var(--status-failed-ink)]">Remove</button>
                   )}
                 </div>
                 <div className="grid grid-cols-3 gap-2">
@@ -826,19 +824,17 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
                   {rule.type === 'flaky_recurrence' && (
                     <>
                       <div>
-                        <label htmlFor={`policy-rule-${idx}-max-flaky`} className={LABEL_SM}>Max Flaky Tests</label>
+                        <label htmlFor={`policy-rule-${idx}-max-flaky`} className={LABEL_SM}>Most flaky tests</label>
                         <input id={`policy-rule-${idx}-max-flaky`} type="number" value={rule.params.max_flaky_tests as number ?? 10}
                           onChange={e => updateRuleParam(idx, 'max_flaky_tests', parseInt(e.target.value) || 0)}
                           className={FIELD_SM} disabled={!editable} />
                       </div>
                       <div>
-                        <label htmlFor={`policy-rule-${idx}-action`} className={LABEL_SM}>Action</label>
+                        <label htmlFor={`policy-rule-${idx}-action`} className={LABEL_SM}>When it fails</label>
                         <select id={`policy-rule-${idx}-action`} value={rule.params.action as string ?? 'BLOCK'}
                           onChange={e => updateRuleParam(idx, 'action', e.target.value)}
                           className={FIELD_SM} disabled={!editable}>
-                          <option value="BLOCK">BLOCK</option>
-                          <option value="WARN">WARN</option>
-                          <option value="INFO">INFO</option>
+                          {RULE_ACTIONS.map((action) => <option key={action} value={action}>{ruleActionOption(action)}</option>)}
                         </select>
                       </div>
                     </>
@@ -846,19 +842,17 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
                   {rule.type === 'open_defect_limit' && (
                     <>
                       <div>
-                        <label htmlFor={`policy-rule-${idx}-max-defects`} className={LABEL_SM}>Max Open Defects</label>
+                        <label htmlFor={`policy-rule-${idx}-max-defects`} className={LABEL_SM}>Most open defects</label>
                         <input id={`policy-rule-${idx}-max-defects`} type="number" value={rule.params.max_open_defects as number ?? 5}
                           onChange={e => updateRuleParam(idx, 'max_open_defects', parseInt(e.target.value) || 0)}
                           className={FIELD_SM} disabled={!editable} />
                       </div>
                       <div>
-                        <label htmlFor={`policy-rule-${idx}-action`} className={LABEL_SM}>Action</label>
+                        <label htmlFor={`policy-rule-${idx}-action`} className={LABEL_SM}>When it fails</label>
                         <select id={`policy-rule-${idx}-action`} value={rule.params.action as string ?? 'BLOCK'}
                           onChange={e => updateRuleParam(idx, 'action', e.target.value)}
                           className={FIELD_SM} disabled={!editable}>
-                          <option value="BLOCK">BLOCK</option>
-                          <option value="WARN">WARN</option>
-                          <option value="INFO">INFO</option>
+                          {RULE_ACTIONS.map((action) => <option key={action} value={action}>{ruleActionOption(action)}</option>)}
                         </select>
                       </div>
                     </>
@@ -871,22 +865,21 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
                           onChange={e => updateRuleParam(idx, 'dimension', e.target.value)}
                           className={FIELD_SM} disabled={!editable}>
                           {!rule.params.dimension && <option value="">None (never blocks)</option>}
-                          {DIMENSIONS.map(d => <option key={d.key} value={d.key}>{d.label}</option>)}
+                          {DIMENSIONS.map(d => <option key={d.key} value={d.key} title={d.hint}>{d.label}</option>)}
                         </select>
                       </div>
                       <div>
-                        <label htmlFor={`policy-rule-${idx}-max-score`} className={LABEL_SM}>Max Score</label>
+                        <label htmlFor={`policy-rule-${idx}-max-score`} className={LABEL_SM}>Highest score (0-100)</label>
                         <input id={`policy-rule-${idx}-max-score`} type="number" value={rule.params.max_score as number ?? 100}
                           onChange={e => updateRuleParam(idx, 'max_score', parseFloat(e.target.value) || 0)}
                           className={FIELD_SM} disabled={!editable} />
                       </div>
                       <div>
-                        <label htmlFor={`policy-rule-${idx}-action`} className={LABEL_SM}>Action</label>
+                        <label htmlFor={`policy-rule-${idx}-action`} className={LABEL_SM}>When it fails</label>
                         <select id={`policy-rule-${idx}-action`} value={rule.params.action as string ?? 'BLOCK'}
                           onChange={e => updateRuleParam(idx, 'action', e.target.value)}
                           className={FIELD_SM} disabled={!editable}>
-                          <option value="BLOCK">BLOCK</option>
-                          <option value="WARN">WARN</option>
+                          {RULE_ACTIONS.slice(0, 2).map((action) => <option key={action} value={action}>{ruleActionOption(action)}</option>)}
                         </select>
                       </div>
                     </>
@@ -896,10 +889,10 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
                       <div className="flex items-center gap-2">
                         <input id={`policy-rule-${idx}-allow-override`} type="checkbox" checked={rule.params.allow_override_to_go_from_no_go as boolean ?? true}
                           onChange={e => updateRuleParam(idx, 'allow_override_to_go_from_no_go', e.target.checked)} disabled={!editable} />
-                        <label htmlFor={`policy-rule-${idx}-allow-override`} className={LABEL_SM}>Allow NO_GO → GO override</label>
+                        <label htmlFor={`policy-rule-${idx}-allow-override`} className={LABEL_SM}>A No-Go may be overridden to Go</label>
                       </div>
                       <div>
-                        <label htmlFor={`policy-rule-${idx}-min-reason`} className={LABEL_SM}>Min Reason Length</label>
+                        <label htmlFor={`policy-rule-${idx}-min-reason`} className={LABEL_SM}>Shortest override reason (characters)</label>
                         <input id={`policy-rule-${idx}-min-reason`} type="number" value={rule.params.require_reason_min_length as number ?? 0}
                           onChange={e => updateRuleParam(idx, 'require_reason_min_length', parseInt(e.target.value) || 0)}
                           className={FIELD_SM} disabled={!editable} />
@@ -921,13 +914,11 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
                           className={FIELD_SM} disabled={!editable} />
                       </div>
                       <div>
-                        <label htmlFor={`policy-rule-${idx}-action`} className={LABEL_SM}>Action</label>
+                        <label htmlFor={`policy-rule-${idx}-action`} className={LABEL_SM}>When it fails</label>
                         <select id={`policy-rule-${idx}-action`} value={rule.params.action as string ?? 'BLOCK'}
                           onChange={e => updateRuleParam(idx, 'action', e.target.value)}
                           className={FIELD_SM} disabled={!editable}>
-                          <option value="BLOCK">BLOCK</option>
-                          <option value="WARN">WARN</option>
-                          <option value="INFO">INFO</option>
+                          {RULE_ACTIONS.map((action) => <option key={action} value={action}>{ruleActionOption(action)}</option>)}
                         </select>
                       </div>
                       <div>
@@ -968,11 +959,9 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
                 pass-rate bands; the flaky and new-failure caps apply to the project readiness verdict on Home.
               </p>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {([
-                  ['max_p0_defects', 'Max P0 defects', 'Active OPEN defects with severity=P0'],
-                  ['max_flaky_count', 'Max flaky tests', 'Flaky-pattern tests in 10-run window'],
-                  ['max_new_failures_24h', 'Max new failures (24h)', 'Failures created in the last 24h'],
-                ] as const).map(([key, label, hint]) => (
+                {(['max_p0_defects', 'max_flaky_count', 'max_new_failures_24h'] as const).map((key) => {
+                  const { label, hint } = POLICY_FIELD_LABELS.caps[key];
+                  return (
                   <div key={key}>
                     <label htmlFor={`policy-cap-${key}`} className={LABEL}>{label}</label>
                     <input id={`policy-cap-${key}`} type="number" step="1" min={0}
@@ -988,7 +977,8 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
                       disabled={!editable} />
                     <p className={HINT}>{hint}</p>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </Disclosure>
@@ -1016,10 +1006,10 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
               <p className="text-2xs text-[var(--color-text-muted)]">
                 Weight failure kinds differently in the gate verdict. Failure kinds come from the analysis
                 (derived from the failure-category classifier) — not ground truth. Infrastructure or
-                test-code failures within their budget are excluded from the NO-GO trigger but always
+test-code failures within their budget do not count towards a No-Go but are always
                 reported; exceeding a budget restores full counting. Product failures always count, and
-                unknown-kind failures count as product. A NO-GO can be downgraded at most to
-                CONDITIONAL-GO — never to GO. Disabled means verdicts are computed exactly as before.
+                unknown-kind failures count as product. A No-Go can become at most
+                Conditional, never Go. Disabled means verdicts are computed exactly as before.
               </p>
               {(kindRules.enabled ?? false) && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -1051,13 +1041,13 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
                                 className={FIELD_SM} disabled={!editable} />
                             </div>
                             <div>
-                              <label htmlFor={`kind-downgrade-${key}`} className={LABEL_SM}>Downgrade NO-GO to</label>
+                              <label htmlFor={`kind-downgrade-${key}`} className={LABEL_SM}>No-Go becomes</label>
                               <select id={`kind-downgrade-${key}`} value={budget.downgrade_to}
                                 onChange={() => setBudget({ ...budget, downgrade_to: 'CONDITIONAL_GO' })}
                                 className={FIELD_SM} disabled={!editable}>
-                                <option value="CONDITIONAL_GO">CONDITIONAL_GO</option>
+                                <option value="CONDITIONAL_GO">Conditional</option>
                               </select>
-                              <p className={HINT}>Never GO — hard rule.</p>
+                              <p className={HINT}>Never Go: a fixed rule.</p>
                             </div>
                             <div className="col-span-2">
                               <label className={LABEL_SM} htmlFor={`kind-floor-${key}`}>
@@ -1118,13 +1108,13 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
           <Disclosure
             title="Dimension weights"
             summary={
-              <span data-weights-sum="" className={weightsValid ? undefined : 'text-[var(--status-failed)]'}>
+              <span data-weights-sum="" className={weightsValid ? undefined : 'text-[var(--status-failed-ink)]'}>
                 Sum: {weightsSum.toFixed(2)}{weightsValid ? '' : ' (must be 1.00)'}
               </span>
             }
           >
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              {DIMENSIONS.map(({ key, label }) => (
+              {DIMENSIONS.map(({ key, label, hint }) => (
                 <div key={key}>
                   <label htmlFor={`policy-weight-${key}`} className={LABEL}>{label}</label>
                   <input id={`policy-weight-${key}`} type="number" step="0.01" min="0" max="1"
@@ -1133,6 +1123,7 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
                       ...d, dimension_weights: { ...d.dimension_weights, [key]: parseFloat(e.target.value) || 0 },
                     }))}
                     className={FIELD} disabled={!editable} />
+                  <p className={HINT}>{hint}</p>
                 </div>
               ))}
             </div>

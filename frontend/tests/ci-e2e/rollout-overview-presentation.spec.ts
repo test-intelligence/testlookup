@@ -21,7 +21,7 @@ import { expectKpiStripDrawn, expectNoHorizontalOverflow, openRollout, OVERVIEW_
 import { OVERVIEW_ON } from '../visual/production/fixtures'
 
 const STORAGE_KEY = 'testlookup-presentation'
-const ready = (p: Page) => p.getByRole('heading', { level: 1, name: 'Dashboard' })
+const ready = (p: Page) => p.getByRole('heading', { level: 1, name: 'Home' })
 
 async function seedPresentation(page: Page, enabled: boolean) {
   await page.addInitScript(

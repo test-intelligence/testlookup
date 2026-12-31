@@ -3,7 +3,7 @@
 Exposes the workspace overview, per-project usage, per-project quota
 config. Write operations (PUT quota) are NOT exposed via MCP — billing
 config is too high-stakes to adjust from a chat prompt; admins use the
-Settings > LLM Cost Budget page instead.
+Admin → AI → LLM cost budget page instead.
 """
 from __future__ import annotations
 
@@ -81,11 +81,17 @@ def register(mcp) -> None:  # noqa: ANN001
     @mcp.tool()
     async def get_project_llm_usage(project_id: str) -> str:
         """
-        Return current-period LLM usage for a single project — cost,
-        token counts, cap utilization, cap-hit count.
+        One project's LLM usage in the current billing period: the period, the budget status, the total
+        spend in US dollars, the included amount and the hard cap when set, how much of the cap is used,
+        input and output tokens, the number of LLM calls and how often the cap was hit.
+
+        Use it for what one project has spent. `get_project_llm_quota` shows that project's budget settings
+        rather than its spend; `get_billing_overview` shows the spend of every project you can see at once.
+
+        `project_id` is a project's id or exact name from `list_projects`.
 
         Args:
-            project_id: The project UUID to query.
+            project_id: The project id or exact project name to query.
         """
         data = await api.get(api.path("/api/v1/projects/{project_id}/llm-usage", project_id=api.uuid_id(project_id)))
         if not data:
@@ -121,7 +127,7 @@ def register(mcp) -> None:  # noqa: ANN001
         has not had a budget set.
 
         Args:
-            project_id: The project UUID to query.
+            project_id: The project id or exact project name to query.
         """
         try:
             data = await api.get(api.path("/api/v1/projects/{project_id}/llm-quota", project_id=api.uuid_id(project_id)))
@@ -132,7 +138,7 @@ def register(mcp) -> None:  # noqa: ANN001
             if getattr(getattr(exc, "response", None), "status_code", None) == 404:
                 return (
                     f"No LLM cost budget configured for project `{project_id}`. "
-                    f"Use Settings > LLM Cost Budget to set one."
+                    f"Use Admin → AI → LLM cost budget to set one."
                 )
             return f"❌ Failed to fetch quota: {api.error_text(exc)}"
 

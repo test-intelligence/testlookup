@@ -6,7 +6,11 @@ import OnboardingPage from './OnboardingPage'
 const state = vi.hoisted(() => ({ canViewSettings: false, status: 'pending' }))
 vi.mock('@/hooks/usePermissions', () => ({ usePermissions: () => ({
   canViewSettings: state.canViewSettings, isQaLead: state.canViewSettings,
+  // The Upload from the CLI panel asks for a role; a person who can see settings here is a QA lead.
+  hasRole: () => state.canViewSettings,
 }) }))
+// The Upload from the CLI panel reads which CLI download this server offers; none in this test.
+vi.mock('@/hooks/useCliWheel', () => ({ useCliWheel: () => ({ data: { available: false }, isLoading: false, error: undefined }) }))
 vi.mock('@/store/projectStore', () => ({
   ALL_PROJECTS_ID: '__ALL__',
   useProjectStore: (selector: (s: { activeProjectId: string }) => unknown) => selector({ activeProjectId: 'project-one' }),

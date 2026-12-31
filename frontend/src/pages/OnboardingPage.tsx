@@ -1,11 +1,18 @@
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import useSWR from 'swr'
 import {
-  CheckCircle, Circle, FlaskConical, GitBranch, Brain, Key, Radio, SkipForward, RotateCcw,
+  AlertTriangle, CheckCircle, Circle, FlaskConical, GitBranch, Brain, Key, Radio, RefreshCw, SkipForward, RotateCcw,
 } from 'lucide-react'
 import { clsx } from 'clsx'
 import toast from 'react-hot-toast'
 import PageHeader from '@/components/ui/PageHeader'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
+import EmptyState from '@/components/ui/EmptyState'
+import DataUnavailable from '@/components/ui/DataUnavailable'
+import CliUploadPanel from '@/components/onboarding/CliUploadPanel'
+import { CLI_UPLOAD_PANEL_ID } from '@/components/onboarding/cliUploadCommands'
+import type { Project } from '@/types/projects'
 import { onboardingService, type OnboardingStep } from '@/services/onboardingService'
 import { useProjectStore, ALL_PROJECTS_ID } from '@/store/projectStore'
 import { useOnboardingStatus } from '@/hooks/useOnboardingStatus'
@@ -61,11 +68,11 @@ function StepCard({
         isSkipped && 'opacity-50',
       )}>
         {isDone
-          ? <CheckCircle className="h-5 w-5 text-[var(--status-passed)]" />
+          ? <CheckCircle className="h-5 w-5 text-[var(--status-passed-ink)]" />
           : <Icon className="h-5 w-5 text-[var(--color-text-muted)]" />}
       </div>
       <div className={clsx('flex-1 min-w-0', isSkipped && 'opacity-50')}>
-        <p className={clsx('font-medium', isDone ? 'text-[var(--status-passed)]' : 'text-[var(--color-text)]')}>{step.label}</p>
+        <p className={clsx('font-medium', isDone ? 'text-[var(--status-passed-ink)]' : 'text-[var(--color-text)]')}>{step.label}</p>
         <p className="text-xs text-[var(--color-text-muted)] mt-0.5">{step.description}</p>
         {needsLead && (
           <p className="text-xs text-[var(--color-text-muted)] mt-1">
@@ -119,29 +126,175 @@ function StepCard({
   )
 }
 
+/** Who may create a project: `POST /api/v1/projects` takes it from a QA lead or an administrator. */
+const CREATE_PROJECT_ROLES = 'Only a QA lead or an administrator can create a project.'
+
+/**
+ * No project at all: the checklist's first step, on its own (issue 987). The
+ * other steps are a project's, so they are named, not drawn at 0%.
+ */
+function CreateProjectStep({ canCreate }: { canCreate: boolean }) {
+  const navigate = useNavigate()
+  return (
+    <div className="space-y-3" data-testid="onboarding-no-project">
+      <div className="card flex items-center gap-4">
+        <div className="p-2.5 rounded-xl shrink-0 bg-[var(--color-bg-secondary)]">
+          <FlaskConical className="h-5 w-5 text-[var(--color-text-muted)]" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <h2 className="font-medium text-[var(--color-text)]">Step 1: Create a project</h2>
+          <span className="block text-xs text-[var(--color-text-muted)] mt-0.5">
+            You are in no project yet. Runs, failures and defects each belong to one project.
+          </span>
+          {!canCreate && (
+            <span className="block text-xs text-[var(--color-text-muted)] mt-1">
+              {CREATE_PROJECT_ROLES} Ask one of them to create a project and add you to it.
+            </span>
+          )}
+        </div>
+        {canCreate && (
+          <button onClick={() => navigate('/projects')} className="btn-primary btn-sm shrink-0">
+            Create a project
+          </button>
+        )}
+      </div>
+      <p className="text-xs text-[var(--color-text-muted)]">
+        The next steps appear here once a project exists: upload test results, connect Jira and telemetry, and open
+        a run's analysis.
+      </p>
+    </div>
+  )
+}
+
+/**
+ * All Projects, with several to choose from: the picker stands where the
+ * checklist would (issue 987; the page used to draw "Setup Progress 0%" over
+ * no steps here). Choosing one selects it for the whole app, exactly as the
+ * project picker in the top bar does.
+ */
+function ProjectChoice({
+  projects,
+  selectedId,
+  canCreate,
+  onChoose,
+}: {
+  projects: readonly Project[]
+  /** The project selected now, when the reader came here from its checklist. */
+  selectedId: string | null
+  canCreate: boolean
+  onChoose: (project: Project) => void
+}) {
+  const navigate = useNavigate()
+  return (
+    <section className="card" aria-labelledby="onboarding-choose-title" data-testid="onboarding-project-choice">
+      <h2 id="onboarding-choose-title" className="text-base font-semibold text-[var(--color-text)]">
+        Choose a project to see its setup steps
+      </h2>
+      <span className="block text-sm text-[var(--color-text-muted)] mt-1">
+        Each project has its own checklist. Choosing one here also selects it in the project picker at the top.
+      </span>
+      <div className="mt-4 flex flex-wrap gap-2 max-h-64 overflow-y-auto">
+        {projects.map((project) => (
+          <button key={project.id} type="button" onClick={() => onChoose(project)} className="btn-secondary btn-sm">
+            {project.name}
+            {project.id === selectedId && <span className="text-[var(--color-text-muted)]"> (selected now)</span>}
+          </button>
+        ))}
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-[var(--color-text-muted)]">
+        {canCreate ? (
+          <>
+            <span>Starting something new?</span>
+            <button type="button" onClick={() => navigate('/projects')} className="btn-ghost btn-sm">
+              Create a project
+            </button>
+          </>
+        ) : (
+          <span>{CREATE_PROJECT_ROLES}</span>
+        )}
+      </div>
+    </section>
+  )
+}
+
 export default function OnboardingPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const activeProjectId = useProjectStore(s => s.activeProjectId)
-  const isAllProjects = activeProjectId === ALL_PROJECTS_ID
-  const projectId = activeProjectId === ALL_PROJECTS_ID ? null : activeProjectId
-  const { status, isLoading: loading, mutate } = useOnboardingStatus(projectId)
-  const workflow = buildOnboardingWorkflow(status)
+  const activeProject = useProjectStore(s => s.activeProject)
+  const listedProjects = useProjectStore(s => s.projects)
+  const setActiveProject = useProjectStore(s => s.setActiveProject)
+  const refreshProjects = useProjectStore(s => s.refreshProjects)
   // Skip and Restore change the whole team's checklist: the server takes them
   // from a QA lead only (S-D-7), so lower roles get no button that would fail.
+  // Creating a project has the same floor (`POST /api/v1/projects`).
   const { isQaLead, canViewSettings } = usePermissions()
+  const selectedId = activeProjectId && activeProjectId !== ALL_PROJECTS_ID ? activeProjectId : null
+  /** The reader asked for the list of projects again ("Choose another project"). */
+  const [choosing, setChoosing] = useState(false)
 
-  if (!projectId && !isAllProjects) {
+  // Issue 987: with All Projects selected (the default) the page read no
+  // status and drew "Setup Progress 0%" over no steps. It now asks which
+  // projects this person has: none -> the first step, one -> that project's
+  // checklist, several -> a picker. Read through the store, so the top bar's
+  // own read of the list is shared, not repeated.
+  const projectsRead = useSWR<Project[]>(
+    selectedId ? null : 'getting-started-projects',
+    () => refreshProjects(),
+    { revalidateOnFocus: false, shouldRetryOnError: false },
+  )
+  const projects = projectsRead.data ?? listedProjects ?? []
+  const onlyProject = !selectedId && projectsRead.data?.length === 1 ? projectsRead.data[0] : null
+  const project: { id: string; name: string } | null = selectedId
+    ? { id: selectedId, name: activeProject?.name ?? projects.find(p => p.id === selectedId)?.name ?? 'this project' }
+    : onlyProject
+  const showChoice = choosing || (!selectedId && !onlyProject)
+  const projectId = showChoice ? null : project?.id ?? null
+  const { status, error: statusError, isLoading: loading, mutate } = useOnboardingStatus(projectId)
+  const workflow = buildOnboardingWorkflow(status)
+
+  // `/getting-started#upload-from-the-cli` (the Home first-run card) lands on the panel.
+  const listLoading = !selectedId && projectsRead.isLoading
+  const panelDrawn = !listLoading && !loading
+  useEffect(() => {
+    if (!panelDrawn || location.hash !== `#${CLI_UPLOAD_PANEL_ID}`) return
+    document.getElementById(CLI_UPLOAD_PANEL_ID)?.scrollIntoView?.({ block: 'start' })
+  }, [panelDrawn, location.hash])
+
+  if (listLoading) return <div className="flex justify-center py-16"><LoadingSpinner size="lg" /></div>
+
+  if (!selectedId && !projectsRead.data) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Getting Started" subtitle="Set up your project" />
-        <div className="flex flex-col items-center py-20 text-[var(--color-text-muted)]">
-          <FlaskConical className="h-10 w-10 mb-3 text-[var(--color-text-faint)]" />
-          <p className="font-medium">Select a project first</p>
-          <p className="text-sm mt-1">Choose a project from the sidebar, then come back to complete setup.</p>
-          <button onClick={() => navigate('/projects')} className="mt-4 btn-primary text-sm">
-            Go to Projects
-          </button>
-        </div>
+        <PageHeader title="Getting started" subtitle="Set up your project" />
+        <DataUnavailable error={projectsRead.error} onRetry={() => void projectsRead.mutate()} testId="onboarding-projects-unavailable" />
+      </div>
+    )
+  }
+
+  if (!selectedId && projects.length === 0) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Getting started" subtitle="Start by creating a project" />
+        <CreateProjectStep canCreate={isQaLead} />
+      </div>
+    )
+  }
+
+  if (showChoice) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Getting started" subtitle="Choose a project to see its setup steps" />
+        <ProjectChoice
+          projects={projects}
+          selectedId={selectedId}
+          canCreate={isQaLead}
+          onChoose={(chosen) => {
+            setActiveProject(chosen)
+            setChoosing(false)
+          }}
+        />
+        <CliUploadPanel />
       </div>
     )
   }
@@ -178,28 +331,57 @@ export default function OnboardingPage() {
     }
   }
 
+  const projectLine = (
+    <div className="flex flex-wrap items-center justify-between gap-3" data-testid="onboarding-project-line">
+      <span className="text-sm text-[var(--color-text-secondary)]">
+        Setup steps for <strong className="font-semibold text-[var(--color-text)]">{project?.name}</strong>
+        {onlyProject ? ' (your only project)' : ''}
+      </span>
+      {projects.length > 1 && (
+        <button type="button" onClick={() => setChoosing(true)} className="btn-ghost btn-sm">
+          Choose another project
+        </button>
+      )}
+    </div>
+  )
+
+  // A checklist with no steps is a failed read, never "0%": the request failed,
+  // or the server answered its own error with an empty list (routers/onboarding.py).
+  if (steps.length === 0) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Getting started" subtitle="Complete these steps to set up your project" />
+        {projectLine}
+        {statusError ? (
+          <DataUnavailable error={statusError} onRetry={() => void mutate()} testId="onboarding-steps-unavailable" />
+        ) : (
+          <EmptyState
+            role="alert"
+            testId="onboarding-steps-unavailable"
+            tone="warning"
+            icon={<AlertTriangle className="h-6 w-6" />}
+            title="The setup steps could not be loaded"
+            description={`The server returned no checklist for ${project?.name ?? 'this project'}. Retry in a moment.`}
+            action={
+              <button type="button" onClick={() => void mutate()} className="btn-secondary btn-sm inline-flex items-center gap-1.5">
+                <RefreshCw className="h-3.5 w-3.5" /> Retry
+              </button>
+            }
+          />
+        )}
+        <CliUploadPanel projectName={project?.name} />
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Getting Started"
-        subtitle={isAllProjects
-          ? 'Workspace onboarding for new projects — create a project, connect data, and activate Run Intelligence'
-          : 'Complete these steps to set up your project'}
+        title="Getting started"
+        subtitle="Complete these steps to set up your project"
       />
 
-      {isAllProjects && (
-        <div className="card border border-[var(--color-border-light)] bg-[var(--color-bg-secondary)]/30 flex items-center justify-between gap-4 flex-wrap">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-[var(--color-text-secondary)]">Workspace onboarding</p>
-            <p className="text-sm text-[var(--color-text-secondary)] mt-1">
-              All Projects is selected. Use this flow to start onboarding a new project, connect integrations, and get to Run Intelligence quickly.
-            </p>
-          </div>
-          <button onClick={() => navigate('/projects')} className="btn-primary text-sm shrink-0">
-            Create Project
-          </button>
-        </div>
-      )}
+      {projectLine}
 
       {/* Progress bar */}
       <div className="card">
@@ -251,7 +433,7 @@ export default function OnboardingPage() {
           </p>
         )}
         {status?.is_complete && (
-          <p className="text-xs text-[var(--status-passed)] mt-2">
+          <p className="text-xs text-[var(--status-passed-ink)] mt-2">
             Setup complete — you're ready to use all features.
           </p>
         )}
@@ -263,7 +445,7 @@ export default function OnboardingPage() {
           <StepCard
             key={step.key}
             step={step}
-            canSkip={!isAllProjects && !!projectId && isQaLead}
+            canSkip={!!projectId && isQaLead}
             canConfigureIntegrations={canViewSettings}
             onSkip={() => handleSkip(step.key)}
             onRestore={() => handleRestore(step.key)}
@@ -278,17 +460,19 @@ export default function OnboardingPage() {
             onClick={() => navigate('/runs')}
             className="btn-primary flex items-center gap-2 text-sm"
           >
-            <Brain className="h-4 w-4" />
-            Go to Run Intelligence
+            <GitBranch className="h-4 w-4" />
+            Go to Runs
           </button>
         </div>
       )}
+
+      <CliUploadPanel projectName={project?.name} />
 
       {/* The same steps as a stage flow: collapsed at the bottom of the page. */}
       <Disclosure title="Pipeline" defaultOpen={false}>
         <WorkflowTimeline
           title="Activation workflow"
-          subtitle="Create a project, connect data, and unlock Run Intelligence"
+          subtitle="Create a project, connect data, and open a run's analysis"
           stages={workflow.stages}
           events={workflow.events}
           stageOrder={workflow.stageOrder}

@@ -20,9 +20,9 @@ Give each TestLookup project member enough context to act on a test result from 
 
 ## Configure a project
 
-1. Choose the project in the top bar. A QA lead with management access to that project, or an instance admin, opens **Settings → Email (SMTP) & channels → Email report sections by role**.
+1. Choose the project in the top bar. A QA lead with management access to that project, or an instance admin, opens **Admin → Integrations → Email (SMTP) & channels → Email report sections by role**.
 2. Select a project role, check the sections its members should receive by default, and choose **Save sections**. Repeat for other roles as needed.
-3. Each member can open **Settings → My notifications → My email report sections**, edit their own selection and save. Their existing channel subscriptions determine which notifications trigger an email.
+3. Each member can open **Admin → Account → My notifications → My email report sections**, edit their own selection and save. Their existing channel subscriptions determine which notifications trigger an email.
 
 ### Initial role settings
 
@@ -58,7 +58,7 @@ The QA Lead also sees that two failures are new and that two blockers prevent De
 
 ### Email a multi-project summary
 
-Open **Settings → My notifications → Consolidated email report**. Select the last 7, 14 or 30 days and two to ten projects. The window starts at midnight UTC on the first day and includes the current partial day. Each project starts with all suites. Select individual suites where the project's email settings include suite details, then send the summary to your account email.
+Open **Admin → Account → My notifications → Consolidated email report**. Select the last 7, 14 or 30 days and two to ten projects. The window starts at midnight UTC on the first day and includes the current partial day. Each project starts with all suites. Select individual suites where the project's email settings include suite details, then send the summary to your account email.
 
 Each project can contribute a name, run count, result totals and suite breakdown according to its settings. Projects with none of these sections enabled are omitted. Up to six suites per project appear in the body, ordered by failed and broken executions. Combined totals include every matching execution from projects with result totals enabled.
 

@@ -531,7 +531,7 @@ export default function AISuggestion({
                 className="inline-flex items-center gap-1 text-xs text-[var(--color-text-muted)]"
                 data-testid="ai-confirmed"
               >
-                <Check aria-hidden className="h-3 w-3" style={{ color: 'var(--status-passed)' }} />
+                <Check aria-hidden className="h-3 w-3" style={{ color: 'var(--status-passed-ink)' }} />
                 Confirmed — recorded for the training loop
               </span>
             ) : (

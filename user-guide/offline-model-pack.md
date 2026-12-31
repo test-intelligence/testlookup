@@ -18,7 +18,7 @@ These are the defaults in `backend/app/core/config.py` and `.env.example`; the K
 
 ### Embeddings: the bundled model and Ollama
 
-This pack supplies the triage LLM for the sealed Ollama profile. The **embedder** is whichever one **Settings → AI → Embedding** says is **In use**, and on every install that starts as the **bundled MiniLM**: ChromaDB's own `all-MiniLM-L6-v2` ONNX model (~80 MB), run on the CPU inside the API and the workers, not by Ollama. The configured defaults above (`EMBEDDING_PROVIDER=ollama`, `EMBEDDING_MODEL=nomic-embed-text:v1.5`) take effect only when an administrator applies them with **Re-embed now** (or changes the provider or model and saves), which re-embeds every index into new collections first ([Changing the embedder](ai-features.md#changing-the-embedder)). Until then the card reads *Configured Ollama · nomic-embed-text:v1.5 is not in use yet.*
+This pack supplies the triage LLM for the sealed Ollama profile. The **embedder** is whichever one **Admin → AI → AI configuration → Embedding** says is **In use**, and on every install that starts as the **bundled MiniLM**: ChromaDB's own `all-MiniLM-L6-v2` ONNX model (~80 MB), run on the CPU inside the API and the workers, not by Ollama. The configured defaults above (`EMBEDDING_PROVIDER=ollama`, `EMBEDDING_MODEL=nomic-embed-text:v1.5`) take effect only when an administrator applies them with **Re-embed now** (or changes the provider or model and saves), which re-embeds every index into new collections first ([Changing the embedder](ai-features.md#changing-the-embedder)). Until then the card reads *Configured Ollama · nomic-embed-text:v1.5 is not in use yet.*
 
 So an air-gapped install needs, for semantic search:
 
@@ -45,7 +45,7 @@ Disk figures are the Ollama download size at the default quantisation (Q4 unless
 
 > **Not recommended: `qwen2.5:3b` / `qwen2.5:3b-instruct`.** Unlike the other Qwen2.5 sizes, the 3B model is released under the *Qwen Research License*, which does not permit commercial use. It was TestLookup's default before the open-source release; installs that still set `LLM_MODEL=qwen2.5:3b-instruct-q5_K_M` should move to `qwen2.5:7b-instruct` (or `qwen2.5:1.5b-instruct` for a small host).
 
-> **Changing the embedding model is not a drop-in swap.** Vectors written with one embedding model are not comparable to vectors from another. TestLookup therefore never mixes them: saving a new embedding provider or model on **Settings → AI** (or pressing **Re-embed now**) builds new collections with the new model on the AI worker, while search keeps using the current ones, and switches only when the build is done; the old collections are dropped 10 minutes later. Pull (or side-load) the new model **before** you save — a build whose model is missing fails, says so on the card, and leaves the model in use as it was. Changing `LLM_MODEL` has no such effect.
+> **Changing the embedding model is not a drop-in swap.** Vectors written with one embedding model are not comparable to vectors from another. TestLookup therefore never mixes them: saving a new embedding provider or model on **Admin → AI → AI configuration** (or pressing **Re-embed now**) builds new collections with the new model on the AI worker, while search keeps using the current ones, and switches only when the build is done; the old collections are dropped 10 minutes later. Pull (or side-load) the new model **before** you save — a build whose model is missing fails, says so on the card, and leaves the model in use as it was. Changing `LLM_MODEL` has no such effect.
 
 Sizing the host as a whole (CPU, RAM, disk growth) is covered in [Sizing & capacity](sizing.md).
 
@@ -150,7 +150,7 @@ Notes that save time:
 
 `ollama list` proves the daemon has the files. It does not prove TestLookup agrees — the configured model name has to match, and the backend has to be able to reach the daemon. Check the application's own view:
 
-**In the UI:** **Settings → AI Configuration → Model Availability & Fallback Chain**. It shows, live:
+**In the UI:** **Admin → AI → AI configuration → Model Availability & Fallback Chain**. It shows, live:
 
 - whether Ollama is **reachable**, and at which URL;
 - each required model — the LLM, the classifier when configured, and an Ollama embedding model while it is the one in use (**in use**) or a re-embed is building toward it (a configured model that is not applied yet is not required) — as **Installed** or **Missing**, with the exact remedy command for your runtime when one is missing;

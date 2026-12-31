@@ -135,7 +135,7 @@ export default function SSORoleMappingEditor({ config, onSaved }: { config: SSOC
         </button>
       </div>
       {duplicate && <p role="alert" className="text-xs text-[var(--ui-danger)]">The group "{duplicate}" is listed twice.</p>}
-      {message && <p role={message.ok ? 'status' : 'alert'} className={`text-xs ${message.ok ? 'text-[var(--status-passed)]' : 'text-[var(--ui-danger)]'}`}>{message.text}</p>}
+      {message && <p role={message.ok ? 'status' : 'alert'} className={`text-xs ${message.ok ? 'text-[var(--status-passed-ink)]' : 'text-[var(--ui-danger)]'}`}>{message.text}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <input aria-label="Groups to preview" placeholder="Preview: a user in groups (comma separated)" value={groupsInput}
           onChange={(e) => setGroupsInput(e.target.value)} className={`${field} flex-1 min-w-[16rem]`} />

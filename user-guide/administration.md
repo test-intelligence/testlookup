@@ -42,7 +42,7 @@ Some pages show a button to a QA lead that the API then refuses (for example **S
 
 ## People & projects
 
-- **Projects** (`/projects`) — create, edit and archive. Each project is the tenancy boundary: its own runs, owners, policies, API keys and caches. Creating a project makes the creator a member and auto-provisions the project's default QA-lead user (see [Test catalog governance and ownership](test-management.md#the-default-qa-lead)). **Archive** is a soft delete that also revokes the project's credentials. An administrator can bring it back with **Restore** on the **Archived** tab; its API keys stay revoked, and its shared QA-lead account stays off until someone uses **Reset QA Lead password** under **Users** › **Project access**. An archived project's runs are left out of all-projects digests.
+- **Projects** (`/projects`) — create, edit and archive. Each project is the tenancy boundary: its own runs, owners, policies, API keys and caches. Creating a project makes the creator a member and auto-provisions the project's default QA-lead user (see [Test catalog governance and ownership](test-management.md#the-default-qa-lead)). **Archive** is a soft delete that also revokes the project's credentials. An administrator can bring it back with **Restore** on the **Archived** tab; its API keys stay revoked, and its shared QA-lead account stays off until someone uses **Reset QA Lead password** under **Users** › **Members & access**. An archived project's runs are left out of all-projects digests.
 - **A project's integration fields** (Edit Project, `PUT /api/v1/projects/{id}`): **Splunk Index** (`splunk_index`) is the index the AI's Splunk look-ups search for this project, ahead of the deployment's `SPLUNK_INDEX`; **OCP Namespace** (`ocp_namespace`) is used for a run that names a pod but no namespace, ahead of the saved **Default Namespace** and `OCP_DEFAULT_NAMESPACE`. Both are checked when saved: an index of letters, digits, `_` and `-` (1-80 characters, starting with a letter or digit, so nothing else can reach the search), a namespace that is a DNS label (lowercase letters, digits and `-`, at most 63). A refused value answers `422` with the rule, shown under the field. An empty value clears the field (the deployment's value applies). A value stored before this check that breaks it is refused when used, not rewritten. **Jenkins Job Pattern** left the form: no code ever read it; the column, the API field and the MCP `create_project` parameter stay for older clients, and a stored value is kept.
 - **Suggest Jira epics for recurring failure clusters** (Edit Project, `QA_LEAD`; the `PUT /api/v1/projects/{id}` field `cluster_epic_suggestions`, column `projects.cluster_epic_suggestions`): when ticked, a systemic flake cluster whose tests failed together in 3 or more runs offers **Create epic for this cluster** on Failures. Nothing is filed until someone clicks it. Off by default for every project, existing ones included. See [Epics for recurring failure clusters](defects.md#epics-for-recurring-failure-clusters).
 - **Users** (`/users`) — QA leads see the list; administrators **Add User** (a temporary password, shown once, that must be changed at first sign-in), change roles inline, edit, and activate or deactivate accounts. Deactivating an account signs the person out everywhere and revokes their API keys; reactivating it lets them sign in again, but the old sessions and keys stay revoked, so they create new keys. An account's e-mail must be on an ordinary domain: the server refuses reserved ones such as `.local`, `.test` and `.localhost` (Add User, Invite User and Edit User show the reason in the form). Roles gate what pages show: only QA leads and administrators get the team scope in the Inbox. **All Projects** in the top bar follows membership, not role: administrators get it over every project, anyone who belongs to two or more projects gets it over their own projects only, and someone in one project keeps that project selected.
@@ -70,7 +70,7 @@ TestLookup supports **SAML 2.0** and **OpenID Connect** single sign-on (no LDAP)
 
 Where these go for your deployment is in the [configuration reference](../docs/operations/configuration.md).
 
-Then, in **Settings → Security & access → SSO & identity** (administrators):
+Then, in **Admin → Security & access → SSO & identity** (administrators):
 
 1. **SSO Configuration**: enter the identity provider's **IdP Entity ID**, **IdP SSO URL** and **IdP Certificate (PEM)**; TestLookup's **SP Entity ID** and **SP ACS URL** (`<SAML_BASE_URL>/api/v1/sso/acs`; the SP metadata is at `/api/v1/sso/metadata`); an optional **Group Attribute**; the enforcement (**Optional (password login allowed)** or **SSO Required (admin fallback only)**); and the **default role** for new SSO users (Viewer, Tester, QA Engineer or QA Lead). Mapping identity-provider groups to roles (`role_mapping`) is set through the SSO configuration API (`/api/v1/sso/configs`). A group mapped to a rank sets the user's role (the highest wins); a group mapped to a job role adds it as an extra role. When the mapping names a job role, each sign-in sets the user's extra roles to what their groups give; otherwise an administrator manages them. SCIM group mappings to a project work the same way: the highest rank is the project role, job-role groups add project extra roles, and leaving the group removes them.
 2. **Test Connection** checks the certificate and reaches the identity provider's SSO URL.
@@ -125,7 +125,7 @@ Requires your password **and** a live second factor. If workspace policy require
 
 ### Workspace policy (admin)
 
-**Settings → Security & access → MFA & lockout** (administrators). Workspace-wide:
+**Admin → Security & access → MFA & lockout** (administrators). Workspace-wide:
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -314,7 +314,7 @@ The same integration is the only source of a run's **commits** on the run page's
 
 Follow the [GitHub setup and draft review guide](pull-request-drafts.md) to connect a project, configure alerts and troubleshoot delivery.
 
-In **Settings → GitHub**, save the repository before configuring drafts. A QA lead or administrator can opt in for that project. Drafting also requires the **pr_test_drafts** flag in **Settings → Feature Flags**. Both switches default to off. These controls are independent of check runs.
+In **Admin → Integrations → GitHub**, save the repository before configuring drafts. A QA lead or administrator can opt in for that project. Drafting also requires the **pr_test_drafts** flag in **Admin → System → Feature flags**. Both switches default to off. These controls are independent of check runs.
 
 - Check the repository and the model shown beside the switch. Selected source code and PR text are model inputs. The person who enables drafts becomes the sponsor. A different GitHub target requires a new opt-in.
 - The first draft job creates **TestLookup draft tests** for this project and sponsor. The case panel shows both names even after reassignment. The account cannot sign in, obtain a key, edit, accept, review, approve or activate cases. It can retire only its own untouched drafts. Acceptance protects a draft even if no fields changed.
@@ -339,7 +339,7 @@ An enabled project can also work behind a firewall with outbound GitHub access.
 The default worker polls even when there is no inbound webhook. It lists open PRs
 on the first pass, then checks recent updates across all states, including merges
 and closures. Each page queues refresh requests before the poll advances.
-**Settings → Integration Health** shows the last completed poll separately from
+**Admin → Integrations → Integration health** shows the last completed poll separately from
 the connection probe. A completed poll means the list was processed. Individual
 PR reads may still be waiting. Allow about five to six minutes between polls,
 plus processing time for large repositories and any delay requested by GitHub.
@@ -399,7 +399,7 @@ Every agent run is ledgered: agent, mode, trigger, status, **actions proposed vs
 ### Agent identities — an AI agent as an accountable principal (`/settings/ai-agents?tab=identities`)
 
 An AI agent that calls TestLookup (a CI bot, a scheduled triage job, an assistant) gets **its own identity**
-instead of a borrowed person's account. On **Settings › AI agents › Agent identities**, an administrator
+instead of a borrowed person's account. On **Admin → AI → AI agents → Agent identities**, an administrator
 registers it: a name, what it is for, the **sponsor** (the person accountable for it), the projects it works
 in, the permissions it gets there, and when it stops working (default 90 days, at most 365).
 
@@ -464,7 +464,7 @@ The API exposes `base_anchor_is_strong` alongside the label.
 
 ## Data retention & purge
 
-Per-project retention policies keep disk usage bounded without giving up your audit trail. Policies are **off by default** — nothing is ever purged until an administrator enables a project's policy under **Settings → Project → Retention & purge**. The API is `GET/PUT /api/v1/projects/{id}/retention-policy` plus the `preview` and `purge` sub-endpoints.
+Per-project retention policies keep disk usage bounded without giving up your audit trail. Policies are **off by default** — nothing is ever purged until an administrator enables a project's policy under **Admin → Project → Retention & purge**. The API is `GET/PUT /api/v1/projects/{id}/retention-policy` plus the `preview` and `purge` sub-endpoints.
 
 Four retention classes, each with its own clock (days):
 
@@ -507,10 +507,10 @@ The purge is re-entrant — an interrupted sweep is completed by the next run. S
 
 ### Retention holds
 
-A **retention hold** stops every purge and every deletion of what it covers until an administrator releases it. Holds are absolute: no role, flag or API key gets past a live hold — the only way past one is an administrator releasing it, with a reason.
+A **retention hold** (on screen: **Legal hold**) stops every purge and every deletion of what it covers until an administrator releases it. Holds are absolute: no role, flag or API key gets past a live hold — the only way past one is an administrator releasing it, with a reason.
 
 - **Who.** QA leads and administrators place holds; only administrators release them. Both need a signed-in person — an API key (a CI key included) can only list holds. Any project member can see them.
-- **Where.** A **project** hold from **Settings → Retention & purge** (the **Holds** card); a **release** or **compliance pack** hold from the release page. **Run** holds are API-only: `POST /api/v1/projects/{id}/retention-holds` with `{"entity_type": "run", "entity_id": "<run id>", "reason": "…"}`. List with `GET /api/v1/projects/{id}/retention-holds?state=live|expired|released|all`; release with `POST /api/v1/projects/{id}/retention-holds/{hold_id}/release` and `{"reason": "…"}`.
+- **Where.** A **project** hold from **Admin → Project → Retention & purge** (the **Holds** card); a **release** or **compliance pack** hold from the release page. **Run** holds are API-only: `POST /api/v1/projects/{id}/retention-holds` with `{"entity_type": "run", "entity_id": "<run id>", "reason": "…"}`. List with `GET /api/v1/projects/{id}/retention-holds?state=live|expired|released|all`; release with `POST /api/v1/projects/{id}/retention-holds/{hold_id}/release` and `{"reason": "…"}`.
 - **What a hold covers** (one hop):
 
 | Hold on | Also keeps |
@@ -547,7 +547,7 @@ The scheduled purge runs **every hour** and purges each enabled project only in 
 Every retention field a project leaves unset — **enabled**, the four windows, the keep-last floor and the purge window — reads the **instance default**, resolved field by field: the project's own value, else the instance default, else the built-in default. Explicit project values always win; the AI-history caps and the pause are per project only.
 
 - The policy card marks each field by where its value comes from: `180 days (instance default) · Override`, `365 days (default) · Override`, or `Project value · Reset to inherited`. An inherited field shows its value disabled; **Override** makes it the project's own value on **Save policy**; **Reset to inherited** clears the project's value (the PUT's `"inherit": ["runs_days"]`).
-- **Settings → Retention & purge → Instance defaults** (administrators; it loads nothing until you **Open** it) sets the instance values — an empty field means the built-in default — and shows how many projects use each (`Used by 4 projects`). API: `GET` / `PUT /api/v1/settings/retention-defaults`.
+- **Admin → Project → Retention & purge → Instance defaults** (administrators; it loads nothing until you **Open** it) sets the instance values — an empty field means the built-in default — and shows how many projects use each (`Used by 4 projects`). API: `GET` / `PUT /api/v1/settings/retention-defaults`.
 - **The instance default is off.** Turning it on (**Turn on for every project without its own setting…**) first lists every project it would switch on — projects with no policy, or no explicit **enabled** (an explicit *off* stays off), active or not — with the runs past their window (before the keep-last floor and holds). You then type the phrase shown, e.g. `enable retention for 7 projects`, and **Turn on**. If the set of projects changed since the preview, you are asked to preview again. API: `GET /api/v1/settings/retention-defaults/enable-preview`, then `POST /api/v1/settings/retention-defaults/enable` with `{"confirmation", "preview_hash"}`. **Turn off** is a plain, audited save. Every instance change is audited (`retention_instance_policy`); API keys can only read it.
 - Changing an instance window moves the purge of every project that inherits it; check `Used by N projects` before saving.
 
@@ -613,8 +613,8 @@ make restore FILE=backups/<name>.tar.gz FORCE=1 CONFIRM=yes   # non-interactive 
 A restore puts access back to the way it was when the backup was taken. Every security change made since then is undone, and nothing tells you which ones. Before you let people back in:
 
 1. **Sign everyone out.** Set a new `JWT_SECRET_KEY` and restart the backend and workers. Sessions that were ended after the backup, and sessions of accounts that were deactivated after it, would otherwise keep working, because the list of revoked sessions is kept in Valkey, which is not in the archive and is flushed by `make restore`.
-2. **Revoke API keys again.** A key revoked after the backup is active again. Compare **Settings → API keys** with your own record of revocations (tickets, the audit export) and revoke those keys again.
-3. **Deactivate accounts again.** People who left, or were deactivated, after the backup have working accounts again. With SCIM, run a provisioning cycle from your identity provider; otherwise deactivate them in **Settings → Users**.
+2. **Revoke API keys again.** A key revoked after the backup is active again. Compare **Admin → Account → My API keys** and **Admin → Project → Streaming API keys** with your own record of revocations (tickets, the audit export) and revoke those keys again.
+3. **Deactivate accounts again.** People who left, or were deactivated, after the backup have working accounts again. With SCIM, run a provisioning cycle from your identity provider; otherwise deactivate them in **Admin → Security & access → Users**.
 4. **Re-apply membership and role changes.** A person removed from a project, or moved to a lower role, after the backup has the old access back.
 5. **Re-enter credentials you rotated.** Integration tokens, webhook secrets and passwords changed after the backup are back at their old stored values. A rotated integration token will fail until you enter the new one; a password reset after the backup has to be repeated.
 6. **Repeat erasures.** With `ERASURE_LEDGER_DIR` set, accounts erased after the backup are locked out for you and listed; erase each again. Without it, repeat every erasure completed since the backup from your own records. See [compliance](compliance.md), "After restoring a backup".
@@ -649,8 +649,8 @@ make upgrade TAG=v0.2.0     # pull, migrate, restart in dependency order, health
 
 ## Email report sections
 
-Choose a project in the top bar. In **Settings → Email (SMTP) & channels → Email report sections by role**, a project QA lead or administrator can set which report sections each role receives. Members can narrow their own selection under **Settings → My notifications → My email report sections**. Selecting **Use role defaults** follows subsequent changes to that role. Detailed reports go to the member's account mailbox. Shared destinations and external addresses receive a notice.
+Choose a project in the top bar. In **Admin → Integrations → Email (SMTP) & channels → Email report sections by role**, a project QA lead or administrator can set which report sections each role receives. Members can narrow their own selection under **Admin → Account → My notifications → My email report sections**. Selecting **Use role defaults** follows subsequent changes to that role. Detailed reports go to the member's account mailbox. Shared destinations and external addresses receive a notice.
 
-Members with access to several projects can open **Settings → My notifications → Consolidated email report** to send a summary to their account address. Choose the projects and reporting window. Each project includes all suites by default and offers individual suite selection when its email settings allow suite details. Combined results use the projects that allow result totals.
+Members with access to several projects can open **Admin → Account → My notifications → Consolidated email report** to send a summary to their account address. Choose the projects and reporting window. Each project includes all suites by default and offers individual suite selection when its email settings allow suite details. Combined results use the projects that allow result totals.
 
 The role matrix, supported reports, and attachment rules are in the [email report guide](../docs/product/email-report-content.md).

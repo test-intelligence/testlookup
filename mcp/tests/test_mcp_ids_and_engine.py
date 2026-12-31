@@ -53,7 +53,7 @@ def test_the_run_list_prints_the_id_the_run_tools_take(ask):
     assert f"`{RUN}`" in text
 
 
-def test_a_failure_cluster_shows_the_id_create_defect_takes(ask):
+def test_a_failure_cluster_shows_the_id_preview_defect_takes(ask):
     row = {"cluster_id": "cl_001", "label": "Gateway timeout", "size": 7, "representative_error": "refused", "member_test_ids": []}
     assert "`cl_001`" in ask("get_failure_clusters", {"run_id": RUN}, [row])
 

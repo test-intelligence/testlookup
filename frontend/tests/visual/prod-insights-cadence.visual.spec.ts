@@ -40,7 +40,7 @@ test.use({ ...PINNED_TALL, timezoneId: 'UTC', locale: 'en-US' })
 type Theme = (typeof THEMES_WITH_PAPER)[number]
 
 const blur = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-const overviewReady = (p: Page) => p.getByRole('heading', { level: 1, name: 'Dashboard' })
+const overviewReady = (p: Page) => p.getByRole('heading', { level: 1, name: 'Home' })
 const inboxReady = (p: Page) => p.locator('[data-page-header] h1')
 const trendsReady = (p: Page) => landmark(p, 'Trend metrics')
 const coverageReady = (p: Page) => landmark(p, 'Run cadence')

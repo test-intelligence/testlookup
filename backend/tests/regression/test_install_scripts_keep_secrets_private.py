@@ -147,7 +147,8 @@ def test_the_backup_is_written_under_a_private_umask():
 
 
 def _final_message(script: str) -> str:
-    start = script.index("TestLookup is starting.")
+    # Issue 987: the first line is "TestLookup is ready." or "…has not answered…", held in STATE_LINE.
+    start = script.index("\n$STATE_LINE\n")
     return script[start:script.index("\nEOF", start)]
 
 

@@ -195,7 +195,7 @@ export default function PackLifecycleControls({ pack, onChanged }: { pack: Compl
   return (
     <>
       <button type="button" onClick={() => toggle('hold')} className="btn-secondary btn-sm whitespace-nowrap">
-        Hold
+        Legal hold
       </button>
       {isAdmin && (
         <button
@@ -226,7 +226,7 @@ export default function PackLifecycleControls({ pack, onChanged }: { pack: Compl
             entityType="compliance_pack"
             entityId={pack.id}
             targetName={packName}
-            title="Hold this compliance pack"
+            title="Place a legal hold on this compliance pack"
             onClose={() => setOpen(null)}
             onPlaced={() => done('')}
           />

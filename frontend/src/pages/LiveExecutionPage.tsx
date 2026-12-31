@@ -29,8 +29,8 @@
  * - SWR polling GET /api/v1/stream/active (5 s interval, 10 s when WS open)
  * - WebSocket   /ws/live/{projectId} (push updates, merges into local state)
  */
-import { useState, useMemo, useCallback } from 'react'
-import { Link } from 'react-router-dom'
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import {
   Activity,
   AlertTriangle,
@@ -71,6 +71,7 @@ import { runBuildLabel } from '@/utils/runOption'
 import { LIVE_FRAME_INTERVAL_MS } from '@/types/liveFrames'
 import { useSuiteOptions } from '@/hooks/useSuiteOptions'
 import type { LiveSessionState } from '@/types/live-stream'
+import { CONNECT_RUNNER_ID } from '@/components/onboarding/cliUploadCommands'
 import DataUnavailable from '@/components/ui/DataUnavailable'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import PageShell from '@/components/layout/PageShell'
@@ -158,9 +159,10 @@ function relativeTime(ts: number): string {
 
 function WsStatusBadge({ status }: { status: string }) {
   const configs = {
-    open:       { icon: Wifi,    label: 'Live',        cls: 'text-[var(--status-passed)]' },
-    connecting: { icon: Radio,   label: 'Connecting…', cls: 'text-[var(--status-broken)] animate-pulse' },
-    error:      { icon: WifiOff, label: 'Error',       cls: 'text-[var(--status-failed)]' },
+    // "Connected", not "Live": the page is titled Live (issue 991), and one word has one meaning on a screen.
+    open:       { icon: Wifi,    label: 'Connected',   cls: 'text-[var(--status-passed-ink)]' },
+    connecting: { icon: Radio,   label: 'Connecting…', cls: 'text-[var(--status-broken-ink)] animate-pulse' },
+    error:      { icon: WifiOff, label: 'Error',       cls: 'text-[var(--status-failed-ink)]' },
     closed:     { icon: WifiOff, label: 'Reconnecting…', cls: 'text-[var(--color-text-muted)]' },
   } as const
   const cfg = configs[status as keyof typeof configs] ?? configs.closed
@@ -256,7 +258,7 @@ function CopyButton({ text }: { text: string }) {
       className="absolute top-2 right-2 p-1 rounded text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-bg-hover)] transition-colors"
       title="Copy to clipboard"
     >
-      {copied ? <Check className="h-3.5 w-3.5 text-[var(--status-passed)]" /> : <Copy className="h-3.5 w-3.5" />}
+      {copied ? <Check className="h-3.5 w-3.5 text-[var(--status-passed-ink)]" /> : <Copy className="h-3.5 w-3.5" />}
     </button>
   )
 }
@@ -445,6 +447,23 @@ export default function LiveExecutionPage() {
   const [feedFilter, setFeedFilter] = useState<'all' | 'errors' | 'runs'>('all')
   const [showRawSessions, setShowRawSessions] = useState(false)
   const { options: suiteOptions } = useSuiteOptions(7)
+
+  // Issue 987: the "Connect a test runner" guide sat collapsed at the bottom
+  // while the empty table said only "Start a test run with the client SDK."
+  // The empty table now has a button that opens the guide and scrolls to it,
+  // and `/live#connect-a-test-runner` (Getting started links there) opens it too.
+  const { hash } = useLocation()
+  const arrivedForGuide = hash === `#${CONNECT_RUNNER_ID}`
+  const [guideOpen, setGuideOpen] = useState(arrivedForGuide)
+  const guideRef = useRef<HTMLElement>(null)
+  const showGuide = useCallback(() => {
+    setGuideOpen(true)
+    // After the section has opened, so its steps are on screen and not only its header.
+    window.requestAnimationFrame(() => guideRef.current?.scrollIntoView?.({ block: 'start' }))
+  }, [])
+  useEffect(() => {
+    if (arrivedForGuide) guideRef.current?.scrollIntoView?.({ block: 'start' })
+  }, [arrivedForGuide])
 
   const recentEvents = useMemo(() => {
     if (suiteNames.length === 0) return rawRecentEvents
@@ -705,7 +724,7 @@ export default function LiveExecutionPage() {
       <PageShell className="space-y-4">
         <PageHeader
           compact
-          title="Live Execution"
+          title="Live"
           subtitle={subtitle}
           helpTopic={HELP_TOPIC}
           actions={<div data-page-toolbar="" className="flex flex-wrap items-center gap-3 text-xs">{scopeControls}</div>}
@@ -720,7 +739,7 @@ export default function LiveExecutionPage() {
       {/* ════ Header ════ */}
       <PageHeader
         compact
-        title="Live Execution"
+        title="Live"
         subtitle={subtitle}
         helpTopic={HELP_TOPIC}
         actions={
@@ -762,7 +781,7 @@ export default function LiveExecutionPage() {
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-[var(--color-bg-hover)] flex items-center justify-center">
               {liveSummary.isLive
-                ? <Activity className="w-4 h-4 text-[var(--status-passed)]" />
+                ? <Activity className="w-4 h-4 text-[var(--status-passed-ink)]" />
                 : <Pause className="w-4 h-4 text-[var(--color-text-muted)]" />}
             </div>
             <div>
@@ -778,7 +797,7 @@ export default function LiveExecutionPage() {
             {/* D-89: these figures cover every session listed, finished ones
                 included, so the strip names the window they come from. */}
             <p data-live-strip-scope="" className="text-2xs text-[var(--color-text-muted)] ml-1.5 leading-tight">
-              tests across {dedupedSessions.length} session{dedupedSessions.length === 1 ? '' : 's'}<br />
+              tests across {dedupedSessions.length} run{dedupedSessions.length === 1 ? '' : 's'}<br />
               in {windowPhrase(days)}
             </p>
           </div>
@@ -799,10 +818,10 @@ export default function LiveExecutionPage() {
               <span>
                 {visibleStats.totalPassed} passed
                 {visibleStats.totalFailed > 0 && (
-                  <> · <span className="text-[var(--status-failed)]">{visibleStats.totalFailed} failed</span></>
+                  <> · <span className="text-[var(--status-failed-ink)]">{visibleStats.totalFailed} failed</span></>
                 )}
                 {visibleStats.totalBroken > 0 && (
-                  <> · <span className="text-[var(--status-broken)]">{visibleStats.totalBroken} broken</span></>
+                  <> · <span className="text-[var(--status-broken-ink)]">{visibleStats.totalBroken} broken</span></>
                 )}
                 {visibleStats.totalSkipped > 0 && <> · {visibleStats.totalSkipped} skipped</>}
               </span>
@@ -824,7 +843,8 @@ export default function LiveExecutionPage() {
       {/* ════ Sessions table (deduped) ════ */}
       <section className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)] overflow-hidden">
         <div className="flex items-center gap-3 px-5 py-4 border-b border-[var(--color-border)] flex-wrap">
-          <h2 className="text-sm font-semibold text-[var(--color-text)] flex-1">Sessions</h2>
+          {/* Issue 991: a row is one run (deduped by the run's id below), so the table says runs, as its search box does. */}
+          <h2 className="text-sm font-semibold text-[var(--color-text)] flex-1">Runs</h2>
           <div className="flex items-center gap-1 bg-[var(--color-bg-card)] rounded-md p-0.5">
             {(['all', 'running', 'failures'] as const).map(f => {
               const count =
@@ -887,10 +907,19 @@ export default function LiveExecutionPage() {
               {(showRawSessions ? visibleSessions : dedupedSessions).length === 0 && (
                 <tr>
                   <td colSpan={9} className="px-5 py-10 text-center text-[var(--color-text-muted)]">
-                    {suiteScopedSessions.length === 0
+                    {suiteScopedSessions.length === 0 ? (
                       // D-94: the table lists finished sessions too, so "no active" was wrong.
-                      ? `No sessions in ${windowPhrase(days)}. Start a test run with the client SDK.`
-                      : 'No sessions match the current filter.'}
+                      // Issue 987: the way to a first session is the guide below, so the empty table opens it.
+                      <div className="flex flex-col items-center gap-2" data-testid="live-empty">
+                        <span>{`No runs in ${windowPhrase(days)}. A run appears here while a test runner sends it.`}</span>
+                        <button type="button" onClick={showGuide} className="btn-secondary btn-sm inline-flex items-center gap-1.5">
+                          <Terminal className="h-3.5 w-3.5" /> Connect a test runner
+                        </button>
+                        <span className="text-2xs">
+                          The runner's reporter needs a project key. An administrator creates one under Admin → Project → Streaming API keys.
+                        </span>
+                      </div>
+                    ) : 'No runs match the current filter.'}
                   </td>
                 </tr>
               )}
@@ -959,7 +988,7 @@ export default function LiveExecutionPage() {
                               ? 'bg-[var(--status-broken-bg)] text-[var(--status-broken-ink)] border-[var(--status-broken-bd)]'
                               : s.status === 'running'
                                 ? 'bg-[color-mix(in srgb, var(--color-accent) 10%, transparent)] text-[var(--color-accent)] border-[color-mix(in srgb, var(--color-accent) 30%, transparent)]'
-                                : 'bg-[color-mix(in srgb, var(--status-passed) 10%, transparent)] text-[var(--status-passed)] border-[color-mix(in srgb, var(--status-passed) 30%, transparent)]',
+                                : 'bg-[color-mix(in srgb, var(--status-passed) 10%, transparent)] text-[var(--status-passed-ink)] border-[color-mix(in srgb, var(--status-passed) 30%, transparent)]',
                           )}
                           title={stale ? 'No telemetry for over a minute — pending reaper cleanup' : undefined}
                           >
@@ -970,7 +999,7 @@ export default function LiveExecutionPage() {
                     </td>
                     <td className="px-3 py-3 text-right tabular-nums text-[var(--color-text)]">{s.total}</td>
                     <td className="px-3 py-3 text-right tabular-nums text-[var(--color-text)]">{s.passed}</td>
-                    <td className="px-3 py-3 text-right tabular-nums text-[var(--status-failed)] font-medium">
+                    <td className="px-3 py-3 text-right tabular-nums text-[var(--status-failed-ink)] font-medium">
                       {s.failed > 0 ? s.failed : <span className="text-[var(--color-text-faint)]">0</span>}
                     </td>
                     <td className="px-3 py-3">
@@ -1051,12 +1080,12 @@ export default function LiveExecutionPage() {
       {/* Full width now that the decorative workflow panel beside it is gone;
           capped so a 200-event buffer scrolls inside the panel. */}
       <aside
-        aria-label="Pipeline events"
+        aria-label="Run events"
         className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)] flex flex-col max-h-[480px]"
       >
         <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--color-border)]">
           <div className="flex items-center gap-2">
-            <p className="text-sm font-semibold text-[var(--color-text)]">Pipeline events</p>
+            <p className="text-sm font-semibold text-[var(--color-text)]">Run events</p>
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-2xs font-medium border bg-[var(--color-bg-hover)] text-[var(--color-text-muted)] border-[var(--color-border)]">
               {pipelineEvents.length}
             </span>
@@ -1089,9 +1118,9 @@ export default function LiveExecutionPage() {
             filteredFeed.map((e, i) => {
               const Icon = e.tone === 'success' ? CheckCircle2 : e.tone === 'warning' ? AlertTriangle : e.tone === 'error' ? XCircle : CircleDot
               const iconColor =
-                e.tone === 'success' ? 'text-[var(--status-passed)]' :
-                e.tone === 'warning' ? 'text-[var(--status-broken)]' :
-                e.tone === 'error' ? 'text-[var(--status-failed)]' :
+                e.tone === 'success' ? 'text-[var(--status-passed-ink)]' :
+                e.tone === 'warning' ? 'text-[var(--status-broken-ink)]' :
+                e.tone === 'error' ? 'text-[var(--status-failed-ink)]' :
                 'text-[var(--color-accent-ink)]'
               return (
                 <div
@@ -1126,8 +1155,12 @@ export default function LiveExecutionPage() {
       </aside>
 
       {/* ════ Connect a runner (collapsed) ════ */}
-      <section className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)]">
-        <details>
+      <section
+        id={CONNECT_RUNNER_ID}
+        ref={guideRef}
+        className="scroll-mt-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)]"
+      >
+        <details open={guideOpen} onToggle={(event) => setGuideOpen(event.currentTarget.open)}>
           <summary className="cursor-pointer px-5 py-4 flex items-center gap-3 list-none [&::-webkit-details-marker]:hidden">
             <div className="w-9 h-9 rounded-lg bg-[var(--color-bg-hover)] flex items-center justify-center">
               <Terminal className="w-4 h-4 text-[var(--color-text-muted)]" />
@@ -1142,6 +1175,10 @@ export default function LiveExecutionPage() {
             <ChevronDown className="w-4 h-4 text-[var(--color-text-muted)] transition-transform [details[open]_&]:rotate-180" />
           </summary>
           <div className="px-5 py-4 border-t border-[var(--color-border)]">
+            <p className="mb-4 text-xs text-[var(--color-text-muted)]" data-testid="live-guide-key">
+              The reporter needs a project key, not a personal key. An administrator creates one under Admin → Project →
+              Streaming API keys, with the project selected.
+            </p>
             <ClientSDKGuide projectId={selectedProject?.id} />
           </div>
         </details>

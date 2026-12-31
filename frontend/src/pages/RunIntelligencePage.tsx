@@ -15,16 +15,18 @@
  *   StatusBanner → the release verdict in one line (gate · action, risk,
  *                  blockers, AI confidence; "Decision trail" opens the drawer),
  *                  its reasoning and first blocking issue under it.
+ *   Actions      → "Recommended actions" by role, directly under the verdict
+ *                  (issue 995; it was inside the collapsed section below).
  *   What failed  → the PRIMARY content (`data-primary`): failure cards with
  *                  criticality pill, error block and Open / Decision trail /
  *                  File defect actions.
  *   (slot)       → the host's own section (the Run page puts Deep
  *                  Investigation's clusters here).
  *   Disclosures  → "How this score is computed" (composite-risk meter +
- *                  dimension grid) and "Evidence behind the verdict" (pipeline ribbon, test
- *                  outcome, recommended actions, AI confidence, failure
- *                  categories, step flips, provenance) — collapsed, so they
- *                  draw nothing until opened.
+ *                  dimension grid) and "Why this verdict" (pipeline ribbon, test
+ *                  outcome, AI confidence, failure categories, step flips,
+ *                  provenance; named "Evidence behind the verdict" until issue
+ *                  995) — collapsed, so they draw nothing until opened.
  *
  * `RunDecisionReport` (the verified decision report: claims, verification,
  * report versions) is exported for the Run page's **Evidence** tab.
@@ -94,6 +96,7 @@ import type {
 import { copyTextToClipboard } from '@/utils/clipboard'
 import { computeRunOutcome } from '@/utils/runOutcome'
 import GaugeBar from '@/components/charts/GaugeBar'
+import { scoreDirectionText, scoreTicks } from '@/components/charts/scoreScale'
 import { readReportVersion } from './run/runActions'
 import { orderActionRows } from '@/utils/persona'
 
@@ -251,6 +254,7 @@ function RiskMeter({
             {gate === 'PENDING' || score === null ? '—' : clamped}
           </span>
           <span className="text-sm text-[var(--color-text-muted)] ml-1">/ 100</span>
+          <span data-score-direction="lower-is-better" className="ml-2 text-xs text-[var(--color-text-muted)]">{scoreDirectionText('risk')}</span>
         </div>
         <DecisionChip decision={gate} />
       </div>
@@ -270,12 +274,8 @@ function RiskMeter({
   )
 }
 
-const RISK_TICKS = [
-  { value: 0, label: 'Safe' },
-  { value: 30, label: 'Conditional' },
-  { value: 70, label: 'Block' },
-  { value: 100 },
-]
+/** Issue 992: the one risk scale (`scoreScale.ts`): Go under 20, No-Go from 55. It drew Safe 0 / Conditional 30 / Block 70. */
+const RISK_TICKS = scoreTicks('risk')
 
 function DimensionGrid({ scores, fallback }: { scores: DimensionScore[]; fallback: null }) {
   // Use up to 4 dimensions; pad with neutral placeholders so the grid stays
@@ -367,7 +367,7 @@ function PipelineRibbon({
         <div>
           <h3 className="text-sm font-semibold m-0 text-[var(--color-text)]">Analysis pipeline · Deep Analysis</h3>
           <div className="text-xs text-[var(--color-text-muted)] mt-0.5">
-            <strong style={{ color: 'var(--status-passed)', fontWeight: 500 }}>● {allDone ? 'Completed' : 'Running'}</strong>
+            <strong style={{ color: 'var(--status-passed-ink)', fontWeight: 500 }}>● {allDone ? 'Completed' : 'Running'}</strong>
             {' · '}
             {aligned.length} stages
             {' · '}{completedCount} done
@@ -643,7 +643,7 @@ function WhatFailedCard({
               {shown === aggregateFailedTests ? `${shown} ${plural(shown)}` : `${shown} of ${aggregateFailedTests} failures`}
             </strong>{' '}
             analysed: each has a category on the Tests tab. They are not grouped into clusters yet.
-            Analyze failures (below) groups them and looks for a shared root cause.
+            Deep analyse (below) groups them and looks for a shared root cause.
           </p>
           <Link to={`/runs/${runId}?tab=tests&status=FAILED`} className="text-xs text-[var(--color-accent)] hover:underline">
             Open the failed tests →
@@ -666,7 +666,7 @@ function WhatFailedCard({
           <p className="m-0 text-[var(--color-text-secondary)]">
             <strong className="text-[var(--color-text)]">{aggregateFailedTests} failure{aggregateFailedTests === 1 ? '' : 's'}</strong>
             {aggregateTotalTests > 0 ? <> out of {aggregateTotalTests} tests</> : null}, not clustered yet:
-            no analysis has run for this run. Analyze failures (below) groups them and looks for the root cause.
+            no analysis has run for this run. Deep analyse (below) groups them and looks for the root cause.
           </p>
           <Link to={`/runs/${runId}?tab=tests&status=FAILED`} className="text-xs text-[var(--color-accent)] hover:underline">
             Open the failed tests →
@@ -1087,7 +1087,7 @@ export function AIConfidenceCard({
                 className="flex items-center gap-2 text-xs text-[var(--color-text-secondary)] rounded-sm px-2.5 py-1.5"
                 style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)' }}
               >
-                <XCircle className="h-3.5 w-3.5 flex-none" style={{ color: 'var(--status-failed)' }} />
+                <XCircle className="h-3.5 w-3.5 flex-none" style={{ color: 'var(--status-failed-ink)' }} />
                 {g.label}
               </div>
             ))}
@@ -1100,7 +1100,7 @@ export function AIConfidenceCard({
               <span
                 key={i}
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs"
-                style={{ background: 'color-mix(in srgb, var(--status-passed) 10%, transparent)', color: 'var(--status-passed)', border: '1px solid color-mix(in srgb, var(--status-passed) 25%, transparent)' }}
+                style={{ background: 'color-mix(in srgb, var(--status-passed) 10%, transparent)', color: 'var(--status-passed-ink)', border: '1px solid color-mix(in srgb, var(--status-passed) 25%, transparent)' }}
               >
                 <Check className="h-2.5 w-2.5" strokeWidth={3} /> {c}
               </span>
@@ -1308,9 +1308,11 @@ function persistedOverride(council: ReleaseCouncilDecision | undefined): Persist
  * kept in this browser.
  */
 const GATE_ACTIONS: ReadonlyArray<{ value: OverrideRecommendation; label: string }> = [
-  { value: 'NO_GO', label: 'Hold' },
-  { value: 'CONDITIONAL_GO', label: 'Approve with conditions' },
-  { value: 'GO', label: `Override → ${DECISION_LABEL.go}` },
+  // Issue 992: each button is named after the outcome it sets ("Hold", "Approve with conditions" and
+  // "Override → Go" were a second vocabulary for the same three verdicts).
+  { value: 'NO_GO', label: `Set ${DECISION_LABEL.no_go}` },
+  { value: 'CONDITIONAL_GO', label: `Set ${DECISION_LABEL.conditional}` },
+  { value: 'GO', label: `Set ${DECISION_LABEL.go}` },
 ]
 
 function VerdictBanner({
@@ -1371,7 +1373,7 @@ function VerdictBanner({
         action={{ label: 'Decision trail', onClick: onDecisionTrail }}
       />
       {override && (
-        <p data-verdict-override="" className="m-0 px-1 text-sm text-[var(--status-broken)]">
+        <p data-verdict-override="" className="m-0 px-1 text-sm text-[var(--status-broken-ink)]">
           Overridden to <strong>{GATE_THEME[override.to].label}</strong>
           {override.by && <> by <span className="text-[var(--color-text)]">{override.by}</span></>}
           {' · '}<span className="text-[var(--color-text-secondary)]">{override.reason}</span>
@@ -1381,9 +1383,9 @@ function VerdictBanner({
       {lede && <p className="m-0 max-w-[90ch] px-1 text-sm text-[var(--color-text-secondary)]">{lede}</p>}
       {blockers.length > 0 && (
         <p className="m-0 flex items-center gap-2 px-1 text-sm text-[var(--color-text-secondary)]">
-          <XCircle aria-hidden className="h-4 w-4 flex-none text-[var(--status-failed)]" />
+          <XCircle aria-hidden className="h-4 w-4 flex-none text-[var(--status-failed-ink)]" />
           <span className="min-w-0">
-            <strong className="text-[var(--status-failed)]">Blocking</strong> · {blockers[0]}
+            <strong className="text-[var(--status-failed-ink)]">Blocking</strong> · {blockers[0]}
             {blockers.length > 1 && <span className="text-[var(--color-text-muted)]"> · +{blockers.length - 1} more</span>}
           </span>
           {verdict.affectedSuite && (
@@ -1554,7 +1556,7 @@ export function RunIntelligenceBody({
     return (
       <div className="space-y-4">
         <EmptyState
-          icon={<AlertTriangle className="h-8 w-8 text-[var(--status-failed)]" />}
+          icon={<AlertTriangle className="h-8 w-8 text-[var(--status-failed-ink)]" />}
           title="Could not load Run Intelligence"
           description="Could not fetch analysis data for this run."
         />
@@ -1603,6 +1605,15 @@ export function RunIntelligenceBody({
       {/* E8.5: the AI report's human-review status (E8.3 envelope). */}
       <ReviewBanner envelope={intelligence} />
 
+      {/* Issue 995: what to do about the verdict sits directly under it. It was inside the collapsed
+          section below, behind a click. */}
+      <div data-recommended-actions="">
+        <RecommendedActionsCard
+          roleActions={role_actions}
+          ownerHints={structured_summary?.layer4_action_plan?.owner_hints}
+        />
+      </div>
+
       <section data-primary="" aria-label="What failed">
         <WhatFailedCard
           clusters={failure_clusters}
@@ -1649,7 +1660,7 @@ export function RunIntelligenceBody({
       </Disclosure>
 
       <Disclosure
-        title="Evidence behind the verdict"
+        title="Why this verdict"
         summary={`${pipeline_stages.length} pipeline stage${pipeline_stages.length === 1 ? '' : 's'} · ${evidenceCount} evidence · ${toolCount} tool${toolCount === 1 ? '' : 's'}`}
       >
         <div className="flex flex-col gap-3.5">
@@ -1674,10 +1685,6 @@ export function RunIntelligenceBody({
                 // name: a pipeline reports the stages it actually executed, so this
                 // stays correct if clustering is ever added to another workflow.
                 clusteringRan={pipeline_stages.some((s) => s.stage_name === 'failure_clustering')}
-              />
-              <RecommendedActionsCard
-                roleActions={role_actions}
-                ownerHints={structured_summary?.layer4_action_plan?.owner_hints}
               />
             </div>
             <div className="flex flex-col gap-3.5 min-w-0">

@@ -2,7 +2,9 @@
 
 An MCP credential may propose and later consume an approval, but it cannot
 approve it. Approval is an explicit decision from a different signed-in web
-session plus a fresh, replay-protected MFA factor. Receipts bind the proposer,
+session plus a fresh, replay-protected MFA factor. A person has
+``APPROVAL_TTL`` to decide; the assistant then has ``CARRY_OUT_TTL`` from the
+approval to carry the change out. Receipts bind the proposer,
 credential scope, project, action, canonical arguments and a server-read
 target-state digest. The original REST mutation revalidates and locks that
 state while recording execution in its own transaction.
@@ -49,10 +51,18 @@ from app.models.postgres import (
 from app.services import mcp_test_management_writes as test_management_writes
 from app.services import mfa_service
 
+#: How long a person has to approve, from the moment the assistant asked.
 APPROVAL_TTL = timedelta(minutes=5)
+#: How long the assistant then has to carry the approved change out, from the moment of approval (issue 984).
+#: With one shared deadline, an approval given in the last seconds left the assistant no time to repeat its call.
+#: After approving, the person goes back to the assistant and asks it to continue, and the assistant makes two
+#: requests; a chat client can take a minute or more over that. Ten minutes covers it, and the longer window is
+#: safe to give: the receipt is still single-use, bound to the same arguments, and refused if the target changed.
+CARRY_OUT_TTL = timedelta(minutes=10)
 EXECUTION_HEADER = "X-MCP-Write-Approval"
 # Inline agent input alone may be 256 KiB. Keep a bounded allowance for its
-# canonical envelope and configuration while the five-minute review is live.
+# canonical envelope and configuration while the review and the carry-out
+# window are live (at most ``APPROVAL_TTL + CARRY_OUT_TTL``).
 MAX_ARGUMENT_BYTES = 384 * 1024
 _DIGEST = re.compile(r"^[0-9a-f]{64}$")
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
@@ -864,6 +874,21 @@ def public_status(row: McpWriteApproval, *, include_receipt: bool = False) -> di
     return answer
 
 
+def review_timing(row: McpWriteApproval) -> dict[str, int]:
+    """The deadline as the review page counts it down.
+
+    ``seconds_left`` is measured on the server, so a browser whose clock is wrong still counts down correctly.
+    ``expires_at`` is the deadline of the step the approval is in: approving while it is pending, carrying the
+    change out once it is approved.
+    """
+    live = row.status in {"pending", "approved"}
+    return {
+        "seconds_left": max(0, int((row.expires_at - _now()).total_seconds())) if live else 0,
+        "approve_window_seconds": int(APPROVAL_TTL.total_seconds()),
+        "carry_out_window_seconds": int(CARRY_OUT_TTL.total_seconds()),
+    }
+
+
 async def describe_target(db: AsyncSession, row: McpWriteApproval) -> Optional[dict[str, Any]]:
     """The target in words for the review page; None for an action whose arguments already say it."""
     if row.action not in test_management_writes.ACTIONS or not row.arguments:
@@ -900,6 +925,9 @@ async def decide(
         row.approved_by_id = user.id
         row.approved_scope_digest = scope_digest
         row.approved_at = _now()
+        # The approve window ends here and the carry-out window starts. The receipt is made from this row after
+        # this point, so it covers the new deadline; consume and the guarded write both read ``expires_at``.
+        row.expires_at = row.approved_at + CARRY_OUT_TTL
     else:
         row.arguments = {}
     _audit(db, row, decision, user)

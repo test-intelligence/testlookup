@@ -3,12 +3,13 @@ import sys
 
 import typer
 
-from testlookup_cli import __version__
+from testlookup_cli import __version__, options
 from testlookup_cli.commands.analytics import analytics_app
 from testlookup_cli.commands.audit import audit_app
 from testlookup_cli.commands.auth import auth_app
 from testlookup_cli.commands.doctor import doctor_app
 from testlookup_cli.commands.health import health_app
+from testlookup_cli.commands.init import INIT_EXAMPLES, init
 from testlookup_cli.commands.projects import projects_app
 from testlookup_cli.commands.runs import runs_app
 from testlookup_cli.commands.tests import tests_app
@@ -20,7 +21,7 @@ from testlookup_cli.commands.reviews import reviews_app
 from testlookup_cli.commands.keys import keys_app
 from testlookup_cli.commands.upload import upload_app
 from testlookup_cli.commands.ci_verdict import ci_verdict
-from testlookup_cli.commands.ai_history import ai_history, compare_ai
+from testlookup_cli.commands.ai_history import AI_HISTORY_EXAMPLES, COMPARE_AI_EXAMPLES, ai_history, compare_ai
 from testlookup_cli.commands.compliance_pack import compliance_pack_app
 from testlookup_cli.commands.release import release_app
 from testlookup_cli.commands.activity import activity_app
@@ -33,6 +34,7 @@ app = typer.Typer(
     name="testlookup",
     help="TestLookup CLI — QA intelligence from your terminal",
     no_args_is_help=True,
+    epilog=options.ENVIRONMENT_HELP,
 )
 
 
@@ -62,6 +64,9 @@ def main(
 ):
     """TestLookup CLI — inspect runs, tests, intelligence, and reports from your terminal."""
 
+
+# Issue 987: the first command a new user runs.
+app.command("init", epilog=INIT_EXAMPLES)(init)
 
 # Register command groups
 app.add_typer(auth_app, name="auth")
@@ -97,12 +102,17 @@ app.add_typer(results_app, name="results")
 
 # Single top-level command (not a group): `testlookup ci-verdict <id>` (or `--run <id>`).
 # US-5.2 — exits 0 when the only failures in a run are quarantined tests.
-app.command("ci-verdict")(ci_verdict)
+app.command("ci-verdict", epilog=options.examples(
+    "testlookup ci-verdict <run-id>",
+    "testlookup ci-verdict <run-id> -p Payments --timeout-seconds 300 -o json",
+    "testlookup ci-verdict --run <run-id> --strict",
+))(ci_verdict)
 
 # AIH-07: the stored versions of a run's AI analysis, and what changed in it
-# since the previous run (``ai-history`` is also ``intelligence history``).
-app.command("ai-history")(ai_history)
-app.command("compare-ai")(compare_ai)
+# since the previous run. ``intelligence history`` is the same command under
+# its older name, kept working and left out of help (issue 991).
+app.command("ai-history", epilog=AI_HISTORY_EXAMPLES)(ai_history)
+app.command("compare-ai", epilog=COMPARE_AI_EXAMPLES)(compare_ai)
 
 
 if __name__ == "__main__":

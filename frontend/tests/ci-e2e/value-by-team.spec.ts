@@ -20,10 +20,11 @@ import { expect, test, type Page } from '@playwright/test'
 import { assertHermetic, expectHostileAsText, networkQuiet, openRollout, queryOf, requestsTo } from '../lib/rollout'
 import { HOSTILE_NAME, PROJECT_ID, VALUE_BY_TEAM_PATH, VALUE_METRICS } from '../visual/production/fixtures'
 import { OWNERSHIP_PAGE, VIEWER } from '../visual/production/fixtures-trends-coverage'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ viewport: { width: 1280, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
-const ready = (p: Page) => p.getByRole('heading', { level: 1, name: 'Value Metrics' })
+const ready = (p: Page) => p.getByRole('heading', { level: 1, name: 'Value' })
 const HANDLERS = [...OWNERSHIP_PAGE, ...VALUE_METRICS]
 const table = (page: Page) => page.getByRole('region', { name: 'Value by team' })
 const viewSwitch = (page: Page, name: 'Overview' | 'By team') => page.getByRole('radio', { name, exact: true })
@@ -67,7 +68,7 @@ test('a QA lead\'s team name opens its ownership rules, filtered, with a chip th
   // Unassigned never links.
   await expect(table(page).locator('[data-team-row="Unassigned"]').getByRole('link')).toHaveCount(0)
   await link.click()
-  await expect(page).toHaveURL(/\/ownership\?team=Payments$/)
+  await expect(page).toHaveURL((url) => /\/ownership\?team=Payments$/.test(withoutScope(url)))
   await expect(page.getByText('Team: Payments')).toBeVisible()
   await expect(page.getByText('payments*', { exact: true })).toBeVisible()
   await expect(page.getByText('checkout*', { exact: true })).toHaveCount(0)

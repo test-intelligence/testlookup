@@ -63,7 +63,7 @@ async function openEdit(project: Record<string, unknown> = PROJECT) {
   storeState.refreshProjects.mockImplementation(async () => [project] as never[])
   render(<ProjectsPage />)
   await screen.findByText(String(project.name))
-  const card = screen.getByText(String(project.name), { selector: 'p' }).closest('.card') as HTMLElement
+  const card = screen.getByText(String(project.name), { selector: 'button' }).closest('.card') as HTMLElement
   fireEvent.click(within(card).getByTitle('Edit'))
   return screen.getByRole('region', { name: 'Edit Project' })
 }

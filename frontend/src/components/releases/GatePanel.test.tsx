@@ -91,6 +91,8 @@ describe('GatePanel', () => {
     for (const [label, value] of [['Pass rate', '96.6%'], ['Evidence', '118'], ['In scope', '120'], ['Runs', '4']]) {
       expect(within(scorecard).getByText(label).nextElementSibling, label).toHaveTextContent(value)
     }
+    // Issue 992: the headline pass rate, the one the verdict used, names its population.
+    expect(within(scorecard).getByText('Pass rate').parentElement).toHaveTextContent('Pass rate96.6%latest result per test')
     expect(section.querySelector('[data-gate-status-counts]')).toHaveTextContent('Passed 114 · Failed 3 · Broken 1 · Skipped 0 · Unknown 0')
   })
 

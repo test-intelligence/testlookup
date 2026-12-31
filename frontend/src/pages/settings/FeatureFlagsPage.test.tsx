@@ -57,7 +57,7 @@ beforeEach(() => {
 describe('FeatureFlagsPage', () => {
   it('has the compact header with the route help topic; New Flag is its one action', () => {
     render(<FeatureFlagsPage />)
-    expectTemplateHeader('Feature Flags', '/settings/feature-flags')
+    expectTemplateHeader('Feature flags', '/settings/feature-flags')
     expect(screen.getByRole('button', { name: /new flag/i }).closest('[data-page-header]')).not.toBeNull()
   })
 
@@ -80,7 +80,7 @@ describe('FeatureFlagsPage', () => {
   it('a non-admin: the header and the admin-required state, no action, and the ADMIN-only list never asked for', () => {
     permissions.isAdmin = false
     render(<FeatureFlagsPage />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Feature Flags' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Feature flags' })).toBeInTheDocument()
     expect(screen.getByText('Admin access required')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /new flag/i })).toBeNull()
     // Asked, it answered 403 and toasted "Requires at least ADMIN role" over
@@ -165,7 +165,7 @@ describe('W04 AIC-07: agent stage flags are grouped', () => {
     flagList = SEEDED
     render(<FeatureFlagsPage />)
     const pill = document.querySelector('[data-flag-mutating]') as HTMLElement
-    expect(pill).toHaveClass('eyebrow', 'font-sans', 'text-[var(--status-broken)]')
+    expect(pill).toHaveClass('eyebrow', 'font-sans', 'text-[var(--status-broken-ink)]')
     const classes = pill.getAttribute('class') ?? ''
     expect(classes).not.toMatch(/text-\[9/)
     expect(classes).not.toMatch(/tracking-/)

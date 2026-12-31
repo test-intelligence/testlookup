@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import client as api  # type: ignore[import]
+from parameters import SHARE_LAYOUTS, ShareLayout, canonical  # type: ignore[import]
 import review_notice  # type: ignore[import]
 import untrusted  # type: ignore[import]
 import write_approval  # type: ignore[import]
@@ -29,6 +30,9 @@ def register(mcp) -> None:  # noqa: ANN001
 
         For a project-level rollup over a time window, use
         ``check_release_readiness`` instead.
+
+        Args:
+            run_id: The run's full id (from list_test_runs).
         """
         data = await api.get(api.path("/api/v1/release-readiness/{run_id}", run_id=api.uuid_id(run_id)))
 
@@ -62,7 +66,7 @@ def register(mcp) -> None:  # noqa: ANN001
     async def create_share_link(
         run_id: str,
         expires_days: int = 7,
-        layout: str = "executive",
+        layout: ShareLayout = "executive",
         confirm: bool = False,
         approval_id: str | None = None,
     ) -> str | dict:
@@ -86,9 +90,12 @@ def register(mcp) -> None:  # noqa: ANN001
             layout: "executive" or "engineering".
             confirm: True only after the user approved creating the public link.
             approval_id: Browser-approved handoff id returned by the first confirmed call.
+                The review lasts about 5 minutes from the first call: the person must
+                approve and this call must be repeated within that time.
 
         Returns the token and expiry details.
         """
+        layout = canonical(layout, SHARE_LAYOUTS)
         if confirm is not True and not approval_id:
             return SHARE_LINK_NOT_CONFIRMED.format(
                 run_id=run_id, expires_days=expires_days, layout=layout

@@ -26,6 +26,7 @@ import { ChevronDown, ChevronUp, HelpCircle } from 'lucide-react'
 import { clsx } from 'clsx'
 import { useScoringModel } from '@/hooks/useRunIntelligence'
 import type { DimensionScore, ScoringModel } from '@/services/runIntelligenceService'
+import { riskBand, scoreDirectionText } from '@/components/charts/scoreScale'
 
 interface Props {
   dimensionScores: DimensionScore[]
@@ -48,16 +49,16 @@ function weightSource(model: ScoringModel | undefined): string | null {
     : `Weights from policy ${policy.name}${version}`
 }
 
+// Issue 992: the one risk scale (`scoreScale.ts`: lower is better, 20 / 55). These drew 40 / 70.
+const RISK_BAND_BG = { bad: 'bg-[var(--status-failed-bg)]', warn: 'bg-[var(--status-broken-bg)]', good: 'bg-[var(--status-passed-bg)]' } as const
+const RISK_BAND_INK = { bad: 'text-[var(--status-failed-ink)]', warn: 'text-[var(--status-broken-ink)]', good: 'text-[var(--status-passed-ink)]' } as const
+
 function scoreColour(score: number): string {
-  if (score >= 70) return 'bg-[var(--status-failed-bg)]'
-  if (score >= 40) return 'bg-[var(--status-broken-bg)]'
-  return 'bg-[var(--status-passed-bg)]'
+  return RISK_BAND_BG[riskBand(score)]
 }
 
 function scoreTextColour(score: number): string {
-  if (score >= 70) return 'text-[var(--status-failed)]'
-  if (score >= 40) return 'text-[var(--status-broken)]'
-  return 'text-[var(--status-passed)]'
+  return RISK_BAND_INK[riskBand(score)]
 }
 
 export default function CriticalityMatrix({
@@ -110,6 +111,7 @@ export default function CriticalityMatrix({
           >
             {composite.toFixed(0)}/100 weighted
           </span>
+          <span data-score-direction="lower-is-better" className="text-xs text-[var(--color-text-muted)]">{scoreDirectionText('risk')}</span>
           {expanded
             ? <ChevronUp className="h-4 w-4 text-[var(--color-text-muted)]" />
             : <ChevronDown className="h-4 w-4 text-[var(--color-text-muted)]" />}

@@ -244,12 +244,12 @@ export default function DigestsPage() {
       <PageHeader
         compact
         helpTopic={HELP_TOPIC}
-        title="Digests & Saved Views"
+        title="Digests & views"
         subtitle="Schedule quality digests and save filter views for quick access."
         tabs={<Tabs items={TAB_ITEMS} value={tab} onChange={setTab} ariaLabel="Digest sections" />}
       />
 
-      {error && <div className="bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed)] text-sm">
+      {error && <div className="bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed-ink)] text-sm">
         {error}{' '}
         <button type="button" onClick={() => void (tab === 'subscriptions' ? mutateSubs() : mutateViews())} className="underline hover:no-underline">Retry</button>
       </div>}
@@ -356,7 +356,7 @@ export default function DigestsPage() {
                 </button>
               </div>
               {createError && (
-                <p role="alert" className="text-sm text-[var(--status-failed)]" data-subscription-error="">{createError}</p>
+                <p role="alert" className="text-sm text-[var(--status-failed-ink)]" data-subscription-error="">{createError}</p>
               )}
 
               {newSubSchedule === 'WEEKLY_RETRO' && (
@@ -395,7 +395,7 @@ export default function DigestsPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <span className="text-[var(--color-text)] font-medium">{sub.name}</span>
-                        <span className={clsx('px-2 py-0.5 rounded text-xs', sub.is_paused ? 'bg-[var(--status-skipped-bg)]/40 text-[var(--status-skipped)]' : sub.is_active ? 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed)]' : 'bg-[var(--color-bg-card)] text-[var(--color-text-muted)]')}>
+                        <span className={clsx('px-2 py-0.5 rounded text-xs', sub.is_paused ? 'bg-[var(--status-skipped-bg)]/40 text-[var(--status-skipped-ink)]' : sub.is_active ? 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed-ink)]' : 'bg-[var(--color-bg-card)] text-[var(--color-text-muted)]')}>
                           {sub.is_paused ? 'Paused' : sub.is_active ? 'Active' : 'Inactive'}
                         </span>
                       </div>
@@ -413,11 +413,11 @@ export default function DigestsPage() {
                     </div>
                     <div className="flex gap-2 shrink-0">
                       {sub.is_paused ? (
-                        <button onClick={() => handleResume(sub.id)} className="px-3 py-1 text-xs bg-[var(--status-passed-bg)]/50 rounded text-[var(--status-passed)] hover:bg-[var(--status-passed-bg)]">Resume</button>
+                        <button onClick={() => handleResume(sub.id)} className="px-3 py-1 text-xs bg-[var(--status-passed-bg)]/50 rounded text-[var(--status-passed-ink)] hover:bg-[var(--status-passed-bg)]">Resume</button>
                       ) : (
-                        <button onClick={() => handlePause(sub.id)} className="px-3 py-1 text-xs bg-[var(--status-skipped-bg)]/50 rounded text-[var(--status-skipped)] hover:bg-[var(--status-skipped-bg)]">Pause</button>
+                        <button onClick={() => handlePause(sub.id)} className="px-3 py-1 text-xs bg-[var(--status-skipped-bg)]/50 rounded text-[var(--status-skipped-ink)] hover:bg-[var(--status-skipped-bg)]">Pause</button>
                       )}
-                      <button onClick={() => setConfirming({ tab: 'subscriptions', id: sub.id })} className="px-3 py-1 text-xs bg-[var(--status-failed-bg)]/50 rounded text-[var(--status-failed)] hover:bg-[var(--status-failed-bg)]">Unsubscribe</button>
+                      <button onClick={() => setConfirming({ tab: 'subscriptions', id: sub.id })} className="px-3 py-1 text-xs bg-[var(--status-failed-bg)]/50 rounded text-[var(--status-failed-ink)] hover:bg-[var(--status-failed-bg)]">Unsubscribe</button>
                     </div>
                   </div>
                   {confirming?.tab === 'subscriptions' && confirming.id === sub.id && (
@@ -545,10 +545,10 @@ export default function DigestsPage() {
 
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <div className="bg-[var(--color-bg)]/50 rounded-lg p-3 text-center">
-                      <div className="text-xl font-bold text-[var(--status-passed)]">{preview.avg_pass_rate?.toFixed(1) ?? 'N/A'}%</div>
+                      <div className="text-xl font-bold text-[var(--status-passed-ink)]">{preview.avg_pass_rate?.toFixed(1) ?? 'N/A'}%</div>
                       <div className="text-2xs text-[var(--color-text-muted)]">Avg Pass Rate
                         {preview.pass_rate_trend != null && (
-                          <span className={preview.pass_rate_trend >= 0 ? 'text-[var(--status-passed)]' : 'text-[var(--status-failed)]'}>
+                          <span className={preview.pass_rate_trend >= 0 ? 'text-[var(--status-passed-ink)]' : 'text-[var(--status-failed-ink)]'}>
                             {' '}({preview.pass_rate_trend >= 0 ? '+' : ''}{preview.pass_rate_trend.toFixed(1)}%)
                           </span>
                         )}
@@ -559,11 +559,11 @@ export default function DigestsPage() {
                       <div className="text-2xs text-[var(--color-text-muted)]">Runs</div>
                     </div>
                     <div className="bg-[var(--color-bg)]/50 rounded-lg p-3 text-center">
-                      <div className="text-xl font-bold text-[var(--status-failed)]">{preview.new_regressions}</div>
+                      <div className="text-xl font-bold text-[var(--status-failed-ink)]">{preview.new_regressions}</div>
                       <div className="text-2xs text-[var(--color-text-muted)]">Regressions</div>
                     </div>
                     <div className="bg-[var(--color-bg)]/50 rounded-lg p-3 text-center">
-                      <div className="text-xl font-bold text-[var(--status-broken)]">{preview.flaky_test_count}</div>
+                      <div className="text-xl font-bold text-[var(--status-broken-ink)]">{preview.flaky_test_count}</div>
                       <div className="text-2xs text-[var(--color-text-muted)]">Flaky Tests</div>
                     </div>
                   </div>
@@ -581,7 +581,7 @@ export default function DigestsPage() {
                     <div>
                       <h3 className="text-sm font-medium text-[var(--color-text-secondary)] mb-1">Top Blockers</h3>
                       {preview.top_blockers.map((b, i) => (
-                        <p key={i} className="text-sm text-[var(--status-failed)]">• {b}</p>
+                        <p key={i} className="text-sm text-[var(--status-failed-ink)]">• {b}</p>
                       ))}
                     </div>
                   )}

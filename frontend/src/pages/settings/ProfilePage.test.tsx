@@ -54,6 +54,14 @@ describe('ProfilePage', () => {
     expect(fullNameInput().value).toBe('Alice Adams')
   })
 
+  // Issue 998: the role badge printed the stored key (QA_ENGINEER).
+  it('names the role in words', () => {
+    mocked.state.user = makeUser({ role: 'QA_ENGINEER' as User['role'] })
+    render(<ProfilePage />)
+    expect(screen.getByText('Role:').nextElementSibling).toHaveTextContent(/^QA Engineer$/)
+    expect(screen.queryByText('QA_ENGINEER')).toBeNull()
+  })
+
   it('re-seeds the form when the user object changes (render-phase sync)', () => {
     const { rerender } = render(<ProfilePage />)
     expect(fullNameInput().value).toBe('Alice Adams')
@@ -91,7 +99,7 @@ describe('ProfilePage layout', () => {
   it('renders the compact template header with a help topic', () => {
     render(<ProfilePage />)
     expect(document.querySelector('[data-page-header]')).toHaveAttribute('data-compact', 'true')
-    expect(screen.getByRole('button', { name: 'Help: My Profile' })).toHaveAttribute('data-help-topic', 'administration')
+    expect(screen.getByRole('button', { name: 'Help: Profile' })).toHaveAttribute('data-help-topic', 'administration')
   })
 
   it('puts the profile and password forms in a grid that goes two-up at xl, with no max-w column', () => {

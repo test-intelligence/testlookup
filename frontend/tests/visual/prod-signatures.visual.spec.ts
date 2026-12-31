@@ -20,7 +20,7 @@ import { OWN_CASE, testCaseEditingWorld } from './production/fixtures-test-case-
 test.use(PINNED_TALL)
 
 const ON = { test_case_lifecycle_v2: true, test_plan_runs: true }
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 
 async function shot(page: Page, api: MockedApi, name: string, theme: Theme, selector: string) {
   await networkQuiet(page, api)

@@ -867,7 +867,8 @@ jobs:
         run: |
           python scripts/generate_reference.py --check
           python scripts/check_reference_docs.py
-          python -m pytest scripts/test_reference_docs.py -q -p no:cacheprovider
+          python scripts/check_doc_menu_paths.py
+          python -m pytest scripts/test_reference_docs.py scripts/test_doc_menu_paths.py -q -p no:cacheprovider
 
       # These paths depend on PostgreSQL row locks, constraints and transaction
       # boundaries. Count their real coverage without setting a DSN for every
@@ -1900,12 +1901,15 @@ jobs:
           python -m pytest tests -q \
             --cov=client \
             --cov=config \
+            --cov=find_api \
+            --cov=parameters \
             --cov=prompts \
             --cov=resources \
             --cov=review_notice \
             --cov=server \
             --cov=token_verifier \
             --cov=tools \
+            --cov=toolsets \
             --cov-report=term-missing \
             --cov-report=xml:coverage.xml \
             --cov-fail-under=93

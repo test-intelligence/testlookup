@@ -34,12 +34,13 @@ import {
   QA_ENGINEER,
   QA_LEAD,
 } from '../visual/production/fixtures-integrations-runtime'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
 const STATUS = '/api/v1/integration-health/status'
 const STATUS_ALL = `GET ${STATUS}?scope=all`
-const h1 = (p: Page) => p.getByRole('heading', { level: 1, name: 'Integration Health', exact: true })
+const h1 = (p: Page) => p.getByRole('heading', { level: 1, name: 'Integration health', exact: true })
 /** A row card by its title ("GitHub · Payment Service"): the card the title is in. */
 const row = (page: Page, title: string): Locator =>
   page.locator('[data-health-row]').filter({ has: page.getByText(title, { exact: true }) })
@@ -118,7 +119,7 @@ for (const width of [1280, 1440]) {
       await expect(open).toHaveAttribute('href', '/settings/github')
       expect(await activeProjectId(page)).toBe(PROJECT_ID)
       await open.click()
-      await expect(page).toHaveURL(/\/settings\/github$/)
+      await expect(page).toHaveURL((url) => /\/settings\/github$/.test(withoutScope(url)))
       await expect.poll(() => activeProjectId(page), { message: 'the row\'s project is the active one' }).toBe(PAYMENT_SERVICE.id)
       await networkQuiet(page, api)
       expect(requestsTo(api, `/api/v1/projects/${PAYMENT_SERVICE.id}/github-integration`).length, 'the GitHub page reads that project').toBeGreaterThan(0)
@@ -151,7 +152,7 @@ test('a QA ENGINEER is not offered the page: /settings/integration-health sends 
   const api = await mockApi(page, QA_ENGINEER, OVERVIEW_ON)
   await page.goto('/settings/integration-health')
   await expect(page).toHaveURL(/\/overview(\?|$)/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible({ timeout: 20_000 })
   await networkQuiet(page, api)
   expect([...api.seen, ...api.unhandled].filter((line) => /^[A-Z]+ \/api\/v1\/integration-health\//.test(line)), 'no /integration-health request').toEqual([])
   expect(world.probes).toEqual([])

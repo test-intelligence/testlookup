@@ -18,7 +18,7 @@ from typing import Any, Optional
 
 import typer
 
-from testlookup_cli import client, output, release_resolver
+from testlookup_cli import client, options, output, release_resolver
 from testlookup_cli.errors import EXIT_VALIDATION, CLIError, exit_code_for
 
 plans_app = typer.Typer(name="plans", help="A project's test plans (Test Management).")
@@ -87,14 +87,20 @@ async def resolve_plan(value: str, *, project_id: Optional[str], profile_name: O
     raise CLIError(f"No plan named '{value}' in this project.{more}", EXIT_VALIDATION)
 
 
-@plans_app.command("list")
+@plans_app.command("list", epilog=options.examples(
+    "testlookup plans list -p Payments",
+    "testlookup plans list -p Payments --status active -o json",
+))
 def list_plans(
-    project: str = typer.Option(..., "--project", "-p", help="Project id or name (required)."),
+    project: str = typer.Option(..., "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name (required)."),
     status: str = typer.Option(None, "--status", help="Only plans in this status (the server lists the valid ones)."),
-    output_format: str = typer.Option("table", "--format", "--output", "-o", help="table|json|yaml"),
-    profile_name: str = typer.Option(None, "--profile"),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
+    legacy_format: Optional[str] = options.format_alias(),
+    profile_name: str = options.profile(),
 ):
     """The project's test plans, newest first, with their result counts."""
+    output_format = options.resolve_output(output_format, as_json, legacy_format)
     if output_format not in FORMATS:
         output.print_error(f"Unknown format '{output_format}'. Use one of: {', '.join(FORMATS)}.")
         raise typer.Exit(EXIT_VALIDATION)
@@ -118,18 +124,26 @@ def list_plans(
         output.print_warning(f"{len(rows)} shown of {total}: the list stops at {MAX_PAGES} pages. Narrow it with --status.")
 
 
-@plans_app.command("export")
+@plans_app.command("export", epilog=options.examples(
+    "testlookup plans export \"Regression 2026.10\" -p Payments --out-file plan.xlsx",
+    "testlookup plans export <plan-id> --out-file plan.csv --format csv -o json",
+))
 def export_plan(
     plan: str = typer.Argument(..., help="Plan id, or its exact name (needs --project)."),
-    out: Path = typer.Option(..., "--output", "-o", help="Where to write the file."),
-    project: str = typer.Option(None, "--project", "-p", help="Project id or name (needed for a plan name)."),
+    out_file: Optional[Path] = options.out_file(),
+    project: str = typer.Option(None, "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name (needed for a plan name)."),
     file_format: str = typer.Option(
-        None, "--format", "-f", help="xlsx | csv. Default: csv for a .csv file, else the workbook.",
+        None, "--format", "-f", metavar=options.metavar(EXPORT_FORMATS),
+        help="The format of the file. Default: csv for a .csv file, else the workbook.",
     ),
-    profile_name: str = typer.Option(None, "--profile"),
+    profile_name: str = options.profile(),
+    output_format: str = options.output(file_alias=True),
+    as_json: bool = options.json_flag(),
 ):
     """A plan's results as data: one row per item with the case, the version run, the result, the tester,
     the date, the notes and the duration."""
+    out, output_format = options.resolve_out_file(out_file, output_format, as_json)
+
     async def go():
         fmt = export_format(file_format, out)
         pid = await release_resolver.resolve_project(project, profile_name=profile_name)
@@ -141,4 +155,7 @@ def export_plan(
     except Exception as e:
         _fail(e)
     out.write_bytes(data)
+    if output_format in options.STRUCTURED:
+        output.print_structured({"file": str(out), "bytes": len(data), "format": fmt}, output_format)
+        return
     output.print_success(f"Saved {len(data)} bytes of plan results ({fmt}) to {out}.")

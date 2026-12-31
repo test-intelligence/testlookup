@@ -86,6 +86,7 @@ import Tabs, { type TabItem } from '@/components/ui/Tabs'
 import { useTabParam } from '@/components/ui/useTabParam'
 import Disclosure from '@/components/ui/Disclosure'
 import { InlineFormSection } from '@/components/ui/inPage/InlineFormSection'
+import { InlineConfirm } from '@/components/ui/inPage/InlineConfirm'
 import { InlineRowSection } from '@/components/ui/inPage/InlineRowSection'
 import { useInlineSlot, type InlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import WindowPicker from '@/components/ui/WindowPicker'
@@ -139,7 +140,8 @@ import {
 } from '@/components/charts/failureTaxonomy'
 import type { PatternDecal } from '@/components/charts/patterns'
 import { shiftDayIso, utcDayIso } from '@/utils/calendarDay'
-import GaugeBar from '@/components/charts/GaugeBar'
+import ScoreMeter from '@/components/charts/ScoreMeter'
+import { healthBand } from '@/components/charts/scoreScale'
 import { useContainerWidth } from '@/components/charts/chartLayout'
 import DayStrip from '@/components/charts/DayStrip'
 import { countTones, dayWindow, type DayStripCell } from '@/components/charts/dayStrip.model'
@@ -555,10 +557,9 @@ function compositeScore(dimensions: readonly DimensionScore[]): number {
   return weights > 0 ? Math.round(weighted / weights) : 0
 }
 
+/** A dimension's band: the one health scale (33 / 66), the same on every page (issue 992). */
 function toneFor(score: number): 'good' | 'warn' | 'bad' {
-  if (score >= 70) return 'good'
-  if (score >= 33) return 'warn'
-  return 'bad'
+  return healthBand(score)
 }
 
 function pickVerdict(model: StabilityModel): Verdict {
@@ -590,48 +591,24 @@ function ScoreDetails({ model, verdict, topFailing }: { model: StabilityModel; v
   )
 }
 
+/** Issue 992: the one score component; the edges, the scale and "higher is better" are its own. */
 function StabilityMeter({ model, verdict }: { model: StabilityModel; verdict: Verdict }) {
   const t = VERDICT_THEME[verdict]
-  const score = model.composite
+  // PENDING has no score to place, so the bar is not measured, never a 0 fill.
   return (
-    <div>
-      <div className="eyebrow uppercase text-[var(--color-text-muted)] mb-1.5">
-        Stability score
-      </div>
-      <div className="flex items-end justify-between">
-        <div>
-          <span className="font-bold tabular-nums leading-none" style={{ fontSize: 'var(--text-display-lg)', color: t.meter, letterSpacing: '-0.02em' }}>
-            {verdict === 'PENDING' ? '—' : score}
-          </span>
-          <span className="text-sm text-[var(--color-text-muted)] ml-1">/ 100</span>
-        </div>
-        <span
-          className="inline-flex items-center px-2.5 py-1 rounded-full text-2xs font-semibold"
-          style={{ background: t.pillBg, border: `1px solid ${t.pillBd}`, color: t.pillFg }}
-        >
-          {t.label}
-        </span>
-      </div>
-      {/* `--gradient-stability` IS `--gradient-health` (index.css). PENDING
-          has no score to place, so the bar is not measured, never a 0 fill. */}
-      <GaugeBar
-        className="mt-3"
-        value={verdict === 'PENDING' ? null : score}
-        label="Stability score"
-        valueText={`${score} of 100, ${t.label}`}
-        gradient="health"
-        ticks={STABILITY_TICKS}
-      />
-    </div>
+    <ScoreMeter
+      kind="health"
+      label="Stability score"
+      score={verdict === 'PENDING' ? null : model.composite}
+      bandNames={STABILITY_BAND_NAMES}
+      pill={t.label}
+      theme={t}
+    />
   )
 }
 
-const STABILITY_TICKS = [
-  { value: 0, label: 'Block' },
-  { value: 33, label: 'At risk' },
-  { value: 66, label: 'Stable' },
-  { value: 100 },
-]
+/** Stability's words for the three bands of the one health scale (`scoreScale.ts`: 33 / 66). */
+const STABILITY_BAND_NAMES = ['Block', 'At risk', 'Stable'] as const
 
 function DimensionGrid({ dimensions }: { dimensions: DimensionScore[] }) {
   return (
@@ -855,6 +832,25 @@ const NOT_A_FLAKE =
 /** W27 PAN-04: the page's own actions, one open at a time in a section under the header. */
 type PageSection = 'correct' | 'hints' | 'classify'
 
+// ─── Bulk classify asks first (issue 981) ────────────────────────────────────
+type ClassifyCategory = 'FLAKY' | 'PRODUCT_BUG' | 'INFRASTRUCTURE' | 'TEST_DATA' | 'AUTOMATION_DEFECT'
+
+/** The question a category button opens: the count the server would tag, the category, the window. */
+function classifyQuestion(
+  pending: { label: string; count: number | 'unknown' | null },
+  days: number,
+  suite: string | null,
+): ReactNode {
+  const window = <>the last {days} day{days === 1 ? '' : 's'}{suite && <> in <code className="font-mono">{suite}</code></>}</>
+  const after = <> The tags also teach the classifier, and they are not undone in one step: each test would have to be corrected by hand.</>
+  if (pending.count === null) return <>Counting the uncategorised failures in {window}…</>
+  if (pending.count === 'unknown') {
+    return <>Tag <strong>every uncategorised failure</strong> in {window} as <strong>{pending.label}</strong>?{after}</>
+  }
+  if (pending.count === 0) return <>No failure in {window} is uncategorised, so there is nothing to tag.</>
+  return <>Tag <strong>{formatNumber(pending.count)} uncategorised failure{pending.count === 1 ? '' : 's'}</strong> in {window} as <strong>{pending.label}</strong>?{after}</>
+}
+
 /** The reads that show a failure's category: asked again once a person changed one. */
 const CATEGORY_READS: readonly unknown[] = ['analytics-categories', 'analytics-top-failing', 'failure-groups']
 const refreshCategories = () => appMutate((key: unknown) => Array.isArray(key) && CATEGORY_READS.includes(key[0]))
@@ -939,7 +935,7 @@ function TopFailingTable({
       >
         {perTestRowsMissing ? (
           <div className="px-4 py-6 flex flex-col items-center text-center">
-            <TriangleAlert className="h-8 w-8 mb-2" style={{ color: 'var(--status-broken)' }} />
+            <TriangleAlert className="h-8 w-8 mb-2" style={{ color: 'var(--status-broken-ink)' }} />
             <p className="text-sm text-[var(--color-text-secondary)] m-0 max-w-md">
               <strong style={{ color: 'var(--color-text)' }}>{failingExecutions}</strong>{' '}
               failing execution{failingExecutions === 1 ? '' : 's'} detected in this window,
@@ -949,7 +945,7 @@ function TopFailingTable({
           </div>
         ) : (
           <div className="px-4 py-6 flex flex-col items-center text-center">
-            <ShieldCheck className="h-8 w-8 mb-2" style={{ color: 'var(--status-passed)' }} />
+            <ShieldCheck className="h-8 w-8 mb-2" style={{ color: 'var(--status-passed-ink)' }} />
             <p className="text-sm text-[var(--color-text-secondary)] m-0">
               No failing tests in this window — every recent run passed.
             </p>
@@ -1069,14 +1065,14 @@ function FailingRowEl({
               title={open ? 'Hide the latest failure' : 'Show the latest failure'}
               onClick={() => onToggle(row.key)}
               className="min-w-0 truncate text-left font-mono text-sm font-medium hover:underline"
-              style={{ color: 'var(--status-failed)' }}
+              style={{ color: 'var(--status-failed-ink)' }}
             >
               {test.test_name}
             </button>
             {suite && <span className="text-2xs text-[var(--color-text-muted)] truncate">{suite}</span>}
             {test.failure_step && (
               <span className="text-2xs text-[var(--color-text-muted)] truncate" title={`Failed at step: ${test.failure_step}`}>
-                failed at: <span className="font-mono" style={{ color: 'var(--status-failed)' }}>{test.failure_step}</span>
+                failed at: <span className="font-mono" style={{ color: 'var(--status-failed-ink)' }}>{test.failure_step}</span>
               </span>
             )}
           </div>
@@ -1088,7 +1084,7 @@ function FailingRowEl({
           : <span className="text-[var(--color-text-faint)]">—</span>}
       </Td>
       <Td numeric>
-        <div className="text-sm font-semibold tabular-nums" style={{ color: 'var(--status-failed)' }}>{test.fail_count}</div>
+        <div className="text-sm font-semibold tabular-nums" style={{ color: 'var(--status-failed-ink)' }}>{test.fail_count}</div>
         {/* Wraps: on one line this cell pushed the table past its card at
             1280 px and the Jira / Suspects row actions off-screen. */}
         <div data-failure-rate="" className="text-2xs text-[var(--color-text-muted)]">
@@ -1192,7 +1188,7 @@ function FailureDetail({ test }: { test: TopFailingItem }) {
         <pre
           data-failure-error=""
           className="m-0 mt-1.5 whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-xs"
-          style={{ color: 'var(--status-failed)' }}
+          style={{ color: 'var(--status-failed-ink)' }}
         >
           {test.latest_error}
         </pre>
@@ -1245,7 +1241,7 @@ function SignalCell({ row }: { row: FailingRow }) {
       <div className="flex flex-col gap-0.5">
         <span className="inline-flex items-center gap-1.5">
           <Pill tone="warn" title="Intermittent pass/fail on the same SHA: re-runs won't fix it — investigate the race or fixture.">Flaky</Pill>
-          <span className="text-2xs tabular-nums" style={{ color: 'var(--status-broken)' }}>{Math.round(flaky.failure_rate_pct)}% flake</span>
+          <span className="text-2xs tabular-nums" style={{ color: 'var(--status-broken-ink)' }}>{Math.round(flaky.failure_rate_pct)}% flake</span>
         </span>
         {flaky.likely_cause && <span className="text-2xs text-[var(--color-text-muted)] leading-tight">{flaky.likely_cause}</span>}
       </div>
@@ -1674,7 +1670,7 @@ function FailureCategoryCard({ categories, totalFailures, uncategorizedPct, onCo
             className="flex items-start gap-2 rounded-md p-2.5 mb-3 text-xs"
             style={{ background: 'color-mix(in srgb, var(--status-broken) 8%, transparent)', border: '1px solid color-mix(in srgb, var(--status-broken) 28%, transparent)', color: 'var(--color-text-secondary)' }}
           >
-            <AlertTriangle className="h-3.5 w-3.5 flex-none mt-0.5" style={{ color: 'var(--status-broken)' }} />
+            <AlertTriangle className="h-3.5 w-3.5 flex-none mt-0.5" style={{ color: 'var(--status-broken-ink)' }} />
             <span>
               Classifier confidence low — {Math.round(uncategorizedPct)}% of failures are sitting in <em>Unknown</em>.{' '}
               {onCorrect && (
@@ -2099,7 +2095,7 @@ function MuteTestModal({
         </div>
 
         <label className="block mt-3 text-xs font-medium text-[var(--color-text)]">
-          Reason <span style={{ color: 'var(--status-failed)' }}>*</span>
+          Reason <span style={{ color: 'var(--status-failed-ink)' }}>*</span>
           <textarea
             value={reason}
             onChange={e => setReason(e.target.value)}
@@ -2432,9 +2428,22 @@ export default function FailureAnalysisPage() {
 
   // ── Overflow handlers ────────────────────────────────────────────────────
   const [notifyingOwner, setNotifyingOwner] = useState(false)
+  // Issue 981: the menu item only asks. The question names the test the email is about; its confirm
+  // button is the one thing that sends it.
+  const [askNotify, setAskNotify] = useState(false)
+
+  function handleAskNotifyOwner() {
+    if (!model.topFailingTest) return
+    if (!project?.id) {
+      toast.error('Pick a specific project to notify the owner.')
+      return
+    }
+    setAskNotify(true)
+  }
 
   async function handleNotifyOwner() {
     const top = model.topFailingTest
+    setAskNotify(false)
     if (!top) return
     if (!project?.id) {
       toast.error('Pick a specific project to notify the owner.')
@@ -2486,8 +2495,37 @@ export default function FailureAnalysisPage() {
   // failure in the current project + window. The selection persists via the
   // ``/analytics/classify-uncategorized`` endpoint.
   const [classifying, setClassifying] = useState(false)
+  // Issue 981: a category button only asks. `count` is the server's own count of what the write would tag
+  // (null while it is read, 'unknown' when it could not be read); the question's confirm button writes.
+  const [pendingClassify, setPendingClassify] = useState<{ category: ClassifyCategory; label: string; count: number | 'unknown' | null } | null>(null)
 
-  async function handleClassify(category: 'FLAKY' | 'PRODUCT_BUG' | 'INFRASTRUCTURE' | 'TEST_DATA' | 'AUTOMATION_DEFECT') {
+  async function handleAskClassify(category: ClassifyCategory, label: string) {
+    if (!project?.id) {
+      toast.error('Pick a specific project to classify failures.')
+      return
+    }
+    const writeSuite = bulkWriteSuite(suiteNames)
+    if (writeSuite.kind === 'several') {
+      toast.error('Pick a single suite to classify failures.')
+      return
+    }
+    setPendingClassify({ category, label, count: null })
+    let count: number | 'unknown' = 'unknown'
+    try {
+      const resp = await postData<{ would_update: number }>('/api/v1/analytics/classify-uncategorized/preview', {
+        project_id: project.id,
+        category,
+        days,
+        ...(writeSuite.kind === 'one' ? { suite_name: writeSuite.name } : {}),
+      }, { suppressToast: true })
+      if (typeof resp?.would_update === 'number') count = resp.would_update
+    } catch {
+      // The count is a courtesy: without it the question still names the window and the category.
+    }
+    setPendingClassify((now) => (now && now.category === category ? { ...now, count } : now))
+  }
+
+  async function handleClassify(category: ClassifyCategory) {
     if (!project?.id) {
       toast.error('Pick a specific project to classify failures.')
       return
@@ -2517,6 +2555,7 @@ export default function FailureAnalysisPage() {
           ? `Tagged ${resp.updated} failure${resp.updated === 1 ? '' : 's'} as ${category.replace('_', ' ').toLowerCase()}.`
           : 'No uncategorised failures in this window.',
       )
+      setPendingClassify(null)
       closePageSection('classify')
       void refreshCategories()
     } catch (err: unknown) {
@@ -2551,7 +2590,7 @@ export default function FailureAnalysisPage() {
       <PageShell className="space-y-4">
         <PageHeader
           compact
-          title="Failure Analysis"
+          title="Failures"
           helpTopic={HELP_TOPIC}
           actions={
             <>
@@ -2616,7 +2655,7 @@ export default function FailureAnalysisPage() {
       ? [{
           label: 'Notify suite owner',
           icon: <Mail className="h-3.5 w-3.5" aria-hidden="true" />,
-          onClick: () => { void handleNotifyOwner() },
+          onClick: handleAskNotifyOwner,
           disabled: notifyingOwner,
         }]
       : []),
@@ -2634,7 +2673,7 @@ export default function FailureAnalysisPage() {
     <PageShell className="space-y-4">
       <PageHeader
         compact
-        title="Failure Analysis"
+        title="Failures"
         helpTopic={HELP_TOPIC}
         actions={
           <>
@@ -2675,6 +2714,16 @@ export default function FailureAnalysisPage() {
       {pageSlot.openKey === 'hints' && project?.id && (
         <ClassificationHintsModal projectId={project.id} onClose={() => closePageSection('hints')} slot={pageSlot} />
       )}
+      {askNotify && model.topFailingTest && (
+        <InlineConfirm
+          message={<>Email the suite owner about <strong>{model.topFailingTest.test_name}</strong>? It failed {model.topFailingTest.fail_count} time{model.topFailingTest.fail_count === 1 ? '' : 's'} in the last {days} day{days === 1 ? '' : 's'}, more than any other test.</>}
+          confirmLabel="Send email"
+          busy={notifyingOwner}
+          onConfirm={() => void handleNotifyOwner()}
+          onCancel={() => setAskNotify(false)}
+          testId="notify-owner-confirm"
+        />
+      )}
       {pageSlot.openKey === 'classify' && (
         <InlineFormSection
           title="Classify uncategorised failures"
@@ -2685,7 +2734,7 @@ export default function FailureAnalysisPage() {
               has no category yet will be tagged with the selected category.
             </span>
           }
-          onClose={() => closePageSection('classify')}
+          onClose={() => { setPendingClassify(null); closePageSection('classify') }}
           canClose={!classifying}
           // The X is the first control, so opening the section never puts focus on a
           // category button (one Enter there would tag every uncategorised failure).
@@ -2695,7 +2744,7 @@ export default function FailureAnalysisPage() {
           footer={
             <button
               type="button"
-              onClick={() => closePageSection('classify')}
+              onClick={() => { setPendingClassify(null); closePageSection('classify') }}
               disabled={classifying}
               className="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)] px-3 py-1.5 disabled:opacity-50"
             >
@@ -2703,13 +2752,26 @@ export default function FailureAnalysisPage() {
             </button>
           }
         >
+          {pendingClassify && (
+            <div className="max-w-2xl mb-3">
+              <InlineConfirm
+                message={classifyQuestion(pendingClassify, days, suiteLabel || null)}
+                confirmLabel={pendingClassify.count === null ? 'Counting…' : pendingClassify.count === 0 ? 'OK' : `Tag as ${pendingClassify.label}`}
+                busy={classifying || pendingClassify.count === null}
+                onConfirm={() => (pendingClassify.count === 0 ? setPendingClassify(null) : void handleClassify(pendingClassify.category))}
+                onCancel={() => setPendingClassify(null)}
+                testId="classify-confirm"
+              />
+            </div>
+          )}
           <div className="max-w-2xl space-y-2">
             {CATEGORY_CHOICES.map(c => (
               <button
                 key={c.id}
                 type="button"
                 disabled={classifying}
-                onClick={() => handleClassify(c.id)}
+                aria-pressed={pendingClassify?.category === c.id}
+                onClick={() => void handleAskClassify(c.id, c.label)}
                 className="w-full text-left px-3 py-2.5 rounded-md border border-[var(--color-border)] hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-hover)]/40 transition-colors disabled:opacity-50"
               >
                 <div className="text-sm font-medium text-[var(--color-text)]">{c.label}</div>

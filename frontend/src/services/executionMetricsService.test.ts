@@ -140,9 +140,9 @@ describe('executionMetricsService.downloadExecutionMetricsCsv', () => {
 })
 
 describe('csvExportErrorMessage', () => {
-  it('falls back to the axios message when the body is not JSON', async () => {
-    expect(await csvExportErrorMessage(httpError(502, new Blob(['<html>bad gateway</html>'])))).toBe(
-      'Request failed with status code 502',
+  it('says what happened when the body is not JSON (issue 983: not the HTTP library\'s text)', async () => {
+    expect(await csvExportErrorMessage(httpError(502, new Blob(['<html>bad gateway</html>'])))).toMatch(
+      /^The server had an error \(HTTP 502\)\. Try again in a moment/,
     )
   })
 

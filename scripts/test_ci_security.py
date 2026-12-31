@@ -151,11 +151,13 @@ def test_backend_coverage_combines_executed_tests_on_the_same_checkout() -> None
 def test_mcp_coverage_has_its_own_measured_floor() -> None:
     script = "\n".join(_runs(_jobs()["mcp-test"]))
     assert "pip install --require-hashes -r ../scripts/requirements-ci.txt" in script
+    # Whole arguments, not substrings: `--cov=tools` is also the start of `--cov=toolsets`.
+    arguments = set(script.split())
     for target in (
-        "client", "config", "prompts", "resources", "review_notice",
-        "server", "token_verifier", "tools",
+        "client", "config", "find_api", "parameters", "prompts", "resources", "review_notice",
+        "server", "token_verifier", "tools", "toolsets",
     ):
-        assert f"--cov={target}" in script
+        assert f"--cov={target}" in arguments, target
     assert "--cov-report=xml:coverage.xml" in script
     assert "--cov-fail-under=93" in script
 
@@ -228,16 +230,19 @@ ACCEPTED: set[str] = set()
 # Findings accepted inside the Cypress binary of the e2e-runner image, each scoped to that binary's
 # directory and never accepted repo-wide. The unsuppressed scan of Cypress 16.7.0 on
 # 2026-12-26 (job 160825816994) reported exactly the first five IDs. The ws and plist
-# acceptances are no longer needed. A finding for either must fail the image scan.
+# acceptances made for Cypress 16.6.0 were not needed for 16.7.0 and were deleted.
 # The next two are node-forge advisories published on 2026-12-28 (job 163028794941).
 # The last thirteen, eleven for node-forge and two for tar, are the ones that the scan of
 # 2026-12-30 reported (job 163616148560).
+# The last five, one for js-yaml and four for ws, are advisories that the scan of 2026-12-31
+# reported (job 164186797714). The lockfile's own copies of both packages were bumped instead.
 CYPRESS_BUNDLE = {
     "CVE-2026-104852", "CVE-2026-59892", "CVE-2026-145164", "CVE-2026-145165",
     "CVE-2026-76844", "CVE-2026-159117", "CVE-2026-161164",
     "CVE-2026-159083", "CVE-2026-161284", "CVE-2026-161286", "CVE-2026-161288", "CVE-2026-161290",
     "CVE-2026-161291", "CVE-2026-161292", "CVE-2026-161304", "CVE-2026-161318", "CVE-2026-161319",
     "CVE-2026-161320", "CVE-2026-162048", "CVE-2026-162092",
+    "CVE-2026-162278", "CVE-2026-162250", "CVE-2026-162251", "CVE-2026-162252", "CVE-2026-162253",
 }
 CYPRESS_LOCK = ROOT / "e2e-runner" / "reporters" / "js" / "package-lock.json"
 

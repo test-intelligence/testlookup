@@ -277,7 +277,7 @@ function Consent({ request, consent, onAnswered }: {
             messages, stack traces, failure analysis, and the names of people who own a failure.
           </p>
           <p>
-            The connection ends after {consent.access_ends_after_days} days. End it sooner in Settings, Profile, Connected
+            The connection ends after {consent.access_ends_after_days} days. End it sooner under Admin, Account, My
             assistants.
           </p>
         </div>

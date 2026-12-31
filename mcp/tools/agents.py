@@ -25,6 +25,7 @@ import uuid
 from typing import Any
 
 import client as api  # type: ignore[import]
+from parameters import AGENT_MODES, AgentMode, canonical  # type: ignore[import]
 import review_notice  # type: ignore[import]
 import untrusted  # type: ignore[import]
 import write_approval  # type: ignore[import]
@@ -52,7 +53,7 @@ INVOKABLE_AGENT_IDS: frozenset[str] = frozenset({
 })
 
 AGENT_ID_PATTERN = re.compile(r"^agent\.[a-z_]+\.v\d+$")
-_MODES = ("async", "sync")
+_MODES = AGENT_MODES
 _MAX_OUTPUT_CHARS = 1500
 #: W23c AGT-11: mirrors backend ``inline_input_vocab.INLINE_INPUT_MAX_BYTES`` (the REST 413 cap,
 #: measured on the compact, key-sorted UTF-8 JSON); an oversize payload is refused here, before any call.
@@ -140,6 +141,7 @@ def invoke_body(
         raise ValueError("agent_id must look like agent.<name>.v<version>, for example agent.summary.v1")
     if agent_id not in INVOKABLE_AGENT_IDS:
         raise ValueError(f"{agent_id} cannot be invoked on its own; see list_agents")
+    mode = canonical(mode, _MODES)
     if mode not in _MODES:
         raise ValueError("mode must be 'async' or 'sync'")
     body = {
@@ -212,8 +214,15 @@ def register(mcp) -> None:  # noqa: ANN001
     @mcp.tool()
     async def get_agent(agent_id: str) -> str:
         """
-        Describe one agent from the catalog: input and output contracts,
-        dependencies, flags, and how to invoke it.
+        One agent of the catalogue: its stage, permission class and execution mode, its input and output
+        contracts, the agents it depends on, whether it can run synchronously, whether its output is a
+        report that a person must accept, and either the `invoke_agent` call for it or a line saying that
+        it runs only inside a workflow.
+
+        Use it before `invoke_agent` to learn what the agent takes. `list_agents` gives one entry per agent
+        and is the way to find an id.
+
+        `agent_id` is a catalogue id from `list_agents`, of the form `agent.<name>.v<version>`.
 
         Args:
             agent_id: Catalog id, e.g. agent.summary.v1.
@@ -227,7 +236,7 @@ def register(mcp) -> None:  # noqa: ANN001
         agent_id: str,
         project_id: str,
         test_run_id: str,
-        mode: str = "async",
+        mode: AgentMode = "async",
         config_overrides: dict[str, Any] | None = None,
         payload: dict[str, Any] | None = None,
         idempotency_key: str | None = None,
@@ -264,13 +273,15 @@ def register(mcp) -> None:  # noqa: ANN001
 
         Args:
             agent_id: An invocable catalog id, e.g. agent.summary.v1.
-            project_id: Project UUID; must be the test run's project.
+            project_id: Project id or exact project name; must be the test run's project.
             test_run_id: The stored test run to analyse (with payload: the anchor run).
             mode: "async" (default) or "sync" (waits briefly, only for sync-eligible agents).
             config_overrides: Optional backend-validated tighten-only override document.
             payload: Optional inline input (InlineSummaryInputV1 for agent.summary.v1; see get_agent).
             idempotency_key: Pass the key from an earlier call to retry it safely.
             approval_id: Browser-approved handoff id returned by the first call.
+                The review lasts about 5 minutes from the first call: the person must
+                approve and this call must be repeated within that time.
         """
         try:
             body = invoke_body(agent_id, project_id, test_run_id, mode, config_overrides, payload)
@@ -315,7 +326,14 @@ def register(mcp) -> None:  # noqa: ANN001
     @mcp.tool()
     async def get_agent_invocation(invocation_id: str) -> str:
         """
-        Status, output and review state of one agent invocation.
+        One agent invocation: the agent, its status, the attempt number and the next retry time, any error,
+        the stored input and the configuration it ran with, the output once there is one, and the review
+        state of that output. While the status is `in_progress` the answer says to ask again.
+
+        Use it to wait for the result of `invoke_agent`, and to read the result again later. `get_agent`
+        describes the agent itself, not a run of it.
+
+        `invocation_id` is the `invocation_id` that `invoke_agent` returned.
 
         Args:
             invocation_id: The invocation_id returned by invoke_agent.

@@ -47,7 +47,7 @@
  * table (`?bulk_job=`). UX redesign P2: a control renders only when it does
  * something real.
  */
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   GitBranch, GitCompare, Layers, RotateCcw, Search, Stethoscope, Upload, Zap,
@@ -91,7 +91,9 @@ import GaugeBar from '@/components/charts/GaugeBar'
 import Sparkline from '@/components/charts/Sparkline'
 import { buildSparklineModel } from '@/components/charts/Sparkline.model'
 import { countTones, type DayStripCell } from '@/components/charts/dayStrip.model'
-import type { GaugeTick, GaugeTone } from '@/components/charts/gaugeBar.model'
+import type { GaugeTone } from '@/components/charts/gaugeBar.model'
+import ScoreMeter from '@/components/charts/ScoreMeter'
+import { healthBand, scoreBandName } from '@/components/charts/scoreScale'
 import { useDataFreshness } from '@/hooks/useDataFreshness'
 import { useRuns } from '@/hooks/useRuns'
 import { useReleaseScope } from '@/hooks/useReleaseScope'
@@ -106,7 +108,7 @@ import { useFeatureEnabled } from '@/hooks/useFeatureFlags'
 import agentService, { newClientToken } from '@/services/agentService'
 import { pipelineActionError } from '@/services/pipelineActions'
 import type { RunListFilters, TestRun, TestRunListResponse } from '@/types/runs'
-import { shortAgo } from '@/utils/formatters'
+import { formatNumber, shortAgo } from '@/utils/formatters'
 import { runBuildLabel, runSeqLabel } from '@/utils/runOption'
 import { buildCompareWithPreviousHref } from '@/utils/runComparisons'
 import { aiHistoryService } from '@/services/aiHistoryService'
@@ -464,10 +466,9 @@ export function buildPipelineModel(
   }
 }
 
+/** A dimension's band: the one health scale (33 / 66), the same on every page (issue 992). */
 function toneFor(score: number): 'good' | 'warn' | 'bad' {
-  if (score >= 70) return 'good'
-  if (score >= 33) return 'warn'
-  return 'bad'
+  return healthBand(score)
 }
 
 /**
@@ -477,11 +478,41 @@ function toneFor(score: number): 'good' | 'warn' | 'bad' {
  */
 const MIN_BUILDS_FOR_BROKEN = 3
 
+// ─── Bulk triggers ask first (issue 981) ─────────────────────────────────────
+// "Bulk trigger", "Bulk deep", "Trigger all failed" and "Deep all failed" each
+// queue analysis work for many runs. The first click opens one question that names
+// the count and the effect; only its confirm button sends the request.
+interface PendingBulk {
+  scope: 'selected' | 'failed'
+  kind: 'offline' | 'deep'
+  /** Fixed when the question opens, so the count asked is the count sent. */
+  ids: string[]
+}
+
+const BULK_WORDS: Record<PendingBulk['scope'], Record<PendingBulk['kind'], { done: (n: number) => string; failed: string }>> = {
+  selected: {
+    offline: { done: (n) => `Bulk-triggered ${n} pipelines`, failed: 'Bulk trigger failed' },
+    deep: { done: (n) => `Bulk-queued deep investigation for ${n} run${n === 1 ? '' : 's'}`, failed: 'Bulk deep failed' },
+  },
+  failed: {
+    offline: { done: (n) => `Triggered ${n} failed runs`, failed: 'Trigger-all failed' },
+    deep: { done: (n) => `Deep investigation queued for ${n} runs`, failed: 'Deep-all failed' },
+  },
+}
+
+function bulkQuestion({ scope, kind, ids }: PendingBulk): ReactNode {
+  const n = ids.length
+  const which = `${formatNumber(n)} ${scope === 'selected' ? 'selected' : 'failed'} run${n === 1 ? '' : 's'}`
+  return kind === 'deep'
+    ? <>Start deep investigation on <strong>{which}</strong>? Each one takes longer and costs more than a standard analysis.</>
+    : <>Start the analysis again for <strong>{which}</strong>? One pipeline is queued for each run.</>
+}
+
 function pickVerdict(model: PipelineModel): Verdict {
   if (model.totalRuns === 0) return 'PENDING'
   if (model.failedRuns === 0) return 'HEALTHY'
   const finished = model.totalRuns - model.inProgressRuns
-  if (model.composite < 33 && finished >= MIN_BUILDS_FOR_BROKEN) return 'BROKEN'
+  if (healthBand(model.composite) === 'bad' && finished >= MIN_BUILDS_FOR_BROKEN) return 'BROKEN'
   return 'MIXED'
 }
 
@@ -565,14 +596,16 @@ function GhostSelect<T extends string | number>({
 // ── Verdict banner ────────────────────────────────────────────────────────
 /** The verdict in words: the banner's title after the state pill. */
 function verdictSummary(model: PipelineModel, verdict: Verdict): string {
-  if (verdict === 'PENDING') return 'no builds in window'
-  if (verdict === 'HEALTHY') return `${model.totalRuns} build${model.totalRuns === 1 ? '' : 's'} passing`
+  // Issue 991: these numbers count runs (`totalRuns = runs.length`, one per upload), so they say "runs".
+  // A build is the CI's build number, and two runs can carry the same one.
+  if (verdict === 'PENDING') return 'no runs in window'
+  if (verdict === 'HEALTHY') return `${model.totalRuns} run${model.totalRuns === 1 ? '' : 's'} passing`
   // D-131: a window this small says what it holds, not a proportion.
   if (model.totalRuns - model.inProgressRuns < MIN_BUILDS_FOR_BROKEN) {
-    if (model.totalRuns === 1) return '1 build, with failures'
-    return `${model.totalRuns} builds, ${model.failedRuns} with failures`
+    if (model.totalRuns === 1) return '1 run, with failures'
+    return `${model.totalRuns} runs, ${model.failedRuns} with failures`
   }
-  const failed = `${model.failedRuns} of ${model.totalRuns} builds failed`
+  const failed = `${model.failedRuns} of ${model.totalRuns} runs failed`
   // "The same error" only when the data shows it: the primary group holds at
   // least 80 % of the failed builds the signatures grouped (two or more).
   const { groups, groupedRuns } = model.signatures
@@ -627,13 +660,8 @@ export function VerdictDetails({ model, verdict }: { model: PipelineModel; verdi
   )
 }
 
-/** The health meter's scale: the band edges the pill uses, in words and values. */
-const HEALTH_TICKS: readonly GaugeTick[] = [
-  { value: 0, label: 'Blocked' },
-  { value: 33, label: 'At risk' },
-  { value: 66, label: 'Stable' },
-  { value: 100 },
-]
+/** Pipeline health's words for the three bands of the one health scale (`scoreScale.ts`: 33 / 66). */
+const HEALTH_BAND_NAMES = ['Blocked', 'At risk', 'Stable'] as const
 
 const VERDICT_GAUGE_TONE: Record<Verdict, GaugeTone> = {
   BROKEN: 'bad',
@@ -642,43 +670,20 @@ const VERDICT_GAUGE_TONE: Record<Verdict, GaugeTone> = {
   PENDING: 'neutral',
 }
 
+/** Issue 992: the one score component; the edges, the scale and "higher is better" are its own. */
 export function HealthMeter({ model, verdict }: { model: PipelineModel; verdict: Verdict }) {
-  const t = VERDICT_THEME[verdict]
-  const score = model.composite
-  const pillLabel = score >= 66 ? 'Stable' : score >= 33 ? 'At risk' : 'Blocked'
+  // PENDING has no score: a dash and an empty track ("not measured"), never a marker parked at 0.
   return (
-    <div>
-      <div className="eyebrow uppercase text-[var(--color-text-muted)] mb-1.5">
-        Pipeline health
-      </div>
-      <div className="flex items-end justify-between">
-        <div>
-          <span className="font-bold tabular-nums leading-none" style={{ fontSize: 'var(--text-display-lg)', color: t.meter, letterSpacing: '-0.02em' }}>
-            {verdict === 'PENDING' ? '—' : score}
-          </span>
-          <span className="text-sm text-[var(--color-text-muted)] ml-1">/ 100</span>
-        </div>
-        <span
-          className="inline-flex items-center px-2.5 py-1 rounded-full text-2xs font-semibold"
-          style={{ background: t.pillBg, border: `1px solid ${t.pillBd}`, color: t.pillFg }}
-        >
-          {pillLabel}
-        </span>
-      </div>
-      {/* PENDING has no score: the header says "—", so the meter is an empty
-          track ("not measured"), never a marker parked at 0. */}
-      <div className="mt-3">
-        <GaugeBar
-          variant="marker"
-          gradient="health"
-          tone={VERDICT_GAUGE_TONE[verdict]}
-          value={verdict === 'PENDING' ? null : score}
-          label="Pipeline health"
-          valueText={`${score} of 100, ${pillLabel}`}
-          ticks={HEALTH_TICKS}
-        />
-      </div>
-    </div>
+    <ScoreMeter
+      kind="health"
+      label="Pipeline health"
+      score={verdict === 'PENDING' ? null : model.composite}
+      bandNames={HEALTH_BAND_NAMES}
+      pill={scoreBandName(model.composite, 'health', HEALTH_BAND_NAMES)}
+      theme={VERDICT_THEME[verdict]}
+      tone={VERDICT_GAUGE_TONE[verdict]}
+      variant="marker"
+    />
   )
 }
 
@@ -1004,7 +1009,7 @@ function SignatureChip({
     <button
       type="button"
       onClick={onOpen}
-      title={builds > 1 ? `${title} (${builds} builds failed this way)` : title}
+      title={builds > 1 ? `${title} (${builds} runs failed this way)` : title}
       aria-label={`Signature ${label}: show the failure signatures`}
       data-signature-chip=""
       className={clsx(
@@ -1293,7 +1298,7 @@ function RunsTable({
                           tight (passed · failed over the total), never inside one. */}
                       <span className="text-2xs leading-tight tabular-nums text-[var(--color-text-muted)]" data-run-tests-counts="">
                         <span className="whitespace-nowrap">
-                          <span style={{ color: 'var(--status-passed)' }}>{r.passed_tests}</span> · <span style={{ color: 'var(--status-failed)' }}>{r.failed_tests}</span> ·
+                          <span style={{ color: 'var(--status-passed-ink)' }}>{r.passed_tests}</span> · <span style={{ color: 'var(--status-failed-ink)' }}>{r.failed_tests}</span> ·
                         </span>{' '}
                         <span className="whitespace-nowrap">{r.total_tests} total</span>
                       </span>
@@ -1595,6 +1600,10 @@ export default function RunsPage() {
   // while it holds the request's client token: a second click, or a retry after a timeout, queues the batch once).
   const [bulkNote, setBulkNote] = useState<string | null>(null)
   const [retriggerToken, setRetriggerToken] = useState<string | null>(null)
+  // Issue 981: a bulk trigger is asked first. The first click only records WHICH runs (the ids are fixed at
+  // that moment, so the confirmation's count is the count that is sent); the confirm button sends them.
+  const [pendingBulk, setPendingBulk] = useState<PendingBulk | null>(null)
+  const [pendingBulkBusy, setPendingBulkBusy] = useState(false)
   // Reset page, selection and what the bulk actions left whenever another list
   // is asked for (project, release or filters), so users aren't stuck on an
   // empty page and nothing acts on runs that are not shown. Done during render via
@@ -1606,6 +1615,7 @@ export default function RunsPage() {
     setPrevRunsFilterKey(runsFilterKey)
     setTablePage(1)
     setSelectedIds(new Set())
+    setPendingBulk(null)
     setBulkNote(null)
     setRetriggerToken(null)
   }
@@ -1800,15 +1810,7 @@ export default function RunsPage() {
 
   async function handleTrigger(id: string) {
     if (id === '__bulk__') {
-      setBulkNote(null)
-      try {
-        const ids = Array.from(selectedIds)
-        const result = await agentService.bulkTriggerPipelines(ids)
-        applyBulk(result, ids.length, (n) => `Bulk-triggered ${n} pipelines`)
-        untick(ids)
-      } catch (err) {
-        bulkRefused(err, 'Bulk trigger failed')
-      }
+      askBulk('selected', 'offline')
     } else {
       try {
         await agentService.triggerPipeline(id)
@@ -1821,16 +1823,7 @@ export default function RunsPage() {
 
   async function handleDeep(id: string) {
     if (id === '__bulk__') {
-      // W14 AGT-12: ONE server request (the gate is applied once for the batch), nothing fanned out here.
-      setBulkNote(null)
-      try {
-        const ids = Array.from(selectedIds)
-        const result = await agentService.bulkTriggerPipelines(ids, 'deep')
-        applyBulk(result, ids.length, (n) => `Bulk-queued deep investigation for ${n} run${n === 1 ? '' : 's'}`)
-        untick(ids)
-      } catch (err) {
-        bulkRefused(err, 'Bulk deep failed')
-      }
+      askBulk('selected', 'deep')
     } else {
       try {
         await agentService.triggerDeepPipeline(id)
@@ -1841,33 +1834,39 @@ export default function RunsPage() {
     }
   }
 
-  async function handleTriggerAllFailed() {
-    const failedIds = runs.filter(r => isFailed(r.status)).map(r => r.id)
-    if (failedIds.length === 0) {
-      toast('No failed runs in window', { icon: 'ℹ️' })
+  // The first click of every bulk trigger: nothing is sent, the question opens above the table.
+  function askBulk(scope: PendingBulk['scope'], kind: PendingBulk['kind']) {
+    const ids = scope === 'selected'
+      ? Array.from(selectedIds)
+      : runs.filter(r => isFailed(r.status)).map(r => r.id)
+    if (ids.length === 0) {
+      if (scope === 'failed') toast('No failed runs in window', { icon: 'ℹ️' })
       return
     }
     setBulkNote(null)
-    try {
-      const result = await agentService.bulkTriggerPipelines(failedIds)
-      applyBulk(result, failedIds.length, (n) => `Triggered ${n} failed runs`)
-    } catch (err) {
-      bulkRefused(err, 'Trigger-all failed')
-    }
+    setRetriggerToken(null)
+    setPendingBulk({ scope, kind, ids })
   }
 
-  async function handleDeepAllFailed() {
-    const failedIds = runs.filter(r => isFailed(r.status)).map(r => r.id)
-    if (failedIds.length === 0) {
-      toast('No failed runs in window', { icon: 'ℹ️' })
-      return
-    }
+  // The confirm button: ONE server request for the ids the question named (W14 AGT-12: the deep gate is
+  // applied once for the batch, nothing is fanned out here).
+  async function handleConfirmBulk() {
+    const asked = pendingBulk
+    if (!asked || pendingBulkBusy) return
+    setPendingBulkBusy(true)
     setBulkNote(null)
+    const words = BULK_WORDS[asked.scope][asked.kind]
     try {
-      const result = await agentService.bulkTriggerPipelines(failedIds, 'deep')
-      applyBulk(result, failedIds.length, (n) => `Deep investigation queued for ${n} runs`)
+      const result = asked.kind === 'deep'
+        ? await agentService.bulkTriggerPipelines(asked.ids, 'deep')
+        : await agentService.bulkTriggerPipelines(asked.ids)
+      applyBulk(result, asked.ids.length, words.done)
+      if (asked.scope === 'selected') untick(asked.ids)
     } catch (err) {
-      bulkRefused(err, 'Deep-all failed')
+      bulkRefused(err, words.failed)
+    } finally {
+      setPendingBulkBusy(false)
+      setPendingBulk(null)
     }
   }
 
@@ -1903,7 +1902,7 @@ export default function RunsPage() {
     // D-21: runs come from any reporter (SDK, upload, CI), not only Jenkins.
     `Runs for ${projectLabel}`,
     suiteLabel ? `Suite ${suiteLabel}` : null,
-    `${model.totalRuns} build${model.totalRuns === 1 ? '' : 's'} in window`,
+    `${model.totalRuns} run${model.totalRuns === 1 ? '' : 's'} in window`,
     filtersActive ? 'filtered' : null,
     `refreshed ${refreshedAt}`,
   ].filter(Boolean).join(' · ')
@@ -1912,14 +1911,14 @@ export default function RunsPage() {
     {
       label: `Trigger all failed (${model.failedRuns})`,
       icon: <Zap className="h-3.5 w-3.5" />,
-      onClick: () => void handleTriggerAllFailed(),
+      onClick: () => askBulk('failed', 'offline'),
       danger: true,
       disabled: !isQaEngineer || model.failedRuns === 0,
     },
     {
       label: `Deep all failed (${model.failedRuns})`,
       icon: <Stethoscope className="h-3.5 w-3.5" />,
-      onClick: () => void handleDeepAllFailed(),
+      onClick: () => askBulk('failed', 'deep'),
       // D-03: follows the Settings › AI toggle too, like the row icon.
       disabled: !isQaEngineer || !deepAvailability.available || model.failedRuns === 0,
     },
@@ -1927,7 +1926,7 @@ export default function RunsPage() {
       // The list answer's COUNT (`total`), not the rows on screen; the confirm names it before anything is sent.
       label: matchingLabel(matchTotal),
       icon: <RotateCcw className="h-3.5 w-3.5" />,
-      onClick: () => setRetriggerToken((token) => token ?? newClientToken()),
+      onClick: () => { setPendingBulk(null); setRetriggerToken((token) => token ?? newClientToken()) },
       disabled: !isQaEngineer || matchTotal === 0,
     },
   ]
@@ -1936,7 +1935,7 @@ export default function RunsPage() {
     <PageShell className="space-y-4">
       <PageHeader
         compact
-        title="Test Runs"
+        title="Runs"
         subtitle={subtitle}
         helpTopic={HELP_TOPIC}
         actions={
@@ -2098,6 +2097,16 @@ export default function RunsPage() {
           onConfirm={() => void handleRetriggerMatching()}
           onCancel={() => setRetriggerToken(null)}
           testId="runs-retrigger-confirm"
+        />
+      )}
+      {pendingBulk && (
+        <InlineConfirm
+          message={bulkQuestion(pendingBulk)}
+          confirmLabel={pendingBulk.kind === 'deep' ? 'Start deep investigation' : 'Start analysis'}
+          busy={pendingBulkBusy}
+          onConfirm={() => void handleConfirmBulk()}
+          onCancel={() => setPendingBulk(null)}
+          testId="runs-bulk-confirm"
         />
       )}
       {bulkNote && (

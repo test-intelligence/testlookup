@@ -32,7 +32,7 @@ import { STREAM_ERROR_SENTENCES } from '../../src/types/activityLive'
 
 test.use(PINNED)
 
-const activityReady = (p: Page) => p.getByRole('heading', { level: 1, name: 'Activity' })
+const activityReady = (p: Page) => p.getByRole('heading', { level: 1, name: 'Activity log' })
 /** The page's own root: the parent of its header (header, filter row, status line, feed). */
 const pageRoot = (p: Page) => p.locator('[data-page-header]').locator('xpath=..')
 const feedRows = (p: Page) => p.getByRole('feed').getByTestId('activity-row')

@@ -59,8 +59,8 @@ export interface ReporterConfig {
    */
   token?: string
   /**
-   * API key from Settings → API Keys, sent as `X-API-Key`. Wins over `token`
-   * when both are set. One of the two is required.
+   * API key from Admin → Project → Streaming API keys, sent as `X-API-Key`.
+   * Wins over `token` when both are set. One of the two is required.
    */
   apiKey?: string
   /** Target project UUID or name */
@@ -94,7 +94,7 @@ export interface ReporterConfig {
 }
 
 /**
- * Every key minted by Settings → API Keys starts with this. The server reads
+ * Every key minted by Admin → Project → Streaming API keys starts with this. The server reads
  * API keys only from `X-API-Key`; sent as `Authorization: Bearer` a key is
  * decoded as a JWT and refused with 401.
  */

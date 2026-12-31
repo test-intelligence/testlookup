@@ -10,8 +10,8 @@
 - **JWT access + refresh** — the SPA holds a short-lived access token and
   refreshes it through a single-flight refresh flow within and across browser
   tabs (one rotation even when many requests 401 together). API clients use **API keys** (Bearer /
-  `X-API-Key`), created per user under Settings → API Keys; streaming SDKs use
-  project-scoped keys plus per-session tokens.
+  `X-API-Key`), created per user under **Admin → Account → My API keys**; streaming SDKs use
+  project-scoped keys (**Admin → Project → Streaming API keys**) plus per-session tokens.
 - **Revocation** — `core/token_revocation.py`: token validation consults a
   revocation list in addition to signature/expiry, so logout and key
   revocation take effect immediately rather than at token expiry. The check
@@ -559,7 +559,7 @@ an auditor will ask about:
   This is not an oversight — a CI pipeline cannot present a TOTP code — but it
   does mean a user subject to the policy can create a key and use it as a
   second way in. Treat key issuance as the sensitive operation it is: keys are
-  per-user, listed under Settings → API Keys, revocable, and can be pinned to
+  per-user, listed under **Admin → Account → My API keys**, revocable, and can be pinned to
   one project. There is currently no policy switch to forbid key creation for
   MFA-required roles. Scopes narrow what a leaked key can do
   (`app/core/deps.py`, `API_KEY_SCOPES`): `testcase:write` and

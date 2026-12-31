@@ -55,13 +55,13 @@ for (const theme of THEMES_WITH_PAPER) {
       user: USER,
       projectId: PROJECT_ID,
       handlers: releaseGateOn(),
-      ready: (p) => p.getByText('Risk Score', { exact: true }),
+      ready: (p) => p.getByText('Risk score', { exact: true }),
     })
 
-    const card = cardAround(page.getByText('Risk Score', { exact: true }))
+    const card = cardAround(page.getByText('Risk score', { exact: true }))
     await expect(card).toContainText('Recommendation')
     // The kit ring draws its number as HTML; the meter carries the reading.
-    await expect(card.getByRole('meter', { name: 'Risk Score' })).toHaveAttribute('aria-valuenow', '60')
+    await expect(card.getByRole('meter', { name: 'Risk score' })).toHaveAttribute('aria-valuenow', '60')
     // P4: Why is the default tab; nothing is drawn below the card at load.
     await expect(page.getByRole('tab', { name: 'Why' })).toHaveAttribute('aria-selected', 'true')
     await expect(page.locator('[data-catalogue-section]')).toHaveCount(0)

@@ -346,11 +346,11 @@ it('a hold placed on the release shows at the top of its detail', async () => {
     return {} as never
   })
   await open()
-  const strip = within(screen.getByRole('region', { name: 'Retention hold' }))
-  fireEvent.click(strip.getByRole('button', { name: 'Place hold' }))
+  const strip = within(screen.getByRole('region', { name: 'Legal hold' }))
+  fireEvent.click(strip.getByRole('button', { name: 'Place legal hold' }))
   fireEvent.change(strip.getByLabelText('Reason'), { target: { value: 'Audit 2026' } })
-  fireEvent.click(strip.getByRole('button', { name: 'Place hold' }))
-  expect(await screen.findByText('On hold')).toBeInTheDocument()
+  fireEvent.click(strip.getByRole('button', { name: 'Place legal hold' }))
+  expect(await screen.findByText('On legal hold')).toBeInTheDocument()
   expect(placeRetentionHold).toHaveBeenCalledWith('proj-1', { entity_type: 'release', entity_id: A, reason: 'Audit 2026' })
 })
 

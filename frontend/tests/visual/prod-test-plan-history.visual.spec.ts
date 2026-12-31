@@ -17,6 +17,7 @@
  * (fail closed, pinned clock). Baselines come from `visual-baselines.yml` on Linux, never from a local run.
  */
 import { expect, test, type Page } from '@playwright/test'
+import { textLines } from '../lib/inPageGeometry'
 import { assertHermetic, PINNED_TALL, THEMES, visualRegion } from '../lib/production-pages'
 import { networkQuiet, openRollout } from '../lib/rollout'
 import { USER } from './production/fixtures'
@@ -27,7 +28,7 @@ import { testPlanHistoryWorld } from './production/fixtures-test-plan-history'
 test.use(PINNED_TALL)
 
 const V2 = { test_case_lifecycle_v2: true }
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const blur = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
 const itemsTable = (p: Page) => p.locator('table').filter({ has: p.getByRole('columnheader', { name: 'Pinned to' }) })
 const card = (p: Page, n: number) => p.locator(`[data-plan-history-version="${n}"]`)
@@ -54,6 +55,10 @@ for (const theme of THEMES) {
     await expect(itemsTable(page).locator('[data-plan-item-steps-kind="pinned"] [data-plan-item-step]')).toHaveCount(2)
     await blur(page)
     await networkQuiet(page, api)
+    // Each row's one action is drawn on one line ("Record / result" on two made every row taller on CI's font).
+    const record = itemsTable(page).getByRole('button', { name: 'Record result', exact: true })
+    await expect(record).toHaveCount(3)
+    for (const button of await record.all()) expect(await textLines(button), 'Record result is one line').toBe(1)
     await visualRegion(page, 'tm-plan-pinned-steps', theme, itemsTable(page))
     assertHermetic(api, errors)
   })

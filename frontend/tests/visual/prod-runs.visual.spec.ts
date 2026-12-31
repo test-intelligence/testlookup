@@ -50,7 +50,7 @@ for (const theme of THEMES_WITH_PAPER) {
 
     const banner = page.locator('[data-status-banner]')
     // The failing count is the title's, once (no "Failing builds" fact repeating it).
-    await expect(banner).toContainText('6 of 13 builds failed')
+    await expect(banner).toContainText('6 of 13 runs failed')
     await expect(banner).not.toContainText('Failing builds')
 
     // The table, once every run's AI verdict has arrived (no skeleton left) and every failed build's

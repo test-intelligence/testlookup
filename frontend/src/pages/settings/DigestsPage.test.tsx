@@ -178,7 +178,7 @@ describe('DigestsPage tabs in ?tab=', () => {
   it('renders the compact template header with a help topic', () => {
     renderAt('/settings/digests')
     expect(document.querySelector('[data-page-header]')).toHaveAttribute('data-compact', 'true')
-    expect(screen.getByRole('button', { name: 'Help: Digests & Saved Views' })).toHaveAttribute('data-help-topic', 'administration')
+    expect(screen.getByRole('button', { name: 'Help: Digests & views' })).toHaveAttribute('data-help-topic', 'administration')
   })
 
   it('opens Digest Subscriptions by default, in the Tabs primitive', () => {

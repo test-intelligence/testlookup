@@ -65,7 +65,7 @@ def register(mcp) -> None:  # noqa: ANN001
         no MCP tool can do it.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             limit: Maximum reviews to return (1-200, default 50).
         """
         limit = max(1, min(int(limit), MAX_LIMIT))

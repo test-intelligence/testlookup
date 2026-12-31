@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Optional
 
 import client as api  # type: ignore[import]
+from parameters import RUN_STATUSES, TEST_STATUSES, RunStatus, TestStatus, canonical  # type: ignore[import]
 import execution_format  # type: ignore[import]
 import untrusted  # type: ignore[import]
 from tools.metrics import DEFAULT_WINDOW_DAYS  # type: ignore[import]
@@ -179,11 +180,26 @@ def render_run(r: dict) -> list[str]:
     return lines
 
 
+#: What the tools that act on a test take, said wherever a fingerprint is printed (issue 988).
+FINGERPRINT_USE = (
+    "the `fingerprint` that `propose_quarantine`, `correct_classification`, `record_fix_outcome` and `preview_defect` take"
+)
+
+
+def fingerprint_text(row: dict) -> str:
+    """A row's test fingerprint for a markdown line, or ``""`` when the API sent none."""
+    value = row.get("test_fingerprint")
+    return f"`{untrusted.short(value, limit=64)}`" if isinstance(value, str) and value.strip() else ""
+
+
 def render_test_result(t: dict) -> list[str]:
     """One test result as markdown lines, report text marked: what ``get_test_case`` and ``fetch`` show."""
+    fingerprint = fingerprint_text(t)
     lines = [
         f"## Test: {untrusted.inline(t.get('test_name'))}",
         f"- **ID:** `{t['id']}`",
+        f"- **Fingerprint:** {fingerprint} ({FINGERPRINT_USE})" if fingerprint
+        else "- **Fingerprint:** not sent by the API for this test",
         f"- **Status:** {_status(t.get('status'))}",
         f"- **Suite:** {untrusted.inline(t.get('suite_name'))}",
         f"- **Full Name:** {untrusted.inline(t.get('full_name'))}",
@@ -224,21 +240,30 @@ def register(mcp) -> None:  # noqa: ANN001
     @mcp.tool()
     async def list_test_runs(
         project_id: str,
-        status: Optional[str] = None,
+        status: Optional[RunStatus] = None,
         days: int = DEFAULT_WINDOW_DAYS,
         page: int = 1,
         size: int = 20,
     ) -> str:
         """
-        List recent test runs for a project, newest first.
+        A project's test runs in a time window, newest first by when they were received, as a paged table:
+        build number, run id, branch, status, pass rate, number of tests, duration, trigger and start time.
+        The heading names the window and the total number of runs.
+
+        Use it to find a run and its id. `get_run_details` has one run's full counts, `list_test_cases` its
+        tests, and `get_test_trends` the daily pass, fail and skip counts without the runs themselves.
+
+        `project_id` is a project's id or exact name from `list_projects`. The run id in each row is what
+        every `run_id` parameter takes.
 
         Args:
-            project_id: Project UUID (from list_projects).
+            project_id: Project id, or its exact name (from list_projects).
             status: Filter by run status: PASSED, FAILED, IN_PROGRESS, or STOPPED.
             days: How far back to look (0-365, 0 = all time; default 30, as the REST API).
             page: Page number (default 1).
             size: Results per page (1-100, default 20).
         """
+        status = canonical(status, RUN_STATUSES)
         data = await api.get(
             api.path("/api/v1/runs"),
             params={
@@ -293,7 +318,14 @@ def register(mcp) -> None:  # noqa: ANN001
     @mcp.tool()
     async def get_run_details(run_id: str) -> str:
         """
-        Get full details and aggregated statistics for a specific test run.
+        One test run: build number, status, run id, project id, branch, commit, trigger, Jenkins job, the
+        numbers of total, passed, failed, broken and skipped tests, pass rate, duration, start and end
+        time, and the OpenShift pod, node and namespace when the run named one.
+
+        Use it for a run's figures. It lists no tests (`list_test_cases` does) and explains no failure
+        (`get_run_intelligence` does).
+
+        `run_id` is a run's full id from `list_test_runs`.
 
         Args:
             run_id: Test run UUID (from list_test_runs).
@@ -305,13 +337,15 @@ def register(mcp) -> None:  # noqa: ANN001
     @mcp.tool()
     async def list_test_cases(
         run_id: str,
-        status: Optional[str] = None,
+        status: Optional[TestStatus] = None,
         suite: Optional[str] = None,
         page: int = 1,
         size: int = 50,
     ) -> str:
         """
         List test cases within a run, filterable by status or suite name.
+        Each row has the test ID. The test's fingerprint (what the quarantine,
+        feedback and defect tools take) is shown by `get_test_case`.
 
         Args:
             run_id: Test run UUID (from list_test_runs).
@@ -320,6 +354,7 @@ def register(mcp) -> None:  # noqa: ANN001
             page: Page number.
             size: Results per page (1-200, default 50).
         """
+        status = canonical(status, TEST_STATUSES)
         data = await api.get(
             api.path("/api/v1/runs/{run_id}/tests", run_id=api.uuid_id(run_id)),
             params={"status": status, "suite": suite, "page": page, "size": size},
@@ -352,9 +387,18 @@ def register(mcp) -> None:  # noqa: ANN001
                 f"| {t.get('failure_category') or '-'} |"
             )
             # Append test_id as a subtle row annotation for follow-up tool calls
-            lines.append(f"> ID: `{t['id']}`")
+            fingerprint = fingerprint_text(t)
+            lines.append(f"> ID: `{t['id']}`" + (f" · Fingerprint: {fingerprint}" if fingerprint else ""))
 
         lines.append("\n*Error messages are not part of this list: use `get_test_case` with a test ID.*")
+        if any(fingerprint_text(t) for t in items):
+            lines.append(f"*A fingerprint is {FINGERPRINT_USE}.*")
+        else:
+            # ``GET /runs/{id}/tests`` rows (``TestCaseSummary``) carry no fingerprint today.
+            lines.append(
+                "*Fingerprints are not part of this list: `get_test_case` with a test ID shows the test's fingerprint, "
+                f"{FINGERPRINT_USE}.*"
+            )
 
         return "\n".join(untrusted.with_notice(lines))
 
@@ -365,7 +409,9 @@ def register(mcp) -> None:  # noqa: ANN001
         include_steps: bool = False,
     ) -> str:
         """
-        Get full details of a single test case including error message, labels, and metadata.
+        Get full details of a single test case including error message, labels, and metadata,
+        and its fingerprint: the id `propose_quarantine`, `correct_classification`,
+        `record_fix_outcome` and `preview_defect` take.
 
         Args:
             run_id: Test run UUID.

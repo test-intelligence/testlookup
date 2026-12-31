@@ -84,8 +84,8 @@ export default function SubscriptionScopeFix({
           data-scope-problem={scope.problem ?? ''}
           className={`mr-2 inline-block rounded px-2 py-0.5 text-xs font-medium border ${
             kind === 'delivery'
-              ? 'border-[var(--status-broken-bd)] bg-[var(--status-broken-bg)] text-[var(--status-broken)]'
-              : 'border-[var(--color-border)] bg-[var(--status-skipped-bg)]/40 text-[var(--status-skipped)]'
+              ? 'border-[var(--status-broken-bd)] bg-[var(--status-broken-bg)] text-[var(--status-broken-ink)]'
+              : 'border-[var(--color-border)] bg-[var(--status-skipped-bg)]/40 text-[var(--status-skipped-ink)]'
           }`}
         >
           {problemText}
@@ -166,7 +166,7 @@ export default function SubscriptionScopeFix({
       )}
 
       {error && (
-        <p role="alert" className="text-xs text-[var(--status-failed)]" data-scope-fix-error="">
+        <p role="alert" className="text-xs text-[var(--status-failed-ink)]" data-scope-fix-error="">
           {error}
         </p>
       )}

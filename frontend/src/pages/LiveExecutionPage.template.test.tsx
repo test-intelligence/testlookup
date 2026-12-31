@@ -64,7 +64,7 @@ beforeEach(() => {
 describe('LiveExecutionPage — the template header', () => {
   it('renders one compact h1 with the route\'s help topic, the old chips as its one-line subtitle', () => {
     renderPage()
-    expectTemplateHeader('Live Execution', '/live')
+    expectTemplateHeader('Live', '/live')
     expect(header()).toHaveTextContent('Real-time test execution stream — Checkout')
     // The project chip beside the title is gone: its name is in the subtitle, once.
     expect(within(header()).getAllByText(/Checkout/)).toHaveLength(1)
@@ -84,7 +84,7 @@ describe('LiveExecutionPage — the template header', () => {
     expect(toolbar.querySelector('[data-live-badge]')).toHaveTextContent('LIVE')
     expect(toolbar).toHaveTextContent('Auto-refresh on')
     expect(toolbar).toHaveTextContent('Last update')
-    expect(within(toolbar).getByText('Live')).toBeInTheDocument() // the open socket
+    expect(within(toolbar).getByText('Connected')).toBeInTheDocument() // the open socket
   })
 
   it('the LIVE badge pulses only while a run is actively streaming', () => {

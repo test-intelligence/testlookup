@@ -2,7 +2,7 @@
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_, select, update
@@ -407,6 +407,19 @@ async def list_test_cases(
         ),
     ] = None,
     suite: str | None = None,
+    sort: Annotated[
+        Literal["test_name", "suite_name", "status", "duration_ms", "failure_category"] | None,
+        Query(
+            description=(
+                "Column to order the whole list by before it is paged. Without it the list is ordered "
+                "by status, then name. Tests with no value in the column come last."
+            ),
+        ),
+    ] = None,
+    order: Annotated[
+        Literal["asc", "desc"],
+        Query(description="Direction of `sort`: `asc` (the default) or `desc`. Ignored without `sort`."),
+    ] = "asc",
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_run_access()),
 ):
@@ -414,7 +427,8 @@ async def list_test_cases(
 
     On a run that is still streaming, tests that are in the live buffer and have
     no stored row yet follow the stored rows, and `total` and `pages` count both.
-    The `status` and `suite` filters apply to both.
+    The `status` and `suite` filters apply to both. `sort` orders the stored
+    rows; the buffered tests still follow them.
     """
     unknown = sorted(set(runs_service.test_case_status_filter(status)) - {s.value for s in TestStatus})
     if unknown:
@@ -423,7 +437,7 @@ async def list_test_cases(
             status_code=422,
             detail="status must be one of " + ", ".join(s.value for s in TestStatus) + ".",
         )
-    items, total, pages = await list_run_test_cases(db, run_id, page, size, status, suite)
+    items, total, pages = await list_run_test_cases(db, run_id, page, size, status, suite, sort=sort, order=order)
     return {"items": items, "total": total, "page": page, "size": size, "pages": pages}
 
 

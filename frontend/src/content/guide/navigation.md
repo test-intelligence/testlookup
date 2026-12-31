@@ -17,12 +17,12 @@ The sidebar is grouped into sections. What you see depends on your role: a viewe
 | **Suites** | `/suites` | | Everyone |
 | **Test cases** | `/test-management` | | Everyone |
 | **Reports** | `/reports/summary` | Summary, Value | Everyone |
-| **Release gate** | `/release-gate` | | Everyone |
+| **Run gate** | `/release-gate` | | Everyone |
 | **Releases** | `/releases` | Releases, Gate policies (QA lead and administrator) | QA engineer and above |
 | **Ask AI** | `/chat` | | Everyone, when Ask AI is available (see below) |
 | **Admin** | `/settings` | | QA lead and administrator |
 
-The section labels above the items are **INVESTIGATE** (Runs, Failures, Flaky tests), **QUALITY** (Trends, Suites, Test cases, Reports), **RELEASE** (Release gate, Releases) and **ASSIST** (Ask AI). **Home** is titled **Dashboard** once open.
+The section labels above the items are **INVESTIGATE** (Runs, Failures, Flaky tests), **QUALITY** (Trends, Suites, Test cases, Reports), **RELEASE** (Run gate, Releases) and **ASSIST** (Ask AI). Each page is titled as its sidebar item or tab is.
 
 Two items carry a live badge: **Inbox** shows how many failures are assigned to you, and **Runs** shows how many runs are streaming right now.
 
@@ -47,6 +47,7 @@ The **?** in the top bar opens:
 
 - **Help for this page** — opens the section of this guide that covers the page you are on, in a side panel, without leaving the page.
 - **Getting started** — the first-run checklist (`/getting-started`).
+- **Step-by-step workflows** — [task recipes by role](/docs/workflows).
 - **Documentation** — this guide (`/docs`).
 - **Chart guide** — [Charts and visual analysis](/docs/charts).
 - **Troubleshooting** — [Troubleshooting](/docs/troubleshooting).
@@ -54,9 +55,9 @@ The **?** in the top bar opens:
 
 ## Settings and admin pages
 
-**Admin** in the sidebar opens the settings index (`/settings`). It lists every settings page you are allowed to open, in groups: **Account**, **Project**, **Release governance**, **Integrations**, **AI**, **Security & access** and **System**. Each settings page also shows the same groups as a side navigation.
+**Admin** in the sidebar opens the settings index (`/settings`). It lists every settings page you are allowed to open, in groups: **Account**, **Project**, **Release governance**, **Integrations**, **AI**, **Security & access** and **System**. The box above the groups filters the pages by name and by what they are for: `keys` leaves **My API keys** and **Streaming API keys**. A group's heading closes and opens its list; what you close stays closed until you close the browser tab. Each settings page also shows the same groups as a side navigation.
 
-Your own pages — **Profile**, **My notifications** and **My API keys** — are under **Account**. **My profile** and **My notifications** are also in the account menu, so every role can reach them. Every page in the index is described in [Settings and administration](/docs/administration).
+Your own pages — **Profile**, **My notifications**, **My API keys** and **My assistants** — are under **Account**. **My profile** and **My notifications** are also in the account menu, so every role can reach them. Every page in the index is described in [Settings and administration](/docs/administration).
 
 ## Old links still work
 

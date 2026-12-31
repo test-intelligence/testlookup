@@ -183,3 +183,56 @@ describe('/defects New defect opens under the page header (W27 PAN-04)', () => {
     expect(screen.queryByRole('region', { name: 'New defect' })).toBeNull()
   })
 })
+
+// Issue 994: a defect row opens a detail with its linked test, run and cluster, and Open in Failures.
+describe('/defects: a row\'s title opens its detail under the row', () => {
+  const linked = {
+    ...defect('a', 'Checkout fails'), suite_name: 'Checkout', test_case_id: 'case-a', run_id: 'run-a', run_build_number: 'main-412',
+    cluster_id: 'cl_001', cluster_label: 'Gateway timeouts', cluster_size: 7, error_signature: 'timeouterror: gateway took # ms',
+  }
+  const title = (id: string) => within(rowEl(id)).getByRole('button', { name: id === 'a' ? 'Checkout fails' : 'Refund twice' })
+
+  it('in td[colspan="8"] right under it, with the links; the title closes it again; no request and no modal', async () => {
+    rows.items = [linked, defect('b', 'Refund twice')]
+    renderDefects()
+    await screen.findByRole('table', { name: 'Defects' })
+    expect(title('a')).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('region', { name: 'Defect details' })).toBeNull()
+
+    fireEvent.click(title('a'))
+    expect(title('a')).toHaveAttribute('aria-expanded', 'true')
+    const detail = screen.getByRole('region', { name: 'Defect details' })
+    const detailRow = detail.closest('tr') as HTMLElement
+    expect(detailRow).toHaveAttribute('data-in-page-row')
+    expect(detailRow).toHaveAttribute('data-defect-detail-row', 'a')
+    expect(detailRow.previousElementSibling).toBe(rowEl('a'))
+    expect(detailRow.querySelector('td')).toHaveAttribute('colspan', '8')
+    expect(within(detail).getByRole('link', { name: 'Open test result' })).toHaveAttribute('href', '/runs/run-a/tests/case-a')
+    expect(within(detail).getByRole('link', { name: 'Open run' })).toHaveAttribute('href', '/runs/run-a')
+    expect(within(detail).getByRole('link', { name: "Open the run's analysis" })).toHaveAttribute('href', '/runs/run-a?tab=analysis')
+    expect(within(detail).getByRole('link', { name: 'Open in Failures' }).getAttribute('href'))
+      .toBe('/failures?rows=by%7Efailures-groups&rows=error_signature%7Etimeouterror%3A+gateway+took+%23+ms')
+    expect(updateDefect).not.toHaveBeenCalled()
+    expectNoModal()
+
+    fireEvent.click(title('a'))
+    expect(screen.queryByRole('region', { name: 'Defect details' })).toBeNull()
+    expect(title('a')).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('one thing open per table: another row\'s detail replaces it, and a row action replaces the detail', async () => {
+    rows.items = [linked, defect('b', 'Refund twice')]
+    renderDefects()
+    await screen.findByRole('table', { name: 'Defects' })
+    fireEvent.click(title('a'))
+    fireEvent.click(title('b'))
+    expect(document.querySelectorAll('tr[data-in-page-row]')).toHaveLength(1)
+    expect((screen.getByRole('region', { name: 'Defect details' }).closest('tr') as HTMLElement).previousElementSibling).toBe(rowEl('b'))
+    // A defect made by hand, with nothing linked: words, no link.
+    expect(within(screen.getByRole('region', { name: 'Defect details' })).queryAllByRole('link')).toEqual([])
+
+    choose('a', 'Change status…')
+    expect(screen.queryByRole('region', { name: 'Defect details' })).toBeNull()
+    expect((screen.getByRole('region', { name: 'Change status' }).closest('tr') as HTMLElement).previousElementSibling).toBe(rowEl('a'))
+  })
+})

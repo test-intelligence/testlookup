@@ -63,10 +63,10 @@ run is much shorter — `ingestion`, `anomaly_detection`, `root_cause_analysis`,
 `summary`, `triage` — so a run's **Evidence → Agent stages** list will show five stages, not
 twenty, unless it was a deep run.
 
-Not every deep stage runs on every install. Each optional stage has a feature flag, listed under **Settings › Feature flags** in the group **Agent stages (deep pipeline)**. The planner skips a stage whose flag is off for the project, and records why ("feature flag is off for this project"):
+Not every deep stage runs on every install. Each optional stage has a feature flag, listed under **Admin → System → Feature flags** in the group **Agent stages (deep pipeline)**. The planner skips a stage whose flag is off for the project, and records why ("feature flag is off for this project"):
 
 - `contract_validation`, `log_intelligence`, `regression_watchman` and `change_ownership` are read-only specialists, each with a flag of the same name. They are **on** for a new install. An install upgraded from an earlier version gets them **off** until an administrator switches them on (for `contract_validation` and `change_ownership`, a server environment setting that was already on keeps them on).
-- `defect_commander` is marked **MUTATING**: it creates defects from high-confidence failure clusters, so its flag is **off** until an administrator turns it on. The agent must also be enabled in **Act** mode on **Settings › AI agents**; with only the flag on, the run says the agent is disabled.
+- `defect_commander` is marked **MUTATING**: it creates defects from high-confidence failure [clusters](/docs/concepts#c), so its flag is **off** until an administrator turns it on. The agent must also be enabled in **Act** mode on **Admin → AI → AI agents**; with only the flag on, the run says the agent is disabled.
 - `gap_detection` and `report_refinement` run when the flag `aiq_gap_refinement` is on. Both are deterministic (no LLM, no network), and the flag is **on** for every install unless the server setting `AIQ_GAP_REFINEMENT_ENABLED` says otherwise. With them, the decision report carries an **Analysis coverage** line.
 - `async_decision_report_supersession` is listed in the same group and is **off** unless its server setting is on.
 
@@ -82,7 +82,7 @@ The capability registry gives every stage a permission, and it is enforced as a 
 
 - **`read_only`** — the overwhelming majority. Reads run data, writes only its own stage record and findings.
 - **`propose_action`** — `triage`. Records an internal open defect for a failure that passes the confidence gate and is not flaky; creating the Jira ticket waits for a person's approval.
-- **`mutating`** — `defect_commander` alone. It writes a `Defect` row and, when Jira is configured, files a ticket. **It is off unless a project feature flag is explicitly enabled and the agent is enabled in Act mode** (Settings › AI agents; it starts disabled, in Shadow mode), and a missing flag evaluates to off.
+- **`mutating`** — `defect_commander` alone. It writes a `Defect` row and, when Jira is configured, files a ticket. **It is off unless a project feature flag is explicitly enabled and the agent is enabled in Act mode** (**Admin → AI → AI agents**; it starts disabled, in Shadow mode), and a missing flag evaluates to off.
 
 > **Warning.** Turning on `defect_commander` means deep runs start creating defect records. Ticket filing additionally requires Jira to be enabled. See [Administration](/docs/administration).
 
@@ -130,7 +130,7 @@ Each stage writes:
 
 The pipeline is then **verified** against the plan it was given. The verifier checks, among other things, that every planned stage completed, that no unplanned stage ran, that routing rationales were persisted, and that any agent producing output also produced a contract. If that verification fails, the decision report is not published, and the run's **Analysis** tab says that the latest attempt was rejected and which checks failed.
 
-> **Note.** A pipeline can also be **Completed** and tagged **DEGRADED**. That means at least one step failed and the run went on without it. Hover the tag to see which steps and why.
+> **Note.** A finished pipeline can also read **Done with gaps**. That means at least one step failed or used its fallback and the run went on without it. The reason is beside the status; hover it to see every step and why.
 
 ## Budgets and configuration
 
@@ -142,27 +142,27 @@ The **standard** pipeline runs on its own when a run is finalised. You can also 
 
 | Where | Standard pipeline | Deep investigation |
 |---|---|---|
-| A run's page, **⋯** menu | **Trigger pipeline** (opens the workflow picker) | **Deep investigation** |
+| A run's page, **Analyse** menu | **Analyse** (opens the workflow picker; so does the **Analyse failures** button) | **Deep investigation** |
 | **Runs**, a row's action icons | **Re-trigger standard pipeline** | **Trigger deep investigation** |
 | **Runs**, ticked rows | **Bulk trigger** | **Bulk deep** |
 | **Runs**, **⋯** menu | **Trigger all failed (N)**, **Re-trigger all matching (N)** | **Deep all failed (N)** |
-| **Pipeline runs** page | **Trigger pipeline**, or **Choose workflow** next to it | — |
+| **Pipeline runs** page | **Analyse**, or **Choose workflow** next to it | — |
 
-A trigger that does not choose a workflow runs the project's default for that kind of pipeline: the built-in workflow, unless a QA lead made a published fork the default (see [Project default workflow](#project-default-workflow)). **Choose workflow** and the run page's **Trigger pipeline** let you pick one for this run. The bulk actions on **Runs** are tracked as one job with its own progress panel (see [Bulk jobs](/docs/runs#bulk-jobs)).
+A trigger that does not choose a workflow runs the project's default for that kind of pipeline: the built-in workflow, unless a QA lead made a published fork the default (see [Project default workflow](#project-default-workflow)). **Choose workflow** and the run page's **Analyse** let you pick one for this run. The bulk actions on **Runs** are tracked as one job with its own progress panel (see [Bulk jobs](/docs/runs#bulk-jobs)).
 
 If a pipeline is already queued or running for that run, a new request is not started twice: a bulk request counts such runs as already running instead of queuing them.
 
-The deep-investigation buttons are offered only while **Deep Investigation** is ticked under **Settings › AI**, in every analysis mode (in **Rules** mode, rules classify the failures; other stages, such as the summary, still use a language model when one is configured and answers). Otherwise the run's page, its **Analysis** tab and the **Deep Investigation** page show a note saying why instead, and the deep actions on **Runs** are turned off with the same reason. When a run's last deep investigation failed, the **Deep Investigation** page and the run's **Analysis** tab offer **Retry from last successful stage**: it resumes that investigation, keeping the stages it completed, or starts a new one when the analysis configuration changed since it ran.
+The deep-investigation buttons are offered only while **Deep Investigation** is ticked under **Admin → AI → AI configuration**, in every analysis mode (in **Rules** mode, rules classify the failures; other stages, such as the summary, still use a language model when one is configured and answers). Otherwise the run's page, its **Analysis** tab and the **Deep Investigation** page show a note saying why instead, and the deep actions on **Runs** are turned off with the same reason. When a run's last deep investigation failed, the **Deep Investigation** page and the run's **Analysis** tab offer **Retry from last successful stage**: it resumes that investigation, keeping the stages it completed, or starts a new one when the analysis configuration changed since it ran.
 
 ## Pipeline runs
 
-**Pipeline runs** (`/agents`, listed under **AI** in the settings index) lists every analysis pipeline run in the projects you can see, newest first. Pick a run under **Test suite & build** to see only its pipelines and to enable **Trigger pipeline**. The badge next to it shows the analysis mode in use (**LLM Mode**, **ML Mode**, **Rules Mode** or **Auto Mode**).
+**Pipeline runs** (`/agents`, listed under **AI** in the settings index) lists every [analysis pipeline](/docs/concepts#a) run in the projects you can see, newest first. Pick a run under **Test suite & build** to see only its pipelines and to enable **Analyse**. The badge next to it shows the analysis mode in use (**LLM Mode**, **ML Mode**, **Rules Mode** or **Auto Mode**).
 
-Each pipeline shows its type, run, suite, start time, duration and status (**IN PROGRESS**, **COMPLETED**, **FAILED** or **PASSED**), plus **DEGRADED** when a stage fell back, **awaiting review** when its report is waiting for a human decision, and **retrying** while it retries. Select one to read its **AI Report** (**View AI report**), its **Agent stages** (each stage, its timing, the compute graph and the raw stage records) and its **Workflow Progress**.
+Each pipeline shows its type, run, suite, start time, duration and status: **In progress**, **Done, needs review** (its report is waiting for a human decision), **Done** (the report was accepted), **Failed**, or **Done with gaps** when a stage failed or fell back, with the reason beside it. A row also says **retrying** while it retries. Select one to read its **AI Report** (**View AI report**), its **Agent stages** (each stage, its timing, the compute graph and the raw stage records) and its **Workflow Progress**.
 
 With the `QA_ENGINEER` role or above you can act on a pipeline from its row:
 
-- **Retry** is offered on a **FAILED** pipeline and on a **COMPLETED** one marked **DEGRADED**. The server decides what happens. If the analysis configuration is the same as when the pipeline started, the pipeline **resumes** and keeps the stages it already completed (the row reads "Resumed (attempt 2/5)"). If the configuration changed since then (for example the confidence threshold or the timeout under **Settings › AI**), it **starts a new run** instead. A pipeline that was rejected in review, finished successfully, or reached its attempt limit is not retried: the row says why and offers **Start a new run**.
+- **Retry** is offered on a **Failed** pipeline and on one that is **Done with gaps**. The server decides what happens. If the analysis configuration is the same as when the pipeline started, the pipeline **resumes** and keeps the stages it already completed (the row reads "Resumed (attempt 2/5)"). If the configuration changed since then (for example the confidence threshold or the timeout under **Admin → AI → AI configuration**), it **starts a new run** instead. A pipeline that was rejected in review, finished successfully, or reached its attempt limit is not retried: the row says why and offers **Start a new run**.
 - **Stop** is offered while a pipeline is in progress, and asks you to confirm. A queued pipeline stops at once. A running one shows **stopping** and ends at its next stage boundary. A stopped pipeline ends **FAILED** and is not resumed: its row offers **Start a new run** instead of **Retry**.
 
 Both actions are recorded in the project's activity ("Analysis for … was retried", "… was cancelled").
@@ -177,7 +177,7 @@ Open a pipeline's **Agent stages** (here, or on a run's **Evidence** tab) and th
 
 **Audit** is the pipeline's replay record. Its tab label already says `Audit · replayable ✓` or `Audit · N gaps`. Inside: whether the pipeline is replayable, the analysis mode it asked for and the one it resolved to, its final-state checksum, and a table of every stage with its input and output checksums, whether a checkpoint was saved and restored, and how many decisions it logged. Below the table come the route decisions, the memory references the pipeline read, and its events (a count per type, then the newest 200 with their details). When the pipeline is not fully replayable, an **Audit gaps** panel comes first and lists what is missing: start or terminal events, replay checksums, checkpoints, or the final-state checksum. Older pipelines often have gaps; they are facts about the record, not an error.
 
-**Compare** puts this pipeline beside another pipeline of the same run. **Compare with** lists that run's other pipelines and starts on the one this pipeline was re-run from, otherwise the newest older pipeline of the same type. For each stage the table shows status, duration, tokens, cost, fallback, confidence and output as `before → after`, marks the cells that changed, and says when a stage ran in only one of the two. Above it: `Output identical`, `Output changed in N stages`, or `Output unknown` when no stage recorded a checksum, and each side's workflow, resolved analysis mode, release verdict and totals. A value a pipeline did not report is shown as `—`, never as zero. Only pipelines of one project can be compared.
+**Compare** puts this pipeline beside another pipeline of the same run. **Compare with** lists that run's other pipelines and starts on the one this pipeline was re-run from, otherwise the newest older pipeline of the same type. For each stage the table shows status, duration, tokens, cost, fallback, confidence and output as `before → after`, marks the cells that changed, and says when a stage ran in only one of the two. Above it: `Output identical`, `Output changed in N stages`, or `Output unknown` when no stage recorded a checksum, and each side's workflow, resolved analysis mode, release [verdict](/docs/concepts#v) and totals. A value a pipeline did not report is shown as `—`, never as zero. Only pipelines of one project can be compared.
 
 ## The graph of any pipeline
 
@@ -194,13 +194,13 @@ Open a pipeline's **Agent stages** (here, or on a run's **Evidence** tab) and th
 - **Publish** makes the draft the version runs use. Publishing re-evaluates the draft on 100 replayed runs and refuses a measured regression unless you tick **Accept the measured regression for this publication** and give a reason.
 - **Delete draft** removes a fork's latest version while it is still a draft, after you confirm. Published versions are kept.
 
-Anyone can open the editor and inspect definitions and validation; forking, editing, evaluating, publishing, deleting a draft and choosing the project default need the `QA_LEAD` role. Only **published** versions ever execute. A fork runs when it is the project's default for its base (see [Project default workflow](#project-default-workflow)) or when someone picks it for one run with **Choose workflow** or a run's **⋯ › Trigger pipeline**; an API caller can also name it (`workflow_id`) in `POST /api/v1/agents/pipelines/trigger`.
+Anyone can open the editor and inspect definitions and validation; forking, editing, evaluating, publishing, deleting a draft and choosing the project default need the `QA_LEAD` role. Only **published** versions ever execute. A fork runs when it is the project's default for its base (see [Project default workflow](#project-default-workflow)) or when someone picks it for one run with **Choose workflow** or a run's **Analyse › Analyse**; an API caller can also name it (`workflow_id`) in `POST /api/v1/agents/pipelines/trigger`.
 
 ## Project default workflow
 
 A published fork can be the workflow a project's new runs use. In the workflow editor, a QA lead selects the fork and turns on **Use for new offline runs** (**Use for new deep runs** for a fork of `deep`). When the fork's steps call a model, the editor says so beside the switch (`Every new run calls a model in N stages: …`): every automatic analysis then makes those model calls. The default follows the fork's newest published version, so publishing version 2 makes version 2 the default without touching the switch. Turning the switch off returns new runs to the built-in workflow. Other roles see `Used for new offline runs` on the fork that is the default, and a built-in workflow says which fork, if any, is used instead. Setting and clearing a default are recorded in the project's activity.
 
-Every trigger that does not choose a workflow uses the default for its base: the automatic analysis after each ingest, **Trigger pipeline** on **Pipeline runs**, the bulk actions on **Runs**, and a deep investigation. To run something else once, use **Choose workflow** (next to **Trigger pipeline** on **Pipeline runs**) or a run's **⋯ › Trigger pipeline**: pick the project default, a built-in workflow or a published fork, then **Queue pipeline**. Drafts are never listed. A retry keeps the workflow its pipeline started with.
+Every trigger that does not choose a workflow uses the default for its base: the automatic analysis after each ingest, **Analyse** on **Pipeline runs**, the bulk actions on **Runs**, and a deep investigation. To run something else once, use **Choose workflow** (next to **Analyse** on **Pipeline runs**) or a run's **Analyse › Analyse**: pick the project default, a built-in workflow or a published fork, then **Queue pipeline**. Drafts are never listed. A retry keeps the workflow its pipeline started with.
 
 Only a fork of the same project can be its default, and only for its own base: a fork of `deep` can be the deep default only. The editor refuses a fork that no longer passes validation. If a default cannot be used when a run starts (its version is gone, it is no longer built on that base, or it no longer passes validation), the run uses the built-in workflow and records why, so its workflow line reads `built-in — the default was unavailable`. A run is never left unstarted because of its default.
 
@@ -214,7 +214,7 @@ Each agent climbs the same ladder per project, and only a QA lead moves it:
 
 - **Shadow** (the default) — the Investigator reasons and records the actions it *would* take. Nothing is proposed and nothing changes.
 - **Suggest** — the Investigator turns its recommendation into typed proposals: quarantine a known-flaky offender, reassign a newly failing test to its suite owner, promote an internal defect for a concentrated failure cluster. They wait in **Inbox › Approvals › Agent actions**, where a QA lead approves or rejects each one (a rejection needs a reason), or does the job by hand. Nothing executes in Suggest. A newer investigation replaces the older pending proposals for the same target.
-- **Act** — an approved proposal runs, but only for the action types a QA lead ticked under the Investigator's **Act** card. There are three, all internal and reversible: **Quarantine flaky offenders** (needs quarantine turned on for the project), **Reassign failures to the suite owner** and **Promote an internal defect** (never Jira). There is no auto-approval: a person approves every action from an interactive login, the AI report must be accepted first, and the person who requested the investigation cannot approve the changes it proposes. Every run is audited, appears in the activity feed and can be undone with **Undo**. An action whose outcome is unknown (the worker stopped while it ran) is never retried; check the target on its own page.
+- **Act** — an approved proposal runs, but only for the action types a QA lead ticked under the Investigator's **Act** card. There are three, all internal and reversible: **Quarantine flaky offenders** (needs [quarantine](/docs/concepts#q) turned on for the project), **Reassign failures to the suite owner** and **Promote an internal defect** (never Jira). There is no auto-approval: a person approves every action from an interactive login, the AI report must be accepted first, and the person who requested the investigation cannot approve the changes it proposes. Every run is audited, appears in the activity feed and can be undone with **Undo**. An action whose outcome is unknown (the worker stopped while it ran) is never retried; check the target on its own page.
 
 Decision-report items in the same queue are acknowledged rather than executed: acknowledging records the decision, changes nothing and needs no Act.
 
@@ -223,11 +223,11 @@ Decision-report items in the same queue are acknowledged rather than executed: a
 - Every AI-produced category or explanation can be **corrected**; the correction is stored alongside the original.
 - Decision reports carry their evidence, so a reviewer can check the reasoning rather than the wording.
 - Every run report is a **review request**: a QA lead can accept or reject it from the Inbox's **Approvals** tab, and the report carries a banner saying whether it is a draft, accepted, rejected or superseded. An administrator can make review mandatory before a report is distributed. See [Your inbox and approvals](/docs/inbox#approvals).
-- Nothing an agent produces is treated as final by the release gate — see [Releases and gates](/docs/releases).
+- Nothing an agent produces is treated as final by the [release gate](/docs/concepts#r) — see [Releases and gates](/docs/releases).
 
 ## Outside agents have their own identity
 
-The agents on this page run inside TestLookup, under the policies on **Settings › AI agents › Policies**. An AI agent that calls TestLookup from outside — a CI bot, a scheduled triage job, an assistant — is registered under **Settings › AI agents › Agent identities** with the AI Agent role, a human sponsor, chosen permissions in named projects, and keys that are bound to one project and expire. It can never do more than its sponsor, and never sign, decide, approve, administer, delete or create keys. See [AI agents and agent activity](/docs/administration#ai-agents-and-agent-activity) and [Roles and permissions](/docs/roles#ai-agents).
+The agents on this page run inside TestLookup, under the policies on **Admin → AI → AI agents → Policies**. An AI agent that calls TestLookup from outside — a CI bot, a scheduled triage job, an assistant — is registered under **Admin → AI → AI agents → Agent identities** with the AI Agent role, a human sponsor, chosen permissions in named projects, and keys that are bound to one project and expire. It can never do more than its sponsor, and never sign, decide, approve, administer, delete or create keys. See [AI agents and agent activity](/docs/administration#ai-agents-and-agent-activity) and [Roles and permissions](/docs/roles#ai-agents).
 
 ## Related
 

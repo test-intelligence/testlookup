@@ -103,7 +103,7 @@ export default function TimelineNotesChip({ notes, onEdit, allowDelete = true, t
                             type="button"
                             data-timeline-note-confirm-delete={note.id}
                             disabled={busy === note.id}
-                            className={`${ACTION} text-[var(--status-failed)]`}
+                            className={`${ACTION} text-[var(--status-failed-ink)]`}
                             onClick={() => void remove(note)}
                           >
                             Delete this note
@@ -116,7 +116,7 @@ export default function TimelineNotesChip({ notes, onEdit, allowDelete = true, t
                         <button
                           type="button"
                           data-timeline-note-delete={note.id}
-                          className={`${ACTION} text-[var(--status-failed)]`}
+                          className={`${ACTION} text-[var(--status-failed-ink)]`}
                           onClick={() => setConfirming(note.id)}
                         >
                           Delete

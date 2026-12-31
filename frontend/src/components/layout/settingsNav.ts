@@ -12,7 +12,7 @@
  * route or whole content is admin-only (Users' actions are, its list is not:
  * it stays `management`).
  */
-/** The settings index — "All settings", and where a page not for this build sends you. */
+/** The Admin index (the sub-nav's first link, "Admin"), and where a page not for this build sends you. */
 export const SETTINGS_ROOT = '/settings'
 
 /**
@@ -53,6 +53,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
       { id: 'profile', label: 'Profile', description: 'Your name, avatar, password and two-factor sign-in', to: '/settings/profile', requires: 'all' },
       { id: 'my-notifications', label: 'My notifications', description: 'What reaches you, and how', to: '/settings/my-notifications', requires: 'all' },
       { id: 'my-api-keys', label: 'My API keys', description: 'Keys you own, for your own scripts and pipelines', to: '/settings/my-api-keys', requires: 'engineer' },
+      { id: 'my-assistants', label: 'My assistants', description: 'Connect ChatGPT, Claude or another assistant as you', to: '/settings/my-assistants', requires: 'all' },
     ],
   },
   {

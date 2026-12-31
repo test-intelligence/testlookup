@@ -17,6 +17,7 @@ import { expect, test, type Browser, type BrowserContext, type Page, type Reques
 import { assertHermetic, freezeClock, mockApi, respond, stillMotion, type ApiHandlers, type MockedApi } from '../lib/production-pages'
 import { LAYOUT, NOW, OVERVIEW_ON, PROJECT_ID } from '../visual/production/fixtures'
 import { ADMIN, VIEWER, flagsHandlers } from '../visual/production/fixtures-agents-billing-flags'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
@@ -98,7 +99,7 @@ test('D-0019: a sign-in as someone else in one tab moves the other tab to that a
   await seedOnce(context)
   const world = server([])
   const a = await openTab(page, 'A', '/settings/feature-flags', world)
-  await expect(page.getByRole('heading', { level: 1, name: 'Feature Flags' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Feature flags' })).toBeVisible()
   await expect(account(page)).toContainText('Admin')
 
   const tabB = await context.newPage()
@@ -110,10 +111,10 @@ test('D-0019: a sign-in as someone else in one tab moves the other tab to that a
   // A reloads onto the viewer: its account menu, and the role guard sends it off the admin page.
   await reloadedA
   await expect(account(page)).toContainText('Viewer', { timeout: FOLLOWS_WITHIN_MS })
-  await expect(page).toHaveURL(/\/overview$/, { timeout: FOLLOWS_WITHIN_MS })
+  await expect(page).toHaveURL((url) => /\/overview$/.test(withoutScope(url)), { timeout: FOLLOWS_WITHIN_MS })
   await expect(page.getByText('Another tab of this browser signed in as viewer, so this tab reloaded.')).toBeVisible()
   await page.goto('/settings/feature-flags')
-  await expect(page).toHaveURL(/\/overview$/)
+  await expect(page).toHaveURL((url) => /\/overview$/.test(withoutScope(url)))
   const adminAfter = world.sent.slice(signedInAt).filter((s) => s.tab === 'A' && s.bearer === 'Bearer admin-access')
   // At most a request A had already started; nothing after its reload, and never the flag inventory.
   expect(adminAfter.filter((s) => s.line === 'GET /api/v1/feature-flags')).toEqual([])

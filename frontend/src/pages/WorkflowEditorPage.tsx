@@ -37,6 +37,7 @@ import {
   validateWorkflow,
 } from '@/services/workflowService'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
+import { plainLabel } from '@/content/labels'
 import type {
   WorkflowBody,
   WorkflowEdge,
@@ -228,8 +229,8 @@ function ValidationPanel({ validation }: { validation: WorkflowValidation | null
     >
       <div className="flex items-center gap-2 font-semibold">
         {validation.valid
-          ? <CheckCircle2 className="h-4 w-4 text-[var(--status-passed)]" />
-          : <AlertTriangle className="h-4 w-4 text-[var(--status-failed)]" />}
+          ? <CheckCircle2 className="h-4 w-4 text-[var(--status-passed-ink)]" />
+          : <AlertTriangle className="h-4 w-4 text-[var(--status-failed-ink)]" />}
         {validation.valid ? 'Semantic validation passed' : 'Semantic validation failed'}
       </div>
       {validation.errors.length > 0 && (
@@ -421,7 +422,7 @@ function WorkflowEditorForProject({ projectId }: { projectId: string }) {
       const result = await evaluateWorkflow(projectId, selected.workflow_id, selected.version)
       setEvaluationManifestChecksum(result.manifest_checksum)
       await mutate()
-      toast.success(`Evaluation ${result.verdict}: ${Math.round(result.coverage * 100)}% coverage`)
+      toast.success(`Evaluation: ${plainLabel(result.verdict).toLowerCase()}, ${Math.round(result.coverage * 100)}% coverage`)
     } catch (evaluationError) {
       toast.error(errorMessage(evaluationError))
     } finally {
@@ -535,7 +536,7 @@ function WorkflowEditorForProject({ projectId }: { projectId: string }) {
                     <p className="mt-1 text-sm text-[var(--color-text-muted)]">{selected.description || 'No description.'}</p>
                     <div className="mt-2 flex flex-wrap gap-3 text-xs text-[var(--color-text-muted)]">
                       <span>Base: <strong className="text-[var(--color-text-secondary)]">{selected.base}</strong></span>
-                      <span>Evaluation: <strong className="text-[var(--color-text-secondary)]">{selected.eval_verdict ?? 'unmeasured'}</strong></span>
+                      <span>Evaluation: <strong className="text-[var(--color-text-secondary)]" data-eval-verdict={selected.eval_verdict ?? ''}>{selected.eval_verdict ? plainLabel(selected.eval_verdict).toLowerCase() : 'unmeasured'}</strong></span>
                       <span data-testid="workflow-eval-coverage">{formatCoverage(selected.eval_coverage)}</span>
                       <WorkflowDefaultSwitch projectId={projectId} workflow={selected} canManage={isQaLead} />
                     </div>
@@ -608,7 +609,7 @@ function WorkflowEditorForProject({ projectId }: { projectId: string }) {
                       <FileJson className="h-4 w-4 text-[var(--color-text-muted)]" />
                       <h3 className="text-sm font-semibold text-[var(--color-text)]">Definition JSON</h3>
                     </div>
-                    {dirty && <span className="eyebrow uppercase text-[var(--status-broken)]">Unsaved</span>}
+                    {dirty && <span className="eyebrow uppercase text-[var(--status-broken-ink)]">Unsaved</span>}
                   </div>
                   <textarea
                     aria-label="Workflow definition JSON"
@@ -629,7 +630,7 @@ function WorkflowEditorForProject({ projectId }: { projectId: string }) {
                     <p className="mt-2 text-xs text-[var(--color-text-muted)]">Built-in definitions are immutable. Fork this version to customize it.</p>
                   )}
                   {parsed.error && (
-                    <p role="alert" className="mt-2 text-xs text-[var(--status-failed)]">{parsed.error}</p>
+                    <p role="alert" className="mt-2 text-xs text-[var(--status-failed-ink)]">{parsed.error}</p>
                   )}
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <button

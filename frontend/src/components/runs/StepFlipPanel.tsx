@@ -11,9 +11,9 @@ function FlippingStepRow({ step }: { step: StepFlipSummary }) {
   return (
     <div className="flex items-center gap-2 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-hover)]/40 px-2.5 py-2">
       {recovered ? (
-        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--status-passed)]" />
+        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--status-passed-ink)]" />
       ) : (
-        <ArrowDownRight className="h-3.5 w-3.5 shrink-0 text-[var(--status-failed)]" />
+        <ArrowDownRight className="h-3.5 w-3.5 shrink-0 text-[var(--status-failed-ink)]" />
       )}
       <span className="min-w-0 flex-1 truncate text-sm text-[var(--color-text-secondary)]">
         {label}
@@ -24,7 +24,7 @@ function FlippingStepRow({ step }: { step: StepFlipSummary }) {
       <span
         className={clsx(
           'shrink-0 text-xs',
-          recovered ? 'text-[var(--status-passed)]' : 'text-[var(--status-failed)]',
+          recovered ? 'text-[var(--status-passed-ink)]' : 'text-[var(--status-failed-ink)]',
         )}
       >
         now {step.last_status}

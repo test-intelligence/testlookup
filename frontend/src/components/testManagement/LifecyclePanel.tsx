@@ -109,7 +109,7 @@ export default function LifecyclePanel({ caseItem, onChanged }: LifecyclePanelPr
           )}
         </div>
         {caseItem.needs_update_reason && (
-          <p className="mt-2 rounded-md border border-[var(--status-broken-bd)] bg-[var(--status-broken-bg)] p-2 text-xs text-[var(--status-broken)]">
+          <p className="mt-2 rounded-md border border-[var(--status-broken-bd)] bg-[var(--status-broken-bg)] p-2 text-xs text-[var(--status-broken-ink)]">
             Needs update: {caseItem.needs_update_reason.replace(/_/g, ' ')}
           </p>
         )}
@@ -146,13 +146,13 @@ export default function LifecyclePanel({ caseItem, onChanged }: LifecyclePanelPr
       </div>
 
       {inlineError && (
-        <p role="alert" className="rounded-md border border-[var(--status-failed-bd)] bg-[var(--status-failed-bg)] p-2 text-sm text-[var(--status-failed)]">
+        <p role="alert" className="rounded-md border border-[var(--status-failed-bd)] bg-[var(--status-failed-bg)] p-2 text-sm text-[var(--status-failed-ink)]">
           {inlineError}
         </p>
       )}
 
       {refreshWarning && (
-        <p role="status" className="rounded-md border border-[var(--status-broken-bd)] bg-[var(--status-broken-bg)] p-2 text-sm text-[var(--status-broken)]">
+        <p role="status" className="rounded-md border border-[var(--status-broken-bd)] bg-[var(--status-broken-bg)] p-2 text-sm text-[var(--status-broken-ink)]">
           {refreshWarning}
         </p>
       )}

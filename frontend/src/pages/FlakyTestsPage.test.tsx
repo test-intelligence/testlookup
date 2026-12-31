@@ -489,7 +489,7 @@ describe('FlakyTestsPage — the Policy tab and the cap (FLK-02)', () => {
     })
     expect(policyCard).toHaveAttribute('data-primary')
     expect(container.querySelectorAll('[data-primary]')).toHaveLength(1)
-    expect(policyCard).toHaveTextContent('Using defaults: SLA 14 days, promote after 20 passes, detection 20 % over 10 runs.')
+    expect(policyCard).toHaveTextContent('Using defaults: SLA 14 days, end quarantine after 20 passes, detection 20 % over 10 runs.')
     // "N of 8 active now." from the stats the page already reads (1 quarantined).
     await waitFor(() => expect(policyCard).toHaveTextContent('1 of 8 active now.'))
     expect(state.policyCalls).toContainEqual(['p1', true])

@@ -29,7 +29,7 @@ import {
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
 const h1 = (name: string) => (p: Page) => p.getByRole('heading', { level: 1, name, exact: true })
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const suiteRow = (p: Page, name: string) =>
   p.locator('[data-primary] tbody > tr:not([data-in-page-row])').filter({ has: p.locator('[data-suite-name]', { hasText: name }) })
 const editForm = (p: Page) => opened(p, 'Edit suite')
@@ -43,7 +43,7 @@ async function open(page: Page, path: string, role: LibraryRole, ready: (p: Page
 
 test('TCL-07 /suites as a QA engineer: Edit under the row, prefilled; the rename note; ONE PATCH of only the changed fields; the toast; the new name', async ({ page }) => {
   watchNativeDialogs(page)
-  const { world, api, errors } = await open(page, '/suites', 'QA_ENGINEER', h1('Test Suites'))
+  const { world, api, errors } = await open(page, '/suites', 'QA_ENGINEER', h1('Suites'))
   await networkQuiet(page, api)
   await suiteRow(page, EMPTY_SUITE_NAME).getByRole('button', { name: `Edit ${EMPTY_SUITE_NAME}`, exact: true }).click()
   const form = editForm(page)
@@ -75,7 +75,7 @@ test('TCL-07 /suites as a QA engineer: Edit under the row, prefilled; the rename
 })
 
 test('TCL-07 a name another suite uses renders the 409 sentence in the form; a tester has no Edit', async ({ page }) => {
-  const { world, api, errors } = await open(page, '/suites', 'QA_ENGINEER', h1('Test Suites'))
+  const { world, api, errors } = await open(page, '/suites', 'QA_ENGINEER', h1('Suites'))
   await suiteRow(page, EMPTY_SUITE_NAME).getByRole('button', { name: `Edit ${EMPTY_SUITE_NAME}`, exact: true }).click()
   const form = editForm(page)
   await form.getByLabel('Name').fill(SUITE)
@@ -87,7 +87,7 @@ test('TCL-07 a name another suite uses renders the 409 sentence in the form; a t
 })
 
 test('TCL-07 a tester sees no Edit on /suites nor on the suite page', async ({ page }) => {
-  const { api, errors } = await open(page, '/suites', 'TESTER', h1('Test Suites'))
+  const { api, errors } = await open(page, '/suites', 'TESTER', h1('Suites'))
   await expect(suiteRow(page, EMPTY_SUITE_NAME)).toHaveCount(1)
   await expect(page.getByRole('button', { name: /^Edit / })).toHaveCount(0)
   await page.goto(`/suites/${SUITE_ID}`)

@@ -68,8 +68,15 @@ async function openPlan() {
   return card
 }
 
-const itemRow = (title: string) => screen.getByText(title).closest('tr') as HTMLElement
+// The first match is the row's own cell; an open "Record result" choice under it names the case again.
+const itemRow = (title: string) => screen.getAllByText(title)[0].closest('tr') as HTMLElement
 const statusOf = (title: string) => within(itemRow(title)).getAllByRole('cell')[2]
+/** Issue 981: "Record result" opens the choice under the row; a result there is what records it. */
+const recordChoice = (title: string) => screen.getByRole('group', { name: `Record a result for ${title}` })
+const record = (title: string, result: string) => {
+  fireEvent.click(within(itemRow(title)).getByRole('button', { name: 'Record result' }))
+  fireEvent.click(within(recordChoice(title)).getByRole('button', { name: result }))
+}
 const linkForm = () => screen.queryByRole('region', { name: 'Link Test Suite to Plan' })
 const linkButton = () => within(linkForm() as HTMLElement).getByRole('button', { name: 'Link Suite' })
 
@@ -99,19 +106,34 @@ afterEach(() => {
 })
 
 describe('an open plan: recording an execution', () => {
-  it.each(['passed', 'failed', 'blocked'])('"%s" is recorded for that case, and the plan and its counts are read back', async (result) => {
+  it('one click on "Record result" records nothing: it offers the four results, and Cancel closes it', async () => {
+    await openPlan()
+    // The row no longer carries one-click result buttons that look like status chips.
+    for (const old of ['passed', 'failed', 'blocked']) expect(within(itemRow('Pay by voucher')).queryByRole('button', { name: old })).toBeNull()
+    fireEvent.click(within(itemRow('Pay by voucher')).getByRole('button', { name: 'Record result' }))
+
+    expect(service.executeItem).not.toHaveBeenCalled()
+    expect(within(recordChoice('Pay by voucher')).getAllByRole('button').map((button) => button.textContent)).toEqual(['Passed', 'Failed', 'Blocked', 'Skipped', 'Cancel'])
+    fireEvent.click(within(recordChoice('Pay by voucher')).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('group', { name: 'Record a result for Pay by voucher' })).toBeNull()
+    expect(service.executeItem).not.toHaveBeenCalled()
+  })
+
+  it.each(['passed', 'failed', 'blocked', 'skipped'])('"%s" is recorded for that case, and the plan and its counts are read back', async (result) => {
     service.executeItem.mockResolvedValue(item('i-2', 'Pay by voucher'))
     await openPlan()
     service.getPlanItems.mockResolvedValue([item('i-1', 'Pay by card'), item('i-2', 'Pay by voucher', { execution_status: result })])
     service.listPlans.mockResolvedValue({ items: [{ ...PLAN, executed_cases: 1 }], total: 1, page: 1, size: 10, pages: 1 })
-    fireEvent.click(within(itemRow('Pay by voucher')).getByRole('button', { name: result }))
-
     const label = result[0].toUpperCase() + result.slice(1)
+    record('Pay by voucher', label)
+
     await waitFor(() => expect(statusOf('Pay by voucher')).toHaveTextContent(label))
     expect(service.executeItem.mock.calls).toEqual([['plan-1', 'i-2', { execution_status: result }]])
     expect(statusOf('Pay by card')).toHaveTextContent('Not run')
     expect(await screen.findByText('1/2 executed')).toBeInTheDocument()
     expect(toast.success).toHaveBeenCalledWith('Execution recorded')
+    // Recorded: the choice closes.
+    expect(screen.queryByRole('group', { name: 'Record a result for Pay by voucher' })).toBeNull()
   })
 
   it.each([
@@ -121,15 +143,17 @@ describe('an open plan: recording an execution', () => {
     let refuse: (reason: unknown) => void = () => undefined
     service.executeItem.mockReturnValueOnce(new Promise((_, reject) => { refuse = reject }))
     await openPlan()
-    fireEvent.click(within(itemRow('Pay by card')).getByRole('button', { name: 'failed' }))
-    for (const button of within(itemRow('Pay by card')).getAllByRole('button')) expect(button).toBeDisabled()
-    for (const button of within(itemRow('Pay by voucher')).getAllByRole('button')) expect(button).toBeEnabled()
+    record('Pay by card', 'Failed')
+    for (const button of within(itemRow('Pay by card')).getAllByRole('button', { name: 'Record result' })) expect(button).toBeDisabled()
+    for (const button of within(recordChoice('Pay by card')).getAllByRole('button')) expect(button).toBeDisabled()
+    expect(within(itemRow('Pay by voucher')).getByRole('button', { name: 'Record result' })).toBeEnabled()
     await act(async () => { refuse(refused) })
 
     expect(vi.mocked(toast.error).mock.calls).toEqual([[said]])
     expect(toast.success).not.toHaveBeenCalled()
     expect(statusOf('Pay by card')).toHaveTextContent('Not run')
-    expect(within(itemRow('Pay by card')).getByRole('button', { name: 'failed' })).toBeEnabled()
+    // Refused: the choice stays open for another try.
+    expect(within(recordChoice('Pay by card')).getByRole('button', { name: 'Failed' })).toBeEnabled()
     expect(service.getPlanItems).toHaveBeenCalledTimes(1)
     expect(service.listPlans).toHaveBeenCalledTimes(1)
   })

@@ -32,7 +32,7 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /overvi
             <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11">
           <span class="truncate">
             "Inbox"
-          <span class="rounded-full text-2xs font-medium tabular-nums ml-auto px-1.5 py-0.5" data-nav-badge="" style="background: color-mix(in srgb, var(--status-failed) 18%, transparent); color: var(--status-failed); border: 1px solid color-mix(in srgb, var(--status-failed) 30%, transparent);" title="3 assigned failures, all projects, 30 days">
+          <span class="rounded-full text-2xs font-medium tabular-nums ml-auto px-1.5 py-0.5" data-nav-badge="" style="background: color-mix(in srgb, var(--status-failed) 18%, transparent); color: var(--status-failed-ink); border: 1px solid color-mix(in srgb, var(--status-failed) 30%, transparent);" title="3 assigned failures, all projects, 30 days">
             "3"
       <div class="mt-0.5">
         <div class="eyebrow px-3 pb-1 pt-4 uppercase text-[var(--color-text-muted)]" data-nav-section="INVESTIGATE">
@@ -114,7 +114,7 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /overvi
           <svg aria-hidden="true" class="lucide lucide-shield h-4 w-4 flex-shrink-0" fill="none" height="24" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" stroke="currentColor" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
             <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z">
           <span class="truncate">
-            "Release gate"
+            "Run gate"
       <div class="mt-0.5">
         <a class="sidebar-link relative" data-discover="true" data-nav-id="releases" href="/releases">
           <svg aria-hidden="true" class="lucide lucide-package h-4 w-4 flex-shrink-0" fill="none" height="24" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" stroke="currentColor" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
@@ -147,7 +147,9 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /overvi
         <input class="input pl-9 pr-9 h-9 text-sm" placeholder="Search tests, runs, defects… (Enter)" type="text" value="">
         <kbd aria-hidden="true" class="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none hidden sm:inline-flex items-center justify-center h-5 min-w-[1.25rem] px-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] text-2xs font-mono text-[var(--color-text-muted)]">
           "/"
-      <select aria-label="Select project" class="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] text-[var(--color-text-secondary)] text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-[var(--color-ring)]">
+      <label class="-mr-2 flex-shrink-0 text-xs text-[var(--color-text-muted)] max-[1439px]:hidden" for="scope-project">
+        "Project"
+      <select aria-label="Select project" class="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] text-[var(--color-text-secondary)] text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-[var(--color-ring)]" id="scope-project">
         <option value="">
           "— Select project —"
         <option value="all">
@@ -180,6 +182,38 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /overvi
               "Admin"
           <span class="sr-only">
             "Account menu"
+    <div class="flex min-h-8 flex-shrink-0 border-b border-[var(--color-border)] bg-[var(--color-bg-card)]" data-scope-strip="">
+      <div aria-label="What this page covers" class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 px-6 py-1.5 text-xs text-[var(--color-text-muted)]" role="group">
+        <span class="inline-flex min-w-0 items-baseline gap-1" data-scope-applied="true" data-scope="project">
+          <span class="flex-shrink-0">
+            "Project"
+            ":"
+          <span class="truncate max-w-[16rem] text-[var(--color-text)]" title="Core UI">
+            "Core UI"
+        <span aria-hidden="true" class="text-[var(--color-text-faint)]">
+          "·"
+        <span class="inline-flex min-w-0 items-baseline gap-1" data-scope-applied="true" data-scope="release">
+          <span class="flex-shrink-0">
+            "Release"
+            ":"
+          <span class="truncate max-w-[16rem] text-[var(--color-text)]" title="All releases">
+            "All releases"
+        <span aria-hidden="true" class="text-[var(--color-text-faint)]">
+          "·"
+        <span class="inline-flex min-w-0 items-baseline gap-1" data-scope-applied="true" data-scope="window">
+          <span class="flex-shrink-0">
+            "Window"
+            ":"
+          <span class="truncate max-w-[16rem] text-[var(--color-text)]" title="Last 30 days">
+            "Last 30 days"
+        <span aria-hidden="true" class="text-[var(--color-text-faint)]">
+          "·"
+        <span class="inline-flex min-w-0 items-baseline gap-1" data-scope-applied="true" data-scope="suite">
+          <span class="flex-shrink-0">
+            "Suite"
+            ":"
+          <span class="truncate max-w-[16rem] text-[var(--color-text)]" title="All suites">
+            "All suites"
     <main class="relative flex-1 overflow-auto" id="main-content" tabindex="-1">
       <div class="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
         <div>
@@ -220,7 +254,7 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /settin
             <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11">
           <span class="truncate">
             "Inbox"
-          <span class="rounded-full text-2xs font-medium tabular-nums ml-auto px-1.5 py-0.5" data-nav-badge="" style="background: color-mix(in srgb, var(--status-failed) 18%, transparent); color: var(--status-failed); border: 1px solid color-mix(in srgb, var(--status-failed) 30%, transparent);" title="3 assigned failures, all projects, 30 days">
+          <span class="rounded-full text-2xs font-medium tabular-nums ml-auto px-1.5 py-0.5" data-nav-badge="" style="background: color-mix(in srgb, var(--status-failed) 18%, transparent); color: var(--status-failed-ink); border: 1px solid color-mix(in srgb, var(--status-failed) 30%, transparent);" title="3 assigned failures, all projects, 30 days">
             "3"
       <div class="mt-0.5">
         <div class="eyebrow px-3 pb-1 pt-4 uppercase text-[var(--color-text-muted)]" data-nav-section="INVESTIGATE">
@@ -302,7 +336,7 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /settin
           <svg aria-hidden="true" class="lucide lucide-shield h-4 w-4 flex-shrink-0" fill="none" height="24" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" stroke="currentColor" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
             <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z">
           <span class="truncate">
-            "Release gate"
+            "Run gate"
       <div class="mt-0.5">
         <a class="sidebar-link relative" data-discover="true" data-nav-id="releases" href="/releases">
           <svg aria-hidden="true" class="lucide lucide-package h-4 w-4 flex-shrink-0" fill="none" height="24" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" stroke="currentColor" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
@@ -335,7 +369,9 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /settin
         <input class="input pl-9 pr-9 h-9 text-sm" placeholder="Search tests, runs, defects… (Enter)" type="text" value="">
         <kbd aria-hidden="true" class="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none hidden sm:inline-flex items-center justify-center h-5 min-w-[1.25rem] px-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] text-2xs font-mono text-[var(--color-text-muted)]">
           "/"
-      <select aria-label="Select project" class="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] text-[var(--color-text-secondary)] text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-[var(--color-ring)]">
+      <label class="-mr-2 flex-shrink-0 text-xs text-[var(--color-text-muted)] max-[1439px]:hidden" for="scope-project">
+        "Project"
+      <select aria-label="Select project" class="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] text-[var(--color-text-secondary)] text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-[var(--color-ring)]" id="scope-project">
         <option value="">
           "— Select project —"
         <option value="all">
@@ -368,13 +404,17 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /settin
               "Admin"
           <span class="sr-only">
             "Account menu"
+    <div class="flex min-h-8 flex-shrink-0 border-b border-[var(--color-border)] bg-[var(--color-bg-card)]" data-scope-strip="">
+      <div aria-label="What this page covers" class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 px-6 py-1.5 text-xs text-[var(--color-text-muted)]" role="group">
+        <span data-scope="none">
+          "This page is not filtered by release, project, time window or suite."
     <main class="relative flex-1 overflow-auto" id="main-content" tabindex="-1">
       <div class="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
         <div class="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]" data-settings-layout="">
           <nav aria-label="Settings" class="lg:sticky lg:top-0 lg:self-start lg:max-h-[calc(100vh-5rem)] lg:overflow-y-auto">
             <div class="space-y-4">
               <a class="block truncate rounded-md px-2 py-1 text-sm transition-colors text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]" data-discover="true" data-settings-item="index" href="/settings">
-                "All settings"
+                "Admin"
               <div data-settings-group="account">
                 <p class="eyebrow mb-1 px-2 uppercase text-[var(--color-text-muted)]">
                   "Account"
@@ -388,6 +428,9 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /settin
                   <li>
                     <a class="block truncate rounded-md px-2 py-1 text-sm transition-colors text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]" data-discover="true" data-settings-item="my-api-keys" href="/settings/my-api-keys">
                       "My API keys"
+                  <li>
+                    <a class="block truncate rounded-md px-2 py-1 text-sm transition-colors text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]" data-discover="true" data-settings-item="my-assistants" href="/settings/my-assistants">
+                      "My assistants"
               <div data-settings-group="project">
                 <p class="eyebrow mb-1 px-2 uppercase text-[var(--color-text-muted)]">
                   "Project"
@@ -559,7 +602,7 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /trends
             <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11">
           <span class="truncate">
             "Inbox"
-          <span class="rounded-full text-2xs font-medium tabular-nums ml-auto px-1.5 py-0.5" data-nav-badge="" style="background: color-mix(in srgb, var(--status-failed) 18%, transparent); color: var(--status-failed); border: 1px solid color-mix(in srgb, var(--status-failed) 30%, transparent);" title="3 assigned failures, all projects, 30 days">
+          <span class="rounded-full text-2xs font-medium tabular-nums ml-auto px-1.5 py-0.5" data-nav-badge="" style="background: color-mix(in srgb, var(--status-failed) 18%, transparent); color: var(--status-failed-ink); border: 1px solid color-mix(in srgb, var(--status-failed) 30%, transparent);" title="3 assigned failures, all projects, 30 days">
             "3"
       <div class="mt-0.5">
         <div class="eyebrow px-3 pb-1 pt-4 uppercase text-[var(--color-text-muted)]" data-nav-section="INVESTIGATE">
@@ -641,7 +684,7 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /trends
           <svg aria-hidden="true" class="lucide lucide-shield h-4 w-4 flex-shrink-0" fill="none" height="24" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" stroke="currentColor" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
             <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z">
           <span class="truncate">
-            "Release gate"
+            "Run gate"
       <div class="mt-0.5">
         <a class="sidebar-link relative" data-discover="true" data-nav-id="releases" href="/releases">
           <svg aria-hidden="true" class="lucide lucide-package h-4 w-4 flex-shrink-0" fill="none" height="24" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" stroke="currentColor" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
@@ -674,7 +717,9 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /trends
         <input class="input pl-9 pr-9 h-9 text-sm" placeholder="Search tests, runs, defects… (Enter)" type="text" value="">
         <kbd aria-hidden="true" class="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none hidden sm:inline-flex items-center justify-center h-5 min-w-[1.25rem] px-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] text-2xs font-mono text-[var(--color-text-muted)]">
           "/"
-      <select aria-label="Select project" class="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] text-[var(--color-text-secondary)] text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-[var(--color-ring)]">
+      <label class="-mr-2 flex-shrink-0 text-xs text-[var(--color-text-muted)] max-[1439px]:hidden" for="scope-project">
+        "Project"
+      <select aria-label="Select project" class="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] text-[var(--color-text-secondary)] text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-[var(--color-ring)]" id="scope-project">
         <option value="">
           "— Select project —"
         <option value="all">
@@ -707,6 +752,38 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /trends
               "Admin"
           <span class="sr-only">
             "Account menu"
+    <div class="flex min-h-8 flex-shrink-0 border-b border-[var(--color-border)] bg-[var(--color-bg-card)]" data-scope-strip="">
+      <div aria-label="What this page covers" class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 px-6 py-1.5 text-xs text-[var(--color-text-muted)]" role="group">
+        <span class="inline-flex min-w-0 items-baseline gap-1" data-scope-applied="true" data-scope="project">
+          <span class="flex-shrink-0">
+            "Project"
+            ":"
+          <span class="truncate max-w-[16rem] text-[var(--color-text)]" title="Core UI">
+            "Core UI"
+        <span aria-hidden="true" class="text-[var(--color-text-faint)]">
+          "·"
+        <span class="inline-flex min-w-0 items-baseline gap-1" data-scope-applied="true" data-scope="release">
+          <span class="flex-shrink-0">
+            "Release"
+            ":"
+          <span class="truncate max-w-[16rem] text-[var(--color-text)]" title="All releases">
+            "All releases"
+        <span aria-hidden="true" class="text-[var(--color-text-faint)]">
+          "·"
+        <span class="inline-flex min-w-0 items-baseline gap-1" data-scope-applied="true" data-scope="window">
+          <span class="flex-shrink-0">
+            "Window"
+            ":"
+          <span class="truncate max-w-[16rem] text-[var(--color-text)]" title="Last 30 days">
+            "Last 30 days"
+        <span aria-hidden="true" class="text-[var(--color-text-faint)]">
+          "·"
+        <span class="inline-flex min-w-0 items-baseline gap-1" data-scope-applied="true" data-scope="suite">
+          <span class="flex-shrink-0">
+            "Suite"
+            ":"
+          <span class="truncate max-w-[16rem] text-[var(--color-text)]" title="All suites">
+            "All suites"
     <main class="relative flex-1 overflow-auto" id="main-content" tabindex="-1">
       <div class="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
         <div class="mb-4" data-section-tabs="trends">

@@ -110,3 +110,22 @@ describe('DeepHistoryTable', () => {
     expect(screen.queryByRole('button', { name: /Investigated runs/ })).toBeNull()
   })
 })
+
+describe('DeepHistoryTable: the run is a real link (issue 1000)', () => {
+  it('links to the run\'s investigation, with a hover style; a plain click opens it once, a Ctrl-click is the browser\'s', () => {
+    const onOpen = renderTable()
+    const link = within(bodyRows()[1]).getByRole('link', { name: 'Run #38' })
+    expect(link).toHaveAttribute('href', '/deep-investigate?run=run-2')
+    expect(link.className).toContain('hover:underline')
+    fireEvent.click(link)
+    // Once: the link opens the run and the row does not open it a second time.
+    expect(onOpen.mock.calls).toEqual([['run-2']])
+    fireEvent.click(link, { ctrlKey: true })
+    expect(onOpen).toHaveBeenCalledTimes(1)
+  })
+
+  it('a caller may give the address', () => {
+    render(<MemoryRouter><DeepHistoryTable rows={RECENT} projectId="project-1" onOpen={vi.fn()} hrefFor={(id) => `/elsewhere/${id}`} /></MemoryRouter>)
+    expect(within(bodyRows()[0]).getByRole('link', { name: 'Run #39' })).toHaveAttribute('href', '/elsewhere/run-1')
+  })
+})

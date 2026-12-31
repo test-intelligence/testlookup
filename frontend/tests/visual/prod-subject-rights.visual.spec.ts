@@ -60,7 +60,7 @@ for (const theme of THEMES_WITH_PAPER) {
 
   test(`a person's Personal data with the erasure preview and the confirm typed — ${theme}`, async ({ page }) => {
     const world = subjectRightsWorld()
-    const { api, errors } = await openRollout(page, '/users', { theme, handlers: world.handlers, ready: h1('User Management'), user: ADMIN })
+    const { api, errors } = await openRollout(page, '/users', { theme, handlers: world.handlers, ready: h1('Users'), user: ADMIN })
     await page.getByRole('button', { name: `Personal data for ${SUBJECT.username}`, exact: true }).click()
     const section = page.locator(`[data-personal-data="${SUBJECT.id}"]`)
     await expect(section.getByText('No export yet.', { exact: true })).toBeVisible()
@@ -93,7 +93,7 @@ for (const theme of THEMES_WITH_PAPER) {
   test(`Users › Erasure requests: a pending request and the admin's own — ${theme}`, async ({ page }) => {
     const own = erasureRequestRow(ADMIN_ROW, { id: OWN_REQUEST_ID, requester_is_you: true, requested_at: '2026-09-17T09:30:00Z' })
     const world = subjectRightsWorld({ erasureRequests: [erasureRequestRow(), own] })
-    const { api, errors } = await openRollout(page, '/users?tab=erasure-requests', { theme, handlers: world.handlers, ready: h1('User Management'), user: ADMIN })
+    const { api, errors } = await openRollout(page, '/users?tab=erasure-requests', { theme, handlers: world.handlers, ready: h1('Users'), user: ADMIN })
     const tab = page.locator('[data-erasure-requests-tab]')
     await expect(tab.getByText('Another administrator must review your own request.', { exact: true })).toBeVisible()
     await networkQuiet(page, api)
@@ -102,7 +102,7 @@ for (const theme of THEMES_WITH_PAPER) {
   })
 
   test(`SSO › SCIM: erase chosen, the warning and the acknowledgement — ${theme}`, async ({ page }) => {
-    const { api, errors } = await openRollout(page, '/settings/sso', { theme, handlers: ssoInPageWorld().handlers, ready: h1('SSO & Identity Management'), user: ADMIN })
+    const { api, errors } = await openRollout(page, '/settings/sso', { theme, handlers: ssoInPageWorld().handlers, ready: h1('SSO & identity'), user: ADMIN })
     await page.getByRole('button', { name: 'SCIM Tokens' }).click()
     const section = page.locator('[data-scim-delete-action]')
     await section.getByRole('radio', { name: /Erase the person's data/ }).check()
@@ -116,7 +116,7 @@ for (const theme of THEMES_WITH_PAPER) {
 
   test(`an erased person's row — ${theme}`, async ({ page }) => {
     const world = subjectRightsWorld()
-    const { api, errors } = await openRollout(page, '/users', { theme, handlers: world.handlers, ready: h1('User Management'), user: ADMIN })
+    const { api, errors } = await openRollout(page, '/users', { theme, handlers: world.handlers, ready: h1('Users'), user: ADMIN })
     const row = page.locator(`tr[data-user-row="${ERASED.id}"]`)
     await expect(row.getByText('Erased user', { exact: true })).toBeVisible()
     await expect(row.locator('[data-erased-badge]')).toHaveText('Erased')

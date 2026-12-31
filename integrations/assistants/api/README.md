@@ -9,6 +9,8 @@ Two things follow from "the provider's servers call the tools":
 
 **These examples were written from each provider's documentation and have not been run against a live account.** Check them against the current documentation before you depend on them.
 
+Both examples name `get_release_gate`, which is in the server's `admin` tool set. The server loads only `core` unless told otherwise, so start it with `TESTLOOKUP_MCP_TOOLSETS=core,admin`, or take that name out of both lists. The other seven tools are in `core` ([Toolsets](../../../mcp/README.md#toolsets)).
+
 ## Claude: Messages API with the MCP connector
 
 The MCP connector is in beta. It supports tool calls only, so the server's prompts and resources are not available this way. It is not covered by zero-data-retention arrangements.

@@ -39,3 +39,56 @@ for (const width of [1280, 1440]) {
     assertHermetic(api, errors)
   })
 }
+
+// Issue 999: "Typing 'keys' in the settings filter leaves only the key pages."
+test('the filter: "keys" leaves My API keys and Streaming API keys; no match offers to clear it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const { api, errors } = await openRollout(page, '/settings', { handlers: LAYOUT, ready: (p) => p.locator('[data-settings-index]') })
+  await networkQuiet(page, api)
+  const items = page.locator('[data-settings-index-item]')
+  const everything = await items.count()
+  expect(everything).toBeGreaterThan(20)
+
+  const filter = page.getByRole('searchbox', { name: 'Filter settings pages' })
+  await filter.fill('keys')
+  await expect(items.locator('span:first-child')).toHaveText(['My API keys', 'Streaming API keys'])
+  await expect(page.locator('[data-settings-index] section h2')).toHaveText(['Account', 'Project'])
+  await expect(page.locator('[data-settings-filter-count]')).toHaveText('2 pages')
+
+  await filter.fill('zzqx')
+  await expect(items).toHaveCount(0)
+  await expect(page.locator('[data-settings-filter-empty]')).toContainText('No settings page matches “zzqx”.')
+  await page.locator('[data-settings-filter-empty]').getByRole('button', { name: 'Clear the filter' }).click()
+  await expect(filter).toHaveValue('')
+  await expect(items).toHaveCount(everything)
+  await expectNoHorizontalOverflow(page, '/settings filter')
+  assertHermetic(api, errors)
+})
+
+test('a group closes from its heading and stays closed for the session (a reload), not for the next one', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const { api, errors } = await openRollout(page, '/settings', { handlers: LAYOUT, ready: (p) => p.locator('[data-settings-index]') })
+  await networkQuiet(page, api)
+  const group = page.locator('[data-settings-group="integrations"]')
+  const head = group.getByRole('button', { name: 'Integrations' })
+  await expect(head).toHaveAttribute('aria-expanded', 'true')
+  const pages = await group.locator('[data-settings-index-item]').count()
+  expect(pages).toBeGreaterThan(1)
+
+  await head.click()
+  await expect(head).toHaveAttribute('aria-expanded', 'false')
+  await expect(group.locator('[data-settings-index-item]')).toHaveCount(0)
+  await expect(group.locator('[data-settings-group-count]')).toHaveText(`${pages} pages`)
+  // The other groups keep their lists.
+  await expect(page.locator('[data-settings-group="project"] [data-settings-index-item]').first()).toBeVisible()
+
+  await page.reload()
+  await expect(page.locator('[data-settings-index]')).toBeVisible()
+  await expect(head).toHaveAttribute('aria-expanded', 'false')
+  // Kept in the session's storage only.
+  expect(await page.evaluate(() => [sessionStorage.getItem('tl.settings.closed-groups'), localStorage.getItem('tl.settings.closed-groups')])).toEqual(['["integrations"]', null])
+  await head.click()
+  await expect(group.locator('[data-settings-index-item]')).toHaveCount(pages)
+  assertHermetic(api, errors)
+})
+

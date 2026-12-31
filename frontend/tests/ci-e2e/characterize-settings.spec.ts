@@ -94,7 +94,7 @@ test('Y1 a draft\'s Publish: dismissed sends nothing; accepted → the publish P
 
 test('Y2 an active policy\'s Deactivate: dismissed sends nothing; accepted → the deactivate POST, the toast, the list re-read', async ({ page }) => {
   const world = policiesInPageWorld()
-  const { api, errors } = await openRollout(page, '/policies', { handlers: world.handlers, ready: h1('Release Gate Policies'), user: ADMIN })
+  const { api, errors } = await openRollout(page, '/policies', { handlers: world.handlers, ready: h1('Gate policies'), user: ADMIN })
   const card = page.locator('[data-primary] .card').filter({ hasText: ACTIVE_POLICY.name }).filter({ hasText: 'Active' })
   await expect(card).toHaveCount(1)
   await networkQuiet(page, api)
@@ -117,7 +117,7 @@ test('Y2 an active policy\'s Deactivate: dismissed sends nothing; accepted → t
 
 test('role gating: a QA lead sees the policies with no Deactivate and the draft with no Publish', async ({ page }) => {
   const world = policiesInPageWorld()
-  const { api, errors } = await openRollout(page, '/policies', { handlers: world.handlers, ready: h1('Release Gate Policies'), user: USER })
+  const { api, errors } = await openRollout(page, '/policies', { handlers: world.handlers, ready: h1('Gate policies'), user: USER })
   await expect(page.locator('[data-primary] .card')).toHaveCount(2)
   await expect(page.getByRole('button', { name: 'Deactivate' })).toHaveCount(0)
   await page.goto(`/policies/${DRAFT_POLICY.id}`)
@@ -196,7 +196,7 @@ test('Y4 the open conversation\'s delete: dismissed sends nothing; accepted → 
 
 test('R1 Purge now: Cancel and the X send nothing; a wrong name keeps Queue purge aria-disabled; the exact name → the purge POST, the toast', async ({ page }) => {
   const world = retentionInPageWorld()
-  const { api, errors } = await openRollout(page, '/settings/retention', { handlers: world.handlers, ready: h1('Retention & Purge'), user: ADMIN })
+  const { api, errors } = await openRollout(page, '/settings/retention', { handlers: world.handlers, ready: h1('Retention & purge'), user: ADMIN })
   await networkQuiet(page, api)
   const open = () => page.getByRole('button', { name: 'Purge now' }).click()
 
@@ -232,7 +232,7 @@ test('R1 Purge now: Cancel and the X send nothing; a wrong name keeps Queue purg
 
 test('R2 Delete by criteria: Preview freezes a set; Delete n runs → Cancel and the X send nothing; the exact name → the execute POST with the job id, the preview cleared', async ({ page }) => {
   const world = retentionInPageWorld()
-  const { api, errors } = await openRollout(page, '/settings/retention', { handlers: world.handlers, ready: h1('Retention & Purge'), user: ADMIN })
+  const { api, errors } = await openRollout(page, '/settings/retention', { handlers: world.handlers, ready: h1('Retention & purge'), user: ADMIN })
   await networkQuiet(page, api)
   await page.getByLabel('Older than days').fill('30')
   await page.getByRole('button', { name: 'Preview', exact: true }).click()
@@ -287,7 +287,7 @@ test('role gating: retention and SSO are admin only (a QA lead reads the refusal
 
 test('G1 Unsubscribe: dismissed sends nothing; accepted → the DELETE, the toast, the subscriptions re-read', async ({ page }) => {
   const { handlers, state } = digestsDeleteWorld()
-  const { api, errors } = await openRollout(page, '/settings/digests', { handlers, ready: h1('Digests & Saved Views') })
+  const { api, errors } = await openRollout(page, '/settings/digests', { handlers, ready: h1('Digests & views') })
   const row = page.locator(`[data-subscription-row="${SUB_IDS.weekly}"]`)
   await expect(row).toBeVisible()
   await networkQuiet(page, api)
@@ -310,7 +310,7 @@ test('G1 Unsubscribe: dismissed sends nothing; accepted → the DELETE, the toas
 
 test('G2 Saved Views › a view\'s Delete: dismissed sends nothing; accepted → the DELETE, the views re-read, no toast', async ({ page }) => {
   const { handlers, state } = digestsDeleteWorld()
-  const { api, errors } = await openRollout(page, '/settings/digests?tab=saved-views', { handlers, ready: h1('Digests & Saved Views') })
+  const { api, errors } = await openRollout(page, '/settings/digests?tab=saved-views', { handlers, ready: h1('Digests & views') })
   const row = page.locator(`[data-digest-view-row="${VIEW_IDS.regressions}"]`)
   await expect(row).toBeVisible()
   await networkQuiet(page, api)
@@ -338,7 +338,7 @@ const ssoCard = (page: Page, name: string) =>
 
 test('S1 Activate: an enforced config asks (dismissed: nothing; accepted: the PATCH); an optional one and Deactivate send at once', async ({ page }) => {
   const world = ssoInPageWorld()
-  const { api, errors } = await openRollout(page, '/settings/sso', { handlers: world.handlers, ready: h1('SSO & Identity Management'), user: ADMIN })
+  const { api, errors } = await openRollout(page, '/settings/sso', { handlers: world.handlers, ready: h1('SSO & identity'), user: ADMIN })
   await expect(ssoCard(page, SSO_ENFORCED.display_name)).toBeVisible()
   await networkQuiet(page, api)
   const activate = (name: string) => ssoCard(page, name).getByRole('button', { name: 'Activate', exact: true })
@@ -374,7 +374,7 @@ test('S1 Activate: an enforced config asks (dismissed: nothing; accepted: the PA
 
 test('S2 a config\'s Delete: dismissed sends nothing; accepted → the DELETE, the configs re-read', async ({ page }) => {
   const world = ssoInPageWorld()
-  const { api, errors } = await openRollout(page, '/settings/sso', { handlers: world.handlers, ready: h1('SSO & Identity Management'), user: ADMIN })
+  const { api, errors } = await openRollout(page, '/settings/sso', { handlers: world.handlers, ready: h1('SSO & identity'), user: ADMIN })
   await expect(ssoCard(page, SSO_OPTIONAL.display_name)).toBeVisible()
   await networkQuiet(page, api)
   const del = () => ssoCard(page, SSO_OPTIONAL.display_name).getByRole('button', { name: 'Delete', exact: true })
@@ -393,7 +393,7 @@ test('S2 a config\'s Delete: dismissed sends nothing; accepted → the DELETE, t
 
 test('S3 SCIM › an active token\'s Revoke: dismissed sends nothing; accepted → the DELETE, the tokens re-read', async ({ page }) => {
   const world = ssoInPageWorld()
-  const { api, errors } = await openRollout(page, '/settings/sso', { handlers: world.handlers, ready: h1('SSO & Identity Management'), user: ADMIN })
+  const { api, errors } = await openRollout(page, '/settings/sso', { handlers: world.handlers, ready: h1('SSO & identity'), user: ADMIN })
   await page.getByRole('button', { name: 'SCIM Tokens' }).click()
   const row = page.locator('div.flex').filter({ has: page.getByText(SCIM_TOKEN.name, { exact: true }) }).filter({ has: page.getByRole('button', { name: 'Revoke' }) }).last()
   await expect(row).toBeVisible()
@@ -416,7 +416,7 @@ test('S3 SCIM › an active token\'s Revoke: dismissed sends nothing; accepted �
 
 test('GitHub drafts require opt-in and the secret stays out of settings and test requests', async ({ page }) => {
   const world = githubInPageWorld()
-  const { api, errors } = await openRollout(page, '/settings/github', { handlers: world.handlers, ready: h1('GitHub Integration') })
+  const { api, errors } = await openRollout(page, '/settings/github', { handlers: world.handlers, ready: h1('GitHub') })
   const drafts = page.getByRole('region', { name: 'Pull request drafting' })
   const enable = drafts.getByRole('checkbox', { name: 'Enable drafts for acme/web-shop' })
   await expect(enable).not.toBeChecked()
@@ -455,7 +455,7 @@ test('GitHub drafts require opt-in and the secret stays out of settings and test
 
 test('I1 GitHub › Remove: dismissed sends nothing; accepted → the DELETE, the toast, the form back to its defaults', async ({ page }) => {
   const world = githubInPageWorld()
-  const { api, errors } = await openRollout(page, '/settings/github', { handlers: world.handlers, ready: h1('GitHub Integration') })
+  const { api, errors } = await openRollout(page, '/settings/github', { handlers: world.handlers, ready: h1('GitHub') })
   await expect(page.getByRole('button', { name: 'Remove' })).toBeVisible()
   await networkQuiet(page, api)
   const remove = () => page.getByRole('button', { name: 'Remove', exact: true })
@@ -474,7 +474,7 @@ test('I1 GitHub › Remove: dismissed sends nothing; accepted → the DELETE, th
 
 test('I2 GitLab › Remove token: dismissed changes nothing; accepted arms the removal and sends nothing; Save → the PUT with token ""', async ({ page }) => {
   const world = gitlabInPageWorld()
-  const { api, errors } = await openRollout(page, '/settings/gitlab', { handlers: world.handlers, ready: h1('GitLab Integration') })
+  const { api, errors } = await openRollout(page, '/settings/gitlab', { handlers: world.handlers, ready: h1('GitLab') })
   await expect(page.getByText('Token set')).toBeVisible()
   await networkQuiet(page, api)
   const from = observed(api).length
@@ -526,7 +526,7 @@ test('Z1 the Slack card\'s Remove: dismissed sends nothing; accepted → the DEL
 
 test('W1 a webhook\'s delete: dismissed sends nothing; accepted → the DELETE, the re-read, the toast', async ({ page }) => {
   const world = webhooksInPageWorld()
-  const { api, errors } = await openRollout(page, '/settings/webhooks', { handlers: world.handlers, ready: h1('Outbound Webhooks') })
+  const { api, errors } = await openRollout(page, '/settings/webhooks', { handlers: world.handlers, ready: h1('Outbound webhooks') })
   const del = () => page.getByRole('button', { name: `Delete ${WEBHOOK.name}` })
   await expect(del()).toBeVisible()
   await networkQuiet(page, api)

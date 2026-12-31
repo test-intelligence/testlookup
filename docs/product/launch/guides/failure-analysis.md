@@ -9,7 +9,7 @@ TestLookup is an open-source software test intelligence product. This guide cove
 ## What you need
 
 - A TestLookup instance with at least one uploaded run that has failures. See [Getting started for QA engineers](../getting-started/qa-engineer.md).
-- A role. Every role can open the **Failures** page. Reading a stored analysis, **Confirm**, **Correct**, **Re-analyse** and **Analyze failures** need **QA Engineer** or higher. Classification hints, **Mute** and **Reassign** need **QA Lead** or higher. Choosing the analysis engine and training the ML classifier need **Admin**.
+- A role. Every role can open the **Failures** page. Reading a stored analysis, **Confirm**, **Correct**, **Analyse again** and **Deep analyse** need **QA Engineer** or higher. Classification hints, **Mute** and **Reassign** need **QA Lead** or higher. Choosing the analysis engine and training the ML classifier need **Admin**.
 - No language model is needed for the task sections below, including the Investigator on the Root cause page (section 6): its verdict comes from fixed rules, and a model, when one is available, only re-weighs each explanation once and writes the narrative. The **Similar failures** tab of a result (section 3) and Semantic and Hybrid search (section 8) need the semantic index, which uses an embedding model and the vector store, not a language model.
 - No feature flag is needed, with one exception: the **Mute** row action needs the `flaky_auto_quarantine` flag.
 
@@ -25,7 +25,7 @@ When a run finishes uploading, a pipeline runs in the background. Its `root_caus
 
 1. **A saved correction.** If a person corrected this test before in the same project, that category is reused with confidence 95.
 2. **A classification hint.** If a hint written by a QA lead matches, its category is used with confidence 90.
-3. **One engine.** The engine depends on the analysis mode set under **Admin**, then **AI configuration**, in the **Analysis Engine** card (Admin role):
+3. **One engine.** The engine depends on the analysis mode set under **Admin → AI → AI configuration**, in the **Analysis Engine** card (Admin role):
 
 | Mode | What answers | Needs a language model |
 |---|---|---|
@@ -64,13 +64,13 @@ In Auto mode the engine is chosen once, when the analysis of a run starts, and u
 
 The order decides close calls. A message that reads "504 gateway timeout" matches Timeout (row 6) before HTTP 5xx. A message that reads "expected 200 but was 403" matches Assertion failure (row 19) before the authentication rule.
 
-**The ML classifier** is a gradient-boosting model trained on this instance's own data. Its labels are your confirmations and corrections, plus stored results with confidence 80 or more that nobody reviewed. Those unreviewed results count for less (weight 0.3) and are capped at 30% of the training set, except while there are fewer than 200 human labels: until then they fill the set up to 200. Training needs at least 200 samples, and a category needs at least 10 labels to be learned. Training runs each night at 03:10 UTC, or when an Admin clicks **Train now** under **Admin**, then **AI configuration**. A new model goes into service only if it scores at least 0.80 on held-out data. If it does not, the previous model stays.
+**The ML classifier** is a gradient-boosting model trained on this instance's own data. Its labels are your confirmations and corrections, plus stored results with confidence 80 or more that nobody reviewed. Those unreviewed results count for less (weight 0.3) and are capped at 30% of the training set, except while there are fewer than 200 human labels: until then they fill the set up to 200. Training needs at least 200 samples, and a category needs at least 10 labels to be learned. Training runs each night at 03:10 UTC, or when an Admin clicks **Train now** under **Admin → AI → AI configuration**. A new model goes into service only if it scores at least 0.80 on held-out data. If it does not, the previous model stays.
 
-**The confidence gate** compares each result's confidence with a threshold. The default is 80, and an Admin changes it under **Admin**, then **AI configuration**, in the **Pipeline Settings** card (**Confidence Threshold**). A result below the threshold is marked **Pending Human Review**. The highest keyword rule scores 75, so with the default threshold every keyword result is marked for review. That is by design: a rule match is a suggestion. An install with no reachable model and no trained classifier answers with the rules engine, so expect most results to carry the marker at first.
+**The confidence gate** compares each result's confidence with a threshold. The default is 80, and an Admin changes it under **Admin → AI → AI configuration**, in the **Pipeline Settings** card (**Confidence Threshold**). A result below the threshold is marked **Pending Human Review**. The highest keyword rule scores 75, so with the default threshold every keyword result is marked for review. That is by design: a rule match is a suggestion. An install with no reachable model and no trained classifier answers with the rules engine, so expect most results to carry the marker at first.
 
 ## 1. Read the Failures page
 
-Open **Failures** in the sidebar (`/failures`). The page heading reads **Failure Analysis**. Pick a project, then a window: **24h**, **7d**, **14d**, **30d** or **90d**. The **Test suite** filter narrows the page to one suite.
+Open **Failures** in the sidebar (`/failures`). Pick a project, then a window: **24h**, **7d**, **14d**, **30d** or **90d**. The **Test suite** filter narrows the page to one suite.
 
 ![The top of the Failures page for the last 30 days: a banner reading Warning, Flaky, 40 tests intermittent, Stability 84/100, Pass rate 87.0%, Latest failing suite CheckoutSuite, and five tiles: Repeat failures 45, Flaky tests 40, Uncategorized 2%, Total executions 1774 and Median time to fix 24.9 h with 34 fixed.](images/failure-analysis-verdict-tiles.png)
 
@@ -124,7 +124,7 @@ A result whose status is Broken and that has no category is counted as Infrastru
 2. Read the **Triage result** card. The first line says who answered: "Produced by rules engine", "Produced by project hint" or "Produced by human review". The card shows the category, the confidence, a suggested root cause, the evidence and recommended actions.
 3. If the category is right, click **Confirm**. The card shows "Confirmed — recorded for the training loop". Confirm stores a training label. It does not change the category or the confidence, and the review marker stays.
 4. If it is wrong, click **Correct**. Pick one of the five categories, add an optional comment and click **Record correction**. The card then reads "Produced by human review" and "Corrected by a person", with confidence 95 and no review marker.
-5. To run the analysis again for this one test, click **Re-analyse**. The same order applies: correction, hint, then engine. In Auto mode, Re-analyse does not re-check that the model is reachable. With a provider configured but unreachable, it tries the model, the call fails, and the rules engine answers. The card then names the fallback. The category and confidence are the same as the pipeline's rules answer.
+5. To run the analysis again for this one test, click **Analyse again**. The same order applies: correction, hint, then engine. In Auto mode, Analyse again does not re-check that the model is reachable. With a provider configured but unreachable, it tries the model, the call fails, and the rules engine answers. The card then names the fallback. The category and confidence are the same as the pipeline's rules answer.
 
 A correction is matched to the test, in the same project, and the most recent one wins. For example, a test corrected to Product Bug in one build comes back as Product Bug at 95 in the next, with the card reading "Produced by human review". No engine is called for it.
 
@@ -171,7 +171,7 @@ The **Analysis** panel on the same page sets the two runs' stored analyses side 
 
 On a run, the **Analysis** tab shows the run-level result: a verdict line, a summary and **What failed**. With no model, the summary ends with "This summary was built from the stored results; no language model is in use."
 
-To group the run's failures and look for shared causes, click **Analyze failures** (QA Engineer). This queues a deep analysis. Every stage of it has a rule-based fallback, so it also completes with no model.
+To group the run's failures and look for shared causes, click **Deep analyse** (QA Engineer). This queues a deep analysis. Every stage of it has a rule-based fallback, so it also completes with no model.
 
 ![Two proposed clusters from a deep analysis of one run. The first groups 3 failures in 3 tests under the error "Connection refused: billing-api:8443", with the root cause "Network connectivity issue: connection refused or reset" and an estimated confidence of 70%. The second groups 2 failures in 2 tests under one assertion error, at 55%.](images/failure-analysis-run-clusters.png)
 
@@ -179,9 +179,9 @@ To group the run's failures and look for shared causes, click **Analyze failures
 
 After it finishes, **What failed** lists each cluster with the number of tests in it and the buttons **Open test case**, **Decision trail** and **File defect**. **Proposed clusters** shows up to three clusters with a suggested root cause and a confidence. The tab also shows a composite risk score with its weights, and an **Analysis history** list where each run of the analysis is a version you can compare. With no model, the reasoning line says the recommendation was derived deterministically. The verdict on this tab describes one run. It is not the release decision; that is the release gate, covered in [release-go-no-go.md](release-go-no-go.md).
 
-The **Root cause** page (`/deep-investigate`, linked from the Failures sub-navigation) does the same per run with more control. Pick a run, check the **Pre-scan** (failures grouped by signature) and the cost estimate, optionally limit the run to some groups under **Run configuration**, then click **Run Deep Analysis**. The **Agent Investigation** section on that page (labelled *hypothesis loop*) also runs with no language model: it tests five explanations with fixed rules. With a model it adds one re-weighing call per explanation and a written narrative.
+The **Root cause** page (`/deep-investigate`, linked from the Failures sub-navigation) does the same per run with more control. Pick a run, check the **Pre-scan** (failures grouped by signature) and the cost estimate, optionally limit the run to some groups under **Run configuration**, then click **Deep analyse**. The **Agent Investigation** section on that page (labelled *hypothesis loop*) also runs with no language model: it tests five explanations with fixed rules. With a model it adds one re-weighing call per explanation and a written narrative.
 
-Deep analysis is on by default. An Admin can turn it off under **Admin**, then **AI configuration**. A request is then refused with a message that says so.
+Deep analysis is on by default. An Admin can turn it off under **Admin → AI → AI configuration**. A request is then refused with a message that says so.
 
 ## 7. Assign failures and track them in the Inbox
 

@@ -18,6 +18,7 @@ import { opened } from '../lib/inPage'
 import { assertHermetic, networkQuiet, openRollout, requestsTo } from '../lib/rollout'
 import { PROJECT_ID } from '../visual/production/fixtures'
 import { flakyQuarantineWorld, QA_ENGINEER, QUARANTINE_IDS } from '../visual/production/fixtures-notify-flaky'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
@@ -63,7 +64,7 @@ test('a QA lead proposes fp-04, approves it in the row, sees its SLA due date, a
 
   // Proposed → Approve: the existing inline form under the row.
   await tab(page, 'Proposed').click()
-  await expect(page).toHaveURL(/\/flaky\?tab=proposed$/)
+  await expect(page).toHaveURL((url) => /\/flaky\?tab=proposed$/.test(withoutScope(url)))
   const proposal = primary(page).locator(`[data-quarantine-id="${NEW_PROPOSAL_ID}"]`)
   await expect(proposal).toContainText('test_checkout_flow_4')
   await proposal.getByTestId('quarantine-approve').click()
@@ -76,7 +77,7 @@ test('a QA lead proposes fp-04, approves it in the row, sees its SLA due date, a
 
   // Quarantined: the test, with the day its SLA is due (14 days after the approval: 2 Oct).
   await tab(page, 'Quarantined').click()
-  await expect(page).toHaveURL(/\/flaky\?tab=quarantined$/)
+  await expect(page).toHaveURL((url) => /\/flaky\?tab=quarantined$/.test(withoutScope(url)))
   const quarantined = primary(page).locator(`[data-quarantine-id="${NEW_PROPOSAL_ID}"]`)
   await expect(quarantined).toContainText('test_checkout_flow_4')
   await expect(quarantined).toContainText('SLA due 2 Oct')
@@ -88,7 +89,7 @@ test('a QA lead proposes fp-04, approves it in the row, sees its SLA due date, a
   // Release, in the row.
   await quarantined.getByTestId('quarantine-release').click()
   await primary(page).getByTestId('quarantine-decision-form').getByTestId('quarantine-confirm').click()
-  await expect(page.getByText('Quarantine released')).toBeVisible()
+  await expect(page.getByText('Quarantine ended')).toBeVisible()
   expect(world.writes.at(-1)).toEqual({ line: `POST /api/v1/quarantine/${NEW_PROPOSAL_ID}/release`, body: {} })
   await expect(quarantined).toHaveCount(0)
   await tab(page, 'History').click()

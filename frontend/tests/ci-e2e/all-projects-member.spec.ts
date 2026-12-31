@@ -182,7 +182,7 @@ function open(page: Page, user: typeof USER, members: Scope, path: string, ready
 }
 
 test('a QA lead in two projects: All Projects stays selected; Overview, Runs and Trends read A + B with no project_id', async ({ page }) => {
-  const { api, errors } = await open(page, QA_LEAD, [A, B], '/overview', (p) => p.getByRole('heading', { level: 1, name: 'Dashboard' }))
+  const { api, errors } = await open(page, QA_LEAD, [A, B], '/overview', (p) => p.getByRole('heading', { level: 1, name: 'Home' }))
   await networkQuiet(page, api)
 
   // The top bar offers All Projects to a member of two projects, and keeps it.
@@ -223,7 +223,7 @@ test('a QA lead in two projects: All Projects stays selected; Overview, Runs and
 })
 
 test('a tester in ONE project: no All Projects option; a stored All Projects moves to their project, which the reads pin', async ({ page }) => {
-  const { api, errors } = await open(page, TESTER, [A], '/overview', (p) => p.getByRole('heading', { level: 1, name: 'Dashboard' }))
+  const { api, errors } = await open(page, TESTER, [A], '/overview', (p) => p.getByRole('heading', { level: 1, name: 'Home' }))
 
   await expect(picker(page)).toHaveValue(A)
   await expect(picker(page).locator('option')).toHaveText(['— Select project —', 'Checkout'])

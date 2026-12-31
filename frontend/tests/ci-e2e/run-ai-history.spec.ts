@@ -64,7 +64,7 @@ test('pick v1: its stored snapshot replaces the live sections; "Back to current"
   expect(params(page).get('report_version')).toBe('1')
   expect(params(page).get('tab')).toBe('analysis')
   await expect(snapshot.locator('[data-ai-snapshot-banner]')).toContainText('Viewing v1 (rules')
-  await expect(snapshot.locator('[data-ai-snapshot-section="verdict"]')).toContainText('CONDITIONAL_GO')
+  await expect(snapshot.locator('[data-ai-snapshot-section="verdict"]')).toContainText('Conditional')
   await expect(snapshot.locator('[data-ai-snapshot-section="summary"]')).toContainText('session store timeouts')
   await expect(snapshot.getByRole('link', { name: 'Open decision report v1' })).toHaveAttribute(
     'href', `/runs/${RUN_ID}?tab=evidence&report_version=1&ai_version=1`,
@@ -96,7 +96,7 @@ test('compare v1 with v2: the engine change first, then the verdict change and t
   const sections = diff.locator('[data-ai-diff-section]')
   await expect(sections.first()).toHaveAttribute('data-ai-diff-section', 'provenance')
   await expect(sections.first()).toContainText('The analysis engine changed between these versions (rules -> llm).')
-  await expect(diff.locator('[data-ai-diff-section="verdict"]')).toContainText('Verdict CONDITIONAL_GO -> NO_GO')
+  await expect(diff.locator('[data-ai-diff-section="verdict"]')).toContainText('Verdict Conditional -> No-Go')
   await expect(diff.locator('[data-ai-diff-category="PRODUCT_BUG"]')).toHaveText('PRODUCT_BUG +3')
   await expect(diff.locator(`[data-ai-diff-row="test"][data-test-fingerprint]`).first()).toContainText(
     `${TEST_CASE_NAME}`,
@@ -120,7 +120,7 @@ test('"vs previous run": #58 on main, verdict GO -> NO_GO, new / resolved / pers
   const previous = card(page)
   await expect(previous.locator('[data-previous-baseline]')).toHaveText(/^Compared with #58 \(Auth, main, \d+ (hours|days?) earlier\)$/)
   await expect(previous.locator('[data-previous-provenance]')).toContainText('Baseline analysed by rules; current by llm.')
-  await expect(previous.locator('[data-previous-verdict]')).toContainText('Verdict GO -> NO_GO')
+  await expect(previous.locator('[data-previous-verdict]')).toContainText('Verdict Go -> No-Go')
   await expect(previous.locator('[data-previous-new-causes]')).toContainText('Session token expiry before MFA')
   await expect(previous.locator('[data-previous-resolved]')).toContainText(HOSTILE_NAME)
   await expect(previous.locator('[data-previous-persisting]')).toContainText('Session store timeouts')

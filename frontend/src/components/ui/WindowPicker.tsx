@@ -1,4 +1,6 @@
+import { useEffect } from 'react'
 import { clsx } from 'clsx'
+import { reportPageScope } from '@/store/pageScopeStore'
 import { snapToAllowed, useTimeWindowStore } from '@/store/timeWindowStore'
 
 export const DEFAULT_WINDOW_OPTIONS = [1, 7, 14, 30, 90] as const
@@ -23,6 +25,10 @@ export function windowLabel(days: number): string {
  * `value` shows a page-held window instead of the store's (Trends opens on its
  * own 14 days without touching the setting); a click still calls `onChange`,
  * which defaults to writing the store.
+ *
+ * Issue 993: the window it shows as selected is reported to the scope strip
+ * under the top bar (`pageScopeStore`), so the strip names the window the page
+ * is drawn for (snapped, or page-held) and not only the stored one.
  */
 export default function WindowPicker({
   options = DEFAULT_WINDOW_OPTIONS,
@@ -39,6 +45,7 @@ export default function WindowPicker({
   const setDays = useTimeWindowStore((s) => s.setDays)
   const days = value ?? snapToAllowed(stored, options)
   const choose = onChange ?? setDays
+  useEffect(() => reportPageScope({ windowDays: days }), [days])
   return (
     <div role="radiogroup" aria-label="Time window" data-window-picker="" className={clsx('inline-flex items-center gap-1.5', className)}>
       {options.map((option) => {

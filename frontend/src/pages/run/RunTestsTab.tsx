@@ -43,7 +43,7 @@ import TestCaseBody from '@/pages/testCase/TestCaseBody'
 import { KindBadgeWithEvidence } from '@/components/failures/KindEvidence'
 import AttributionVerdictBadge from '@/components/failures/AttributionVerdictBadge'
 import { useRunAttribution, useTestCases } from '@/hooks/useRuns'
-import { useTableSort } from '@/hooks/useTableSort'
+import type { SortDir } from '@/hooks/useTableSort'
 import { serverReason } from '@/services/apiErrors'
 import { api } from '@/services/api'
 import type { AttributionItem } from '@/types/attribution'
@@ -149,12 +149,28 @@ export default function RunTestsTab({
     return map
   }, [attributionData])
 
+  // Issue 982: the sort is the SERVER's, over the whole run. Sorting the 25 rows on screen put the slowest test
+  // of the page first, while the slowest test of the run stayed on another page.
+  const [sortKey, setSortKey] = useState('')
+  const [sortDir, setSortDir] = useState<SortDir>('asc')
+  const toggleSort = (key: string) => {
+    if (sortKey === key) {
+      setSortDir((dir) => (dir === 'asc' ? 'desc' : 'asc'))
+    } else {
+      setSortKey(key)
+      // Duration opens slowest first: that is the question the column is sorted to answer.
+      setSortDir(key === 'duration_ms' ? 'desc' : 'asc')
+    }
+    // Another order is another list: start at its first page.
+    if (page !== 1) onPage(1)
+  }
   const { data, isLoading, error } = useTestCases(runId, {
     page, size: PAGE_SIZE,
     ...(statusFilter && { status: statusFilter }),
     ...(suiteFilter && { suite: suiteFilter }),
+    ...(sortKey && { sort: sortKey, order: sortDir }),
   })
-  const tcItems = (data?.items ?? []) as TestCase[]
+  const tcItems = useMemo(() => (data?.items ?? []) as TestCase[], [data])
   // D-72: the attribution is fetched once, but the list polls. When the pipeline writes a category onto a test
   // already on screen, the verdict beside it was computed before that, so fetch it again. A finished run's
   // categories never change, so it is never re-fetched there; a new page or filter only records what it shows.
@@ -171,10 +187,10 @@ export default function RunTestsTab({
     }
     if (changed) void refreshAttribution()
   }, [data, runId, refreshAttribution])
-  const { sorted, sortKey, sortDir, toggleSort } = useTableSort(tcItems, '', 'asc')
+  // Sorted: the server's order, as it came. Unsorted: failed and broken first within the page (a stable sort).
   const rows = useMemo(
-    () => (sortKey ? sorted : [...sorted].sort((a, b) => Number(isFailing(b.status)) - Number(isFailing(a.status)))),
-    [sorted, sortKey],
+    () => (sortKey ? tcItems : [...tcItems].sort((a, b) => Number(isFailing(b.status)) - Number(isFailing(a.status)))),
+    [tcItems, sortKey],
   )
   // The test open beside the list (`?test=`): a server id (a UUID), or a row
   // of this page; anything else is rejected before it can reach a request.
@@ -294,7 +310,7 @@ export default function RunTestsTab({
             })}
             {(run.unknown_tests ?? 0) > 0 && (
               <span
-                className={clsx(CHIP, 'border-dashed border-[var(--color-border)] text-[var(--status-broken)]')}
+                className={clsx(CHIP, 'border-dashed border-[var(--color-border)] text-[var(--status-broken-ink)]')}
                 title="Reported status was outside PASSED/FAILED/SKIPPED/BROKEN"
               >
                 <span>{run.unknown_tests} unrecognised</span>
@@ -320,7 +336,7 @@ export default function RunTestsTab({
             {isLoading ? (
               <div className="flex items-center justify-center py-20"><LoadingSpinner size="lg" /></div>
             ) : error ? (
-              <div className="flex items-center justify-center py-16 text-[var(--status-failed)] text-sm gap-2">
+              <div className="flex items-center justify-center py-16 text-[var(--status-failed-ink)] text-sm gap-2">
                 <span>Could not load test cases — {(error as Error)?.message ?? 'server error'}</span>
               </div>
             ) : !data?.items?.length ? (
@@ -446,7 +462,26 @@ export default function RunTestsTab({
                         >
                           <td className="td max-w-[280px]">
                             <div className="flex items-center gap-2">
-                              <p className="truncate text-[var(--color-text)] text-sm font-medium">{tc.test_name}</p>
+                              {/* Issue 1000: the name is a real link (its address is the test's own page, so a middle
+                                  click or "open in new tab" works). A plain click opens the test beside the list, as
+                                  the row does. */}
+                              <p className="min-w-0 truncate text-sm font-medium">
+                                <Link
+                                  to={`/runs/${runId}/tests/${tc.id}`}
+                                  data-test-link=""
+                                  title={tc.test_name}
+                                  className="text-[var(--color-text)] hover:underline"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    // A modified click is the browser's (a new tab), like any link.
+                                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+                                    e.preventDefault()
+                                    openHoldingHeight(tc.id)
+                                  }}
+                                >
+                                  {tc.test_name}
+                                </Link>
+                              </p>
                               {typeof tc.step_count === 'number' && tc.step_count > 0 && (
                                 <span
                                   title={`${tc.step_count} captured step${tc.step_count === 1 ? '' : 's'} — open to view the step tree`}
@@ -469,7 +504,7 @@ export default function RunTestsTab({
                               {retryAttempts(tc) > 1 && (
                                 <span
                                   title={`Passed on attempt ${retryAttempts(tc)} — this test needed ${retryAttempts(tc) - 1} retry${retryAttempts(tc) === 2 ? '' : 'ies'} to reach its final status`}
-                                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs font-medium tabular-nums flex-shrink-0 bg-[var(--color-bg-secondary)] text-[var(--status-flaky)]"
+                                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs font-medium tabular-nums flex-shrink-0 bg-[var(--color-bg-secondary)] text-[var(--status-flaky-ink)]"
                                 >
                                   <RotateCcw className="h-3 w-3" />
                                   attempt {retryAttempts(tc)}

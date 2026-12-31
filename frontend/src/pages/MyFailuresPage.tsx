@@ -11,6 +11,15 @@
  *       over its time and id; repeat count; age; Update status / Reassign.
  *       Row click → the backend-provided `navigation_url`. (The Status column
  *       and the static "Status: FAILED, BROKEN" chip are gone, §5.)
+ *       Issue 994: a search box, a sort on Test Suite and Age, and a Show
+ *       filter (`?view=triaged` lists the failures already triaged, each with
+ *       its status, so one can be found again and changed or put back) — all
+ *       three asked of the server. Each row has a checkbox: the bar above the
+ *       table sets one status on every ticked row, after asking with the
+ *       number of rows, through the single-row call a few at a time
+ *       (`inbox/triageModel.ts`). Every change, a row's or a bulk one, then
+ *       says how many rows changed and how many were refused, with Undo.
+ *       "Defect created" opens the defect form with the failure filled in.
  *   My executions (TM-5 X5) → the test cases of open test plan runs that are
  *       assigned to the reader (`inbox/ExecutionsTab.tsx`); its count is what
  *       has no result yet. Offered only where test plan runs are on.
@@ -27,13 +36,14 @@
  *
  * Project scope is driven by the project store (ALL_PROJECTS_ID = "all").
  */
-import { Suspense, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, CheckSquare, Clock, ExternalLink, Inbox, UserCog } from 'lucide-react'
+import { Suspense, useEffect, useState, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { AlertTriangle, CheckSquare, Clock, ExternalLink, Inbox, Search, Undo2, UserCog, X } from 'lucide-react'
 import { clsx } from 'clsx'
 import toast from 'react-hot-toast'
 import useSWR from 'swr'
 import { REFRESH_INTERVALS } from '@/config/refreshIntervals'
+import { InlineConfirm } from '@/components/ui/inPage/InlineConfirm'
 import { InlineFormSection } from '@/components/ui/inPage/InlineFormSection'
 import { InlineRowSection } from '@/components/ui/inPage/InlineRowSection'
 import { useInlineSlot, type InlineSlot } from '@/components/ui/inPage/useInlineSlot'
@@ -44,10 +54,10 @@ import WindowPicker from '@/components/ui/WindowPicker'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import EmptyState from '@/components/ui/EmptyState'
 import Pagination from '@/components/ui/Pagination'
-import { Table, Td, Th, Tr } from '@/components/ui/Table'
+import { Table, Td, Th, ThSort, Tr } from '@/components/ui/Table'
 import { useTabParam } from '@/components/ui/useTabParam'
 import { helpTopicParam } from '@/components/help/helpTopics'
-import { formatRunWhen } from '@/utils/formatters'
+import { formatRunWhen, shortAgo } from '@/utils/formatters'
 import { lazyWithRetry } from '@/utils/lazyWithRetry'
 import { runBuildLabel } from '@/utils/runOption'
 import { SEVERITY_STYLE, severityLevel } from '@/components/ui/severity'
@@ -63,6 +73,7 @@ import {
 } from '@/services/myFailuresService'
 import { appMutate } from '@/utils/swrCacheMutate'
 import type { MyFailureItem, TriageStatus } from '@/types/myFailures'
+import type { SortDir } from '@/hooks/useTableSort'
 import ActivityTab from './inbox/ActivityTab'
 import ApprovalsTab, { ApprovalsCountBadge } from './inbox/ApprovalsTab'
 import ChipFilter from './inbox/ChipFilter'
@@ -71,6 +82,11 @@ import InsightsTab from './inbox/InsightsTab'
 import { useMyExecutions } from '@/hooks/useMyExecutions'
 import { insightsSubtitle } from '@/components/insights/insightsModel'
 import { serverReason } from '@/services/apiErrors'
+import {
+  BULK_CONCURRENCY, REOPEN_CHOICE, TRIAGE_CHOICES, bulkChoices, bulkQuestion, defectDraft, defectNote, reportParts,
+  runLimited, sortParam, triageBefore, triageLabel,
+  type InboxSortKey, type TriageBefore, type TriageReport,
+} from './inbox/triageModel'
 
 // Time-window chips. The backend allows 1-365; surface the most useful four
 // (14d since WIN-01, so a fortnight picked on another page stays a fortnight).
@@ -81,6 +97,30 @@ const INBOX_TABS = ['assigned', 'executions', 'approvals', 'activity', 'insights
 
 // TM-5: the tab is offered to few, and brings the test plan run's own words.
 const ExecutionsTab = lazyWithRetry(() => import('./inbox/ExecutionsTab'))
+// Issue 994: the defect form is read only when a failure's status is set to "Defect created".
+const DefectIntakeModal = lazyWithRetry(() => import('@/components/defects/DefectIntakeModal'))
+
+// Which failures the list shows (`?view=`): the ones waiting for triage, or the ones already triaged.
+const TRIAGE_VIEWS = ['pending', 'triaged'] as const
+
+/** `value`, once it has stopped changing for `ms` (the search box: one request per pause, not per key). */
+function useDebounced<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms)
+    return () => clearTimeout(timer)
+  }, [value, ms])
+  return settled
+}
+
+/** The three reads a triage change or a reassignment makes stale: the list, the sidebar badge, the other-projects line. */
+function refreshInbox() {
+  for (const name of ['my-failures', 'my-failures-count', 'my-failures-count-unscoped']) {
+    void appMutate((key: unknown) => Array.isArray(key) && key[0] === name)
+  }
+}
+
+const refusal = (error: unknown) => serverReason(error) || 'The server refused the change.'
 
 function relativeAge(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime()
@@ -157,17 +197,93 @@ export default function MyFailuresPage() {
   const [scopeChoice, setScopeChoice] = useState<'mine' | 'team' | null>(null)
   const askedScope: 'mine' | 'team' = isQaLead ? (scopeChoice ?? 'team') : 'mine'
 
-  // The page number belongs to one (project, window, scope): changing any of
+  // Issue 994: which failures are listed, the search (sent once typing pauses) and the header sort.
+  const [view, setView] = useTabParam(TRIAGE_VIEWS, 'pending', 'view')
+  const triaged = view === 'triaged'
+  const [searchText, setSearchText] = useState('')
+  const q = useDebounced(searchText.trim(), 300)
+  const [sort, setSort] = useState<{ key: InboxSortKey | null; dir: SortDir }>({ key: null, dir: 'asc' })
+  const sortValue = sortParam(sort.key, sort.dir)
+  // First click: suites A to Z, the oldest failure first (the list already opens newest first);
+  // second: the other way; third: back to the list's own order.
+  const onSort = (key: string) =>
+    setSort((current) => {
+      const first: SortDir = key === 'age' ? 'desc' : 'asc'
+      if (current.key !== key) return { key: key as InboxSortKey, dir: first }
+      if (current.dir === first) return { key: current.key, dir: first === 'asc' ? 'desc' : 'asc' }
+      return { key: null, dir: 'asc' }
+    })
+
+  // The page number belongs to one (project, window, scope, view, search, order): changing any of
   // them starts again at page 1. Derived rather than reset in an effect.
-  const listKey = `${activeProjectId}:${days}:${askedScope}`
+  const listKey = `${activeProjectId}:${days}:${askedScope}:${view}:${q}:${sortValue ?? ''}`
   const [paging, setPaging] = useState({ listKey, page: 1 })
   const page = paging.listKey === listKey ? paging.page : 1
   const setPage = (next: number) => setPaging({ listKey, page: next })
 
-  const { data, isLoading, error } = useMyFailures({ days, page, size, scope: askedScope }, (answer) => {
-    // The page asked for has emptied: show the page that is the last one now.
-    if (page > Math.max(1, answer.pages)) setPage(Math.max(1, answer.pages))
-  })
+  const { data, isLoading, error } = useMyFailures(
+    { days, page, size, scope: askedScope, q: q || undefined, triage: view, sort: sortValue },
+    (answer) => {
+      // The page asked for has emptied: show the page that is the last one now.
+      if (page > Math.max(1, answer.pages)) setPage(Math.max(1, answer.pages))
+    },
+  )
+
+  // The ticked rows. Only rows on the page count: a tick for a row that has left it is ignored.
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set())
+  const rows = data?.items ?? []
+  const selectedRows = rows.filter((item) => picked.has(item.id))
+  const allSelected = rows.length > 0 && selectedRows.length === rows.length
+  const togglePicked = (id: string, on: boolean) =>
+    setPicked((current) => {
+      const next = new Set(rows.filter((item) => current.has(item.id)).map((item) => item.id))
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+
+  // The bulk change: the status to set, the question asked before anything is sent (with the rows as
+  // they were when Apply was pressed), and the outcome of the last change, a row's or a bulk one.
+  const statusChoices = bulkChoices(triaged)
+  const [bulkChoice, setBulkChoice] = useState<TriageStatus>('REVIEWED_APPROVED')
+  const bulkStatus = statusChoices.some((choice) => choice.value === bulkChoice) ? bulkChoice : statusChoices[0].value
+  const [pendingBulk, setPendingBulk] = useState<{ status: TriageStatus; rows: TriageBefore[] } | null>(null)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [report, setReport] = useState<TriageReport | null>(null)
+  const [undoBusy, setUndoBusy] = useState(false)
+
+  /** Send one status for each row, a few at a time, and sort the answers into changed and refused. */
+  async function sendEach(list: TriageBefore[], body: (row: TriageBefore) => { status: TriageStatus; notes: string | null }) {
+    const settled = await runLimited(list, BULK_CONCURRENCY, (row) => myFailuresService.updateTriageStatus(row.id, body(row)))
+    return {
+      done: settled.filter((result) => result.ok).map((result) => result.item),
+      failed: settled.flatMap((result) =>
+        result.ok ? [] : [{ id: result.item.id, testName: result.item.testName, reason: refusal(result.error) }]),
+    }
+  }
+
+  async function applyBulk() {
+    if (!pendingBulk) return
+    const { status, rows: asked } = pendingBulk
+    setBulkBusy(true)
+    // A triaged row keeps its notes under its new status; going back to pending clears them (the server's rule).
+    const outcome = await sendEach(asked, (row) => ({ status, notes: status === 'PENDING_REVIEW' ? null : row.notes }))
+    setReport({ kind: 'set', to: status, ...outcome })
+    // What was refused stays ticked, to try again or to open one by one.
+    setPicked(new Set(outcome.failed.map((row) => row.id)))
+    setPendingBulk(null)
+    setBulkBusy(false)
+    refreshInbox()
+  }
+
+  async function undoLast() {
+    if (!report || report.kind !== 'set' || report.done.length === 0) return
+    setUndoBusy(true)
+    const outcome = await sendEach(report.done, (row) => ({ status: row.status, notes: row.notes }))
+    setReport({ kind: 'undo', ...outcome })
+    setUndoBusy(false)
+    refreshInbox()
+  }
   // The role in the project decides whose failures a lead reads there, and the
   // answer says which it was: asked for the team's and answered with `mine`,
   // the page is a personal inbox and offers no team scope.
@@ -284,6 +400,27 @@ export default function MyFailuresPage() {
                 />
               </>
             )}
+            <span className="w-px h-4" style={{ background: 'var(--color-border)' }} aria-hidden />
+            <ChipFilter
+              label="Show"
+              value={view}
+              onChange={setView}
+              options={[
+                { id: 'pending', label: 'Pending review', title: 'Failures waiting for triage' },
+                { id: 'triaged', label: 'Triaged', title: 'Failures that already have a triage status, the most recently triaged first' },
+              ]}
+            />
+            <label className="relative inline-flex items-center">
+              <Search className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-[var(--color-text-faint)]" aria-hidden />
+              <input
+                type="search"
+                aria-label="Search failures"
+                value={searchText}
+                onChange={(event) => setSearchText(event.target.value.slice(0, 100))}
+                placeholder="Search test, suite or error"
+                className="w-56 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-secondary)] py-1 pl-7 pr-2 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-faint)] focus:border-[var(--color-accent)] focus:outline-none"
+              />
+            </label>
             {data?.unresolved_total !== undefined && (
               <span className="ml-auto text-xs text-[var(--color-text-muted)]">
                 {data.unresolved_total === 0
@@ -307,13 +444,72 @@ export default function MyFailuresPage() {
 
           {/* Body: the page's primary content */}
           <section data-primary="" aria-label="Assigned failures" className="space-y-3">
+            {report && (
+              <TriageReportBar
+                report={report}
+                busy={undoBusy}
+                onUndo={() => void undoLast()}
+                onShowTriaged={!triaged && report.kind === 'set' && report.to !== 'PENDING_REVIEW' ? () => setView('triaged') : undefined}
+                onDismiss={() => setReport(null)}
+              />
+            )}
+            {pendingBulk ? (
+              <InlineConfirm
+                message={bulkQuestion(pendingBulk.rows.length, pendingBulk.status, triaged)}
+                confirmLabel={`Update ${pendingBulk.rows.length} ${pendingBulk.rows.length === 1 ? 'failure' : 'failures'}`}
+                busy={bulkBusy}
+                onConfirm={() => void applyBulk()}
+                onCancel={() => setPendingBulk(null)}
+                testId="inbox-bulk-confirm"
+              />
+            ) : selectedRows.length > 0 ? (
+              <div
+                role="group"
+                aria-label="Selected failures"
+                data-testid="inbox-bulk-bar"
+                className="flex flex-wrap items-center gap-2 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-3 py-2 text-sm text-[var(--color-text)]"
+              >
+                <span><strong className="tabular-nums">{selectedRows.length}</strong> selected</span>
+                <label htmlFor="inbox-bulk-status" className="text-xs text-[var(--color-text-muted)]">Set status to</label>
+                <select
+                  id="inbox-bulk-status"
+                  value={bulkStatus}
+                  onChange={(event) => setBulkChoice(event.target.value as TriageStatus)}
+                  className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-xs text-[var(--color-text)] focus:border-[var(--color-accent)] focus:outline-none"
+                >
+                  {statusChoices.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+                </select>
+                <button
+                  type="button"
+                  className="btn-primary btn-sm"
+                  onClick={() => setPendingBulk({ status: bulkStatus, rows: selectedRows.map(triageBefore) })}
+                >
+                  Apply
+                </button>
+                <button type="button" className="btn-secondary text-xs" onClick={() => setPicked(new Set())}>Clear selection</button>
+                <span className="basis-full text-2xs text-[var(--color-text-muted)]">
+                  &quot;Defect created&quot; is set from a failure&apos;s own Update status: it opens the defect form.
+                </span>
+              </div>
+            ) : null}
             {isLoading && !data ? (
               <div className="flex items-center justify-center py-16"><LoadingSpinner size="lg" /></div>
             ) : error ? (
-              <div className="flex items-center gap-2 text-sm text-[var(--status-broken)] bg-[var(--status-broken-bg)]/20 border border-[var(--status-broken-bd)]/30 rounded px-3 py-3">
+              <div className="flex items-center gap-2 text-sm text-[var(--status-broken-ink)] bg-[var(--status-broken-bg)]/20 border border-[var(--status-broken-bd)]/30 rounded px-3 py-3">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
                 Couldn’t load your failures. The inbox will retry automatically.
               </div>
+            ) : data && data.items.length === 0 && (q || triaged) ? (
+              // A search or the Triaged list with nothing in it is not "caught up": say what was asked.
+              <EmptyState
+                title={q ? `No failures match "${q}"` : 'No triaged failures'}
+                description={
+                  q
+                    ? `Nothing ${triaged ? 'triaged' : 'waiting for triage'} in ${windowText} has "${q}" in its test, suite or error. Clear the search to see the whole list.`
+                    : `No failure from ${windowText} has a triage status yet. A failure shows here once its status is set.`
+                }
+                icon={<Inbox className="h-6 w-6" />}
+              />
             ) : !data || data.items.length === 0 ? (
               <EmptyState
                 title={effectiveScope === 'team' ? 'No open team failures' : 'You’re caught up'}
@@ -336,9 +532,19 @@ export default function MyFailuresPage() {
                 <Table density="dense" aria-label="Assigned failures">
                   <thead>
                     <tr>
-                      <Th className="w-2 whitespace-nowrap">{/* severity dot */}</Th>
+                      {/* The row's tick and its severity dot share the first column (still seven columns). */}
+                      <Th className="w-2 whitespace-nowrap">
+                        <input
+                          type="checkbox"
+                          aria-label="Select all failures on this page"
+                          checked={allSelected}
+                          ref={(box) => { if (box) box.indeterminate = selectedRows.length > 0 && !allSelected }}
+                          onChange={(event) => setPicked(event.target.checked ? new Set(rows.map((item) => item.id)) : new Set())}
+                          className="h-3.5 w-3.5 align-middle"
+                        />
+                      </Th>
                       <Th className="whitespace-nowrap">Test</Th>
-                      <Th className="whitespace-nowrap">Test Suite</Th>
+                      <ThSort label="Test Suite" sortKey="suite" currentKey={sort.key} dir={sort.dir} onSort={onSort} className="whitespace-nowrap" />
                       <Th className="whitespace-nowrap">Run</Th>
                       <Th
                         numeric
@@ -347,7 +553,16 @@ export default function MyFailuresPage() {
                       >
                         Failures
                       </Th>
-                      <Th className="whitespace-nowrap">Age</Th>
+                      <ThSort
+                        label="Age"
+                        sortKey="age"
+                        currentKey={sort.key}
+                        dir={sort.dir}
+                        onSort={onSort}
+                        className="whitespace-nowrap"
+                        title="How long ago the failure happened"
+                      />
+                      {triaged && <Th className="whitespace-nowrap">Status</Th>}
                       <Th className="w-4 whitespace-nowrap">{/* open */}</Th>
                     </tr>
                   </thead>
@@ -361,6 +576,9 @@ export default function MyFailuresPage() {
                           item={item}
                           windowDays={days}
                           canReassign={isQaLead}
+                          triaged={triaged}
+                          selected={picked.has(item.id)}
+                          onSelect={(on) => togglePicked(item.id, on)}
                           onOpen={() => navigate(item.navigation_url)}
                           onReassign={() => formSlot.open(reassignKey)}
                           onTriage={() => formSlot.open(triageKey)}
@@ -369,20 +587,15 @@ export default function MyFailuresPage() {
                               <TriageStatusModal
                                 failure={item}
                                 slot={formSlot}
+                                triaged={triaged}
                                 onClose={() => closeForm(triageKey)}
-                                onUpdated={() => {
+                                onUpdated={(outcome) => {
                                   closeForm(triageKey)
+                                  // The bar above the table says what changed and offers Undo.
+                                  setReport(outcome)
                                   // Any non-PENDING_REVIEW status drops the row off the
                                   // inbox — refetch so the count + page reflect that.
-                                  void appMutate(
-                                    (key: unknown) => Array.isArray(key) && key[0] === 'my-failures',
-                                  )
-                                  void appMutate(
-                                    (key: unknown) => Array.isArray(key) && key[0] === 'my-failures-count',
-                                  )
-                                  void appMutate(
-                                    (key: unknown) => Array.isArray(key) && key[0] === 'my-failures-count-unscoped',
-                                  )
+                                  refreshInbox()
                                 }}
                               />
                             ) : formSlot.openKey === reassignKey ? (
@@ -396,15 +609,7 @@ export default function MyFailuresPage() {
                                   // inbox — refetch instead of relying on optimistic
                                   // splice, since `failure_count` and pagination would
                                   // otherwise drift.
-                                  void appMutate(
-                                    (key: unknown) => Array.isArray(key) && key[0] === 'my-failures',
-                                  )
-                                  void appMutate(
-                                    (key: unknown) => Array.isArray(key) && key[0] === 'my-failures-count',
-                                  )
-                                  void appMutate(
-                                    (key: unknown) => Array.isArray(key) && key[0] === 'my-failures-count-unscoped',
-                                  )
+                                  refreshInbox()
                                 }}
                               />
                             ) : null
@@ -431,6 +636,9 @@ function FailureRow({
   item,
   windowDays,
   canReassign,
+  triaged,
+  selected,
+  onSelect,
   onOpen,
   onReassign,
   onTriage,
@@ -439,6 +647,10 @@ function FailureRow({
   item: MyFailureItem
   windowDays: number
   canReassign: boolean
+  /** The Triaged list: the row also says its status, its notes and when it was set. */
+  triaged: boolean
+  selected: boolean
+  onSelect: (on: boolean) => void
   onOpen: () => void
   onReassign: () => void
   onTriage: () => void
@@ -472,11 +684,20 @@ function FailureRow({
     <>
     {/* The rows' lines are the body's `divide-y` (none under the last row, inside the box's own edge). */}
     <Tr onClick={onOpen} className="border-b-0">
-      <Td>
+      <Td className="whitespace-nowrap">
+        <input
+          type="checkbox"
+          aria-label={`Select ${item.test_name}`}
+          checked={selected}
+          // The row's own click opens the test: a tick must not.
+          onClick={(event) => event.stopPropagation()}
+          onChange={(event) => onSelect(event.target.checked)}
+          className="mr-2 h-3.5 w-3.5 align-middle"
+        />
         <span
           data-testid="severity-dot"
           data-severity={dot ? (item.severity || '').toLowerCase() : 'unknown'}
-          className="inline-block h-2 w-2 rounded-full"
+          className="inline-block h-2 w-2 rounded-full align-middle"
           style={dot
             ? { background: dot }
             : { background: 'transparent', border: '1px solid var(--color-text-faint)' }}
@@ -490,9 +711,16 @@ function FailureRow({
           1,134 px card at 1440 (974 at 1280): the card's `overflow-hidden`
           cut off the row actions (P6 fold budget, `fold-budget.spec.ts`). */}
       <Td className="w-full max-w-0" data-col="test">
-        <div className="text-[var(--color-text)] font-medium truncate" title={item.test_name}>
+        {/* A real link with a hover style, so the row reads as something that opens (issue 1000). The
+            whole row still opens the same address; the link's own click must not open it twice. */}
+        <Link
+          to={item.navigation_url}
+          onClick={(event) => event.stopPropagation()}
+          className="block truncate font-medium text-[var(--color-text)] hover:underline"
+          title={item.test_name}
+        >
           {item.test_name}
-        </div>
+        </Link>
         {detail && (
           <div className="text-2xs text-[var(--color-text-muted)] truncate" title={detail} data-row-detail="">
             {item.error_message && <span className="font-mono">{item.error_message}</span>}
@@ -557,6 +785,16 @@ function FailureRow({
           {relativeAge(item.created_at)}
         </span>
       </Td>
+      {triaged && (
+        <Td className="text-xs" data-col="triage-status">
+          <div className="whitespace-nowrap text-[var(--color-text)]">{triageLabel(item.triage_status)}</div>
+          {(item.triage_updated_at || item.triage_notes) && (
+            <div className="max-w-[220px] truncate text-2xs text-[var(--color-text-muted)]" title={item.triage_notes || undefined}>
+              {[item.triage_updated_at ? shortAgo(item.triage_updated_at) : null, item.triage_notes].filter(Boolean).join(' · ')}
+            </div>
+          )}
+        </Td>
+      )}
       <Td className="text-right whitespace-nowrap">
         {/* Triage-status button — visible to anyone (the row is in their
             inbox, so they ARE the assignee). The backend independently
@@ -565,7 +803,7 @@ function FailureRow({
           type="button"
           onClick={e => { e.stopPropagation(); onTriage() }}
           className="inline-flex items-center gap-1 text-2xs px-1.5 py-0.5 mr-1.5 rounded border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)]"
-          title="Update triage status (drops the row off your inbox)"
+          title={triaged ? 'Change the status, or put the failure back to pending review' : 'Update triage status (drops the row off your inbox)'}
         >
           <CheckSquare className="h-3 w-3" /> Update status
         </button>
@@ -584,8 +822,8 @@ function FailureRow({
         <ExternalLink className="h-3.5 w-3.5 text-[var(--color-text-faint)] inline-block" />
       </Td>
     </Tr>
-    {/* Across all seven columns; its content can never widen the table (InlineRowSection). */}
-    {below ? <InlineRowSection colSpan={7}>{below}</InlineRowSection> : null}
+    {/* Across every column (seven; eight with the Triaged list's Status); its content can never widen the table (InlineRowSection). */}
+    {below ? <InlineRowSection colSpan={triaged ? 8 : 7}>{below}</InlineRowSection> : null}
     </>
   )
 }
@@ -696,7 +934,7 @@ function ReassignModal({
         {loading ? (
           <div className="py-8 flex justify-center"><LoadingSpinner /></div>
         ) : error ? (
-          <div className="text-xs text-[var(--status-broken)] bg-[var(--status-broken-bg)]/20 border border-[var(--status-broken-bd)]/30 rounded px-3 py-2">
+          <div className="text-xs text-[var(--status-broken-ink)] bg-[var(--status-broken-bg)]/20 border border-[var(--status-broken-bd)]/30 rounded px-3 py-2">
             {error}
           </div>
         ) : !hasAny ? (
@@ -733,61 +971,96 @@ function ReassignModal({
 }
 
 
-const TRIAGE_CHOICES: Array<{
-  value: TriageStatus
-  label: string
-  description: string
-}> = [
-  // ``PENDING_REVIEW`` is intentionally absent: this modal is for
-  // resolving the row, not for rolling back. A QA Lead reassigning the
-  // failure handles the "I'm not the right person" case.
-  {
-    value: 'REVIEWED_APPROVED',
-    label: 'Reviewed & approved',
-    description: "I looked at it — no action needed.",
-  },
-  {
-    value: 'DEFECT_CREATED',
-    label: 'Defect created',
-    description: 'A defect/bug has been logged. Paste the link in the notes.',
-  },
-  {
-    value: 'AUTOMATION_SCRIPT_ISSUE',
-    label: 'Automation script issue',
-    description: "Test code bug — not a product defect. Fix the test, not the product.",
-  },
-  {
-    value: 'FLAKY_TEST',
-    label: 'Flaky test',
-    description: 'Nondeterministic — candidate for the quarantine workflow.',
-  },
-  {
-    value: 'WONT_FIX',
-    label: "Won't fix",
-    description: 'Deprecated test or accepted failure. Note why.',
-  },
-]
+/**
+ * The outcome of the last triage change, above the table (issue 994): how many
+ * failures changed and how many the server refused, with Undo (the same call,
+ * with each failure's previous status and notes) and a way to the Triaged list.
+ */
+function TriageReportBar({
+  report,
+  busy,
+  onUndo,
+  onShowTriaged,
+  onDismiss,
+}: {
+  report: TriageReport
+  busy: boolean
+  onUndo: () => void
+  /** Absent in the Triaged list, and after a change that put failures back. */
+  onShowTriaged?: () => void
+  onDismiss: () => void
+}) {
+  const words = reportParts(report)
+  const canUndo = report.kind === 'set' && report.done.length > 0
+  return (
+    <div
+      role="status"
+      data-testid="inbox-triage-report"
+      className="flex flex-wrap items-center gap-2 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-3 py-2 text-sm text-[var(--color-text)]"
+    >
+      <p className="m-0 min-w-0 flex-1">
+        {words.done}
+        {words.failed && <span className="text-[var(--status-failed-ink)]" data-report-failed="">{words.done ? ' ' : ''}{words.failed}</span>}
+        {words.note && <span className="text-[var(--color-text-muted)]"> {words.note}</span>}
+      </p>
+      {canUndo && (
+        <button type="button" className="btn-secondary inline-flex items-center gap-1 text-xs" onClick={onUndo} disabled={busy}>
+          {busy ? <LoadingSpinner size="sm" /> : <Undo2 className="h-3 w-3" aria-hidden />}
+          Undo
+        </button>
+      )}
+      {canUndo && onShowTriaged && (
+        <button type="button" className="text-xs text-[var(--color-accent)] hover:underline" onClick={onShowTriaged}>
+          Show triaged
+        </button>
+      )}
+      <button
+        type="button"
+        aria-label="Dismiss"
+        onClick={onDismiss}
+        className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--color-text-muted)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]"
+      >
+        <X className="h-3.5 w-3.5" aria-hidden />
+      </button>
+    </div>
+  )
+}
 
 
 /**
  * Update a failure's triage status: a form IN THE PAGE (W27 PAN-04), under
  * the failure's row, named by its heading "Update triage status".
+ *
+ * Issue 994: "Defect created" continues to the defect form with the failure
+ * filled in (the status is set once the defect exists; "Set status only" is
+ * for a defect already logged elsewhere). In the Triaged list the form opens
+ * on the failure's status and notes, and also offers the way back to pending.
  */
 function TriageStatusModal({
   failure,
   onClose,
   onUpdated,
   slot,
+  triaged = false,
 }: {
   failure: MyFailureItem
   onClose: () => void
-  onUpdated: () => void
+  /** The status was set: what it was before (for Undo) and what it is now. */
+  onUpdated: (outcome: TriageReport) => void
   /** The table's slot: one row form open; a changed status or notes ask before it is replaced. */
   slot?: InlineSlot
+  /** Opened from the Triaged list. */
+  triaged?: boolean
 }) {
-  const [selected, setSelected] = useState<TriageStatus>('REVIEWED_APPROVED')
-  const [notes, setNotes] = useState<string>('')
+  const choices = triaged ? [REOPEN_CHOICE, ...TRIAGE_CHOICES] : TRIAGE_CHOICES
+  const [selected, setSelected] = useState<TriageStatus>(
+    triaged && failure.triage_status ? failure.triage_status : 'REVIEWED_APPROVED',
+  )
+  const [notes, setNotes] = useState<string>(triaged ? (failure.triage_notes ?? '') : '')
   const [submitting, setSubmitting] = useState(false)
+  // 'defect': the defect form has replaced the status form, in the same row.
+  const [step, setStep] = useState<'status' | 'defect'>('status')
+  const before = triageBefore(failure)
 
   async function handleSubmit() {
     setSubmitting(true)
@@ -796,8 +1069,7 @@ function TriageStatusModal({
         status: selected,
         notes: notes.trim() || null,
       })
-      toast.success(`Status updated to ${selected.replace(/_/g, ' ').toLowerCase()}`)
-      onUpdated()
+      onUpdated({ kind: 'set', to: selected, done: [before], failed: [] })
     } catch (err: unknown) {
       const detail = serverReason(err)
       toast.error(detail || 'Failed to update status')
@@ -806,6 +1078,37 @@ function TriageStatusModal({
     }
   }
 
+  if (step === 'defect') {
+    const draft = defectDraft(failure, window.location.origin)
+    return (
+      <Suspense fallback={<div className="flex justify-center py-6"><LoadingSpinner /></div>}>
+        <DefectIntakeModal
+          projectId={failure.project_id}
+          prefillTitle={draft.title}
+          prefillDescription={draft.description}
+          prefillTestName={failure.test_name}
+          prefillSuiteName={failure.suite_name}
+          intro="This failure is filled in: check it, then create the defect. Its status becomes Defect created."
+          slot={slot}
+          onClose={onClose}
+          onCreated={async (created) => {
+            try {
+              await myFailuresService.updateTriageStatus(failure.id, {
+                status: 'DEFECT_CREATED',
+                notes: defectNote(created, notes),
+              })
+              onUpdated({ kind: 'set', to: 'DEFECT_CREATED', done: [before], failed: [], defectCreated: true })
+            } catch (err: unknown) {
+              // The defect exists; only the failure's status is still what it was.
+              toast.error(`The defect was created, but the failure's status was not changed: ${refusal(err)}`)
+            }
+          }}
+        />
+      </Suspense>
+    )
+  }
+
+  const toDefectForm = selected === 'DEFECT_CREATED'
   return (
     <InlineFormSection
       title="Update triage status"
@@ -813,7 +1116,9 @@ function TriageStatusModal({
         <>
           <p className="text-xs text-[var(--color-text-muted)] m-0 truncate">{failure.test_name}</p>
           <p className="text-2xs text-[var(--color-text-faint)] mt-0.5 mb-0">
-            Anything other than &quot;Pending review&quot; removes this row from your inbox.
+            {triaged
+              ? '"Pending review" puts this failure back in your inbox.'
+              : 'Anything other than "Pending review" removes this row from your inbox. You can undo it afterwards.'}
           </p>
         </>
       }
@@ -829,21 +1134,39 @@ function TriageStatusModal({
           >
             Cancel
           </button>
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={submitting}
-            className="btn-primary btn-sm flex items-center gap-1.5"
-          >
-            {submitting && <LoadingSpinner size="sm" />}
-            {submitting ? 'Saving…' : 'Update status'}
-          </button>
+          {toDefectForm ? (
+            <>
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={submitting}
+                title="For a defect that is already logged elsewhere: put its link in the notes"
+                className="btn-secondary btn-sm flex items-center gap-1.5"
+              >
+                {submitting && <LoadingSpinner size="sm" />}
+                {submitting ? 'Saving…' : 'Set status only'}
+              </button>
+              <button type="button" onClick={() => setStep('defect')} disabled={submitting} className="btn-primary btn-sm">
+                Open defect form
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={submitting}
+              className="btn-primary btn-sm flex items-center gap-1.5"
+            >
+              {submitting && <LoadingSpinner size="sm" />}
+              {submitting ? 'Saving…' : 'Update status'}
+            </button>
+          )}
         </>
       }
     >
       <div className="max-w-md">
         <div role="radiogroup" aria-label="New triage status" className="space-y-1 mb-3">
-          {TRIAGE_CHOICES.map(choice => (
+          {choices.map(choice => (
             <label
               key={choice.value}
               className={clsx(

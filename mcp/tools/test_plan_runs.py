@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 import client as api  # type: ignore[import]
+from parameters import PLAN_ITEM_STATUSES, PLAN_STATUSES, PlanItemStatus, PlanStatus, canonical  # type: ignore[import]
 import release_resolver  # type: ignore[import]
 import untrusted  # type: ignore[import]
 from tools.test_management import _cell, _fixed_cell, short_id
@@ -68,7 +69,7 @@ def register(mcp) -> None:  # noqa: ANN001
     @mcp.tool()
     async def list_test_plans(
         project_id: str,
-        status: Optional[str] = None,
+        status: Optional[PlanStatus] = None,
         page: int = 1,
         size: int = 25,
     ) -> dict:
@@ -84,6 +85,7 @@ def register(mcp) -> None:  # noqa: ANN001
 
         Returns {ok, project_id, summary, items, total, page, pages, more}.
         """
+        status = canonical(status, PLAN_STATUSES)
         try:
             pid = await release_resolver.resolve_project(project_id)
         except release_resolver.UnresolvedName as exc:
@@ -109,7 +111,7 @@ def register(mcp) -> None:  # noqa: ANN001
     async def get_test_plan_run(
         plan_id: Optional[str] = None,
         plan_run_id: Optional[str] = None,
-        status: Optional[str] = None,
+        status: Optional[PlanItemStatus] = None,
         search: Optional[str] = None,
         page: int = 1,
         size: int = 50,
@@ -132,6 +134,7 @@ def register(mcp) -> None:  # noqa: ANN001
         that was never run answers {ok: false, code: "no_run"}: a person
         starts a run on the plan's page or with `testlookup plans run create`.
         """
+        status = canonical(status, PLAN_ITEM_STATUSES)
         if not plan_id and not plan_run_id:
             return {"ok": False, "status_code": 400, "code": "nothing_named",
                     "detail": "Pass plan_id (from list_test_plans) or plan_run_id."}

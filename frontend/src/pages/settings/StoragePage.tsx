@@ -21,6 +21,28 @@ import {
 
 const HELP_TOPIC = helpTopicParam('/settings/storage')
 
+/**
+ * One store's connection: a SOLID status dot, the store's name, and the word. The dot used the chip tint
+ * (`--status-<s>-bg`, the status colour at 15 %), about 1.2:1 on the card, and was the only sign (issue 986).
+ */
+function StoreStatus({ name, connected }: { name: string; connected: boolean }) {
+  return (
+    <>
+      <span
+        aria-hidden="true"
+        className={`w-2 h-2 shrink-0 rounded-full ${connected ? 'bg-[var(--ui-success)]' : 'bg-[var(--ui-danger)]'}`}
+      />
+      <span className="text-sm text-[var(--color-text-secondary)]">{name}</span>
+      <span
+        data-store-status={connected ? 'connected' : 'unreachable'}
+        className={`ml-auto text-xs ${connected ? 'text-[var(--color-text-muted)]' : 'text-[var(--ui-danger-ink)]'}`}
+      >
+        {connected ? 'Connected' : 'Unreachable'}
+      </span>
+    </>
+  )
+}
+
 export default function StoragePage() {
   const { isAdmin } = usePermissions()
   const [config, setConfig] = useState<StorageConfigRead | null>(null)
@@ -95,7 +117,7 @@ export default function StoragePage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="Data & Storage"
+        title="Data & storage"
         subtitle="Database connections, object storage, and vector store"
         helpTopic={HELP_TOPIC}
       />
@@ -110,16 +132,13 @@ export default function StoragePage() {
             <p className="text-xs text-[var(--color-text-muted)]">Connection details are configured via environment variables and masked for security.</p>
             <div className="grid grid-cols-3 gap-3">
               <div className="flex items-center gap-2 bg-[var(--color-bg-card)]/50 rounded px-3 py-2">
-                <div className={`w-2 h-2 rounded-full ${config.postgres_connected ? 'bg-[var(--status-passed-bg)]' : 'bg-[var(--status-failed-bg)]'}`} />
-                <span className="text-sm text-[var(--color-text-muted)]">PostgreSQL</span>
+                <StoreStatus name="PostgreSQL" connected={config.postgres_connected} />
               </div>
               <div className="flex items-center gap-2 bg-[var(--color-bg-card)]/50 rounded px-3 py-2">
-                <div className={`w-2 h-2 rounded-full ${config.mongo_connected ? 'bg-[var(--status-passed-bg)]' : 'bg-[var(--status-failed-bg)]'}`} />
-                <span className="text-sm text-[var(--color-text-muted)]">MongoDB</span>
+                <StoreStatus name="MongoDB" connected={config.mongo_connected} />
               </div>
               <div className="flex items-center gap-2 bg-[var(--color-bg-card)]/50 rounded px-3 py-2">
-                <div className={`w-2 h-2 rounded-full ${config.redis_connected ? 'bg-[var(--status-passed-bg)]' : 'bg-[var(--status-failed-bg)]'}`} />
-                <span className="text-sm text-[var(--color-text-muted)]">Redis</span>
+                <StoreStatus name="Redis" connected={config.redis_connected} />
               </div>
             </div>
           </div>

@@ -8,7 +8,9 @@
  *
  * D-142: a quick look names the policy rules it could not check (`input_snapshot.rules_not_checked`).
  */
-import { DECISION_LABEL } from '@/components/ui/statusVocabulary'
+import { DECISION_LABEL, decisionKey, decisionLabel } from '@/components/ui/statusVocabulary'
+import { policyWordsIn, ruleTypeLabel } from '@/content/labels'
+import { describeDowngrade } from '@/utils/passRateBands'
 
 type Snapshot = Record<string, unknown> | null | undefined
 
@@ -120,8 +122,9 @@ export function rulesNotChecked(snapshot: Snapshot): string[] {
   return list
     .map((rule) => {
       const r = record(rule)
-      const name = r?.name ?? r?.type
-      return typeof name === 'string' && name.trim() ? name.trim() : null
+      // A rule with no name is named by its type IN WORDS (issue 998), never by the stored `perf_regression`.
+      if (typeof r?.name === 'string' && r.name.trim()) return r.name.trim()
+      return typeof r?.type === 'string' && r.type.trim() ? ruleTypeLabel(r.type.trim()) : null
     })
     .filter((name): name is string => name !== null)
 }
@@ -137,4 +140,97 @@ export interface BandFloor {
   release_readiness_band?: string | null
   pass_rate_bands?: PassRateBands | null
   band_held_back?: boolean | null
+}
+
+// ── The ONE rule that decided (issue 992) ───────────────────────────────────────────────────────────────────
+
+/** What `describeDecidingRule` reads: fields the gate response already carries. */
+export interface DecidingInput extends BandFloor {
+  recommendation: string
+  risk_score: number
+  pass_rate: number | null
+  input_snapshot: Snapshot
+  rule_evaluations?: ReadonlyArray<{ rule_name: string; passed: boolean; action: string; message: string }> | null
+  blocking_issues?: readonly string[] | null
+  human_override?: string | null
+  original_recommendation?: string | null
+  band_downgrades?: readonly string[] | null
+}
+
+/** `Open defects: 7 (limit: 5).` → `Open defects: 7 (limit: 5)`, stored words made readable. */
+function ruleMessage(message: string): string {
+  return policyWordsIn(message).trim().replace(/[.\s]+$/, '')
+}
+
+/**
+ * The one rule that decided the verdict, as a sentence: "No-Go because the pass rate 61.0% is under the 63%
+ * floor." The page used to print the thresholds ("Go under risk 20 … · No-Go at risk 55 or under 63%") beside
+ * "Original recommendation: NO_GO (score: 35)" and leave the reader to work out which line applied.
+ *
+ * The order is the gate's own, newest decision first: a person's override, the pass-rate band or hard cap the
+ * gate applies when it is read, then the stored evaluation (the pass-rate floor, the risk score against the
+ * two lines, and last the policy rules, which only ever make a verdict stricter:
+ * `policy_evaluator_service.escalate_recommendation`). `null` when the response does not say enough to name
+ * one rule; the sentence is never guessed.
+ */
+export function describeDecidingRule(decision: DecidingInput): string | null {
+  const key = decisionKey(decision.recommendation)
+  if (key !== 'go' && key !== 'conditional' && key !== 'no_go') return null
+  const label = DECISION_LABEL[key]
+  const rate = num(decision.pass_rate)
+  const risk = num(decision.risk_score)
+  const snap = record(decision.input_snapshot)
+  const driver = typeof snap?.verdict_driver === 'string' ? snap.verdict_driver : null
+  const { go, noGo, passMin, floorPct } = verdictThresholds(decision.input_snapshot)
+  const failed = (action: string) => (decision.rule_evaluations ?? []).find((rule) => !rule.passed && rule.action === action)
+
+  // 1. A person changed it.
+  const original = decision.original_recommendation
+  if (decision.human_override && original && decisionKey(original) !== key) {
+    return `${label} because a QA lead overrode the gate's ${decisionLabel(original)}.`
+  }
+
+  // 2. The pass-rate band or a hard cap, applied when the gate is read.
+  if (decision.band_held_back) {
+    const band = decision.release_readiness_band
+    const edge = band === 'red' ? num(decision.pass_rate_bands?.orange_min) : band === 'orange' ? num(decision.pass_rate_bands?.yellow_min) : undefined
+    if (rate != null && edge != null && rate < edge) {
+      return `${label} because the pass rate ${rate.toFixed(1)}% is under the ${fmt(edge)}% pass-rate band.`
+    }
+    const cap = (decision.band_downgrades ?? [])[0]
+    if (cap) return `${label} because a hard cap was passed (${describeDowngrade(cap)}).`
+  }
+
+  if (driver === 'scorer_failed') return `${label} because the risk model failed: this is its stand-in verdict, not a measured one.`
+
+  if (key === 'no_go') {
+    if (driver === 'pass_rate_floor' && rate != null) {
+      return `${label} because the pass rate ${rate.toFixed(1)}% is under the ${floorPct != null ? `${fmt(floorPct)}% ` : ''}floor.`
+    }
+    if (risk != null && noGo != null && risk >= noGo) {
+      return `${label} because the risk score ${fmt(risk)} is at or above ${fmt(noGo)} (lower is better).`
+    }
+    const block = failed('BLOCK')
+    if (block) return `${label} because the rule "${block.rule_name}" failed: ${ruleMessage(block.message)}.`
+    const issue = (decision.blocking_issues ?? [])[0]
+    return issue ? `${label} because of a blocking issue: ${issue.trim().replace(/[.\s]+$/, '')}.` : null
+  }
+
+  if (key === 'conditional') {
+    if (risk != null && go != null && risk >= go) {
+      return `${label} because the risk score ${fmt(risk)} is ${fmt(go)} or more: ${DECISION_LABEL.go} is under ${fmt(go)} (lower is better).`
+    }
+    if (rate != null && passMin != null && (driver === 'pass_rate_below_threshold' || rate < passMin)) {
+      return `${label} because the pass rate ${rate.toFixed(1)}% is under the ${fmt(passMin)}% needed for ${DECISION_LABEL.go}.`
+    }
+    const warn = failed('WARN')
+    return warn ? `${label} because the rule "${warn.rule_name}" warned: ${ruleMessage(warn.message)}.` : null
+  }
+
+  // Go: every line was cleared; say the two the gate reads first.
+  const cleared = [
+    risk != null && go != null && risk < go ? `the risk score ${fmt(risk)} is under ${fmt(go)}` : null,
+    rate != null && passMin != null && rate >= passMin ? `the pass rate ${rate.toFixed(1)}% is at ${fmt(passMin)}% or more` : null,
+  ].filter(Boolean)
+  return cleared.length ? `${label} because ${cleared.join(' and ')}.` : null
 }

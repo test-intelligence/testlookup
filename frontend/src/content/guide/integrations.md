@@ -13,7 +13,7 @@ Programmatic access, and which interface to reach for.
 
 Two credentials:
 
-- **API key** — for automation. Header `X-API-Key`. Create your own under **My API keys** (`QA_ENGINEER` or higher), or `POST /api/v1/keys`; an administrator can issue a project-bound streaming key under **Admin → Project → Streaming API keys**. **Shown once** — store it immediately. See [Getting results in](/docs/ingestion#api-keys).
+- **API key** — for automation. Header `X-API-Key`. A personal key for the CLI and your own scripts, a project key for the reporters: see [API keys](/docs/administration#api-keys) for where to create each and which client uses which. **Shown once** — store it immediately.
 - **Session / bearer token** — for interactive use, from signing in. An API key is never sent as a bearer token; use the `X-API-Key` header.
 
 File and JSON batch uploads accept either, so you can try a call from a signed-in browser before wiring CI. `POST /api/v1/stream/ingest` accepts only an API key bound to a project.
@@ -46,6 +46,8 @@ Conventions worth knowing:
 - Listings exclude runs from deleted projects.
 
 ## CLI
+
+Main source: the CLI's README in the repository ([cli/README.md](https://github.com/test-intelligence/testlookup/blob/main/cli/README.md)), with every command and option.
 
 A terminal client over the same API. Use it in CI steps where a shell is easier than a language SDK. It needs the same API key and base URL.
 
@@ -80,11 +82,15 @@ Use the `filename` the first call returns; the version in it changes. If it answ
 
 ## SDKs
 
+Main source: [client/README.md](https://github.com/test-intelligence/testlookup/blob/main/client/README.md) in the repository.
+
 Client libraries live under `client/` in the repository: **Python** (a pytest plugin, a Robot Framework listener and a live-streaming reporter), **Java** (a TestNG listener and a JUnit 5 extension), **JavaScript/TypeScript** (Jest and Mocha reporters, plus Playwright, Vitest, Cypress and Cucumber JS adapters; Cypress results arrive per spec, not per test) and **Go**. Use one when you want to stream results from inside your test run rather than upload a report afterwards; the run then shows on [Runs → Live](/docs/live) as it happens. The Live page's **Connect a test runner** section downloads them, and each SDK's README in the repository covers its setup.
 
 ## MCP server
 
-The Model Context Protocol server lets an AI client (Claude Desktop, Claude Code, Cursor and others) query TestLookup as a set of tools — asking about runs, failures, flaky tests and release gates in natural language — and, with the right role, act: propose a quarantine, correct a classification, draft a test case, propose an edit of one or record a test result. Sensitive changes, those to test cases and results among them, wait until a person has approved exactly that change in the browser with a fresh authenticator code; the page shows what is changed and its current values. It runs as its own service and speaks stdio, Streamable HTTP and SSE. The list of tools, resources and prompts is in the repository's MCP README (`mcp/README.md`).
+Main source: the server's README in the repository ([mcp/README.md](https://github.com/test-intelligence/testlookup/blob/main/mcp/README.md)), with the transports, the settings and every tool. Connecting each assistant is in the operator guide ([user-guide/assistant-connectors.md](https://github.com/test-intelligence/testlookup/blob/main/user-guide/assistant-connectors.md)).
+
+The Model Context Protocol server lets an AI client (Claude Desktop, Claude Code, Cursor and others) query TestLookup as a set of tools — asking about runs, failures, flaky tests and [release gates](/docs/concepts#r) in natural language — and, with the right role, act: propose a [quarantine](/docs/concepts#q), correct a classification, draft a test case, propose an edit of one or record a test result. Sensitive changes, those to test cases and results among them, wait until a person has approved exactly that change in the browser with a fresh authenticator code; the page shows what is changed and its current values. It runs as its own service and speaks stdio, Streamable HTTP and SSE. The list of tools, resources and prompts is in the repository's MCP README (`mcp/README.md`).
 
 Its `get_chart_data` tool returns one chart's data: a metric (executions by default), up to two grouping dimensions, and optional project, releases, suites and window. A point with no data comes back as `y: null` with `measured: false`, never 0, so a client can tell "nothing to measure" from "zero". When rate limited, the tool returns `retry_after`.
 
@@ -92,18 +98,18 @@ Its `get_chart_data` tool returns one chart's data: a metric (executions by defa
 
 ## Webhooks and issue trackers
 
-Where configured, TestLookup can notify external systems and file issues. All of it is opt-in, set up by QA leads and administrators under **Admin → Integrations**, and blocked while the deployment's offline mode is on (the default):
+Where configured, TestLookup can notify external systems and file issues. All of it is opt-in, set up by QA leads and administrators under **Admin → Integrations → Integrations**, and blocked while the deployment's [offline mode](/docs/concepts#o) is on (the default):
 
 - **Jira** — one-click issues from a failure, with duplicate detection and status mirrored back. See [Investigating failures](/docs/failure-analysis#promoting-to-a-defect) and [Settings and administration](/docs/administration#jira-splunk-openshift-slack-and-teams).
 - **GitHub and GitLab** — a sticky pull-request or merge-request comment and a check run or commit status per run. On for a new install, off on an upgraded install until an administrator turns them on (`github_checks` and `gitlab` feature flags). See [Settings and administration](/docs/administration#github-and-gitlab).
-- **Outbound webhooks** — signed events (`run.completed`, `defect.promoted`, `defect.create_requested`, `release.decided`, `flaky.quarantined`, `quota.exceeded`) to your own endpoints. On for a new install, off on an upgraded install until an administrator turns it on (`outbound_webhooks` feature flag). `defect.promoted` fires once per defect when a defect promoted from a failure cluster takes effect: at promotion when it needs no approval, or when a QA lead approves it in [Inbox › Approvals](/docs/inbox#defects). See [Settings and administration](/docs/administration#outbound-webhooks).
-- **Slack, Teams and email** — notifications and digests. See [Settings and administration](/docs/administration#notifications-and-webhooks).
+- **Outbound webhooks** — signed events (`run.completed`, `defect.promoted`, `defect.create_requested`, `release.decided`, `flaky.quarantined`, `quota.exceeded`) to your own endpoints. On for a new install, off on an upgraded install until an administrator turns it on (`outbound_webhooks` feature flag). `defect.promoted` fires once per defect when a defect promoted from a failure [cluster](/docs/concepts#c) takes effect: at promotion when it needs no approval, or when a QA lead approves it in [Inbox › Approvals](/docs/inbox#defects). See [Settings and administration](/docs/administration#outbound-webhooks).
+- **Slack, Teams and email** — notifications and [digests](/docs/concepts#d). See [Settings and administration](/docs/administration#notifications-and-webhooks).
 
 > **Note.** Jira ticket creation requires Jira to be explicitly enabled. It is off by default, and a defect can exist in TestLookup without any external ticket.
 
 ## Prometheus
 
-The **Prometheus** card under **Admin → Integrations** points the deep investigation's **Log intelligence** stage at the application metrics of the system you test (not TestLookup's own monitoring). An administrator saves **Enabled**, a **Base URL** and, optionally, a **Bearer token** (stored encrypted and shown only as **(set)**, or **(set — Vault)** for a Vault reference); QA leads can read the card and press **Test connection**, which probes the **saved** settings.
+The **Prometheus** card under **Admin → Integrations → Integrations** points the deep investigation's **Log intelligence** stage at the application metrics of the system you test (not TestLookup's own monitoring). An administrator saves **Enabled**, a **Base URL** and, optionally, a **Bearer token** (stored encrypted and shown only as **(set)**, or **(set — Vault)** for a Vault reference); QA leads can read the card and press **Test connection**, which probes the **saved** settings.
 
 - **Metric templates.** Up to 12 PromQL templates, each with an id, a label and a unit, and `{service}` where the service name goes. Four defaults (p95 latency, 5xx error rate, memory working set, CPU usage) apply until you save your own; **Use the defaults** returns to them. The stage only ever asks for these templates by id, never with PromQL of its own, and a service name is checked and escaped before it is substituted.
 - **What you see.** For the first few failure clusters that name a service and a failure time, the run's **Evidence** tab shows, under **Specialist evidence → Log intelligence**, a sparkline per metric and a sentence such as "p95 latency for checkout rose 3.1× in the failure window". A JSON ingest result may carry `service_name` so the stage knows which service failed.
@@ -112,6 +118,8 @@ The **Prometheus** card under **Admin → Integrations** points the deep investi
 The connection also has its own row on [Settings and administration](/docs/administration#integration-health) › Integration health. `GET` / `PUT /api/v1/settings/integrations` carry the `prometheus_*` fields (the token is never returned: `prometheus_token_set`), and `POST /api/v1/integration-health/probe?provider=prometheus` probes it.
 
 ## Errors
+
+What each status means. What to do about a symptom is in [Troubleshooting](/docs/troubleshooting#index-by-symptom), the index of symptoms.
 
 | Status | Means | Do |
 |---|---|---|

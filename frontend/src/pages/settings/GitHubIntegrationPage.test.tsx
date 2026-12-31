@@ -96,7 +96,7 @@ describe('GitHubIntegrationPage — the one place GitHub is configured', () => {
     mockGet.mockResolvedValue(existing())
     renderPage()
 
-    const help = await screen.findByRole('button', { name: 'Help: GitHub Integration' })
+    const help = await screen.findByRole('button', { name: 'Help: GitHub' })
     expect(help).toHaveAttribute('data-help-topic', 'integrations')
     expect(document.querySelector('[data-page-header]')).toHaveAttribute('data-compact', 'true')
   })

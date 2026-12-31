@@ -98,7 +98,8 @@ import type { CoverageSuite, CoverageSummary } from '@/types/analytics'
 import type { TrendPoint } from '@/types/metrics'
 import { shiftDayIso, utcDayIso } from '@/utils/calendarDay'
 import { describeLoadError } from '@/utils/loadError'
-import GaugeBar from '@/components/charts/GaugeBar'
+import ScoreMeter from '@/components/charts/ScoreMeter'
+import { healthBand } from '@/components/charts/scoreScale'
 import DayStrip from '@/components/charts/DayStrip'
 import { useContainerWidth } from '@/components/charts/chartLayout'
 import { BODY_GRID_MIN_WIDTH, BODY_GRID_ONE_COLUMN, BODY_GRID_TWO_COLUMNS, useMinWidth } from '@/hooks/useMinWidth'
@@ -203,11 +204,11 @@ const VERDICT_THEME: Record<Verdict, {
   },
 }
 
+/** The verdict is the score's band on the one health scale (33 / 66); 0 is "nothing measured". */
 function verdictForScore(score: number): Verdict {
-  if (score >= 66) return 'HEALTHY'
-  if (score >= 33) return 'AT_RISK'
-  if (score > 0)   return 'BLOCKED'
-  return 'PENDING'
+  if (score <= 0) return 'PENDING'
+  const band = healthBand(score)
+  return band === 'good' ? 'HEALTHY' : band === 'warn' ? 'AT_RISK' : 'BLOCKED'
 }
 
 // ── Health-score model ────────────────────────────────────────────────────
@@ -448,10 +449,9 @@ function computeHealthModel(
   }
 }
 
+/** A dimension's band: the one health scale (33 / 66), the same on every page (issue 992). */
 function toneFor(score: number): 'good' | 'warn' | 'bad' {
-  if (score >= 70) return 'good'
-  if (score >= 40) return 'warn'
-  return 'bad'
+  return healthBand(score)
 }
 
 function clamp(n: number, lo: number, hi: number): number {
@@ -622,48 +622,24 @@ function CoverageCompareCell({
   )
 }
 
+/** Issue 992: the one score component; the edges, the scale and "higher is better" are its own. */
 function HealthMeter({ model, verdict }: { model: ReturnType<typeof computeHealthModel>; verdict: Verdict }) {
   const t = VERDICT_THEME[verdict]
-  const score = model.composite
+  // PENDING has no score to place: a dash and an empty track, never a fill at 0.
   return (
-    <div>
-      <div className="eyebrow uppercase mb-1.5 text-[var(--color-text-muted)]">
-        Coverage health score
-      </div>
-      <div className="flex items-end justify-between">
-        <div>
-          <span className="font-bold tabular-nums leading-none" style={{ fontSize: 'var(--text-display-lg)', color: t.meter, letterSpacing: '-0.02em' }}>
-            {verdict === 'PENDING' ? '—' : score}
-          </span>
-          <span className="text-sm text-[var(--color-text-muted)] ml-1">/ 100</span>
-        </div>
-        <span
-          className="inline-flex items-center px-2.5 py-1 rounded-full text-2xs font-semibold"
-          style={{ background: t.pillBg, border: `1px solid ${t.pillBd}`, color: t.pillFg }}
-        >
-          {t.label}
-        </span>
-      </div>
-      {/* PENDING has no score to place: the header says "—", so the bar is
-          not-measured (an empty track), never a fill at 0. */}
-      <GaugeBar
-        className="mt-3"
-        value={verdict === 'PENDING' ? null : score}
-        label="Coverage health score"
-        valueText={`${score} of 100, ${t.label}`}
-        gradient="health"
-        ticks={HEALTH_TICKS}
-      />
-    </div>
+    <ScoreMeter
+      kind="health"
+      label="Coverage health score"
+      score={verdict === 'PENDING' ? null : model.composite}
+      bandNames={HEALTH_BAND_NAMES}
+      pill={t.label}
+      theme={t}
+    />
   )
 }
 
-const HEALTH_TICKS = [
-  { value: 0, label: 'Block' },
-  { value: 33, label: 'At risk' },
-  { value: 66, label: 'Healthy' },
-  { value: 100 },
-]
+/** Coverage's words for the three bands of the one health scale (`scoreScale.ts`: 33 / 66). */
+const HEALTH_BAND_NAMES = ['Block', 'At risk', 'Healthy'] as const
 
 function DimensionGrid({ dimensions }: { dimensions: DimensionScore[] }) {
   return (
@@ -948,8 +924,8 @@ function SuiteRow({
               title={gap.title}
               className="inline-flex items-center whitespace-nowrap rounded-full border px-1.5 py-0.5 text-2xs font-semibold"
               style={gap.tone === 'bad'
-                ? { color: 'var(--status-failed)', borderColor: 'color-mix(in srgb, var(--status-failed) 30%, transparent)', background: 'color-mix(in srgb, var(--status-failed) 8%, transparent)' }
-                : { color: 'var(--status-broken)', borderColor: 'var(--gate-conditional-border)', background: 'var(--gate-conditional-bg-soft)' }}
+                ? { color: 'var(--status-failed-ink)', borderColor: 'color-mix(in srgb, var(--status-failed) 30%, transparent)', background: 'color-mix(in srgb, var(--status-failed) 8%, transparent)' }
+                : { color: 'var(--status-broken-ink)', borderColor: 'var(--gate-conditional-border)', background: 'var(--gate-conditional-bg-soft)' }}
             >
               {gap.label}
             </span>
@@ -967,7 +943,7 @@ function SuiteRow({
  */
 function LastRunChip({ chip }: { chip: NonNullable<ReturnType<typeof lastRunChip>> }) {
   const style = chip.amber
-    ? { color: 'var(--status-broken)', borderColor: 'var(--gate-conditional-border)', background: 'var(--gate-conditional-bg-soft)' }
+    ? { color: 'var(--status-broken-ink)', borderColor: 'var(--gate-conditional-border)', background: 'var(--gate-conditional-bg-soft)' }
     : { color: 'var(--color-text-faint)', borderColor: 'var(--color-border)' }
   const className = 'text-2xs leading-tight font-sans border rounded-sm px-1 py-0.5 flex-none whitespace-nowrap not-italic'
   return chip.href ? (
@@ -1531,7 +1507,7 @@ export default function CoveragePage() {
           window, then the saved Views (the one secondary button), then ⋯. */}
       <PageHeader
         compact
-        title="Test Coverage"
+        title="Coverage"
         subtitle={subtitle}
         helpTopic={HELP_TOPIC}
         actions={

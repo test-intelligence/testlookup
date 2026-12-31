@@ -80,8 +80,8 @@ test.describe('/reviews accept flow (E8.5)', () => {
     })
 
     await page.goto('/agents')
-    await expect(page.getByTestId('pipeline-status-chip').first()).toHaveText('COMPLETED', { timeout: 15_000 })
-    await expect(page.getByTestId('pipeline-awaiting-review').first()).toBeVisible()
+    // Issue 998: the pill itself says the report waits for a person.
+    await expect(page.getByTestId('pipeline-status-chip').first()).toHaveText('Done, needs review', { timeout: 15_000 })
 
     await page.goto('/reviews')
     await expect(page.getByTestId('review-row')).toHaveCount(1, { timeout: 15_000 })
@@ -91,7 +91,6 @@ test.describe('/reviews accept flow (E8.5)', () => {
     expect(accepted).toBe(true)
 
     await page.goto('/agents')
-    await expect(page.getByTestId('pipeline-status-chip').first()).toHaveText('PASSED', { timeout: 15_000 })
-    await expect(page.getByTestId('pipeline-awaiting-review')).toHaveCount(0)
+    await expect(page.getByTestId('pipeline-status-chip').first()).toHaveText('Done', { timeout: 15_000 })
   })
 })

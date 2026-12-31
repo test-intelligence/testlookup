@@ -76,9 +76,9 @@ describe('valueMetricsService.exportErrorMessage', () => {
     expect(await valueMetricsService.exportErrorMessage(error)).toBe('You do not have access to this project')
   })
 
-  it('falls back to the axios message when the body is not JSON', async () => {
+  it('says what happened when the body is not JSON (issue 983: not the HTTP library\'s text)', async () => {
     const error = httpError(500, new Blob(['<html>bad gateway</html>']))
-    expect(await valueMetricsService.exportErrorMessage(error)).toBe('Request failed with status code 500')
+    expect(await valueMetricsService.exportErrorMessage(error)).toMatch(/^The server had an error \(HTTP 500\)\. Try again in a moment/)
   })
 
   it('names a non-axios failure by its message', async () => {

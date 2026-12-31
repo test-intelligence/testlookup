@@ -74,8 +74,8 @@ export default function GenerationReviewPanel({ result, projectId, reviewReasons
         <span className={clsx(
           'px-2 py-0.5 rounded text-xs font-medium',
           result.generation_mode === 'grounded'
-            ? 'bg-[var(--status-passed-bg)]/20 text-[var(--status-passed)]'
-            : 'bg-[var(--status-broken-bg)]/20 text-[var(--status-broken)]',
+            ? 'bg-[var(--status-passed-bg)]/20 text-[var(--status-passed-ink)]'
+            : 'bg-[var(--status-broken-bg)]/20 text-[var(--status-broken-ink)]',
         )}>
           {result.generation_mode === 'raw' ? 'From a description' : 'From documents'}
         </span>
@@ -116,8 +116,8 @@ export default function GenerationReviewPanel({ result, projectId, reviewReasons
       {/* Gaps */}
       {result.gaps_noted.length > 0 && (
         <div className="rounded-lg border border-[var(--status-broken-bd)]/30 bg-[var(--status-broken-bg)]/10 px-4 py-2">
-          <p className="text-xs font-medium text-[var(--status-broken)] mb-1">Uncovered Requirements</p>
-          <ul className="text-xs text-[var(--status-broken)]/80 space-y-0.5">
+          <p className="text-xs font-medium text-[var(--status-broken-ink)] mb-1">Uncovered Requirements</p>
+          <ul className="text-xs text-[var(--status-broken-ink)]/80 space-y-0.5">
             {result.gaps_noted.map((gap, i) => (
               <li key={i}>- {gap}</li>
             ))}
@@ -156,7 +156,7 @@ export default function GenerationReviewPanel({ result, projectId, reviewReasons
                 {caseId && isQaEngineer && !isAccepted && !isRejected && (
                   <>
                     <button
-                      className="flex items-center gap-1 text-xs px-2.5 py-1 rounded bg-[var(--status-passed-bg)]/20 text-[var(--status-passed)] hover:bg-[var(--status-passed-bg)]/30 transition-colors"
+                      className="flex items-center gap-1 text-xs px-2.5 py-1 rounded bg-[var(--status-passed-bg)]/20 text-[var(--status-passed-ink)] hover:bg-[var(--status-passed-bg)]/30 transition-colors"
                       onClick={() => handleAccept(idx)}
                       disabled={processing !== null}
                     >
@@ -164,7 +164,7 @@ export default function GenerationReviewPanel({ result, projectId, reviewReasons
                       Accept draft
                     </button>
                     <button
-                      className="flex items-center gap-1 text-xs px-2.5 py-1 rounded bg-[var(--status-failed-bg)]/20 text-[var(--status-failed)] hover:bg-[var(--status-failed-bg)]/30 transition-colors"
+                      className="flex items-center gap-1 text-xs px-2.5 py-1 rounded bg-[var(--status-failed-bg)]/20 text-[var(--status-failed-ink)] hover:bg-[var(--status-failed-bg)]/30 transition-colors"
                       onClick={() => (signing.required ? setSigningIdx(idx) : void handleReject(idx))}
                       disabled={processing !== null}
                     >
@@ -176,7 +176,7 @@ export default function GenerationReviewPanel({ result, projectId, reviewReasons
                 {!caseId && <span className="text-xs text-[var(--color-text-muted)]">Preview only</span>}
                 {isAccepted && caseId && (
                   <>
-                    <span className="text-xs text-[var(--status-passed)]">Accepted as draft</span>
+                    <span className="text-xs text-[var(--status-passed-ink)]">Accepted as draft</span>
                     <Link
                       to={`/test-management?tab=cases&case=${encodeURIComponent(caseId)}`}
                       className="text-xs text-[var(--color-accent-ink)] hover:underline"
@@ -186,7 +186,7 @@ export default function GenerationReviewPanel({ result, projectId, reviewReasons
                     </Link>
                   </>
                 )}
-                {isRejected && <span className="text-xs text-[var(--status-failed)]">Rejected</span>}
+                {isRejected && <span className="text-xs text-[var(--status-failed-ink)]">Rejected</span>}
 
                 {hasCitations && (
                   <button
@@ -198,7 +198,7 @@ export default function GenerationReviewPanel({ result, projectId, reviewReasons
                   </button>
                 )}
                 {!hasCitations && result.generation_mode === 'grounded' && (
-                  <span className="text-xs text-[var(--status-broken)] ml-auto">
+                  <span className="text-xs text-[var(--status-broken-ink)] ml-auto">
                     No verified citations
                   </span>
                 )}

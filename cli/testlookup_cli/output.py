@@ -170,7 +170,11 @@ def _print_message(target: Console, glyph: str, colour: str, message: Any) -> No
     target.print(Text.assemble((glyph, colour), " ", _literal(target, message)))
 
 
-def print_success(message: str) -> None:
+def print_success(message: str, *, err: bool = False) -> None:
+    """A green tick and the message on stdout; on stderr with ``err`` (when stdout is a JSON or YAML document)."""
+    if err:
+        _print_message(error_console, _glyph('✓', '[OK]', sys.stderr), "green", message)
+        return
     _print_message(console, _glyph('✓', '[OK]', sys.stdout), "green", message)
 
 
@@ -202,3 +206,11 @@ def print_review_notice(data: Any) -> None:
         error_console.print(plain(review["message"]), markup=False, highlight=False)
     if data.get("ai_disclaimer"):
         error_console.print(plain(data["ai_disclaimer"]), markup=False, highlight=False)
+
+
+def print_structured(data: Any, output_format: str) -> None:
+    """One document on stdout: YAML for ``yaml``, else JSON."""
+    if output_format == "yaml":
+        print_yaml(data)
+    else:
+        print_json(data)

@@ -168,7 +168,7 @@ describe('keptLines — the purge preview block', () => {
       NOT_HELD_NOTE,
     ])
     expect(lines[1]).toMatchObject({ kind: 'hold', detail: 'release 2026-Q4' })
-    expect(PROJECT_HELD_LINE).toBe('The whole project is on hold — nothing it covers will be purged.')
+    expect(PROJECT_HELD_LINE).toBe('The whole project is on legal hold — nothing it covers will be purged.')
   })
 
   it('shows the not-held note only while a hold is active', () => {

@@ -151,7 +151,7 @@ test.describe('Flaky quarantine — review workflow', () => {
     }
     await releaseBtn.click();
 
-    await expect(page.getByText('Quarantine released')).toBeVisible({ timeout: 8000 });
+    await expect(page.getByText('Quarantine ended')).toBeVisible({ timeout: 8000 });
     expect(releaseUrl).toContain('/quarantine/q-active-0002/release');
   });
 });

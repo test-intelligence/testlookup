@@ -2,6 +2,36 @@
 
 Task recipes. Each names the role it needs and what success looks like.
 
+## Start here by role
+
+### As a QA engineer
+
+1. [Ingest and inspect a run](#ingest-and-inspect-a-run)
+2. [Investigate a failed test](#investigate-a-failed-test)
+3. [Review and correct an AI classification](#review-and-correct-an-ai-classification)
+4. [Identify and manage a flaky test](#identify-and-manage-a-flaky-test)
+5. [Promote a failure to a defect](#promote-a-failure-to-a-defect)
+
+### As a QA lead
+
+1. [Review a run report](#review-a-run-report)
+2. [Identify and manage a flaky test](#identify-and-manage-a-flaky-test) (a QA lead proposes and approves the [quarantine](/docs/concepts#q))
+3. [Create and evaluate a release](#create-and-evaluate-a-release)
+4. [Generate and share a summary report](#generate-and-share-a-summary-report)
+
+### As an administrator
+
+1. [Getting started](/docs/getting-started), for the first project and the first run of a new instance
+2. [Configure an AI provider](#configure-an-ai-provider)
+3. [Reindex search](#reindex-search)
+4. [Diagnose ingestion or analysis failure](#diagnose-ingestion-or-analysis-failure)
+
+### As a viewer
+
+1. [Finding your way around](/docs/navigation), for the pages you can read
+2. [Find a failure you have seen before](#find-a-failure-you-have-seen-before)
+3. [Generate and share a summary report](#generate-and-share-a-summary-report)
+
 ## Ingest and inspect a run
 
 **Role:** `QA_ENGINEER` or higher to send results; anyone with project access to read them · **Prerequisite:** a project, and an API key for CI
@@ -51,7 +81,7 @@ Task recipes. Each names the role it needs and what success looks like.
 **Role:** `QA_ENGINEER` or higher to investigate; `QA_LEAD` to quarantine
 
 1. Open **Flaky tests** → **Detected** and click the test.
-2. **Check how much history there is before trusting the number.** Below 5 observations there is no flakiness score at all.
+2. **Check how much history there is before trusting the number.** Below 5 observations there is no [flakiness score](/docs/concepts#f) at all.
 3. Look at the actual outcome history — flipping, or consistently failing?
 4. Consider environment disagreement before blaming the test, and check **Cross-run step flakiness** for the step that flips.
 5. If warranted, a QA lead clicks **Propose quarantine** (needs the `flaky_auto_quarantine` flag on for the project), and a QA lead approves it under **Proposed**.
@@ -73,7 +103,7 @@ Task recipes. Each names the role it needs and what success looks like.
 
 **Role:** `QA_ENGINEER` or higher
 
-1. Open the run's **Analysis** tab and find the cluster (or **Failures** → the test → **Jira**).
+1. Open the run's **Analysis** tab and find the [cluster](/docs/concepts#c) (or **Failures** → the test → **Jira**).
 2. Review the severity and the evidence.
 3. **File defect** → check the pre-filled fields → **Promote to Defect**. Give a Jira project key to file a ticket as well, or leave it blank for a TestLookup-only defect.
 
@@ -87,7 +117,7 @@ Task recipes. Each names the role it needs and what success looks like.
 1. **Releases → New release**: name, version, status, planned date.
 2. Get runs into it: send them with the release name (**Release** in the upload form, `--release`, the SDK setting), or **Link Run** on the release's page.
 3. Add phases (**Add Phase**) and move each through **In Progress** to **Completed**.
-4. Open the **Release gate** for the release's latest run. Read **blocking issues and conditions** — not just the GO / NO_GO word.
+4. Open **Run gate** for the release's latest run. Read **blocking issues and conditions** — not just the GO / NO_GO word.
 5. **Override decision** if you disagree, with a reason; the override is recorded.
 6. When every phase is done, **Mark as Released**.
 
@@ -99,7 +129,7 @@ Task recipes. Each names the role it needs and what success looks like.
 
 1. **Reports → Summary**, pick one project, the window, and **Latest run per suite** or **All runs in window**.
 2. **⋯ → Export PDF** or **Export Excel** (large exports run in the background and stay downloadable for 7 days), or **Analysis report (1d / 7d)** for the single-file HTML report.
-3. To share one run's decision with people who cannot sign in: **Release gate** for that run → **⋯ → Share report** copies a read-only link that expires after 7 days.
+3. To share one run's decision with people who cannot sign in: **Run gate** for that run → **⋯ → Share report** copies a read-only link that expires after 7 days.
 4. **Review the contents before sharing** — reports carry error text and stack traces from your tests.
 
 See [Reports and outputs](/docs/reports).
@@ -111,8 +141,8 @@ See [Reports and outputs](/docs/reports).
 1. **Admin → AI → AI configuration** (`/settings/ai`).
 2. Under **Analysis Engine**, pick **Auto** or **LLM (AI Agent)**.
 3. Under **LLM Provider**, choose the provider and model. Check **Model Availability & Fallback Chain**: every required model should read **Installed**; **Re-check** probes again.
-4. A hosted provider's key goes under **Cloud API Keys** (stored encrypted) or in the deployment's secret configuration, never in a ticket. A hosted provider only works with offline mode off.
-5. **Save Configuration**, then run one analysis (**⋯ → Trigger pipeline** on a run) and check the routing trail shows the mode you expect.
+4. A hosted provider's key goes under **Cloud API Keys** (stored encrypted) or in the deployment's secret configuration, never in a ticket. A hosted provider only works with [offline mode](/docs/concepts#o) off.
+5. **Save Configuration**, then run one analysis (**Analyse → Analyse** on a run) and check the routing trail shows the mode you expect.
 
 **Expected:** the routing record shows `llm` rather than a fallback reason.
 
@@ -140,7 +170,7 @@ Without `project_id` it reindexes every project, which needs an administrator si
 
 1. Did the run appear at all? No → ingestion. Yes → analysis.
 2. Ingestion: check format support, the file is non-empty, the response was 202, and your role is `QA_ENGINEER` or higher.
-3. Analysis: open the run's **Evidence** tab. No pipeline yet? **⋯ → Trigger pipeline**. Is the pipeline marked **DEGRADED**? It finished, but at least one step failed.
+3. Analysis: open the run's **Evidence** tab. No pipeline yet? **Analyse → Analyse**. Does the pipeline say **Done with gaps**? It finished, but at least one step failed; the reason is beside the status.
 4. Open **Agent stages** to see which stage failed or fell back and why.
 
 See [Troubleshooting](/docs/troubleshooting).

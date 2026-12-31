@@ -9,9 +9,9 @@
 Ask AI needs a language model. It appears in the sidebar (under **ASSIST**) only when both of these hold:
 
 - the `ask_ai_chat` feature flag is on (it is on by default), and
-- analysis runs in **Auto** or **LLM (AI Agent)** mode (**Settings → AI → AI configuration**).
+- analysis runs in **Auto** or **LLM (AI Agent)** mode (**Admin → AI → AI configuration**).
 
-In **Rules** or **Machine Learning** mode the entry is hidden; if you open `/chat` directly, the page says chat is unavailable in that mode instead of offering the question box. An administrator changes the mode. The model itself must also be reachable: a local model, or a hosted provider when offline mode is off.
+In **Rules** or **Machine Learning** mode the entry is hidden; if you open `/chat` directly, the page says chat is unavailable in that mode instead of offering the question box. An administrator changes the mode. The model itself must also be reachable: a local model, or a hosted provider when [offline mode](/docs/concepts#o) is off.
 
 You also need one project selected. In **All Projects** the page asks you to select a project first, so every answer stays inside one project.
 
@@ -23,7 +23,7 @@ You also need one project selected. In **All Projects** the page asks you to sel
 
 During a conversation the same suggested questions stay above the question box as a row of chips (**What failed**, **What changed**, **Flaky tests**, **Release**, **Standup summary**). Click one to ask it; whatever you have typed in the box stays there. The chips wait while an answer is being written. **Hide suggestions** hides the row, and this browser remembers it; **Show suggestions** brings it back.
 
-From a run's page, **⋯ → Ask AI about this run** opens Ask AI on that run's project with the question "What failed in this build, and why? Are any of these failures new since the previous build?" already typed. Press Enter to send it, or edit it first.
+From a run's page, **Analyse → Ask AI about this run** opens Ask AI on that run's project with the question "What failed in this build, and why? Are any of these failures new since the previous build?" already typed. Press Enter to send it, or edit it first.
 
 Questions are limited to 4,000 characters.
 
@@ -36,7 +36,7 @@ Under every answer:
 - **Links** to every build and test the answer names (up to eight), so you can open the evidence. The assistant does not write links itself; when you ask for links, it points you to these.
 - The model used, how long the first words took, and how long the whole answer took.
 
-The assistant can look up, for the selected project only: the recent runs, a run's failures, one test's history across runs, a comparison between two builds, the flaky-test list and quarantine state, failure clusters, the release-gate verdict, what earlier analyses found, and counts of failure kinds. All lookups are read-only.
+The assistant can look up, for the selected project only: the recent runs, a run's failures, one test's history across runs, a comparison between two builds, the flaky-test list and [quarantine](/docs/concepts#q) state, failure [clusters](/docs/concepts#c), the release-gate [verdict](/docs/concepts#v), what earlier analyses found, and counts of failure kinds. All lookups are read-only.
 
 ## Suggested actions
 

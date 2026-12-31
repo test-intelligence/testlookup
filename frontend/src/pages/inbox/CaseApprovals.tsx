@@ -162,7 +162,7 @@ export default function CaseApprovals() {
                     </td>
                     <td className="px-3 py-2 text-right whitespace-nowrap">
                       {sourceFailed ? (
-                        <span className="text-xs text-[var(--status-broken)]">Actions unavailable until this list refreshes.</span>
+                        <span className="text-xs text-[var(--status-broken-ink)]">Actions unavailable until this list refreshes.</span>
                       ) : (
                         <span className="inline-flex items-center gap-1">
                           {actions.map((action) => {

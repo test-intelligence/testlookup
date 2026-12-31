@@ -162,7 +162,7 @@ export default function MfaSecuritySection() {
     return (
       <section className="card space-y-4">
         {heading('mb-4')}
-        <p role="alert" className="text-sm text-[var(--status-failed)]">
+        <p role="alert" className="text-sm text-[var(--status-failed-ink)]">
           {info.kind === 'unavailable'
             ? info.message
             : "We couldn't load your two-factor settings. Reload the page to try again."}
@@ -197,9 +197,9 @@ export default function MfaSecuritySection() {
       >
         {heading('mb-3')}
         <div className="flex items-start gap-2 rounded-md border border-[var(--status-failed-bd)] bg-[var(--status-failed-bg-soft)] p-3">
-          <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-[var(--status-failed)]" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-[var(--status-failed-ink)]" />
           <div className="space-y-1.5">
-            <p className="text-sm font-semibold text-[var(--status-failed)]">
+            <p className="text-sm font-semibold text-[var(--status-failed-ink)]">
               Two-factor authentication is enabled but broken
             </p>
             <p className="text-sm text-[var(--color-text-secondary)]">
@@ -266,7 +266,7 @@ export default function MfaSecuritySection() {
             )}
 
             {formError && (
-              <p role="alert" className="text-xs text-[var(--status-failed)]">
+              <p role="alert" className="text-xs text-[var(--status-failed-ink)]">
                 {formError.message}
               </p>
             )}
@@ -320,7 +320,7 @@ export default function MfaSecuritySection() {
       {heading('mb-4')}
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <span className="inline-flex items-center gap-1.5 rounded border border-[var(--status-passed-bd)] bg-[var(--status-passed-bg-soft)] px-2 py-0.5 text-xs font-medium text-[var(--status-passed)]">
+        <span className="inline-flex items-center gap-1.5 rounded border border-[var(--status-passed-bd)] bg-[var(--status-passed-bg-soft)] px-2 py-0.5 text-xs font-medium text-[var(--status-passed-ink)]">
           <ShieldCheck className="h-3 w-3" />
           Enabled
         </span>
@@ -336,7 +336,7 @@ export default function MfaSecuritySection() {
       )}
 
       <p
-        className={`text-sm ${codesLow ? 'text-[var(--status-broken)]' : 'text-[var(--color-text-secondary)]'}`}
+        className={`text-sm ${codesLow ? 'text-[var(--status-broken-ink)]' : 'text-[var(--color-text-secondary)]'}`}
       >
         <strong>{status.recovery_codes_remaining}</strong> of 10 recovery codes remaining.
         {codesLow && ' Regenerate a fresh set before you run out.'}
@@ -378,7 +378,7 @@ export default function MfaSecuritySection() {
                 setPanel('disable')
                 setFormError(null)
               }}
-              className="flex items-center gap-1.5 rounded border border-[var(--status-failed-bd)] px-3 py-1.5 text-sm text-[var(--status-failed)] transition-colors hover:bg-[var(--status-failed-bg-soft)]"
+              className="flex items-center gap-1.5 rounded border border-[var(--status-failed-bd)] px-3 py-1.5 text-sm text-[var(--status-failed-ink)] transition-colors hover:bg-[var(--status-failed-bg-soft)]"
             >
               <ShieldOff className="h-3.5 w-3.5" />
               Turn off two-factor authentication
@@ -428,7 +428,7 @@ export default function MfaSecuritySection() {
           />
 
           {formError && (
-            <p role="alert" className="text-xs text-[var(--status-failed)]">
+            <p role="alert" className="text-xs text-[var(--status-failed-ink)]">
               {formError.message}
             </p>
           )}

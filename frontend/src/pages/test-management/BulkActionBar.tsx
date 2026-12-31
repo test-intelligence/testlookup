@@ -338,7 +338,7 @@ export default function BulkActionBar({
       </div>
 
       {error && (
-        <p role="alert" className="m-0 text-xs text-[var(--status-failed)] [overflow-wrap:anywhere]">{error}</p>
+        <p role="alert" className="m-0 text-xs text-[var(--status-failed-ink)] [overflow-wrap:anywhere]">{error}</p>
       )}
 
       {result && (

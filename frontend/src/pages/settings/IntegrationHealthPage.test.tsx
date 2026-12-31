@@ -74,7 +74,7 @@ describe('IntegrationHealthPage — the settings page template (UX redesign P5)'
     ;(getProviderHistory as ReturnType<typeof vi.fn>).mockResolvedValue([])
 
     render(<IntegrationHealthPage />)
-    expectTemplateHeader('Integration Health', '/settings/integration-health')
+    expectTemplateHeader('Integration health', '/settings/integration-health')
     expect(screen.getByRole('button', { name: /probe all now/i }).closest('[data-page-header]')).not.toBeNull()
   })
 })
@@ -293,7 +293,7 @@ describe('IntegrationHealthPage — per-project rows (W10)', () => {
     perms.canAccessManagement = false
     await renderAll([JIRA, PAYMENTS_GH])
     expect(await screen.findByText('Integration health needs the QA lead role or above.')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Integration Health' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Integration health' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /probe all now/i })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Current Status' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Pipeline' })).toBeNull()

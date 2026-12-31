@@ -101,6 +101,36 @@ describe('ReviewsBody', () => {
     expect(within(rows[1]).getByRole('link', { name: 'Open report' }))
       .toHaveAttribute('href', '/runs/run-2?tab=analysis')
   })
+  it('a row says what is being approved: suite, build, verdict, failure count and age (issue 994)', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-09-12T13:00:00Z'))
+    try {
+      hookState.reviews = [
+        review(1, { run_suite_name: 'Checkout', run_build_number: 'main-412', run_verdict: 'NO_GO', run_failure_count: 14 }),
+        // A bare number is a build, not a count; a run with no verdict and no failures says so.
+        review(2, { run_suite_name: 'API', run_build_number: '413', run_verdict: null, run_failure_count: 0 }),
+        // Nothing known about the run (an older server): each cell is a dash, never a made-up value.
+        review(3),
+        review(4, { test_run_id: null }),
+      ]
+      renderPage()
+      expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual(
+        ['Report', 'Suite', 'Build', 'Verdict', 'Failures', 'Age', 'State', 'Decision', ''],
+      )
+      const cells = (row: HTMLElement) =>
+        Object.fromEntries(Array.from(row.querySelectorAll('[data-review-cell]')).map((td) => [td.getAttribute('data-review-cell'), td.textContent]))
+      const [first, second, third, fourth] = screen.getAllByTestId('review-row')
+      expect(cells(first)).toEqual({ suite: 'Checkout', build: 'main-412', verdict: 'No-Go', failures: '14', age: '3h ago' })
+      expect(first.querySelector('[data-decision]')).toHaveAttribute('data-decision', 'no_go')
+      expect(cells(second)).toEqual({ suite: 'API', build: 'Build 413', verdict: '—', failures: '0', age: '3h ago' })
+      expect(cells(third)).toEqual({ suite: '—', build: 'Run run-3', verdict: '—', failures: '—', age: '3h ago' })
+      expect(cells(fourth)).toMatchObject({ suite: '—', build: '—', verdict: '—', failures: '—' })
+      expect(within(fourth).queryByRole('link')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('lists the pending queue by default with its disclaimer and a link to the report', () => {
     renderPage()
     expect(hookState.lastState).toBe('pending_review')

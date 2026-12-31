@@ -1,4 +1,4 @@
-import { useState, useEffect, type CSSProperties } from 'react'
+import { useState, useEffect, type CSSProperties, type ReactNode } from 'react'
 import {
   AlertTriangle, Bot, CheckCircle, ChevronDown, ChevronUp,
   ExternalLink, Loader2, Shield, Zap,
@@ -15,6 +15,7 @@ import FailureCategoryMark from '@/components/charts/FailureCategoryMark'
 import { failureCategoryColor } from '@/components/charts/failureTaxonomy'
 import RoleActionCard from '@/components/ai/RoleActionCard'
 import ReviewStateControl from '@/components/ai/ReviewStateControl'
+import Disclosure from '@/components/ui/Disclosure'
 import AISuggestion, {
   engineLabel,
   isKnownValue,
@@ -23,6 +24,7 @@ import AISuggestion, {
 } from '@/components/ai/AISuggestion'
 import CorrectClassificationModal from '@/components/ai/CorrectClassificationModal'
 import { aiFeedbackService } from '@/services/aiFeedbackService'
+import { confidenceLevel, confidenceText } from '@/components/charts/scoreScale'
 
 interface Props {
   testCaseId: string
@@ -33,6 +35,32 @@ interface Props {
   ocpPodName?: string
   ocpNamespace?: string
   projectKey?: string
+  /**
+   * The host's step-flip report. Shown inside the collapsed "How this was worked out" section, with
+   * the method and the trail (issue 995), so only while the card shows an analysis.
+   */
+  stepFlakiness?: ReactNode
+  /** Told whether that section is on screen, so the host shows `stepFlakiness` itself when it is not. */
+  onExplained?: (shown: boolean) => void
+}
+
+/** The section that holds how the result was reached: the method, the trail and the host's step-flip report. */
+const HOW_WORKED_OUT = 'How this was worked out'
+
+/**
+ * The one action to take next: the first recommended action, else the first role's action in the
+ * card's own order. Null when the analysis names none.
+ */
+function nextActionOf(result: Pick<AnalysisResult, 'recommended_actions' | 'role_actions'>): string | null {
+  const first = (result.recommended_actions ?? []).find(action => action?.trim())
+  if (first) return first.trim()
+  const roles = result.role_actions
+  if (!roles) return null
+  for (const key of ['qa', 'developer', 'sre', 'release_manager'] as const) {
+    const action = roles[key]
+    if (action?.trim()) return action.trim()
+  }
+  return null
 }
 
 // Human-readable labels for ReAct tool names returned by the backend
@@ -57,8 +85,8 @@ function categoryBadgeStyle(category: string | null | undefined): CSSProperties 
 
 const DEPTH_LABEL: Record<string, { label: string; colour: string }> = {
   fast_path: { label: 'Fast-path classifier',         colour: 'text-[var(--color-text)]' },
-  standard:  { label: 'Standard ReAct investigation', colour: 'text-[var(--status-passed)]' },
-  deep:      { label: 'Deep ReAct investigation',     colour: 'text-[var(--status-flaky)]' },
+  standard:  { label: 'Standard ReAct investigation', colour: 'text-[var(--status-passed-ink)]' },
+  deep:      { label: 'Deep ReAct investigation',     colour: 'text-[var(--status-flaky-ink)]' },
 }
 
 // ── Confidence + Why sub-component ──────────────────────────────────────────
@@ -81,7 +109,7 @@ function ConfidencePanel({ score, why }: { score: number; why: ConfidenceWhy }) 
       <div className="flex items-center justify-between">
         <p className="text-xs font-medium text-[var(--color-text-muted)] uppercase tracking-wider">Confidence + Why</p>
         <span className={clsx('text-xs font-medium tabular-nums', confColor)}>
-          {score >= 80 ? 'high' : score >= 60 ? 'medium' : 'low'}
+          {confidenceText(confidenceLevel(score))}
         </span>
       </div>
 
@@ -195,6 +223,7 @@ function InvestigationTrail({
 
 export default function AIAnalysisPanel({
   testCaseId, testName, runId, serviceName, timestamp, ocpPodName, ocpNamespace, projectKey,
+  stepFlakiness, onExplained,
 }: Props) {
   const [loading, setLoading]         = useState(false)
   const [initialLoading, setInitialLoading] = useState(true)
@@ -232,6 +261,12 @@ export default function AIAnalysisPanel({
       .finally(() => { if (!cancelled) setInitialLoading(false) })
     return () => { cancelled = true }
   }, [testCaseId, canReadAnalysis])
+
+  // The collapsed section exists only while an analysis is shown: the host keeps its step-flip report otherwise.
+  const explains = (canReadAnalysis || roleUnknown) && !initialLoading && !loading && !hasError && result !== null && expanded
+  useEffect(() => {
+    onExplained?.(explains)
+  }, [explains, onExplained])
 
   const handleAnalyze = async () => {
     setLoading(true)
@@ -357,8 +392,8 @@ export default function AIAnalysisPanel({
     return (
       <div className="card border-[var(--status-failed-bd)]/50">
         <div className="flex items-center gap-3 mb-3">
-          <AlertTriangle className="h-5 w-5 text-[var(--status-failed)]" />
-          <p className="font-semibold text-[var(--status-failed)]">Analysis Failed</p>
+          <AlertTriangle className="h-5 w-5 text-[var(--status-failed-ink)]" />
+          <p className="font-semibold text-[var(--status-failed-ink)]">Analysis Failed</p>
         </div>
         {/* D-13: name the configured mode; in Rules / classifier mode never mention a model. */}
         <p className="text-sm text-[var(--color-text-muted)] mb-4">
@@ -403,6 +438,10 @@ export default function AIAnalysisPanel({
     label: ev.source,
     detail: ev.excerpt,
   }))
+  const nextAction = nextActionOf(result)
+  // The recommended action shown as the next action is not listed a second time below.
+  const leadIndex = result.recommended_actions.findIndex(action => action?.trim())
+  const otherActions = result.recommended_actions.filter((_, index) => index !== leadIndex)
 
   const handleConfirm = async () => {
     if (!analysisId || confirming) return
@@ -419,7 +458,9 @@ export default function AIAnalysisPanel({
   }
 
   return (
-    <div className="card space-y-5">
+    // space-y-3 (was 5) here and in the chrome below: in the run page's docked pane, which starts ~320 px
+    // down a 900 px window, the cause, the figure and the next action must end inside it (issue 995).
+    <div className="card space-y-3">
       {/* Header */}
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-3">
@@ -488,24 +529,50 @@ export default function AIAnalysisPanel({
           onCorrect={() => setCorrectOpen(true)}
           busy={confirming}
           confirmed={confirmed}
-          className="space-y-5"
+          className="space-y-3"
         >
           {/* Suggested root cause */}
-          <div className="theme-bg-secondary border theme-border rounded-xl p-4">
-            <p className="text-xs font-medium text-[var(--color-text-muted)] uppercase tracking-wider mb-2">
+          <div className="theme-bg-secondary border theme-border rounded-xl p-3">
+            <p className="text-xs font-medium text-[var(--color-text-muted)] uppercase tracking-wider mb-1.5">
               Suggested root cause
             </p>
             <p className="text-sm text-[var(--color-text)] leading-relaxed">{result.root_cause_summary}</p>
           </div>
 
-          {/* Confidence + Why panel */}
-          <ConfidencePanel score={result.confidence_score} why={confidenceWhy} />
+          {/* Issue 995: the cause, the one confidence figure (the chrome's header above) and the next
+              action lead; how the result was reached is one closed section under them. */}
+          {nextAction && (
+            <div className="border-l-2 border-[var(--color-accent)] pl-3" data-testid="next-action">
+              <p className="text-xs font-medium text-[var(--color-text-muted)] uppercase tracking-wider mb-1">
+                Next action
+              </p>
+              <p className="text-sm text-[var(--color-text)] leading-relaxed">{nextAction}</p>
+            </div>
+          )}
 
-          <InvestigationTrail
-            toolsUsed={toolsUsed}
-            confidenceWhy={confidenceWhy}
-            evidenceCount={confidenceWhy.evidence_count}
-          />
+          <div data-testid="how-worked-out">
+            <Disclosure title={HOW_WORKED_OUT}>
+              <div className="space-y-4">
+                {/* Confidence + Why panel: the method and what the figure rests on */}
+                <ConfidencePanel score={result.confidence_score} why={confidenceWhy} />
+
+                <InvestigationTrail
+                  toolsUsed={toolsUsed}
+                  confidenceWhy={confidenceWhy}
+                  evidenceCount={confidenceWhy.evidence_count}
+                />
+
+                {stepFlakiness && (
+                  <div className="space-y-2" data-testid="how-step-flakiness">
+                    <p className="text-xs font-medium text-[var(--color-text-muted)] uppercase tracking-wider">
+                      Cross-run step flakiness
+                    </p>
+                    {stepFlakiness}
+                  </div>
+                )}
+              </div>
+            </Disclosure>
+          </div>
 
           {/* Role-aware actions */}
           {Object.values(roleActions).some(v => v.trim()) && (
@@ -517,14 +584,14 @@ export default function AIAnalysisPanel({
             </div>
           )}
 
-          {/* Generic recommended actions (compact, as reference) */}
-          {result.recommended_actions.length > 0 && (
-            <div>
-              <p className="text-xs font-medium text-[var(--color-text-muted)] uppercase tracking-wider mb-2">All Recommended Actions</p>
+          {/* The recommended actions after the first, which is the next action above */}
+          {otherActions.length > 0 && (
+            <div data-testid="other-actions">
+              <p className="text-xs font-medium text-[var(--color-text-muted)] uppercase tracking-wider mb-2">Other recommended actions</p>
               <ul className="space-y-1.5">
-                {result.recommended_actions.map((action, i) => (
+                {otherActions.map((action, i) => (
                   <li key={i} className="flex items-start gap-2 text-sm text-[var(--color-text-secondary)]">
-                    <CheckCircle className="h-4 w-4 text-[var(--status-passed)] flex-shrink-0 mt-0.5" />
+                    <CheckCircle className="h-4 w-4 text-[var(--status-passed-ink)] flex-shrink-0 mt-0.5" />
                     {action}
                   </li>
                 ))}
@@ -543,7 +610,7 @@ export default function AIAnalysisPanel({
           onClick={handleAnalyze}
         >
           <Zap className="h-3.5 w-3.5" />
-          Re-analyse
+          Analyse again
         </button>
 
         {jiraUrl ? (

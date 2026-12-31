@@ -89,6 +89,7 @@ import PhaseGateChip from '@/components/releases/PhaseGateChip'
 import PhaseReasonDialog from '@/components/releases/PhaseReasonDialog'
 import SyncReleasesDialog from '@/components/releases/SyncReleasesDialog'
 import OwnerSelect from '@/components/releases/OwnerSelect'
+import { ALL_EXECUTIONS_LABEL, ALL_EXECUTIONS_NOTE } from '@/components/releases/passRateLabels'
 import { measuredRunPassRate, noPassRateReason } from '@/utils/runPassRate'
 import {
   evaluateAllPartialToast, evaluateAllToast, evaluationToast, verdictWord,
@@ -485,7 +486,7 @@ function AddPhaseRow({ releaseId, existingPhaseNames, onSaved }: {
         </div>
       </div>
       {isDuplicate && (
-        <p className="text-xs text-[var(--status-failed)]">A phase with this name already exists in this release.</p>
+        <p className="text-xs text-[var(--status-failed-ink)]">A phase with this name already exists in this release.</p>
       )}
       <div className="flex items-center justify-between">
         <p className="text-2xs text-[var(--color-text-faint)]">Press Enter to add, Escape to cancel</p>
@@ -746,9 +747,9 @@ function ReleaseDetailPanel({ releaseId, onEvaluate, evaluating = false, slot, i
   // "—" alone when there is no rate: the unit went on the dash ("—%", browser E2E pass).
   const passRate = m.avg_pass_rate != null ? `${Number(m.avg_pass_rate).toFixed(1)}%` : '—'
   const passColor = m.avg_pass_rate == null ? 'text-[var(--color-text-muted)]'
-    : m.avg_pass_rate >= 90 ? 'text-[var(--status-passed)]'
-    : m.avg_pass_rate >= 70 ? 'text-[var(--status-broken)]'
-    : 'text-[var(--status-failed)]'
+    : m.avg_pass_rate >= 90 ? 'text-[var(--status-passed-ink)]'
+    : m.avg_pass_rate >= 70 ? 'text-[var(--status-broken-ink)]'
+    : 'text-[var(--status-failed-ink)]'
 
   return (
     // In the pane the gate scorecard's four tiles (GatePanel's `sm:grid-cols-4`,
@@ -765,23 +766,37 @@ function ReleaseDetailPanel({ releaseId, onEvaluate, evaluating = false, slot, i
       {/* Metrics strip */}
       {/* In the pane: as many tiles a row as fit at 140 px (a "100.0%" in
           text-xl keeps ≥ 40 px of slack on DejaVu): two at 1280, three at 1440. */}
-      <div
-        className={inPane
-          ? 'grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-2'
-          : 'grid grid-cols-2 sm:grid-cols-5 gap-2'}
-      >
-        {[
-          { label: 'Runs',    value: m.total_runs ?? 0,    color: 'text-[var(--color-text-secondary)]' },
-          { label: 'Tests',   value: m.total_tests ?? 0,   color: 'text-[var(--color-text-secondary)]' },
-          { label: 'Passed',  value: m.total_passed ?? 0,  color: 'text-[var(--status-passed)]' },
-          { label: 'Failed',  value: m.total_failed ?? 0,  color: 'text-[var(--status-failed)]' },
-          { label: 'Pass Rate', value: passRate,           color: passColor },
-        ].map(({ label, value, color }) => (
-          <div key={label} className="card py-2.5">
-            <p className="eyebrow text-[var(--color-text-muted)] uppercase">{label}</p>
-            <p className={clsx('text-xl font-bold tabular-nums mt-0.5', color)}>{value}</p>
-          </div>
-        ))}
+      <div data-release-metrics="">
+        <div
+          className={inPane
+            ? 'grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-2'
+            // The fifth column is a little wider: "EXECUTIONS" is one word of ~85 px on CI's DejaVu and an equal
+            // fifth leaves 76 px inside the tile (the word was drawn over the padding). The four count tiles keep
+            // ~72 px, room for five digits.
+            : 'grid grid-cols-2 sm:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.2fr)] gap-2'}
+        >
+          {[
+            { label: 'Runs',    value: m.total_runs ?? 0,    color: 'text-[var(--color-text-secondary)]' },
+            { label: 'Tests',   value: m.total_tests ?? 0,   color: 'text-[var(--color-text-secondary)]' },
+            { label: 'Passed',  value: m.total_passed ?? 0,  color: 'text-[var(--status-passed-ink)]' },
+            { label: 'Failed',  value: m.total_failed ?? 0,  color: 'text-[var(--status-failed-ink)]' },
+            // Issue 992: NOT the release's headline pass rate (that one is on the card and in the gate panel,
+            // over the latest result per test). This one counts every execution, so it is named for that.
+            { label: ALL_EXECUTIONS_LABEL, value: passRate,  color: passColor },
+          ].map(({ label, value, color }) => (
+            // The figure sits at the foot of its tile: "ALL EXECUTIONS" is two lines in a tile of ~120 px, and with
+            // the figure straight under the label the fifth one was drawn a line lower than the other four.
+            <div key={label} className="card flex flex-col justify-between py-2.5" data-release-metric={label}>
+              <p className="eyebrow text-[var(--color-text-muted)] uppercase">{label}</p>
+              <p className={clsx('text-xl font-bold tabular-nums mt-0.5', color)} data-release-metric-figure="">{value}</p>
+            </div>
+          ))}
+        </div>
+        {/* What "All executions" counts, as one line under the strip. Inside its tile the note wrapped to four
+            lines on the release's own page (five tiles of ~108 px) and made every tile twice as tall. */}
+        <p className="mt-1.5 text-xs text-[var(--color-text-muted)]" data-release-metric-note="">
+          {ALL_EXECUTIONS_LABEL}: {ALL_EXECUTIONS_NOTE}.
+        </p>
       </div>
 
       {/* REL-01: the recorded verdict, its scorecard, every blocking reason
@@ -817,7 +832,7 @@ function ReleaseDetailPanel({ releaseId, onEvaluate, evaluating = false, slot, i
             type="button"
             onClick={() => void markOutcome('incident')}
             disabled={markingOutcome !== null}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--status-failed-bd)] px-3 py-1.5 text-xs font-medium text-[var(--status-failed)] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--status-failed-bd)] px-3 py-1.5 text-xs font-medium text-[var(--status-failed-ink)] disabled:opacity-50"
           >
             <TriangleAlert className="h-3.5 w-3.5" />
             {markingOutcome === 'incident' ? 'Recording…' : 'Mark incident'}
@@ -826,7 +841,7 @@ function ReleaseDetailPanel({ releaseId, onEvaluate, evaluating = false, slot, i
             type="button"
             onClick={() => void markOutcome('rollback')}
             disabled={markingOutcome !== null}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--status-broken-bd)] px-3 py-1.5 text-xs font-medium text-[var(--status-broken)] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--status-broken-bd)] px-3 py-1.5 text-xs font-medium text-[var(--status-broken-ink)] disabled:opacity-50"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             {markingOutcome === 'rollback' ? 'Recording…' : 'Record rollback'}
@@ -855,8 +870,8 @@ function ReleaseDetailPanel({ releaseId, onEvaluate, evaluating = false, slot, i
         (detail.phases ?? []).every((p: ReleasePhase) => p.status === 'completed' || p.status === 'skipped') && (
         <div className="card border border-[var(--status-passed-bd)]/40 bg-[var(--status-passed-bg)]/20 flex items-center justify-between gap-3 py-3">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-5 w-5 text-[var(--status-passed)] shrink-0" />
-            <p className="text-sm text-[var(--status-passed)]">All phases are completed. This release is ready to be marked as Released.</p>
+            <CheckCircle2 className="h-5 w-5 text-[var(--status-passed-ink)] shrink-0" />
+            <p className="text-sm text-[var(--status-passed-ink)]">All phases are completed. This release is ready to be marked as Released.</p>
           </div>
           <button
             onClick={markAsReleased}
@@ -969,7 +984,7 @@ function ReleaseDetailPanel({ releaseId, onEvaluate, evaluating = false, slot, i
                       onClick={() => setConfirmingPhase(phase.id)}
                       disabled={!isAdmin}
                       aria-label={`Remove phase ${phase.name}`}
-                      className="text-[var(--color-text-faint)] hover:text-[var(--status-failed)] transition-colors p-0.5 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-[var(--color-text-faint)]"
+                      className="text-[var(--color-text-faint)] hover:text-[var(--status-failed-ink)] transition-colors p-0.5 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-[var(--color-text-faint)]"
                       title={isAdmin ? 'Remove phase' : ADMIN_REQUIRED}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -1055,8 +1070,8 @@ function ReleaseDetailPanel({ releaseId, onEvaluate, evaluating = false, slot, i
                   <th className="th text-left">Build</th>
                   <th className="th text-left">Suite</th>
                   <th className="th text-right">Date</th>
-                  <th className="th text-right text-[var(--status-passed)]">Passed</th>
-                  <th className="th text-right text-[var(--status-failed)]">Failed</th>
+                  <th className="th text-right text-[var(--status-passed-ink)]">Passed</th>
+                  <th className="th text-right text-[var(--status-failed-ink)]">Failed</th>
                   <th className="th text-right">Pass Rate</th>
                   <th className="th"></th>
                 </tr>
@@ -1076,8 +1091,8 @@ function ReleaseDetailPanel({ releaseId, onEvaluate, evaluating = false, slot, i
                       <SuiteBadge primary={run.primary_suite_name} all={run.suite_names} />
                     </td>
                     <td className="td text-right text-xs text-[var(--color-text-muted)]"><LinkedRunDate iso={run.created_at} /></td>
-                    <td className="td text-right tabular-nums text-[var(--status-passed)]">{run.passed_tests}</td>
-                    <td className="td text-right tabular-nums text-[var(--status-failed)]">{run.failed_tests}</td>
+                    <td className="td text-right tabular-nums text-[var(--status-passed-ink)]">{run.passed_tests}</td>
+                    <td className="td text-right tabular-nums text-[var(--status-failed-ink)]">{run.failed_tests}</td>
                     <td className="td text-right tabular-nums text-[var(--color-text-secondary)]">
                       {/* D-0005: no rate without evidence (an all-skipped run is "—", not 0.0%). */}
                       <RunRate run={run} />
@@ -1089,7 +1104,7 @@ function ReleaseDetailPanel({ releaseId, onEvaluate, evaluating = false, slot, i
                         disabled={!isAdmin}
                         aria-label={`Unlink run ${run.build_number ?? run.id.slice(0, 8)}`}
                         title={isAdmin ? 'Unlink run' : ADMIN_REQUIRED}
-                        className="text-[var(--color-text-muted)] hover:text-[var(--status-failed)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-[var(--color-text-muted)]"
+                        className="text-[var(--color-text-muted)] hover:text-[var(--status-failed-ink)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-[var(--color-text-muted)]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -1654,7 +1669,7 @@ export default function ReleasesPage() {
                 onClick={() => askDelete(paneRelease.id)}
                 disabled={!isAdmin}
                 title={isAdmin ? undefined : ADMIN_REQUIRED}
-                className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs text-[var(--status-failed)] hover:bg-[var(--status-failed-bg)]/10 disabled:opacity-40 disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs text-[var(--status-failed-ink)] hover:bg-[var(--status-failed-bg)]/10 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Delete
               </button>
@@ -1932,7 +1947,7 @@ export default function ReleasesPage() {
                               onClick={() => askDelete(r.id)}
                               disabled={!isAdmin}
                               title={isAdmin ? undefined : ADMIN_REQUIRED}
-                              className="text-xs text-[var(--status-failed)]/70 hover:text-[var(--status-failed)] px-2 py-1 rounded hover:bg-[var(--status-failed-bg)]/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                              className="text-xs text-[var(--status-failed-ink)]/70 hover:text-[var(--status-failed-ink)] px-2 py-1 rounded hover:bg-[var(--status-failed-bg)]/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                             >
                               Delete
                             </button>

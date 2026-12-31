@@ -85,7 +85,7 @@ const ChatComposer = forwardRef<ChatComposerHandle, Props>(function ChatComposer
       </div>
       <div className="flex justify-between mt-1 text-xs text-[var(--color-text-faint)]">
         <span>Enter to send · Shift+Enter for a new line</span>
-        {remaining < 500 && <span className={remaining < 100 ? 'text-[var(--status-failed)]' : undefined}>{remaining} characters left</span>}
+        {remaining < 500 && <span className={remaining < 100 ? 'text-[var(--status-failed-ink)]' : undefined}>{remaining} characters left</span>}
       </div>
     </div>
   )

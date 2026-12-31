@@ -88,7 +88,12 @@ const show = async (address = '/runs') => {
   await screen.findByRole('table')
 }
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
+/** Issue 981: the question every bulk trigger asks first; only its confirm button sends. */
+const confirmBulk = () => fireEvent.click(within(screen.getByTestId('runs-bulk-confirm')).getByRole('button', { name: /^Start/ }))
 const menu = (item: string | RegExp) => { click('More actions'); fireEvent.click(screen.getByRole('menuitem', { name: item })) }
+/** A bulk trigger from ⋯ or the table header, confirmed. */
+const menuBulk = (item: string) => { menu(item); confirmBulk() }
+const clickBulk = (button: string) => { click(button); confirmBulk() }
 const tick = (label: string) => fireEvent.click(screen.getByRole('checkbox', { name: label }))
 const ticked = () => screen.getByText(/^\d+ selected$/).textContent
 /** The builds in the table, top to bottom. */
@@ -118,7 +123,7 @@ describe('the ticked runs', () => {
     await show()
     tick('Select all visible runs')
     expect(ticked()).toBe('25 selected')
-    click('Bulk trigger')
+    clickBulk('Bulk trigger')
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Bulk-triggered 25 pipelines'))
     expect(post).toHaveBeenCalledExactlyOnceWith(TRIGGER, { run_ids: runs(25, 6).map((r) => r.id), workflow_type: 'offline', client_token: TOKEN }, { suppressToast: true })
     expect(ticked()).toBe('0 selected')
@@ -142,15 +147,15 @@ describe('the ticked runs', () => {
     post.mockRejectedValueOnce(refused(503)).mockRejectedValueOnce(refused(422, 'None of these runs has results yet.')).mockResolvedValueOnce(queued(1))
     await show()
     tick('Select #main-3')
-    click(button)
+    clickBulk(button)
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(words))
     expect(ticked()).toBe('1 selected')
-    click(button)
+    clickBulk(button)
     expect(await screen.findByText('None of these runs has results yet.')).toHaveAttribute('role', 'note')
     expect(post).toHaveBeenLastCalledWith(TRIGGER, { run_ids: ['run-3'], workflow_type: kind, client_token: TOKEN }, { suppressToast: true })
     expect(toast.error).toHaveBeenCalledTimes(1)
     expect(ticked()).toBe('1 selected')
-    click(button)
+    clickBulk(button)
     await waitFor(() => expect(ticked()).toBe('0 selected'))
     expect(screen.queryByText('None of these runs has results yet.')).not.toBeInTheDocument()
   })
@@ -159,7 +164,7 @@ describe('the ticked runs', () => {
     post.mockResolvedValue(queued(1))
     await show()
     tick('Select #main-3')
-    click('Bulk deep')
+    clickBulk('Bulk deep')
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Bulk-queued deep investigation for 1 run'))
     expect(ticked()).toBe('0 selected')
   })
@@ -183,7 +188,7 @@ describe('the ticked runs', () => {
     post.mockReturnValue(new Promise((resolve) => { answer = resolve }))
     await show()
     tick('Select #main-3')
-    click(button)
+    clickBulk(button)
     act(() => open('p2'))
     await waitFor(() => expect(builds()).toEqual(['main-51', 'main-50']))
     tick('Select #main-51')
@@ -201,17 +206,66 @@ describe('every failed run', () => {
     server.runs.p1 = [run(3), run(2, { status: 'PASSED', failed_tests: 0 }), run(1)]
     post.mockResolvedValueOnce(queued(2)).mockRejectedValueOnce(refused(500)).mockRejectedValueOnce(refused(422, 'Too soon.')).mockResolvedValueOnce(queued(2))
     await show()
-    menu(item)
+    menuBulk(item)
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(done))
     expect(post).toHaveBeenCalledExactlyOnceWith(TRIGGER, { run_ids: ['run-3', 'run-1'], workflow_type: kind, client_token: TOKEN }, { suppressToast: true })
-    menu(item)
+    menuBulk(item)
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(failed))
     expect(toast.success).toHaveBeenCalledTimes(1)
-    menu(item)
+    menuBulk(item)
     expect(await screen.findByText('Too soon.')).toHaveAttribute('role', 'note')
-    menu(item)
+    menuBulk(item)
     await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2))
     expect(screen.queryByText('Too soon.')).not.toBeInTheDocument()
+  })
+})
+
+describe('a bulk trigger asks first (issue 981)', () => {
+  const question = () => screen.queryByTestId('runs-bulk-confirm')
+
+  it.each([
+    ['Bulk trigger', 'Start the analysis again for 2 selected runs? One pipeline is queued for each run.', 'Start analysis'],
+    ['Bulk deep', 'Start deep investigation on 2 selected runs? Each one takes longer and costs more than a standard analysis.', 'Start deep investigation'],
+  ])('one click on “%s” sends nothing: it names the count, and Cancel leaves the ticks', async (button, sentence, confirm) => {
+    await show()
+    tick('Select #main-3')
+    tick('Select #main-2')
+    click(button)
+    expect(post).not.toHaveBeenCalled()
+    expect(question()).toHaveTextContent(sentence)
+    expect(within(question() as HTMLElement).getByRole('button', { name: confirm })).toBeEnabled()
+    fireEvent.click(within(question() as HTMLElement).getByRole('button', { name: 'Cancel' }))
+    expect(question()).toBeNull()
+    expect(post).not.toHaveBeenCalled()
+    expect(ticked()).toBe('2 selected')
+  })
+
+  it.each([
+    ['Trigger all failed (2)', 'Start the analysis again for 2 failed runs?'],
+    ['Deep all failed (2)', 'Start deep investigation on 2 failed runs?'],
+  ])('one click on “%s” sends nothing until the question is confirmed', async (item, sentence) => {
+    server.runs.p1 = [run(3), run(2, { status: 'PASSED', failed_tests: 0 }), run(1)]
+    post.mockResolvedValue(queued(2))
+    await show()
+    menu(item)
+    expect(post).not.toHaveBeenCalled()
+    expect(question()).toHaveTextContent(sentence)
+    confirmBulk()
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(question()).toBeNull())
+  })
+
+  it('the count asked is the count sent, even if a run is ticked while the question is open', async () => {
+    post.mockResolvedValue(queued(1))
+    await show()
+    tick('Select #main-3')
+    click('Bulk trigger')
+    tick('Select #main-2')
+    expect(question()).toHaveTextContent('1 selected run?')
+    confirmBulk()
+    await waitFor(() => expect(post).toHaveBeenCalledExactlyOnceWith(TRIGGER, { run_ids: ['run-3'], workflow_type: 'offline', client_token: TOKEN }, { suppressToast: true }))
+    // Only what was sent is unticked.
+    await waitFor(() => expect(ticked()).toBe('1 selected'))
   })
 })
 

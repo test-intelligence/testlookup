@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import toast from 'react-hot-toast'
 import { MemoryRouter } from 'react-router-dom'
 import { SWRConfig } from 'swr'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -225,6 +226,8 @@ describe('WorkflowEditorPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Run evaluation' }))
     await waitFor(() => expect(evaluateWorkflow).toHaveBeenCalledWith('project-1', 'wf.fast', 1))
+    // Issue 998: the evaluation's outcome in words (`insufficient_samples` was printed as stored).
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Evaluation: pass, 100% coverage'))
 
     fireEvent.click(screen.getByRole('checkbox', { name: /accept the measured regression/i }))
     fireEvent.change(screen.getByLabelText('Regression acceptance reason'), {

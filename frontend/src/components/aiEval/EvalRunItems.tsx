@@ -145,7 +145,17 @@ export default function EvalRunItems({ runId, taskType }: { runId: string; taskT
                     <Tr selected={isOpen} data-item-row={item.item_index} data-open={isOpen ? 'true' : undefined} onClick={() => setOpen(isOpen ? null : item.item_index)}>
                       <Td numeric>{item.item_index + 1}</Td>
                       {/* The key's END tells items apart (`golden-classification-002`): cut in the middle. */}
-                      <Td className="truncate" title={cells.item}>{truncateMiddle(cells.item, ITEM_LABEL_CHARS)}</Td>
+                      <Td className="truncate" title={cells.item}>
+                        {/* Issue 1000: the item is a real button (it shows or hides the item's diff, as the row does). */}
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          className="max-w-full truncate text-left text-[var(--color-text)] hover:underline"
+                          onClick={(event) => { event.stopPropagation(); setOpen(isOpen ? null : item.item_index) }}
+                        >
+                          {truncateMiddle(cells.item, ITEM_LABEL_CHARS)}
+                        </button>
+                      </Td>
                       <Td><span data-item-status={item.status} className={clsx(CHIP_CLASS, TONE_CLASS[chip.tone])}>{chip.label}</span></Td>
                       <Td className="whitespace-normal" title={cells.expected}>{breakableCategory(cells.expected)}</Td>
                       <Td className="whitespace-normal" title={cells.candidate}>{breakableCategory(cells.candidate)}</Td>

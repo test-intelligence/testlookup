@@ -141,13 +141,13 @@ export default function AuditTab({ projectId }: AuditTabProps) {
   const entries = data?.items ?? []
 
   const ACTION_COLORS: Record<string, string> = {
-    created:          'text-[var(--status-passed)]',
+    created:          'text-[var(--status-passed-ink)]',
     updated:          'text-[var(--color-text)]',
-    deleted:          'text-[var(--status-failed)]',
-    status_changed:   'text-[var(--status-broken)]',
+    deleted:          'text-[var(--status-failed-ink)]',
+    status_changed:   'text-[var(--status-broken-ink)]',
     review_requested: 'text-[var(--color-purple)]',
-    approved:         'text-[var(--status-passed)]',
-    rejected:         'text-[var(--status-failed)]',
+    approved:         'text-[var(--status-passed-ink)]',
+    rejected:         'text-[var(--status-failed-ink)]',
   }
 
   return (

@@ -226,7 +226,7 @@ describe('FailureAnalysisPage', () => {
       </MemoryRouter>,
     )
 
-    expect(await screen.findByRole('heading', { name: 'Failure Analysis' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Failures' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Failure metrics' })).toBeInTheDocument()
     // The ribbon showed four invented stages with a fabricated "1 evidence" each.
     expect(screen.queryByText(/Failure analysis workflow/i)).toBeNull()
@@ -254,7 +254,7 @@ describe('FailureAnalysisPage', () => {
     })
     ;(useRuns as ReturnType<typeof vi.fn>).mockReturnValue({ data: { items: [] }, isLoading: false })
     const { container } = renderFailures()
-    await screen.findByRole('heading', { name: 'Failure Analysis' })
+    await screen.findByRole('heading', { level: 1, name: 'Failures' })
 
     const primaries = container.querySelectorAll('[data-primary]')
     expect(primaries).toHaveLength(1)
@@ -283,7 +283,7 @@ describe('FailureAnalysisPage', () => {
     // The page header is the shared one, compact, with the help **?** and the ⋯ menu.
     const header = container.querySelector('[data-page-header]') as HTMLElement
     expect(header).toHaveAttribute('data-compact', 'true')
-    expect(within(header).getByRole('button', { name: 'Help: Failure Analysis' })).toHaveAttribute('data-help-topic', 'failure-analysis')
+    expect(within(header).getByRole('button', { name: 'Help: Failures' })).toHaveAttribute('data-help-topic', 'failure-analysis')
     expect(within(header).getByRole('button', { name: 'More actions' })).toBeInTheDocument()
     expect(within(header).getByRole('radiogroup', { name: 'Time window' })).toBeInTheDocument()
     // P2: the workflow ribbon (and its responsive 4/2-column grid) is gone.
@@ -308,7 +308,7 @@ describe('FailureAnalysisPage', () => {
       </MemoryRouter>,
     )
 
-    expect(await screen.findByRole('heading', { name: 'Failure Analysis' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Failures' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Failure metrics' })).toBeInTheDocument()
     // P3: the What's-failing and Flakiness cards are one table; the categories are a tab.
     expect(screen.getByRole('heading', { name: 'Top failing tests' })).toBeInTheDocument()
@@ -1650,6 +1650,7 @@ describe('FailureAnalysisPage — verdict meter and strips', () => {
     const meter = await screen.findByRole('meter', { name: 'Stability score' })
     expect(meter).toHaveAttribute('data-gauge-bar', 'fill')
     expect(meter.getAttribute('aria-valuetext')).toMatch(/^\d+ of 100, /)
+    expect(document.querySelector('[data-score-meter] [data-score-direction]')).toHaveTextContent(/^higher is better$/) // issue 992
     for (const tick of ['Block · 0', 'At risk · 33', 'Stable · 66', '100']) expect(within(meter).getByText(tick)).toBeInTheDocument()
     // The four weighted dimensions sit beside it (the verdict card's grid, moved).
     for (const label of ['Pass rate', 'Categorization', 'Flake-free', 'Time to fix']) {
@@ -1911,7 +1912,7 @@ describe('FailureAnalysisPage — the headline counts', () => {
     })
     ;(useRuns as ReturnType<typeof vi.fn>).mockReturnValue({ data: { items: [] }, isLoading: false })
     renderFailures()
-    await screen.findByRole('heading', { name: 'Failure Analysis' })
+    await screen.findByRole('heading', { level: 1, name: 'Failures' })
   }
 
   it('states the totals, not the lengths of the listed tops', async () => {
@@ -2052,7 +2053,7 @@ describe('FailureAnalysisPage — Median time to fix (W07 FAIL-02)', () => {
   it('the strip has five tiles; the fifth is the median in days with the fixed count beside it', async () => {
     await seed(measured())
     renderFailures()
-    await screen.findByRole('heading', { name: 'Failure Analysis' })
+    await screen.findByRole('heading', { level: 1, name: 'Failures' })
     const cards = screen.getByRole('region', { name: 'Failure metrics' }).querySelectorAll('[data-metric-card]')
     expect(cards).toHaveLength(5)
     expect(tile()).toHaveAttribute('data-time-to-fix', 'measured')
@@ -2066,14 +2067,14 @@ describe('FailureAnalysisPage — Median time to fix (W07 FAIL-02)', () => {
   it('a median under 48 h reads in hours', async () => {
     await seed(measured({ median_hours: 30 }))
     renderFailures()
-    await screen.findByRole('heading', { name: 'Failure Analysis' })
+    await screen.findByRole('heading', { level: 1, name: 'Failures' })
     expect(tile()).toHaveTextContent(/^Median time to fix30\.0 h23 fixed$/)
   })
 
   it('below the floor reads "Not measured" with the server reason, never a 0', async () => {
     await seed(fixTime.notMeasured)
     renderFailures()
-    await screen.findByRole('heading', { name: 'Failure Analysis' })
+    await screen.findByRole('heading', { level: 1, name: 'Failures' })
     expect(tile()).toHaveAttribute('data-time-to-fix', 'not-measured')
     expect(tile()).toHaveTextContent('Not measured')
     expect(tile()).toHaveTextContent(/^Median time to fix—/)
@@ -2087,7 +2088,7 @@ describe('FailureAnalysisPage — Median time to fix (W07 FAIL-02)', () => {
   it('"Time to fix" scores the measured median (43.2 h → 74) and the composite uses all four weights', async () => {
     await seed(measured())
     renderFailures()
-    await screen.findByRole('heading', { name: 'Failure Analysis' })
+    await screen.findByRole('heading', { level: 1, name: 'Failures' })
     const { meter, ttf, ttfValue } = await dimensions()
     expect(ttf).toHaveAttribute('data-measured', 'true')
     expect(ttfValue).toBe('74')
@@ -2098,7 +2099,7 @@ describe('FailureAnalysisPage — Median time to fix (W07 FAIL-02)', () => {
   it('not measured: "—" for the dimension, and the composite re-normalises over the other three', async () => {
     await seed(fixTime.notMeasured)
     renderFailures()
-    await screen.findByRole('heading', { name: 'Failure Analysis' })
+    await screen.findByRole('heading', { level: 1, name: 'Failures' })
     const { meter, ttf, ttfValue } = await dimensions()
     expect(ttf).toHaveAttribute('data-measured', 'false')
     expect(ttfValue).toBe('—')
@@ -2112,7 +2113,7 @@ describe('FailureAnalysisPage — Median time to fix (W07 FAIL-02)', () => {
     const failingTail = days.map(date => ({ date, passed: 0, failed: 2, skipped: 0, broken: 0, total: 2, pass_rate: 0 }))
     await seed(fixTime.notMeasured, failingTail)
     renderFailures()
-    await screen.findByRole('heading', { name: 'Failure Analysis' })
+    await screen.findByRole('heading', { level: 1, name: 'Failures' })
     // The old block scored this 100 − 5 × 14 = 30; there is no measurement, so: "—".
     expect((await dimensions()).ttfValue).toBe('—')
   })
@@ -2122,7 +2123,7 @@ describe('FailureAnalysisPage — Median time to fix (W07 FAIL-02)', () => {
     const failingTail = days.map(date => ({ date, passed: 0, failed: 2, skipped: 0, broken: 0, total: 2, pass_rate: 0 }))
     await seed(measured(), failingTail)
     renderFailures()
-    await screen.findByRole('heading', { name: 'Failure Analysis' })
+    await screen.findByRole('heading', { level: 1, name: 'Failures' })
     expect((await dimensions()).ttfValue).toBe('74')
   })
 
@@ -2149,7 +2150,7 @@ describe('FailureAnalysisPage — Median time to fix (W07 FAIL-02)', () => {
   it('the four dimensions are the in-panel KPI tile, and the suites list sits in a well: no white sheen', async () => {
     await seed(measured())
     renderFailures()
-    await screen.findByRole('heading', { name: 'Failure Analysis' })
+    await screen.findByRole('heading', { level: 1, name: 'Failures' })
     await dimensions()
     const tiles = Array.from(document.querySelectorAll<HTMLElement>('[data-dimension]'))
     expect(tiles).toHaveLength(4)

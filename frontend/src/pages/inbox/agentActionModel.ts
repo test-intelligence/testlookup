@@ -244,7 +244,7 @@ export const CONFIRM_TAIL = {
 } as const
 
 export const UNDO_TAIL: Record<string, string> = {
-  'quarantine.apply': 'The quarantine is released.',
+  'quarantine.apply': 'The quarantine is ended.',
   'failure.reassign': 'The previous assignee is restored.',
   'defect.promote': 'The defect is closed as Invalid.',
 }

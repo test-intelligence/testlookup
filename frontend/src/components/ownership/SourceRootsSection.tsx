@@ -105,7 +105,7 @@ export default function SourceRootsSection({
       </div>
 
       {isError && (
-        <p className="text-xs text-[var(--status-failed)] m-0">Could not load the source roots</p>
+        <p className="text-xs text-[var(--status-failed-ink)] m-0">Could not load the source roots</p>
       )}
 
       {isLoading ? (
@@ -139,7 +139,7 @@ export default function SourceRootsSection({
                         type="button"
                         onClick={() => remove(index)}
                         aria-label={`Remove source root ${entry.root}`}
-                        className="px-2 py-0.5 rounded text-xs bg-[var(--status-failed-bg)]/30 text-[var(--status-failed)] hover:bg-[var(--status-failed-bg)]/40"
+                        className="px-2 py-0.5 rounded text-xs bg-[var(--status-failed-bg)]/30 text-[var(--status-failed-ink)] hover:bg-[var(--status-failed-bg)]/40"
                       >
                         Remove
                       </button>

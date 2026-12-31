@@ -32,7 +32,7 @@ test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'e
 
 const ON = { test_case_lifecycle_v2: true, test_baselines: true }
 const SECTION = '/test-management?tab=baselines'
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const preview = (p: Page) => p.locator('[data-baseline-preview]')
 
 async function open(page: Page, path: string, options: BaselinesOptions = {}, flags: Record<string, boolean> = ON) {

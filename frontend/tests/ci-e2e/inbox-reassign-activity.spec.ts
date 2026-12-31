@@ -29,7 +29,7 @@ const NAMES: Record<string, string> = Object.fromEntries(
 )
 
 const inboxReady = (p: Page) => p.locator('[data-page-header] h1')
-const activityReady = (p: Page) => p.getByRole('heading', { level: 1, name: 'Activity' })
+const activityReady = (p: Page) => p.getByRole('heading', { level: 1, name: 'Activity log' })
 const failureRow = (p: Page) =>
   p.locator('tbody tr:not([data-in-page-row])').filter({ has: p.getByText(FAILURE.name, { exact: true }) })
 const feedRows = (p: Page) => p.getByRole('feed').getByTestId('activity-row')

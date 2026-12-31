@@ -11,6 +11,7 @@
  * Harness and fail-closed rules: `tests/lib/production-pages.ts`.
  */
 import { expect, test } from '@playwright/test'
+import { cutOffTexts } from '../lib/inPageGeometry'
 import { assertHermetic, landmark, openProductionPage, PINNED, THEMES, visualRegion } from '../lib/production-pages'
 import { DEEP_INVESTIGATION, NOW, PROJECT_ID, RUN_ID, USER } from './production/fixtures'
 
@@ -31,6 +32,10 @@ for (const theme of THEMES) {
     const kpis = landmark(page, 'Investigation inputs')
     await expect(kpis).toContainText('$18.42')
     await expect(kpis).toContainText('of $50 budget')
+
+    // No tile's line is drawn cut off. The Clusters caption read "last analysis · confiden…" in this picture on CI's
+    // font when it carried the average confidence as well (issue 998 follow-up); the text assertions all passed.
+    expect(await cutOffTexts(kpis), 'no caption, label or value in the strip is cut off').toEqual([])
 
     await visualRegion(page, 'deep-kpis', theme, kpis)
     assertHermetic(api, errors)

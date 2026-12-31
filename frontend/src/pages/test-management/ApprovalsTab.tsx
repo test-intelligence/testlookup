@@ -181,7 +181,7 @@ export default function ApprovalsTab({ projectId: _projectId, lifecycleV2 }: App
       </div>
 
       {reviewError && (
-        <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-[var(--status-failed-bd)] bg-[var(--status-failed-bg)] p-3 text-sm text-[var(--status-failed)]">
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-[var(--status-failed-bd)] bg-[var(--status-failed-bg)] p-3 text-sm text-[var(--status-failed-ink)]">
           <span>
             The review queue could not be loaded completely. Any available cases are shown below.
           </span>
@@ -192,7 +192,7 @@ export default function ApprovalsTab({ projectId: _projectId, lifecycleV2 }: App
       )}
 
       {queueRefreshWarning && (
-        <p role="status" className="rounded-lg border border-[var(--status-broken-bd)] bg-[var(--status-broken-bg)] p-3 text-sm text-[var(--status-broken)]">
+        <p role="status" className="rounded-lg border border-[var(--status-broken-bd)] bg-[var(--status-broken-bg)] p-3 text-sm text-[var(--status-broken-ink)]">
           {queueRefreshWarning}
         </p>
       )}
@@ -239,7 +239,7 @@ export default function ApprovalsTab({ projectId: _projectId, lifecycleV2 }: App
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0 flex-wrap justify-end">
                   {sourceFailed ? (
-                    <span className="text-xs text-[var(--status-broken)]">Actions unavailable until this review list refreshes.</span>
+                    <span className="text-xs text-[var(--status-broken-ink)]">Actions unavailable until this review list refreshes.</span>
                   ) : (
                     <>
                     <button

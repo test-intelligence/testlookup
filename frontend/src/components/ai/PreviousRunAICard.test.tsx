@@ -71,7 +71,7 @@ describe('PreviousRunAICard — expanded', () => {
     expect(card.querySelector('[data-previous-baseline]')).toHaveTextContent('Compared with #58 (Auth, main, 3 hours earlier)')
     // Provenance first: an engine change explains the category churn.
     expect(card.querySelector('[data-previous-provenance]')).toHaveTextContent(/^Baseline analysed by rules; current by llm\./)
-    expect(card.querySelector('[data-previous-verdict]')).toHaveTextContent('Verdict GO -> NO_GO')
+    expect(card.querySelector('[data-previous-verdict]')).toHaveTextContent('Verdict Go -> No-Go')
     expect(card.querySelector('[data-previous-new-causes]')).toHaveTextContent('Timeout in checkout(4 tests)')
     expect(card.querySelector('[data-previous-resolved]')).toHaveTextContent(HOSTILE)
     expect(card.querySelector('[data-previous-persisting]')).toHaveTextContent('Cache misses (renamed)')
@@ -83,7 +83,7 @@ describe('PreviousRunAICard — expanded', () => {
     // Root-cause-only rewording is not a "changed conclusion".
     expect(tests.querySelector('[data-test-fingerprint="fp-reworded"]')).toBeNull()
     expect(card.querySelector('[data-previous-narrative-label]')).toHaveTextContent('deterministic summary')
-    expect(within(card).getByText('Verdict GO -> NO_GO (risk 35 -> 72)')).toBeInTheDocument()
+    expect(within(card).getByText('Verdict Go -> No-Go (risk 35 -> 72)')).toBeInTheDocument()
     expect(within(card).getByRole('link', { name: 'Open Run Compare' }))
       .toHaveAttribute('href', `/runs/compare?mode=manual&left=${PREV_RUN_ID}&right=${RUN_ID}&suite=Auth`)
   })

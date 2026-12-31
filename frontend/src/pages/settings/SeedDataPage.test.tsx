@@ -132,7 +132,7 @@ describe('failures are reported with the server reason', () => {
 describe('the settings page template (UX redesign P5)', () => {
   it('has the compact header with the route help topic', () => {
     renderPage()
-    expectTemplateHeader('Seed Data', '/settings/seed-data')
+    expectTemplateHeader('Seed data', '/settings/seed-data')
   })
 
   it('uses the full content column: the max-w-2xl cap is gone (no fields, so one column)', () => {

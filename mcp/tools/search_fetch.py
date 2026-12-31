@@ -225,7 +225,7 @@ async def _or_say_so(heading: str, reading: Any) -> list[str]:
     try:
         return await reading
     except httpx.HTTPError as exc:
-        why = f"HTTP {exc.response.status_code}" if isinstance(exc, httpx.HTTPStatusError) else type(exc).__name__
+        why = api.brief_error(exc)
         return ["", f"### {heading}", f"_Could not be read ({why}). That does not mean there is nothing to see._"]
 
 

@@ -43,7 +43,7 @@ The Summary Report, Trends PDF, run PDF and evidence bundle exports, and every c
 ### Two layouts, two aggregation modes
 
 - A **run report** has two layouts. **Executive** has the pass rate, the recommendation, the risk score with its seven dimensions, the summary, blocking issues, the comparison with the last good run, the failure categories and an action plan. **Engineering** adds the failure clusters and the top failure analyses. The **Export PDF** buttons in the web app always produce Executive. Engineering is offered in the share dialog, the CLI and the API, and it is the layout of the PDF inside the evidence bundle.
-- The **Summary Report** has two aggregation modes. **Latest run per suite** is the default and answers "where do things stand now". **All runs in window** answers "what happened in this period". They count different things. See "Reading the numbers" below.
+- The summary report (**Reports**) has two aggregation modes. **Latest run per suite** is the default and answers "where do things stand now". **All runs in window** answers "what happened in this period". They count different things. See "Reading the numbers" below.
 
 ### Draft and accepted run reports
 
@@ -57,7 +57,7 @@ A run report that the analysis pipeline wrote has a review state: `pending_revie
 
 ## 1. Export the Summary Report
 
-Open **Reports** in the sidebar. The page is the **Summary** tab of Reports, titled **Summary Report**.
+Open **Reports** in the sidebar. The page is the **Summary** tab of Reports.
 
 1. Pick the window: **24h**, **7d**, **14d**, **30d** or **90d**. The release picker in the top bar and a saved view narrow it further.
 2. Pick the **Aggregation**: **All runs in window** or **Latest run per suite**.
@@ -127,15 +127,15 @@ A QA engineer sees the queue without the **Accept** and **Reject** buttons. The 
 
 ## 4. Share a run report with someone who has no account
 
-The share link is on the **Release gate** page, and only there.
+The share link is on the **Run gate** page, and only there.
 
-1. Open **Release gate** for the run. From a run page, use **⋯**, **Release gate**.
+1. Open **Run gate** for the run. From a run page, use **⋯**, **Release gate**.
 2. Open **⋯** and choose **Share report**. A form opens under the page header. The menu shows this item to every role, but **Create link** needs QA Lead and shows the server's refusal otherwise. The same menu has **Export PDF**, which downloads the Executive layout.
 3. Choose the **Layout**: **Executive** or **Engineering**.
 4. Choose **Link expires after**: **1 day**, **7 days**, **14 days** or **30 days**.
 5. Press **Create link**, then **Copy**. Check that the link starts with an address the viewer can reach. The link is shown once. TestLookup stores only a hash of its token, so it cannot show the link again. If you lose it, revoke it and create another.
 
-![The Share report form on the Release gate page with the Executive layout selected, an expiry of 7 days, the Create link button, and one active link created by qa_lead that expires in 7 days, has 3 views and has a Revoke button](images/reports-and-sharing-share-dialog.png)
+![The Share report form on the Run gate page with the Executive layout selected, an expiry of 7 days, the Create link button, and one active link created by qa_lead that expires in 7 days, has 3 views and has a Revoke button](images/reports-and-sharing-share-dialog.png)
 
 *The share form after one link was created. The list shows who made each link, when it expires and how often it was opened.*
 
@@ -197,19 +197,19 @@ testlookup compliance-pack verify pack.zip \
 OK: signature valid (key k-63648987edbd6412), 12/12 files match
 ```
 
-Exit code `0` means every file matches and, when you pass `--public-key`, the signature is valid. Without `--public-key` the signature is not checked and the output says so. `1` means a file, the manifest hash or the signature does not match. `2` means the ZIP or the key could not be read. A pack is kept for 2,557 days (about seven years) by default. A QA lead can place a **Hold**, which blocks retiring or deleting the pack. Only an administrator can retire or delete a pack or rotate the signing key.
+Exit code `0` means every file matches and, when you pass `--public-key`, the signature is valid. Without `--public-key` the signature is not checked and the output says so. `1` means a file, the manifest hash or the signature does not match. `2` means the ZIP or the key could not be read. A pack is kept for 2,557 days (about seven years) by default. A QA lead can place a **Legal hold**, which blocks retiring or deleting the pack. Only an administrator can retire or delete a pack or rotate the signing key.
 
 What a pack is not: it records what was decided and on what evidence. It does not make a release compliant with any standard, and TestLookup holds no certification. The private key is stored encrypted in the same database as the data, so the signature does not protect against someone who controls both the database and the application secret. See [compliance packs](../../../../user-guide/compliance.md).
 
 ## 6. Send reports by email and on a schedule
 
-Email is off until an administrator configures a mail server on **Admin**, **Email (SMTP) & channels**: **Enable SMTP email delivery**, host, port, from address, and STARTTLS or implicit TLS. Plain SMTP is not supported. A QA lead can read the page and use **Send test email** but cannot save it. Until a server is set, every email feature below answers "Email is not configured — Settings › Notifications."
+Email is off until an administrator configures a mail server on **Admin → Integrations → Email (SMTP) & channels**: **Enable SMTP email delivery**, host, port, from address, and STARTTLS or implicit TLS. Plain SMTP is not supported. A QA lead can read the page and use **Send test email** but cannot save it. Until a server is set, every email feature below answers `Email is not configured — Settings › Notifications.`
 
 **Email report… (Trends).** Open **Trends**, **⋯**, **Email report…** (QA Lead). Tick project members and add up to 5 other addresses, 10 recipients at most, then press **Send**. The mail is an HTML summary of the Trends page for its window, releases and suites. It is not a PDF and has no attachment. Each recipient gets a separate message that contains only the sections their role may see. An address that does not belong to a project member gets a short notice without the data. The activity log records the number of recipients, not the addresses.
 
 **Consolidated email report.** On **My notifications**, any member can send themselves one email that covers 2 to 10 of their projects over 1 to 90 days. It goes only to your own account address.
 
-**Digests.** Open **Admin**, **Digests & views**. The page is in the Admin area, which QA leads and administrators see. The API behind it, `/api/v1/digests/subscriptions`, accepts any signed-in member. A digest subscription belongs to the person who creates it and is delivered to that person, so you cannot subscribe someone else.
+**Digests.** Open **Admin → Integrations → Digests & views**. The page is in the Admin area, which QA leads and administrators see. The API behind it, `/api/v1/digests/subscriptions`, accepts any signed-in member. A digest subscription belongs to the person who creates it and is delivered to that person, so you cannot subscribe someone else.
 
 | Field | Choices |
 |---|---|
@@ -230,12 +230,12 @@ These carry notifications about events. They do not carry report files.
 | Channel | Where it is set | Who |
 |---|---|---|
 | Your own email, Slack or Teams webhook, and which events you get | **My notifications** | Any member |
-| The instance's shared Slack and Teams channels | **Admin**, **Integrations** | Administrator. A QA lead can read the page |
-| A team's own channel for its tests | **Admin**, **Team channels**. Teams come from ownership rules | QA Lead |
-| Which notifications a project sends | **Admin**, **Email (SMTP) & channels**, **Project notification policy** | QA Lead |
-| Outbound webhooks to any HTTP endpoint | **Admin**, **Outbound webhooks** | QA Lead |
+| The instance's shared Slack and Teams channels | **Admin → Integrations → Integrations** | Administrator. A QA lead can read the page |
+| A team's own channel for its tests | **Admin → Project → Team channels**. Teams come from ownership rules | QA Lead |
+| Which notifications a project sends | **Admin → Integrations → Email (SMTP) & channels → Project notification policy** | QA Lead |
+| Outbound webhooks to any HTTP endpoint | **Admin → Integrations → Outbound webhooks** | QA Lead |
 
-- **Project policy defaults.** State changes are on: test newly failing, recovered, newly flaky, quarantined, released from quarantine, quarantine past its SLA, ready to release. **Notify on every run** (run failed, run passed, high failure rate) is off.
+- **Project policy defaults.** State changes are on: test newly failing, recovered, newly flaky, quarantined, quarantine ended, quarantine past its SLA, ready to end quarantine. **Notify on every run** (run failed, run passed, high failure rate) is off.
 - **Run report email.** A run notification by email carries the counts, up to 15 suites, up to 25 failing tests with their error text, whether each failure is new, the analysis summary and the release impact. A project can remove sections for a role, and you can remove sections from your own mail under **My email report sections**.
 - **Outbound webhooks** post run, defect, release, quarantine and AI budget events, and test management events: a test case approved, changed or imported, a test plan completed, a test plan run closed, a baseline created. A subscription with a signing secret adds an `X-TestLookup-Signature` header with an HMAC-SHA256 of the body. A subscription is paused after repeated failed deliveries.
 
@@ -314,14 +314,14 @@ Accepting or rejecting a report needs a signed-in session (a bearer token from a
 **CLI.** The CLI is installed from your instance or from a clone, not from a package registry. See the [CLI, SDK and MCP guide](../../../../user-guide/cli-sdk-mcp.md).
 
 ```bash
-testlookup reports pdf <run-id> --layout engineering --out report.pdf
+testlookup reports pdf <run-id> --layout engineering --out-file report.pdf
 testlookup reports share <run-id> --expires 7 --layout executive
 testlookup reviews list <project-id>      # the open queue; add --state all for every state
 testlookup reviews accept <review-id>
 testlookup reviews reject <review-id> --reason <code>
 testlookup compliance-pack list "<release>" --project "<project>"
 testlookup compliance-pack generate "<release>" --project "<project>" --notes "sign-off"
-testlookup compliance-pack download "<release>" --project "<project>" -o pack.zip
+testlookup compliance-pack download "<release>" --project "<project>" --out-file pack.zip
 ```
 
 The CLI has no command for the Summary Report, the Trends PDF or the evidence bundle. Use `curl` with the endpoints above.

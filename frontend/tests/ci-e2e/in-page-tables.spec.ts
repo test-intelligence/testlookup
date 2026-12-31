@@ -30,6 +30,7 @@ import { defectsWorld, QA_ENGINEER } from '../visual/production/fixtures-defects
 import { failuresInPageWorld, flakyJiraWorld, inboxInPageWorld, LONG_PREVIEW_LINE } from '../visual/production/fixtures-in-page'
 import { QUARANTINE_IDS } from '../visual/production/fixtures-notify-flaky'
 import { flakyHandlers } from '../visual/production/fixtures-pages'
+import { withoutScope } from '../lib/scope-address'
 
 const QUARANTINE_ON = { flaky_auto_quarantine: true }
 const headerReady = (p: Page) => p.locator('[data-page-header] h1')
@@ -238,7 +239,7 @@ for (const width of [1280, 1440]) {
           open: (r) => r.getByRole('button', { name: 'Update status' }).click(),
           container: (p) => opened(p, 'Update triage status'),
           close: cancel,
-          loaded: (c) => expect(c.getByRole('radio', { name: /^Reviewed & approved/ })).toBeChecked(),
+          loaded: (c) => expect(c.getByRole('radio', { name: /^No action needed/ })).toBeChecked(),
         },
       ]
       for (const form of forms) await expectUnderRow(page, '/my-failures', width, table, row, 7, form)
@@ -255,7 +256,7 @@ test.describe('/flaky details in the address', () => {
   /** The whole URL is `<origin><pathAndQuery>`. */
   async function expectUrl(page: Page, pathAndQuery: string) {
     const origin = new URL(page.url()).origin
-    await expect(page).toHaveURL(`${origin}${pathAndQuery}`)
+    await expect(page).toHaveURL((url) => withoutScope(url) === `${origin}${pathAndQuery}`)
   }
 
   test('?test=<fingerprint> is pushed on open; a refresh reopens it; Back closes it; an unknown or malformed one is dropped', async ({ page }) => {

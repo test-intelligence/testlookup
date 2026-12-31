@@ -99,7 +99,7 @@ describe('PolicyVersions', () => {
     expect(screen.getByRole('checkbox', { name: 'Compare v3' })).toBeDisabled()
     expect(screen.queryByRole('list', { name: 'Changed settings' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Compare v4 → v5' }))
-    expect(screen.getByRole('list', { name: 'Changed settings' })).toHaveTextContent('GO threshold 35 → 40')
+    expect(screen.getByRole('list', { name: 'Changed settings' })).toHaveTextContent('Go below risk score: 35 → 40')
     // Unchecking frees the third and hides the comparison.
     fireEvent.click(screen.getByRole('checkbox', { name: 'Compare v5' }))
     expect(screen.getByRole('checkbox', { name: 'Compare v3' })).toBeEnabled()

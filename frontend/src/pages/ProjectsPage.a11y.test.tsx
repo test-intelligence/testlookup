@@ -179,7 +179,7 @@ async function renderWithCards() {
   render(<ProjectsPage />)
   await screen.findByText(LEGACY.name)
   return {
-    card: (name: string) => screen.getByText(name, { selector: 'p' }).closest('.card') as HTMLElement,
+    card: (name: string) => screen.getByText(name, { selector: 'button' }).closest('.card') as HTMLElement,
   }
 }
 
@@ -243,6 +243,25 @@ describe('ProjectsPage in the page (W27b)', () => {
     expect(archive.className).not.toMatch(/(^|\s)text-\[var\(--status-failed\)\]/)
   })
 
+  // Issue 1000: Edit and Archive were `opacity-0 group-hover:opacity-100` (drawn only under the pointer), and the
+  // card's name was text in a clickable div.
+  it('issue 1000: Edit and Archive are always shown, and the name is a button that selects the project (once)', async () => {
+    const { card } = await renderWithCards()
+    const own = card(OTHER.name)
+    const actions = own.querySelector('[data-project-actions]') as HTMLElement
+    expect(within(actions).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Edit Storefront', 'Archive Storefront'])
+    for (const el of [actions, ...Array.from(actions.querySelectorAll('button'))]) {
+      expect(el.className).not.toMatch(/opacity-0|group-hover|invisible|(^|\s)hidden(\s|$)/)
+    }
+    const name = within(own).getByRole('button', { name: 'Storefront' })
+    expect(name.className).toContain('hover:underline')
+    fireEvent.click(name)
+    expect(storeState.setActiveProject.mock.calls).toEqual([[OTHER]])
+    // The buttons still do not select the project.
+    fireEvent.click(within(own).getByRole('button', { name: 'Edit Storefront' }))
+    expect(storeState.setActiveProject).toHaveBeenCalledTimes(1)
+  })
+
   // D-20's fallback: inside the ≈ 199 px card at 1280 the strip's Cancel + Archive left only 21 px (< 40 px), so it
   // asks in the full-width grid row right after the card, where Edit opens.
   it('Archive asks in the full-width row right after its card; the trigger sends nothing, the strip\'s Archive sends once; no native confirm', async () => {
@@ -288,7 +307,7 @@ describe('Edit Project review setting (W28)', () => {
     storeState.refreshProjects.mockImplementation(async () => projects as never[])
     render(<ProjectsPage />)
     await screen.findByText(name)
-    const card = screen.getByText(name, { selector: 'p' }).closest('.card') as HTMLElement
+    const card = screen.getByText(name, { selector: 'button' }).closest('.card') as HTMLElement
     fireEvent.click(within(card).getByTitle('Edit'))
     return screen.getByRole('region', { name: 'Edit Project' })
   }
@@ -347,7 +366,7 @@ describe('Edit Project electronic signature setting', () => {
     storeState.refreshProjects.mockImplementation(async () => projects as never[])
     render(<ProjectsPage />)
     await screen.findByText(name)
-    const card = screen.getByText(name, { selector: 'p' }).closest('.card') as HTMLElement
+    const card = screen.getByText(name, { selector: 'button' }).closest('.card') as HTMLElement
     fireEvent.click(within(card).getByTitle('Edit'))
     return screen.getByRole('region', { name: 'Edit Project' })
   }
@@ -398,7 +417,7 @@ describe('Edit Project cluster epic opt-in (W36)', () => {
     storeState.refreshProjects.mockImplementation(async () => projects as never[])
     render(<ProjectsPage />)
     await screen.findByText(name)
-    const card = screen.getByText(name, { selector: 'p' }).closest('.card') as HTMLElement
+    const card = screen.getByText(name, { selector: 'button' }).closest('.card') as HTMLElement
     fireEvent.click(within(card).getByTitle('Edit'))
     return screen.getByRole('region', { name: 'Edit Project' })
   }
@@ -454,7 +473,7 @@ describe('Edit Project raw-upload opt-out', () => {
     storeState.refreshProjects.mockImplementation(async () => projects as never[])
     render(<ProjectsPage />)
     await screen.findByText(name)
-    const card = screen.getByText(name, { selector: 'p' }).closest('.card') as HTMLElement
+    const card = screen.getByText(name, { selector: 'button' }).closest('.card') as HTMLElement
     fireEvent.click(within(card).getByTitle('Edit'))
     return screen.getByRole('region', { name: 'Edit Project' })
   }
@@ -498,7 +517,7 @@ describe('Edit Project commit-author pseudonym', () => {
     storeState.refreshProjects.mockImplementation(async () => projects as never[])
     render(<ProjectsPage />)
     await screen.findByText(name)
-    const card = screen.getByText(name, { selector: 'p' }).closest('.card') as HTMLElement
+    const card = screen.getByText(name, { selector: 'button' }).closest('.card') as HTMLElement
     fireEvent.click(within(card).getByTitle('Edit'))
     return screen.getByRole('region', { name: 'Edit Project' })
   }

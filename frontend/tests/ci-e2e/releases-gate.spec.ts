@@ -21,6 +21,7 @@ import { assertHermetic, networkQuiet, openRollout } from '../lib/rollout'
 import type { ApiHandlers } from '../lib/production-pages'
 import { OVERVIEW_ON } from '../visual/production/fixtures'
 import { QA_ENGINEER, RELEASE, releasesHandlers, VIEWER } from '../visual/production/fixtures-releases'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
@@ -153,7 +154,7 @@ test('Evaluate all in progress evaluates every in-progress release, one toast fo
 test(`a ${QA_ENGINEER.role}: /releases reads the verdicts, offers no Evaluate, writes nothing`, async ({ page }) => {
   const { handlers, writes } = releasesHandlers({ hotfix: true })
   const { api, errors } = await openRollout(page, '/releases', { handlers, ready, user: QA_ENGINEER })
-  await expect(page).toHaveURL(/\/releases$/)
+  await expect(page).toHaveURL((url) => /\/releases$/.test(withoutScope(url)))
   await expect(badge(page, '2026.11.1')).toBeVisible()
   await expect(page.getByTestId('release-evaluate')).toHaveCount(0)
   await expect(page.getByTestId('release-evaluate-all')).toHaveCount(0)
@@ -168,11 +169,11 @@ test(`a ${QA_ENGINEER.role}: /releases reads the verdicts, offers no Evaluate, w
 // the release page makes (gate, packs, activity, members, an evaluation) that could answer it 403.
 test(`a ${VIEWER.role}: /releases is a QA engineer's page; Home, no release call, no Evaluate`, async ({ page }) => {
   const { handlers, writes } = releasesHandlers({ hotfix: true })
-  const dashboard = (p: Page) => p.getByRole('heading', { level: 1, name: 'Dashboard' })
+  const dashboard = (p: Page) => p.getByRole('heading', { level: 1, name: 'Home' })
   const { api, errors } = await openRollout(page, '/overview', { handlers: [...OVERVIEW_ON, ...handlers], ready: dashboard, user: VIEWER })
   // Typed in (a bookmark): the route guard sends a lower role home.
   await page.goto('/releases')
-  await expect(page).toHaveURL(/\/overview$/)
+  await expect(page).toHaveURL((url) => /\/overview$/.test(withoutScope(url)))
   await expect(dashboard(page)).toBeVisible()
   await expect(page.getByTestId('release-evaluate')).toHaveCount(0)
   await networkQuiet(page, api)

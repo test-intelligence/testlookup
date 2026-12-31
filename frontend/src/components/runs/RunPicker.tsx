@@ -16,6 +16,7 @@ import { clsx } from 'clsx'
 import { RUN_SEARCH_PAGE_SIZE, useRunSearch, useRunSummary } from '@/hooks/useRunSearch'
 import { runListService } from '@/services/runListService'
 import { formatRunOption } from '@/utils/runOption'
+import { statusLabel } from '@/components/ui/statusVocabulary'
 
 const SEARCH_DEBOUNCE_MS = 300
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -42,10 +43,16 @@ export interface RunPickerProps {
    * to the policy's project). Absent or null: the top bar's scope, as before.
    */
   projectId?: string | null
+  /**
+   * The selected run's name, from a page that already knows it (the run gate reads the decision, which names
+   * its run). With it the picker prints this and makes NO read of its own for the selected run; without it
+   * the picker reads the run once, as before, and shows the start of the id until that answers.
+   */
+  selectedLabel?: string
 }
 
 export default function RunPicker({
-  label, value, onChange, suiteName, open, onOpenChange, testId, align = 'left', projectId,
+  label, value, onChange, suiteName, open, onOpenChange, testId, align = 'left', projectId, selectedLabel,
 }: RunPickerProps) {
   const [ownOpen, setOwnOpen] = useState(false)
   const isOpen = open ?? ownOpen
@@ -54,8 +61,8 @@ export default function RunPicker({
     if (open === undefined) setOwnOpen(next)
     onOpenChange?.(next)
   }
-  const { data: selected } = useRunSummary(value || null)
-  const shown = value ? (selected ? formatRunOption(selected) : `Run ${value.slice(0, 8)}`) : 'Select a run'
+  const { data: selected } = useRunSummary(selectedLabel ? null : value || null)
+  const shown = value ? (selectedLabel ?? (selected ? formatRunOption(selected, statusLabel) : `Run ${value.slice(0, 8)}`)) : 'Select a run'
 
   // Escape and a click outside close the popover.
   useEffect(() => {
@@ -233,7 +240,7 @@ function RunPickerPanel({
           </button>
         </div>
         {pasteError && (
-          <p className="m-0 mt-1 text-xs text-[var(--status-failed)]" data-run-picker-error="">
+          <p className="m-0 mt-1 text-xs text-[var(--status-failed-ink)]" data-run-picker-error="">
             {pasteError}
           </p>
         )}
@@ -274,7 +281,7 @@ function RunSearchPage({
           data-run-option={run.id}
           className="block w-full truncate rounded px-2 py-1.5 text-left font-mono text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)]"
         >
-          {formatRunOption(run)}
+          {formatRunOption(run, statusLabel)}
         </button>
       ))}
     </>

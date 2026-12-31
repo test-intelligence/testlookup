@@ -6,9 +6,9 @@ import { copyTextToClipboard } from '@/utils/clipboard'
 
 const ROLE_CONFIG: Record<string, { label: string; icon: React.ElementType; colour: string }> = {
   qa:              { label: 'QA',              icon: User,   colour: 'text-[var(--color-text)]' },
-  developer:       { label: 'Developer',       icon: Code,   colour: 'text-[var(--status-flaky)]' },
-  sre:             { label: 'SRE',             icon: Server, colour: 'text-[var(--status-broken)]' },
-  release_manager: { label: 'Release Manager', icon: Shield, colour: 'text-[var(--status-passed)]' },
+  developer:       { label: 'Developer',       icon: Code,   colour: 'text-[var(--status-flaky-ink)]' },
+  sre:             { label: 'SRE',             icon: Server, colour: 'text-[var(--status-broken-ink)]' },
+  release_manager: { label: 'Release Manager', icon: Shield, colour: 'text-[var(--status-passed-ink)]' },
 }
 
 interface RoleActionCardProps {
@@ -74,7 +74,7 @@ export default function RoleActionCard({ roleActions, filterRoles, compact }: Ro
           return (
             <div
               key={key}
-              className="bg-[var(--color-bg-secondary)]/60 rounded-lg px-3 py-2 flex items-start gap-2 group"
+              className="bg-[var(--color-bg-secondary)]/60 rounded-lg px-3 py-2 flex items-start gap-2"
             >
               <Icon className={clsx('h-4 w-4 mt-0.5 shrink-0', cfg.colour)} />
               <div className="flex-1 min-w-0">
@@ -82,13 +82,16 @@ export default function RoleActionCard({ roleActions, filterRoles, compact }: Ro
                 <p className="eyebrow leading-tight text-[var(--color-text-muted)] uppercase">{cfg.label}</p>
                 <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">{roleActions[key]}</p>
               </div>
+              {/* Issue 1000: always shown (it was drawn only while the pointer was over the card). */}
               <button
+                type="button"
                 onClick={() => void handleCopy(key, roleActions[key])}
-                className="opacity-0 group-hover:opacity-100 transition-opacity text-[var(--color-text-faint)] hover:text-[var(--color-text-muted)] mt-0.5"
+                className="shrink-0 rounded p-0.5 text-[var(--color-text-muted)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)] transition-colors"
                 title="Copy to clipboard"
+                aria-label={`Copy the ${cfg.label} action`}
               >
                 {copiedRole === key
-                  ? <Check className="h-3.5 w-3.5 text-[var(--status-passed)]" />
+                  ? <Check className="h-3.5 w-3.5 text-[var(--status-passed-ink)]" />
                   : <Copy className="h-3.5 w-3.5" />}
               </button>
             </div>

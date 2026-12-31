@@ -34,9 +34,9 @@ export default function DegradedBanner({ demo = false }: { demo?: boolean }) {
       <div
         role="alert"
         data-testid="health-unreachable-banner"
-        className="flex items-start gap-2 border-b border-[var(--status-broken-bd)]/40 bg-[var(--status-broken-bg)]/10 px-4 py-2 text-sm text-[var(--status-broken)]"
+        className="flex items-start gap-2 border-b border-[var(--status-broken-bd)]/40 bg-[var(--status-broken-bg)]/10 px-4 py-2 text-sm text-[var(--status-broken-ink)]"
       >
-        <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-[var(--status-broken)]" />
+        <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-[var(--status-broken-ink)]" />
         <div>
           <strong className="font-semibold">Can't reach the TestLookup backend.</strong>{' '}
           Health status is unknown, not healthy — pages may show stale data or
@@ -61,9 +61,9 @@ export default function DegradedBanner({ demo = false }: { demo?: boolean }) {
       <div
         role="alert"
         data-testid="health-critical-banner"
-        className="flex items-start gap-2 border-b border-[var(--status-broken-bd)]/40 bg-[var(--status-broken-bg)]/10 px-4 py-2 text-sm text-[var(--status-broken)]"
+        className="flex items-start gap-2 border-b border-[var(--status-broken-bd)]/40 bg-[var(--status-broken-bg)]/10 px-4 py-2 text-sm text-[var(--status-broken-ink)]"
       >
-        <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-[var(--status-broken)]" />
+        <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-[var(--status-broken-ink)]" />
         <div>
           <strong className="font-semibold">Critical services unreachable:</strong> {criticalList}.
           Core data is unavailable — pages may be empty or fail to load until these recover.
@@ -77,9 +77,9 @@ export default function DegradedBanner({ demo = false }: { demo?: boolean }) {
   return (
     <div
       role="status"
-      className="flex items-start gap-2 border-b border-[var(--status-broken-bd)]/40 bg-[var(--status-broken-bg)]/10 px-4 py-2 text-sm text-[var(--status-broken)]"
+      className="flex items-start gap-2 border-b border-[var(--status-broken-bd)]/40 bg-[var(--status-broken-bg)]/10 px-4 py-2 text-sm text-[var(--status-broken-ink)]"
     >
-      <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-[var(--status-broken)]" />
+      <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-[var(--status-broken-ink)]" />
       <div>
         <strong className="font-semibold">Degraded:</strong> {list} unreachable.
         Pages relying on these will show data from PostgreSQL where possible.

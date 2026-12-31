@@ -101,7 +101,8 @@ def test_candidate_stdio_stdout_is_only_jsonrpc_and_stderr_is_sanitized(tmp_path
         failure = send({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "list_projects", "arguments": {}}}, 3)
         assert not success["result"]["isError"] and "result-canary" in repr(success)
         assert failure["result"]["isError"] and "synthetic-backend-error-id" in repr(failure)
-        assert "backend-body-canary" not in repr(failure)
+        # Issue 983: the API's reason reaches the caller, marked as data. It still reaches no log and no export (below).
+        assert "<test-output>backend-body-canary</test-output>" in failure["result"]["content"][0]["text"]
         process.stdin.close()
         started = time.monotonic()
         assert process.wait(timeout=5) == 0

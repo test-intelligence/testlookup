@@ -36,7 +36,7 @@ class TestWriteToolRegistration:
                 "release_quarantine",
                 "promote_ready_quarantines",
             ],
-            "defects.py": ["create_defect"],
+            "defects.py": ["preview_defect"],
             "feedback.py": ["correct_classification"],
             "assignments.py": ["assign_failure", "get_assignment_options"],
             "notifications.py": ["get_transition_policy", "set_transition_policy"],
@@ -56,12 +56,12 @@ class TestWriteToolRegistration:
         quarantine = (MCP_DIR / "tools" / "quarantine.py").read_text(encoding="utf-8")
         assert "dry_run: bool = True" in quarantine  # promote_ready_quarantines
         defects = (MCP_DIR / "tools" / "defects.py").read_text(encoding="utf-8")
-        assert "dry_run: bool = False" in defects  # create_defect (explicit opt-in)
-        # The docstring must instruct agents to preview first.
-        assert "dry_run=True first" in defects
-        create_defect = defects[defects.index("async def create_defect("):]
-        assert '"pending_human_review"' in create_defect
-        assert "api.post(" not in create_defect, "MCP defect calls must remain preview-only"
+        # preview_defect has no dry_run: it has only the preview (issue 989: it was ``create_defect``,
+        # with ``dry_run=False`` as its default and "call with dry_run=True first" in its text).
+        assert "async def create_defect(" not in defects and "dry_run" not in defects
+        preview_defect = defects[defects.index("async def preview_defect("):]
+        assert '"pending_human_review"' in preview_defect and '"filed": False' in preview_defect
+        assert "api.post(" not in preview_defect, "MCP defect calls must remain preview-only"
         assert ".elicit(" not in defects, "client feedback must never authorize a defect write"
 
     def test_propose_is_a_proposal_not_direct_quarantine(self):

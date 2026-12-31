@@ -116,7 +116,8 @@ test('a project switch cannot reveal stale data and recovers from a scoped outag
   await expect(page.getByRole('checkbox', { name: 'Select #A-101' })).toHaveCount(0)
 
   await page.goBack()
-  await expect(page).toHaveURL(/\/runs$/)
+  // Issue 993: the pinned project is part of the address, so the entry gone back to names Beta.
+  await expect(page).toHaveURL(new RegExp(`/runs\\?project=${PROJECT_B}$`))
   await expect(page.getByRole('checkbox', { name: 'Select #B-202' })).toBeVisible()
   await expect(page.getByRole('checkbox', { name: 'Select #A-101' })).toHaveCount(0)
 

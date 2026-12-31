@@ -41,7 +41,7 @@ for (const theme of THEMES_WITH_PAPER) {
       user: USER,
       projectId: PROJECT_ID,
       handlers: OVERVIEW_ON,
-      ready: (p) => p.getByRole('heading', { level: 1, name: 'Dashboard' }),
+      ready: (p) => p.getByRole('heading', { level: 1, name: 'Home' }),
     })
 
     const kpis = ancestorWithClass(page.getByText('Total executions', { exact: true }), 'grid')

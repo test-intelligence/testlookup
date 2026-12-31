@@ -2,7 +2,7 @@ import useSWR from 'swr'
 import { REFRESH_INTERVALS } from '@/config/refreshIntervals'
 import { useProjectScopedSWR } from './useProjectScopedSWR'
 import { myFailuresService } from '@/services/myFailuresService'
-import type { MyFailureListResponse } from '@/types/myFailures'
+import type { InboxSort, MyFailureListResponse, TriageView } from '@/types/myFailures'
 import { useReleaseScope } from './useReleaseScope'
 import { keyPart, scopeArg } from '@/lib/scopeParams'
 
@@ -13,7 +13,7 @@ import { keyPart, scopeArg } from '@/lib/scopeParams'
  * 30s (POLLING tier) so new ingests appear without a manual refresh.
  */
 export function useMyFailures(
-  params: { days?: number; page?: number; size?: number; scope?: 'mine' | 'team' },
+  params: { days?: number; page?: number; size?: number; scope?: 'mine' | 'team'; q?: string; triage?: TriageView; sort?: InboxSort },
   /** Called with each answer of the server, never with a cached one. */
   onAnswer?: (answer: MyFailureListResponse) => void,
 ) {
@@ -28,7 +28,7 @@ export function useMyFailures(
     { refreshInterval: REFRESH_INTERVALS.POLLING, ...(onAnswer ? { onSuccess: onAnswer } : {}) },
     // In the deps as well as the params, or switching releases serves the
     // previous release's page from cache under the new release's name.
-    [params.days, params.page, params.size, params.scope, keyPart(release)],
+    [params.days, params.page, params.size, params.scope, keyPart(release), params.q ?? '', params.triage ?? 'pending', params.sort ?? ''],
   )
 }
 

@@ -114,7 +114,7 @@ def register(mcp) -> None:  # noqa: ANN001
         of the same length.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             days: Analysis window in days (1-90, default 30).
         """
         data: dict[str, Any] = await api.get(
@@ -166,7 +166,7 @@ def register(mcp) -> None:  # noqa: ANN001
         when regressions were introduced and whether quality is improving.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             days: Number of days of history (7, 14, 30, 60, or 90; default 30).
         """
         data = await api.get(

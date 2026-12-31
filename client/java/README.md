@@ -40,7 +40,7 @@ A running TestLookup server can also hand out the SDK at `GET /api/v1/sdk/java`:
 
 ## Credentials
 
-The Java reporter takes either an **API key** (sent as `X-API-Key`) or a **JWT access token** (sent as `Authorization: Bearer`); a value that starts with `qai_` is sent as an API key even when given as the token. The two resolve as a pair: one set on the `Builder` (or as a TestNG suite parameter) wins; otherwise the first source holding either one wins, in the order JVM properties, environment variables, configuration files; within one source the API key wins. Use a key whose owner has the QA_ENGINEER role or higher on the project; a project-scoped streaming key from **Settings → Streaming API keys** works, and that page's dialog offers a ready-made `testlookup.properties` block. Keep keys out of committed files: pass them as environment variables or JVM properties in CI.
+The Java reporter takes either an **API key** (sent as `X-API-Key`) or a **JWT access token** (sent as `Authorization: Bearer`); a value that starts with `qai_` is sent as an API key even when given as the token. The two resolve as a pair: one set on the `Builder` (or as a TestNG suite parameter) wins; otherwise the first source holding either one wins, in the order JVM properties, environment variables, configuration files; within one source the API key wins. Use a key whose owner has the QA_ENGINEER role or higher on the project; a project-scoped streaming key from **Admin → Project → Streaming API keys** works, and that page's dialog offers a ready-made `testlookup.properties` block. Keep keys out of committed files: pass them as environment variables or JVM properties in CI.
 
 ## TestNG
 
@@ -59,18 +59,22 @@ The jar registers `io.testlookup.testng.TestLookupListener` through `META-INF/se
 
 The listener opens one session per TestNG suite, records `PASSED`, `FAILED` and `SKIPPED` results (a failure within the success percentage, or a timeout, is recorded as `BROKEN`), and closes the session when the suite finishes. It does nothing when no configuration is found, so the jar is safe to leave on the classpath.
 
-The listener first looks for these names as `<parameter>` values in `testng.xml`, then resolves the rest through the [configuration chain](#configuration-chain): JVM system properties, then environment variables, then `testlookup.properties` / `testlookup.yaml` (the file keys are `testlookup.build`, `testlookup.branch`, `testlookup.commit`, `testlookup.launch`, `testlookup.suite` and so on):
+The listener first looks for a `<parameter>` in `testng.xml`, then resolves the rest through the [configuration chain](#configuration-chain): JVM system properties, then environment variables, then `testlookup.properties` / `testlookup.yaml`.
 
-| Suite parameter / `-D` property | Environment variable | Meaning |
+A suite parameter is read under **one** spelling only, the one in the first column. Three of them differ from the properties keys: `testlookup.url`, `testlookup.apiKey` and `testlookup.projectId`. Everywhere else (system properties, environment variables, files) use the names in the [configuration chain table](#configuration-chain), which accepts these spellings too.
+
+| TestNG suite parameter | Same setting in the configuration chain (properties key, variable) | Meaning |
 |---|---|---|
-| `testlookup.url` | `TESTLOOKUP_URL` | Server URL |
-| `testlookup.apiKey` | `TESTLOOKUP_API_KEY` | API key |
-| `testlookup.token` | `TESTLOOKUP_TOKEN` | JWT access token |
-| `testlookup.projectId` | `TESTLOOKUP_PROJECT_ID` | Project UUID or name |
-| `testlookup.build` | `TESTLOOKUP_BUILD` | Build number (default `testng-<epoch ms>`) |
-| `testlookup.branch`, `testlookup.commit` | `TESTLOOKUP_BRANCH`, `TESTLOOKUP_COMMIT` | Git metadata |
-| `testlookup.launch` | `TESTLOOKUP_LAUNCH` | Launch label |
-| `testlookup.suite` | `TESTLOOKUP_SUITE` | Run-level suite (else `testlookup.launch`, else the TestNG `<suite name>`) |
+| `testlookup.url` | `testlookup.endpoint`, `TESTLOOKUP_ENDPOINT` | Server URL |
+| `testlookup.apiKey` | `testlookup.api.key`, `TESTLOOKUP_API_KEY` | API key |
+| `testlookup.token` | `testlookup.token`, `TESTLOOKUP_TOKEN` | JWT access token |
+| `testlookup.projectId` | `testlookup.project`, `TESTLOOKUP_PROJECT` | Project UUID or name |
+| `testlookup.build` | `testlookup.build`, `TESTLOOKUP_BUILD` | Build number (default `testng-<epoch ms>`) |
+| `testlookup.branch`, `testlookup.commit` | the same keys, `TESTLOOKUP_BRANCH`, `TESTLOOKUP_COMMIT` | Git metadata |
+| `testlookup.launch` | `testlookup.launch`, `TESTLOOKUP_LAUNCH` | Launch label |
+| `testlookup.suite` | `testlookup.suite`, `TESTLOOKUP_SUITE` | Run-level suite (else `testlookup.launch`, else the TestNG `<suite name>`) |
+
+The release, the framework label and the TLS settings are not suite parameters; set them through the configuration chain.
 
 ## JUnit 5
 
@@ -153,6 +157,8 @@ Lowest precedence first; a later source overrides an earlier one:
 4. JVM system properties (`-Dtestlookup.*`).
 5. Values set on the `Builder` (or, for the TestNG listener, its suite parameters).
 
+This is the one table of names for the Java reporter. The names every TestLookup reporter shares, with the older ones each still accepts, are in [Setting names](../README.md#setting-names).
+
 | Properties key | Environment variable | `-D` property |
 |---|---|---|
 | `testlookup.endpoint` (alias `testlookup.url`) | `TESTLOOKUP_ENDPOINT` or `TESTLOOKUP_URL` (`TESTLOOKUP_ENDPOINT` wins) | `testlookup.endpoint`, `testlookup.url` |
@@ -164,6 +170,9 @@ Lowest precedence first; a later source overrides an earlier one:
 | `testlookup.framework` | `TESTLOOKUP_FRAMEWORK` | `testlookup.framework` |
 | `testlookup.ca_cert_path` | `TESTLOOKUP_CA_CERT` | `testlookup.ca_cert_path`, `testlookup.caCertPath` |
 | `testlookup.insecure` | `TESTLOOKUP_INSECURE` | `testlookup.insecure` |
+| `testlookup.capture_http` | `TESTLOOKUP_CAPTURE_HTTP` | `testlookup.capture_http` |
+
+`TESTLOOKUP_PROJECT` wins over `TESTLOOKUP_PROJECT_ID` when both are set. The five CI-context variables are listed under [CI context](#ci-context). An unknown `testlookup.*` key is ignored without a message (it is logged at `FINE`).
 
 ```properties
 # src/test/resources/testlookup.properties

@@ -28,7 +28,7 @@ All eight were approved as recommended. The last column is what was turned down,
 | D4 | Lifetimes | Access token 30 minutes, refresh token 30 days and replaced on every use, the whole connection ends after 90 days and the person signs in again | Longer or unlimited connections. Fewer sign-ins; a forgotten connection lives longer |
 | D5 | Extra check at consent | An account that has MFA enters a fresh authenticator or recovery code to approve, as it does for an MCP write approval | The signed-in session alone. One step fewer; a script running in the page could then approve a connection silently |
 | D6 | Redirects to the person's own machine (Claude Code, Codex, MCP Inspector) | Off until the operator turns them on. Those tools can already sign in with a key | On by default. Any program on the person's machine can then start a sign-in under a familiar name |
-| D7 | Screens in the first version | The consent page, and a "Connected assistants" list where a person ends their own connections. Administrators list and end anyone's connections, and register, disable and enable clients, through the API. (Their screen followed on 2026-12-29: Settings, Connected assistants.) | Administrator screens in the first version too. More to build and review before anything ships |
+| D7 | Screens in the first version | The consent page, and a "Connected assistants" list where a person ends their own connections. Administrators list and end anyone's connections, and register, disable and enable clients, through the API. (Their screen followed on 2026-12-29: **Admin → Security & access → Connected assistants**.) | Administrator screens in the first version too. More to build and review before anything ships |
 | D8 | The issuer address | The web app's public address (`PUBLIC_BASE_URL`), with no path. The web server and the Kubernetes ingress route one new path, `/.well-known/oauth-authorization-server`, to the API | An issuer under `/api/v1/oauth`. No routing change, but clients look for the metadata at the root first and the web server would answer that with the app's HTML page |
 
 ## What was read
@@ -199,7 +199,7 @@ A failure in the second group is returned to the redirect address as an OAuth er
 | A project picker with the person's projects; exactly one is chosen | One connection, one project |
 | The permissions: "Read this project's data" always; "Triage and write below the QA-lead role" and "Ask questions and start AI runs" only if the operator allows them and the client asked, and not ticked until the person ticks them | The person can grant less than was asked |
 | What leaves the network: test names, error messages, stack traces, failure analysis, and people's names where a tool returns an owner, all sent to the assistant's provider | The same statement as [Data that leaves your network](assistant-connectors.md#data-that-leaves-your-network) |
-| How long it lasts and where to end it (Settings, Profile, Connected assistants) | So the person knows it is not permanent and not hidden |
+| How long it lasts and where to end it (**Admin → Account → Profile → Connected assistants**) | So the person knows it is not permanent and not hidden |
 | "Continue only if you started this yourself from *client name*" | A link sent by someone else can start a sign-in that ends in their assistant |
 | A warning, for a loopback redirect | See above |
 | A field for a fresh authenticator or recovery code, when the account has MFA | Decision D5. Wrong codes count towards the account's lock-out, as they do at sign-in |
@@ -329,8 +329,8 @@ All of these take effect on the next request:
 
 | Who | How | Effect |
 |---|---|---|
-| The person | Settings, Profile, Connected assistants, "Disconnect"; `DELETE /api/v1/oauth/grants/{id}` | That connection |
-| An administrator | Settings, Connected assistants, "Disconnect" and "Disable"; `DELETE /api/v1/oauth/grants/{id}`; the "end every session" action for an account; disabling a client | That connection; every connection of the account; every connection of the client |
+| The person | **Admin → Account → Profile → Connected assistants**, "Disconnect"; `DELETE /api/v1/oauth/grants/{id}` | That connection |
+| An administrator | **Admin → Security & access → Connected assistants**, "Disconnect" and "Disable"; `DELETE /api/v1/oauth/grants/{id}`; the "end every session" action for an account; disabling a client | That connection; every connection of the account; every connection of the client |
 | The client | `POST /api/v1/oauth/revoke` with either token | The whole connection |
 | The system | A refresh token or code presented twice; a password change or reset; the account deactivated or erased; the person removed from the project; signing out everywhere with the API keys included | The connection or connections concerned |
 | The operator | `MCP_OAUTH_ENABLED=false` | Every OAuth token is refused and every OAuth route answers 404 |

@@ -28,16 +28,16 @@ The pages are listed in the order of the sidebar. Several sidebar items open a p
 
 | Sidebar item | Section tabs | What it answers |
 |---|---|---|
-| **Home** | | The **Dashboard**: how the project is doing in the selected window. Its tiles are **Total executions**, **Avg pass rate**, **New failures · 24h**, **Flaky tests** and **Active defects**. **How this verdict is decided** shows what the readiness banner is based on. |
+| **Home** | | How the project is doing in the selected window. Its tiles are **Total executions**, **Avg pass rate**, **New failures · 24h**, **Flaky tests** and **Active defects**. **How this verdict is decided** shows what the readiness banner is based on. |
 | **Inbox** | | What waits for you. Its tabs are **Assigned to me**, **Approvals**, **Activity** and **Insights**. |
-| **Runs** | **History**, **Live**, **Compare** | **History** is the **Test Runs** list. Open a run to see its tabs: **Tests**, **Analysis**, **Changes**, **Evidence** and **Timing**. **Live** (**Live Execution**) shows runs that are streaming now. **Compare** (**Run Compare**) is a side-by-side diff of suite or run results. |
-| **Failures** | **Failures**, **Defects**, **Root cause** | **Failures** (**Failure Analysis**) shows what is failing, with the tabs **Groups**, **By suite**, **Scatter** and **Categories**. **Defects** lists the project's defects by status. **Root cause** (**Deep Investigation**) shows the findings of deep investigations. Starting one needs the QA Engineer rank. |
+| **Runs** | **History**, **Live**, **Compare** | **History** is the list of runs. Open a run to see its tabs: **Tests**, **Analysis**, **Changes**, **Evidence** and **Timing**. **Live** (**Live Execution**) shows runs that are streaming now. **Compare** (**Run Compare**) is a side-by-side diff of suite or run results. |
+| **Failures** | **Failures**, **Defects**, **Root cause** | **Failures** shows what is failing, with the tabs **Groups**, **By suite**, **Scatter** and **Categories**. **Defects** lists the project's defects by status. **Root cause** (**Deep Investigation**) shows the findings of deep investigations. Starting one needs the QA Engineer rank. |
 | **Flaky tests** | | Which tests are flaky in one project. Its tabs are **Detected**, **Proposed**, **Quarantined**, **History** and **Policy**. |
-| **Trends** | **Trends**, **Coverage**, **Explorer** | **Trends** shows results over time, with the tabs **Volume**, **By suite**, **Execution time** and **Heatmap**. **Coverage** (**Test Coverage**) shows which tests and suites ran. It is execution coverage, not code coverage. **Explorer** shows one metric over time, split by suite, release, branch, environment, status, failure category or ingestion source. |
-| **Suites** | | The **Test Suites** list, with a pass rate and an owner for each suite. Open a suite to see its test cases. |
-| **Test cases** | | **Test Case Management**: the project's test cases, with their details, history, reviews and comments. |
-| **Reports** | **Summary**, **Value** | **Summary** (**Summary Report**) is one report of pass, fail, skip and flaky counts across every suite of the project. Choose a single project first. **Value** (**Value Metrics**) is an estimate, not a measured saving. Open **How is this calculated?** to see what it assumes. |
-| **Release gate** | | The gate decision for one run. Choose a run, then read the **Why**, **Context** and **History** tabs. |
+| **Trends** | **Trends**, **Coverage**, **Explorer** | **Trends** shows results over time, with the tabs **Volume**, **By suite**, **Execution time** and **Heatmap**. **Coverage** shows which tests and suites ran. It is execution coverage, not code coverage. **Explorer** shows one metric over time, split by suite, release, branch, environment, status, failure category or ingestion source. |
+| **Suites** | | The list of suites, with a pass rate and an owner for each suite. Open a suite to see its test cases. |
+| **Test cases** | | The project's test cases, with their details, history, reviews and comments. |
+| **Reports** | **Summary**, **Value** | **Summary** is one report of pass, fail, skip and flaky counts across every suite of the project. Choose a single project first. **Value** (**Value Metrics**) is an estimate, not a measured saving. Open **How is this calculated?** to see what it assumes. |
+| **Run gate** | | The gate decision for one run. Choose a run, then read the **Why**, **Context** and **History** tabs. |
 | **Ask AI** | | Questions about one project in plain language. The item is shown only when the `ask_ai_chat` flag is on and the analysis mode is Auto or LLM. Choose a project first. An answer needs a language model that the instance can reach. |
 
 The top bar has three more things for every rank:
@@ -79,7 +79,7 @@ Each of these is open to every signed-in member of a project.
 | Propose, approve or reject a quarantine | QA Lead | |
 | Accept or reject a run report in **Inbox**, **Approvals** | QA Lead | |
 | **Reassign** a failure | QA Lead | |
-| Create a share link for a run | QA Lead | **Share report** is in the **Release gate** menu, but creating a link is refused |
+| Create a share link for a run | QA Lead | **Share report** is on the **Run gate** page, but creating a link is refused |
 | Open **Gate policies** or **Admin** | QA Lead | The items are hidden. Their addresses send you to **Home** |
 
 If you need one of these, ask a QA Lead or an administrator of your project to raise your role.

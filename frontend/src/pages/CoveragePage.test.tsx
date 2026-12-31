@@ -166,7 +166,7 @@ describe('CoveragePage', () => {
       </MemoryRouter>,
     )
 
-    expect(await screen.findByRole('heading', { name: 'Test Coverage' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Coverage' })).toBeInTheDocument()
     // P3: the verdict is in the score disclosure, collapsed until asked for.
     expect(screen.queryByRole('region', { name: 'Coverage verdict' })).toBeNull()
     openScore()
@@ -202,7 +202,7 @@ describe('CoveragePage', () => {
       </MemoryRouter>,
     )
 
-    expect(await screen.findByRole('heading', { name: 'Test Coverage' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Coverage' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Coverage metrics' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Suite coverage breakdown' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Customize/ })).toBeNull()
@@ -267,7 +267,7 @@ describe('CoveragePage', () => {
       </MemoryRouter>,
     )
 
-    await screen.findByRole('heading', { name: 'Test Coverage' })
+    await screen.findByRole('heading', { name: 'Coverage' })
     // P3: Export is in the header's ⋯ menu.
     pickFromMenu('Export CSV')
 
@@ -390,7 +390,7 @@ describe('buildCoverageCsv', () => {
     expect(screen.queryByLabelText(/Coverage comparison/i)).toBeNull()
 
     // P3: the toggle is the header's ⋯ menu item (it was the verdict card's button).
-    await screen.findByRole('heading', { name: 'Test Coverage' })
+    await screen.findByRole('heading', { name: 'Coverage' })
     pickFromMenu('Compare to previous window')
 
     // Strip renders with the three cells. Pass rate prior = 11/20 = 55%;
@@ -436,7 +436,7 @@ describe('buildCoverageCsv', () => {
         <Routes><Route path="/coverage" element={<CoveragePage />} /></Routes>
       </MemoryRouter>,
     )
-    await screen.findByRole('heading', { name: 'Test Coverage' })
+    await screen.findByRole('heading', { name: 'Coverage' })
     pickFromMenu('Compare to previous window')
 
     const strip = await screen.findByLabelText(/Coverage comparison/i)
@@ -465,7 +465,7 @@ describe('buildCoverageCsv', () => {
         <Routes><Route path="/coverage" element={<CoveragePage />} /></Routes>
       </MemoryRouter>,
     )
-    await screen.findByRole('heading', { name: 'Test Coverage' })
+    await screen.findByRole('heading', { name: 'Coverage' })
     pickFromMenu('Compare to previous window')
     const failure = (await screen.findByText('The read took too long.')).closest('[role="alert"]') as HTMLElement
     expect(screen.queryByText(/^Not enough trend data/)).toBeNull()
@@ -717,12 +717,13 @@ describe('CoveragePage — verdict meter and cadence strip', () => {
     })
     renderPage()
 
-    await screen.findByRole('heading', { name: 'Test Coverage' })
+    await screen.findByRole('heading', { name: 'Coverage' })
     openScore()
     const meter = await screen.findByRole('meter', { name: 'Coverage health score' })
     const score = Number(meter.getAttribute('aria-valuenow'))
     expect(score).toBeGreaterThan(0)
     expect(meter.getAttribute('aria-valuetext')).toMatch(new RegExp(`^${score} of 100, (Healthy|At risk|Blocked)$`))
+    expect(document.querySelector('[data-score-meter] [data-score-direction]')).toHaveTextContent(/^higher is better$/) // issue 992
     expect(meter).toHaveAttribute('data-gauge-bar', 'fill')
     for (const tick of ['Block · 0', 'At risk · 33', 'Healthy · 66', '100']) expect(within(meter).getByText(tick)).toBeInTheDocument()
 
@@ -755,7 +756,7 @@ describe('CoveragePage — verdict meter and cadence strip', () => {
     })
     ;(useTrendData as ReturnType<typeof vi.fn>).mockReturnValue({ data: undefined, isLoading: false })
     renderPage()
-    await screen.findByRole('heading', { name: 'Test Coverage' })
+    await screen.findByRole('heading', { name: 'Coverage' })
     // The disclosure's header says so too: no score.
     expect(screen.getByRole('button', { name: /How this score is computed/ })).toHaveTextContent('Pending · no score yet')
     openScore()
@@ -801,7 +802,7 @@ describe('CoveragePage — Wave 3 sections (VIZ-502 / 501)', () => {
       vi.unstubAllGlobals()
     })
     const { container } = renderCoverage()
-    await screen.findByRole('heading', { name: 'Test Coverage' })
+    await screen.findByRole('heading', { name: 'Coverage' })
     expect((container.querySelector('.body-grid') as HTMLElement).style.gridTemplateColumns).toBe(columns)
   })
 
@@ -817,7 +818,7 @@ describe('CoveragePage — Wave 3 sections (VIZ-502 / 501)', () => {
       vi.unstubAllGlobals()
     })
     const { container } = renderCoverage()
-    expect(await screen.findByRole('heading', { name: 'Test Coverage' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Coverage' })).toBeInTheDocument()
     // The sections arrive as ONE lazy module (the page chunk holds only the small composite).
     const advanced = await waitFor(() => {
       const found = container.querySelector('[data-coverage-advanced]') as HTMLElement | null
@@ -1072,7 +1073,7 @@ describe('CoveragePage P2: no stubs, no invented values', () => {
         <Routes><Route path="/coverage" element={<CoveragePage />} /></Routes>
       </MemoryRouter>,
     )
-    await screen.findByRole('heading', { name: 'Test Coverage' })
+    await screen.findByRole('heading', { name: 'Coverage' })
     return view
   }
 
@@ -1244,7 +1245,7 @@ describe('CoveragePage P3: the page template', () => {
         <Routes><Route path="/coverage" element={<><CoveragePage /><Location /></>} /></Routes>
       </MemoryRouter>,
     )
-    await screen.findByRole('heading', { name: 'Test Coverage' })
+    await screen.findByRole('heading', { name: 'Coverage' })
     return view
   }
 
@@ -1278,7 +1279,7 @@ describe('CoveragePage P3: the page template', () => {
     expect(views).toHaveTextContent('Views')
     expect(follows(suite, windows) && follows(windows, views)).toBe(true)
     expect(within(windows).getByRole('radio', { name: '30d' })).toHaveAttribute('aria-checked', 'true')
-    expect(within(header).getByRole('button', { name: 'Help: Test Coverage' })).toHaveAttribute('data-help-topic', 'dashboards')
+    expect(within(header).getByRole('button', { name: 'Help: Coverage' })).toHaveAttribute('data-help-topic', 'dashboards')
     // No page-level button outside the header's ⋯ (the verdict card's two and the header's two moved in).
     for (const name of [/^Export/, /Compare to previous window/, /Open triage queue/, /View all suites/]) {
       expect(screen.queryByRole('button', { name })).toBeNull()
@@ -1518,7 +1519,7 @@ describe('CoveragePage W08: last run, History, Fix tagging', () => {
         <Routes><Route path="/coverage" element={<><CoveragePage /><Location /></>} /></Routes>
       </MemoryRouter>,
     )
-    await screen.findByRole('heading', { name: 'Test Coverage' })
+    await screen.findByRole('heading', { name: 'Coverage' })
     return view
   }
 

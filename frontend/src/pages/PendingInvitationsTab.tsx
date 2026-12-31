@@ -42,7 +42,7 @@ export function OneTimeLinkBox({
         )}
       </p>
       <div className="flex items-start gap-2">
-        <code className="flex-1 text-xs text-[var(--status-passed)] break-all bg-[var(--color-bg-input)] border border-[var(--color-border)] rounded p-2">
+        <code className="flex-1 text-xs text-[var(--status-passed-ink)] break-all bg-[var(--color-bg-input)] border border-[var(--color-border)] rounded p-2">
           {url || 'Invalid link received from the server.'}
         </code>
         <button

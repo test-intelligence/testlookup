@@ -14,18 +14,10 @@ from __future__ import annotations
 from typing import Optional
 
 import client as api  # type: ignore[import]
+from parameters import TRANSITION_EVENTS, TransitionEvents, canonical  # type: ignore[import]
 import write_approval  # type: ignore[import]
 
-# Mirrors backend TRANSITION_EVENT_VALUES (schemas.py); backend validates.
-TRANSITION_EVENTS = (
-    "test.newly_failing",
-    "test.recovered",
-    "test.newly_flaky",
-    "test.quarantined",
-    "test.unquarantined",
-    "test.quarantine_stale",
-    "test.ready_to_unquarantine",
-)
+# TRANSITION_EVENTS mirrors the backend's TRANSITION_EVENT_VALUES (schemas.py); parameters.py holds the list.
 
 
 def register(mcp) -> None:  # noqa: ANN001
@@ -42,7 +34,7 @@ def register(mcp) -> None:  # noqa: ANN001
         defaults apply (transitions ON, per-run spam OFF).
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
         """
         try:
             data = await api.get(
@@ -57,7 +49,7 @@ def register(mcp) -> None:  # noqa: ANN001
         project_id: str,
         transitions_enabled: bool = True,
         per_run_events_enabled: bool = False,
-        enabled_events: Optional[list[str]] = None,
+        enabled_events: Optional[TransitionEvents] = None,
         consecutive_failure_threshold: int = 2,
         approval_id: Optional[str] = None,
     ) -> dict:
@@ -74,7 +66,7 @@ def register(mcp) -> None:  # noqa: ANN001
         values.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             transitions_enabled: Master switch for transition events
                 (default True).
             per_run_events_enabled: Legacy per-run event fan-out — noisy;
@@ -86,6 +78,8 @@ def register(mcp) -> None:  # noqa: ANN001
             consecutive_failure_threshold: Runs a test must fail in a row
                 before "newly failing" fires (1-20, default 2).
             approval_id: Browser-approved handoff id returned by the first call.
+                The review lasts about 5 minutes from the first call: the person must
+                approve and this call must be repeated within that time.
         """
         body: dict = {
             "transitions_enabled": transitions_enabled,
@@ -93,6 +87,7 @@ def register(mcp) -> None:  # noqa: ANN001
             "consecutive_failure_threshold": consecutive_failure_threshold,
         }
         if enabled_events is not None:
+            enabled_events = canonical(enabled_events, TRANSITION_EVENTS)
             unknown = [e for e in enabled_events if e not in TRANSITION_EVENTS]
             if unknown:
                 return {

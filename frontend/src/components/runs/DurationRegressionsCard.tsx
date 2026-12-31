@@ -33,7 +33,7 @@ function testLabel(spike: DurationSpike): string {
 
 function NewBadge() {
   return (
-    <span className="eyebrow rounded border border-[var(--status-flaky)] px-1 uppercase text-[var(--status-flaky)]">
+    <span className="eyebrow rounded border border-[var(--status-flaky)] px-1 uppercase text-[var(--status-flaky-ink)]">
       New
     </span>
   )
@@ -44,7 +44,7 @@ function SpikeRow({ spike }: { spike: DurationSpike }) {
   return (
     <li data-duration-spike={spike.test_fingerprint} className="flex flex-wrap items-baseline gap-x-2 text-sm text-[var(--color-text-secondary)]">
       <span className="text-[var(--color-text)]">{testLabel(spike)}</span>
-      <span className="tabular-nums text-[var(--status-failed)]">+{formatDuration(Math.max(0, delta))} ({spike.sigma}σ)</span>
+      <span className="tabular-nums text-[var(--status-failed-ink)]">+{formatDuration(Math.max(0, delta))} ({spike.sigma}σ)</span>
       <span className="text-xs text-[var(--color-text-muted)] tabular-nums">
         {formatDuration(spike.observed_ms)} vs a mean of {formatDuration(Math.round(spike.baseline_mean_ms))} over {spike.sample_count} runs
       </span>
@@ -107,7 +107,7 @@ export default function DurationRegressionsCard({
       </h2>
       {isLoading && <div className="flex justify-center py-6"><LoadingSpinner /></div>}
       {!isLoading && Boolean(error) && (
-        <p className="mt-3 text-sm text-[var(--status-failed)]">Could not load the duration regressions for this run.</p>
+        <p className="mt-3 text-sm text-[var(--status-failed-ink)]">Could not load the duration regressions for this run.</p>
       )}
       {!isLoading && !error && data && !data.measured && (
         <p data-duration-state="unmeasured" className="mt-3 text-sm text-[var(--color-text-muted)]">

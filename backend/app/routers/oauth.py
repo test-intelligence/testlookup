@@ -459,6 +459,34 @@ async def list_connections(
     return ConnectionsOut(connections=[ConnectionOut(**row) for row in await connections.live_connections(db, whose)])
 
 
+class ConnectDetailsOut(BaseModel):
+    #: The public address of each MCP server a connection may be made to: what a person pastes into an assistant.
+    server_addresses: list[str]
+    #: What a connection may be given here; reading is always among them.
+    scopes: list[str]
+    #: A connection ends this long after it was approved, however much it is used.
+    ends_after_days: int
+    #: A connection that is not used for this long ends too.
+    ends_after_unused_days: int
+
+
+@router.get("/connect-details", response_model=ConnectDetailsOut)
+async def connect_details(_current_user: User = Depends(signed_in_person)) -> ConnectDetailsOut:
+    """What a person needs to connect their own assistant: the address to paste, and what a connection gets.
+
+    The addresses are the operator's ``MCP_OAUTH_RESOURCES``, the same list a token is checked against, so the
+    page never shows an address a sign-in would be refused for. Like every route here it is a 404 while signing
+    in from an assistant is off. Any signed-in person may read it; an API key or an assistant's token may not.
+    """
+    # activity: none -- reads four settings; nothing is stored or changed
+    return ConnectDetailsOut(
+        server_addresses=oauth_settings.resources(settings),
+        scopes=list(oauth_settings.offered_scopes(settings)),
+        ends_after_days=settings.MCP_OAUTH_GRANT_MAX_DAYS,
+        ends_after_unused_days=settings.MCP_OAUTH_REFRESH_TOKEN_DAYS,
+    )
+
+
 @router.get("/connections", response_model=EveryonesConnectionsOut)
 async def list_everyones_connections(
     q: Optional[str] = Query(

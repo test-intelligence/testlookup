@@ -160,7 +160,7 @@ function DurationHistorySection({
           {model.outliers > 0 && (
             <p
               data-duration-outliers={model.outliers}
-              className="text-xs text-[var(--status-failed)]"
+              className="text-xs text-[var(--status-failed-ink)]"
             >
               {formatNumber(model.outliers)}{" "}
               {model.outliers === 1 ? "run took" : "runs took"} at least{" "}
@@ -246,11 +246,11 @@ export default function TestHistoryPanel({
           </>
         )}
         <span className="ml-auto text-xs text-[var(--color-text-muted)]">
-          <span className="text-[var(--status-passed)]">
+          <span className="text-[var(--status-passed-ink)]">
             {flakiness.passed} passed
           </span>
           {" · "}
-          <span className="text-[var(--status-failed)]">
+          <span className="text-[var(--status-failed-ink)]">
             {flakiness.failed} failed
           </span>
           {" · "}

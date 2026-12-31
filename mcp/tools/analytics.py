@@ -2,7 +2,8 @@
 get_coverage_report, get_defects, get_ai_analysis_summary, get_chart_data,
 get_execution_metrics.
 
-The leaderboard tools answer project-wide. ``get_chart_data`` (VIZ-211) is the
+The leaderboard tools answer project-wide (the reason is given once, in the
+server instructions under "Analytics scope", not in each tool). ``get_chart_data`` (VIZ-211) is the
 one that takes a release and a suite: it reads ``/api/v1/analytics/chart-data``
 with the REST parameter names, so an agent, the CLI and the UI's charts get the
 same series for the same scope. ``get_execution_metrics`` (EXEC-06) does the
@@ -17,7 +18,9 @@ from typing import Any, Optional
 import httpx
 
 import client as api  # type: ignore[import]
+from parameters import DEFECT_STATUSES, DefectStatus, canonical, choice, choices  # type: ignore[import]
 from tools.metrics import DEFAULT_WINDOW_DAYS  # type: ignore[import]
+from tools.runs import FINGERPRINT_USE, fingerprint_text  # type: ignore[import]
 from release_resolver import UnresolvedName, resolve_project, resolve_releases, unresolved_payload  # type: ignore[import]
 import execution_format  # type: ignore[import]
 import untrusted  # type: ignore[import]
@@ -109,6 +112,14 @@ CHART_DIMENSIONS: tuple[str, ...] = (
 )
 
 
+#: The ``facet_dimension`` values chart-data accepts (``chart_data_service.FACET_DIMENSIONS``).
+CHART_FACETS: tuple[str, ...] = ("branch", "environment", "status", "failure_category", "ingestion_source")
+
+ChartMetric = choice(*CHART_METRICS)
+ChartDimensions = choices(*CHART_DIMENSIONS)
+ChartFacet = choice(*CHART_FACETS)
+
+
 def _analytics_error(exc: Exception) -> dict[str, Any]:
     """``api.error_payload`` plus the fields of the analytics error contract.
 
@@ -152,16 +163,12 @@ def register(mcp) -> None:  # noqa: ANN001
         High values indicate tests that need stabilisation, not necessarily real bugs.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             days: Analysis window in days (1-365, default 30).
             limit: Maximum number of tests to return (1-100, default 20).
         
-        Scope: this answers for the WHOLE PROJECT over the time window. The web
-        UI can narrow the same data to a single release; this tool cannot, so
-        a number here and a number on a release-filtered dashboard are answering
-        different questions and will legitimately differ. For a release- or
-        suite-scoped number, use `get_chart_data`, which takes `release_id` and
-        `suite_name` and reads the endpoint the UI's charts read.
+        Scope: the whole project. It cannot be narrowed to a release or a suite;
+        `get_chart_data` can ("Analytics scope" in the server instructions).
         """
         data = await api.get(
             api.path("/api/v1/analytics/flaky-tests"),
@@ -213,15 +220,11 @@ def register(mcp) -> None:  # noqa: ANN001
         Helps distinguish real bugs from automation debt and infra noise.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             days: Analysis window in days (1-365, default 30).
         
-        Scope: this answers for the WHOLE PROJECT over the time window. The web
-        UI can narrow the same data to a single release; this tool cannot, so
-        a number here and a number on a release-filtered dashboard are answering
-        different questions and will legitimately differ. For a release- or
-        suite-scoped number, use `get_chart_data`, which takes `release_id` and
-        `suite_name` and reads the endpoint the UI's charts read.
+        Scope: the whole project. It cannot be narrowed to a release or a suite;
+        `get_chart_data` can ("Analytics scope" in the server instructions).
         """
         data = await api.get(
             api.path("/api/v1/analytics/failure-categories"),
@@ -269,18 +272,16 @@ def register(mcp) -> None:  # noqa: ANN001
         """
         Return tests with the highest raw failure count in a period.
         Unlike flaky tests, these fail consistently — likely real product bugs.
+        Each row has the test's fingerprint: the id `propose_quarantine`,
+        `correct_classification`, `record_fix_outcome` and `preview_defect` take.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             days: Analysis window in days (1-365, default 30).
             limit: Maximum tests to return (1-50, default 15).
         
-        Scope: this answers for the WHOLE PROJECT over the time window. The web
-        UI can narrow the same data to a single release; this tool cannot, so
-        a number here and a number on a release-filtered dashboard are answering
-        different questions and will legitimately differ. For a release- or
-        suite-scoped number, use `get_chart_data`, which takes `release_id` and
-        `suite_name` and reads the endpoint the UI's charts read.
+        Scope: the whole project. It cannot be narrowed to a release or a suite;
+        `get_chart_data` can ("Analytics scope" in the server instructions).
         """
         data = await api.get(
             api.path("/api/v1/analytics/top-failing"),
@@ -293,8 +294,8 @@ def register(mcp) -> None:  # noqa: ANN001
 
         lines = [
             f"## Top Failing Tests — Last {days} Days\n",
-            f"| # | Test Name | Suite | Category | Failures | Last Failed |",
-            f"|---|-----------|-------|----------|----------|-------------|",
+            f"| # | Test Name | Suite | Category | Failures | Last Failed | Fingerprint |",
+            f"|---|-----------|-------|----------|----------|-------------|-------------|",
         ]
         for i, t in enumerate(items, 1):
             cat = t.get("failure_category") or "UNKNOWN"
@@ -304,8 +305,10 @@ def register(mcp) -> None:  # noqa: ANN001
                 f"| {untrusted.inline(t.get('suite_name'), limit=40)} "
                 f"| {icon} {untrusted.short(cat)} "
                 f"| {t.get('fail_count', 0)} "
-                f"| {(t.get('last_failed') or 'N/A')[:10]} |"
+                f"| {(t.get('last_failed') or 'N/A')[:10]} "
+                f"| {fingerprint_text(t) or 'not sent'} |"
             )
+        lines += ["", f"*Fingerprint: {FINGERPRINT_USE}.*"]
 
         return "\n".join(untrusted.with_notice(lines))
 
@@ -316,15 +319,11 @@ def register(mcp) -> None:  # noqa: ANN001
         per-suite pass rates, and overall execution statistics.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             days: Analysis window in days (1-365, default 30).
         
-        Scope: this answers for the WHOLE PROJECT over the time window. The web
-        UI can narrow the same data to a single release; this tool cannot, so
-        a number here and a number on a release-filtered dashboard are answering
-        different questions and will legitimately differ. For a release- or
-        suite-scoped number, use `get_chart_data`, which takes `release_id` and
-        `suite_name` and reads the endpoint the UI's charts read.
+        Scope: the whole project. It cannot be narrowed to a release or a suite;
+        `get_chart_data` can ("Analytics scope" in the server instructions).
         """
         data = await api.get(
             api.path("/api/v1/analytics/coverage"),
@@ -373,7 +372,7 @@ def register(mcp) -> None:  # noqa: ANN001
     @mcp.tool()
     async def get_defects(
         project_id: str,
-        resolution_status: Optional[str] = None,
+        resolution_status: Optional[DefectStatus] = None,
         page: int = 1,
         size: int = 20,
     ) -> str:
@@ -382,13 +381,14 @@ def register(mcp) -> None:  # noqa: ANN001
         Each defect is linked to a Jira ticket and a specific test case.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             resolution_status: Filter by OPEN, IN_PROGRESS, RESOLVED or INVALID, or
                 ACTIVE for every live defect (OPEN and IN_PROGRESS, the ones
                 that block a release gate).
             page: Page number.
             size: Results per page.
         """
+        resolution_status = canonical(resolution_status, DEFECT_STATUSES)
         data = await api.get(
             api.path("/api/v1/analytics/defects"),
             params={
@@ -438,7 +438,7 @@ def register(mcp) -> None:  # noqa: ANN001
         confidence distribution, and how many require human review.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             days: Analysis window in days (1-365, default 30).
         """
         data = await api.get(
@@ -477,14 +477,14 @@ def register(mcp) -> None:  # noqa: ANN001
 
     @mcp.tool()
     async def get_chart_data(
-        group_by: list[str],
-        metric: str = "executions",
+        group_by: ChartDimensions,
+        metric: ChartMetric = "executions",
         project_id: Optional[str] = None,
         release_id: Optional[list[str]] = None,
         suite_name: Optional[list[str]] = None,
         days: int = DEFAULT_WINDOW_DAYS,
         top_n: Optional[int] = None,
-        facet_dimension: Optional[str] = None,
+        facet_dimension: Optional[ChartFacet] = None,
         facet_value: Optional[str] = None,
     ) -> dict:
         """
@@ -606,11 +606,11 @@ def register(mcp) -> None:  # noqa: ANN001
         For one run's breakdown use `get_run_timing`.
 
         Args:
-            project_id: Project UUID (required: one project).
+            project_id: Project id or exact project name (required: one project).
             days: Window in days ending now, UTC (1-365, default 30).
             suite_name: Suite names, matched case-insensitively (OR, at most
                 50). Narrows every block to those suites.
-            release_id: Release UUIDs, or "unattributed" (OR, at most 20).
+            release_id: Release ids or exact names / versions, or "unattributed" (OR, at most 20).
             branch: Only runs of this branch (exact). Omit for every branch.
             top: Rows in each regressions list and the slowest tests (1-100,
                 default 20).

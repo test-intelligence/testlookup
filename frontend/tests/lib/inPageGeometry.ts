@@ -133,3 +133,48 @@ export function inPageLine(what: string, width: number, numbers: Record<string, 
   console.log(line)
   return line
 }
+
+/**
+ * The texts inside `scope` that are drawn cut off: an element that clips its own overflow (an ellipsis or a hidden
+ * overflow) and holds more than it shows. A picture shows the "…" and a text assertion does not (the DOM still holds
+ * every word), so a baseline with a cut-off caption passes both until somebody reads it.
+ */
+export async function cutOffTexts(scope: Locator): Promise<string[]> {
+  return scope.evaluate((root: HTMLElement) => {
+    const cut: string[] = []
+    for (const el of [root, ...Array.from(root.querySelectorAll<HTMLElement>('*'))]) {
+      const style = getComputedStyle(el)
+      const clips = style.textOverflow === 'ellipsis' || style.overflowX === 'hidden' || style.overflowX === 'clip'
+      if (!clips || el.clientWidth === 0 || !(el.textContent ?? '').trim()) continue
+      if (el.scrollWidth > el.clientWidth + 1) cut.push((el.textContent ?? '').trim().replace(/\s+/g, ' '))
+    }
+    return cut
+  })
+}
+
+/** How many lines the element's own text is drawn on (1 for a label that did not wrap). */
+export async function textLines(target: Locator): Promise<number> {
+  return target.evaluate((el: HTMLElement) => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const tops = new Set(Array.from(range.getClientRects()).filter((r) => r.width > 0).map((r) => Math.round(r.top)))
+    return tops.size
+  })
+}
+
+/**
+ * How far the element's text reaches past its own content box on the right (px, 0 when it stays inside). A word
+ * that cannot wrap ("EXECUTIONS" in a 76 px tile) is drawn over the padding: nothing clips it, so nothing is "cut
+ * off" and no scroll width grows on an ancestor that does not clip.
+ */
+export async function textPastContentBox(target: Locator): Promise<number> {
+  return target.evaluate((el: HTMLElement) => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const right = Math.max(0, ...Array.from(range.getClientRects()).map((r) => r.right))
+    const box = el.getBoundingClientRect()
+    const style = getComputedStyle(el)
+    const contentRight = box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth)
+    return Math.max(0, Math.round(right - contentRight))
+  })
+}

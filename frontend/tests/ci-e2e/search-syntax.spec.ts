@@ -12,7 +12,8 @@
  *    (`flaky is not a status: use type:flaky`), an unresolved release (`No release named "9.9" in your projects.`);
  *  - a plain query has NO chips row (the command bar keeps its height);
  *  - **Syntax** (a closed `Disclosure`, in the page) lists the eight keys with an example and the kinds each applies
- *    to; it fits the command bar at 1280 and 1440.
+ *    to; it fits the command bar at 1280 and 1440. Issue 999: it sits in the keys row under the box
+ *    (`[data-search-keys]`: "Filter keys", the eight keys, Syntax), which is there before any search.
  *
  * Harness: `tests/lib/production-pages.ts` (fail closed, pinned clock). Fixtures: `fixtures-search.ts` (the
  * `parsed` blocks were produced by G-B's real parser).
@@ -38,6 +39,7 @@ const P = PROJECT_ID
 const heading = (p: Page) => p.getByRole('heading', { level: 1, name: 'Search' })
 const bar = (p: Page) => landmark(p, 'Search')
 const chipsRow = (p: Page) => p.locator('[data-search-chips]')
+const keysRow = (p: Page) => p.locator('[data-search-keys]')
 const chip = (p: Page, key: string) => chipsRow(p).locator(`[data-search-chip="${key}"]`)
 const notes = (p: Page) => p.locator('[data-search-notes] li')
 const box = (p: Page) => p.getByLabel('Search across the workspace')
@@ -137,9 +139,40 @@ test('a plain query has no chips row: the command bar keeps its height', async (
   assertHermetic(plain.api, plain.errors)
 })
 
+// Issue 999: "The search box lists its filter keys before any search."
+test('before any search: the box lists its eight filter keys with Syntax, shows one example, and offers a key while it is typed', async ({ page }) => {
+  const { api, errors } = await open(page, '/search')
+  await networkQuiet(page, api)
+  expect(queryOf(api, GLOBAL_API, (q) => Boolean(q.get('q'))), 'nothing was searched for').toEqual([])
+  await expect(keysRow(page)).toBeVisible()
+  expect(await boxOf(keysRow(page)).then((row) => row.top), 'the keys are inside the command bar').toBeGreaterThan((await boxOf(bar(page))).top)
+  await expect(keysRow(page).locator('[data-search-key]')).toHaveText(['status:', 'suite:', 'branch:', 'env:', 'type:', 'since:', 'release:', 'owner:'])
+  await expect(keysRow(page).getByRole('button', { name: /^Syntax/ })).toHaveAttribute('aria-expanded', 'false')
+  await expect(box(page)).toHaveAttribute('placeholder', /Example: checkout status:failed$/)
+  await expect(chipsRow(page)).toHaveCount(0)
+
+  // A word that begins a key is offered the key, under the box and in the page (no dialog).
+  await box(page).pressSequentially('checkout st')
+  const offered = page.locator('[data-search-key-suggestion]')
+  await expect(offered).toHaveText([/^status:\s*status:failed\s*Tests, Runs$/])
+  await expectNoOverlay(page)
+  await offered.first().click()
+  await expect(box(page)).toHaveValue('checkout status:')
+  await expect(box(page)).toBeFocused()
+  await expect(offered).toHaveCount(0)
+  // A key in the row goes at the end of what is typed.
+  await box(page).pressSequentially('failed')
+  await keysRow(page).locator('[data-search-key="since"]').click()
+  await expect(box(page)).toHaveValue('checkout status:failed since:')
+  await expectNoHorizontalOverflow(page, '/search keys row')
+  assertHermetic(api, errors)
+})
+
 test('Syntax: closed by default, then the eight keys with an example and the kinds each applies to', async ({ page }) => {
   const { api, errors } = await open(page, at(SYNTAX_QUERY, 'tests'))
-  const toggle = chipsRow(page).getByRole('button', { name: /^Syntax/ })
+  // Issue 999: Syntax sits in the always-shown keys row under the box, no longer in the chips row.
+  await expect(chipsRow(page).getByRole('button', { name: /^Syntax/ })).toHaveCount(0)
+  const toggle = keysRow(page).getByRole('button', { name: /^Syntax/ })
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   await expect(page.locator('[data-search-syntax]')).toHaveCount(0)
   await toggle.click()
@@ -159,7 +192,7 @@ for (const width of [1280, 1440]) {
   test(`@${width}: the chips row, its notes and the open Syntax table fit the command bar`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 })
     const { api, errors } = await open(page, at(SYNTAX_QUERY, 'tests'))
-    await chipsRow(page).getByRole('button', { name: /^Syntax/ }).click()
+    await keysRow(page).getByRole('button', { name: /^Syntax/ }).click()
     await expect(page.locator('[data-search-syntax] table')).toBeVisible()
     await networkQuiet(page, api)
     await expectNoHorizontalOverflow(page, `/search syntax @${width}`)

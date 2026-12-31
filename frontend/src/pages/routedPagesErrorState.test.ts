@@ -147,7 +147,8 @@ const REVIEWED: Record<string, ErrorState> = {
   ValueMetricsPage: 'data-unavailable',
   // users list; its forms say why projects are missing
   UserManagementPage: 'data-unavailable',
-  OnboardingPage: 'known-silent', // useOnboardingStatus drops the SWR error
+  // Issue 987: a failed read of the checklist or of the projects says so with Retry, never "Setup Progress 0%" (OnboardingPage.test.tsx).
+  OnboardingPage: 'data-unavailable',
   // The suite and its tests: a failed read says so, never "not found" or "No test cases" (SuiteCasesPage.moves.test.tsx).
   SuiteCasesPage: 'data-unavailable',
   // the suites, a suite's runs and the comparison say why; the run picker (a child) is still silent
@@ -167,6 +168,8 @@ const REVIEWED: Record<string, ErrorState> = {
   // P5: My API keys (was a /users tab); a failed list is DataUnavailable,
   // never "You have no API keys" (PersonalKeysPage.test.tsx).
   'settings/PersonalKeysPage': 'data-unavailable',
+  // Issue 990: a failed read of the server address shows Retry and no address; a 404 is "turned off", in words.
+  'settings/MyAssistantsPage': 'data-unavailable',
   'settings/IntegrationsPage': 'known-silent',
   'settings/StoragePage': 'known-silent',
   'settings/IntegrationHealthPage': 'known-silent',
@@ -179,7 +182,7 @@ const REVIEWED: Record<string, ErrorState> = {
 }
 
 /** The backlog's size when this guard landed. Lower it as pages are fixed. */
-const KNOWN_SILENT_CEILING = 13
+const KNOWN_SILENT_CEILING = 12
 
 // Tolerant of spacing and quote style: a route written differently must not
 // fall out of the guard.

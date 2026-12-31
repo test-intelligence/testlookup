@@ -130,7 +130,7 @@ describe('who the page is for, and a failed load (browser E2E pass)', () => {
   it('a non-admin (a QA lead opens the route): the header and the admin-required state, nothing asked', () => {
     permissions.isAdmin = false
     renderWith([])
-    expect(screen.getByRole('heading', { level: 1, name: 'SSO & Identity Management' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'SSO & identity' })).toBeInTheDocument()
     expect(screen.getByText('Admin access required')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Add SSO Configuration/ })).toBeNull()
     expect(screen.queryByText(/No SSO configurations/)).toBeNull()
@@ -278,7 +278,7 @@ describe('the page reports what it did', () => {
 describe('the settings page template (UX redesign P5)', () => {
   it('replaces the page-local h1 with the compact header and the route help topic', () => {
     renderWith([])
-    expectTemplateHeader('SSO & Identity Management', '/settings/sso')
+    expectTemplateHeader('SSO & identity', '/settings/sso')
     // The tabs and the config tab's heading are unchanged.
     expect(screen.getByRole('button', { name: 'SSO Configuration' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: 'SSO Configurations' })).toBeInTheDocument()

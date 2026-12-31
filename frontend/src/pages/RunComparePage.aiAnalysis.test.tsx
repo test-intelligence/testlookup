@@ -121,7 +121,7 @@ describe('RunComparePage — AI analysis (W03)', () => {
     const { container, unmount } = renderPage()
     const changes = container.querySelector('[data-ai-report-changes]') as HTMLElement
     expect(within(changes).getByText('Analysis changes')).toBeInTheDocument()
-    expect(within(changes).getByText('Verdict GO -> NO_GO (risk 35 -> 72)')).toBeInTheDocument()
+    expect(within(changes).getByText('Verdict Go -> No-Go (risk 35 -> 72)')).toBeInTheDocument()
     expect(within(changes).getByText('New root cause: Timeout in checkout (4 tests)')).toBeInTheDocument()
     unmount()
     const base = compare()

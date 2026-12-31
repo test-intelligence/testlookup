@@ -7,7 +7,17 @@ from typing import Optional
 
 from platformdirs import user_config_dir
 
+from testlookup_cli.errors import EXIT_VALIDATION, CLIError
+
 APP_NAME = "testlookup"
+#: The server a CLI nobody configured talks to. Local development relies on it.
+DEFAULT_URL = "http://localhost:8000"
+#: The profile name used when none is selected. It need not be saved.
+DEFAULT_PROFILE = "default"
+#: ``source`` of a profile that is not saved: built from the environment
+#: variables, or (neither is set) from the default URL alone.
+SOURCE_ENV = "env"
+SOURCE_DEFAULT = "default"
 CONFIG_DIR = Path(user_config_dir(APP_NAME))
 PROFILES_FILE = CONFIG_DIR / "profiles.json"
 ACTIVE_FILE = CONFIG_DIR / "active_profile"
@@ -72,21 +82,65 @@ def get_active_profile_name() -> str:
         return env
     if ACTIVE_FILE.exists():
         return ACTIVE_FILE.read_text().strip()
-    return "default"
+    return DEFAULT_PROFILE
 
 
 def set_active_profile(name: str) -> None:
     _write_private(ACTIVE_FILE, name)
 
 
+def clear_active_profile() -> None:
+    """Forget the active profile, so ``default`` is used (after the active profile was deleted)."""
+    try:
+        ACTIVE_FILE.unlink()
+    except FileNotFoundError:
+        pass
+
+
 #: Profile names already warned about, so one command warns once (D-123).
 _env_ignored_warned: set[str] = set()
 
-_ENV_FALLBACK_VARS = ("TESTLOOKUP_API_KEY", "TESTLOOKUP_URL")
+#: The server address: the CLI's name, then the name the reporters use for the
+#: same setting ("also accepted", issue 987). The first that is set wins.
+ENV_URL = ("TESTLOOKUP_URL", "TESTLOOKUP_ENDPOINT")
+ENV_API_KEY = "TESTLOOKUP_API_KEY"
+#: The reporters' credential variable: a bearer token, or (a value that starts
+#: with ``qai_``) an API key. Read only when ``TESTLOOKUP_API_KEY`` is not set.
+ENV_TOKEN = "TESTLOOKUP_TOKEN"
+API_KEY_PREFIX = "qai_"
+
+_ENV_FALLBACK_VARS = (ENV_API_KEY, *ENV_URL, ENV_TOKEN)
+
+
+def env_url() -> tuple[Optional[str], Optional[str]]:
+    """The server address from the environment and the variable it came from; ``(None, None)`` when unset."""
+    for var in ENV_URL:
+        value = os.environ.get(var)
+        if value:
+            return value, var
+    return None, None
+
+
+def env_credential() -> tuple[Optional[str], Optional[str], Optional[str]]:
+    """``(api key, bearer token, variable)`` from the environment; at most one of the first two is set.
+
+    ``TESTLOOKUP_API_KEY`` wins. ``TESTLOOKUP_TOKEN`` is read as the reporters
+    read it: a value with the ``qai_`` prefix is an API key, anything else a
+    bearer token.
+    """
+    api_key = os.environ.get(ENV_API_KEY)
+    if api_key:
+        return api_key, None, ENV_API_KEY
+    token = os.environ.get(ENV_TOKEN)
+    if not token:
+        return None, None, None
+    if token.startswith(API_KEY_PREFIX):
+        return token, None, ENV_TOKEN
+    return None, token, ENV_TOKEN
 
 
 def _warn_env_ignored(name: str) -> None:
-    """Say on stderr that a saved profile hides ``TESTLOOKUP_API_KEY`` / ``TESTLOOKUP_URL``.
+    """Say on stderr that a saved profile hides ``TESTLOOKUP_API_KEY`` / ``TESTLOOKUP_URL`` (or their other names).
 
     The precedence is documented (a saved profile wins; the variables are the
     fallback for an unsaved name), but nothing said so at run time: on a reused
@@ -99,7 +153,7 @@ def _warn_env_ignored(name: str) -> None:
     _env_ignored_warned.add(name)
     from testlookup_cli import output  # late: output must not load at config import
 
-    names = " and ".join(ignored)
+    names = " and ".join(ignored) if len(ignored) < 3 else f"{', '.join(ignored[:-1])} and {ignored[-1]}"
     verb = "are" if len(ignored) > 1 else "is"
     output.print_warning(
         f"Using saved profile '{name}'; {names} {verb} set and ignored. "
@@ -108,8 +162,40 @@ def _warn_env_ignored(name: str) -> None:
     )
 
 
+class UnknownProfileError(CLIError):
+    """``--profile NAME`` names a profile that is not saved, and the environment supplies none either."""
+
+    def __init__(self, name: str, known: list[str]):
+        listed = f"Known profiles: {', '.join(sorted(known))}." if known else "No profiles are saved."
+        super().__init__(
+            f"Profile '{name}' does not exist. {listed} "
+            f"Run 'testlookup auth login --profile {name} --url <url>' to create it, or set TESTLOOKUP_URL "
+            "and TESTLOOKUP_API_KEY to use the environment under that name.",
+            EXIT_VALIDATION,
+        )
+
+
 def get_profile(name: Optional[str] = None) -> dict:
-    """Load a profile by name. Falls back to env vars if no profile found."""
+    """Load a profile by name. Falls back to env vars if no profile found.
+
+    A profile that is not saved carries ``source``: ``env`` when
+    ``TESTLOOKUP_URL`` or ``TESTLOOKUP_API_KEY`` is set, else ``default`` (nothing
+    is configured and the URL is ``DEFAULT_URL``). A saved profile has no
+    ``source`` key; nothing writes the key to disk.
+
+    The reporters' names are also accepted: ``TESTLOOKUP_ENDPOINT`` for the
+    URL and ``TESTLOOKUP_TOKEN`` for the credential (see :func:`env_credential`).
+    ``TESTLOOKUP_URL`` and ``TESTLOOKUP_API_KEY`` win when both names are set.
+    A credential read from ``TESTLOOKUP_TOKEN`` adds ``credential_var`` to the
+    profile, so a refused request can name the variable to fix.
+
+    A name given explicitly (``--profile NAME``) that is neither saved nor
+    backed by the environment raises :class:`UnknownProfileError`: it used to
+    mean ``http://localhost:8000`` without a word (issue 983). An unsaved name
+    WITH the variables set is the documented way to select the environment and
+    still works, as does the built-in ``default``.
+    """
+    explicit = name
     name = name or get_active_profile_name()
     profiles = _load_profiles()
 
@@ -118,14 +204,22 @@ def get_profile(name: Optional[str] = None) -> dict:
         return profiles[name]
 
     # Fallback to env vars
-    url = os.environ.get("TESTLOOKUP_URL", "http://localhost:8000")
-    api_key = os.environ.get("TESTLOOKUP_API_KEY")
-    return {
+    url, _url_var = env_url()
+    api_key, token, credential_var = env_credential()
+    if explicit and explicit != DEFAULT_PROFILE and not (url or api_key or token):
+        raise UnknownProfileError(explicit, list(profiles))
+    profile = {
         "name": name,
-        "url": url,
+        "url": url or DEFAULT_URL,
         "auth_type": "api_key" if api_key else "jwt",
         "api_key": api_key,
+        "source": SOURCE_ENV if (url or api_key or token) else SOURCE_DEFAULT,
     }
+    if token:
+        profile["access_token"] = token
+    if credential_var and credential_var != ENV_API_KEY:
+        profile["credential_var"] = credential_var
+    return profile
 
 
 def get_saved_profile(name: Optional[str] = None) -> Optional[dict]:

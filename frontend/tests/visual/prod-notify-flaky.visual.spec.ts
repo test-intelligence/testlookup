@@ -111,8 +111,15 @@ for (const theme of THEMES) {
 
     await page.getByRole('tab', { name: /^Policy/ }).click()
     const policy = page.locator('[data-quarantine-policy]')
-    await expect(policy).toContainText('Using defaults: SLA 14 days, promote after 20 passes, detection 20 % over 10 runs.')
+    await expect(policy).toContainText('Using defaults: SLA 14 days, end quarantine after 20 passes, detection 20 % over 10 runs.')
     await networkQuiet(page, api)
+    // The number and the words that finish its sentence share one row ("after [20] consecutive passes"): on one
+    // wrapping row with the switch, "consecutive passes" was drawn alone on the next line on CI's font.
+    const passes = await policy.getByRole('spinbutton', { name: 'End quarantine after this many consecutive passes' }).boundingBox()
+    const words = await policy.locator('[data-policy-auto-end]').getByText('consecutive passes', { exact: true }).boundingBox()
+    if (!passes || !words) throw new Error('the number or its words are not drawn')
+    expect(Math.abs((passes.y + passes.height / 2) - (words.y + words.height / 2)), 'the number and its words share a row').toBeLessThan(6)
+    expect(words.x, 'the words follow the number').toBeGreaterThan(passes.x + passes.width)
     await visualRegion(page, 'flaky-policy-card', theme, policy)
     assertHermetic(api, errors)
   })

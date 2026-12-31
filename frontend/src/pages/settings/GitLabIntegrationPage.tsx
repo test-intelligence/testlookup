@@ -138,7 +138,7 @@ export default function GitLabIntegrationPage() {
         <PageHeader
           compact
           helpTopic={HELP_TOPIC}
-          title="GitLab Integration"
+          title="GitLab"
           subtitle="Per-project GitLab merge-request + commit-status configuration"
           actions={<ExperimentalBadge />}
         />
@@ -160,11 +160,11 @@ export default function GitLabIntegrationPage() {
         <PageHeader
           compact
           helpTopic={HELP_TOPIC}
-          title="GitLab Integration"
+          title="GitLab"
           subtitle={`Post commit statuses and MR comments for ${activeProject?.name || 'this project'}`}
           actions={<ExperimentalBadge />}
         />
-        <div className="rounded-md border border-[var(--status-failed-bd)]/40 bg-[var(--status-failed-bg)]/10 p-4 text-xs text-[var(--status-failed)] space-y-2">
+        <div className="rounded-md border border-[var(--status-failed-bd)]/40 bg-[var(--status-failed-bg)]/10 p-4 text-xs text-[var(--status-failed-ink)] space-y-2">
           <p className="flex items-center gap-1.5">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
             <strong>Could not load the GitLab integration settings.</strong>
@@ -238,7 +238,7 @@ export default function GitLabIntegrationPage() {
       <PageHeader
         compact
         helpTopic={HELP_TOPIC}
-        title="GitLab Integration"
+        title="GitLab"
         subtitle={`Post commit statuses and MR comments for ${activeProject?.name || 'this project'}`}
         actions={<ExperimentalBadge />}
       />
@@ -251,7 +251,7 @@ export default function GitLabIntegrationPage() {
             <span
               className={`ml-auto text-2xs px-2 py-0.5 rounded border ${
                 config.enabled
-                  ? 'border-[var(--status-passed-bd)]/40 text-[var(--status-passed)] bg-[var(--status-passed-bg)]/10'
+                  ? 'border-[var(--status-passed-bd)]/40 text-[var(--status-passed-ink)] bg-[var(--status-passed-bg)]/10'
                   : 'border-[var(--color-border)] text-[var(--color-text-muted)]'
               }`}
             >
@@ -285,7 +285,7 @@ export default function GitLabIntegrationPage() {
           {/* PAT — write-only per the contract. */}
           {removingToken ? (
             <div className="flex items-center gap-2 text-xs">
-              <span className="inline-flex items-center gap-1 text-[var(--status-broken)]">
+              <span className="inline-flex items-center gap-1 text-[var(--status-broken-ink)]">
                 <AlertTriangle className="h-3.5 w-3.5" /> Token will be removed when you save
               </span>
               <button
@@ -341,7 +341,7 @@ export default function GitLabIntegrationPage() {
             />
           ) : (
             <div className="flex items-center gap-2 text-xs">
-              <span className="inline-flex items-center gap-1 text-[var(--status-passed)]">
+              <span className="inline-flex items-center gap-1 text-[var(--status-passed-ink)]">
                 <ShieldCheck className="h-3.5 w-3.5" /> Token set
               </span>
               {canEdit && (
@@ -358,7 +358,7 @@ export default function GitLabIntegrationPage() {
                   ref={removeTokenButton}
                   type="button"
                   onClick={() => setConfirmingRemoveToken(true)}
-                  className="text-[var(--status-failed)] hover:underline"
+                  className="text-[var(--status-failed-ink)] hover:underline"
                 >
                   Remove token
                 </button>
@@ -419,8 +419,8 @@ export default function GitLabIntegrationPage() {
           <div
             className={`rounded-md border p-2 text-xs ${
               lastTest.ok
-                ? 'border-[var(--status-passed-bd)]/40 bg-[var(--status-passed-bg)]/10 text-[var(--status-passed)]'
-                : 'border-[var(--status-failed-bd)]/40 bg-[var(--status-failed-bg)]/10 text-[var(--status-failed)]'
+                ? 'border-[var(--status-passed-bd)]/40 bg-[var(--status-passed-bg)]/10 text-[var(--status-passed-ink)]'
+                : 'border-[var(--status-failed-bd)]/40 bg-[var(--status-failed-bg)]/10 text-[var(--status-failed-ink)]'
             }`}
           >
             {lastTest.ok ? (
@@ -438,7 +438,7 @@ export default function GitLabIntegrationPage() {
         )}
 
         {config?.last_error && (
-          <div className="rounded-md border border-[var(--status-broken-bd)]/40 bg-[var(--status-broken-bg)]/10 p-2 text-xs text-[var(--status-broken)]">
+          <div className="rounded-md border border-[var(--status-broken-bd)]/40 bg-[var(--status-broken-bg)]/10 p-2 text-xs text-[var(--status-broken-ink)]">
             <strong>Integration health — last error:</strong> {config.last_error}
             {config.last_error_at && (
               <span className="text-[var(--color-text-faint)] ml-1">

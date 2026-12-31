@@ -708,4 +708,22 @@ describe('TopBar', () => {
       expect(mocked.setActiveProject).not.toHaveBeenCalled()
     })
   })
+
+  // Issue 993: two unlabelled selects could not be told apart at a glance.
+  it('the project and release selects each have a visible label, and keep the names they had', () => {
+    render(
+      <MemoryRouter>
+        <TopBar />
+      </MemoryRouter>,
+    )
+    const project = screen.getByRole('combobox', { name: 'Select project' })
+    const release = screen.getByRole('combobox', { name: 'Filter by release' })
+    for (const [select, words] of [[project, 'Project'], [release, 'Release']] as const) {
+      const label = document.querySelector(`label[for="${select.id}"]`)
+      expect(label?.textContent).toBe(words)
+      // The label sits immediately before its select, in the bar itself.
+      expect(label?.nextElementSibling).toBe(select)
+      expect(label?.parentElement?.tagName).toBe('HEADER')
+    }
+  })
 })

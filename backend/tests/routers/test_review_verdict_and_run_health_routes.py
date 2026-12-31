@@ -14,6 +14,7 @@ from app.models.postgres import (
     PipelineEventOutbox,
     ProjectActivityEvent,
     ReviewRequest,
+    RunIntelligenceSnapshot,
     TestCase,
     TestExecutionReview,
     TestHealthRecommendation,
@@ -31,8 +32,8 @@ DAY = datetime(2026, 11, 3, 9, 0, tzinfo=timezone.utc)
 @pytest.fixture
 async def sessions():
     async with database(
-        FeatureFlag, LiveSession, PipelineEventOutbox, ReviewRequest, TestCase, TestExecutionReview,
-        TestHealthRecommendation, TestRun,
+        FeatureFlag, LiveSession, PipelineEventOutbox, ReviewRequest, RunIntelligenceSnapshot, TestCase,
+        TestExecutionReview, TestHealthRecommendation, TestRun,
     ) as maker:
         yield maker
 
@@ -139,6 +140,59 @@ async def test_a_report_without_a_pipeline_run_is_accepted_once_by_a_lead(
     assert [event.event_type for event in await _rows(sessions, ProjectActivityEvent)] == ["review.accepted"]
     assert [entry.action for entry in await _rows(sessions, AccessAuditLog)] == ["ai_review.accepted"]
     assert await _rows(sessions, PipelineEventOutbox) == []
+
+
+async def test_the_review_queue_says_which_run_each_report_is_about(
+        client, sessions, project, viewer, outsider, monkeypatch):
+    """Issue 994: suite, build, verdict and failure count on every row, from one statement for the page."""
+    from sqlalchemy import event
+
+    from app.services.intelligence_snapshot_service import CURRENT_SCHEMA_VERSION
+
+    analysed = await save(sessions, TestRun(
+        id=uuid.uuid4(), project_id=project.id, build_number="412", primary_suite_name="Checkout", status="FAILED",
+        failed_tests=3, broken_tests=1, ai_recommendation="NO_GO", created_at=DAY))
+    await save(sessions, RunIntelligenceSnapshot(
+        id=uuid.uuid4(), run_id=analysed.id, schema_version=CURRENT_SCHEMA_VERSION, payload={}))
+    # A verdict whose snapshot is out of date is no verdict, as on the Runs list.
+    outdated = await save(sessions, TestRun(
+        id=uuid.uuid4(), project_id=project.id, build_number="413", primary_suite_name="API", status="FAILED",
+        failed_tests=2, broken_tests=0, ai_recommendation="GO", created_at=DAY))
+    await save(sessions, RunIntelligenceSnapshot(
+        id=uuid.uuid4(), run_id=outdated.id, schema_version=CURRENT_SCHEMA_VERSION - 1, payload={}))
+    elsewhere = await save(sessions, TestRun(
+        id=uuid.uuid4(), project_id=(await make_project(sessions)).id, build_number="9", primary_suite_name="Secret",
+        status="FAILED", failed_tests=5, created_at=DAY))
+    await _review(sessions, project, subject_id="a", test_run_id=analysed.id, created_at=DAY + timedelta(hours=3))
+    await _review(sessions, project, subject_id="b", test_run_id=outdated.id, created_at=DAY + timedelta(hours=2))
+    await _review(sessions, project, subject_id="c", created_at=DAY + timedelta(hours=1))
+    # A review that names another project's run shows nothing of that run.
+    await _review(sessions, project, subject_id="d", test_run_id=elsewhere.id, created_at=DAY)
+
+    statements: list[str] = []
+    engine = sessions.kw["bind"].sync_engine
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def _count(_conn, _cursor, statement, *_rest):
+        if "FROM test_runs" in statement:
+            statements.append(statement)
+
+    listed = await client.get(f"/api/v1/projects/{project.id}/reviews", headers=auth(viewer))
+    event.remove(engine, "before_cursor_execute", _count)
+
+    assert listed.status_code == 200, listed.text
+    rows = {row["subject_id"]: row for row in listed.json()}
+    facts = ("run_build_number", "run_suite_name", "run_verdict", "run_failure_count")
+    assert [rows["a"][key] for key in facts] == ["412", "Checkout", "NO_GO", 4]
+    assert [rows["b"][key] for key in facts] == ["413", "API", None, 2]
+    assert [rows["c"][key] for key in facts] == [None, None, None, None]
+    assert [rows["d"][key] for key in facts] == [None, None, None, None]
+    assert "Secret" not in listed.text
+    assert len(statements) == 1, "the runs of the page are read in one statement, not one per row"
+    assert (await client.get(f"/api/v1/projects/{project.id}/reviews", headers=auth(outsider))).status_code in (403, 404)
+    # One review read on its own carries no run facts (the list fills them).
+    one = await client.get(f"/api/v1/reviews/{rows['a']['id']}", headers=auth(viewer))
+    assert one.json()["run_build_number"] is None
 
 
 # ── a person's verdict on one failed test ────────────────────────────────────

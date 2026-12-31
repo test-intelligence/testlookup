@@ -75,13 +75,12 @@ def test_real_sdk_clients_receive_review_handoff_and_cannot_auto_approve(monkeyp
             async with Client(adapter, mode=mode, elicitation_callback=accept_every_elicitation) as peer:
                 assert peer.protocol_version == protocol_version
                 return await peer.call_tool(
-                    "create_defect",
+                    "preview_defect",
                     {
                         "project_id": PROJECT,
                         "fingerprint": "abcd1234abcd1234",
                         "target": "jira",
                         "extra_comment": "seen twice",
-                        "dry_run": False,
                     },
                 )
 
@@ -95,6 +94,7 @@ def test_real_sdk_clients_receive_review_handoff_and_cannot_auto_approve(monkeyp
     ]
     assert elicitation_calls == [], "client feedback is not part of the authorization path"
     assert payload["status"] == "pending_human_review"
-    assert payload["write_performed"] is False and payload["dry_run"] is True
+    assert payload["write_performed"] is False and payload["filed"] is False
     assert payload["proposal"]["extra_comment"] == "seen twice"
-    assert payload["review"]["url"] == "https://testlookup.example.test/failures"
+    assert payload["file_defect_url"] == "https://testlookup.example.test/failures"
+    assert payload["review"]["url"] == payload["file_defect_url"]

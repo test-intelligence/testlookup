@@ -35,6 +35,11 @@
 #                            the async worker profile, and refuses any merged
 #                            Compose image that is not pinned by sha256 digest.
 #   TL_NO_UP=1               download + gen .env only, don't `up`
+#   TL_READY_TIMEOUT=<s>     how long to wait for the started stack to answer
+#                            (default 300; 0 asks once and does not wait)
+#   TL_APP_URL=<url>         where the started app answers (default
+#                            http://localhost:3000); used for the ready check
+#                            and for the addresses printed at the end
 #   TL_RAW_BASE=<url>        where the files come from (a mirror; default
 #                            https://raw.githubusercontent.com/test-intelligence/testlookup)
 #   TL_RELEASE_BASE=<url>    where release verification assets come from (default
@@ -110,6 +115,42 @@ require_gh_verification_capabilities() {
   gh release verify-asset --help >/dev/null 2>&1 \
     && gh attestation verify --help >/dev/null 2>&1 \
     || die "the installed GitHub CLI lacks release asset or attestation verification. Ubuntu 24.04's stock gh 2.45 is unsupported; install a current gh from https://cli.github.com/ and run this command again. Nothing was installed or run."
+}
+
+# http_ok <url> -> succeeds when the address answers with a success status.
+http_ok() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsS -o /dev/null --max-time 5 "$1" 2>/dev/null
+  else
+    wget -q -T 5 -O /dev/null "$1" 2>/dev/null
+  fi
+}
+
+# wait_until_ready <url> <seconds> -> succeeds once the address answers. Asks
+# every 5 seconds; with 0 seconds it asks once. The first boot pulls images
+# and runs the database migrations before the API answers.
+wait_until_ready() {
+  local waited=0
+  while [ "$waited" -lt "$2" ]; do
+    http_ok "$1" && return 0
+    sleep 5
+    waited=$((waited + 5))
+  done
+  http_ok "$1"
+}
+
+# cli_wheel_path <url of /api/v1/sdk/cli/info> -> the download path of the
+# command-line tool this deployment serves (/api/v1/sdk/cli/<name>.whl). Fails
+# when the deployment serves none or the answer is anything else: only a path
+# of exactly that form is ever printed.
+cli_wheel_path() {
+  local answer path
+  answer="$(mktemp)" || return 1
+  $DL "$answer" "$1" 2>/dev/null || { rm -f "$answer"; return 1; }
+  path="$(tr -d '\r\n' < "$answer" | sed -n 's/.*"download_url"[[:space:]]*:[[:space:]]*"\(\/api\/v1\/sdk\/cli\/[A-Za-z0-9._-]*\.whl\)".*/\1/p')"
+  rm -f "$answer"
+  [ -n "$path" ] || return 1
+  printf '%s\n' "$path"
 }
 
 # latest_release_tag -> the tag (vX.Y.Z) of the latest published release.
@@ -591,13 +632,35 @@ main() {
     TESTLOOKUP_VERSION="$IMAGE_VERSION" $DC $COMPOSE_ARGS $PROFILE_ARGS up $UP_ARGS
   fi
 
+  # ── Wait until it answers ──────────────────────────────────────────────────
+  # `up -d` returns when the containers are created, not when the app can be
+  # used: the first boot still runs the database migrations. Wait for the
+  # readiness check, so the addresses below work when they are printed.
+  APP_URL="${TL_APP_URL:-http://localhost:3000}"
+  APP_URL="${APP_URL%/}"
+  READY_TIMEOUT="${TL_READY_TIMEOUT:-300}"
+  case "$READY_TIMEOUT" in
+    '' | *[!0-9]*) die "TL_READY_TIMEOUT must be a whole number of seconds (got '$READY_TIMEOUT'). The stack was started; check it with: cd $DIR && $DC $COMPOSE_ARGS ps" ;;
+  esac
+  [ "$READY_TIMEOUT" -eq 0 ] || say "Waiting for TestLookup to answer at $APP_URL (up to $READY_TIMEOUT seconds; the first start runs the database migrations)…"
+  if wait_until_ready "$APP_URL/health/ready" "$READY_TIMEOUT"; then
+    STATE_LINE="TestLookup is ready."
+  else
+    STATE_LINE="TestLookup has not answered at $APP_URL yet. It may still be starting: check the services and their logs with the commands below, then open the dashboard."
+  fi
+  if CLI_WHEEL="$(cli_wheel_path "$APP_URL/api/v1/sdk/cli/info")"; then
+    CLI_INSTALL="pip install $APP_URL$CLI_WHEEL        # needs Python 3.11 or later"
+  else
+    CLI_INSTALL="(install the command-line tool as the app shows under Help, Getting started)"
+  fi
+
   cat <<EOF
 
-TestLookup is starting. Give it a minute for migrations + health checks, then:
+$STATE_LINE
 
-  Dashboard : http://localhost:3000
-  User docs : http://localhost:3000/docs
-  API ref   : http://localhost:3000/api-docs
+  Dashboard : $APP_URL
+  User docs : $APP_URL/docs
+  API ref   : $APP_URL/api-docs
 
 First sign-in (created on a new install only; you will be asked to change it):
   Username  : admin
@@ -619,6 +682,17 @@ Useful commands (run from ./$DIR):
   $DC $COMPOSE_ARGS ps           # service status
   $DC $COMPOSE_ARGS logs -f      # follow logs
   $DC $COMPOSE_ARGS down         # stop (keeps data)
+
+UPLOAD YOUR FIRST REPORT (about five minutes)
+  1. Sign in at $APP_URL and create a project:
+     Admin → Project → Projects, then "New Project".
+  2. Create an API key: Admin → Account → My API keys. Copy it when it is shown.
+  3. Install the command-line tool, then upload a sample report:
+       $CLI_INSTALL
+       testlookup init --url $APP_URL
+       curl -fsSLO ${REPO_RAW}/${REF}/samples/junit/auth-suite.xml
+       testlookup upload auth-suite.xml --build 1
+  The app shows these steps with your project filled in: Help, Getting started.
 
 EOF
   if [[ ",${TL_PROFILE:-}," == *,demo,* ]]; then

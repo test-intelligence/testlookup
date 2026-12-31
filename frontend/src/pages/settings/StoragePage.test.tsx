@@ -193,7 +193,7 @@ describe('the settings page template (UX redesign P5)', () => {
     renderPage()
     await screen.findByDisplayValue('minio:9000')
 
-    expectTemplateHeader('Data & Storage', '/settings/storage')
+    expectTemplateHeader('Data & storage', '/settings/storage')
   })
 
   it('lays the form out in two columns at >= 1280 px instead of a max-w-2xl column', async () => {

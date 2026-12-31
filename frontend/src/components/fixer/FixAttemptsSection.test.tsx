@@ -4,7 +4,7 @@
  * single-attempt endpoint, empty states, and pagination. Hermetic — hooks
  * mocked; the 5 s polling semantics are covered in hooks/useFixer.test.ts.
  */
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { Link, MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -230,5 +230,20 @@ describe('FixAttemptsSection', () => {
       'href',
       '/settings/ai-agents',
     )
+  })
+})
+
+describe('FixAttemptsSection: the test name is a real button (issue 1000)', () => {
+  it('shows and hides the attempt, once per click', async () => {
+    await mockHooks({ items: [attempt('a1', 'validated')] })
+    renderSection()
+    const name = () => within(screen.getByTestId('attempt-row-a1')).getByRole('button', { name: /test_a1/ })
+    expect(name()).toHaveAttribute('aria-expanded', 'false')
+    expect(name().className).toContain('hover:underline')
+    fireEvent.click(name())
+    expect(screen.getByTestId('attempt-detail-a1')).toBeInTheDocument()
+    expect(name()).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(name())
+    expect(screen.queryByTestId('attempt-detail-a1')).not.toBeInTheDocument()
   })
 })

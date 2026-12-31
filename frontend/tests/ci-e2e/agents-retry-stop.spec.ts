@@ -71,7 +71,7 @@ test('Retry resumes a failed run: one POST, "Resumed (attempt 2/5)", and the lis
   await expect(failed.getByTestId('pipeline-action-note')).toHaveText('Resumed (attempt 2/5) — keeps the completed stages.')
   // The list is revalidated: a second read, and the resumed run is in progress (Stop, not Retry).
   await expect.poll(() => state.listReads).toBeGreaterThan(readsBefore)
-  await expect(failed.getByTestId('pipeline-status-chip')).toHaveText('IN PROGRESS')
+  await expect(failed.getByTestId('pipeline-status-chip')).toHaveText('In progress')
   await expect(failed.getByTestId('pipeline-stop')).toBeVisible()
   await expect(failed.getByTestId('pipeline-retry')).toHaveCount(0)
   await networkQuiet(page, api)
@@ -140,7 +140,7 @@ test('a VIEWER sees no Retry or Stop and makes no request a viewer is refused', 
   const { api, errors } = await openRollout(page, '/agents', { handlers: [...forbidden, ...handlers], user: VIEWER, ready })
   await expect(row(page, PIPELINE.failed)).toBeVisible()
   await expect(page.getByTestId('pipeline-row-actions')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Trigger pipeline' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Analyse', exact: true })).toHaveCount(0)
   await networkQuiet(page, api)
   expect(refused, 'requests a viewer is refused').toEqual([])
   await expect(page.getByText(/Requires at least/)).toHaveCount(0)

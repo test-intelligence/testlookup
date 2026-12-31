@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 import client as api  # type: ignore[import]
+from parameters import SEARCH_ENTITY_TYPES, SearchEntityTypes, as_list, canonical  # type: ignore[import]
 import untrusted  # type: ignore[import]
 
 
@@ -136,6 +137,10 @@ def register(mcp) -> None:  # noqa: ANN001
 
         For the richer status/date-filtered search, use ``search_tests``;
         for cross-entity search use ``global_search``.
+
+        Args:
+            query: The words to look for, with any of the filters above.
+            project_id: Search this project only (id from list_projects). Without it, every project you can read.
         """
         params = {"q": query, "search_type": "keyword", "size": 15}
         if project_id:
@@ -159,10 +164,11 @@ def register(mcp) -> None:  # noqa: ANN001
         return "\n".join(untrusted.with_notice(lines))
 
     @mcp.tool()
-    async def global_search(query: str, entity_types: str | None = None, project_id: str | None = None) -> str:
+    async def global_search(
+        query: str, entity_types: SearchEntityTypes | None = None, project_id: str | None = None,
+    ) -> str:
         """
         Search across all TestLookup entities: tests, runs, suites, defects, flaky tests, releases.
-        entity_types: comma-separated filter (e.g., "test_case,test_run,defect").
 
         The query takes filters as ``key:value`` (keys case-insensitive; quote
         a value with spaces): ``status:`` (passed, failed, error, skipped),
@@ -174,10 +180,16 @@ def register(mcp) -> None:  # noqa: ANN001
         not searched (e.g. ``branch:`` skips defects), an unknown
         ``word:value`` is searched as text, and the response's ``parsed.notes``
         say what was applied, ignored or not searched.
+
+        Args:
+            query: The words to look for, with any of the filters above.
+            entity_types: The kinds of thing to search, e.g. ["test_case", "defect"]. Without it, every kind.
+            project_id: Search this project only (id from list_projects). Without it, every project you can read.
         """
         params: dict = {"q": query, "size": 15}
         if entity_types:
-            params["entity_types"] = entity_types
+            # The route reads one comma-separated value.
+            params["entity_types"] = ",".join(canonical(as_list(entity_types), SEARCH_ENTITY_TYPES))
         if project_id:
             params["project_id"] = project_id
 

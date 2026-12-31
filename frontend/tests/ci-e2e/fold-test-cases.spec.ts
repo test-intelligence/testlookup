@@ -23,7 +23,7 @@ import { TEST_CASES, TEST_CASES_SUITE_IDS as SUITE_IDS } from '../visual/product
 /** The fold budget of the page template (§2): primary content top, px below the scroller's top. */
 const FOLD_BUDGET_PX = 300
 
-const ready = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const ready = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 

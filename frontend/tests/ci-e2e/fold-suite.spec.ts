@@ -29,6 +29,7 @@ import {
   SUITE_ID,
   TEST_SCATTER_PATH,
 } from '../visual/production/fixtures'
+import { withoutScope } from '../lib/scope-address'
 
 /** The fold budget of the page template (§2): primary content top, px below the scroller's top. */
 const FOLD_BUDGET_PX = 300
@@ -121,7 +122,7 @@ test('Charts: opening the tab asks for the trend; the run history starts within 
   await networkQuiet(page, api)
   expect(requestsTo(api, TREND_PATH)).toEqual([])
   await tablist(page).getByRole('tab', { name: 'Charts' }).click()
-  await expect(page).toHaveURL(new RegExp(`${SUITE_PATH}\\?tab=charts$`))
+  await expect(page).toHaveURL((url) => new RegExp(`${SUITE_PATH}\\?tab=charts$`).test(withoutScope(url)))
   await expect(page.getByRole('heading', { name: /^Run history — last 30 days/ })).toBeVisible()
   await expect(page.getByRole('heading', { name: /^Pass rate trend — last 30 days/ })).toBeVisible()
   await networkQuiet(page, api)
@@ -136,7 +137,7 @@ test("an old /coverage/suite link lands on the suite's Charts tab, its ?days= th
     handlers: SUITE_DETAIL_ON,
     ready: (p) => p.getByRole('heading', { name: /^Run history/ }),
   })
-  await expect(page).toHaveURL(new RegExp(`${SUITE_PATH}\\?tab=charts$`))
+  await expect(page).toHaveURL((url) => new RegExp(`${SUITE_PATH}\\?tab=charts$`).test(withoutScope(url)))
   await expect(page.getByRole('heading', { name: 'Run history — last 14 days' })).toBeVisible()
   await expect(page.getByRole('radio', { name: '14d' })).toHaveAttribute('aria-checked', 'true')
   await networkQuiet(page, api)
@@ -165,7 +166,7 @@ test('/suites: the run columns, and the table within the fold budget', async ({ 
   await expect(all.getByTitle('No run has reported this suite')).toHaveCount(4)
   // A row opens the suite page.
   await auth.getByText(SUITE, { exact: true }).click()
-  await expect(page).toHaveURL(new RegExp(`${SUITE_PATH}$`))
+  await expect(page).toHaveURL((url) => new RegExp(`${SUITE_PATH}$`).test(withoutScope(url)))
   await expect(page.locator('[data-suite-tests]')).toBeVisible()
   expect(api.unhandled).toEqual([])
   expect(errors).toEqual([])

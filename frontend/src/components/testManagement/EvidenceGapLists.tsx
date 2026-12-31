@@ -309,7 +309,7 @@ function OrphanedListCard({ open, onToggle, items, total, loading, error, onRetr
     <article className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-card)]">
       <button type="button" aria-expanded={open} aria-controls="evidence-list-orphaned" onClick={onToggle} className="flex w-full items-start justify-between gap-3 p-4 text-left">
         <span className="flex min-w-0 gap-2">
-          <Link2Off className="mt-0.5 h-4 w-4 text-[var(--status-broken)]" />
+          <Link2Off className="mt-0.5 h-4 w-4 text-[var(--status-broken-ink)]" />
           <span>
             <span className="block text-sm font-semibold text-[var(--color-text)]">Unconfirmed automation retirements</span>
             <span className="mt-0.5 block text-xs text-[var(--color-text-muted)]">Deleted automation waiting for a human reason.</span>

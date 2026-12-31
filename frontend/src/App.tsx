@@ -67,6 +67,7 @@ const NotificationsPage = lazy(() => import('@/pages/settings/NotificationsPage'
 const MyNotificationsPage = lazy(() => import('@/pages/settings/MyNotificationsPage'))
 const TeamChannelsPage = lazy(() => import('@/pages/settings/TeamChannelsPage'))
 const PersonalKeysPage = lazy(() => import('@/pages/settings/PersonalKeysPage'))
+const MyAssistantsPage = lazy(() => import('@/pages/settings/MyAssistantsPage'))
 const AIConfigPage = lazy(() => import('@/pages/settings/AIConfigPage'))
 const ReviewGatePage = lazy(() => import('@/pages/settings/ReviewGatePage'))
 const IntegrationsSettingsPage = lazy(() => import('@/pages/settings/IntegrationsPage'))
@@ -211,6 +212,8 @@ const appRoutes: AppRoute[] = [
   // P5: a person's own API keys, for every role that may own one (QA engineer+;
   // the page tells a lower role it cannot). It was a tab of /users (QA lead+).
   { path: 'settings/my-api-keys', component: PersonalKeysPage },
+  // Issue 990: a person connects their own assistant here, in every role (signing in needs no API key).
+  { path: 'settings/my-assistants', component: MyAssistantsPage },
   // W23a TRND-03: a project's expected runs. Every role READS them (the API's reads are any member's) and a
   // QA lead edits, so the route is here (the REL-09 precedent); the settings item is QA lead+ (settingsNav).
   { path: 'settings/expected-runs', component: ExpectedRunsPage },

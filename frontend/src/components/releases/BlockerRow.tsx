@@ -20,19 +20,19 @@ const SEV_STYLE: Record<DerivedBlocker['severity'], {
 }> = {
   warn: {
     icon: AlertTriangle,
-    iconClass: 'text-[var(--status-broken)]',
+    iconClass: 'text-[var(--status-broken-ink)]',
     border: 'color-mix(in srgb, var(--status-skipped) 22%, transparent)',
     bg: 'linear-gradient(180deg, color-mix(in srgb, var(--status-skipped) 6%, transparent), transparent 70%)',
   },
   red: {
     icon: AlertTriangle,
-    iconClass: 'text-[var(--status-failed)]',
+    iconClass: 'text-[var(--status-failed-ink)]',
     border: 'color-mix(in srgb, var(--status-failed) 28%, transparent)',
     bg: 'linear-gradient(180deg, color-mix(in srgb, var(--status-failed) 6%, transparent), transparent 70%)',
   },
   resolved: {
     icon: CheckCircle2,
-    iconClass: 'text-[var(--status-passed)]',
+    iconClass: 'text-[var(--status-passed-ink)]',
     border: 'color-mix(in srgb, var(--status-passed) 28%, transparent)',
     bg: 'linear-gradient(180deg, color-mix(in srgb, var(--status-passed) 6%, transparent), transparent 70%)',
   },

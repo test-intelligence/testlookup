@@ -16,10 +16,15 @@ from typing import Any, Optional
 
 import typer
 
-from testlookup_cli import client, output, release_resolver
+from testlookup_cli import client, options, output, release_resolver
 from testlookup_cli.errors import EXIT_VALIDATION, exit_code_for
 
 activity_app = typer.Typer(name="activity", help="A project's activity ledger: who changed what, and when.")
+
+#: Who can be behind an event (`activity list --actor-type`).
+ACTOR_TYPES = ("user", "api_key", "service_account", "system", "agent")
+#: The file formats of `activity export`.
+EXPORT_FORMATS = ("csv", "ndjson")
 
 _SINCE = re.compile(r"^(\d+)([hdw])$")
 #: --all stops after this many pages (200 events each), and says so.
@@ -53,23 +58,29 @@ def _entity(e: dict) -> str:
     return ent.get("label") or ent.get("name") or ent.get("type") or "-"
 
 
-@activity_app.command("list")
+@activity_app.command("list", epilog=options.examples(
+    "testlookup activity list -p Payments --since 7d",
+    "testlookup activity list -p Payments --category release --all -o json",
+))
 def list_activity(
-    project: str = typer.Option(..., "--project", "-p", help="Project id or name."),
+    project: str = typer.Option(..., "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name."),
     category: list[str] = typer.Option(None, "--category", help="Repeatable, e.g. run, release, defect (see `activity types`)."),
     event_type: list[str] = typer.Option(None, "--event", help="Repeatable event type, e.g. release.gate_evaluated."),
     since: str = typer.Option(None, "--since", help="7d, 24h, 2w, or an ISO date/time."),
     until: str = typer.Option(None, "--until", help="An ISO date/time."),
-    actor_type: str = typer.Option(None, "--actor-type", help="user|api_key|service_account|system|agent"),
+    actor_type: str = typer.Option(None, "--actor-type", metavar=options.metavar(ACTOR_TYPES), help="Only events by this kind of actor."),
     release: str = typer.Option(None, "--release", help="Release id or name."),
     query: str = typer.Option(None, "--q", help="Free text over the summary (3+ characters)."),
     limit: int = typer.Option(50, "--limit", help="Events per page (1-200)."),
     cursor: str = typer.Option(None, "--cursor", help="Continue from a previous page's cursor."),
     fetch_all: bool = typer.Option(False, "--all", help=f"Follow the cursor to the end (stops after {MAX_PAGES} pages, and says so)."),
-    output_format: str = typer.Option("table", "--format", "-o", help="table|json|yaml"),
-    profile_name: str = typer.Option(None, "--profile"),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
+    legacy_format: Optional[str] = options.format_alias(),
+    profile_name: str = options.profile(),
 ):
     """The project's activity, newest first — the Activity tab's list."""
+    output_format = options.resolve_output(output_format, as_json, legacy_format)
     if not 1 <= limit <= 200:
         output.print_error("--limit takes 1-200.")
         raise typer.Exit(EXIT_VALIDATION)
@@ -113,14 +124,19 @@ def list_activity(
         output.print_warning(f"{len(rows)} shown, {note} — pass --all, or --cursor {nxt}")
 
 
-@activity_app.command("show")
+@activity_app.command("show", epilog=options.examples(
+    "testlookup activity show <event-id> -p Payments",
+    "testlookup activity show <event-id> -p Payments --json",
+))
 def show_event(
     event_id: str = typer.Argument(..., help="Event id (from `activity list`)."),
-    project: str = typer.Option(..., "--project", "-p", help="Project id or name."),
-    as_json: bool = typer.Option(False, "--json"),
-    profile_name: str = typer.Option(None, "--profile"),
+    project: str = typer.Option(..., "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name."),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
+    profile_name: str = options.profile(),
 ):
     """One event with its before / after diff."""
+    output_format = options.resolve_output(output_format, as_json)
     async def go():
         pid = await release_resolver.resolve_project(project, profile_name=profile_name)
         return await client.request("GET", f"/api/v1/projects/{pid}/activity/{event_id}", profile_name=profile_name)
@@ -129,8 +145,8 @@ def show_event(
         e = asyncio.run(go())
     except Exception as exc:
         _fail(exc)
-    if as_json or not isinstance(e, dict):
-        output.print_json(e)
+    if output_format in options.STRUCTURED or not isinstance(e, dict):
+        output.print_structured(e, output_format)
         return
     lines = [f"{e.get('event_type')}  {e.get('occurred_at')}", f"  actor   {_actor(e)}", f"  entity  {_entity(e)}",
              f"  summary {e.get('summary')}"]
@@ -146,18 +162,23 @@ def show_event(
     typer.echo(output.plain("\n".join(lines)))
 
 
-@activity_app.command("types")
+@activity_app.command("types", epilog=options.examples(
+    "testlookup activity types",
+    "testlookup activity types --json",
+))
 def event_types(
-    as_json: bool = typer.Option(False, "--json"),
-    profile_name: str = typer.Option(None, "--profile"),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
+    profile_name: str = options.profile(),
 ):
     """Every event type, by category (the filter vocabulary)."""
+    output_format = options.resolve_output(output_format, as_json)
     try:
         body = asyncio.run(client.request("GET", "/api/v1/activity/event-types", profile_name=profile_name))
     except Exception as e:
         _fail(e)
-    if as_json:
-        output.print_json(body)
+    if output_format in options.STRUCTURED:
+        output.print_structured(body, output_format)
         return
     events = body.get("events") or {}
     rows = []
@@ -167,17 +188,23 @@ def event_types(
     output.print_table(rows, ["category", "event"], title=f"Activity event types ({len(rows)})")
 
 
-@activity_app.command("export")
+@activity_app.command("export", epilog=options.examples(
+    "testlookup activity export -p Payments --out-file activity.csv",
+    "testlookup activity export -p Payments --out-file activity.ndjson --format ndjson --since 30d",
+))
 def export_activity(
-    project: str = typer.Option(..., "--project", "-p", help="Project id or name."),
-    out: Path = typer.Option(..., "--output", "-o", help="Where to write the file."),
-    fmt: str = typer.Option("csv", "--format", help="csv|ndjson"),
+    project: str = typer.Option(..., "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name."),
+    out_file: Optional[Path] = options.out_file(),
+    fmt: str = typer.Option("csv", "--format", metavar=options.metavar(EXPORT_FORMATS), help="The format of the file."),
     since: str = typer.Option(None, "--since", help="7d, 24h, 2w, or an ISO date/time."),
-    category: list[str] = typer.Option(None, "--category"),
-    profile_name: str = typer.Option(None, "--profile"),
+    category: list[str] = typer.Option(None, "--category", help="Repeatable, e.g. run, release, defect (see `activity types`)."),
+    profile_name: str = options.profile(),
+    output_format: str = options.output(file_alias=True),
+    as_json: bool = options.json_flag(),
 ):
     """The filtered history as CSV or NDJSON (QA lead on the project)."""
-    if fmt not in ("csv", "ndjson"):
+    out, output_format = options.resolve_out_file(out_file, output_format, as_json)
+    if fmt not in EXPORT_FORMATS:
         output.print_error("--format takes csv or ndjson.")
         raise typer.Exit(EXIT_VALIDATION)
 
@@ -195,4 +222,7 @@ def export_activity(
     except Exception as e:
         _fail(e)
     out.write_bytes(data)
+    if output_format in options.STRUCTURED:
+        output.print_structured({"file": str(out), "bytes": len(data), "format": fmt}, output_format)
+        return
     output.print_success(f"Saved {len(data)} bytes of activity to {out}.")

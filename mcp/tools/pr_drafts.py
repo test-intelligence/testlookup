@@ -18,6 +18,11 @@ def register(mcp) -> None:  # noqa: ANN001
         """List tracked changes and draft counts in a project by project UUID.
 
         Pass an item's id to get_pr_draft_status. No case or failure text is returned.
+
+        Args:
+            project_id: The project's full id (from list_projects).
+            offset: How many changes to skip, for the next page (default 0).
+            limit: How many changes to return, 1 to 100 (default 25).
         """
         try:
             body = await api.get(
@@ -34,7 +39,23 @@ def register(mcp) -> None:  # noqa: ANN001
 
     @mcp.tool()
     async def get_pr_draft_status(project_id: str, change_request_id: str) -> dict:
-        """Read the current attempt, drafting state, count and snapshot handles by UUID."""
+        """
+        The drafting progress of one tracked pull request, as counts and handles only: the current
+        `snapshot_id` and `revision`, the attempt number, the drafting `state`, the number of drafts waiting
+        for a decision (`draft_count`), and how many hidden tests passed and failed. No test, case or
+        failure text is returned.
+
+        Use it before `request_pr_drafts`, which takes `snapshot_id` and `revision` exactly as returned
+        here, and after it to see whether the drafting has finished. `list_pull_requests` gives the state
+        and draft count of every tracked pull request in the project.
+
+        `project_id` is a project's id from `list_projects`; `change_request_id` is an item's `id` from
+        `list_pull_requests`.
+
+        Args:
+            project_id: The project's full id (from list_projects).
+            change_request_id: The tracked change's full id (an item's id from list_pull_requests).
+        """
         try:
             status = await api.get(api.path(
                 "/api/v1/projects/{project_id}/change-requests/{change_request_id}/status",
@@ -53,7 +74,16 @@ def register(mcp) -> None:  # noqa: ANN001
 
         Copy snapshot_id and revision from get_pr_draft_status. The first call returns
         a browser review link. Repeat the same arguments with the returned approval_id
-        after a person approves. This tool cannot accept, reject or activate tests.
+        after a person approves. The review lasts about 5 minutes from the first call:
+        the approval and the repeated call must both happen within that time.
+        This tool cannot accept, reject or activate tests.
+
+        Args:
+            project_id: The project's full id (from list_projects).
+            change_request_id: The tracked change's full id (an item's id from list_pull_requests).
+            snapshot_id: The snapshot to draft from, copied from get_pr_draft_status.
+            revision: The revision number, copied from the same get_pr_draft_status answer.
+            approval_id: The approval id the first call returned. Leave out on the first call.
         """
         try:
             target = {"project_id": str(UUID(project_id)), "change_request_id": str(UUID(change_request_id))}

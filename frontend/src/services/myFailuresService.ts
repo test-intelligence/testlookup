@@ -1,5 +1,5 @@
 import { getData, putData } from './http'
-import type { MyFailureItem, MyFailureListResponse, TriageStatus } from '@/types/myFailures'
+import type { InboxSort, MyFailureItem, MyFailureListResponse, TriageStatus, TriageView } from '@/types/myFailures'
 import { scopeParam, type ScopeValue } from '@/lib/scopeParams'
 
 export interface ReassignmentOption {
@@ -30,6 +30,11 @@ export const myFailuresService = {
     scope?: 'mine' | 'team'
     release_id?: ScopeValue
     suite_name?: ScopeValue
+    /** The search box: test, class, suite or error message contains it. */
+    q?: string
+    /** `triaged` lists the failures that already have a triage status. */
+    triage?: TriageView
+    sort?: InboxSort
   }) =>
     getData<MyFailureListResponse>('/api/v1/me/assigned-failures', {
       params: {
@@ -46,6 +51,10 @@ export const myFailuresService = {
         // out as a repeated key (C1 wire rule, `lib/scopeParams`).
         ...scopeParam('release_id', params.release_id),
         ...scopeParam('suite_name', params.suite_name),
+        // Sent only when set, so the default list's request is the one it always was.
+        ...(params.q?.trim() ? { q: params.q.trim() } : {}),
+        ...(params.triage === 'triaged' ? { triage: params.triage } : {}),
+        ...(params.sort ? { sort: params.sort } : {}),
       },
     }),
 

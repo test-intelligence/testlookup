@@ -923,11 +923,14 @@ function TileGlyph({ children }: { children: React.ReactNode }) {
   return <div className="w-full min-w-0">{children}</div>
 }
 
-/** The confidence target the meta line states ("target ≥ 0.7"), and the KPI's own tone bands. */
+/**
+ * The confidence target the meta line states ("target ≥ 70%"), and the KPI's own tone bands. The API's
+ * confidence is a 0 to 1 fraction; it is PRINTED as a percentage everywhere (issue 992).
+ */
 const CONFIDENCE_TARGET = { value: 0.7, label: 'target' } as const
 const CONFIDENCE_BANDS: GaugeBands = { direction: 'higher-is-better', thresholds: [0.7, 0.8] }
 const CONFIDENCE_DOMAIN = [0, 1] as const
-const confidenceText = (v: number) => v.toFixed(2)
+const confidenceText = (v: number) => `${Math.round(v * 100)}%`
 const dollars = (v: number) => `$${v.toFixed(2)}`
 
 /**
@@ -1037,8 +1040,9 @@ export function InvestigationKpiStrip({ model }: { model: DeepModel }) {
             hint="Likely clusters"
             metric={{ value: model.preScanClusters }}
             // W14 AGT-07: these are the LAST ANALYSIS's clusters; "pre-scan" now names the real pre-scan.
-            // "conf", not "avg conf": on CI's DejaVu the longer caption cut the number off the tile.
-            caption={<>last analysis · conf {avgConfidence != null ? avgConfidence.toFixed(2) : '—'}</>}
+            // No figure here: the average confidence is the Confidence tile's own value, two tiles along, and
+            // with it ("· confidence 71%") the caption was cut off on CI's wider DejaVu ("· confiden…").
+            caption={<>from the last analysis</>}
             sparkline={severityGauge}
           />,
           <InputTile
@@ -1060,11 +1064,11 @@ export function InvestigationKpiStrip({ model }: { model: DeepModel }) {
             key="confidence"
             title="Confidence"
             hint="Avg cluster confidence"
-            metric={{ value: avgConfidence != null ? avgConfidence.toFixed(2) : '—' }}
+            metric={{ value: avgConfidence != null ? confidenceText(avgConfidence) : '—' }}
             tone={avgConfidence == null ? 'neutral' : avgConfidence >= 0.8 ? 'good' : avgConfidence >= 0.7 ? 'warn' : 'bad'}
             caption={hasClusters && avgConfidence == null
               ? <>no proposed cluster has a score</>
-              : <>target ≥ 0.7 · {scoredBelowTarget} below</>}
+              : <>target ≥ {confidenceText(CONFIDENCE_TARGET.value)} · {scoredBelowTarget} below</>}
             sparkline={confidenceGauge}
           />,
           <InputTile
@@ -1333,7 +1337,7 @@ function ModelRoutingCard({
                 {s.fallback_used && (
                   <span
                     className="inline-flex items-center px-1.5 py-px rounded-full text-2xs font-semibold"
-                    style={{ background: 'color-mix(in srgb, var(--status-broken) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--status-broken) 25%, transparent)', color: 'var(--status-broken)' }}
+                    style={{ background: 'color-mix(in srgb, var(--status-broken) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--status-broken) 25%, transparent)', color: 'var(--status-broken-ink)' }}
                     title={s.fallback_reason ?? 'Fallback engine used'}
                   >
                     fallback
@@ -1427,7 +1431,7 @@ export function RunDeepClusters({ runId, run }: { runId: string; run: TestRun | 
         action={
           <>
             {running && <span className="text-[var(--color-accent)]">investigation running</span>}
-            {failed && <span className="text-[var(--status-broken)]">last investigation failed</span>}
+            {failed && <span className="text-[var(--status-broken-ink)]">last investigation failed</span>}
             {failed && pipelineStatus?.pipeline_run_id && (
               <DeepRetryButton retry={retry} isQaEngineer={isQaEngineer} secondary />
             )}
@@ -1438,7 +1442,7 @@ export function RunDeepClusters({ runId, run }: { runId: string; run: TestRun | 
                 title={blocked ?? 'Cluster this run\'s failures and find their root causes (deep investigation)'}
               >
                 <Bot className="h-3.5 w-3.5" />
-                {queuing ? 'Queuing…' : 'Analyze failures'}
+                {queuing ? 'Queuing…' : 'Deep analyse'}
               </PrimaryBtn>
             ) : (
               <DeepDisabledNote message={availability.message} />
@@ -1668,7 +1672,7 @@ export default function DeepInvestigationPage() {
         ) : (
           <>The last analysis proposed {k} cluster{k === 1 ? '' : 's'}.</>
         )}
-        {' '}The largest is <strong className="text-[var(--color-text)]">{top.name}</strong> ({top.failures} failures{top.confidence != null ? `, confidence ${top.confidence.toFixed(2)}` : ', unscored'}).
+        {' '}The largest is <strong className="text-[var(--color-text)]">{top.name}</strong> ({top.failures} failures{top.confidence != null ? `, confidence ${confidenceText(top.confidence)}` : ', unscored'}).
         {' '}Deep analysis will walk the stack, fetch commits + telemetry, and confirm or split these.
       </>
     )
@@ -1728,7 +1732,7 @@ export default function DeepInvestigationPage() {
     <PageShell>
       <PageHeader
         compact
-        title="Deep Investigation"
+        title="Root cause"
         subtitle={subtitle}
         helpTopic={HELP_TOPIC}
         actions={
@@ -1755,7 +1759,7 @@ export default function DeepInvestigationPage() {
                 title={isQaEngineer ? 'Trigger a deep investigation now' : 'QA Engineer role required'}
               >
                 <Bot className="h-3.5 w-3.5" />
-                Run Deep Analysis
+                Deep analyse
               </PrimaryBtn>
             ) : (
               <DeepDisabledNote message={deepBlocked} />

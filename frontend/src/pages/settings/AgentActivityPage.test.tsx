@@ -2,7 +2,7 @@
  * Settings → Agent Activity ledger (AI-3): table render, row expansion,
  * agent filter, and empty state. Hermetic — hooks mocked.
  */
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -154,8 +154,23 @@ describe('AgentActivityPage — the settings page template (UX redesign P5)', ()
   it('replaces the page-local h1 with the compact header; the agent filter stays beside the title', async () => {
     await mockRuns([ENTRY])
     renderPage()
-    expectTemplateHeader('Agent Activity', '/settings/agent-activity')
+    expectTemplateHeader('Agent activity', '/settings/agent-activity')
     const filter = screen.getByLabelText('Filter by agent')
     expect(filter.closest('[data-page-header]')).not.toBeNull()
+  })
+})
+
+describe('AgentActivityPage: the agent name is a real button (issue 1000)', () => {
+  it('shows and hides the entry, once per click', async () => {
+    await mockRuns([ENTRY])
+    renderPage()
+    const name = () => within(screen.getByTestId('ledger-row-ar-1')).getByRole('button', { name: 'investigator' })
+    expect(name()).toHaveAttribute('aria-expanded', 'false')
+    expect(name().className).toContain('hover:underline')
+    fireEvent.click(name())
+    expect(screen.getByTestId('ledger-detail-ar-1')).toBeInTheDocument()
+    expect(name()).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(name())
+    expect(screen.queryByTestId('ledger-detail-ar-1')).not.toBeInTheDocument()
   })
 })

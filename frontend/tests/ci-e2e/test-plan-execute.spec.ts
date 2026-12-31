@@ -23,7 +23,7 @@ const CASE_ID = 'c0ffee00-0000-4000-8000-000000000001'
 const CASE_TITLE = 'Pay by card with 3-D Secure'
 const EXECUTE = `/api/v1/test-management/plans/${PLAN_ID}/items/${ITEM_ID}/execute`
 
-const ready = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const ready = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
@@ -81,7 +81,7 @@ function planHandlers(state: PlanState): ApiHandlers {
   ]
 }
 
-test('clicking "passed" on a plan item records the execution with a PATCH', async ({ page }) => {
+test('"Record result" then "Passed" on a plan item records the execution with a PATCH', async ({ page }) => {
   const state: PlanState = { status: 'not_run', bodies: [] }
   const { api, errors } = await openRollout(page, '/test-management', {
     handlers: [...planHandlers(state), ...TEST_CASES],
@@ -94,7 +94,12 @@ test('clicking "passed" on a plan item records the execution with a PATCH', asyn
   const row = page.getByRole('row').filter({ hasText: CASE_TITLE })
   await expect(row.getByRole('cell').nth(2)).toHaveText('Not run')
 
-  await row.getByRole('button', { name: 'passed', exact: true }).click()
+  // Issue 981: "Record result" only opens the choice; nothing is sent until a result is chosen there.
+  await row.getByRole('button', { name: 'Record result' }).click()
+  const choice = page.getByRole('group', { name: `Record a result for ${CASE_TITLE}` })
+  await expect(choice.getByRole('button')).toHaveText(['Passed', 'Failed', 'Blocked', 'Skipped', 'Cancel'])
+  expect(requestsTo(api, EXECUTE)).toEqual([])
+  await choice.getByRole('button', { name: 'Passed', exact: true }).click()
 
   await expect(page.getByText('Execution recorded')).toBeVisible()
   await expect(page.getByText('Failed to record execution')).toHaveCount(0)

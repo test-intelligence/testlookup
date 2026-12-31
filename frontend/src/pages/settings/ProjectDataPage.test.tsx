@@ -323,7 +323,7 @@ describe('ProjectDataPage — the settings page template (UX redesign P5)', () =
 
   it('has the compact header with the route help topic', () => {
     renderPage()
-    expectTemplateHeader('Project Data', '/settings/project-data')
+    expectTemplateHeader('Project data', '/settings/project-data')
   })
 
   it('uses the full content column: the max-w-3xl cap is gone (no fields, so one column)', () => {

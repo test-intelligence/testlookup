@@ -17,6 +17,9 @@ import { activeTier, useAIModelStatus, useMLStatus } from '@/hooks/useAIConfig'
 import { useEmbeddingIndex } from '@/hooks/useEmbeddingIndex'
 import { appMutate } from '@/utils/swrCacheMutate'
 import Field from '@/components/ui/Field'
+import {
+  ANALYSIS_ENGINE_INFO, analysisEngineLabel, llmProviderLabel, modelPurposeLabel,
+} from '@/content/labels'
 import { helpTopicParam } from '@/components/help/helpTopics'
 import ConfigSourceHint from '@/components/settings/ConfigSourceHint'
 import MLTrainingCard from '@/components/settings/MLTrainingCard'
@@ -44,16 +47,14 @@ const LLM_PROVIDERS = [
   'openai', 'gemini', 'anthropic', 'openrouter',
 ]
 
-// Descriptions state what each engine *is*. Availability is never asserted
-// here — it comes from the live fallback chain below (US-13.2). The old
-// hardcoded "LLM if available" strings claimed a runtime fact the page had
-// never actually checked.
-const ANALYSIS_MODES = [
-  { value: 'auto', label: 'Auto', desc: 'Resolved per run: first available tier of ML → LLM → Rules' },
-  { value: 'llm', label: 'LLM (AI Agent)', desc: 'Full LangChain ReAct agent against the configured model' },
-  { value: 'ml', label: 'Machine Learning', desc: 'Trained ML classifier — no LLM needed' },
-  { value: 'rules', label: 'Rules-Based', desc: 'Pattern matching + statistics — zero dependencies' },
-] as const
+// Issue 998: each engine is described by what the reader gets ("Best explanations; needs a model connection"),
+// from the one label map. Availability is never asserted here: it comes from the live fallback chain below
+// (US-13.2). The old hardcoded "LLM if available" strings claimed a runtime fact the page had never checked.
+const ANALYSIS_MODES = (['auto', 'llm', 'ml', 'rules'] as const).map((value) => ({
+  value,
+  label: ANALYSIS_ENGINE_INFO[value].label,
+  desc: ANALYSIS_ENGINE_INFO[value].hint,
+}))
 
 /**
  * Shown whenever the backend reports `ai_offline_mode_env_pinned`. Names the
@@ -117,12 +118,6 @@ function evaluatorOverrideNote(form: AIConfigUpdate, config: AIConfigRead): stri
   return null
 }
 
-const TIER_LABELS: Record<string, string> = {
-  ml: 'Machine Learning',
-  llm: 'LLM (AI Agent)',
-  rules: 'Rules-Based',
-}
-
 const OK_CLS = 'bg-[var(--status-passed-bg)] text-[var(--ui-success-ink)] border-[var(--status-passed-bd)]'
 const BAD_CLS = 'bg-[var(--status-failed-bg)] text-[var(--ui-danger-ink)] border-[var(--status-failed-bd)]'
 const WARN_CLS = 'bg-[var(--status-broken-bg)] text-[var(--ui-warning-ink)] border-[var(--status-broken-bd)]'
@@ -172,11 +167,11 @@ function ChainRow({ entry, isActive }: { entry: FallbackChainEntry; isActive: bo
   return (
     <li className="flex items-start gap-2 py-1.5" data-testid={`chain-${entry.mode}`}>
       <Icon
-        className={`mt-0.5 h-4 w-4 flex-shrink-0 ${entry.available ? 'text-[var(--status-passed)]' : 'text-[var(--status-failed)]'}`}
+        className={`mt-0.5 h-4 w-4 flex-shrink-0 ${entry.available ? 'text-[var(--status-passed-ink)]' : 'text-[var(--status-failed-ink)]'}`}
         aria-hidden="true"
       />
       <div className="min-w-0">
-        <span className="text-sm text-[var(--color-text)]">{TIER_LABELS[entry.mode] ?? entry.mode}</span>
+        <span className="text-sm text-[var(--color-text)]">{analysisEngineLabel(entry.mode)}</span>
         <span className="ml-2 text-xs text-[var(--color-text-muted)]">
           {entry.available ? 'available' : 'unavailable'}
         </span>
@@ -269,10 +264,10 @@ function ModelStatusCard({
               {status.offline_mode ? 'Offline mode: on (local models only)' : 'Offline mode: off (cloud allowed)'}
             </StatusChip>
             <span className="text-[var(--color-text-muted)]">
-              Provider <span className="text-[var(--color-text)]">{status.llm_provider || 'none'}</span>
+              Provider <span className="text-[var(--color-text)]">{status.llm_provider ? llmProviderLabel(status.llm_provider) : 'none'}</span>
             </span>
             <span className="text-[var(--color-text-muted)]">
-              Mode <span className="text-[var(--color-text)]">{status.analysis_mode}</span>
+              Engine <span className="text-[var(--color-text)]">{analysisEngineLabel(status.analysis_mode)}</span>
             </span>
           </div>
 
@@ -280,7 +275,7 @@ function ModelStatusCard({
               D-23: the server's code becomes a sentence; the internal address is shown to admins only. */}
           {status.ollama_reachable ? (
             <p className="text-xs text-[var(--color-text-muted)] flex items-start gap-1.5">
-              <CheckCircle2 className="mt-px h-3.5 w-3.5 flex-shrink-0 text-[var(--status-passed)]" aria-hidden="true" />
+              <CheckCircle2 className="mt-px h-3.5 w-3.5 flex-shrink-0 text-[var(--status-passed-ink)]" aria-hidden="true" />
               {/* One text run: in a half-width card (P5) bare flex text nodes wrapped as columns. */}
               <span className="min-w-0 break-words">
                 Ollama reachable{isAdmin && status.ollama_base_url ? <> at <code className="text-[var(--color-text)]">{status.ollama_base_url}</code></> : null} —{' '}
@@ -289,7 +284,7 @@ function ModelStatusCard({
             </p>
           ) : status.ollama_error === OLLAMA_NOT_USED ? (
             <p className="text-xs text-[var(--color-text-muted)]" data-testid="ollama-not-used">
-              Ollama is not used: the provider is {status.llm_provider || 'not set'}.
+              Ollama is not used: the provider is {status.llm_provider ? llmProviderLabel(status.llm_provider) : 'not set'}.
             </p>
           ) : (
             <div className={`flex items-start gap-2 px-3 py-2 rounded-lg border text-xs ${BAD_CLS}`}>
@@ -315,7 +310,7 @@ function ModelStatusCard({
                   <li key={`${m.purpose}-${m.name}`} className="text-xs" data-testid={`required-${m.purpose}`}>
                     <div className="flex flex-wrap items-center gap-2">
                       <code className="text-[var(--color-text)]">{m.name}</code>
-                      <span className="text-[var(--color-text-muted)]">{m.purpose}</span>
+                      <span className="text-[var(--color-text-muted)]">{modelPurposeLabel(m.purpose)}</span>
                       <StatusChip ok={m.present}>{m.present ? 'Installed' : 'Missing'}</StatusChip>
                     </div>
                     {m.remedy && (
@@ -444,7 +439,7 @@ export default function AIConfigPage() {
   }
 
   if (loading) return <div className="flex justify-center py-16"><LoadingSpinner size="lg" /></div>
-  if (error) return <div className="card text-[var(--status-failed)] text-sm">{error}</div>
+  if (error) return <div className="card text-[var(--status-failed-ink)] text-sm">{error}</div>
   if (!config) return null
 
   const llmTier = modelStatus?.fallback_chain.find(e => e.mode === 'llm')
@@ -474,7 +469,7 @@ export default function AIConfigPage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="AI Configuration"
+        title="AI configuration"
         subtitle="LLM provider, model selection, and AI pipeline settings"
         helpTopic={HELP_TOPIC}
       />
@@ -519,6 +514,18 @@ export default function AIConfigPage() {
                       >
                         {llmTierBadge(llmTier, modelStatus)}
                       </span>
+                    )}
+                    {/* Issue 998: the badge alone offered no next step. The page's live check is the one
+                        "Re-check" runs; `preventDefault` keeps the click from choosing this engine. */}
+                    {mode.value === 'llm' && llmTier && !llmTier.available && (
+                      <button
+                        type="button"
+                        data-engine-test-connection=""
+                        onClick={(e) => { e.preventDefault(); void refreshModelStatus() }}
+                        className="ml-2 text-2xs text-[var(--color-accent)] hover:underline"
+                      >
+                        Test connection
+                      </button>
                     )}
                     {mode.value === 'llm' && llmTier?.available && (
                       <span className={`ml-2 text-2xs font-medium px-1.5 py-0.5 rounded border ${OK_CLS}`}>
@@ -593,7 +600,7 @@ export default function AIConfigPage() {
                   {id => (
                     <select id={id} value={form.llm_provider ?? ''} onChange={e => upd('llm_provider', e.target.value)} disabled={!isAdmin}
                       className="w-full bg-[var(--color-bg-card)] border border-[var(--color-border)] text-[var(--color-text)] text-sm rounded px-3 py-2 disabled:opacity-50">
-                      {LLM_PROVIDERS.map(p => <option key={p} value={p}>{p}</option>)}
+                      {LLM_PROVIDERS.map(p => <option key={p} value={p}>{llmProviderLabel(p)}</option>)}
                     </select>
                   )}
                 </Field>
@@ -679,7 +686,7 @@ export default function AIConfigPage() {
                 under one input cannot push the other input out of line. */}
             <div className="grid grid-cols-2 items-end gap-x-4 gap-y-1">
               <div>
-                <Field label="Confidence Threshold (0-100)" labelClassName="block text-xs text-[var(--color-text-muted)] mb-1">
+                <Field label="Confidence threshold (%)" labelClassName="block text-xs text-[var(--color-text-muted)] mb-1">
                   {id => (
                     <input id={id} type="number" required min="0" max="100" value={form.ai_confidence_threshold ?? 80} disabled={!isAdmin}
                       onChange={e => upd('ai_confidence_threshold', parseInt(e.target.value))}
@@ -863,25 +870,25 @@ export default function AIConfigPage() {
             <h3 className="text-sm font-semibold text-[var(--color-text)]">Cloud API Keys</h3>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label htmlFor="ai-secret-0" className="block text-xs text-[var(--color-text-muted)] mb-1">OpenAI API Key {config.openai_key_set && <span className="text-[var(--status-passed)]">(set)</span>}</label>
+                <label htmlFor="ai-secret-0" className="block text-xs text-[var(--color-text-muted)] mb-1">OpenAI API Key {config.openai_key_set && <span className="text-[var(--status-passed-ink)]">(set)</span>}</label>
                 <input id="ai-secret-0" type="password" placeholder={config.openai_key_set ? '••••••••' : 'sk-...'} disabled={!isAdmin}
                   onChange={e => upd('openai_api_key', e.target.value || undefined)}
                   className="w-full bg-[var(--color-bg-card)] border border-[var(--color-border)] text-[var(--color-text)] text-sm rounded px-3 py-2 disabled:opacity-50" />
               </div>
               <div>
-                <label htmlFor="ai-secret-1" className="block text-xs text-[var(--color-text-muted)] mb-1">Google API Key {config.google_key_set && <span className="text-[var(--status-passed)]">(set)</span>}</label>
+                <label htmlFor="ai-secret-1" className="block text-xs text-[var(--color-text-muted)] mb-1">Google API Key {config.google_key_set && <span className="text-[var(--status-passed-ink)]">(set)</span>}</label>
                 <input id="ai-secret-1" type="password" placeholder={config.google_key_set ? '••••••••' : 'AIza...'} disabled={!isAdmin}
                   onChange={e => upd('google_api_key', e.target.value || undefined)}
                   className="w-full bg-[var(--color-bg-card)] border border-[var(--color-border)] text-[var(--color-text)] text-sm rounded px-3 py-2 disabled:opacity-50" />
               </div>
               <div>
-                <label htmlFor="ai-secret-2" className="block text-xs text-[var(--color-text-muted)] mb-1">Anthropic API Key {config.anthropic_key_set && <span className="text-[var(--status-passed)]">(set)</span>}</label>
+                <label htmlFor="ai-secret-2" className="block text-xs text-[var(--color-text-muted)] mb-1">Anthropic API Key {config.anthropic_key_set && <span className="text-[var(--status-passed-ink)]">(set)</span>}</label>
                 <input id="ai-secret-2" type="password" placeholder={config.anthropic_key_set ? '••••••••' : 'sk-ant-...'} disabled={!isAdmin}
                   onChange={e => upd('anthropic_api_key', e.target.value || undefined)}
                   className="w-full bg-[var(--color-bg-card)] border border-[var(--color-border)] text-[var(--color-text)] text-sm rounded px-3 py-2 disabled:opacity-50" />
               </div>
               <div>
-                <label htmlFor="ai-secret-3" className="block text-xs text-[var(--color-text-muted)] mb-1">OpenRouter API Key {config.openrouter_key_set && <span className="text-[var(--status-passed)]">(set)</span>}</label>
+                <label htmlFor="ai-secret-3" className="block text-xs text-[var(--color-text-muted)] mb-1">OpenRouter API Key {config.openrouter_key_set && <span className="text-[var(--status-passed-ink)]">(set)</span>}</label>
                 <input id="ai-secret-3" type="password" placeholder={config.openrouter_key_set ? '••••••••' : 'sk-or-v1-...'} disabled={!isAdmin}
                   onChange={e => upd('openrouter_api_key', e.target.value || undefined)}
                   className="w-full bg-[var(--color-bg-card)] border border-[var(--color-border)] text-[var(--color-text)] text-sm rounded px-3 py-2 disabled:opacity-50" />

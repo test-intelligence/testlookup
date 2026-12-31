@@ -6,10 +6,11 @@ links. An AI assistant can use these tools to answer "what's open for
 this project" and "which defects have the highest severity" without
 driving the UI.
 
-PMF US-14.1 adds ``create_defect``. MCP keeps that operation preview-only:
-the backend assembles the trusted preview and the tool returns a locator into
-the one-click TestLookup flow (US-6.1/US-6.3), where the signed-in person's
-independent browser session supplies authorization and the backend applies
+``preview_defect`` (PMF US-14.1; called ``create_defect`` until issue 989) shows
+what a defect for one failure would say. It files nothing: the backend
+assembles the preview, and the tool adds the address of the TestLookup page
+where a signed-in person files the defect (US-6.1/US-6.3). That person's own
+browser session supplies the authorization and the backend applies
 dedup-first semantics.
 """
 from __future__ import annotations
@@ -19,11 +20,16 @@ from typing import Optional
 from urllib.parse import urlsplit, urlunsplit
 
 import client as api  # type: ignore[import]
+from parameters import DEFECT_STATUSES, DEFECT_TARGETS, DefectStatus, DefectTarget, canonical  # type: ignore[import]
 import untrusted  # type: ignore[import]
+from config import web_address  # type: ignore[import]
+
+#: The page of the web app that lists failing tests; each row offers "Create Jira issue" (frontend/src/App.tsx).
+FAILURES_PAGE = "/failures"
 
 
 def _review_url(preview: object) -> Optional[str]:
-    """Turn the backend's trusted application deep link into its failure-review page.
+    """The failures page of the TestLookup this API belongs to, from the preview's own link.
 
     The link is only a locator. It carries no proposal values, credentials, or
     approval proof; the browser flow re-reads the preview and submits under the
@@ -48,7 +54,17 @@ def _review_url(preview: object) -> Optional[str]:
         base_path = path[: -len("/failures")]
     else:
         return None
-    return urlunsplit((parsed.scheme, parsed.netloc, f"{base_path}/failures", "", ""))
+    return urlunsplit((parsed.scheme, parsed.netloc, f"{base_path}{FAILURES_PAGE}", "", ""))
+
+
+def file_defect_url(preview: object) -> Optional[str]:
+    """Where a person files the defect: the failures page, or ``None`` when no web address is known.
+
+    ``TESTLOOKUP_WEB_URL`` (the address this server builds every other link
+    from) decides; without it the address comes from the link the API put in
+    its own preview.
+    """
+    return f"{web_address()}{FAILURES_PAGE}" if web_address() else _review_url(preview)
 
 
 def _signature_params(
@@ -68,19 +84,27 @@ def register(mcp) -> None:  # noqa: ANN001
     @mcp.tool()
     async def list_defects(
         project_id: str,
-        resolution_status: Optional[str] = None,
+        resolution_status: Optional[DefectStatus] = None,
         limit: int = 20,
     ) -> str:
         """
-        List defects for a project.
+        A project's defects with what a triage needs for each: title or test name, failure category, status,
+        Jira ticket and Jira status, severity, priority, suite, release, AI confidence and the dates it was
+        opened and resolved. One answer holds up to `limit` defects (100 at most) and says how many there are.
+
+        Use it to review or follow up defects. `get_defects` reads the same defects as a paged table with
+        fewer columns, and is the one that pages past 100. `preview_defect` prepares a new defect.
+
+        `project_id` is a project's id or exact name from `list_projects`.
 
         Args:
-            project_id: The project UUID to scope the listing.
+            project_id: The project id or exact project name to scope the listing.
             resolution_status: Optional filter — one of OPEN, IN_PROGRESS,
                 RESOLVED, INVALID, or ACTIVE (OPEN and IN_PROGRESS together).
                 Default returns all statuses.
             limit: Max rows to return (default 20, cap 100).
         """
+        resolution_status = canonical(resolution_status, DEFECT_STATUSES)
         params = {
             "project_id": project_id,
             "resolution_status": resolution_status,
@@ -139,58 +163,61 @@ def register(mcp) -> None:  # noqa: ANN001
                 lines.append("  - " + " · ".join(detail))
         return "\n".join(untrusted.with_notice(lines))
 
-    # ── Write path (PMF US-14.1) ───────────────────────────────────────────
+    # ── Preview only (PMF US-14.1) ─────────────────────────────────────────
 
     @mcp.tool()
-    async def create_defect(
+    async def preview_defect(
         project_id: str,
         fingerprint: Optional[str] = None,
         cluster_id: Optional[str] = None,
-        target: str = "jira",
+        target: DefectTarget = "jira",
         issue_type: str = "Bug",
         jira_project_key: Optional[str] = None,
         assignee: Optional[str] = None,
         extra_comment: Optional[str] = None,
-        dry_run: bool = False,
         confirm_not_filed: bool = False,
     ) -> dict:
         """
-        READ-ONLY from MCP: previews a Jira issue (target="jira") or outbound
-        webhook proposal (target="webhook") for a failure signature. It never
-        files, emits, links, or comments on a defect.
+        Show what a defect for one failure would say, and where a person files
+        it. This tool files nothing: no Jira issue, no webhook, no link and no
+        comment. Do not tell the person a defect was filed.
 
-        ALWAYS call with dry_run=True first and show the human the returned
-        preview (summary, description, dedup verdict) before creating
-        anything. dry_run=True has no side effects. For compatibility,
-        dry_run=False returns the same server preview plus the normalized
-        proposal and a TestLookup review locator. A signed-in person must open
-        the application, review its freshly assembled proposal, and submit
-        there; MCP client feedback or forwarded credentials never approve it.
+        Returns {ok, filed: false, preview, proposal, file_defect_url,
+        how_to_file, note}. `preview` is what the API assembled for the
+        failure: summary, description, the failing test, its occurrences, and
+        `existing_defect` when an open defect is already linked to the same
+        failure. `proposal` repeats the values you asked for, for the person to
+        compare. `file_defect_url` is the TestLookup page where a signed-in
+        person files the defect (null when this server does not know the web
+        address): give it to the person together with `how_to_file`.
 
-        Dedup-first: if an open defect is already linked to the same
-        signature, the preview identifies it. The direct TestLookup browser
-        flow applies the existing deduplication, authorization, routing, and
-        unknown-outcome confirmation controls when the person submits.
+        Use it after a failure is understood and before asking a person to
+        file a defect. To list defects that already exist use `list_defects`.
 
         Args:
-            project_id: Project UUID.
-            fingerprint: Test fingerprint identifying the failure. Provide
-                exactly one of `fingerprint` / `cluster_id`.
-            cluster_id: Failure-cluster id (from get_failure_clusters).
-            target: Requested browser-flow target shown for comparison:
-                "jira" or "webhook". The person selects the actual target.
-            issue_type: Requested Jira issue type shown for comparison (default "Bug").
-            jira_project_key: Requested Jira project shown for comparison. The
-                application independently restricts the signed-in person to
-                keys allowed for this TestLookup project.
-            assignee: Requested Jira accountId shown for comparison.
-            extra_comment: Requested extra context shown for comparison.
-            dry_run: True = return only the server's preview payload. False =
-                return a pending human-review handoff; still no MCP write.
-            confirm_not_filed: Included in the normalized proposal for review,
-                but never acted on by MCP. Confirm unknown outcomes only in the
-                authenticated TestLookup application.
+            project_id: Project id or exact project name (from `list_projects`).
+            fingerprint: The failing test's fingerprint, as `get_test_case`,
+                `get_top_failing_tests` and `get_flaky_tests` print it. Give
+                exactly one of `fingerprint` and `cluster_id`.
+            cluster_id: A failure cluster's id, as `get_failure_clusters`
+                prints it. Give exactly one of `fingerprint` and `cluster_id`.
+            target: Where the person is asked to file it: "jira" (a Jira issue)
+                or "webhook" (the project's outbound webhook). Shown for
+                comparison; the person chooses the target when filing.
+            issue_type: Jira issue type to suggest (default "Bug"). Shown for
+                comparison only.
+            jira_project_key: Jira project key to suggest, for example "SHOP".
+                Shown for comparison only; TestLookup limits the person to the
+                keys allowed for this project.
+            assignee: Jira accountId to suggest as assignee. Shown for
+                comparison only.
+            extra_comment: Extra context to suggest for the description. Shown
+                for comparison only.
+            confirm_not_filed: true adds "confirm_not_filed" to the proposal,
+                for a person who is asked to confirm that an earlier attempt
+                with an unknown outcome did not file. Never acted on here.
         """
+        target = canonical(target, DEFECT_TARGETS)
         try:
             sig = _signature_params(fingerprint, cluster_id)
         except ValueError as exc:
@@ -208,19 +235,6 @@ def register(mcp) -> None:  # noqa: ANN001
         except Exception as exc:
             return api.error_payload(exc)
 
-        if dry_run:
-            return {
-                "ok": True,
-                "dry_run": True,
-                # The preview's summary and description are built from the failing test's output.
-                "content_notice": untrusted.DATA_NOTICE,
-                "preview": preview,
-                "note": (
-                    "No issue was created. Show this preview to the user; "
-                    "re-run with dry_run=False to receive the TestLookup review handoff."
-                ),
-            }
-
         body = {
             **sig,
             "target": target,
@@ -231,26 +245,34 @@ def register(mcp) -> None:  # noqa: ANN001
             "confirm_not_filed": True if confirm_not_filed else None,
         }
         normalized_body = {k: v for k, v in body.items() if v is not None}
+        url = file_defect_url(preview)
+        how_to_file = (
+            "Sign in to TestLookup, choose this project in the top bar, open Failures, find the failing test and "
+            "choose Create Jira issue. TestLookup shows its own preview there: compare it with this one and submit. "
+            "The link only opens the page; it approves nothing."
+        )
         return {
             "ok": True,
-            "dry_run": True,
-            "submission_requested": True,
+            "filed": False,
             "write_performed": False,
             "status": "pending_human_review",
+            # The preview's summary and description are built from the failing test's output.
             "content_notice": untrusted.DATA_NOTICE,
             "preview": preview,
             "proposal": {"project_id": normalized_project_id, **normalized_body},
+            "file_defect_url": url,
+            "how_to_file": how_to_file,
+            # The same address and words under the names this result had as ``create_defect``.
             "review": {
-                "url": _review_url(preview),
+                "url": url,
                 "reference": {"project_id": normalized_project_id, **sig},
-                "instructions": (
-                    "Sign in to TestLookup, open the referenced failure or cluster, choose "
-                    "Create Jira issue, compare the application preview with this proposal, "
-                    "and submit there. The link is a locator, not approval."
-                ),
+                "instructions": how_to_file,
             },
             "note": (
-                "No issue or webhook was created. MCP defect creation is preview-only; "
-                "client elicitation or an automated acceptance cannot authorize the write."
+                "Nothing was filed: no Jira issue and no webhook. This tool only previews; "
+                "client elicitation or an automated acceptance cannot authorize the write. "
+                + (f"A person files the defect at {url}." if url else
+                   "This server does not know TestLookup's web address (TESTLOOKUP_WEB_URL), so there is no link: "
+                   "the person opens TestLookup and its Failures page.")
             ),
         }

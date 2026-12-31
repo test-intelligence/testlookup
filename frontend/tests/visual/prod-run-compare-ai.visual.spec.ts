@@ -29,7 +29,7 @@ for (const theme of THEMES) {
       ready: (p) => p.locator('[data-ai-compare-section] [data-ai-compare-side="current"] [data-ai-compare-verdict]'),
     })
     const section = page.locator('[data-ai-compare-section]')
-    await expect(section.locator('[data-ai-diff-section="verdict"]')).toContainText('Verdict GO -> NO_GO')
+    await expect(section.locator('[data-ai-diff-section="verdict"]')).toContainText('Verdict Go -> No-Go')
     await expect(section.locator('[data-ai-compare-narrative-label]')).toHaveText('deterministic summary')
     await visualRegion(page, 'compare-ai-section', theme, section)
     assertHermetic(api, errors)

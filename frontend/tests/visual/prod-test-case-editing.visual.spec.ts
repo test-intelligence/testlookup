@@ -24,6 +24,7 @@
  */
 import { expect, test, type Page } from '@playwright/test'
 import { opened } from '../lib/inPage'
+import { textLines } from '../lib/inPageGeometry'
 import { assertHermetic, PINNED_TALL, THEMES, visualRegion } from '../lib/production-pages'
 import { networkQuiet, openRollout } from '../lib/rollout'
 import { USER } from './production/fixtures'
@@ -46,7 +47,7 @@ import {
 test.use(PINNED_TALL)
 
 const V2 = { test_case_lifecycle_v2: true }
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const h1 = (name: string) => (p: Page) => p.getByRole('heading', { level: 1, name, exact: true })
 const blur = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
 const caseRow = (p: Page, i: number) => p.locator(`[data-primary] tbody tr[data-case-row="${tmCaseId(i)}"]:not([data-in-page-row])`)
@@ -158,6 +159,10 @@ for (const theme of THEMES) {
     await expect(table.locator('[data-plan-item-steps="1"] [data-plan-item-step]')).toHaveCount(2)
     await blur(page)
     await networkQuiet(page, api)
+    // Each row's one action is drawn on one line ("Record / result" on two made every row taller on CI's font).
+    const record = table.getByRole('button', { name: 'Record result', exact: true })
+    await expect(record).toHaveCount(3)
+    for (const button of await record.all()) expect(await textLines(button), 'Record result is one line').toBe(1)
     await visualRegion(page, 'tm-plan-item-version', theme, table)
     assertHermetic(api, errors)
   })

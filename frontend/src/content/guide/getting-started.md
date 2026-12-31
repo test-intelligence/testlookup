@@ -6,7 +6,7 @@ The shortest path from an empty account to a run you can explore. About ten minu
 
 ## 1. Sign in
 
-Open your TestLookup URL and sign in with the username and password you were given. On success you land on **Home** (the page is titled **Dashboard**).
+Open your TestLookup URL and sign in with the username and password you were given. On success you land on **Home**.
 
 - **First sign-in with a temporary password.** An account an administrator created for you (or a self-registered one, where registration is enabled) must set its own password first: the **Set your password** page asks for a new password (at least 8 characters), then sends you back to sign in with it.
 - **Two-factor authentication.** If your account uses it, a second step (**One more step**) asks for the code from your authenticator app, or **Use a recovery code instead**. If your organisation requires two-factor sign-in and you have not set it up, you are asked to **Set up two-factor authentication** before you can continue. You can turn it on yourself any time under **My profile**.
@@ -25,11 +25,21 @@ After 10 failed attempts in a row (the default), an account is locked for 15 min
 | **Upload Test Results** | The project has at least one run |
 | **Connect Jira** | The Jira integration is enabled |
 | **Connect Telemetry** | Splunk, OpenShift or Slack is enabled |
-| **View Run Intelligence** | You have opened a run's **Analysis** tab (the step keeps the page's old name) |
+| **Open a Run's Analysis** | You have opened a run's **Analysis** tab |
 
 Steps you do not need can be skipped (**Skip this step**, undone with **Restore**); skipped steps count as done. The checklist stays available from the Help menu after it is complete.
 
+The checklist belongs to one project, and the page says which: **Setup steps for** and the project's name.
+
+- With **All Projects** selected and several projects, the page asks you to **Choose a project to see its setup steps** and lists your projects as buttons. Choosing one selects that project for the whole app. **Choose another project** brings the list back.
+- With one project, the page shows that project's steps.
+- With no project, the first step is **Create a project**: a button for a QA lead or an administrator, and for any other role a sentence saying that one of them has to create it.
+
+Below the steps, **Upload from the CLI** gives the commands for a first upload from a terminal, each with a **Copy** button and one button for all of them: install the CLI from this server (or from a clone of the repository when the server was built without the CLI package, which the panel says), `testlookup init` with this server's address and the project's name, and `testlookup upload results.xml`. The commands hold no key. `testlookup init` asks for one: create it under **My API keys** (the panel links the page) and paste it at the prompt. **From a test runner**, in the same panel, links to **Connect a test runner** on **Live**; the reporters need a project key, which an administrator creates under **Admin → Project → Streaming API keys**.
+
 A project with no runs at all also shows a **Welcome to TestLookup** guide on **Home**, with the same first steps and copy-paste upload commands. Dismissing it hides it for that project only.
+
+A project that already has runs shows a **Where to start** card on **Home** the first time you sign in: three pages for your role, a link to **Getting started** and a link to the guide page for your role. Close it with **×**; it stays closed for your account.
 
 ## 2. Create or pick a project
 
@@ -91,7 +101,7 @@ curl -X POST "$TESTLOOKUP_URL/api/v1/ingest/file" \
 
 ### Getting an API key
 
-**My API keys** (open **My profile** from the account menu, then **My API keys** in the side navigation), or `POST /api/v1/keys`; any `QA_ENGINEER` or higher can create one. An administrator can also issue a project-bound key for CI under **Admin → Project → Streaming API keys**. The key is shown **once** — store it in your CI secret store immediately. Ingestion endpoints accept either an `X-API-Key` header or a normal signed-in session, so you can experiment from the browser before wiring CI. See [Getting results in](/docs/ingestion#api-keys).
+For the upload above, create a personal key under **Admin → Account → My API keys** (any `QA_ENGINEER` or higher can; without **Admin** in your sidebar, open **My profile** from the account menu, then **My API keys**). The key is shown **once** — store it in your CI secret store immediately. Ingestion endpoints accept either an `X-API-Key` header or a normal signed-in session, so you can experiment from the browser before wiring CI. [API keys](/docs/administration#api-keys) says which key each client needs: the reporters need a project key.
 
 > **Warning.** Never commit an API key, paste it into a ticket, or put it in a build log. Treat it like a password. See [Security and privacy](/docs/security).
 
@@ -126,15 +136,13 @@ With one run in, the useful next stops are:
 
 ## Common first-run problems
 
-| Symptom | Most likely cause | What to do |
-|---|---|---|
-| `202` but no run appears | Still queued, or the report held no test cases (`empty_report`) | Wait a few seconds, refresh Runs; confirm the report has test entries and the format is supported |
-| Upload rejected as empty | Zero-byte file (a wrong path in `-F file=@…`) | Check the file has content locally |
-| Page is blank, no error | Project selector on **All Projects**, or a time window with no data | Pick a project; widen the window |
-| `401` from the API | Missing/expired key or session | Re-issue the key; confirm the header is `X-API-Key` |
-| Suite names look wrong | Suite absent from the report and inferred | See [Getting results in](/docs/ingestion#suite-name-resolution) |
+Main source: [Troubleshooting](/docs/troubleshooting#index-by-symptom), the index of symptoms. The ones most often met on a first run:
 
-More in [Troubleshooting](/docs/troubleshooting).
+- [Upload answers 202, but no run appears](/docs/troubleshooting#upload-answers-202-but-no-run-appears)
+- [The upload is rejected as empty (400)](/docs/troubleshooting#upload-answers-400-409-413-422-or-429)
+- [A page is blank, with no error](/docs/troubleshooting#a-page-is-empty-check-these-first)
+- [401 from the API](/docs/troubleshooting#401-or-invalid-api-key)
+- [Suite names look wrong](/docs/troubleshooting#suite-names-look-wrong); how a suite name is chosen is in [Suite-name resolution](/docs/ingestion#suite-name-resolution)
 
 ## The minimal end-to-end loop
 

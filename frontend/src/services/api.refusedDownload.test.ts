@@ -58,6 +58,7 @@ describe('a refused download', () => {
     const error = await download()
     expect(serverReason(error)).toBeUndefined()
     expect((error as AxiosError).response?.data).toBe(page)
-    expect(toastError.mock.calls).toEqual([['Request failed with status code 409']])
+    // Issue 983: a sentence, not the HTTP library's "Request failed with status code 409".
+    expect(toastError.mock.calls).toEqual([['This conflicts with a change made in the meantime. Reload the page and try again.']])
   })
 })
