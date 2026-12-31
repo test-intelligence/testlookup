@@ -2691,7 +2691,7 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false, r
                 {canRecord && !item.record_refusal && (
                   <button
                     type="button"
-                    className="btn-secondary text-xs"
+                    className="btn-secondary whitespace-nowrap text-xs"
                     aria-expanded={recordFor === item.id}
                     disabled={executing === item.id}
                     onClick={() => setRecordFor((open) => (open === item.id ? null : item.id))}
