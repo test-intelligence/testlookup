@@ -21,12 +21,14 @@ from app.core.agent_ops_vocab import (
     RUN_CONFIG_DEEP_ONLY,
     RUN_CONFIG_FAILURE_IDS_MAX,
 )
+from app.core.config import settings
 from app.core.deps import (
     get_accessible_project_ids,
     get_current_active_user,
     require_role,
     require_run_access,
     resolve_project_scope,
+    governance_by_a_person,
 )
 from app.db.postgres import get_db
 from app.models.postgres import (
@@ -534,6 +536,7 @@ async def check_cluster_duplicate(
 @router.post(
     "/defects/{defect_id}/review",
     response_model=DefectApprovalResponse,
+    dependencies=[Depends(governance_by_a_person)],
 )
 async def review_defect(
     defect_id: uuid.UUID,
@@ -553,6 +556,11 @@ async def review_defect(
 
     Reject (D-11): the defect is also closed as ``INVALID`` with the reason in
     the activity ledger, so a rejected suggestion stops blocking the gate.
+
+    The two rules for quarantine approvals hold here too, each off by default:
+    ``GOVERNANCE_REQUIRES_INTERACTIVE_SESSION`` refuses an API key, and
+    ``QUARANTINE_APPROVER_MUST_DIFFER`` refuses an approval by the person who
+    raised the defect.
     """
     if body.action not in ("approve", "reject"):
         raise HTTPException(
@@ -586,6 +594,15 @@ async def review_defect(
     project_id = target.project_id
 
     if body.action == "approve":
+        proposer = (target.policy_evaluation or {}).get("proposed_by_user_id")
+        if settings.QUARANTINE_APPROVER_MUST_DIFFER and proposer == str(current_user.id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=(
+                    "This deployment requires a defect to be approved by someone other "
+                    "than the person who raised it (QUARANTINE_APPROVER_MUST_DIFFER)."
+                ),
+            )
         success = await approve_action(
             db,
             model_class=Defect,

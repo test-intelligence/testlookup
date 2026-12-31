@@ -402,6 +402,7 @@ async def promote_cluster(
             **policy_result,
             "jira_project_key": (project_key or "").strip() or None,
             "source_run_id": run_id,
+            "proposed_by_user_id": str(actor.id) if getattr(actor, "id", None) else None,
         },
     )
     db.add(defect)

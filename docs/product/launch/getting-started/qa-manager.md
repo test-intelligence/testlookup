@@ -33,7 +33,7 @@ What you can do yourself, and what you ask an administrator for:
 2. Read the roles. There are five ranks, lowest first: **Viewer**, **Tester**, **QA Engineer**, **QA Lead**, **Admin**. Each rank includes everything below it.
 3. Note the four job roles: **Release Manager**, **Project Manager**, **Product Manager**, **Developer**. A job role is not a rank. On every page or action that asks for a rank, it counts as Viewer. A person can hold job roles as **Extra roles** on top of a rank, and they add permissions only.
 4. Check both levels for each person. A person has a role on the instance and a role in each project. To change something in a project, both must allow it, so the lower of the two decides. A QA Lead on the instance who is a Viewer in one project can only read there. An instance Admin is not lowered.
-5. To add someone to a project, open **Members & access**, choose the project and select **Add Member**. The page shows **Add Member** and the role menu to an Admin only. The API accepts a QA Lead for both, but the page has no control for it.
+5. To add someone to a project, open **Members & access**, choose the project and select **Add Member**. You cannot give the Admin, Release Manager, Project Manager or Product Manager role, change your own membership or remove a member: those need an Admin.
 
 Limits on what a QA Lead can grant:
 
@@ -51,7 +51,7 @@ Open **Inbox**, then the **Approvals** tab, with one project selected. The **Sou
 |---|---|---|
 | **Quarantine proposals** | **Approve** or **Reject** putting a flaky test in quarantine | Only when the server setting `QUARANTINE_APPROVER_MUST_DIFFER` is on. It is off by default |
 | **Run reports** | **Accept** or **Reject** a generated run report. A rejection needs a reason code | Only when you requested the run and its report proposes agent actions that would run |
-| **Defects** | **Approve** or **Reject** a defect that waits for review: one promoted from a failure cluster with a Jira project, High or Critical severity or low AI confidence, or one raised from a failed test plan result. A rejection needs a reason | No. The person who promoted the defect can approve it, and no setting changes that |
+| **Defects** | **Approve** or **Reject** a defect that waits for review: one promoted from a failure cluster with a Jira project, High or Critical severity or low AI confidence, or one raised from a failed test plan result. A rejection needs a reason | Only when the server setting `QUARANTINE_APPROVER_MUST_DIFFER` is on. It covers defects too, and is off by default |
 | **Agent actions** | **Approve** or **Reject** an action an agent proposed | Yes, for an action that changes something. The requester can still reject it, or acknowledge an action that changes nothing |
 
 What to know about each:
@@ -59,7 +59,7 @@ What to know about each:
 - **Quarantine.** Proposing, approving, rejecting and releasing a quarantine all need QA Lead. A deep investigation can also file a proposal, which still waits for your decision. An agent can propose a quarantine as an **Agent action** too; approving that action quarantines the test at once, under the agent-action rules. The same queue is on **Flaky tests**, **Proposed**. Proposing needs the `flaky_auto_quarantine` flag, which is on by default. By default an API key that carries the QA Lead rank may approve. Whoever runs the server can require a signed-in person for approving with `GOVERNANCE_REQUIRES_INTERACTIVE_SESSION` (off by default). Rejecting and releasing still accept a key.
 - **Run reports.** Accepting and rejecting need QA Lead and a signed-in session. An API key is refused. Each decision is written to the access audit log and the project activity ledger.
 - **Agent actions.** A decision needs QA Lead and a signed-in session. An action cannot be approved until the run report that proposed it is accepted, so accept the run report first.
-- **Defects.** Approving makes the defect count. A Jira issue is filed only when a Jira project was named at promotion, and outbound Jira calls are blocked while offline mode is on. Rejecting closes the defect as Invalid.
+- **Defects.** Approving makes the defect count. A Jira issue is filed only when a Jira project was named at promotion, and outbound Jira calls are blocked while offline mode is on. Rejecting closes the defect as Invalid. With `GOVERNANCE_REQUIRES_INTERACTIVE_SESSION` on, an API key can do neither.
 
 **Review does not block sharing unless an administrator says so.** By default the review gate is **Audit only**: an unreviewed run report can still be exported or shared, and each case that would have been held back is recorded in the access audit log. An Admin turns enforcement on in **Admin → AI → Review gate** by setting a date, or on the server with `REVIEW_GATE_ENFORCED=true`. The default is `false`. Once enforced, an unreviewed report is withheld from the channels that page lists, which include the run report PDF and shared report links. That page is for Admins only. It shows how many reports would have been withheld in the last 30 days, so ask for that number before you ask for enforcement.
 
@@ -152,7 +152,7 @@ Retention is set for each project in **Admin → Project → Retention & purge**
 - **Review is recorded, not required.** Not every generated result is approved by a person. Review blocks sharing only once an administrator enforces the review gate.
 - **No override and no "Conditional Go" for a release.** A release reads Go, No-Go or Not evaluated. Only a run recommendation can read Conditional Go or be overridden.
 - **No quarantine without a decision.** A test is quarantined only when an account with the QA Lead rank approves it.
-- **No separate approver by default.** The person who proposed a quarantine can approve it until `QUARANTINE_APPROVER_MUST_DIFFER` is on.
+- **No separate approver by default.** The person who proposed a quarantine or raised a defect can approve it until `QUARANTINE_APPROVER_MUST_DIFFER` is on.
 - **The release verdict does not lock a release.** A release that reads No-Go can still be marked Released once its phases are done.
 
 ## Next

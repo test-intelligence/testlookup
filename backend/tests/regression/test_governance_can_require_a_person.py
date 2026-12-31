@@ -73,12 +73,14 @@ def _routes_with_the_dependency() -> set[tuple[str, str]]:
 
 def test_the_governance_decisions_carry_the_dependency() -> None:
     found = _routes_with_the_dependency()
-    assert len(found) == 6, sorted(found)
+    assert len(found) == 7, sorted(found)
     endings = {(method, path.rsplit("/", 1)[-1]) for method, path in found}
     assert endings == {("POST", "override"), ("POST", "approve"), ("POST", "publish"),
                        ("POST", "deactivate"), ("DELETE", "{policy_id}"),
                        # Asking for an override that others must approve starts the same decision.
-                       ("POST", "override-requests")}
+                       ("POST", "override-requests"),
+                       # A defect that waits for review (issue 959).
+                       ("POST", "review")}
 
 
 @pytest.mark.asyncio
