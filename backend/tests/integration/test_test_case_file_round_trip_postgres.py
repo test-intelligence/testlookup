@@ -120,8 +120,13 @@ async def links(world, case_id):
 
 
 async def audits(world, case_id, *, since=0):
+    """The actions recorded for a case, oldest first.
+
+    The rows that one request writes share a time, because the column's default is the start of the transaction, and
+    the database may return rows of one time in either order. Among themselves they come here by name.
+    """
     rows = await rows_of(world, AuditRow, AuditRow.entity_id == case_id, order=AuditRow.created_at)
-    return [row.action for row in rows][since:]
+    return [action for _at, action in sorted((row.created_at, row.action) for row in rows)][since:]
 
 
 async def feed(world):
@@ -476,8 +481,8 @@ async def test_the_migration_gives_each_case_its_status_and_records_it(world, mo
     first = await stored(world, approve)
     assert (first.status, first.priority, first.version, first.approved_by_id, first.approved_at) == (
         "approved", "high", 3, None, None)
-    assert (await audits(world, approve))[trail[approve]:] == ["updated", "status_imported"]
-    row = (await rows_of(world, AuditRow, AuditRow.entity_id == approve, order=AuditRow.created_at))[-1]
+    assert (await audits(world, approve))[trail[approve]:] == ["status_imported", "updated"]    # one time: by name
+    (row,) = await rows_of(world, AuditRow, AuditRow.entity_id == approve, AuditRow.action == "status_imported")
     assert (row.actor_id, row.old_values, row.new_values) == (world.admin.id, {"status": "draft"}, {"status": "approved"})
     assert row.reason == v.IMPORT_STATUS_REASON.format(file="cases.csv", row=rows["Approve"]["row"])
     assert row.policy_snapshot == {"rule": "import_migration"}

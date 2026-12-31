@@ -485,7 +485,9 @@ def test_no_case_stays_in_memory_after_its_row(monkeypatch):
     content = suite(cases, around="<description>d</description>{}").encode()
     assert len(content) > 1_500_000
     sheet = testrail.read(content)
-    held = [sum(1 for _element in roots[-1].iter()) for _row in sheet.rows]
+    held: list[int] = []
+    for _ in sheet.rows:                                         # after each row: how much of the file is still held
+        held.append(sum(1 for _element in roots[-1].iter()))
     assert len(held) == count + 1 and len(roots) == 2            # the file is read twice: the columns, then the rows
     # 4 elements a case, 12,000 in the file; never more than one piece of reading ahead is there at once.
     assert max(held) < 400, max(held)
