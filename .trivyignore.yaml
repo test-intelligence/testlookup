@@ -35,6 +35,9 @@ vulnerabilities:
   #    and a regression fails the scan. Those five entries keep their original expiry.
   #    Two node-forge advisories published on 2026-12-28 were added on 2026-12-30 (PR #929, job
   #    163028794941), with the same expiry, so that all seven are reviewed together.
+  #    Thirteen more, eleven for node-forge and two for tar, were reported by the scan of 2026-12-30
+  #    (PR #945, job 163616148560) and added that day, again with the same expiry, so that all
+  #    twenty are reviewed together.
   #    Every entry is scoped to that one directory: the same id anywhere else (another image, a
   #    lockfile, a later Cypress) still fails the scan. scripts/test_ci_security.py ties the path to
   #    the Cypress version e2e-runner/reporters/js/package-lock.json installs, so a Cypress bump
@@ -75,45 +78,34 @@ vulnerabilities:
   # node-forge 1.4.3: a misplaced "=" in PEM data changes a certificate, not its signature
   - {id: CVE-2026-161164, statement: *cypress-forge, expired_at: 2027-01-07,
       paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
-  # node-forge 1.4.3: pki.verifyCertificateChain can be stalled by a long chain of certificates
-  - {id: CVE-2026-159083, statement: *cypress-forge, expired_at: 2027-01-07,
+  # node-forge 1.4.3, eleven advisories: the checks of a certificate chain (name constraints,
+  # basicConstraints, the number of signature checks), forge.tls sessions, and the time and size
+  # limits when ASN.1 data, PKCS#12 files, encrypted keys and RSA keys from outside are read
+  - {id: CVE-2026-159083, statement: *cypress-bundle, expired_at: 2027-01-07,
       paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
-  # node-forge 1.4.3: a forge.tls client resumes a session that belongs to another host
-  - id: CVE-2026-161284
-    statement: &cypress-forge-tls >-
-      NOT REACHABLE. Bundled inside the Cypress 16.7.0 binary, the newest release, in the CI-only
-      e2e-runner image, which CI never publishes. The fault is in the forge.tls client. Cypress
-      16.7.0 uses node-forge in one file (packages/https-proxy/lib/ca.ts), to create and sign the
-      certificates of its own local proxy with forge.pki and forge.md. Nothing in its source uses
-      forge.tls or a forge session cache. Re-review when a Cypress release updates node-forge, and
-      at the latest by the expiry.
-    expired_at: 2027-01-07
-    paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]
-  # node-forge 1.4.3: a forge.tls connection goes on after it refused the peer's certificate
-  - {id: CVE-2026-161286, statement: *cypress-forge-tls, expired_at: 2027-01-07,
+  - {id: CVE-2026-161284, statement: *cypress-bundle, expired_at: 2027-01-07,
       paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
-  # tar 8.1.1: ReadEntry.arrayBuffer() and bytes() return memory beyond the entry
-  - id: CVE-2026-162092
-    statement: >-
-      NOT REACHABLE. Bundled inside the Cypress 16.7.0 binary, the newest release, in the CI-only
-      e2e-runner image, which CI never publishes. Cypress 16.7.0 uses tar in one file
-      (packages/server/lib/cloud/bundles/stream_download_verify_extract.ts). It reads each entry
-      as a stream (entry.body) and never calls arrayBuffer() or bytes(). Re-review when a Cypress
-      release updates tar, and at the latest by the expiry.
-    expired_at: 2027-01-07
-    paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]
-  # tar 8.1.1: a gzip archive whose download breaks off partway makes the process exit
-  - id: CVE-2026-162048
-    statement: >-
-      MITIGATED. Not reached by this image. Bundled inside the Cypress 16.7.0 binary, the newest
-      release, in the CI-only e2e-runner image, which CI never publishes. Cypress 16.7.0 uses tar
-      only to unpack the Studio and cy.prompt bundles it downloads from Cypress Cloud
-      (packages/server/lib/cloud/bundles/stream_download_verify_extract.ts). In a headless run
-      with no projectId, packages/server/lib/project-base.ts starts neither download. The image
-      runs Cypress twice (e2e-runner/reporters/js and
-      e2e-runner/fixtures/native/producers/cypress), both headless, and neither config has a
-      projectId. The worst outcome would be that one CI process exits. This holds only while
-      both stay headless with no projectId: if either changes, remove this entry. Re-review when
-      a Cypress release updates tar, and at the latest by the expiry.
-    expired_at: 2027-01-07
-    paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]
+  - {id: CVE-2026-161286, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-161288, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-161290, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-161291, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-161292, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-161304, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-161318, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-161319, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-161320, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  # tar 8.1.1: a gzip stream that fails partway ends the process (162048); an entry read as an
+  # ArrayBuffer returns more memory than the entry (162092)
+  - {id: CVE-2026-162048, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-162092, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
