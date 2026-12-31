@@ -1005,7 +1005,7 @@ groups:
     interval: 60s
     rules:
 
-      # Fires on the Job's Failed CONDITION (kube_job_status_condition), set
+      # Fires on the Job's Failed CONDITION (kube_job_failed), set
       # only once backoffLimit is exhausted, never on kube_job_status_failed:
       # that counts failed PODS, so a backup whose first pod failed and whose
       # retry succeeded (backoffLimit 1) is a successful Job with failed=1,
@@ -1014,12 +1014,12 @@ groups:
       # Scoped to Jobs the testlookup-backup CronJob owns (kube_job_owner;
       # `kubectl create job --from=cronjob/...` sets that owner too) or that
       # are named testlookup-backup-* (a hand-made manual run). Fires while
-      # the failed Job exists: delete it (or let failedJobsHistoryLimit rotate
-      # it) once the cause is fixed.
+      # the failed Job exists: delete it once the cause is fixed, or let its
+      # ttlSecondsAfterFinished (three days) remove it.
       - alert: TestLookupBackupJobFailed
         expr: |
           max by (namespace, job_name) (
-            kube_job_status_condition{condition="Failed", status="true"}
+            kube_job_failed{condition="true"}
             and on (namespace, job_name)
             (
               kube_job_owner{owner_kind="CronJob", owner_name="testlookup-backup"}
