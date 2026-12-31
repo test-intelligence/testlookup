@@ -12856,6 +12856,13 @@ class ClassifyUncategorizedResponse(BaseModel):
     project_id: uuid.UUID
     days: int
     suite_name: Optional[str] = None
+    # Issue 981: hand this to POST /api/v1/analytics/classify-uncategorized/undo
+    # to take back exactly what this call tagged. Absent when nothing was
+    # tagged, or when the server could not keep what it replaced. The second
+    # field is how long the token works for, counted from this answer (a
+    # duration, so a client need not share the server's clock).
+    undo_token: Optional[str] = None
+    undo_expires_in_seconds: Optional[int] = None
 
 
 class ClassifyUncategorizedPreviewResponse(BaseModel):
@@ -12866,6 +12873,24 @@ class ClassifyUncategorizedPreviewResponse(BaseModel):
     project_id: uuid.UUID
     days: int
     suite_name: Optional[str] = None
+
+
+class UndoClassifyUncategorizedRequest(BaseModel):
+    """POST body for /api/v1/analytics/classify-uncategorized/undo: the project
+    and the ``undo_token`` one classification answered with. The server holds
+    what that classification tagged; the body names no test."""
+    project_id: uuid.UUID
+    undo_token: str = Field(..., min_length=16, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class UndoClassifyUncategorizedResponse(BaseModel):
+    # Failures returned to uncategorised.
+    reverted: int
+    # Failures the classification tagged that were left as they are: their
+    # category was changed again since, or they are no longer stored.
+    left_unchanged: int
+    category: str
+    project_id: uuid.UUID
 
 
 class DefectIntakeRequest(BaseModel):

@@ -105,6 +105,8 @@ describe('Classify uncategorised failures', () => {
     click(/^Infrastructure/)
     const strip = await question()
     await waitFor(() => expect(strip).toHaveTextContent('Tag 37 uncategorised failures in the last 7 days as Infrastructure?'))
+    // Issue 981: the question says what can be taken back, now that the page offers Undo.
+    expect(strip).toHaveTextContent('The tags also teach the classifier. This page offers Undo for an hour afterwards; after that, each test would have to be corrected by hand.')
     expect(post).toHaveBeenCalledExactlyOnceWith(PREVIEW, { project_id: 'p1', category: 'INFRASTRUCTURE', days: 7 }, { suppressToast: true })
     expect(writes()).toEqual([])
     fireEvent.click(within(strip).getByRole('button', { name: 'Cancel' }))
@@ -177,6 +179,113 @@ describe('Classify uncategorised failures', () => {
     click(/^Flaky/)
     expect(toast.error).toHaveBeenCalledWith('Pick a specific project to classify failures.')
     expect(post).not.toHaveBeenCalled()
+  })
+
+  describe('Undo (issue 981)', () => {
+    const UNDO = '/api/v1/analytics/classify-uncategorized/undo'
+    /** The preview, the write (answering with the server's undo token), then whatever the undo answers. */
+    const undoServer = (tagged: Record<string, unknown>, undo: () => Promise<unknown>) => post.mockImplementation(async (url) => {
+      if (url === PREVIEW) return { data: { would_update: 12 } }
+      if (url === UNDO) return undo()
+      return { data: { category: 'PRODUCT_BUG', ...tagged } }
+    })
+    const tag = async () => {
+      await open()
+      click(/^Product Bug/i)
+      await confirmClassify(/^Tag as Product Bug$/)
+      return screen.findByTestId('classify-undo')
+    }
+    const categoryReads = () => get.mock.calls.filter(([url]) => url.endsWith('/analytics/failure-categories')).length
+
+    it('offers Undo in the page after tagging; Undo sends the server’s token, says how many returned and reads the categories again', async () => {
+      undoServer({ updated: 12, undo_token: 'token-from-the-server', undo_expires_in_seconds: 3600 }, async () => ({ data: { reverted: 11, left_unchanged: 1 } }))
+      const notice = await tag()
+      expect(notice).toHaveTextContent('Tagged 12 failures as Product Bug. You can undo this for the next 60 minutes, while you stay on this page.')
+      expect(post.mock.calls.filter(([url]) => url === UNDO)).toEqual([])
+      const readsBefore = categoryReads()
+
+      fireEvent.click(within(notice).getByRole('button', { name: 'Undo' }))
+
+      await waitFor(() => expect(toast.success).toHaveBeenLastCalledWith('Returned 11 failures to uncategorised. 1 was changed again since and left as it is.'))
+      // The body names the project and the token, and no test: the server holds what the click tagged.
+      expect(post.mock.calls.filter(([url]) => url === UNDO)).toEqual([[UNDO, { project_id: 'p1', undo_token: 'token-from-the-server' }, { suppressToast: true }]])
+      expect(screen.queryByTestId('classify-undo')).toBeNull()
+      await waitFor(() => expect(categoryReads()).toBeGreaterThan(readsBefore))
+    })
+
+    it('says one failure in the singular, and that nothing returned when every tag was changed since', async () => {
+      undoServer({ updated: 1, undo_token: 'token-from-the-server', undo_expires_in_seconds: 3600 }, async () => ({ data: { reverted: 1, left_unchanged: 0 } }))
+      const notice = await tag()
+      expect(notice).toHaveTextContent('Tagged 1 failure as Product Bug.')
+      fireEvent.click(within(notice).getByRole('button', { name: 'Undo' }))
+      await waitFor(() => expect(toast.success).toHaveBeenLastCalledWith('Returned 1 failure to uncategorised.'))
+
+      undoServer({ updated: 3, undo_token: 'another-server-token', undo_expires_in_seconds: 3600 }, async () => ({ data: { reverted: 0, left_unchanged: 3 } }))
+      menu('Classify uncategorised failures')
+      click(/^Product Bug/i)
+      await confirmClassify(/^Tag as Product Bug$/)
+      fireEvent.click(within(await screen.findByTestId('classify-undo')).getByRole('button', { name: 'Undo' }))
+      await waitFor(() => expect(toast.success).toHaveBeenLastCalledWith('Nothing was returned to uncategorised. 3 were changed again since and left as they are.'))
+    })
+
+    it('offers no Undo button when the server kept no record, and nothing at all when nothing was tagged; Dismiss removes the notice', async () => {
+      undoServer({ updated: 4 }, async () => { throw new Error('never asked') })
+      const notice = await tag()
+      expect(notice).toHaveTextContent('Tagged 4 failures as Product Bug. Undo is not available for this one: to change a tag, correct that test by hand.')
+      expect(within(notice).queryByRole('button', { name: 'Undo' })).toBeNull()
+      fireEvent.click(within(notice).getByRole('button', { name: 'Dismiss' }))
+      expect(screen.queryByTestId('classify-undo')).toBeNull()
+
+      undoServer({ updated: 0 }, async () => { throw new Error('never asked') })
+      menu('Classify uncategorised failures')
+      click(/^Product Bug/i)
+      await confirmClassify(/^Tag as Product Bug$/)
+      await waitFor(() => expect(toast.success).toHaveBeenLastCalledWith('No uncategorised failures in this window.'))
+      expect(screen.queryByTestId('classify-undo')).toBeNull()
+      expect(post.mock.calls.filter(([url]) => url === UNDO)).toEqual([])
+    })
+
+    it('an undo the server no longer holds says so and is withdrawn; one that failed for another reason can be tried again', async () => {
+      let answer: () => Promise<unknown> = async () => { throw { response: { status: 503, data: { detail: 'Undo is not available right now. Try again in a moment.' } } } }
+      undoServer({ updated: 12, undo_token: 'token-from-the-server', undo_expires_in_seconds: 3600 }, () => answer())
+      const notice = await tag()
+
+      fireEvent.click(within(notice).getByRole('button', { name: 'Undo' }))
+      await waitFor(() => expect(toast.error).toHaveBeenLastCalledWith('Undo is not available right now. Try again in a moment.'))
+      await waitFor(() => expect(within(screen.getByTestId('classify-undo')).getByRole('button', { name: 'Undo' })).toBeEnabled())
+
+      answer = async () => { throw { response: { status: 404, data: { detail: 'This classification can no longer be undone.' } } } }
+      fireEvent.click(within(screen.getByTestId('classify-undo')).getByRole('button', { name: 'Undo' }))
+      await waitFor(() => expect(toast.error).toHaveBeenLastCalledWith('This classification can no longer be undone.'))
+      await waitFor(() => expect(screen.queryByTestId('classify-undo')).toBeNull())
+      expect(toast.success).toHaveBeenCalledTimes(1) // the tagging; no undo was reported as done
+    })
+
+    it('is withdrawn when the time the server keeps it for has passed', async () => {
+      undoServer({ updated: 12, undo_token: 'token-from-the-server', undo_expires_in_seconds: 1 }, async () => { throw new Error('never asked') })
+      const notice = await tag()
+      expect(notice).toHaveTextContent('You can undo this for the next 1 minute, while you stay on this page.')
+      await waitFor(() => expect(screen.queryByTestId('classify-undo')).toBeNull(), { timeout: 3000 })
+      expect(post.mock.calls.filter(([url]) => url === UNDO)).toEqual([])
+    })
+
+    it('is offered only in the project it was made in', async () => {
+      undoServer({ updated: 12, undo_token: 'token-from-the-server', undo_expires_in_seconds: 3600 }, async () => ({ data: { reverted: 12, left_unchanged: 0 } }))
+      await tag()
+      const askedFor = (projectId: string) => get.mock.calls.some(([url, options]) =>
+        url.endsWith('/analytics/top-failing') && (options as { params?: { project_id?: string } } | undefined)?.params?.project_id === projectId)
+      expect(askedFor('p2')).toBe(false)
+
+      useProjectStore.setState({ activeProjectId: 'p2', activeProject: { id: 'p2', name: 'Bank' } } as never)
+      // The other project's page has loaded (not merely the spinner between the two).
+      await waitFor(() => expect(askedFor('p2')).toBe(true))
+      await row('pay by card')
+      expect(screen.queryByTestId('classify-undo')).toBeNull()
+
+      // Back in the project it was made in, it is still on offer.
+      useProjectStore.setState({ activeProjectId: 'p1', activeProject: { id: 'p1', name: 'Checkout' } } as never)
+      expect(await screen.findByTestId('classify-undo')).toHaveTextContent('Tagged 12 failures as Product Bug.')
+    })
   })
 
   it('shows the new categories once the failures are tagged', async () => {
