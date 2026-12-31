@@ -118,7 +118,9 @@ Redis list endpoint. SQL outbox lifecycle signals remain separate. See the
 offline-first posture (no telemetry leaves a default install, see
 [SECURITY.md §5](./SECURITY.md#5-offline-first-as-a-security-property)).
 Requests, Celery stages, and agent stages become spans, so a slow analysis is
-attributable to a specific pipeline stage in a Jaeger timeline.
+attributable to a specific pipeline stage in a Jaeger timeline. Each call to an AI
+model is a child span of its stage (`chat <model>`, with the provider, the model
+and the reported token counts, never the prompt or the reply).
 
 ## 4. Logs — structlog, kwargs only
 

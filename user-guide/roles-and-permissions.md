@@ -55,7 +55,7 @@ a new role from gaining a change it was never meant to have.
 5. **Pages and actions ask for a rank or a permission.** Most still ask for a rank (for example, sending results
    needs `QA_ENGINEER`). An action that names a **permission** admits every role that holds it, ranks included:
    the five ranks hold exactly the permissions their rank always gave them, so nothing changed for them. The
-   reference table below lists all 46 permissions.
+   reference table below lists all 47 permissions.
 
 When the server refuses, it says what was missing: the rank (`Requires at least QA_LEAD role`), or the permission
 and which roles hold it (`Requires the 'analysis.trigger' permission in this project (held by: …)`).
@@ -71,6 +71,12 @@ for it. Today that is:
 - **Reading.** Everything a viewer reads in their projects, with the viewer's sidebar.
 - **Generate comparison report** on **Run compare**: the release manager and the developer hold
   `analysis.trigger`, so they see the button and the server accepts the request.
+- **Test plan runs.** The three manager roles hold `testplan.schedule`, so they can assign test cases in a run,
+  reopen a closed run and add or edit test environments. The product manager also holds `testplan.execute`, so
+  they can record results on cases that are unassigned or assigned to them, and raise a defect from a failed result. That defect does not wait for a QA lead, because they also hold `defect.create`. Starting, editing and closing a run
+  need `testplan.write`, which no job role holds.
+- **Requirement records.** The product manager holds `requirement.write`, so they can add, edit, retire and
+  restore requirement records and change the tracker look-up setting.
 - **Email reports by role.** A project's QA lead decides which report sections each role receives, job roles
   included (a developer gets AI analysis, the managers get the release and quality gate sections by default), and
   each person can narrow their own choice. See [Email report sections](administration.md#email-report-sections)
