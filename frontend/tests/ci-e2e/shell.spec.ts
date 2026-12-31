@@ -156,7 +156,7 @@ test('an unknown path is "Page not found" inside the shell, and the URL stays as
   await expect(page.getByRole('button', { name: 'Help', exact: true })).toBeVisible()
   await expect(page).toHaveTitle('Page not found · TestLookup')
   const links = page.getByRole('navigation', { name: 'Where to go instead' }).getByRole('link')
-  await expect(links).toHaveText(['Overview', 'Search', 'Activity'])
+  await expect(links).toHaveText(['Home', 'Search', 'Activity log'])
   await networkQuiet(page, api)
   expect(api.unhandled).toEqual([])
   expect(errors).toEqual([])
