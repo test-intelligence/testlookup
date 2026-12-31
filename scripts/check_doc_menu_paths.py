@@ -117,12 +117,17 @@ class Menu:
         return f"{self.admin} → {groups[0]} → {item}" if groups else None
 
 
+# A quoted label, on one line. Inside the quotes a backslash only ever starts an escape (`[^\\\n]`
+# for every other character): with a plain `.` there, a backslash matched both ways
+# and a long run of them with no closing quote took exponential time.
+_LABEL = r"""\blabel:\s*(['"])((?:\\.|(?!\1)[^\\\n])*)\1"""
+# An item's label follows its id; a tab's label (`{ to: ..., label: ... }`) does not.
+_ID_THEN_LABEL = r"""\bid:\s*['"][\w-]+['"],\s*label:\s*(['"])((?:\\.|(?!\1)[^\\\n])*)\1"""
+
+
 def _labels(source: str) -> list[tuple[int, str]]:
     """Every ``label: '...'`` of a TypeScript source, with its offset."""
-    return [
-        (m.start(), m.group(2).replace("\\'", "'"))
-        for m in re.finditer(r"""\blabel:\s*(['"])((?:\\.|(?!\1).)*)\1""", source)
-    ]
+    return [(m.start(), m.group(2).replace("\\'", "'")) for m in re.finditer(_LABEL, source)]
 
 
 def load_menu(nav_config: str | None = None, settings_nav: str | None = None) -> Menu:
@@ -135,14 +140,7 @@ def load_menu(nav_config: str | None = None, settings_nav: str | None = None) ->
     if items_start < 0 or admin_start < items_start:
         raise ValueError("navConfig.ts: NAV_ITEMS or ADMIN_ITEM not found")
     admin_end = nav.find("\n}", admin_start)
-    # An item's label follows its id; a tab's label (`{ to: ..., label: ... }`) does not.
-    sidebar = tuple(
-        m.group(2)
-        for m in re.finditer(
-            r"""\bid:\s*['"][\w-]+['"],\s*label:\s*(['"])((?:\\.|(?!\1).)*)\1""",
-            nav[items_start:admin_start],
-        )
-    )
+    sidebar = tuple(m.group(2) for m in re.finditer(_ID_THEN_LABEL, nav[items_start:admin_start]))
     admin_labels = _labels(nav[admin_start:admin_end])
     if not sidebar or len(admin_labels) != 1:
         raise ValueError("navConfig.ts: no sidebar labels or no single Admin label found")

@@ -96,6 +96,27 @@ class LoadMenuTests(unittest.TestCase):
             checker.load_menu("export const OTHER = []", SETTINGS)
 
 
+class LabelPatternTests(unittest.TestCase):
+    """The label pattern reads a quoted string one way only (CodeQL py/redos on pull request 1003)."""
+
+    def test_an_escaped_quote_and_the_other_quote_stay_in_the_label(self):
+        source = "label: 'Bob\\'s \"view\"', other: 1, label: \"a 'b' \\\\\""
+        self.assertEqual([label for _, label in checker._labels(source)], ["Bob's \"view\"", "a 'b' \\\\"])
+
+    def test_many_backslashes_and_no_closing_quote_are_read_in_linear_time(self):
+        # `\\.` and `.` both matched a backslash, so each pair doubled the ways to
+        # read the string: 40 pairs took minutes. Steps are counted, not seconds.
+        import re
+
+        hostile = "id: 'x', label: '" + "\\a" * 4000
+        for pattern in (checker._LABEL, checker._ID_THEN_LABEL):
+            self.assertIsNone(re.compile(pattern).search(hostile + "\n"))
+        self.assertEqual(checker._labels(hostile), [])
+        # One alternative per character: a backslash can only start an escape.
+        for pattern in (checker._LABEL, checker._ID_THEN_LABEL):
+            self.assertIn(r"(?:\\.|(?!\1)[^\\\n])*", pattern)
+
+
 class GoodPathTests(unittest.TestCase):
     def test_admin_group_item(self):
         self.assertEqual(problems("Create it under **Admin → Account → My API keys**."), [])
