@@ -89,7 +89,9 @@ const tile = (label: string) => document.querySelector(`[data-gate-tile="${label
 describe('the verdict cluster', () => {
   it('GO: Pass rate · Evidence · Runs of the recorded verdict, green, with its age', () => {
     renderCard({ release: release({ gate: gate() }) })
-    expect(tile('Pass rate')).toHaveTextContent('Pass rate97.5%over 40 tests')
+    // Issue 992: the headline pass rate names its population (the count is the Evidence tile beside it).
+    expect(tile('Pass rate')).toHaveTextContent('Pass rate97.5%latest result per test')
+    expect(tile('Pass rate')).toHaveAttribute('title', 'Over 40 tests: each test counts once, by its latest result in this release.')
     expect(tile('Evidence')).toHaveTextContent('Evidence40of 42 in scope')
     expect(tile('Runs')).toHaveTextContent('Runs3in the last verdict')
     const value = tile('Pass rate')?.children[1] as HTMLElement
@@ -150,7 +152,7 @@ describe('the verdict cluster', () => {
 
   it('keeps the card\'s accessible name "{name} {version} — {decision}"', () => {
     renderCard({ release: release({ gate: gate() }) })
-    expect(screen.getByRole('article', { name: '2026.11 v11 — go' })).toBeInTheDocument()
+    expect(screen.getByRole('article', { name: '2026.11 v11 — Go' })).toBeInTheDocument()
   })
 })
 
@@ -415,5 +417,21 @@ describe('the type scale (W29d)', () => {
 
     renderCard({ release: release({ owner: null }) })
     expect(document.querySelector('[data-owner-chip="none"]')).toHaveClass('h-[1.8em]', 'w-[1.8em]', 'text-2xs')
+  })
+})
+
+describe('the name on a card that opens (issue 1000)', () => {
+  it('is a button that opens the release once; a card that opens nothing has no such button', () => {
+    const onClick = vi.fn()
+    const { unmount } = renderCard({ release: release(), onClick })
+    const name = screen.getByRole('button', { name: '2026.11' })
+    expect(name.className).toContain('hover:underline')
+    fireEvent.click(name)
+    expect(onClick).toHaveBeenCalledTimes(1)
+    unmount()
+
+    renderCard({ release: release() })
+    expect(screen.queryByRole('button', { name: '2026.11' })).toBeNull()
+    expect(screen.getByRole('heading', { level: 3, name: '2026.11' })).toBeInTheDocument()
   })
 })

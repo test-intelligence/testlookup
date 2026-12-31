@@ -25,7 +25,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import DocsPage from './DocsPage'
 import { DOC_SOURCES } from '@/content/guide/sources'
-import { DOC_PAGES, DOC_GROUPS, adjacentDocPages } from '@/content/guide/manifest'
+import { DEFAULT_DOC_ID, DOC_PAGES, DOC_GROUPS, adjacentDocPages } from '@/content/guide/manifest'
 import { anchorIds } from '@/content/guide/slug'
 import { copyTextToClipboard } from '@/utils/clipboard'
 import { dispositions, insufficientReasons, signalLabels } from '@/components/runs/runAdvisoryBrief'
@@ -80,6 +80,19 @@ describe('documentation registry', () => {
     ]
     const have = new Set(DOC_PAGES.map((p) => p.id))
     expect(required.filter((id) => !have.has(id))).toEqual([])
+  })
+
+  it('puts the task recipes straight after the page the guide opens on', () => {
+    // Issue 997: the only task-based page was 23rd of 28, under Reference. The guide opens on
+    // the introduction, whose "Start here" table sends each role to the recipes, so they come next.
+    expect(DOC_PAGES[0].id).toBe(DEFAULT_DOC_ID)
+    expect(DOC_PAGES[1]).toMatchObject({ id: 'workflows', group: 'Start here' })
+    const intro = DOC_SOURCES[DEFAULT_DOC_ID]
+    expect(intro.indexOf('## Start here')).toBeGreaterThan(-1)
+    expect(intro.indexOf('## Start here')).toBeLessThan(intro.indexOf('## The problems it is built for'))
+    for (const role of ['QA engineer', 'QA lead', 'administrator', 'viewer']) {
+      expect(intro, `the Start here table has no row for a ${role}`).toMatch(new RegExp(`\\| An? \\*\\*${role}\\*\\* \\|`))
+    }
   })
 
   it('gives every topic a group the navigation renders', () => {
@@ -223,13 +236,30 @@ describe('rendering', () => {
     ).toBeNull()
   })
 
+  // Issue 999: what is typed now lists ranked results (links, each with a snippet) in place of the topic
+  // buttons; `DocsPage.search.test.tsx` covers the results. This keeps the old check: the topic named so is
+  // offered, one that does not hold the word is not, and clearing the box brings the topics back.
   it('filters the navigation', () => {
     renderDocs()
-    fireEvent.change(screen.getByRole('searchbox', { name: /filter documentation/i }), {
-      target: { value: 'flaky' },
-    })
-    expect(screen.getByRole('button', { name: /Flaky tests/i })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^Administration$/i })).not.toBeInTheDocument()
+    const sidebar = screen.getByRole('navigation', { name: 'Documentation sections' })
+    const box = screen.getByRole('searchbox', { name: /filter documentation/i })
+    fireEvent.change(box, { target: { value: 'flaky' } })
+    expect(within(sidebar).getAllByRole('link')[0]).toHaveAttribute('href', '/docs/flaky')
+    expect(within(sidebar).getAllByRole('link')[0]).toHaveTextContent(/^Flaky tests/)
+    // A topic that does not say the word is not offered (read from the guide: its text changes).
+    const silent = DOC_PAGES.filter((p) => ![p.label, p.summary, ...p.keywords, DOC_SOURCES[p.id] ?? ''].join(' ').toLowerCase().includes('flaky'))
+    expect(silent.length).toBeGreaterThan(0)
+    for (const p of silent) expect(sidebar.querySelector(`[data-doc-result="${p.id}"]`), p.id).toBeNull()
+    expect(within(sidebar).getAllByRole('link')).toHaveLength(DOC_PAGES.length - silent.length)
+    // (The old line here asked for no button named exactly "Administration"; no topic has that name, so it
+    // could not fail. The topic buttons are all away while something is typed.)
+    expect(within(sidebar).queryAllByRole('button')).toEqual([])
+
+    fireEvent.change(box, { target: { value: '' } })
+    expect(within(sidebar).queryAllByRole('link')).toEqual([])
+    expect(within(sidebar).getAllByRole('button')).toHaveLength(DOC_PAGES.length)
+    expect(within(sidebar).getByRole('button', { name: silent[0].label })).toBeInTheDocument()
+    expect(within(sidebar).getByRole('button', { name: /Flaky tests/i })).toBeInTheDocument()
   })
 })
 

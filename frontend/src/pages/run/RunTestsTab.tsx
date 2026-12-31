@@ -462,7 +462,26 @@ export default function RunTestsTab({
                         >
                           <td className="td max-w-[280px]">
                             <div className="flex items-center gap-2">
-                              <p className="truncate text-[var(--color-text)] text-sm font-medium">{tc.test_name}</p>
+                              {/* Issue 1000: the name is a real link (its address is the test's own page, so a middle
+                                  click or "open in new tab" works). A plain click opens the test beside the list, as
+                                  the row does. */}
+                              <p className="min-w-0 truncate text-sm font-medium">
+                                <Link
+                                  to={`/runs/${runId}/tests/${tc.id}`}
+                                  data-test-link=""
+                                  title={tc.test_name}
+                                  className="text-[var(--color-text)] hover:underline"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    // A modified click is the browser's (a new tab), like any link.
+                                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+                                    e.preventDefault()
+                                    openHoldingHeight(tc.id)
+                                  }}
+                                >
+                                  {tc.test_name}
+                                </Link>
+                              </p>
                               {typeof tc.step_count === 'number' && tc.step_count > 0 && (
                                 <span
                                   title={`${tc.step_count} captured step${tc.step_count === 1 ? '' : 's'} — open to view the step tree`}

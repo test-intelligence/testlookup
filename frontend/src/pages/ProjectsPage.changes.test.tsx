@@ -60,7 +60,8 @@ afterEach(() => {
 })
 
 const inUse = () => useProjectStore.getState().activeProjectId
-const card = (name: string) => screen.getByText(name, { selector: 'p' }).closest('.card') as HTMLElement
+// An active project's name is a button (issue 1000); an archived one's is text.
+const card = (name: string) => screen.getByText(name, { selector: 'button, p' }).closest('.card') as HTMLElement
 const click = (name: string, within_: HTMLElement = document.body) => fireEvent.click(within(within_).getByRole('button', { name }))
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 

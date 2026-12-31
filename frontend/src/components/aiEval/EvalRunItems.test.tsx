@@ -115,3 +115,18 @@ describe('honest states', () => {
     expect(mutate).toHaveBeenCalled()
   })
 })
+
+describe('the item is a real button (issue 1000)', () => {
+  it('opens and closes the item\'s diff, once per click, and says which it is', () => {
+    render(<EvalRunItems runId={REPLAY_RUN_ID} taskType="classification" />)
+    const row = document.querySelector('[data-item-row="1"]') as HTMLElement
+    const button = within(row).getByRole('button')
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect(button.className).toContain('hover:underline')
+    fireEvent.click(button)
+    expect(document.querySelector('[data-item-diff="1"]')).not.toBeNull()
+    expect(within(row).getByRole('button')).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(within(row).getByRole('button'))
+    expect(document.querySelector('[data-item-diff="1"]')).toBeNull()
+  })
+})

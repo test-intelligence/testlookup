@@ -47,7 +47,7 @@ Type a filter into the query as `key:value`, beside or instead of words. A value
 | `since:` | `since:7d`, `since:24h`, `since:2026-10-01` | Every kind (within the last 365 days) |
 | `type:` | `type:defect` | Narrows the kinds searched: `test`, `run`, `suite`, `defect`, `flaky`, `release` |
 
-The keys are listed under the query box before you search: **Filter keys**, then **Syntax**, which opens the table above. Selecting a key puts it in the box, and a word that begins a key (`sta`) is offered that key while you type. After a search, each filter that was applied shows as a chip under the query box; its **×** removes it and runs the search again. Keys are not case-sensitive. Repeating a key matches any of its values (`status:failed status:error`); a repeated `since:` keeps the last one. Up to 10 filters apply, each value up to 200 characters, and the whole query up to 500 characters.
+The keys are listed under the query box before you search: **Filter keys**, then **Syntax**, which shows the table above on the page. Selecting a key puts it in the box, and a word that begins a key (`sta`) is offered that key while you type. After a search, each filter that was applied shows as a chip under the query box; its **×** removes it and runs the search again. Keys are not case-sensitive. Repeating a key matches any of its values (`status:failed status:error`); a repeated `since:` keeps the last one. Up to 10 filters apply, each value up to 200 characters, and the whole query up to 500 characters.
 
 Nothing is dropped silently. A line under the chips says what happened to each token that did not apply:
 

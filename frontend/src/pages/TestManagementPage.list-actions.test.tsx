@@ -440,6 +440,16 @@ describe('the Cases list: the last run', () => {
 })
 
 describe('the Cases list: what opens and closes', () => {
+  it('issue 1000: a case\'s title is a real button that opens the case (once)', async () => {
+    await arrive()
+    const title = within(row(REFUND.id) as HTMLElement).getByRole('button', { name: 'Verify refund email' })
+    expect(title.className).toContain('hover:underline')
+    fireEvent.click(title)
+    // Opened, and not closed again by the row's own click.
+    expect(pane('Verify refund email')).not.toBeNull()
+    expect(search()).toContain('case=c-1')
+  })
+
   it('Escape closes the open case, but not one that belongs to a dialog or to another control', async () => {
     await arrive()
     openCase(REFUND)

@@ -326,10 +326,13 @@ describe('SearchPage', () => {
 
     const input = await screen.findByRole('textbox', { name: 'Search across the workspace' })
     const placeholder = input.getAttribute('placeholder') ?? ''
-    // The old placeholder advertised a field:value syntax the backend never parsed.
-    expect(placeholder).not.toMatch(/status:|owner:|last 7d|commit|PR/)
+    // The old placeholder advertised a field:value syntax the backend never parsed. Since W12 SRCH-04 the server
+    // parses `key:value`, and issue 999 asks for ONE example in the placeholder: `status:failed` is a real filter
+    // (`SearchPage.syntax.test.tsx` pins it), and the fields matched are named in full by the lede below.
+    expect(placeholder).not.toMatch(/owner:|last 7d|commit|PR/)
     expect(placeholder).toMatch(/test names/)
-    expect(placeholder).toMatch(/build numbers, branches, jobs/)
+    expect(placeholder).toMatch(/builds, branches/)
+    expect(placeholder).toMatch(/Example: checkout status:failed$/)
     expect(screen.getByTestId('search-matched-fields')).toHaveTextContent(
       'Case-insensitive substring match on test names, suite names, error messages and tags; '
       + 'run build numbers, branches, jobs and tags; defect Jira IDs; flaky test names; and '

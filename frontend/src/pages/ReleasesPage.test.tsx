@@ -467,13 +467,18 @@ describe('ReleasesPage — the release detail in a side panel (P5)', () => {
       isLoading: false,
       mutate: vi.fn(),
     }))
-    const tile = (panel: HTMLElement) => within(panel).getByText('Pass Rate').nextElementSibling as HTMLElement
+    // Issue 992: this tile is the all-executions rate and says so; "Pass rate" alone is the gate's headline.
+    const tile = (panel: HTMLElement) => within(panel).getByText('All executions').nextElementSibling as HTMLElement
     renderAt('/releases')
     fireEvent.click(card(/^Checkout 2\.6 2\.6\.0/))
     expect(tile(screen.getByRole('complementary'))).toHaveTextContent(/^—$/)
     fireEvent.click(screen.getByRole('button', { name: 'Close release' }))
     fireEvent.click(card(/^Checkout 2\.5 2\.5\.0/))
     expect(tile(screen.getByRole('complementary'))).toHaveTextContent(/^90\.0%$/)
+    // Issue 992: the strip's rate is named for its population and no tile in it is a bare "Pass rate".
+    const strip = screen.getByRole('complementary').querySelector('[data-release-metric="All executions"]') as HTMLElement
+    expect(strip).toHaveTextContent('All executions90.0%pass rate, averaged over the linked runs')
+    expect(screen.getByRole('complementary').querySelector('[data-release-metric="Pass Rate"], [data-release-metric="Pass rate"]')).toBeNull()
   })
 
   it('closes, and opens another release in its place', () => {
@@ -545,8 +550,8 @@ describe('ReleasesPage — the release detail in a side panel (P5)', () => {
     const planned = card(/^Checkout 2\.6 2\.6\.0/)
     expect(within(planned).getByText('No phases scoped yet')).toBeInTheDocument()
     expect(within(planned).getByText("Add Checkout 2.6's phases in its detail.")).toBeInTheDocument()
-    // Below QA lead: the callout's text only.
-    expect(within(planned).queryByRole('button')).not.toBeInTheDocument()
+    // Below QA lead: the callout's text only. (Issue 1000: the card's name is the button that opens the release.)
+    expect(within(planned).getAllByRole('button').map(b => b.textContent?.trim())).toEqual(['Checkout 2.6'])
     cleanup()
 
     useAuthStore.setState({ user: { id: 'lead', role: 'QA_LEAD' } as never })
@@ -555,7 +560,7 @@ describe('ReleasesPage — the release detail in a side panel (P5)', () => {
       const lead = card(/^Checkout 2\.6 2\.6\.0/)
       // The Release actions menu (Set as active release), then the callout's two working controls.
       expect(within(lead).getAllByRole('button').map(b => b.getAttribute('aria-label') ?? b.textContent?.trim()))
-        .toEqual(['Release actions', 'Copy phases from…', 'Draft from a PRD…'])
+        .toEqual(['Checkout 2.6', 'Release actions', 'Copy phases from…', 'Draft from a PRD…'])
     } finally {
       useAuthStore.setState({ user: null })
     }

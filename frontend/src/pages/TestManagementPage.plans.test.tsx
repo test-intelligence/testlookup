@@ -472,3 +472,26 @@ describe('Plans: an AI plan that cannot be followed', () => {
     expect(service.aiCreatePlanAsync.mock.calls).toEqual([[{ project_id: 'project-1' }], [{ project_id: 'project-2' }]])
   })
 })
+
+describe('Plans: a card\'s name and chevron are real buttons (issue 1000)', () => {
+  it('each opens and closes the plan once, and says whether it is open', async () => {
+    service.listPlans.mockResolvedValue(pageOf([plan()]))
+    renderPlans()
+    const own = await card()
+    const name = () => within(own).getByRole('button', { name: 'Sprint 42 regression' })
+    const chevron = () => within(own).getByRole('button', { name: /^(Show|Hide) Sprint 42 regression$/ })
+    expect(name()).toHaveAttribute('aria-expanded', 'false')
+    expect(name().className).toContain('hover:underline')
+    expect(chevron()).toHaveAccessibleName('Show Sprint 42 regression')
+
+    fireEvent.click(name())
+    expect(name()).toHaveAttribute('aria-expanded', 'true')
+    expect(chevron()).toHaveAccessibleName('Hide Sprint 42 regression')
+    await waitFor(() => expect(service.getPlanItems).toHaveBeenCalledWith('plan-1'))
+
+    fireEvent.click(chevron())
+    expect(name()).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(chevron())
+    expect(name()).toHaveAttribute('aria-expanded', 'true')
+  })
+})

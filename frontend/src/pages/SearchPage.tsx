@@ -6,8 +6,11 @@
  *             the search topic); the old crumb (workspace · index counts ·
  *             freshness) is its one-line subtitle.
  *   Hero    → SearchCommandBar — large autofocused input + ⌘K kbd + Search
- *             button; after a search with filters, the chips row (W12 SRCH-04:
- *             the applied filters, what was not applied, the Syntax help);
+ *             button; under it, always, the filter keys the box accepts and
+ *             **Syntax** (issue 999: readable before any search; a word that
+ *             begins a key is offered its key while it is typed); after a
+ *             search with filters, the chips row (W12 SRCH-04: the applied
+ *             filters and what was not applied);
  *             mode chips (Keyword · Hybrid · Semantic) and scope chips (All ·
  *             Tests · Runs · Suites · Defects · Flaky · Releases) each carrying
  *             an item-count badge. Hybrid and Semantic cover test results
@@ -63,6 +66,8 @@ import RecentSearchesCard, { Kbd, SearchCardShell } from '@/components/search/Re
 import SavedSearchesCard, { SaveSearchForm } from '@/components/search/SavedSearchesCard'
 import SearchableDataCard from '@/components/search/SearchableDataCard'
 import SearchChipsRow from '@/components/search/SearchChipsRow'
+import SearchSyntaxRow, { SearchKeySuggestions } from '@/components/search/SearchSyntaxRow'
+import { SEARCH_PLACEHOLDER, insertKey, suggestKeys } from '@/components/search/searchSyntax'
 import SearchFallbackBanner from '@/components/search/SearchFallbackBanner'
 import SearchUsageStrip from '@/components/search/SearchUsageStrip'
 import SuggestedSearchesCard from '@/components/search/SuggestedSearchesCard'
@@ -132,6 +137,30 @@ function SearchCommandBar({
   chips?: ReactNode
 }) {
   const [focused, setFocused] = useState(false)
+  // Issue 999: the keys the word being typed could become. Shown while typing, put away by a search, a pick or
+  // leaving the box; the caret is read from the input (a word in the middle of the text is completed in place).
+  const [caret, setCaret] = useState(value.length)
+  const [suggesting, setSuggesting] = useState(false)
+  const pendingCaret = useRef<number | null>(null)
+  const suggestion = suggesting ? suggestKeys(value, caret) : null
+  const pickKey = (key: string) => {
+    const at = inputRef.current?.selectionStart ?? value.length
+    const next = insertKey(value, at, key)
+    pendingCaret.current = next.caret
+    setCaret(next.caret)
+    setSuggesting(false)
+    onChange(next.value)
+  }
+  // After a pick the text is the parent's: put the caret behind the key once it has rendered.
+  useEffect(() => {
+    if (pendingCaret.current === null) return
+    const at = pendingCaret.current
+    pendingCaret.current = null
+    const input = inputRef.current
+    if (!input) return
+    input.focus()
+    input.setSelectionRange(at, at)
+  }, [value, inputRef])
   return (
     <section
       aria-label="Search"
@@ -148,22 +177,27 @@ function SearchCommandBar({
       }}
     >
       <form
-        onSubmit={(e) => { e.preventDefault(); onSubmit() }}
+        onSubmit={(e) => { e.preventDefault(); setSuggesting(false); onSubmit() }}
         className="flex items-center gap-2.5"
       >
         <SearchIcon className="h-4 w-4 text-[var(--color-text-muted)] flex-none" />
-        <input
-          ref={inputRef}
-          autoFocus
-          aria-label="Search across the workspace"
-          aria-keyshortcuts="Meta+K"
-          placeholder="Search test names, suites, error messages, build numbers, branches, jobs, Jira IDs, releases…"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          className="flex-1 bg-transparent outline-none border-0 text-lg font-medium text-[var(--color-text)] placeholder:text-[var(--color-text-faint)] tabular-nums"
-        />
+        {/* `relative`: the key suggestions hang under the input, in the page. */}
+        <div className="relative flex min-w-0 flex-1">
+          <input
+            ref={inputRef}
+            autoFocus
+            aria-label="Search across the workspace"
+            aria-keyshortcuts="Meta+K"
+            placeholder={SEARCH_PLACEHOLDER}
+            value={value}
+            onChange={(e) => { setCaret(e.target.selectionStart ?? e.target.value.length); setSuggesting(true); onChange(e.target.value) }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? e.currentTarget.value.length)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => { setFocused(false); setSuggesting(false) }}
+            className="min-w-0 flex-1 bg-transparent outline-none border-0 text-lg font-medium text-[var(--color-text)] placeholder:text-[var(--color-text-faint)] tabular-nums"
+          />
+          {suggestion && <SearchKeySuggestions keys={suggestion.keys} onPick={pickKey} />}
+        </div>
         {value && (
           <button
             type="button"
@@ -180,6 +214,9 @@ function SearchCommandBar({
           Search
         </PrimaryBtn>
       </form>
+
+      {/* Issue 999: the keys the box accepts, and Syntax, before any search. */}
+      <SearchSyntaxRow onPick={pickKey} />
 
       {chips}
 

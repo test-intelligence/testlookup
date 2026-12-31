@@ -9,7 +9,8 @@
  *  - A link to another topic changes topic inside the app: no reload.
  *  - An address that names no topic shows the first topic and offers no Previous / Next (a pager there would walk
  *    on from a page the address does not identify).
- *  - The filter searches the topics' text, not only their titles, and says so when nothing matches.
+ *  - The filter searches the topics' text, not only their titles, and says so when nothing matches. Issue 999:
+ *    what it finds is a ranked list of links (heading matches first), each with the words around the match.
  *  - Every topic in the sidebar opens with content of its own.
  *
  * The guide reads nothing from the server: any API call beyond the app shell's fails the test.
@@ -27,6 +28,9 @@ const current = (page: Page) => sidebar(page).locator('button[aria-current="page
 /** A topic's own title: the first heading of its Markdown (the page keeps the only level-1 heading). */
 const title = (page: Page, label: string) => topic(page, label).getByRole('heading', { level: 2 }).first()
 const filter = (page: Page) => sidebar(page).getByRole('searchbox', { name: 'Filter documentation' })
+/** The search's results (issue 999): one link per matching topic, `data-doc-result` = the topic's id. */
+const results = (page: Page) => sidebar(page).locator('a[data-doc-result]')
+const result = (page: Page, id: string) => sidebar(page).locator(`a[data-doc-result="${id}"]`)
 
 const open = (page: Page, path: string) =>
   openRollout(page, path, {
@@ -50,13 +54,14 @@ test.describe('the in-app guide', () => {
     await expect(pager(page).getByRole('button')).toHaveCount(1)
     await expect(pager(page).getByRole('button')).toContainText('Next')
 
-    await pager(page).getByRole('button', { name: /Getting started/ }).click()
+    // The task recipes come second (issue 997): the first topic's "Start here" table sends each role to them.
+    await pager(page).getByRole('button', { name: /Step-by-step workflows/ }).click()
 
-    await expect(page).toHaveURL(/\/docs\/getting-started$/)
-    await expect(topic(page, 'Getting started')).toBeVisible()
-    await expect(current(page)).toHaveText('Getting started')
+    await expect(page).toHaveURL(/\/docs\/workflows$/)
+    await expect(topic(page, 'Step-by-step workflows')).toBeVisible()
+    await expect(current(page)).toHaveText('Step-by-step workflows')
     // Next is pressed at the foot of a topic: the new one has to start at its top, not where the last one ended.
-    await expect(title(page, 'Getting started')).toBeInViewport()
+    await expect(title(page, 'Step-by-step workflows')).toBeInViewport()
     await expect(pager(page).getByRole('button', { name: /Previous.*What TestLookup is/ })).toBeVisible()
     assertHermetic(api, errors)
   })
@@ -127,23 +132,35 @@ test.describe('the in-app guide', () => {
     const everything = await sidebar(page).getByRole('button').count()
     expect(everything, 'the sidebar lists the guide').toBeGreaterThan(20)
 
+    // Issue 999: while something is typed the sidebar lists ranked results (links, one per topic, each with the
+    // words around its match) in place of the topic buttons. A heading that says the word is above a plain mention.
     await filter(page).fill('quarantine')
-    await expect(sidebar(page).getByRole('button', { name: 'Flaky tests' })).toBeVisible()
-    await expect(sidebar(page).getByRole('button', { name: 'Legal notice' })).toHaveCount(0)
-    expect(await sidebar(page).getByRole('button').count()).toBeLessThan(everything)
+    await expect(result(page, 'flaky')).toBeVisible()
+    await expect(result(page, 'flaky')).toHaveAttribute('href', '/docs/flaky#quarantine-on-the-flaky-tests-page')
+    await expect(result(page, 'flaky').locator('[data-doc-result-title]')).toContainText('Flaky tests')
+    await expect(result(page, 'legal')).toHaveCount(0)
+    await expect(sidebar(page).getByRole('button')).toHaveCount(0)
+    const found = await results(page).count()
+    expect(found).toBeGreaterThan(0)
+    expect(found).toBeLessThan(everything)
+    const kinds = await results(page).evaluateAll((links) => links.map((link) => link.getAttribute('data-doc-result-kind')))
+    expect(kinds[0], 'a heading match is first').toBe('heading')
+    expect(kinds.lastIndexOf('heading'), 'no text match above a heading match').toBeLessThan(kinds.indexOf('text'))
 
     // No title says "warranty": only the legal notice's own text and keywords do.
     await filter(page).fill('warranty')
-    await expect(sidebar(page).getByRole('button', { name: 'Legal notice' })).toBeVisible()
-    await expect(sidebar(page).getByRole('button', { name: 'Flaky tests' })).toHaveCount(0)
+    await expect(result(page, 'legal')).toBeVisible()
+    await expect(result(page, 'flaky')).toHaveCount(0)
 
     // "ten minutes" is in no title, summary or keyword: only the text of Getting started (and the introduction that
     // points to it) says how long the first run takes. If that sentence is reworded, pick another phrase here.
     await filter(page).fill('ten minutes')
-    await expect(sidebar(page).getByRole('button', { name: 'Getting started' }), 'the filter does not read the topics\' text').toBeVisible()
-    await expect(sidebar(page).getByRole('button', { name: 'Legal notice' })).toHaveCount(0)
+    await expect(result(page, 'getting-started'), 'the filter does not read the topics\' text').toBeVisible()
+    await expect(result(page, 'getting-started').locator('[data-doc-result-snippet] mark'), 'the snippet marks the match').toHaveText('ten minutes')
+    await expect(result(page, 'legal')).toHaveCount(0)
 
     await filter(page).fill('zzqx-not-a-word')
+    await expect(results(page)).toHaveCount(0)
     await expect(sidebar(page).getByRole('button')).toHaveCount(0)
     await expect(sidebar(page)).toContainText('No topic matches “zzqx-not-a-word”.')
     // Filtering the list does not close what is being read.

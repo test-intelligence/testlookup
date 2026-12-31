@@ -31,6 +31,8 @@ import PhasePipeline from './PhasePipeline'
 import BlockerRow from './BlockerRow'
 import { passRateText, verdictAge } from './health'
 import { safeHttpUrl } from './mapping'
+import { PASS_RATE_POPULATION } from './passRateLabels'
+import { decisionLabel } from '@/components/ui/statusVocabulary'
 
 const ICON_TILE: Record<GateDecision, { bg: string; fg: string; icon: typeof Clock }> = {
   go:              { bg: 'color-mix(in srgb, var(--status-passed) 14%, transparent)',  fg: 'var(--status-passed)', icon: CheckCircle2 },
@@ -54,17 +56,18 @@ interface GateCellProps {
   label: string
   value: string
   sub: string
+  title?: string
   /** Drives the value colour — defaults to neutral. */
   tone?: 'good' | 'bad' | 'neutral'
 }
 // W40 F-3 kept (D-3): not `MetricCard sm` — its value grows to 40 px in presentation mode in this one-third tile (rejected in W29d D-3).
-function GateCell({ label, value, sub, tone = 'neutral' }: GateCellProps) {
+function GateCell({ label, value, sub, tone = 'neutral', title }: GateCellProps) {
   const color =
     tone === 'good' ? 'var(--status-passed)'
     : tone === 'bad'  ? 'var(--status-failed)'
     : 'var(--color-text)'
   return (
-    <div data-gate-tile={label}>
+    <div data-gate-tile={label} title={title}>
       {/* W29d fit remedy 4: `leading-tight` on the eyebrow (its 16 px line made each tile row 2 px taller). */}
       <div className="eyebrow uppercase leading-tight text-[var(--color-text-muted)]">{label}</div>
       <div className="text-md tabular-nums font-semibold leading-none mt-1" style={{ color }}>{value}</div>
@@ -85,7 +88,9 @@ function GateTiles({ gate }: { gate: DerivedRelease['gate'] }) {
       <GateCell
         label="Pass rate"
         value={passRateText(gate.passRate)}
-        sub={gate.evidence ? `over ${plural(gate.evidence, 'test')}` : 'no test has run'}
+        // Issue 992: the headline pass rate names its population; the count is the Evidence tile beside it.
+        sub={gate.evidence ? PASS_RATE_POPULATION : 'no test has run'}
+        title={gate.evidence ? `Over ${plural(gate.evidence, 'test')}: each test counts once, by its latest result in this release.` : undefined}
         tone={tone}
       />
       <GateCell
@@ -252,7 +257,7 @@ export default function ReleaseCard({
         muted && 'opacity-60',
       )}
       style={{ borderColor: 'var(--color-border)' }}
-      aria-label={`${release.name}${release.version ? ' ' + release.version : ''} — ${gate.decision}`}
+      aria-label={`${release.name}${release.version ? ' ' + release.version : ''} — ${decisionLabel(gate.decision)}`}
       data-release-id={release.id}
     >
       {/* Identity + verdict cluster */}
@@ -266,7 +271,19 @@ export default function ReleaseCard({
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-md font-semibold text-[var(--color-text)] m-0 truncate max-w-[280px]" title={release.name}>{release.name}</h3>
+              <h3 className="text-md font-semibold text-[var(--color-text)] m-0 truncate max-w-[280px]" title={release.name}>
+                {/* Issue 1000: on a card that opens the release, the name is a real button. */}
+                {onClick ? (
+                  <button
+                    type="button"
+                    data-release-open=""
+                    className="max-w-full truncate text-left hover:underline"
+                    onClick={(e) => { e.stopPropagation(); onClick() }}
+                  >
+                    {release.name}
+                  </button>
+                ) : release.name}
+              </h3>
               {release.version && (
                 <code className="font-mono text-xs bg-[var(--color-bg-secondary)] border border-[var(--color-border)] px-1.5 py-px rounded-sm">{release.version}</code>
               )}

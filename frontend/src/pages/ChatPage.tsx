@@ -46,24 +46,32 @@ function SessionItem({
 }) {
   return (
     <div
-      className={`group flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
+      className={`flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
         active ? 'bg-[var(--color-bg-hover)] border border-[var(--color-border-light)]' : 'hover:bg-[var(--color-bg-secondary)]'
       }`}
       onClick={onSelect}
       data-testid="chat-session"
     >
       <MessageSquare className="w-3.5 h-3.5 text-[var(--color-text-muted)] shrink-0" />
-      <span className="text-sm text-[var(--color-text-secondary)] truncate flex-1" title={session.title ?? undefined}>
+      {/* Issue 1000: the title is a real button (it opens the conversation, as the row does). */}
+      <button
+        type="button"
+        aria-current={active ? 'true' : undefined}
+        onClick={(e) => { e.stopPropagation(); onSelect() }}
+        className="min-w-0 flex-1 truncate text-left text-sm text-[var(--color-text-secondary)] hover:text-[var(--color-text)] hover:underline"
+        title={session.title ?? undefined}
+      >
         {session.title || 'Conversation'}
-      </span>
+      </button>
+      {/* Issue 1000: always shown (it was drawn only while the pointer was over the row). */}
       <button
         type="button"
         onClick={(e) => { e.stopPropagation(); onDelete() }}
-        className="opacity-0 group-hover:opacity-100 text-[var(--color-text-muted)] hover:text-[var(--status-failed-ink)] transition-all"
+        className="shrink-0 rounded p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--status-failed-ink)] transition-colors"
         title="Delete this conversation"
         aria-label="Delete conversation"
       >
-        <Trash2 className="w-3 h-3" />
+        <Trash2 className="w-3.5 h-3.5" />
       </button>
     </div>
   )

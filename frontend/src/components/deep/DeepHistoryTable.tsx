@@ -7,7 +7,8 @@
  * focused run keeps what the page knows live. A row opens its run (built from the id only). No project to ask
  * about (All Projects with no focused run) → no history read and no chip.
  */
-import { useState, type CSSProperties } from 'react'
+import { useState, type CSSProperties, type MouseEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { Panel } from '@/components/ui/PanelHeader'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import SuiteBadge from '@/components/ui/SuiteBadge'
@@ -21,7 +22,12 @@ export interface DeepHistoryTableProps {
   /** The project the history is asked for; null → no read, no chip. */
   projectId: string | null
   onOpen: (runId: string) => void
+  /** The address a run's link carries (a middle click opens it in a new tab). Default: the page's `?run=`. */
+  hrefFor?: (runId: string) => string
 }
+
+/** The page's focused run lives in `?run=` (as `DeepInvestigationPage` builds it). */
+const DEFAULT_HREF = (runId: string) => `/deep-investigate?run=${encodeURIComponent(runId)}`
 
 const STATUS_CHIP: Record<NonNullable<DeepRunRow['status']>, { label: string; style: CSSProperties }> = {
   complete: { label: 'Complete', style: { background: 'var(--ui-success-bg)', border: '1px solid var(--ui-success-bd)', color: 'var(--ui-success-ink)' } },
@@ -32,9 +38,16 @@ const STATUS_CHIP: Record<NonNullable<DeepRunRow['status']>, { label: string; st
 const confInk = (v: number) => (v >= 0.8 ? 'var(--ui-success-ink)' : v >= 0.6 ? 'var(--ui-warning-ink)' : 'var(--ui-danger-ink)')
 const SUITE_LINK = (name: string) => `/test-management?tab=Test+Suites&suite=${encodeURIComponent(name)}`
 
-function Row({ row, onOpen }: { row: DeepRunRow; onOpen: () => void }) {
+function Row({ row, href, onOpen }: { row: DeepRunRow; href: string; onOpen: () => void }) {
   const unknown = <span className="text-[var(--color-text-faint)]">—</span>
   const chip = row.status ? STATUS_CHIP[row.status] : null
+  // Issue 1000: the run is a real link. A plain click opens it as the row does; a modified click is the browser's.
+  const openFromLink = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.stopPropagation()
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+    event.preventDefault()
+    onOpen()
+  }
   return (
     <Tr onClick={onOpen}>
       <Td>
@@ -44,7 +57,9 @@ function Row({ row, onOpen }: { row: DeepRunRow; onOpen: () => void }) {
         </div>
       </Td>
       <Td>
-        <span className="font-mono text-xs text-[var(--color-text)]">{row.runSeq != null ? `Run #${row.runSeq}` : row.runIdLabel}</span>
+        <Link to={href} data-run-link="" onClick={openFromLink} className="font-mono text-xs text-[var(--color-text)] hover:underline">
+          {row.runSeq != null ? `Run #${row.runSeq}` : row.runIdLabel}
+        </Link>
       </Td>
       <Td numeric>{row.failures}</Td>
       <Td numeric>{row.clusters ?? unknown}</Td>
@@ -74,7 +89,7 @@ function Row({ row, onOpen }: { row: DeepRunRow; onOpen: () => void }) {
   )
 }
 
-export default function DeepHistoryTable({ rows, projectId, onOpen }: DeepHistoryTableProps) {
+export default function DeepHistoryTable({ rows, projectId, onOpen, hrefFor = DEFAULT_HREF }: DeepHistoryTableProps) {
   const [mode, setMode] = useState<'recent' | 'investigated'>('recent')
   const [page, setPage] = useState(1)
   const first = useDeepHistory(projectId, 1)
@@ -136,7 +151,7 @@ export default function DeepHistoryTable({ rows, projectId, onOpen }: DeepHistor
                 </td>
               </tr>
             )}
-            {tableRows.map((r) => <Row key={r.runId} row={r} onOpen={() => onOpen(r.runId)} />)}
+            {tableRows.map((r) => <Row key={r.runId} row={r} href={hrefFor(r.runId)} onOpen={() => onOpen(r.runId)} />)}
           </tbody>
         </Table>
       </div>

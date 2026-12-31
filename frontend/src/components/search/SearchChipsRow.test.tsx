@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import SearchChipsRow from './SearchChipsRow'
+import SearchChipsRow, { SyntaxHelp } from './SearchChipsRow'
 import type { SearchParsed } from '@/types/search'
 
 const PARSED: SearchParsed = {
@@ -39,10 +39,13 @@ describe('SearchChipsRow (W12 SRCH-04)', () => {
     expect(items[1].className).toContain('--ui-warning-ink')
   })
 
-  it('notes alone still show the row (no Filters label), with the Syntax help', () => {
+  // Issue 999: Syntax left this row (it exists only after a search with a filter) for the always-shown
+  // `SearchSyntaxRow`, so the row no longer carries it.
+  it('notes alone still show the row (no Filters label); the Syntax help is not part of this row', () => {
     render(<SearchChipsRow parsed={{ ...PARSED, filters: [] }} onRemove={vi.fn()} />)
     expect(screen.queryByText('Filters')).toBeNull()
-    expect(screen.getByRole('button', { name: /Syntax/ })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getAllByRole('listitem')).toHaveLength(PARSED.notes.length)
+    expect(screen.queryByRole('button', { name: /Syntax/ })).toBeNull()
   })
 
   it('no filter and no note (or no parsed block): no row at all', () => {
@@ -53,7 +56,8 @@ describe('SearchChipsRow (W12 SRCH-04)', () => {
   })
 
   it('the Syntax help opens in the page with the eight keys and what each applies to', () => {
-    render(<SearchChipsRow parsed={PARSED} onRemove={vi.fn()} />)
+    render(<SyntaxHelp />)
+    expect(screen.getByRole('button', { name: /Syntax/ })).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(screen.getByRole('button', { name: /Syntax/ }))
     const rows = Array.from(document.querySelectorAll('[data-syntax-key]'))
     expect(rows).toHaveLength(8)

@@ -2210,7 +2210,16 @@ function CaseRow({
               className={SELECT_BOX}
             />
           )}
-          <span className="text-sm font-medium text-[var(--color-text)] truncate" title={tc.title}>{tc.title}</span>
+          {/* Issue 1000: the title is a real button (it opens the case, as the row does). */}
+          <button
+            type="button"
+            data-case-open=""
+            title={tc.title}
+            className="min-w-0 truncate text-left text-sm font-medium text-[var(--color-text)] hover:underline"
+            onClick={(event) => { event.stopPropagation(); onRowClick(tc) }}
+          >
+            {tc.title}
+          </button>
           {tc.ai_generated && <Sparkles className="h-3 w-3 text-[var(--status-flaky-ink)] flex-shrink-0" aria-label="AI generated" />}
           {tc.source === 'automation' && (
             <span
@@ -2903,6 +2912,8 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
   const [expandedPlan, setExpandedPlan] = useState<string | null>(linkedPlan.id)
   // TM-3 V1 / TM-5: what the open plan shows under its buttons: its test cases, its runs, or its history.
   const [planView, setPlanView] = useState<'history' | 'items' | 'runs'>('items')
+  /** Open or close a plan's card (its name, its chevron and its header all do this). */
+  const togglePlan = (planId: string) => { setExpandedPlan(expandedPlan === planId ? null : planId); setPlanView('items') }
   // TM-8: the plan whose Delete was clicked; the question shows under its buttons.
   const [deletingPlan, setDeletingPlan] = useState<string | null>(null)
   // TM-5: a run opens in place of the plans (`?planRun=<id>`); the list keeps its page and its open plan.
@@ -3083,12 +3094,23 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
               <div key={plan.id} className="card p-0">
                 <div
                   className="p-4 cursor-pointer hover:bg-[var(--color-bg-hover)]/50 transition-colors rounded-xl"
-                  onClick={() => { setExpandedPlan(expandedPlan === plan.id ? null : plan.id); setPlanView('items') }}
+                  onClick={() => togglePlan(plan.id)}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-3 mb-1">
-                        <h3 className="text-sm font-semibold text-[var(--color-text)] truncate">{plan.name}</h3>
+                        <h3 className="text-sm font-semibold text-[var(--color-text)] truncate">
+                          {/* Issue 1000: the name is a real button (it opens the plan, as the card's header does). */}
+                          <button
+                            type="button"
+                            data-plan-open={plan.id}
+                            aria-expanded={expandedPlan === plan.id}
+                            className="max-w-full truncate text-left hover:underline"
+                            onClick={(e) => { e.stopPropagation(); togglePlan(plan.id) }}
+                          >
+                            {plan.name}
+                          </button>
+                        </h3>
                         {/* Status selector — click stops propagation so it doesn't toggle expand */}
                         {!canWritePlans ? (
                           <span
@@ -3155,10 +3177,19 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
                         {plan.planned_start_date && <p>Start: {fmtPlannedDay(plan.planned_start_date)}</p>}
                         {plan.planned_end_date && <p>End: {fmtPlannedDay(plan.planned_end_date)}</p>}
                       </div>
-                      {expandedPlan === plan.id
-                        ? <ChevronUp className="h-4 w-4 text-[var(--color-text-muted)]" />
-                        : <ChevronDown className="h-4 w-4 text-[var(--color-text-muted)]" />
-                      }
+                      <button
+                        type="button"
+                        aria-expanded={expandedPlan === plan.id}
+                        aria-label={`${expandedPlan === plan.id ? 'Hide' : 'Show'} ${plan.name}`}
+                        title={expandedPlan === plan.id ? 'Hide the plan' : 'Show the plan'}
+                        className="flex-shrink-0 rounded p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]"
+                        onClick={(e) => { e.stopPropagation(); togglePlan(plan.id) }}
+                      >
+                        {expandedPlan === plan.id
+                          ? <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                          : <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                        }
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -3694,7 +3725,16 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
                       >
                         {suite.suite_name}
                       </Link>
-                    ) : suite.suite_name}
+                    ) : isEmpty ? suite.suite_name : (
+                      // Issue 1000: no page to link to, so the name is the button that shows the suite's cases.
+                      <button
+                        type="button"
+                        className="max-w-full truncate text-left hover:underline"
+                        onClick={e => { e.stopPropagation(); void handleExpandSuite(suite.suite_name) }}
+                      >
+                        {suite.suite_name}
+                      </button>
+                    )}
                   </h3>
                   {isEmpty ? (
                     <span className="text-xs px-1.5 py-0.5 rounded font-medium bg-[var(--ui-info-bg)] text-[var(--ui-info-ink)]">
@@ -3872,10 +3912,22 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
                   </div>
                 )}
               </div>
-              {isEmpty ? null : expandedSuite === suite.suite_name
-                ? <ChevronUp className="h-4 w-4 text-[var(--color-text-muted)] flex-shrink-0" />
-                : <ChevronDown className="h-4 w-4 text-[var(--color-text-muted)] flex-shrink-0" />
-              }
+              {isEmpty ? null : (
+                <button
+                  type="button"
+                  data-suite-toggle=""
+                  aria-expanded={expandedSuite === suite.suite_name}
+                  aria-label={`${expandedSuite === suite.suite_name ? 'Hide' : 'Show'} the test cases of ${suite.suite_name}`}
+                  title={expandedSuite === suite.suite_name ? 'Hide test cases' : 'Show test cases'}
+                  className="flex-shrink-0 rounded p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]"
+                  onClick={e => { e.stopPropagation(); void handleExpandSuite(suite.suite_name) }}
+                >
+                  {expandedSuite === suite.suite_name
+                    ? <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                    : <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                  }
+                </button>
+              )}
             </div>
           </div>
           {!isEmpty && expandedSuite === suite.suite_name && (

@@ -89,10 +89,16 @@ function LedgerRow({ entry }: { entry: AgentRunEntry }) {
         aria-expanded={expanded}
       >
         <td className="px-3 py-2.5">
-          <span className="inline-flex items-center gap-1.5 text-sm text-[var(--color-text)]">
+          {/* Issue 1000: the agent's name is a real button (it shows or hides the entry, as the row does). */}
+          <button
+            type="button"
+            aria-expanded={expanded}
+            className="inline-flex items-center gap-1.5 text-left text-sm text-[var(--color-text)] hover:underline"
+            onClick={(e) => { e.stopPropagation(); setExpanded((was) => !was) }}
+          >
             {expanded ? <ChevronDown className="h-3.5 w-3.5 text-[var(--color-text-muted)]" /> : <ChevronRight className="h-3.5 w-3.5 text-[var(--color-text-muted)]" />}
             <span className="capitalize">{entry.agent_id}</span>
-          </span>
+          </button>
         </td>
         <td className="px-3 py-2.5"><ModeChip mode={entry.mode} /></td>
         <td className="px-3 py-2.5 text-xs text-[var(--color-text-secondary)]">{entry.trigger}</td>

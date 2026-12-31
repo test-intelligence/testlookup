@@ -187,6 +187,41 @@ describe('Run page › Tests: a test opens in a side panel', () => {
   })
 })
 
+// ── Issue 1000: the test's name is a real link ───────────────────────────────
+
+describe('Run page › Tests: a row has a link on the test name (issue 1000)', () => {
+  beforeEach(() => {
+    path = ''
+    bodies.props = []
+    useTestCases.mockReturnValue({ data: { items: ROWS, total: 4, pages: 1 }, isLoading: false, error: undefined })
+  })
+  const nameLink = (id: string) => within(row(id)).getByRole('link')
+
+  it('every row names its test in a link to the test page, with a hover style', () => {
+    renderTab()
+    expect(ROWS.map((tc) => [nameLink(tc.id).textContent, nameLink(tc.id).getAttribute('href')])).toEqual(
+      ROWS.map((tc) => [tc.test_name, `/runs/r1/tests/${tc.id}`]),
+    )
+    expect(nameLink('f1').className).toContain('hover:underline')
+  })
+
+  it('a plain click on the link opens the test beside the list (once), and stays on the run', () => {
+    renderTab()
+    fireEvent.click(nameLink('f1'))
+    expect(path).toBe('/runs/r1')
+    expect(within(panel()).getByTestId('test-case-body')).toHaveTextContent('r1/f1 compact')
+    expect(new Set(bodies.props.map((props) => props.testId))).toEqual(new Set(['f1']))
+  })
+
+  it('a Ctrl-click on the link is left to the browser (a new tab): this tab neither opens the pane nor leaves the run', () => {
+    renderTab()
+    // jsdom opens no tab; what is checked is that neither the link nor the row acted on this page.
+    fireEvent.click(nameLink('f2'), { ctrlKey: true })
+    expect(path).toBe('/runs/r1')
+    expect(screen.queryByTestId('test-case-body')).toBeNull()
+  })
+})
+
 // ── W27a PAN-03: in the page, on the URL ─────────────────────────────────────
 
 const UUID = '9b1c2d3e-4f5a-4b6c-8d7e-0f1a2b3c4d5e'

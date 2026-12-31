@@ -422,7 +422,15 @@ export default function SuitesPage() {
                       <div className="flex items-center gap-2">
                         <FolderTree className="h-4 w-4 text-[var(--color-text-muted)]" />
                         {/* One line: "All Tests" broke as "All / Tests" in a squeezed column (P4 baselines). */}
-                        <span data-suite-name="" className="whitespace-nowrap font-medium text-[var(--color-text)]">{s.name}</span>
+                        {/* Issue 1000: a real link on the name (a middle click opens the suite in a new tab). */}
+                        <Link
+                          to={`/suites/${s.id}`}
+                          data-suite-name=""
+                          onClick={(e) => e.stopPropagation()}
+                          className="whitespace-nowrap font-medium text-[var(--color-text)] hover:underline"
+                        >
+                          {s.name}
+                        </Link>
                         {s.is_default && (
                           <span className="inline-flex items-center gap-1 rounded bg-[var(--status-broken-bg)]/10 px-1.5 py-0.5 text-2xs font-medium text-[var(--status-broken-ink)] ring-1 ring-[var(--status-broken)]/30">
                             <Star className="h-3 w-3" /> Default
