@@ -784,9 +784,11 @@ function ReleaseDetailPanel({ releaseId, onEvaluate, evaluating = false, slot, i
             // over the latest result per test). This one counts every execution, so it is named for that.
             { label: ALL_EXECUTIONS_LABEL, value: passRate,  color: passColor },
           ].map(({ label, value, color }) => (
-            <div key={label} className="card py-2.5" data-release-metric={label}>
+            // The figure sits at the foot of its tile: "ALL EXECUTIONS" is two lines in a tile of ~120 px, and with
+            // the figure straight under the label the fifth one was drawn a line lower than the other four.
+            <div key={label} className="card flex flex-col justify-between py-2.5" data-release-metric={label}>
               <p className="eyebrow text-[var(--color-text-muted)] uppercase">{label}</p>
-              <p className={clsx('text-xl font-bold tabular-nums mt-0.5', color)}>{value}</p>
+              <p className={clsx('text-xl font-bold tabular-nums mt-0.5', color)} data-release-metric-figure="">{value}</p>
             </div>
           ))}
         </div>

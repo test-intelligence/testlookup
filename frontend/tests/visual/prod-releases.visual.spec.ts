@@ -104,6 +104,10 @@ for (const theme of THEMES_WITH_PAPER) {
       for (const tile of await tiles.all()) expect(await textPastContentBox(tile), `${await tile.getAttribute('data-release-metric')} stays inside its tile`).toBe(0)
       const tileHeights = await tiles.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)))
       expect(Math.max(...tileHeights), 'a tile is a label and a figure, no taller').toBeLessThan(100)
+      // The five figures share a line, whatever the labels above them do ("ALL EXECUTIONS" is two lines here).
+      const figureTops = await detail.locator('[data-release-metric-figure]').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)))
+      expect(figureTops).toHaveLength(5)
+      expect(Math.max(...figureTops) - Math.min(...figureTops), 'the five figures are drawn on one line').toBeLessThanOrEqual(1)
       const note = detail.locator('[data-release-metric-note]')
       await expect(note).toHaveText('All executions: pass rate, averaged over the linked runs.')
       expect((await note.boundingBox())?.height ?? Infinity, 'the note is one line').toBeLessThan(24)
