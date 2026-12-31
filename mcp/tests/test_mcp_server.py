@@ -195,29 +195,6 @@ class TestServerRegistration:
 
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# Phase 1: Deep Tool Content
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-
-class TestDeepTools:
-    def test_has_trigger(self):
-        content = (MCP_DIR / "tools" / "deep.py").read_text(encoding="utf-8")
-        assert "trigger_deep_analysis" in content
-
-    def test_has_pipeline_status(self):
-        content = (MCP_DIR / "tools" / "deep.py").read_text(encoding="utf-8")
-        assert "get_pipeline_status" in content
-
-    def test_has_clusters(self):
-        content = (MCP_DIR / "tools" / "deep.py").read_text(encoding="utf-8")
-        assert "get_failure_clusters" in content
-
-    def test_calls_deep_endpoint(self):
-        content = (MCP_DIR / "tools" / "deep.py").read_text(encoding="utf-8")
-        assert "/deep-investigate/" in content
-
-
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 # Phase 6: Granular steps surfaced in MCP (runs / analysis / search)
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 

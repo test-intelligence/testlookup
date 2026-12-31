@@ -10,7 +10,7 @@ Beyond reads, the server carries **write-path tools** so an agent can close the 
 
 ## Install (from source)
 
-The server is not published to a package or MCP registry. Run it from a clone of the repository with Python 3.11 (the version the container image uses):
+The server is not published to a package or MCP registry. Run it from a clone of the repository with Python 3.11 or newer (the container image uses 3.14):
 
 ```bash
 git clone https://github.com/test-intelligence/testlookup.git
@@ -43,7 +43,7 @@ The MCP server calls the TestLookup API as the caller, with a JWT access token, 
 
 **API keys.** A key (`qai_...`) is the credential for a client that stores one long-lived value. The server passes it to the API in `X-API-Key`, and the API enforces the key's scopes, project and expiry on every call. Give an assistant a key with the `project:read` scope, bound to one project, with an expiry; add `project:write` or `ai` only for what it should do. A key with no scopes has its owner's full access. API-key sign-in over the network is off until you set `TESTLOOKUP_MCP_API_KEY_AUTH=true`, because a key is a long-lived single-factor credential. With the setting off, a key is refused like any invalid token.
 
-**OAuth sign-in.** A client that knows only the `/mcp` address (ChatGPT, a Claude connector) can find TestLookup's sign-in, send its user there to approve the connection, and get a token for one project and the permissions the person chose. It is off until you set `TESTLOOKUP_MCP_OAUTH=true` here and `MCP_OAUTH_ENABLED=true` on the API; the other two credentials keep working beside it. With it on, the server also needs its own public address, the web address that issues the tokens and a secret it shares with the API, and does not start without them. It then answers a request without a valid credential with a `401` that names `/.well-known/oauth-protected-resource/mcp`, and serves that document. An OAuth token works only at the MCP server it was issued for: the server proves to the API that a request comes through it, and the API refuses the token without that proof. The steps are in [Sign in with OAuth](../user-guide/assistant-connectors.md#sign-in-with-oauth), the reasoning in [the design](../docs/architecture/mcp-oauth-design.md). It was tested with the MCP SDK's OAuth client, not with ChatGPT or Claude themselves.
+**OAuth sign-in.** A client that knows only the `/mcp` address (ChatGPT, a Claude connector) can find TestLookup's sign-in, send its user there to approve the connection, and get a token for one project and the permissions the person chose. It is off until you set `TESTLOOKUP_MCP_OAUTH=true` here and `MCP_OAUTH_ENABLED=true` on the API; the other two credentials keep working beside it. With it on, the server also needs its own public address, the web address that issues the tokens and a secret it shares with the API, and does not start without them. It then answers a request without a valid credential with a `401` that names `/.well-known/oauth-protected-resource/mcp`, and serves that document. An OAuth token works only at the MCP server it was issued for: the server proves to the API that a request comes through it, and the API refuses the token without that proof. The steps are in [Sign in with OAuth](../user-guide/assistant-connectors.md#sign-in-with-oauth), the reasoning in [the design](../docs/architecture/mcp-oauth-design.md). The tests use the MCP SDK's OAuth client. On 30 December 2026 Claude and ChatGPT also signed in this way from their websites and called read tools.
 
 To get an access token for a network client, log in as the user the agent should act as (access tokens last 30 minutes unless the server's `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` says otherwise):
 
@@ -78,7 +78,7 @@ Most MCP clients take a server entry of this shape. Use the Python interpreter t
 }
 ```
 
-Where the block goes depends on the client: `claude_desktop_config.json` for Claude Desktop, `.mcp.json` for Claude Code, `.cursor/mcp.json` for Cursor. Some clients (VS Code's `.vscode/mcp.json`, for example) name the top-level key `servers` instead of `mcpServers`; check your client's documentation. Not every client expands `${...}` in `env`; if yours does not, set the variable in the environment the client starts from.
+Where the block goes depends on the client: `claude_desktop_config.json` for Claude Desktop, `.mcp.json` for Claude Code and VS Code ([VS Code steps](../user-guide/agent-cookbook.md#vs-code)), `.cursor/mcp.json` for Cursor. Some files (VS Code's older `.vscode/mcp.json`, for example) name the top-level key `servers` instead of `mcpServers`; check your client's documentation. Not every client expands `${...}` in `env`; if yours does not, set the variable in the environment the client starts from.
 
 ### Streamable HTTP clients (Claude Code, Codex, hosted connectors)
 

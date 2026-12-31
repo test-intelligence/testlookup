@@ -12,7 +12,7 @@ Accepts and logs a batch of frontend errors and Web Vitals.
 Returns 202 for an accepted batch — the browser fires-and-forgets this call.
 A batch with more than 50 errors or 50 vitals is refused with 422.
 
-Source: [backend/app/routers/observability.py:130](../../../backend/app/routers/observability.py#L130).
+Source: [backend/app/routers/observability.py:168](../../../backend/app/routers/observability.py#L168).
 
 Dependency chain: .
 
