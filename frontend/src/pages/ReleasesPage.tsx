@@ -766,26 +766,35 @@ function ReleaseDetailPanel({ releaseId, onEvaluate, evaluating = false, slot, i
       {/* Metrics strip */}
       {/* In the pane: as many tiles a row as fit at 140 px (a "100.0%" in
           text-xl keeps ≥ 40 px of slack on DejaVu): two at 1280, three at 1440. */}
-      <div
-        className={inPane
-          ? 'grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-2'
-          : 'grid grid-cols-2 sm:grid-cols-5 gap-2'}
-      >
-        {[
-          { label: 'Runs',    value: m.total_runs ?? 0,    color: 'text-[var(--color-text-secondary)]', note: undefined },
-          { label: 'Tests',   value: m.total_tests ?? 0,   color: 'text-[var(--color-text-secondary)]', note: undefined },
-          { label: 'Passed',  value: m.total_passed ?? 0,  color: 'text-[var(--status-passed-ink)]', note: undefined },
-          { label: 'Failed',  value: m.total_failed ?? 0,  color: 'text-[var(--status-failed-ink)]', note: undefined },
-          // Issue 992: NOT the release's headline pass rate (that one is on the card and in the gate panel,
-          // over the latest result per test). This one counts every execution, so it is named for that.
-          { label: ALL_EXECUTIONS_LABEL, value: passRate,  color: passColor, note: ALL_EXECUTIONS_NOTE },
-        ].map(({ label, value, color, note }) => (
-          <div key={label} className="card py-2.5" data-release-metric={label}>
-            <p className="eyebrow text-[var(--color-text-muted)] uppercase">{label}</p>
-            <p className={clsx('text-xl font-bold tabular-nums mt-0.5', color)}>{value}</p>
-            {note && <p className="text-2xs text-[var(--color-text-faint)]">{note}</p>}
-          </div>
-        ))}
+      <div data-release-metrics="">
+        <div
+          className={inPane
+            ? 'grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-2'
+            // The fifth column is a little wider: "EXECUTIONS" is one word of ~85 px on CI's DejaVu and an equal
+            // fifth leaves 76 px inside the tile (the word was drawn over the padding). The four count tiles keep
+            // ~72 px, room for five digits.
+            : 'grid grid-cols-2 sm:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.2fr)] gap-2'}
+        >
+          {[
+            { label: 'Runs',    value: m.total_runs ?? 0,    color: 'text-[var(--color-text-secondary)]' },
+            { label: 'Tests',   value: m.total_tests ?? 0,   color: 'text-[var(--color-text-secondary)]' },
+            { label: 'Passed',  value: m.total_passed ?? 0,  color: 'text-[var(--status-passed-ink)]' },
+            { label: 'Failed',  value: m.total_failed ?? 0,  color: 'text-[var(--status-failed-ink)]' },
+            // Issue 992: NOT the release's headline pass rate (that one is on the card and in the gate panel,
+            // over the latest result per test). This one counts every execution, so it is named for that.
+            { label: ALL_EXECUTIONS_LABEL, value: passRate,  color: passColor },
+          ].map(({ label, value, color }) => (
+            <div key={label} className="card py-2.5" data-release-metric={label}>
+              <p className="eyebrow text-[var(--color-text-muted)] uppercase">{label}</p>
+              <p className={clsx('text-xl font-bold tabular-nums mt-0.5', color)}>{value}</p>
+            </div>
+          ))}
+        </div>
+        {/* What "All executions" counts, as one line under the strip. Inside its tile the note wrapped to four
+            lines on the release's own page (five tiles of ~108 px) and made every tile twice as tall. */}
+        <p className="mt-1.5 text-xs text-[var(--color-text-muted)]" data-release-metric-note="">
+          {ALL_EXECUTIONS_LABEL}: {ALL_EXECUTIONS_NOTE}.
+        </p>
       </div>
 
       {/* REL-01: the recorded verdict, its scorecard, every blocking reason

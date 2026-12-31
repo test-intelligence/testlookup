@@ -17,6 +17,7 @@
  * Linux).
  */
 import { expect, test, type Page } from '@playwright/test'
+import { textPastContentBox } from '../lib/inPageGeometry'
 import { assertHermetic, PINNED, TALL_VIEWPORT, THEMES_WITH_PAPER, visualRegion } from '../lib/production-pages'
 import { networkQuiet, openRollout } from '../lib/rollout'
 import { HOTFIX_GO, RELEASE, releasesHandlers, SYNC_OFFLINE } from './production/fixtures-releases'
@@ -96,6 +97,16 @@ for (const theme of THEMES_WITH_PAPER) {
       await networkQuiet(page, api)
       // The detail's body: the metrics, the gate panel, the pack panel, the outcome, the phases with their chips.
       const detail = page.locator('div.space-y-5').filter({ has: page.locator('#gate') }).last()
+      // The five tiles: no label or figure reaches into its tile's padding, and the note about what "All executions"
+      // counts is one line under them (inside its ~108 px tile it wrapped to four lines and doubled every tile).
+      const tiles = detail.locator('[data-release-metric]')
+      await expect(tiles).toHaveCount(5)
+      for (const tile of await tiles.all()) expect(await textPastContentBox(tile), `${await tile.getAttribute('data-release-metric')} stays inside its tile`).toBe(0)
+      const tileHeights = await tiles.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)))
+      expect(Math.max(...tileHeights), 'a tile is a label and a figure, no taller').toBeLessThan(100)
+      const note = detail.locator('[data-release-metric-note]')
+      await expect(note).toHaveText('All executions: pass rate, averaged over the linked runs.')
+      expect((await note.boundingBox())?.height ?? Infinity, 'the note is one line').toBeLessThan(24)
       await visualRegion(page, 'releases-gate-panel', theme, detail)
       assertHermetic(api, errors)
     })

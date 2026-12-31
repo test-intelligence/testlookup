@@ -477,7 +477,12 @@ describe('ReleasesPage — the release detail in a side panel (P5)', () => {
     expect(tile(screen.getByRole('complementary'))).toHaveTextContent(/^90\.0%$/)
     // Issue 992: the strip's rate is named for its population and no tile in it is a bare "Pass rate".
     const strip = screen.getByRole('complementary').querySelector('[data-release-metric="All executions"]') as HTMLElement
-    expect(strip).toHaveTextContent('All executions90.0%pass rate, averaged over the linked runs')
+    expect(strip).toHaveTextContent(/^All executions90\.0%$/)
+    // What it counts is ONE line under the strip, not inside the tile: there it wrapped to four lines on the
+    // release's own page and made all five tiles twice as tall.
+    const note = screen.getByRole('complementary').querySelector('[data-release-metric-note]') as HTMLElement
+    expect(note).toHaveTextContent(/^All executions: pass rate, averaged over the linked runs\.$/)
+    expect(strip.contains(note)).toBe(false)
     expect(screen.getByRole('complementary').querySelector('[data-release-metric="Pass Rate"], [data-release-metric="Pass rate"]')).toBeNull()
   })
 
