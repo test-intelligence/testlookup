@@ -48,6 +48,9 @@ class Wire:
         self.requests: list[httpx.Request] = []
         #: keyword arguments of every resolve_commit_range call
         self.commit_range_calls: list[dict[str, Any]] = []
+        #: a test's own answer: called first, and a response it returns (or an
+        #: exception it raises) replaces the normal one; None means "as normal"
+        self.answer: Any = None
 
     # ── fake server ───────────────────────────────────────────────────────
 
@@ -62,6 +65,10 @@ class Wire:
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         path, method = request.url.path, request.method
+        if self.answer is not None:
+            special = self.answer(request)
+            if special is not None:
+                return special
         if path == "/api/v1/stream/sessions" and method == "POST":
             if not self._authenticated(request):
                 return httpx.Response(401, json={"detail": "Could not validate credentials"})
@@ -153,9 +160,13 @@ class _PytestGroup:
 class PytestParser:
     def __init__(self) -> None:
         self.group = _PytestGroup()
+        self.ini: dict[str, Any] = {}
 
     def getgroup(self, *_args: Any, **_kwargs: Any) -> _PytestGroup:
         return self.group
+
+    def addini(self, name: str, help: str = "", type: Any = None, default: Any = None) -> None:
+        self.ini[name] = default
 
 
 class _PytestPluginManager:
@@ -169,12 +180,18 @@ class _PytestPluginManager:
 class PytestConfig:
     """The two pieces of ``pytest.Config`` the plugin's hooks touch."""
 
-    def __init__(self, options: dict[str, Any]) -> None:
+    def __init__(self, options: dict[str, Any], ini: Optional[dict[str, Any]] = None) -> None:
         self._options = options
+        self._ini = ini
         self.pluginmanager = _PytestPluginManager()
 
     def getoption(self, name: str, default: Any = None) -> Any:
         return self._options.get(name, default)
+
+    def getini(self, name: str) -> Any:
+        if self._ini is None or name not in self._ini:
+            raise ValueError(f"unknown configuration value: {name!r}")  # as pytest does
+        return self._ini[name]
 
 
 class PytestReport:
@@ -211,3 +228,62 @@ def write_properties(path: Path, **keys: str) -> None:
     names = {"api_key": "testlookup.api.key", "ca_cert_path": "testlookup.ca_cert_path"}
     lines = [f"{names.get(k, 'testlookup.' + k)}={v}" for k, v in keys.items()]
     path.write_bytes(("\n".join(lines) + "\n").encode())
+
+
+class PytestSession:
+    def __init__(self, config: PytestConfig, exitstatus: int = 0) -> None:
+        self.config, self.exitstatus = config, exitstatus
+
+
+class PytestRun:
+    """What one pytest session printed for TestLookup, and how it ended."""
+
+    def __init__(self) -> None:
+        self.header: list[str] = []
+        self.summary: list[str] = []
+        self.exitstatus = 0
+        self.plugin: Any = None
+
+    def write_line(self, line: str, **_markup: Any) -> None:  # pytest's TerminalReporter
+        self.summary.append(line)
+
+    @property
+    def lines(self) -> list[str]:
+        return self.header + self.summary
+
+
+def run_pytest_session(
+    *, ini: Optional[dict[str, Any]] = None, exitstatus: int = 0, quiet: bool = False,
+    results: int = 1, **flags: Any,
+) -> PytestRun:
+    """A whole pytest session in pytest's own hook order, with what it printed.
+
+    Unlike ``run_pytest_plugin`` the plugin need not activate. ``quiet`` is
+    ``pytest -q``: pytest then asks no plugin for a header line. ``exitstatus``
+    is what the tests themselves earned; ``ini`` sets pytest.ini values.
+    """
+    parser = PytestParser()
+    tr.pytest_addoption(parser)
+    options = dict(parser.group.defaults)
+    for name, value in flags.items():
+        option = "--testlookup-" + name.replace("_", "-")
+        assert option in options, f"pytest has no {option} option"
+        options[option] = value
+    config = PytestConfig(options, {**parser.ini, **(ini or {})})
+    session, run = PytestSession(config, exitstatus), PytestRun()
+    tr.pytest_configure(config)
+    run.plugin = plugin = config.pluginmanager.plugins.get("testlookup_live")
+    if plugin is not None:
+        plugin.pytest_sessionstart(session)
+    if not quiet:  # the terminal reporter's sessionstart runs last
+        run.header = list(tr.pytest_report_header(config) or [])
+    for index in range(results):
+        if plugin is not None:
+            plugin.pytest_runtest_logreport(PytestReport(f"tests/test_a.py::test_{index}"))
+    # pluggy calls the later-registered plugin first: the instance, then the module.
+    if plugin is not None:
+        plugin.pytest_sessionfinish(session, session.exitstatus)
+    tr.pytest_sessionfinish(session, session.exitstatus)
+    tr.pytest_terminal_summary(run, exitstatus, config)
+    run.exitstatus = session.exitstatus
+    return run

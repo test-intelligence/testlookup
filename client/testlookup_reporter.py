@@ -50,6 +50,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import socket
 import ssl
 import time
@@ -269,6 +270,9 @@ class ConfigLoader:
         # TESTLOOKUP_CAPTURE_HTTP is read by http_capture.capture_enabled, NOT ENV_MAP: every ENV_MAP
         # variable must act on all three paths, and only the pytest plugin captures.
         "testlookup.capture_http":      ("reporting", "capture_http"),
+        # Strict mode (issue 985) -- pytest plugin only: a run that was meant to report and did
+        # not exits non-zero. TESTLOOKUP_STRICT is read by the plugin, NOT ENV_MAP (same rule).
+        "testlookup.strict":            ("reporting", "strict"),
         # TLS — reference K3s install / dev convenience. Either point at a custom CA bundle
         # (preferred — preserves verification) or disable verification entirely.
         "testlookup.ca_cert_path": ("auth", "ca_cert_path"),
@@ -368,38 +372,47 @@ class ConfigLoader:
             logger.warning("Failed to parse config file %s: %s", path, exc)
             return {}
 
+    @staticmethod
+    def _properties_pairs(path) -> list[tuple[str, str]]:
+        """Every ``key = value`` line of a .properties file, in file order.
+
+        Lines starting with ``#`` or ``!`` are comments; blank lines are
+        skipped. Each remaining line is split on the first ``=`` or ``:``.
+        """
+        pairs: list[tuple[str, str]] = []
+        with open(path, "r", encoding="utf-8") as f:
+            for raw in f:
+                line = raw.strip()
+                if not line or line.startswith("#") or line.startswith("!"):
+                    continue
+                sep_idx = -1
+                for sep in ("=", ":"):
+                    idx = line.find(sep)
+                    if idx >= 0 and (sep_idx < 0 or idx < sep_idx):
+                        sep_idx = idx
+                if sep_idx < 0:
+                    continue
+                pairs.append((line[:sep_idx].strip(), line[sep_idx + 1:].strip()))
+        return pairs
+
     @classmethod
     def _parse_properties(cls, path) -> dict[str, Any]:
         """Parse a Java-style .properties file with testlookup.* canonical keys.
 
-        Lines starting with ``#`` or ``!`` are comments; blank lines are
-        skipped. Each remaining line is split on the first ``=`` or ``:``.
-        Unknown keys are ignored with a debug log; recognised keys land in
-        the canonical nested config so the rest of the loader behaves as if
-        the values had come from YAML.
+        Unknown keys are ignored with a debug log (the pytest plugin names
+        them in its header, see ``unknown_file_keys``); recognised keys land
+        in the canonical nested config so the rest of the loader behaves as
+        if the values had come from YAML.
         """
         config: dict[str, Any] = {}
         try:
-            with open(path, "r", encoding="utf-8") as f:
-                for raw in f:
-                    line = raw.strip()
-                    if not line or line.startswith("#") or line.startswith("!"):
-                        continue
-                    sep_idx = -1
-                    for sep in ("=", ":"):
-                        idx = line.find(sep)
-                        if idx >= 0 and (sep_idx < 0 or idx < sep_idx):
-                            sep_idx = idx
-                    if sep_idx < 0:
-                        continue
-                    key = line[:sep_idx].strip()
-                    val = line[sep_idx + 1:].strip()
-                    target = cls.CANONICAL_MAP.get(key)
-                    if not target:
-                        logger.debug("Unknown testlookup.properties key %r — ignored", key)
-                        continue
-                    section, leaf = target
-                    config.setdefault(section, {})[leaf] = val
+            for key, val in cls._properties_pairs(path):
+                target = cls.CANONICAL_MAP.get(key)
+                if not target:
+                    logger.debug("Unknown testlookup.properties key %r — ignored", key)
+                    continue
+                section, leaf = target
+                config.setdefault(section, {})[leaf] = val
         except Exception as exc:
             logger.warning("Failed to parse properties file %s: %s", path, exc)
             return {}
@@ -435,6 +448,167 @@ class ConfigLoader:
             if cur is None:
                 return default
         return cur if cur != "" else default
+
+    #: YAML keys read straight from the file, with no testlookup.* / TESTLOOKUP_* twin.
+    YAML_ONLY_PATHS = frozenset({
+        "reporting.client_name", "reporting.batch_size", "reporting.batch_interval_ms",
+    })
+
+    @classmethod
+    def known_yaml_paths(cls) -> frozenset:
+        """Every ``section.key`` this SDK reads from a YAML config file."""
+        targets = list(cls.CANONICAL_MAP.values()) + list(cls.ENV_MAP.values())
+        return frozenset(".".join(target) for target in targets) | cls.YAML_ONLY_PATHS
+
+    @classmethod
+    def unknown_file_keys(cls) -> list[tuple[str, Optional[str]]]:
+        """Keys in the discovered config file that nothing reads.
+
+        Returns ``(key, the known key it most resembles or None)`` pairs: every
+        ``testlookup.*`` key of a properties file that is not in
+        ``CANONICAL_MAP``, or every ``section.key`` of a YAML file that is not
+        in ``known_yaml_paths()``. Only names are returned, never values.
+        Best-effort: a file that cannot be read gives an empty list.
+        """
+        try:
+            path = cls._find_config_file()
+            if path is None:
+                return []
+            if str(path).endswith(".properties"):
+                known = list(cls.CANONICAL_MAP)
+                found = [
+                    key for key, _ in cls._properties_pairs(path)
+                    if key.startswith("testlookup.") and _PRINTABLE_NAME.match(key)
+                ]
+                return [
+                    (key, _nearest(key, known, prefix="testlookup."))
+                    for key in dict.fromkeys(found) if key not in cls.CANONICAL_MAP
+                ]
+            import yaml  # type: ignore[import-untyped]
+            with open(path, "r", encoding="utf-8") as f:
+                data = yaml.safe_load(f)
+            if not isinstance(data, dict):
+                return []
+            found = []
+            for section, value in data.items():
+                if isinstance(value, dict):
+                    found.extend(f"{section}.{leaf}" for leaf in value)
+                else:
+                    found.append(str(section))
+            known_paths = cls.known_yaml_paths()
+            unknown: list[tuple[str, Optional[str]]] = []
+            for key in dict.fromkeys(found):
+                if key in known_paths or not _PRINTABLE_NAME.match(key):
+                    continue
+                # A testlookup.* key belongs in a properties file; name its YAML place.
+                target = cls.CANONICAL_MAP.get(key)
+                unknown.append((key, ".".join(target) if target else _nearest(key, sorted(known_paths))))
+            return unknown
+        except Exception as exc:  # noqa: BLE001 - a hint, never a reason to fail
+            logger.debug("Could not check the config file for unknown keys (%s)", type(exc).__name__)
+            return []
+
+
+# ── Setting names ─────────────────────────────────────────────────────────────
+#
+# A misspelt setting is silent: TESTLOOKUP_APIKEY is simply never read, and the
+# run reports nothing. The pytest plugin names such near-misses once, in its
+# header (issue 985). Everything here returns names only, never a value.
+
+_ENV_PREFIX = "TESTLOOKUP_"
+#: Variables this SDK reads outside ``ConfigLoader.ENV_MAP`` (pytest plugin only).
+EXTRA_ENV_NAMES = ("TESTLOOKUP_CAPTURE_HTTP", "TESTLOOKUP_STRICT")
+#: Read by the TestLookup CLI or MCP server and not by this SDK. Never a
+#: misspelling. (The CLI's TESTLOOKUP_URL and TESTLOOKUP_API_KEY are in ENV_MAP.)
+OTHER_TOOL_ENV_NAMES = frozenset({
+    "TESTLOOKUP_PROFILE", "TESTLOOKUP_CONFIG_DIR", "TESTLOOKUP_API_URL", "TESTLOOKUP_WEB_URL",
+    "TESTLOOKUP_USERNAME", "TESTLOOKUP_PASSWORD", "TESTLOOKUP_ACCESS_TOKEN", "TESTLOOKUP_ENV_FILE",
+    "TESTLOOKUP_REQUEST_TIMEOUT", "TESTLOOKUP_AUTH_TIMEOUT", "TESTLOOKUP_AUTH_MAX_CONNECTIONS",
+})
+OTHER_TOOL_ENV_PREFIXES = ("TESTLOOKUP_MCP_", "TESTLOOKUP_TELEMETRY_", "TESTLOOKUP_OTLP_")
+#: How alike two names must be (difflib ratio, shared prefix removed) to count
+#: as a misspelling. High on purpose: the server, its deploy scripts and its CI
+#: use many other TESTLOOKUP_* names that must not be called typos.
+NEAR_MISS_CUTOFF = 0.8
+#: Only names of this shape are ever printed, so a stray secret is not.
+_PRINTABLE_NAME = re.compile(r"[A-Za-z0-9_.\-]{1,64}\Z")
+
+
+def known_env_names() -> tuple[str, ...]:
+    """Every ``TESTLOOKUP_*`` variable this SDK reads, built from ``ENV_MAP``."""
+    return tuple(ConfigLoader.ENV_MAP) + EXTRA_ENV_NAMES
+
+
+def _nearest(name: str, candidates: Any, prefix: str = "") -> Optional[str]:
+    """The known name a misspelt one most likely meant, or None.
+
+    Names are compared without their shared prefix, which would otherwise
+    make every pair look alike. A name that differs only in case or
+    punctuation (``APIKEY`` / ``API_KEY``) always matches.
+    """
+    import difflib
+
+    def bare(value: str) -> str:
+        return value[len(prefix):].lower() if value.lower().startswith(prefix.lower()) else value.lower()
+
+    def squashed(value: str) -> str:
+        return "".join(ch for ch in bare(value) if ch.isalnum())
+
+    by_bare: dict[str, str] = {}
+    for candidate in candidates:
+        if squashed(candidate) == squashed(name):
+            return candidate
+        by_bare.setdefault(bare(candidate), candidate)
+    close = difflib.get_close_matches(bare(name), list(by_bare), n=1, cutoff=NEAR_MISS_CUTOFF)
+    return by_bare[close[0]] if close else None
+
+
+def unknown_env_settings(environ: Any = None) -> list[tuple[str, str]]:
+    """Set ``TESTLOOKUP_*`` variables that look like a misspelt setting.
+
+    Returns ``(name as set, the setting it resembles)`` pairs. A variable
+    with no near match is left alone: it most likely belongs to another
+    TestLookup tool. Never raises.
+    """
+    try:
+        env = os.environ if environ is None else environ
+        known = known_env_names()
+        found: list[tuple[str, str]] = []
+        for name in list(env):
+            upper = name.upper()
+            if not upper.startswith(_ENV_PREFIX) or name in known or not env.get(name):
+                continue
+            if upper in OTHER_TOOL_ENV_NAMES or upper.startswith(OTHER_TOOL_ENV_PREFIXES):
+                continue
+            if not _PRINTABLE_NAME.match(name):
+                continue
+            guess = _nearest(upper, known, prefix=_ENV_PREFIX)
+            if guess:
+                found.append((name, guess))
+        return sorted(found)
+    except Exception as exc:  # noqa: BLE001 - a hint, never a reason to fail
+        logger.debug("Could not check the environment for misspelt settings (%s)", type(exc).__name__)
+        return []
+
+
+def setting_hints(limit: int = 5) -> list[str]:
+    """One plain line per misspelt variable or unread config-file key (at most ``limit``)."""
+    hints: list[str] = []
+    try:
+        pairs: list[tuple[str, Optional[str]]] = list(unknown_env_settings())
+        pairs += ConfigLoader.unknown_file_keys()
+        for name, guess in pairs:
+            if not _PRINTABLE_NAME.match(str(name)):
+                continue
+            hint = f"testlookup: unknown setting {name}"
+            if guess:
+                hint += f" (did you mean {guess}?)"
+            hints.append(hint)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Could not build the setting hints (%s)", type(exc).__name__)
+    if len(hints) > limit:
+        hints = hints[:limit] + [f"testlookup: ... and {len(hints) - limit} more unknown settings"]
+    return hints
 
 
 # ── CI-context config bridge ──────────────────────────────────────────────────
@@ -477,6 +651,31 @@ def _blames_run_context(resp: Any) -> bool:
         return locates_run_context(resp.json())
     except Exception:
         return False
+
+
+# ── Why a send failed ─────────────────────────────────────────────────────────
+
+def _status_class(status: Any) -> str:
+    """An HTTP status as the class the pytest plugin prints."""
+    if status == 401:
+        return "rejected (401)"
+    if status == 403:
+        return "refused (403)"
+    return f"HTTP {status}"
+
+
+def _failure_class(exc: BaseException) -> str:
+    """``unreachable`` / ``rejected (401)`` / ``refused (403)`` / ``HTTP <status>`` /
+    ``error (<type>)``. Never the exception's message, which can quote a URL or a header."""
+    try:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        if isinstance(status, int):
+            return _status_class(status)
+        if isinstance(exc, (httpx.TransportError, httpx.TimeoutException)):
+            return "unreachable"
+    except Exception:  # noqa: BLE001
+        pass
+    return f"error ({type(exc).__name__})"
 
 
 # ── Credentials and TLS ───────────────────────────────────────────────────────
@@ -904,6 +1103,9 @@ class LiveSession:
     #: The longest one batch may spend retrying. The pytest plugin lowers it
     #: on its own session (``PYTEST_MAX_RETRY_TOTAL_SECONDS``).
     retry_cap_seconds: float = MAX_RETRY_TOTAL_SECONDS
+    #: Why the most recent failed batch failed, as a class (see
+    #: ``_failure_class``); None while every batch went through.
+    last_failure: Optional[str] = None
 
     def __init__(
         self,
@@ -1156,6 +1358,7 @@ class LiveSession:
                 if resp.status_code == 401:
                     logger.error("Session token rejected — stopping flush")
                     self._stats["failed"] += len(events)
+                    self.last_failure = _status_class(401)
                     return
                 if resp.status_code in RETRYABLE_STATUS_CODES:
                     retry_after = resp.headers.get("Retry-After") if hasattr(resp, "headers") else None
@@ -1173,6 +1376,7 @@ class LiveSession:
                             elapsed, self.retry_cap_seconds, self.run_id,
                         )
                         self._stats["failed"] += len(events)
+                        self.last_failure = _status_class(resp.status_code)
                         return
                     logger.warning(
                         "Batch POST throttled: status=%d attempt=%d delay=%.2fs "
@@ -1203,6 +1407,7 @@ class LiveSession:
                         self.retry_cap_seconds, self.run_id, exc,
                     )
                     self._stats["failed"] += len(events)
+                    self.last_failure = _failure_class(exc)
                     return
                 logger.warning(
                     "Batch POST transport error: attempt=%d delay=%.2fs "
@@ -1214,6 +1419,7 @@ class LiveSession:
             except Exception as exc:
                 logger.error("Unexpected batch POST error (%d events): %s", len(events), exc)
                 self._stats["failed"] += len(events)
+                self.last_failure = _failure_class(exc)
                 return
 
     async def _shutdown(self) -> None:
@@ -1752,6 +1958,19 @@ def pytest_addoption(parser):  # noqa: D401
         help="Capture each test's requests / httpx exchanges, redacted, beside its result "
              "(opt-in; TESTLOOKUP_CAPTURE_HTTP=1 / testlookup.capture_http=true)",
     )
+    group.addoption(
+        "--testlookup-strict", action="store_true", default=False,
+        help="Exit non-zero when this run was meant to report to TestLookup and its results "
+             "could not be sent (TESTLOOKUP_STRICT=1 / testlookup_strict ini option / "
+             "testlookup.strict=true). Off by default: reporting never fails a run.",
+    )
+    try:
+        parser.addini(
+            "testlookup_strict", type="bool", default=False,
+            help="Same as --testlookup-strict.",
+        )
+    except Exception as exc:  # noqa: BLE001 - an option that cannot be added is not worth a run
+        logger.debug("Could not add the testlookup_strict ini option (%s)", type(exc).__name__)
 
 
 def pytest_configure(config):  # noqa: D401
@@ -1770,22 +1989,286 @@ def pytest_configure(config):  # noqa: D401
     # reporter resolves them itself, so here they only decide activation.
     has_credential = bool(api_key or token) or any(_resolve_credentials(cfg, None, None))
 
+    plugin: Optional[_TestLookupPytestPlugin] = None
+    start_error = ""
     if url and has_credential and project:
-        plugin = _TestLookupPytestPlugin(
-            base_url=url,
-            token=token or None,
-            project_id=project,
-            build_number=config.getoption("--testlookup-build", default=""),
-            branch=config.getoption("--testlookup-branch", default=""),
-            launch_name=config.getoption("--testlookup-launch", default=""),
-            api_key=api_key or None,
-            capture_http=capture_enabled(
-                config.getoption("--testlookup-capture-http", default=False),
-                env=os.environ,
-                config_value=ConfigLoader.get(cfg, "reporting.capture_http"),
-            ),
+        try:
+            plugin = _TestLookupPytestPlugin(
+                base_url=url,
+                token=token or None,
+                project_id=project,
+                build_number=config.getoption("--testlookup-build", default=""),
+                branch=config.getoption("--testlookup-branch", default=""),
+                launch_name=config.getoption("--testlookup-launch", default=""),
+                api_key=api_key or None,
+                capture_http=capture_enabled(
+                    config.getoption("--testlookup-capture-http", default=False),
+                    env=os.environ,
+                    config_value=ConfigLoader.get(cfg, "reporting.capture_http"),
+                ),
+            )
+        except Exception as exc:  # noqa: BLE001 - reporting never stops the tests
+            # For example a TESTLOOKUP_CA_CERT path that does not exist. An
+            # exception here ends pytest before the first test; the run goes
+            # on without live reporting instead, and the header says why.
+            start_error = f"the reporter could not start ({type(exc).__name__})"
+            logger.warning(
+                "TestLookup live reporting is off for this run: %s. The tests run as normal.",
+                start_error,
+            )
+        else:
+            config.pluginmanager.register(plugin, "testlookup_live")
+    try:
+        config._testlookup_status = _PytestStatus.describe(
+            config, cfg, plugin, url=url, has_credential=has_credential,
+            project=project, start_error=start_error,
         )
-        config.pluginmanager.register(plugin, "testlookup_live")
+    except Exception as exc:  # noqa: BLE001 - the status lines are a courtesy
+        logger.debug("Could not prepare the TestLookup status lines (%s)", type(exc).__name__)
+
+
+# ── What the pytest plugin prints (issue 985) ─────────────────────────────────
+#
+# One header line and one closing line, so a run says whether its results
+# reached TestLookup. A project that merely has this package installed, with no
+# TestLookup setting anywhere, sees nothing. No line carries a key or a token.
+
+#: The exit status strict mode gives a run that passed but did not report.
+STRICT_EXIT_STATUS = 1
+_TRUE_WORDS = ("1", "true", "yes", "on")
+#: Every flag ``pytest_addoption`` adds (a test keeps the two in step).
+PYTEST_FLAGS = (
+    "--testlookup-url", "--testlookup-api-key", "--testlookup-token", "--testlookup-project",
+    "--testlookup-build", "--testlookup-branch", "--testlookup-launch",
+    "--testlookup-capture-http", "--testlookup-strict",
+)
+
+
+def _is_true(value: Any) -> bool:
+    return value is True or (isinstance(value, str) and value.strip().lower() in _TRUE_WORDS)
+
+
+def _display_address(url: Any) -> str:
+    """The server address without any user:password@, query or fragment."""
+    try:
+        from urllib.parse import urlsplit
+
+        text = str(url or "")
+        parts = urlsplit(text)
+        if not parts.scheme or not parts.hostname:
+            # Not a full URL (for example "localhost:8000"): show it as given
+            # unless it could hold a password.
+            return "(address not shown)" if "@" in text else text.split("?", 1)[0].split("#", 1)[0]
+        host = f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname
+        port = f":{parts.port}" if parts.port else ""
+        return f"{parts.scheme}://{host}{port}{parts.path.rstrip('/')}"
+    except Exception:  # noqa: BLE001
+        return "(address not shown)"
+
+
+def _failure_sentence(failure: str, address: str) -> str:
+    """A failure class (``_failure_class``) as a clause for the status lines."""
+    server = f"the server at {address}" if address else "the server"
+    if failure == "unreachable":
+        return f"{server} is unreachable"
+    if failure == _status_class(401):
+        return f"{server} rejected the API key or token (401)"
+    if failure == _status_class(403):
+        return f"{server} refused the request (403)"
+    if failure.startswith("HTTP "):
+        return f"{server} answered {failure}"
+    return f"the reporter stopped with an {failure}"
+
+
+def _missing_settings(url: Any, has_credential: bool, project: Any) -> str:
+    missing = [
+        name for name, present in (
+            ("TESTLOOKUP_ENDPOINT", url), ("TESTLOOKUP_API_KEY", has_credential),
+            ("TESTLOOKUP_PROJECT", project),
+        ) if not present
+    ]
+    if len(missing) == 1:
+        return f"{missing[0]} is not set"
+    return f"{', '.join(missing[:-1])} and {missing[-1]} are not set"
+
+
+class _PytestStatus:
+    """What one pytest run should be told about its TestLookup reporting."""
+
+    def __init__(self) -> None:
+        self.plugin: Optional[_TestLookupPytestPlugin] = None
+        self.address = ""
+        self.project = ""
+        self.off_reason = ""
+        #: Misspelt variables and unread config-file keys, one line each.
+        self.hints: list[str] = []
+        self.strict = False
+        #: False when nothing on this machine asks for reporting: say nothing.
+        self.asked_for = False
+        self.header_shown = False
+        self.strict_applied = False
+
+    @classmethod
+    def describe(
+        cls, config: Any, cfg: dict, plugin: Any, *,
+        url: Any, has_credential: bool, project: Any, start_error: str = "",
+    ) -> "_PytestStatus":
+        status = cls()
+        status.plugin = plugin
+        status.address = _display_address(url)
+        status.project = str(project or "")
+        status.hints = setting_hints()
+        status.strict = cls._strict_requested(config, cfg)
+        if plugin is None:
+            status.off_reason = start_error or _missing_settings(url, has_credential, project)
+        status.asked_for = plugin is not None or bool(status.hints) or cls._settings_present(config)
+        return status
+
+    @staticmethod
+    def _option(config: Any, name: str) -> Any:
+        try:
+            return config.getoption(name, default=None)
+        except Exception:  # noqa: BLE001
+            return None
+
+    @classmethod
+    def _strict_requested(cls, config: Any, cfg: dict) -> bool:
+        if cls._option(config, "--testlookup-strict") or _is_true(os.environ.get("TESTLOOKUP_STRICT")):
+            return True
+        if _is_true(ConfigLoader.get(cfg, "reporting.strict")):
+            return True
+        try:
+            return bool(config.getini("testlookup_strict"))
+        except Exception:  # noqa: BLE001 - no such ini option on this config
+            return False
+
+    @classmethod
+    def _settings_present(cls, config: Any) -> bool:
+        """A TestLookup flag, variable or config file exists, so a line is welcome.
+
+        The ``testlookup_strict`` ini option alone does not count: a repository
+        sets it once for CI, and a developer with nothing configured stays quiet.
+        """
+        if any(os.environ.get(name) for name in known_env_names()):
+            return True
+        if any(cls._option(config, flag) for flag in PYTEST_FLAGS):
+            return True
+        return ConfigLoader._find_config_file() is not None
+
+    # ── lines ─────────────────────────────────────────────────────────────
+
+    def _start_failure(self) -> Optional[str]:
+        return getattr(self.plugin, "_start_failure", None)
+
+    def problem(self) -> Optional[str]:
+        """Why this run's results did not (all) reach TestLookup, or None."""
+        if self.plugin is None:
+            return f"reporting OFF: {self.off_reason}" if self.asked_for else None
+        failure = self._start_failure()
+        if failure:
+            return f"no results sent: {_failure_sentence(failure, self.address)}"
+        live = getattr(self.plugin, "_live", None)
+        failed = live.stats.get("failed", 0) if live is not None else 0
+        if not failed:
+            return None
+        text = f"{_count(live.stats.get('sent', 0))} sent, {failed} failed to send (run {live.run_id})"
+        if live.last_failure:
+            text += f": {_failure_sentence(live.last_failure, self.address)}"
+        return text
+
+    def header_lines(self) -> list[str]:
+        if not self.asked_for:
+            return []
+        if self.plugin is None:
+            first = f"testlookup: reporting OFF: {self.off_reason}"
+        elif self._start_failure():
+            sentence = _failure_sentence(self._start_failure() or "", self.address)
+            first = f"testlookup: reporting OFF: {sentence}. The tests run as normal."
+        else:
+            build = getattr(self.plugin, "_build_number", "")
+            first = f"testlookup: live reporting ON -> {self.address}, project {self.project}, build {build}"
+        return [first] + self.hints
+
+    def summary_lines(self) -> list[str]:
+        if not self.asked_for:
+            return []
+        consequence = (
+            f"Strict mode is on, so pytest exits with status {STRICT_EXIT_STATUS}."
+            if self.strict_applied else "The test run itself was not affected."
+        )
+        lines = [] if self.header_shown else list(self.hints)
+        problem = self.problem()
+        if self.plugin is None:
+            # The header already said OFF; repeat it only where it was not
+            # shown (pytest -q) or where it now explains the exit status.
+            if not self.header_shown or self.strict_applied:
+                closing = f". {consequence}" if self.strict_applied else ""
+                lines.insert(0, f"testlookup: {problem}{closing}")
+        elif problem:
+            lines.insert(0, f"testlookup: {problem}. {consequence}")
+        else:
+            live = getattr(self.plugin, "_live", None)
+            if live is not None:
+                sent = _count(live.stats.get("sent", 0))
+                lines.insert(0, f"testlookup: {sent} sent, 0 failed to send (run {live.run_id})")
+        return lines
+
+
+def _count(sent: Any) -> str:
+    return "1 result" if sent == 1 else f"{sent} results"
+
+
+def _status_of(config: Any) -> Optional[_PytestStatus]:
+    status = getattr(config, "_testlookup_status", None)
+    return status if isinstance(status, _PytestStatus) else None
+
+
+def _apply_strict(session: Any) -> None:
+    """Strict mode: a run that passed, was meant to report and did not, exits non-zero.
+
+    Only an exit status of 0 is changed; a run that already failed keeps its own status.
+    """
+    try:
+        status = _status_of(getattr(session, "config", None))
+        if status is None or not status.strict or status.strict_applied:
+            return
+        if status.problem() is None or getattr(session, "exitstatus", None) != 0:
+            return
+        session.exitstatus = STRICT_EXIT_STATUS
+        status.strict_applied = True
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Could not apply TestLookup strict mode (%s)", type(exc).__name__)
+
+
+def pytest_report_header(config):  # noqa: D401
+    """One line under pytest's own header: reporting ON, or OFF and why."""
+    try:
+        status = _status_of(config)
+        if status is None:
+            return None
+        lines = status.header_lines()
+        status.header_shown = bool(lines)
+        return lines or None
+    except Exception as exc:  # noqa: BLE001 - a status line never stops the tests
+        logger.debug("Could not write the TestLookup header line (%s)", type(exc).__name__)
+        return None
+
+
+def pytest_sessionfinish(session, exitstatus):  # noqa: D401
+    """Strict mode for a run whose plugin never started (it has no hook of its own)."""
+    _apply_strict(session)
+
+
+def pytest_terminal_summary(terminalreporter, exitstatus, config):  # noqa: D401
+    """One closing line: how many results were sent, or why none were."""
+    try:
+        status = _status_of(config)
+        if status is None:
+            return
+        for line in status.summary_lines():
+            terminalreporter.write_line(line)
+    except Exception as exc:  # noqa: BLE001 - a status line never stops the tests
+        logger.debug("Could not write the TestLookup closing line (%s)", type(exc).__name__)
 
 
 def _report_start_ms(report: Any) -> Optional[int]:
@@ -1842,6 +2325,8 @@ class _TestLookupPytestPlugin:
         self._capture: Optional[HttpCapture] = (
             HttpCapture(exclude=[self._reporter._http]) if capture_http else None
         )
+        #: Why the session could not be created, as a class (``_failure_class``).
+        self._start_failure: Optional[str] = None
 
     # ── pytest hooks ──────────────────────────────────────────────────────
 
@@ -1882,6 +2367,7 @@ class _TestLookupPytestPlugin:
                 "could not be created (%s: %s). The tests run as normal.",
                 type(exc).__name__, exc,
             )
+            self._start_failure = _failure_class(exc)
             self._live = None
             try:
                 self._loop.run_until_complete(self._reporter.aclose())
@@ -2008,20 +2494,24 @@ class _TestLookupPytestPlugin:
             self._post_captured(test_name)
 
     def pytest_sessionfinish(self, session, exitstatus):
-        if self._capture is not None:
-            self._capture.uninstall()
-        if self._live is None or self._loop is None:
-            return
-        self._loop.run_until_complete(self._live._shutdown())
-        self._loop.run_until_complete(
-            self._reporter._close_session(self._live.session_id)
-        )
-        self._loop.run_until_complete(self._reporter.aclose())
-        self._loop.close()
-        logger.info(
-            "TestLookup session finished: sent=%d failed=%d",
-            self._live.stats["sent"], self._live.stats["failed"],
-        )
+        try:
+            if self._capture is not None:
+                self._capture.uninstall()
+            if self._live is None or self._loop is None:
+                return
+            self._loop.run_until_complete(self._live._shutdown())
+            self._loop.run_until_complete(
+                self._reporter._close_session(self._live.session_id)
+            )
+            self._loop.run_until_complete(self._reporter.aclose())
+            self._loop.close()
+            logger.info(
+                "TestLookup session finished: sent=%d failed=%d",
+                self._live.stats["sent"], self._live.stats["failed"],
+            )
+        finally:
+            # The counts are final only now, so strict mode decides here.
+            _apply_strict(session)
 
 
 # ── Synchronous convenience wrapper ──────────────────────────────────────────

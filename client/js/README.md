@@ -126,7 +126,7 @@ await reporter.closeSession(session.sessionId)     // finalise the run on the se
 
 ## Configuration
 
-The Jest and Mocha reporters resolve every setting not given as an option from environment variables, then from **one** configuration file: the first found of `./testlookup.properties`, `./.testlookup/testlookup.properties`, `./testlookup.yaml`, `./.testlookup/config.yaml`, `~/.testlookup/testlookup.properties`, `~/.testlookup/config.yaml` (the same order as the Python and Java reporters; YAML needs the `yaml` package installed).
+The Jest and Mocha reporters resolve every setting not given as an option from environment variables, then from **one** configuration file: the first found of `./testlookup.properties`, `./.testlookup/testlookup.properties`, `./testlookup.yaml`, `./.testlookup/config.yaml`, `~/.testlookup/testlookup.properties`, `~/.testlookup/config.yaml` (the same order as the Python and Java reporters; YAML needs the `yaml` package installed). The names every TestLookup reporter shares, with the older ones each still accepts, are in [Setting names](../README.md#setting-names). A key or variable this reporter does not know is ignored without a message.
 
 | Properties key | Environment variable | Jest option / Mocha option |
 |---|---|---|

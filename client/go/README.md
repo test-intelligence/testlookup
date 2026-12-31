@@ -111,7 +111,7 @@ session.Record(ctx, "TestCheckout", testlookup.Failed, 340, testlookup.RecordOpt
 
 ## Configuration
 
-`New` and `NewFromEnv` read only the environment variables listed above. The package also exports `LoadConfig()`, which reads the first of `./testlookup.properties`, `./.testlookup/testlookup.properties` and `~/.testlookup/testlookup.properties` (no YAML), overlays `TESTLOOKUP_*` variables (including `TESTLOOKUP_ENDPOINT`, `TESTLOOKUP_PROJECT` and `TESTLOOKUP_API_KEY`) and returns a `ResolvedConfig`. Nothing calls it for you, and `Config` has no API-key field, so copy the values you need into `Config` yourself:
+`New` and `NewFromEnv` read only the environment variables listed above. For the server address and the project those are the older names (`TESTLOOKUP_URL`, `TESTLOOKUP_PROJECT_ID`); [Setting names](../README.md#setting-names) lists them beside the names the other reporters recommend. The package also exports `LoadConfig()`, which reads the first of `./testlookup.properties`, `./.testlookup/testlookup.properties` and `~/.testlookup/testlookup.properties` (no YAML), overlays `TESTLOOKUP_*` variables (including `TESTLOOKUP_ENDPOINT`, `TESTLOOKUP_PROJECT` and `TESTLOOKUP_API_KEY`) and returns a `ResolvedConfig`. Nothing calls it for you, and `Config` has no API-key field, so copy the values you need into `Config` yourself:
 
 ```go
 rc := testlookup.LoadConfig()
