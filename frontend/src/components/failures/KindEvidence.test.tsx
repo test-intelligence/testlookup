@@ -63,6 +63,25 @@ describe('KindEvidencePanel', () => {
     expect(screen.getByText('estimated')).toBeInTheDocument()
   })
 
+  // Issue 986: the sign and the word are text, so they take the verdict's ink, never the bright status colour.
+  it('paints each verdict with its ink: the sign and the word', () => {
+    render(<KindEvidencePanel evidence={{ ...EVIDENCE, checks: [...EVIDENCE.checks, { check: 'extra', verdict: 'contradicts', detail: 'A later run passed.' }] }} />)
+    const ink: Record<string, string> = {
+      supports: 'var(--status-passed-ink)',
+      contradicts: 'var(--status-failed-ink)',
+      neutral: 'var(--color-text-secondary)',
+      unavailable: 'var(--color-text-muted)',
+    }
+    const words = Array.from(document.querySelectorAll<HTMLElement>('[data-check-verdict]'))
+    expect(words.map((w) => w.dataset.checkVerdict).sort()).toEqual(['contradicts', 'neutral', 'supports', 'supports', 'supports', 'unavailable'])
+    for (const word of words) {
+      const verdict = word.dataset.checkVerdict as string
+      expect(word.style.color, verdict).toBe(ink[verdict])
+      const sign = word.closest('li')?.querySelector<HTMLElement>(`[aria-label="${verdict}"]`)
+      expect(sign?.style.color, `${verdict} sign`).toBe(ink[verdict])
+    }
+  })
+
   it('maps the human_corrected basis to the human-corrected chip', () => {
     render(
       <KindEvidencePanel

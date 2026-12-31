@@ -85,6 +85,24 @@ describe('AgentActivityPage', () => {
     expect(screen.getByText('1–1 of 1')).toBeInTheDocument()
   })
 
+  // Issue 986: the status word is the tone's ink and the dot its solid colour (both were the bright colour).
+  it('paints a run status as an ink word beside a solid dot', async () => {
+    await mockRuns([
+      ENTRY,
+      { ...ENTRY, id: 'ar-2', status: 'failed' },
+      { ...ENTRY, id: 'ar-3', status: 'cancelled' },
+      { ...ENTRY, id: 'ar-4', status: 'running' },
+    ])
+    renderPage()
+    const chip = (id: string) => screen.getByTestId(`ledger-row-${id}`).querySelector<HTMLElement>('[data-agent-run-status]') as HTMLElement
+    const paint = (id: string) => [chip(id).style.color, chip(id).querySelector<HTMLElement>('[data-status-dot]')?.style.background]
+    expect(paint('ar-1')).toEqual(['var(--status-passed-ink)', 'var(--status-passed)'])
+    expect(paint('ar-2')).toEqual(['var(--status-failed-ink)', 'var(--status-failed)'])
+    expect(paint('ar-3')).toEqual(['var(--color-text-muted)', 'var(--color-text-faint)'])
+    expect(paint('ar-4')).toEqual(['var(--ui-info-ink)', 'var(--color-accent)'])
+    expect(chip('ar-2')).toHaveTextContent('failed')
+  })
+
   it('W40 F-2: the ledger is the shared dense Table — nine column headers, the four right-aligned ones numeric', async () => {
     await mockRuns([ENTRY])
     renderPage()

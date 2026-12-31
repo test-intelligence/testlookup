@@ -8,7 +8,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { Link, MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import FixAttemptsSection from './FixAttemptsSection'
+import FixAttemptsSection, { AttemptStatusChip } from './FixAttemptsSection'
 import type { FixAttempt, FixAttemptStatus, FixerConfig } from '@/types/fixer'
 
 vi.mock('@/hooks/useFixer', () => ({
@@ -214,7 +214,7 @@ describe('FixAttemptsSection', () => {
 
     expect(screen.getByTestId('fix-attempts-empty')).toBeInTheDocument()
     expect(screen.getByText(/hasn't attempted any fixes yet/i)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /settings → ai agents/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Admin → AI → AI agents' })).toHaveAttribute(
       'href',
       '/settings/ai-agents',
     )
@@ -226,7 +226,7 @@ describe('FixAttemptsSection', () => {
 
     expect(screen.getByTestId('fixer-disabled-empty')).toBeInTheDocument()
     expect(screen.getByText('The Fixer is disabled')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /settings → ai agents/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Admin → AI → AI agents' })).toHaveAttribute(
       'href',
       '/settings/ai-agents',
     )
@@ -245,5 +245,25 @@ describe('FixAttemptsSection: the test name is a real button (issue 1000)', () =
     expect(name()).toHaveAttribute('aria-expanded', 'true')
     fireEvent.click(name())
     expect(screen.queryByTestId('attempt-detail-a1')).not.toBeInTheDocument()
+  })
+})
+
+// Issue 986: the chip's word is the status's ink (>= 4.5:1 on the chip's tint), its dot the solid colour.
+describe('AttemptStatusChip colours (issue 986)', () => {
+  it.each([
+    ['validated', 'var(--status-passed-ink)', 'var(--status-passed)'],
+    ['pr_opened', 'var(--status-passed-ink)', 'var(--status-passed)'],
+    ['failed_validation', 'var(--status-failed-ink)', 'var(--status-failed)'],
+    ['error', 'var(--status-failed-ink)', 'var(--status-failed)'],
+    ['rejected_globs', 'var(--status-broken-ink)', 'var(--status-broken)'],
+    ['skipped_budget', 'var(--status-broken-ink)', 'var(--status-broken)'],
+    ['validating', 'var(--ui-info-ink)', 'var(--color-accent)'],
+  ] as [FixAttemptStatus, string, string][])('%s: the word is %s and the dot is %s', (status, ink, hue) => {
+    render(<AttemptStatusChip status={status} />)
+    const chip = screen.getByTestId(`attempt-status-${status}`)
+    expect(chip.style.color).toBe(ink)
+    expect(chip.style.background).toBe(`color-mix(in srgb, ${hue} 12%, transparent)`)
+    expect(chip.querySelector<HTMLElement>('[data-status-dot]')?.style.background).toBe(hue)
+    expect(chip).toHaveTextContent(status.replace(/_/g, ' '))
   })
 })
