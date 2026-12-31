@@ -544,3 +544,24 @@ def test_run_investigation_resource_surfaces_a_backend_error(mcp_request, failin
 
     with pytest.raises(Exception):  # noqa: B017, PT011 - the SDK wraps the HTTP error in its own type
         mcp_request(backend, f"testlookup://runs/{RUN}/investigation")
+
+
+@pytest.mark.parametrize("tool,arguments,path", [
+    ("list_test_runs", {"project_id": PROJECT, "page": 2}, "/api/v1/runs"),
+    ("list_test_cases", {"run_id": RUN, "page": 2}, f"{RUN_PATH}/tests"),
+])
+@pytest.mark.parametrize("total", [0, 1])
+def test_empty_page_preserves_total(mcp_request, tool, arguments, path, total):
+    def backend(request):
+        assert request.url.path == path
+        assert request.url.params["page"] == "2"
+        return httpx.Response(200, json={"items": [], "total": total, "pages": 1 if total else 0})
+    result = mcp_request(backend, tool, arguments)
+    if total:
+        assert "Page 2 has no test" in result
+        assert "1 matching" in result
+        assert "Request page 1 with the same filters" in result
+        assert "days=0" not in result
+    else:
+        assert "No test" in result
+        assert "Request page" not in result

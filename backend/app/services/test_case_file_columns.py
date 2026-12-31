@@ -2,9 +2,8 @@
 
 The ``Requirements`` cell is ``REQ-1; REQ-2 (partially verifies); REQ-3 (related)``: the keys as
 they were typed, and how a link relates when it is not the usual ``verifies``. A ``;`` inside a key
-is written ``\\;``. After a key ending in a backslash, a newline separates the
-next link: unlike a semicolon, it cannot be mistaken for part of that key.
-The export writes the cell and the import reads it back.
+is written ``\\;``. Cells with literal backslashes use a marked v2 encoding;
+unmarked cells retain the legacy reader's meaning.
 """
 from __future__ import annotations
 
@@ -24,19 +23,46 @@ from app.services.requirement_vocab import RETIRED_KEY
 _DEFAULT_TYPE = REQUIREMENT_LINK_TYPES[0]
 _TYPE = re.compile(r"\s*\((verifies|partially[ _]verifies|related)\)$", re.IGNORECASE)
 _SEPARATOR = re.compile(r"(?<!\\);|\n")
+_V2 = "testlookup-requirements-v2:"
 
 
 def requirements_cell(links: Iterable[Mapping[str, Any]]) -> str:
     """A case's requirement links as one cell."""
+    links = list(links)
+    versioned = any("\\" in str(link["requirement_key"]) or str(link["requirement_key"]).startswith(_V2) for link in links)
     written = []
     for link in links:
         key, link_type = str(link["requirement_key"]), str(link["link_type"])
         said = link_type != _DEFAULT_TYPE or _TYPE.search(key) is not None
+        if versioned:
+            key = key.replace("\\", "\\\\")
         written.append(key.replace(";", "\\;") + (f" ({link_type.replace('_', ' ')})" if said else ""))
-    # The existing reader accepts newline separators and preserves literal
-    # backslashes. Use that format at an ambiguous boundary, rather than
-    # introducing doubled-backslash escapes that would reinterpret old files.
-    return "".join(part + ("\n" if part.endswith("\\") else "; ") for part in written[:-1]) + (written[-1] if written else "")
+    return (_V2 if versioned else "") + "; ".join(written)
+
+
+def _requirement_parts(text: str) -> list[str]:
+    """Decode v2 escapes in one pass; old files keep literal backslashes unchanged."""
+    if not text.startswith(_V2):
+        return [part.replace("\\;", ";") for part in _SEPARATOR.split(text)]
+    parts: list[str] = []
+    current: list[str] = []
+    escaped = False
+    for char in text[len(_V2):]:
+        if escaped:
+            if char not in ("\\", ";"):
+                raise ValueError("Requirements v2: escape only a backslash or semicolon; use \\\\ for a literal backslash.")
+            current.append(char)
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char in (";", "\n"):
+            parts.append("".join(current))
+            current = []
+        else:
+            current.append(char)
+    if escaped:
+        raise ValueError("Requirements v2: incomplete escape at the end; use \\\\ for a literal backslash.")
+    return [*parts, "".join(current)]
 
 
 def parse_requirements(text: str) -> list[dict[str, Any]]:
@@ -44,8 +70,8 @@ def parse_requirements(text: str) -> list[dict[str, Any]]:
     from app.services.requirement_traceability_service import validated_key
 
     links: dict[str, dict[str, Any]] = {}
-    for part in _SEPARATOR.split(text):
-        part = part.replace("\\;", ";").strip()
+    for part in _requirement_parts(text.strip()):
+        part = part.strip()
         if not part:
             continue
         said = _TYPE.search(part)

@@ -23,7 +23,7 @@ The manifests in this repository describe supported topologies. They are not evi
 | OpenShift | `k8s/overlays/openshift` | Provided by you (Valkey/Redis must be durable) | OpenShift with Routes | [OpenShift](deploy-openshift.md#standard-openshift-overlay) |
 | OpenShift + Artifactory | `k8s/overlays/openshift-artifactory` + `openshiftsetup/` | In-cluster | Air-gapped OpenShift that pulls from one registry | [OpenShift](deploy-openshift.md#air-gapped-openshift-with-one-artifactory) |
 | Offline bundle | `make offline-bundle`, `scripts/release/import-bundle.sh` | Compose, Kubernetes or OpenShift | Sites with no egress at all | [Air-gapped install](../../user-guide/air-gapped-install.md) |
-| AWS EKS | `infra/aws/` (Terraform) + `k8s/overlays/aws-eks` + `scripts/deploy-k8s.sh` | RDS, DocumentDB, ElastiCache, S3 | AWS with managed data services | [Managed clouds](deploy-cloud.md#aws-eks) |
+| AWS EKS | `infra/aws/` (Terraform) + `k8s/overlays/aws-eks` + `scripts/deploy-k8s.sh` | RDS, DocumentDB, ElastiCache. Object storage: an S3-compatible store that you add, because the application does not read the Terraform S3 bucket settings | AWS with managed data services | [Managed clouds](deploy-cloud.md#aws-eks) |
 | Google GKE | `k8s/overlays/gcp-gke` + `scripts/deploy-k8s.sh` | Provided by you | GKE with Google-managed certificates | [Managed clouds](deploy-cloud.md#google-gke) |
 | Azure AKS | `k8s/overlays/azure-aks` + `scripts/deploy-k8s.sh` | Provided by you | AKS with NGINX ingress | [Managed clouds](deploy-cloud.md#azure-aks) |
 

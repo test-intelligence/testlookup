@@ -309,7 +309,7 @@ IMPORT_DUPLICATE_SCENARIO = (
     "Update existing cases (--update on the command line)."
 )
 IMPORT_WARN_STATUS = "Status '{value}' is ignored: imported cases start as Draft."
-IMPORT_WARN_SEVERITY = "Severity '{value}' is not one of blocker, critical, major, minor, trivial: imported as '{normalized}'."
+IMPORT_WARN_SEVERITY = "Severity '{value}' is not one of blocker, critical, major, minor, trivial: stored as '{normalized}'."
 IMPORT_WARN_QUOTE = "{column}: the leading ' an export adds before a formula character was removed."
 IMPORT_SAVE_FAILED = "This row could not be saved: {detail}"
 

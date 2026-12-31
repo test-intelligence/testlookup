@@ -93,7 +93,7 @@ async def test_c1_c3_steps_and_severity_survive_commit_and_export(world, queued,
     preview, job_id = await check(world, content, fmt, queued)
     assert preview[0]["outcome"] == "create"
     assert preview[0]["warnings"] == [
-        "Severity 'TeamRed' is not one of blocker, critical, major, minor, trivial: imported as 'teamred'."
+        "Severity 'TeamRed' is not one of blocker, critical, major, minor, trivial: stored as 'teamred'."
     ]
     await apply(world, content, fmt, job_id)
     saved = await stored(world, "Checkout")  # a fresh session

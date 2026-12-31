@@ -1,0 +1,754 @@
+{
+  "__inputs": [],
+  "__requires": [],
+  "annotations": {
+    "list": []
+  },
+  "description": "What browsers report about the TestLookup web app: JavaScript errors and web vitals. Reported without signing in, so no alert reads these series.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [
+    {
+      "title": "Overview",
+      "type": "link",
+      "url": "/d/testlookup-overview-v1"
+    }
+  ],
+  "panels": [
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "title": "Browser errors",
+      "type": "row"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "JavaScript errors browsers reported in the time range shown. Browsers report this without signing in, so the numbers are what was reported, not a verified count.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 1
+      },
+      "id": 2,
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(testlookup_frontend_errors_total{job=\"testlookup-backend\"}[$__range]))",
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "title": "Errors reported (selected range)",
+      "type": "stat"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Errors that replaced a page with its error screen (a React error boundary). Browsers report this without signing in, so the numbers are what was reported, not a verified count.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 1
+      },
+      "id": 3,
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(testlookup_frontend_errors_total{job=\"testlookup-backend\",kind=\"boundary\"}[$__range]))",
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "title": "Page crashes (selected range)",
+      "type": "stat"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Telemetry posts the API refused with 422: malformed, or more than 50 errors or 50 vitals in one post. Posts stopped by the per-address rate limit (429) are answered before requests are counted, so they are not in this number.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 1
+      },
+      "id": 4,
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(http_requests_total{job=\"testlookup-backend\",handler=\"/api/v1/observability/frontend\",status=\"4xx\"}[$__range]))",
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "title": "Reports refused (selected range)",
+      "type": "stat"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "How many web vital measurements the percentiles below rest on. A percentile from a handful of measurements says little.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 1
+      },
+      "id": 5,
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(testlookup_frontend_web_vitals_total{job=\"testlookup-backend\"}[$__range]))",
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "title": "Vital measurements (selected range)",
+      "type": "stat"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "error: an uncaught exception. unhandledrejection: a promise nobody handled. boundary: a page replaced by its error screen. other: a kind this version does not know. Search the logs for the event frontend_error to read the message, stack and page. Browsers report this without signing in, so the numbers are what was reported, not a verified count.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 5
+      },
+      "id": 6,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (kind) (increase(testlookup_frontend_errors_total{job=\"testlookup-backend\"}[5m]))",
+          "legendFormat": "{{kind}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Errors reported, by kind (5m)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Posts to the telemetry route by status class. 2xx is accepted. 4xx is refused as malformed or too large. 5xx means browser reports are being lost. Rate-limited posts (429) are answered before requests are counted and are not shown.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 5
+      },
+      "id": 7,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (status) (increase(http_requests_total{job=\"testlookup-backend\",handler=\"/api/v1/observability/frontend\"}[5m]))",
+          "legendFormat": "{{status}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Telemetry posts, by answer (5m)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 13
+      },
+      "id": 8,
+      "title": "Web vitals",
+      "type": "row"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Seconds until the largest element of a page is drawn. Good is at most 2.5 s (orange line); poor is above 4 s (red line). Over the last hour.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 2.5
+              },
+              {
+                "color": "red",
+                "value": 4
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 14
+      },
+      "id": 9,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.75, sum by (le) (rate(testlookup_frontend_web_vital_seconds_bucket{job=\"testlookup-backend\",vital=\"LCP\"}[1h])))",
+          "legendFormat": "75th percentile",
+          "refId": "A"
+        }
+      ],
+      "title": "Largest contentful paint (LCP), 75th percentile",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Seconds from a click or key press until the page shows the result. Good is at most 0.2 s (orange line); poor is above 0.5 s (red line). Over the last hour.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.2
+              },
+              {
+                "color": "red",
+                "value": 0.5
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 14
+      },
+      "id": 10,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.75, sum by (le) (rate(testlookup_frontend_web_vital_seconds_bucket{job=\"testlookup-backend\",vital=\"INP\"}[1h])))",
+          "legendFormat": "75th percentile",
+          "refId": "A"
+        }
+      ],
+      "title": "Interaction to next paint (INP), 75th percentile",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Seconds until a page first draws anything. Good is at most 1.8 s (orange line); poor is above 3 s (red line). Over the last hour.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1.8
+              },
+              {
+                "color": "red",
+                "value": 3
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 22
+      },
+      "id": 11,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.75, sum by (le) (rate(testlookup_frontend_web_vital_seconds_bucket{job=\"testlookup-backend\",vital=\"FCP\"}[1h])))",
+          "legendFormat": "75th percentile",
+          "refId": "A"
+        }
+      ],
+      "title": "First contentful paint (FCP), 75th percentile",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Seconds until the browser receives the first byte of the page. Good is at most 0.8 s (orange line); poor is above 1.8 s (red line). Over the last hour.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.8
+              },
+              {
+                "color": "red",
+                "value": 1.8
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 22
+      },
+      "id": 12,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.75, sum by (le) (rate(testlookup_frontend_web_vital_seconds_bucket{job=\"testlookup-backend\",vital=\"TTFB\"}[1h])))",
+          "legendFormat": "75th percentile",
+          "refId": "A"
+        }
+      ],
+      "title": "Time to first byte (TTFB), 75th percentile",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "How much page content moves after it is drawn; a score, not a time. Good is at most 0.1 (orange line); poor is above 0.25 (red line). Over the last hour.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.1
+              },
+              {
+                "color": "red",
+                "value": 0.25
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 30
+      },
+      "id": 13,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.75, sum by (le) (rate(testlookup_frontend_layout_shift_score_bucket{job=\"testlookup-backend\"}[1h])))",
+          "legendFormat": "75th percentile",
+          "refId": "A"
+        }
+      ],
+      "title": "Cumulative layout shift (CLS), 75th percentile",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Of the measurements of each vital in the last hour, the share the browser rated good. No line means no measurement of that vital in the hour.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 30
+      },
+      "id": 14,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (vital) (increase(testlookup_frontend_web_vitals_total{job=\"testlookup-backend\",rating=\"good\"}[1h])) / (sum by (vital) (increase(testlookup_frontend_web_vitals_total{job=\"testlookup-backend\"}[1h])) > 0)",
+          "legendFormat": "{{vital}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Share of measurements rated good (1h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Measurements the browser rated poor. Search the logs for the event web_vital with rating poor to read which page. Browsers report this without signing in, so the numbers are what was reported, not a verified count.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 38
+      },
+      "id": 15,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (vital) (increase(testlookup_frontend_web_vitals_total{job=\"testlookup-backend\",rating=\"poor\"}[5m]))",
+          "legendFormat": "{{vital}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Measurements rated poor, by vital (5m)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "How many measurements of each vital arrived. other is a vital this version does not know.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 38
+      },
+      "id": 16,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (vital) (increase(testlookup_frontend_web_vitals_total{job=\"testlookup-backend\"}[5m]))",
+          "legendFormat": "{{vital}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Measurements received, by vital (5m)",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "1m",
+  "schemaVersion": 38,
+  "tags": [
+    "testlookup",
+    "frontend"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "TestLookup — Browser errors and web vitals",
+  "uid": "testlookup-frontend-v1",
+  "version": 1
+}

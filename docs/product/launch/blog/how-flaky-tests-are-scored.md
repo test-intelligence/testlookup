@@ -126,7 +126,7 @@ Neither stored number changes when a run is uploaded.
 | Detected list | `flaky_coach_results` | When someone with the QA Engineer role presses **Refresh**, and once when the page is opened for a project with no stored list |
 | Score | `flaky_score` | By the Celery task `recompute_flaky_scores`: every night at 06:10 UTC for each active project, when **Refresh** queues it for one project, and after a project import |
 
-One scoring pass reads at most 200,000 results for a project, newest first, and logs a warning when that cuts the window. It then scores at most 500 tests. The 500 are not ranked: they are the tests whose oldest result in the window is the oldest, counted before the 5-result check. In a project with more tests than that, the same tests are left out on each pass and read "not scored yet".
+One scoring pass reads at most 200,000 results for a project, newest first, and logs a warning when that cuts the window. It then scores every test in those results. There is no limit on the number of tests.
 
 ## The quarantine state machine
 
@@ -167,8 +167,8 @@ The tag changes the verdict and nothing else. The test still runs, and its failu
 
 - It does not tell a flaky test from an intermittent product defect. Both flip. The score measures behaviour, not cause.
 - It does not skip, retry or disable a test, and it changes nothing in your pipeline.
-- It does not remove a stored score when a test falls under 5 results. The scoring pass only inserts and updates.
-- It does not treat a skipped result as missing. In the score it is an observation that counts as "not failed", so a failure next to a skip is a flip.
+- It does not keep a stored score that the window no longer supports. A scoring pass that read the whole window removes every score it did not renew: a test that was renamed, removed or switched off, and a test that fell under 5 results. When the 200,000-result limit cut the window, a score goes only after 30 days without renewal.
+- It does not count a skipped result. Only passed, failed and broken results count, so a failure next to a skip is not a flip.
 - It does not order results by when the tests ran. Flips follow the order in which runs were received, so a late or backfilled upload changes the flip count.
 - It does not end a quarantine on a date. The recheck, the pass streak or a QA lead ends one. With the flag off, no tag is written and the manifest is empty, so every failure counts as real.
 - It has no CLI command to propose a quarantine or to list scores. Use the API for both.

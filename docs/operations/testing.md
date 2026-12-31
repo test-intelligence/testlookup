@@ -4,6 +4,8 @@
 
 The repository combines behavior tests, architecture/contract guards, browser tests and deployment checks. A passing unit suite cannot establish deployed queue connectivity or model accuracy. What the documentation checks cover is in [verification](../maintainers/verification.md).
 
+Browser CI and the required exploratory regression lane own a Vite server in the Playwright process. Startup refuses an occupied port 4179; teardown awaits server shutdown. This avoids shell process-tree termination hangs on Windows. `npm run test:e2e:ci` first runs startup, port-release and occupied-port controls; run those alone with `node --test scripts/test-playwright-server.mjs` from `frontend`.
+
 ## Test map
 
 | Layer | Location and purpose | Typical command |
@@ -151,6 +153,8 @@ python -m pytest tests/integration/test_test_case_import_exploratory_postgres.py
 ```
 
 The second command needs the disposable PostgreSQL lane described above, migrated to head, with `TESTLOOKUP_POSTGRES_TEST_DSN` and the application's `DATABASE_URL` pointing to that same test database. Configure the lane's disposable cache and MongoDB services too. It runs 16 combinations of CSV/Excel and direct/worker imports. Each database assertion uses a fresh session. The object store and task dispatch are deterministic substitutes; the routes, worker, export, versioning and undo are real. It does not claim deployed-browser or real-broker coverage. CI includes this module in both the PostgreSQL integration inventory and the PostgreSQL coverage lane.
+
+The protected PostgreSQL suite retains `integration-results.xml` in the `postgres-integration-results` artifact for 14 days, including failed runs. Use its test names and tracebacks to diagnose failures without downloading the full SQL log.
 
 [CI workflow](../../.github/workflows/ci.yml) runs multiple jobs including quality ratchets, image pin/drift checks, package tests/builds and docs validation. Release and deployment workflows have separate credentials, image/provenance and environment requirements. Some expensive queue/large-ingestion proofs are manually selectable workflow inputs; their existence does not imply they run on every commit.
 

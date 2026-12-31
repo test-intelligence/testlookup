@@ -441,6 +441,7 @@ class _AggregateSession:
         self.delay = delay
         self.statements: list = []
         self.writes = 0
+        self.rollbacks = 0
 
     async def execute(self, statement, *args, **kwargs):
         self.statements.append(statement)
@@ -452,6 +453,9 @@ class _AggregateSession:
 
     def add(self, *_a):  # pragma: no cover - a read path must not write
         self.writes += 1
+
+    async def rollback(self):
+        self.rollbacks += 1
 
 
 @pytest.mark.asyncio
@@ -482,6 +486,7 @@ async def test_would_refuse_counts_decisions_distinct_runs_and_channels():
     for sql in (totals_sql, channel_sql):
         assert "access_audit_logs.action = " in sql and "access_audit_logs.created_at >= " in sql
     assert session.writes == 0
+    assert session.rollbacks == 0
 
 
 @pytest.mark.asyncio
@@ -508,4 +513,5 @@ async def test_an_unreadable_audit_log_is_not_measured_never_zero(monkeypatch):
     monkeypatch.setattr(rgs, "WOULD_REFUSE_TIMEOUT_SECONDS", 0.05)
     slow = _AggregateSession((now, 1, 1), [("report_pdf", 1)], delay=1.0)
     assert await rgs.would_refuse_summary(slow, now=now) == expected
+    assert failing.rollbacks == slow.rollbacks == 1
     assert [e[1] for e in recorder.events] == ["review_gate_would_refuse_not_measured"] * 2

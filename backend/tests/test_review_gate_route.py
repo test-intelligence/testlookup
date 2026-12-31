@@ -62,6 +62,8 @@ class _GateDB:
         self.added: list = []
         self.flushes = 0
         self.commits = 0
+        self.rollbacks = 0
+        self.needs_rollback = False
 
     async def execute(self, statement, *args, **kwargs):
         compiled = statement.compile(dialect=postgresql.dialect())
@@ -75,6 +77,7 @@ class _GateDB:
             return _Result((self.value, self.updated_at) if self.value is not None else None)
         if "access_audit_logs" in sql:
             if self.audit_fails:
+                self.needs_rollback = True
                 raise OSError("audit table unreadable")
             if "GROUP BY" in sql:
                 return _Result([("share_link_html", 30), ("report_pdf", 12)])
@@ -88,10 +91,12 @@ class _GateDB:
         self.flushes += 1
 
     async def commit(self) -> None:
+        assert not self.needs_rollback, "the failed audit query left the transaction unusable"
         self.commits += 1
 
-    async def rollback(self) -> None:  # pragma: no cover - never reached
-        raise AssertionError("rollback")
+    async def rollback(self) -> None:
+        self.rollbacks += 1
+        self.needs_rollback = False
 
 
 class _Redis:
@@ -282,15 +287,25 @@ async def test_the_get_writes_nothing_and_lists_every_gated_channel(_redis):
 
 
 @pytest.mark.asyncio
-async def test_an_unreadable_audit_log_reads_not_measured_never_zero():
+@pytest.mark.parametrize("method", ["GET", "PUT"])
+async def test_an_unreadable_audit_log_reads_not_measured_never_zero(method):
     session = _GateDB(audit_fails=True)
+    future = datetime.now(timezone.utc) + timedelta(days=9)
     async with _client(session, _user("ADMIN")) as client:
-        resp = await client.get(_PATH)
+        resp = await _call(client, method, {"enforced_from": _iso(future)})
     assert resp.status_code == 200, resp.text
     assert resp.json()["would_refuse"] == {
         "measured": False, "window_days": 30, "since": None,
         "decisions": None, "runs": None, "by_channel": None,
     }
+    assert session.rollbacks == 1
+    # The real request dependency commits at exit. It must remain usable;
+    # PUT's setting and audit were already committed before this read failed.
+    assert session.commits == (1 if method == "PUT" else 0)
+    if method == "PUT":
+        assert session.value == {"enforced_from": future.isoformat()}
+        assert len(session.added) == 1
+    await session.commit()
 
 
 @pytest.mark.asyncio

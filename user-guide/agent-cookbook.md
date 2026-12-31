@@ -1,6 +1,6 @@
 # Agent cookbook
 
-Recipes for driving TestLookup from an AI agent — Claude Code, Claude Desktop, Cursor, or any MCP-capable client — through the [MCP server](cli-sdk-mcp.md#the-mcp-server). The server's tools cover the read path (runs, failures, flakiness, release gates), the **write path** — an agent can complete a triage loop end-to-end: investigate a failure, correct a wrong AI classification, propose a quarantine, file the Jira ticket, and re-route the failure to the right engineer — the **Investigator agent** (start and poll shadow-mode investigations), and the **fix-outcome learning loop** (`record_fix_outcome`) that lets a coding agent's merged fix teach the classifier. The complete list of tools, resources and prompts is in [mcp/README.md](../mcp/README.md).
+Recipes for driving TestLookup from an AI agent — Claude Code, Claude Desktop, Cursor, VS Code, or any MCP-capable client — through the [MCP server](cli-sdk-mcp.md#the-mcp-server). The server's tools cover the read path (runs, failures, flakiness, release gates), the **write path** — an agent can complete a triage loop end-to-end: investigate a failure, correct a wrong AI classification, propose a quarantine, file the Jira ticket, and re-route the failure to the right engineer — the **Investigator agent** (start and poll shadow-mode investigations), and the **fix-outcome learning loop** (`record_fix_outcome`) that lets a coding agent's merged fix teach the classifier. The complete list of tools, resources and prompts is in [mcp/README.md](../mcp/README.md).
 
 Everything here is **local-first**: the MCP server talks to *your* TestLookup backend on *your* network. TestLookup sends nothing out — the recipes work against a default `AI_OFFLINE_MODE=true` deployment with no LLM configured at all (the agent on your side does the reasoning; TestLookup supplies the data and the actions). What the agent reads goes to whatever model backs it, so the data stays on your network only when that model runs there too.
 
@@ -47,6 +47,36 @@ Install the [extension](assistant-connectors.md#install-the-extension), one file
 ### Cursor
 
 Same block in `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (global).
+
+### VS Code
+
+Add to `.mcp.json` at the root of the folder you open in VS Code. Claude Code reads the same file, so one file serves both:
+
+```json
+{
+  "mcpServers": {
+    "testlookup": {
+      "type": "stdio",
+      "command": "python",
+      "args": ["/absolute/path/to/testlookup/mcp/server.py"],
+      "env": {
+        "TESTLOOKUP_API_URL": "http://localhost:8000",
+        "TESTLOOKUP_USERNAME": "agent-bot",
+        "TESTLOOKUP_PASSWORD": "${TESTLOOKUP_PASSWORD}"
+      },
+      "tools": ["*"]
+    }
+  }
+}
+```
+
+`${TESTLOOKUP_PASSWORD}` takes the password from the environment VS Code was started in, so it stays out of the file. On Windows, write the path with forward slashes. To have TestLookup in every folder, put the block in `~/.copilot/mcp-config.json` instead.
+
+Trust the folder when VS Code asks; it starts no server in a folder you have not trusted. Then run **Chat: Open Customizations** from the Command Palette: **MCP Servers** starts the server and shows its output, and **Tools** lists its tools and turns them on or off.
+
+An older setup in `.vscode/mcp.json` names the top-level key `servers` instead of `mcpServers` and writes `${env:TESTLOOKUP_PASSWORD}`. It still works, but VS Code keeps that format only for its Local agent mode, which it plans to remove in February 2027.
+
+These steps follow [VS Code's documentation](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) of 15 December 2026. `.mcp.json` and `.vscode/mcp.json` were tried in VS Code 1.151.1, which listed the tools and called two of them. Neither was tried from a Copilot chat.
 
 ### Networked / CI agents
 

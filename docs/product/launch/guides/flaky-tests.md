@@ -65,7 +65,7 @@ The score is a second, separate measure. It is a number from 0 to 1: the weighte
 - **Minimum.** A test with fewer than 5 results in the last 30 days has no score, and the column reads "insufficient". A test with enough results that the job has not scored yet reads "not scored yet". The column never shows 0 for a test without a score.
 - **Confidence** comes only from the number of results: 5 to 9 is `low`, 10 to 19 is `medium`, 20 or more is `high`. It says how much was observed, not how flaky the test is.
 - **When.** Scores are computed every night at 06:10 UTC. **Refresh** also queues the computation for the selected project. A new upload does not change a score until one of the two happens.
-- **Limits per pass.** One pass reads at most 200,000 results and considers at most 500 tests for a project.
+- **Limits per pass.** One pass reads at most 200,000 results for a project and scores every test in them.
 
 A slow test is not a flaky test, so runtime has the smallest weight. A test with a high failure rate and few flips gets a low score: in the first screenshot below, `testRateLimitHeaders` fails 67% of the time and scores 0.09.
 

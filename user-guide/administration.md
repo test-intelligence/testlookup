@@ -155,7 +155,7 @@ After upgrading, older refresh tokens without a recorded authentication method a
 - Attempts against a username that does not exist are never counted. Only the per-IP rate limit applies there.
 - Every lock writes an `ACCOUNT_LOCKED` row to the identity event trail.
 
-`identity_events` has **no retention clock** — the per-project purge does not touch it, because the table has no project scope. If a sustained attack inflates the table, prune it out-of-band.
+`identity_events` has **no retention clock by default** — the per-project purge does not touch it, because the table has no project scope. An instance administrator can turn on a separate policy that expires routine successful sign-in records only ([Instance identity event retention](../docs/operations/identity-event-retention.md)); failures and lockouts are always kept. If a sustained attack inflates the table, prune it out-of-band.
 
 ### Breakglass — lost authenticator, no recovery codes left
 
@@ -433,7 +433,7 @@ that page also says how to end someone's connections.
 
 When enabled, the Fixer proposes a test-code-only patch and validates it by **re-running the failing test in an ephemeral sandbox**; only in **Suggest** mode, and only for a validated patch, does it open a **draft** pull request. It cannot merge, and a patch that fails validation is recorded as a failed attempt. See [Fixer](fixer.md).
 
-> **Needs a reachable language model.** With no model the Investigator's hypothesis stages stay `pending` and the run reports `failed` — an honest unavailable state rather than a silent no-op.
+> **The Fixer needs a language model, the Investigator does not.** With offline mode on, the Fixer generates no fix and records why. The Investigator weighs the evidence with fixed rules first; a model, when one is reachable and the budget allows, only refines the hypotheses and the summary, and any failure of that call falls back to the verdict from the rules.
 
 ## Commit attribution & TIA readiness
 

@@ -1214,7 +1214,7 @@ jobs:
           CELERY_RESULT_BACKEND: redis://localhost:6379/1
           TESTLOOKUP_RUN_COMPOSE_QUEUE_PROOF: ${{ steps.compose-queue-scope.outputs.run }}
         run: >-
-          pytest -m integration -v --tb=short
+          pytest -m integration -v --tb=short --junitxml=integration-results.xml
           tests/integration/test_agent_action_ledger_postgres.py
           tests/integration/test_agent_memory_lifecycle_postgres.py
           tests/integration/test_change_ownership_postgres.py
@@ -1580,6 +1580,15 @@ jobs:
           tests/integration/test_model_claims_fall_back_to_facts_postgres.py
           tests/integration/test_pilot_route_authorization_record_postgres.py
           tests/integration/test_oauth_connection_races_postgres.py
+
+      - name: Retain PostgreSQL integration test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postgres-integration-results
+          path: backend/integration-results.xml
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Validate Compose queue delivery evidence
         if: steps.compose-queue-scope.outputs.run == 'true'

@@ -173,11 +173,10 @@ The score (0 to 100) weighs four components; each shows both of its numbers on t
 Choosing a file runs a check first and writes nothing: a summary (`20 rows: 17 to create · 0 duplicates · 3 invalid`), then every row with what would happen to it. **Import 17 cases** then creates the valid rows, each as a **Draft** at version 1, owned by you, with its own version and audit entry; one entry in the project's activity log records the import (`Imported 17 test cases from cases.csv`). A row that fails while saving is reported and the others are still created.
 
 - **Priority**: critical, high, medium or low, or P0 to P3 (P0 is critical). Blank is medium.
-- **Severity**: blocker, critical, major, minor or trivial. Values are trimmed and lowercased; a custom value is accepted with a warning showing the value that will be imported. Blank is major.
+- **Severity**: blocker, critical, major, minor or trivial; any other value of up to 20 characters is stored in lowercase, with a warning showing the stored value. Blank is major.
 - **Type**: up to 50 letters, digits, spaces, `-` or `_` (blank is functional). **Automated**: Yes or No. **Automation Status**: not_automated, in_progress, automated or broken.
 - **Tags**: separated by commas or semicolons, at most 20, each up to 100 characters.
-- **Steps**: the export's own form (`Step 1: open the basket; Step 2: pay`), or one step per line. Numbered steps may also start on separate lines; an ordinary semicolon inside an action is preserved.
-- **Requirements**: semicolons or newlines separate links. An export uses a newline after a key ending in a literal backslash, so that the next link stays separate. Existing backslashes keep their meaning.
+- **Steps**: the export's own form (`Step 1: open the basket; Step 2: pay`), or one step per line.
 - **Status** is not applied: every case starts as a Draft, and a row that named another status says so. An administrator who moves a library from another tool can turn on **Set the status from the file**; see below.
 - **Duplicates**: a row with the same title, objective, steps and expected result as a case already in the project, or as an earlier row of the file, is not imported; the preview names the case or the row. A row with the **External Ref** of another case is a duplicate too.
 
@@ -260,8 +259,6 @@ To change many cases at once, export them, edit the file and import it again:
    - **Create**: a row with no ID is added as a new Draft.
    - **Invalid**: the reason is shown, for example an ID that is not a case of this project.
 4. The button says what it will do (**Update 12 and add 3 cases**). Each updated case gets one new version, whose summary names the file and the row, and one audit entry.
-
-Removing a literal leading apostrophe changes the field. A prefix that the export writer added for spreadsheet safety may disappear without changing the stored value.
 
 What an update applies: only the columns the file has. An empty **Objective**, **Preconditions**, **Expected Result**, **Feature Area**, **Suite**, **Description**, **Test Data** or **Tags** cell clears the field; an empty **Type**, **Priority**, **Severity**, **Automated** or **Automation Status** cell keeps the stored value. Steps change only from **Steps JSON**, never from **Steps**, which holds no expected results. Shared steps in it stay shared while their text is the one the project has for that version; steps edited in the file become the test case's own, and the check says so. **Folder path** (there while the project has folders) moves the case: write the names from the top with slashes between them, for example `Checkout/Payments`; an empty cell takes the case out of its folder. An empty cell in a **Field:** column clears that field, unless the field is required. **Owner** changes the owner, and an empty cell makes the author the owner again. **Requirements** gives the case exactly the links in the cell. **Status** is not changed, and a deprecated or archived case is not edited.
 

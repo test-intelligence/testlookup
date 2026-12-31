@@ -258,6 +258,9 @@ def register(mcp) -> None:  # noqa: ANN001
         pages = data.get("pages", 1)
 
         window = _window_text(days)
+        if not items and total:
+            return f"Page {page} has no test runs; {total} matching run(s) across {pages} page(s). Request page 1 with the same filters."
+
         if not items:
             return (
                 f"No test runs found for project `{project_id}` {window} with the given filters."
@@ -325,6 +328,9 @@ def register(mcp) -> None:  # noqa: ANN001
         items = data.get("items", [])
         total = data.get("total", 0)
         pages = data.get("pages", 1)
+
+        if not items and total:
+            return f"Page {page} has no test cases; {total} matching case(s) across {pages} page(s). Request page 1 with the same filters."
 
         if not items:
             return "No test cases found with the given filters."

@@ -14,7 +14,7 @@ Pure: nothing here reads or writes the database.
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import Any, Mapping, Optional
+from typing import AbstractSet, Any, Mapping, Optional
 
 from app.services.test_case_parameters import merge_masked_parameters
 from app.services.test_case_version_diff import diff_versions
@@ -32,17 +32,13 @@ def _plain(text: str) -> str:
 
 
 def edited(raw: Mapping[str, str], columns: set[str], exported: Mapping[str, str], *,
-           originals: Optional[Mapping[str, str]] = None) -> tuple[dict[str, str], set[str]]:
-    """Remove unchanged cells, accepting both the stored text and its escaped export.
-
-    Comparing with the original cell identifies a prefix the writer actually
-    added. A literal apostrophe, even one before ``=``, is part of the value.
-    """
-    originals = originals if originals is not None else exported
+           protected: AbstractSet[str] = frozenset()) -> tuple[dict[str, str], set[str]]:
+    """The row's cells and columns without those that say what the export says of the case now."""
     same = {
         column for column, text in exported.items()
-        # Some spreadsheet programs drop the writer-added prefix on saving.
-        if _plain(raw.get(column, "")) in (_plain(text), _plain(originals.get(column, text)))
+        # Excel hides the ' an export puts before a formula character, and some programs drop it on saving.
+        if _plain(raw.get(column, "")) == _plain(text)
+        or (column in protected and _plain(raw.get(column, "")) == _plain(text.removeprefix("'")))
     }
     return {column: text for column, text in raw.items() if column not in same}, columns - same
 

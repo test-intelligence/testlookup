@@ -40,7 +40,7 @@ def test_c3_custom_severity_warning_names_the_stored_value(typed):
     assert checked.reasons == []
     assert checked.fields["severity"] == "teamred"
     assert checked.warnings == [
-        f"Severity '{typed.strip()}' is not one of blocker, critical, major, minor, trivial: imported as 'teamred'."
+        f"Severity '{typed.strip()}' is not one of blocker, critical, major, minor, trivial: stored as 'teamred'."
     ]
 
 
