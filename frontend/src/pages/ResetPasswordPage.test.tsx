@@ -44,6 +44,7 @@ describe('ResetPasswordPage revoked bootstrap session', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith(
       '/api/v1/auth/first-time-reset',
       { new_password: 'Permanent-M01-9!', confirm_password: 'Permanent-M01-9!' },
+      { suppressToast: true },
     ))
     expect(logout).toHaveBeenCalledTimes(1)
     expect(success).toHaveBeenCalledWith('Password updated. Sign in with your new password.')
