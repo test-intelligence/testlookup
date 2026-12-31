@@ -1,0 +1,8 @@
+# Deliberately empty. docker-compose.profiling.yml mounts
+# infra/monitoring/pyroscope/grafana-datasource.yml over this exact file; a
+# mount onto a path that does not exist inside this read-only directory would
+# make the container runtime create it on the host. Without that overlay
+# Grafana has no profile data source.
+apiVersion: 1
+
+datasources: []

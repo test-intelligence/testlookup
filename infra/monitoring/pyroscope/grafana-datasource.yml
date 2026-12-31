@@ -1,0 +1,15 @@
+# Mounted by docker-compose.profiling.yml as its own provisioning file, so it
+# works with or without the durable-telemetry data sources. The plugin ships
+# inside the Grafana image; nothing is downloaded.
+apiVersion: 1
+
+datasources:
+  - name: Pyroscope
+    uid: pyroscope
+    type: grafana-pyroscope-datasource
+    access: proxy
+    url: http://pyroscope:4040
+    isDefault: false
+    editable: false
+    jsonData:
+      minStep: '15s'

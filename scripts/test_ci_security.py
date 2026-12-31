@@ -1086,6 +1086,7 @@ def test_the_ci_locks_hold_what_their_jobs_install() -> None:
     assert wanted <= set(runner), wanted - set(runner)
 
     _lock_pins(ROOT / "backend" / "requirements-ragas-lock.txt")
+    assert set(_lock_pins(ROOT / "backend" / "requirements-profiling-lock.txt")) == {"pyroscope-io"}
 
 
 def test_the_backend_test_extras_agree_with_the_backend_lock() -> None:

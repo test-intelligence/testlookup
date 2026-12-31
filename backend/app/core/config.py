@@ -1216,6 +1216,14 @@ class Settings(BaseSettings):
     # Compose network; remote and platform-managed endpoints use HTTPS.
     OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: str = ""
     OTEL_LOGS_ROLE: Literal["api", "worker", "worker-children", "beat"] = "api"
+    # Continuous profiling (opt-in; docs/operations/continuous-profiling.md).
+    # Needs all three: this switch, a server address, and an image built with
+    # INSTALL_PROFILING=1. The address is a Pyroscope-compatible server, for
+    # example "http://pyroscope:4040"; it must not contain a user or password.
+    PROFILING_ENABLED: bool = False
+    PROFILING_SERVER_ADDRESS: str = ""
+    # Stack samples per second, per process. 100 is the client's default.
+    PROFILING_SAMPLE_RATE: int = Field(default=100, ge=1, le=250)
     # Prometheus metrics endpoint
     # ── Opt-in hardening switches (all off by default: no behaviour changes
     #    until an operator turns one on) ─────────────────────────────────────

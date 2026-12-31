@@ -1,0 +1,70 @@
+# Opt-in after docker-compose.monitoring.yml: continuous profiling of the API
+# and the Celery task processes. Needs a backend image built with
+# INSTALL_PROFILING=1. See docs/operations/continuous-profiling.md.
+x-profiling-client: &profiling-client
+  PROFILING_ENABLED: "true"
+  PROFILING_SERVER_ADDRESS: http://pyroscope:4040
+  PROFILING_SAMPLE_RATE: ${PROFILING_SAMPLE_RATE:-100}
+
+services:
+  pyroscope:
+    image: grafana/pyroscope:2.5.1@sha256:ffa320ec820b7d0b3c4f043d50c322172a7efad3c66a2eb3e2b3d18b9f58ecbd
+    restart: unless-stopped
+    command:
+      - -server.http-listen-port=4040
+      # One instance: the waits that slow a rolling update of a cluster only
+      # delay the first accepted profile here.
+      - -ingester.min-ready-duration=0s
+      - -metastore.min-ready-duration=0s
+      - -segment-writer.min-ready-duration=0s
+      # The server would otherwise store profiles of itself next to the
+      # application's, and report anonymous usage statistics to its vendor.
+      - -self-profiling.disable-push=true
+      - -usage-stats.enabled=false
+      - -retention-period=${PROFILING_RETENTION:-7d}
+      # Inside the data volume: the image's default is a directory beside it,
+      # which a read-only root file system cannot create.
+      - -compactor.data-dir=/data/compactor
+    volumes:
+      - pyroscope-data:/data
+    tmpfs:
+      - /tmp
+    # No host port and no healthcheck: the image has no shell, and profiles
+    # name the application's functions and files. Read them through Grafana.
+    networks: [profiling_ingress, profiling_storage]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: 1.0
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  grafana:
+    networks: [profiling_storage]
+    volumes:
+      - ./infra/monitoring/pyroscope/grafana-datasource.yml:/etc/grafana/provisioning/datasources/pyroscope.yml:ro
+
+  backend:
+    environment: *profiling-client
+    networks: [profiling_ingress]
+
+  worker:
+    environment: *profiling-client
+    networks: [profiling_ingress]
+
+  worker-children:
+    environment: *profiling-client
+    networks: [profiling_ingress]
+
+networks:
+  profiling_ingress:
+    internal: true
+  profiling_storage:
+    internal: true
+
+volumes:
+  pyroscope-data:

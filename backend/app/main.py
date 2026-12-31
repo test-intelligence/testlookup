@@ -257,7 +257,16 @@ async def lifespan(app: fastapi.FastAPI):
 
     start_log_level_watcher()
 
+    # Opt-in continuous profiling (off by default). Started here and not at
+    # import: worker code imports this module too, and only a process that
+    # serves requests should be profiled as the API.
+    from app.core.profiling import setup_profiling, shutdown_profiling
+
+    setup_profiling("api")
+
     yield  # Application runs here
+
+    shutdown_profiling()
 
     # Shutdown consumer
     _consumer_task.cancel()

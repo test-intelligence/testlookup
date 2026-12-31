@@ -1257,6 +1257,14 @@ before_task_publish.connect(propagate_traceparent, weak=False)
 task_prerun.connect(start_task_trace, weak=False)
 task_postrun.connect(finish_task_trace, weak=False)
 
+# Opt-in continuous profiling of the task children (off by default). Each
+# child starts its own profiler after fork; the parent, which runs no task,
+# is not profiled.
+from app.worker.profiling import start_worker_profiling, stop_worker_profiling  # noqa: E402
+
+worker_process_init.connect(start_worker_profiling, weak=False)
+worker_process_shutdown.connect(stop_worker_profiling, weak=False)
+
 # Queue delay sampling is independent of tracing and uses a single reserved
 # scalar header. Runtime histogram_count remains the completion-attempt signal.
 from app.worker.queue_wait import finish_queue_wait, observe_queue_wait, stamp_publish_time  # noqa: E402
