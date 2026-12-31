@@ -69,6 +69,10 @@ Nothing here needs a migration. Each item is a default or a name that a script, 
 - **Web: the selected project and time window are in the address** (`?project=<id>`, `?window=<days>`), beside `?release=`. Old links open as before, in the reader's own stored project and window. A script or a test that compares a whole address after choosing a project has to allow for the two parameters.
 - **Web: page names.** The sidebar item **Release gate** is **Run gate** (the address `/release-gate` is unchanged), and about 36 pages have the title of the menu item that leads to them (**Home**, **Runs**, **Failures**, **Root cause**, **Test cases**, **Admin** and others). The browser tab titles follow. A test or a script that finds a page by its heading or tab title has to use the new name.
 
+### Kubernetes: the API asks for more memory
+
+Each API pod now requests 1600Mi (512Mi before) with a limit of 3Gi (2Gi before). That is what four idle API processes use; with the old request a node was filled with pods that did not fit. Check that your nodes have the room, or patch the value in your overlay together with `workers` in `backend/gunicorn_conf.py`. The autoscalers now follow CPU only, so an idle install goes down to its lowest replica count. Disruption budgets use `maxUnavailable: 1`; with one replica, a node drain now takes that pod down while its replacement starts.
+
 ## 0.2.0
 
 0.2.0 is a minor release and contains breaking changes. Take a backup and read

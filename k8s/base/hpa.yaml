@@ -3,6 +3,11 @@
 # All HPAs live here so replica counts are managed in one place.
 # Overlays can patch minReplicas / maxReplicas / thresholds per environment.
 #
+# CPU only. The API and the workers hold their memory whether or not they work
+# (each process keeps the application loaded), so memory says nothing about load
+# and more pods do not lower it: a memory target kept the API and two workers at
+# maxReplicas on an idle install (issue 1005).
+#
 # Scale-down behaviour is intentionally conservative for the AI worker
 # because LangGraph pipelines run for up to 31 minutes — evicting a pod
 # mid-run would fail the task and waste LLM credits.
@@ -28,12 +33,6 @@ spec:
         target:
           type: Utilization
           averageUtilization: 70
-    - type: Resource
-      resource:
-        name: memory
-        target:
-          type: Utilization
-          averageUtilization: 80
   behavior:
     scaleUp:
       stabilizationWindowSeconds: 30
@@ -94,12 +93,6 @@ spec:
         target:
           type: Utilization
           averageUtilization: 60       # scale earlier — latency-sensitive
-    - type: Resource
-      resource:
-        name: memory
-        target:
-          type: Utilization
-          averageUtilization: 75
   behavior:
     scaleUp:
       stabilizationWindowSeconds: 15   # fast scale-up for real-time tasks
@@ -134,12 +127,6 @@ spec:
         target:
           type: Utilization
           averageUtilization: 70
-    - type: Resource
-      resource:
-        name: memory
-        target:
-          type: Utilization
-          averageUtilization: 75
   behavior:
     scaleUp:
       stabilizationWindowSeconds: 30
@@ -174,12 +161,6 @@ spec:
         target:
           type: Utilization
           averageUtilization: 60       # scale early — LLM+embeddings are CPU-heavy
-    - type: Resource
-      resource:
-        name: memory
-        target:
-          type: Utilization
-          averageUtilization: 75
   behavior:
     scaleUp:
       stabilizationWindowSeconds: 30
