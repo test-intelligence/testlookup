@@ -41,7 +41,7 @@ vi.mock('@/hooks/useUserManagement', () => ({
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn() } }))
 
 async function renderAndPick(isAdmin = true) {
-  render(<ProjectMembersTab isAdmin={isAdmin} canManageUsers={true} />)
+  render(<ProjectMembersTab isAdmin={isAdmin} canManageMembers={true} />)
   const option = await screen.findByRole('option', { name: 'Payments' })
   fireEvent.change(option.parentElement as HTMLSelectElement, { target: { value: 'p1' } })
   return (await screen.findByText('Dana Dev')).closest('tr') as HTMLElement
@@ -73,7 +73,7 @@ describe('ProjectMembersTab — extra job roles', () => {
   it('a QA lead is not offered the manager roles, but a role the member holds stays shown (D-17)', async () => {
     const row = await renderAndPick(false)
     const rowRoles = Array.from((within(row).getAllByRole('combobox')[0] as HTMLSelectElement).options).map((o) => o.value)
-    expect(rowRoles).toEqual(['VIEWER', 'TESTER', 'QA_ENGINEER', 'QA_LEAD', 'ADMIN', 'DEVELOPER'])
+    expect(rowRoles).toEqual(['VIEWER', 'TESTER', 'QA_ENGINEER', 'QA_LEAD', 'DEVELOPER'])
     fireEvent.click(within(row).getByRole('button', { name: 'Extra roles' }))
     // Release Manager is held (an administrator gave it): shown, and can be removed. The other two are not offered.
     expect(within(row).getByLabelText('Release Manager')).toBeChecked()
@@ -83,7 +83,7 @@ describe('ProjectMembersTab — extra job roles', () => {
     fireEvent.click(screen.getByRole('button', { name: /add member/i }))
     const form = await screen.findByRole('region', { name: /add member/i })
     const addRoles = Array.from((within(form).getByLabelText('Project Role') as HTMLSelectElement).options).map((o) => o.value)
-    expect(addRoles).toEqual(['VIEWER', 'TESTER', 'QA_ENGINEER', 'QA_LEAD', 'ADMIN', 'DEVELOPER'])
+    expect(addRoles).toEqual(['VIEWER', 'TESTER', 'QA_ENGINEER', 'QA_LEAD', 'DEVELOPER'])
     expect(within(form).queryByLabelText('Release Manager')).toBeNull()
   })
 

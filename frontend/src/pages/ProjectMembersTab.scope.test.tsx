@@ -21,7 +21,7 @@ vi.mock('@/services/projectsService', () => ({ projectsService: {
 describe('TL-21 initial membership scope', () => {
   it('loads the project selected in the top bar without requiring a second selection', async () => {
     state.activeProjectId = 'project-one'
-    render(<ProjectMembersTab isAdmin canManageUsers />)
+    render(<ProjectMembersTab isAdmin canManageMembers />)
     await screen.findByRole('option', { name: 'Project One' })
     expect(screen.getByLabelText('Select Project:')).toHaveValue('project-one')
     expect(state.members).toHaveBeenCalledWith('project-one')
@@ -29,7 +29,7 @@ describe('TL-21 initial membership scope', () => {
   it('does not request membership for the All Projects sentinel', async () => {
     state.activeProjectId = '__ALL__'
     state.members.mockClear()
-    render(<ProjectMembersTab isAdmin canManageUsers />)
+    render(<ProjectMembersTab isAdmin canManageMembers />)
     await screen.findByRole('option', { name: 'Project One' })
     expect(screen.getByLabelText('Select Project:')).toHaveValue('')
     expect(state.members).not.toHaveBeenCalledWith('__ALL__')
