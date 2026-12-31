@@ -186,12 +186,36 @@ class MarkedTools:
         self._disabled = disabled
         self.registered: list[str] = []
         self.skipped: list[str] = []
+        #: ``None``: every tool is offered. Otherwise only these names are registered (see ``offer_only``).
+        self._offered: Any = None
+        #: Tools left out because their toolset is not loaded.
+        self.not_offered: list[str] = []
         #: ``name -> {"title": ..., "annotations": ...}`` for the real server (see ``describe_with``).
         self._describe: Any = None
         #: ``(function, annotations) -> (result -> result)`` that keeps a result within the size limit.
         self._limit: Any = None
         #: ``(function, annotations) -> resolver or None`` that turns project and release names into ids.
         self._names: Any = None
+        #: ``function -> (description, signature)``: the docstring's ``Args:`` lines as parameter descriptions.
+        self._parameters: Any = None
+
+    def offer_only(self, names: Any) -> None:
+        """Register only the tools in ``names`` (the loaded toolsets); the others go to ``not_offered``.
+
+        A tool that is left out is still checked: its row of hints and its parameter descriptions are
+        read before it is dropped, so a mistake in a tool of a set that is not loaded stops the server
+        from starting just as it would with every set loaded.
+        """
+        self._offered = frozenset(names)
+
+    def describe_parameters_with(self, reader: Any) -> None:
+        """Publish every tool's parameters with the descriptions ``reader(function)`` finds.
+
+        The real server passes ``parameters.described``: the ``Args:`` section of the docstring becomes
+        each parameter's ``description`` in the input schema and leaves the tool's own description. It
+        raises for a parameter with no line, so, like marking, a tool module cannot forget one.
+        """
+        self._parameters = reader
 
     def resolve_names_with(self, resolver: Any) -> None:
         """Pass every tool's project and release arguments through ``resolver(function, annotations)``.
@@ -232,6 +256,14 @@ class MarkedTools:
                 return function
             # A tool that names its own title or annotations keeps them; the table fills the rest.
             described = {**self._describe(name), **kwargs} if self._describe is not None else kwargs
+            signature = None
+            if self._parameters is not None:
+                description, signature = self._parameters(function)
+                # A tool that passes its own description keeps it; the parameters are described either way.
+                described = {"description": description, **described}
+            if self._offered is not None and name not in self._offered:
+                self.not_offered.append(name)
+                return function
             register = self._server.tool(*args, **described)
             self.registered.append(name)
             fit = self._limit(function, described.get("annotations")) if self._limit is not None else None
@@ -251,6 +283,9 @@ class MarkedTools:
                     raise deliberate from exc
                 return fit(result) if fit is not None else result
 
+            if signature is not None:
+                # What the SDK builds the input schema from: the tool's own parameters, each with its description.
+                marked.__signature__ = signature  # type: ignore[attr-defined]
             register(marked)
             return function
 

@@ -238,14 +238,19 @@ def test_the_time_limit_is_the_one_the_api_enforces():
 
 
 def test_every_tool_that_hands_off_states_the_time_limit():
-    """Each of them takes ``approval_id``; its description is where an assistant reads the limit before calling."""
+    """Each of them takes ``approval_id``; that parameter's description, or the tool's, is where an assistant
+    reads the limit before calling (issue 989 moved each parameter's text into the input schema)."""
     import server
 
     tools = asyncio.run(server.mcp.list_tools())
     handing_off = [tool for tool in tools if "approval_id" in tool.input_schema.get("properties", {})]
 
     assert len(handing_off) == 16
-    silent = sorted(tool.name for tool in handing_off if "about 5 minutes" not in " ".join((tool.description or "").split()))
+    silent = sorted(
+        tool.name for tool in handing_off
+        if "about 5 minutes" not in " ".join(
+            f"{tool.description or ''} {tool.input_schema['properties']['approval_id']['description']}".split())
+    )
     assert silent == []
     readme = " ".join((MCP_DIR / "README.md").read_text(encoding="utf-8").split())
     assert "about 5 minutes from the first call" in readme and "`needs_approval`" in readme

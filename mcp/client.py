@@ -12,7 +12,9 @@ Handles authentication automatically:
 
 from __future__ import annotations
 
+import asyncio
 import contextvars
+import functools
 import hashlib
 import hmac
 import ipaddress
@@ -26,6 +28,7 @@ from urllib.parse import quote
 import httpx
 
 import backend_errors  # type: ignore[import]
+import find_api  # type: ignore[import]
 from config import resource_url, settings  # type: ignore[import]
 from telemetry_context import mark_backend_failure, note_backend_error, outgoing_operation_headers
 
@@ -129,13 +132,13 @@ _TRANSPORT_REASONS = {
 }
 
 
-def api_address() -> str:
-    """The configured API address as a message may show it: scheme, host, port and path.
+def api_address(address: Optional[str] = None) -> str:
+    """The API address in use (or ``address``) as a message may show it: scheme, host, port and path.
 
     Never the user name or password an address can hold, and never a query string.
     """
     try:
-        url = httpx.URL(settings.api_url)
+        url = httpx.URL(settings.api_url if address is None else address)
     except Exception:  # noqa: BLE001 - an address httpx cannot read is described, not repeated
         return "the address in TESTLOOKUP_API_URL"
     if not url.host:
@@ -245,6 +248,160 @@ def _raise_for_status(response: httpx.Response) -> None:
     except httpx.HTTPStatusError as exc:
         note_backend_error()
         raise BackendHTTPError(refusal_text(response), request=exc.request, response=response) from None
+
+
+# ── The web address in place of the API address (issue 990) ──────────────────
+#
+# People enter the address they open TestLookup at. When what answers there is
+# a web page, the API it belongs to is looked for once (``find_api``), without
+# any credential, and used from then on.
+
+#: What TESTLOOKUP_API_URL held, once another address is in use; ``None`` while the configured one is.
+_entered_api_url: Optional[str] = None
+#: How the address in use was learned, in words, for ``health_check`` and ``whoami``.
+_address_found_how: Optional[str] = None
+#: True when the address passes ``/api`` on to the API but not ``/health``.
+_health_routes_missing = False
+#: When the API was last looked for and not found (``time.monotonic``), so a wrong address is not searched on every call.
+_address_searched_at: Optional[float] = None
+#: How long a failed search stands.
+ADDRESS_SEARCH_EVERY_SECONDS = 60.0
+#: How many times the address in use has changed. A request that failed before a change is simply sent again.
+_address_changes = 0
+#: One search at a time: a second request that meets the web page waits for the first one's answer.
+_address_search = asyncio.Lock()
+#: Clients built for an address no longer in use. Kept open: a request sent before the change may still be reading.
+_retired_clients: list[httpx.AsyncClient] = []
+
+#: The one sentence for an address that is not the API's and from which the API's could not be worked out.
+WHAT_TO_ENTER = (
+    "The API's address could not be worked out from it: set TESTLOOKUP_API_URL (the \"TestLookup address\" "
+    "field of the Claude Desktop extension) to the address of the TestLookup API, which for Docker Compose on "
+    "this computer is http://localhost:8000."
+)
+
+
+def entered_address() -> Optional[str]:
+    """The address TESTLOOKUP_API_URL holds when the server uses another one; ``None`` otherwise. No credentials."""
+    return None if _entered_api_url is None else api_address(_entered_api_url)
+
+
+def address_note() -> str:
+    """" (worked out from ...)" for the line that shows the API address; empty when it is the configured one."""
+    entered = entered_address()
+    if entered is None:
+        return ""
+    return f" (worked out from {entered} in TESTLOOKUP_API_URL: {_address_found_how})"
+
+
+def health_routes_missing() -> bool:
+    """Whether the address in use is a web address that passes on ``/api`` but not ``/health``."""
+    return _health_routes_missing
+
+
+def answered_by_a_web_page(exc: Exception) -> bool:
+    """Whether a request was answered by something that is not the API: a page, or a web server's own 404/405."""
+    if isinstance(exc, NotTheApi):
+        return True
+    response = getattr(exc, "response", None)
+    if not isinstance(exc, BackendHTTPError) or response is None or response.status_code not in (404, 405):
+        return False
+    kind = (response.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+    return kind == "text/html"
+
+
+def _use_address(found: find_api.Found) -> None:
+    """Send every later request to ``found``. The clients built for the old address are set aside, not closed."""
+    global _client, _auth_client, _entered_api_url, _address_found_how, _plain_http_warned, _health_routes_missing
+    global _address_changes
+    if _entered_api_url is None:
+        _entered_api_url = settings.api_url
+    _address_found_how = found.how
+    _health_routes_missing = False
+    settings.api_url = found.address
+    _plain_http_warned = False
+    _retired_clients.extend(old for old in (_client, _auth_client) if old is not None and not old.is_closed)
+    _client = _auth_client = None
+    _address_changes += 1
+
+
+async def _address_corrected(exc: Exception, sent_after: int) -> bool:
+    """After an answer that was not the API's: find the API and switch to it. True when the request can be repeated.
+
+    ``sent_after`` is ``_address_changes`` as it was when the request was
+    sent: if the address has changed since, another request already found
+    the API and this one only has to be repeated.
+
+    False when there is nothing to correct. When the search ran and found no
+    API, the error raised says what to enter. A network caller's credential
+    is only ever sent to the configured address, so nothing is looked for then.
+    """
+    if not settings.mcp_find_api_address or not answered_by_a_web_page(exc):
+        return False
+    if _request_access_token() is not None:
+        return False
+    async with _address_search:
+        return await _search_for_the_api(exc, sent_after)
+
+
+async def _search_for_the_api(exc: Exception, sent_after: int) -> bool:
+    global _address_searched_at, _health_routes_missing
+    if _address_changes != sent_after:
+        return True
+    now = time.monotonic()
+    if _address_searched_at is not None and now - _address_searched_at < ADDRESS_SEARCH_EVERY_SECONDS:
+        return False
+    was = api_address()
+    found = await find_api.work_out(settings.api_url, timeout=settings.auth_timeout)
+    if found is not None and found.address.rstrip("/") != settings.api_url.rstrip("/"):
+        _use_address(found)
+        logger.warning(
+            "TESTLOOKUP_API_URL holds %s, which answers with a web page. The TestLookup API was found at %s (%s) "
+            "and is used from now on. Set TESTLOOKUP_API_URL to that address to skip this search.",
+            was, api_address(), found.how,
+        )
+        return True
+    _address_searched_at = now
+    if found is not None and not found.health_routes:
+        # The web address hands /api to the API: every tool but the health details works through it.
+        _health_routes_missing = True
+        return False
+    if found is not None:
+        return False
+    what_happened = str(exc)
+    for advice in (_NEXT_STEP_UNREACHABLE, _CHECK_THE_ADDRESS, backend_errors.WEB_PAGE_HINT):
+        what_happened = what_happened.replace(advice, "").rstrip()
+    raise NotTheApi(f"{what_happened} {WHAT_TO_ENTER}", request=getattr(exc, "_request", None)) from exc
+
+
+def _on_the_api(*, repeat: bool):
+    """Wrap a request helper: an answer from a web page starts the search for the API it belongs to.
+
+    A read is sent again to the address found. A request that changes
+    something is not: the caller is told that the page answered it, that
+    nothing was changed, and to repeat it.
+    """
+
+    def wrap(send):
+        @functools.wraps(send)
+        async def sending(*args: Any, **kwargs: Any) -> Any:
+            sent_after = _address_changes
+            try:
+                return await send(*args, **kwargs)
+            except (NotTheApi, BackendHTTPError) as exc:
+                if not await _address_corrected(exc, sent_after):
+                    raise
+                if not repeat:
+                    raise NotTheApi(
+                        f"{entered_address()} answered this request with a web page, so nothing was changed. The "
+                        f"TestLookup API was found at {api_address()} and is used from now on: repeat this call.",
+                        request=getattr(exc, "_request", None),
+                    ) from exc
+            return await send(*args, **kwargs)
+
+        return sending
+
+    return wrap
 
 
 class ApiPath(str):
@@ -425,6 +582,7 @@ def _get_auth_client() -> httpx.AsyncClient:
     return _auth_client
 
 
+@_on_the_api(repeat=True)
 async def authenticate() -> Optional[str]:
     """Login for the single-client stdio transport and cache its access token."""
     global _stdio_access_token
@@ -613,6 +771,7 @@ async def backend_ready() -> bool:
     return response.status_code == 200
 
 
+@_on_the_api(repeat=True)
 async def public_health() -> dict[str, Any]:
     """Version and readiness from the two public probes, with no credential.
 
@@ -676,6 +835,7 @@ def _with_extra_headers(headers: dict[str, str], extra_headers: Optional[dict]) 
     return {**extras, **headers}
 
 
+@_on_the_api(repeat=True)
 async def get(path: ApiPath, params: Optional[dict] = None) -> Any:
     client = _get_client()
     path = _checked_path(client, path)
@@ -745,6 +905,7 @@ def _refuse_write_in_read_only(method: str, path: object) -> None:
     )
 
 
+@_on_the_api(repeat=False)
 async def post(
     path: ApiPath,
     json_body: Optional[dict] = None,
@@ -776,6 +937,7 @@ async def post(
     return _json_body(resp)
 
 
+@_on_the_api(repeat=False)
 async def patch(
     path: ApiPath,
     json_body: Optional[dict] = None,
@@ -804,6 +966,7 @@ async def patch(
     return _json_body(resp)
 
 
+@_on_the_api(repeat=False)
 async def put(
     path: ApiPath,
     json_body: Optional[dict] = None,
@@ -903,6 +1066,7 @@ def error_payload(exc: Exception) -> dict[str, Any]:
     return payload
 
 
+@_on_the_api(repeat=False)
 async def delete(path: ApiPath) -> None:
     """DELETE helper — most endpoints return 204 No Content."""
     _refuse_write_in_read_only("DELETE", path)

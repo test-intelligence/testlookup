@@ -387,7 +387,7 @@ def test_defect_list_shows_the_title_severity_and_priority_a_person_entered(mcp_
     assert "severity CRITICAL" in text and "priority P0" in text
 
 
-def test_create_defect_keeps_unknown_outcome_confirmation_in_the_review_handoff(mcp_request):
+def test_preview_defect_keeps_unknown_outcome_confirmation_in_the_review_handoff(mcp_request):
     requests = []
 
     def backend(request):
@@ -398,8 +398,8 @@ def test_create_defect_keeps_unknown_outcome_confirmation_in_the_review_handoff(
         })
 
     arguments = {"project_id": PROJECT, "fingerprint": "b94c0127f321daea"}
-    ordinary = mcp_request(backend, "create_defect", arguments)
-    confirmed = mcp_request(backend, "create_defect", {**arguments, "confirm_not_filed": True})
+    ordinary = mcp_request(backend, "preview_defect", arguments)
+    confirmed = mcp_request(backend, "preview_defect", {**arguments, "confirm_not_filed": True})
 
     assert requests == [
         ("GET", f"/api/v1/projects/{PROJECT}/defects/jira/preview"),
@@ -421,7 +421,7 @@ def test_a_webhook_defect_request_is_only_a_review_handoff(mcp_request):
             "deep_link": "https://testlookup.example.test/failures",
         })
 
-    result = mcp_request(backend, "create_defect",
+    result = mcp_request(backend, "preview_defect",
                          {"project_id": PROJECT, "fingerprint": "b94c0127f321daea", "target": "webhook"})
 
     assert requests == ["GET"]
@@ -514,7 +514,11 @@ def test_health_check_says_when_the_configured_sign_in_was_refused(monkeypatch):
 
 
 def test_docstrings_state_the_real_role_and_categories():
-    tools = {tool.name: tool.description for tool in asyncio.run(server.mcp.list_tools())}
+    # Issue 989: what a parameter takes is the parameter's own description, so both texts are read.
+    tools = {
+        tool.name: "\n".join([tool.description, *(p["description"] for p in tool.input_schema["properties"].values())])
+        for tool in asyncio.run(server.mcp.list_tools())
+    }
 
     assert "QA_LEAD" in tools["set_transition_policy"]
     assert '["release", "quality"]' in tools["list_project_activity"] and '"defect"' not in tools["list_project_activity"]

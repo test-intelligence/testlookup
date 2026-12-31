@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 import client as api  # type: ignore[import]
+from parameters import QUARANTINE_STATUSES, QuarantineStatus, canonical  # type: ignore[import]
 import untrusted  # type: ignore[import]
 import write_approval  # type: ignore[import]
 
@@ -43,7 +44,7 @@ def register(mcp) -> None:  # noqa: ANN001
     @mcp.tool()
     async def list_quarantine_requests(
         project_id: Optional[str] = None,
-        status: Optional[str] = None,
+        status: Optional[QuarantineStatus] = None,
         live_only: bool = False,
         limit: int = 50,
     ) -> str:
@@ -63,6 +64,7 @@ def register(mcp) -> None:  # noqa: ANN001
                 REJECTED, EXPIRED).
             limit: Max rows to return (default 50, cap 500).
         """
+        status = canonical(status, QUARANTINE_STATUSES)
         params: dict = {"limit": limit, "live_only": live_only}
         if project_id:
             params["project_id"] = project_id

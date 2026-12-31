@@ -5,8 +5,11 @@ TestLookup — MCP Server
 Exposes tools, resources, and prompt templates to MCP clients
 (AI Desktop Clients, IDEs, CI pipelines).
 
+The tools are offered in four named sets (toolsets.py). TESTLOOKUP_MCP_TOOLSETS
+chooses which are loaded; unset, only `core` (24 read-only tools).
+
 Tool Domains:
-  - Auth & Health (login, health_check)
+  - Auth & Health (login, health_check, whoami)
   - Projects (list, get, create, metrics)
   - Runs & Test Cases (list, get, filter)
   - Run Intelligence (show, refresh, summary)
@@ -25,7 +28,7 @@ Tool Domains:
                 ownership rules, feature flags + status check)
   # PMF US-14.1 — write path (agents close the triage loop)
   - Quarantine writes (propose, release, bulk-promote ready tests)
-  - Defect creation (one-click Jira / webhook with dry-run preview)
+  - Defect preview (what a Jira issue / webhook request would say; a person files it in the browser)
   - Classification corrections (feedback → training signal)
   - Failure assignment (reassign + valid-assignee lookup)
   - Notification policy (transition-policy get/set)
@@ -81,10 +84,13 @@ from config import disabled_tools, resource_url, settings, web_address
 from token_verifier import TestLookupTokenVerifier, build_auth_settings
 from untrusted import MarkedTools
 from untrusted import SERVER_INSTRUCTIONS as UNTRUSTED_CONTENT_INSTRUCTIONS
+from parameters import described as describe_parameters
 from release_resolver import name_arguments
 from result_size import limiter as result_limiter
 from tool_annotations import registration as tool_registration
 from tool_telemetry import ToolTelemetry
+import toolsets
+from toolsets import WayOut
 
 from tools import auth, projects, runs, metrics, analytics, analysis, release
 from tools import intelligence, deep, search, search_fetch, reports
@@ -130,61 +136,84 @@ TRANSPORT_SECURITY = TransportSecuritySettings(
     ],
 )
 
-mcp = MCPServer(
-    name="TestLookup",
-    # The initialize reply's serverInfo.version is required by the protocol. mcp 1 filled it with the SDK's version
-    # when none was given; mcp 2 sends "" instead, so pass the same value explicitly (W46).
-    version=package_version("mcp"),
-    token_verifier=TestLookupTokenVerifier(),
-    auth=build_auth_settings(),
-    instructions=(
-        "You are connected to TestLookup, a 360° software testing intelligence platform. "
-        "You can query test quality metrics, investigate failures, check release readiness, "
-        "view run intelligence with AI summaries, trigger deep analysis pipelines, "
-        "search across all entities, and export reports. "
-        "Start with `health_check` to verify connectivity, then `list_projects` to discover "
-        "available projects. Use `get_run_intelligence` for AI-powered run analysis, "
-        "`trigger_deep_analysis` for multi-agent investigation, and `global_search` "
-        "to find anything in the system.\n\n"
-        "Projects and releases: every `project_id` / `project` argument takes the project's id or its exact name, "
-        "and every `release_id` / `release` argument the release's id, exact name or exact version "
-        "(`list_projects`, `list_releases`). A name that matches nothing, or that two share, is answered with the "
-        "candidates and their ids: pick one or ask the person, never guess. The tools that act on a test "
-        "(`propose_quarantine`, `correct_classification`, `record_fix_outcome`, `create_defect`) take its "
-        "fingerprint, which `get_test_case`, `get_top_failing_tests` and `get_flaky_tests` print.\n\n"
-        f"{UNTRUSTED_CONTENT_INSTRUCTIONS}\n\n"
-        "Large results: a result over this server's size limit is cut and says so (\"Cut to fit\" in text, "
-        "`cut_to_fit` in JSON), with what is missing and how to ask for less. Never present a cut result as "
-        "complete, and use the totals it states, not a count of the rows it shows.\n\n"
-        "Enterprise-QA surface (Tier 2 item 7): "
+# ── What this server offers, and what it tells the assistant about it ────────────────────────────────────────────
+#: The toolsets TESTLOOKUP_MCP_TOOLSETS names (toolsets.py); unset, ``core``. Read before the server is built: the
+#: instructions describe what is loaded, and only those tools are registered below.
+LOADED_TOOLSETS, _UNKNOWN_TOOLSETS = toolsets.read(settings.mcp_toolsets)
+
+_INTRODUCTION = (
+    "You are connected to TestLookup, which stores test runs and their results and analyses the failures. "
+    "Start with `whoami` (the account this connection signs in as, what it may do, which toolsets are loaded) "
+    "or `health_check` (whether the TestLookup API answers), then `list_projects`."
+)
+_NAMES = (
+    "Projects and releases: every `project_id` / `project` argument takes the project's id or its exact name, "
+    "and every `release_id` / `release` argument the release's id, exact name or exact version "
+    "(`list_projects`, `list_releases`). A name that matches nothing, or that two share, is answered with the "
+    "candidates and their ids: pick one or ask the person, never guess. Every parameter's description says where "
+    "its value comes from; a parameter with a fixed set of values lists them and accepts any letter case."
+)
+_LARGE_RESULTS = (
+    "Large results: a result over this server's size limit is cut and says so (\"Cut to fit\" in text, "
+    "`cut_to_fit` in JSON), with what is missing and how to ask for less. Never present a cut result as "
+    "complete, and use the totals it states, not a count of the rows it shows."
+)
+#: Said once here. Each write tool's own description says what it changes.
+_WRITES = (
+    "Writes: every tool that changes something runs under this connection's own TestLookup permissions and is "
+    "audit-logged with that identity. Sensitive writes return a TestLookup browser review URL "
+    "before doing anything: that first result has `outcome: needs_approval` and is not "
+    "a failure. Give the person the review URL; only repeat the exact call with its "
+    "approval_id after a person who is signed in to TestLookup in a browser (their own "
+    "sign-in, not the credential this connection uses) approves the displayed action "
+    "with a fresh MFA code. The review lasts about 5 minutes from the first call, and "
+    "the repeated call must be made within it. A JWT, confirm flag, header, or client "
+    "elicitation is never approval. Prefer dry_run variants first."
+)
+#: One paragraph per toolset, included only while that set is loaded. A paragraph names tools of its own set and of
+#: ``core`` only (tests/test_mcp_toolsets.py), so the instructions never point at a tool that is not listed.
+_TOOLSET_INSTRUCTIONS = {
+    toolsets.CORE: (
+        "Reading results (toolset `core`): `list_test_runs` and `get_run_details` read runs; `list_test_cases` and "
+        "`get_test_case` read one run's test results, and print each test's fingerprint; "
+        "`get_run_intelligence` is the AI summary of a run and `get_failure_clusters` its grouped failures; "
+        "`get_flaky_tests`, `get_top_failing_tests`, `get_failure_categories`, `get_test_trends` and "
+        "`get_dashboard_metrics` describe a project over time; `get_defects` lists the defects linked to failures; "
+        "`check_release_readiness` and `check_run_release_readiness` give the release verdicts; `global_search` "
+        "finds tests, runs, suites, defects and releases by text.\n\n"
+        "Analytics scope: `get_flaky_tests`, `get_failure_categories` and `get_top_failing_tests` answer for the "
+        "whole project over the time window. The web UI can narrow the same data to a single release; these tools "
+        "cannot, so a number from one of them and a number on a release-filtered dashboard answer different "
+        "questions and will legitimately differ. For a release- or suite-scoped number use `get_chart_data` "
+        "(VIZ-211): it takes `release_id` and `suite_name` and returns a metric over one or two dimensions "
+        "exactly as the REST API and the UI's charts draw it, `meta` included. For a long window group by `week` "
+        "or pass `top_n`.\n\n"
+        "Human review (E8.4): AI reports are drafts until a person accepts them. "
+        "Report tools end with `review_state` and the AI disclaimer; pass both on to "
+        "the user and never present a `pending_review` or `unknown` report as settled. "
+        "Accepting or rejecting a review is deliberately not available through MCP."
+    ),
+    toolsets.TRIAGE: (
+        "Working on failures (toolset `triage`): the tools that act on a test "
+        "(`propose_quarantine`, `correct_classification`, `record_fix_outcome`, `preview_defect`) take its "
+        "fingerprint, which `get_test_case`, `get_top_failing_tests` and `get_flaky_tests` print. "
+        "`trigger_deep_analysis` starts the deep investigation of a run, `get_pipeline_status` polls it and "
+        "`get_deep_findings` reads its root causes. "
         "`get_decision_trail` explains *why* the AI made every pipeline decision for a run. "
-        "`list_compliance_packs` and `generate_compliance_pack` manage audit ZIPs for "
-        "regulated releases. `list_quarantine_requests`, `approve_quarantine`, and "
-        "`reject_quarantine` drive the flaky-test review queue. `get_billing_overview` "
-        "shows LLM spend against quotas. `list_defects` + `list_release_gate_policies` + "
-        "`list_ownership_rules` expose the governance surface. `check_feature_flag` "
-        "resolves a flag for the current caller.\n\n"
-        "Write path (US-14.1) — complete the triage loop end-to-end: "
-        "`propose_quarantine` files a proposal for QA Lead review (never a direct "
+        "`get_coverage_report` is project-wide, like the leaderboards under \"Analytics scope\". "
+        "`list_quarantine_requests`, `approve_quarantine`, and `reject_quarantine` drive the flaky-test review "
+        "queue; `propose_quarantine` files a proposal for QA Lead review (never a direct "
         "quarantine), `release_quarantine` ends one early, and "
         "`promote_ready_quarantines` (dry_run first!) bulk-releases tests that hit "
-        "their pass streak. `create_defect` previews a Jira issue or webhook proposal for a "
-        "failure signature — call it with dry_run=True and show the human the preview; "
-        "MCP never submits it, and a non-preview call returns a "
-        "TestLookup locator where a signed-in person can review and submit through the "
-        "application's normal controls. `correct_classification` fixes a wrong AI verdict and feeds "
+        "their pass streak. `list_defects` lists a project's defects. `preview_defect` shows what a defect for a "
+        "failing test or a failure "
+        "cluster would say and returns `file_defect_url`, the TestLookup page where a signed-in "
+        "person files it. It files nothing: never say a defect was filed, give the person the "
+        "preview and the link. `correct_classification` fixes a wrong AI verdict and feeds "
         "the training loop. `assign_failure` (+ `get_assignment_options`) re-routes a "
         "failure to the right engineer. `get_transition_policy` / "
-        "`set_transition_policy` manage per-project notification events. All writes "
-        "run under YOUR login's server-side RBAC and are audit-logged with that "
-        "identity. Sensitive governance writes return a TestLookup browser review URL "
-        "before doing anything: that first result has `outcome: needs_approval` and is not "
-        "a failure. Give the person the review URL; only repeat the exact call with its "
-        "approval_id after a person who is signed in to TestLookup in a browser (their own "
-        "sign-in, not the credential this connection uses) approves the displayed action "
-        "with a fresh MFA code. The review lasts about 5 minutes from the first call, and "
-        "the repeated call must be made within it. A JWT, confirm flag, header, or client "
-        "elicitation is never approval. Prefer dry_run variants first.\n\n"
+        "`set_transition_policy` manage per-project notification events. "
+        "`list_pending_reviews` shows a project's open review queue.\n\n"
         "Investigator agent (AI-5): `start_investigation` launches the shadow-mode "
         "hypothesis-loop Investigator for a run (it diagnoses, never acts — 403/409/429 "
         "come back as structured, actionable results), `get_investigation` polls the "
@@ -194,28 +223,13 @@ mcp = MCPServer(
         "`record_fix_outcome` once a fix informed by a diagnosis merges (or is "
         "reverted) — it lands as a human-indirect training signal for the classifier. "
         "The `fix_this_flaky_test` prompt packages the whole flaky-fix workflow.\n\n"
-        "Agents (E1.5): `list_agents` and `get_agent` show the agent catalog; "
-        "`invoke_agent` runs one invocable agent on a stored test run (a SIDE EFFECT that "
-        "spends the project AI budget and therefore uses the browser approval handoff; "
-        "reuse the returned idempotency_key and approval_id to retry safely) and "
-        "`get_agent_invocation` polls it.\n\n"
-        "Human review (E8.4): AI reports are drafts until a person accepts them. "
-        "Report tools end with `review_state` and the AI disclaimer; pass both on to "
-        "the user and never present a `pending_review` or `unknown` report as settled. "
-        "`list_pending_reviews` shows a project's open queue. Accepting or rejecting "
-        "a review is deliberately not available through MCP.\n\n"
         "Agent actions (W15): `list_agent_actions` lists the typed proposals AI agents filed "
         "(`view` pending or decided) with each one's status and outcome. A QA lead approves, "
         "rejects or undoes each action in TestLookup; deciding an agent action is deliberately "
-        "not available through MCP.\n\n"
-        "Charts (VIZ-211): `get_chart_data` returns a metric over one or two dimensions "
-        "exactly as the REST API and the UI's charts draw it, `meta` included. Unlike "
-        "the other analytics tools it takes `release_id` and `suite_name`, so use it "
-        "for any release- or suite-scoped number; for a long window group by `week` or "
-        "pass `top_n`.\n\n"
-        "Use list_pull_requests and get_pr_draft_status for progress. request_pr_drafts requires browser "
-        "approval and may consume project budget. Only a person can review and activate tests. "
-        "Test management: `list_managed_test_cases` lists a project's "
+        "not available through MCP."
+    ),
+    toolsets.TEST_MANAGEMENT: (
+        "Test management (toolset `test-management`): `list_managed_test_cases` lists a project's "
         "authored test cases (status, type, priority, suite, owner, automation and "
         "requirement filters; paged) and `get_managed_test_case` returns one with its "
         "steps and, on request, its version history. `list_test_cases` is different: "
@@ -223,8 +237,44 @@ mcp = MCPServer(
         "the test plans and the cases in a run of one. `create_draft_test_case`, "
         "`propose_test_case_edit` and `record_test_result` save nothing until a person approves "
         "the exact values in the browser; a new case is always a draft, and only a person "
-        "reviews, approves or deletes test cases."
+        "reviews, approves or deletes test cases. "
+        "Use `list_pull_requests` and `get_pr_draft_status` for the progress of test drafts for a pull request. "
+        "`request_pr_drafts` requires browser approval and may consume project budget. Only a person can review "
+        "and activate tests."
     ),
+    toolsets.ADMIN: (
+        "Administration (toolset `admin`): "
+        "`list_compliance_packs` and `generate_compliance_pack` manage audit ZIPs for "
+        "regulated releases. `get_billing_overview` shows LLM spend against quotas. "
+        "`get_release_gate`, `list_release_gate_policies` and `list_ownership_rules` expose the governance "
+        "surface. `check_feature_flag` resolves a flag for the current caller. "
+        "`list_project_activity` is the project's activity log.\n\n"
+        "Agents (E1.5): `list_agents` and `get_agent` show the agent catalog; "
+        "`invoke_agent` runs one invocable agent on a stored test run (a SIDE EFFECT that "
+        "spends the project AI budget and therefore uses the browser approval handoff; "
+        "reuse the returned idempotency_key and approval_id to retry safely) and "
+        "`get_agent_invocation` polls it."
+    ),
+}
+
+
+def instructions_for(loaded: tuple[str, ...]) -> str:
+    """The server instructions for a server that offers the toolsets ``loaded``."""
+    parts = [_INTRODUCTION, toolsets.describe(loaded), _NAMES, UNTRUSTED_CONTENT_INSTRUCTIONS, _LARGE_RESULTS]
+    if set(loaded) - {toolsets.CORE}:
+        parts.append(_WRITES)
+    parts += [_TOOLSET_INSTRUCTIONS[name] for name in toolsets.TOOLSETS if name in loaded]
+    return "\n\n".join(parts)
+
+
+mcp = MCPServer(
+    name="TestLookup",
+    # The initialize reply's serverInfo.version is required by the protocol. mcp 1 filled it with the SDK's version
+    # when none was given; mcp 2 sends "" instead, so pass the same value explicitly (W46).
+    version=package_version("mcp"),
+    token_verifier=TestLookupTokenVerifier(),
+    auth=build_auth_settings(),
+    instructions=instructions_for(LOADED_TOOLSETS),
 )
 
 
@@ -245,6 +295,9 @@ async def ready(_request):  # noqa: ANN001
 # Tool modules register through ``MarkedTools``: every tool result then carries the
 # untrusted-content statement even when the tool itself marks nothing (untrusted.finalize).
 marked_tools = MarkedTools(mcp, disabled=disabled_tools())
+# Only the tools of the loaded toolsets are registered (TESTLOOKUP_MCP_TOOLSETS; unset, `core`). The rest cost the
+# assistant nothing, and a call to one is answered with the setting that loads it (WayOut, below).
+marked_tools.offer_only(toolsets.offered(LOADED_TOOLSETS))
 # Every tool is listed with a title and read-only / destructive hints from one table (tool_annotations.py):
 # assistant clients sort tools into reads and writes by them, and a tool with no row fails here, at start-up.
 marked_tools.describe_with(tool_registration)
@@ -253,6 +306,9 @@ marked_tools.limit_with(result_limiter)
 # Every project and release argument takes a name as well as an id; a name that matches nothing is answered
 # with the candidates (release_resolver.py). An id passes through with no extra request.
 marked_tools.resolve_names_with(name_arguments)
+# Every parameter is published with a description: the `Args:` line of the tool's docstring (parameters.py).
+# A parameter without one fails here, at start-up.
+marked_tools.describe_parameters_with(describe_parameters)
 auth.register(marked_tools)
 projects.register(marked_tools)
 runs.register(marked_tools)
@@ -288,6 +344,14 @@ test_management.register(marked_tools)  # W34 STRAT-11 authored test cases (read
 test_plan_runs.register(marked_tools)  # TM-8 W2 test plans and their runs (read-only)
 test_management_writes.register(marked_tools)  # TM-8 W2 draft, edit and result, each approved in the browser
 
+# Every tool is in exactly one toolset: one that is in none could never be loaded, or would be loaded always.
+toolsets.check([*marked_tools.registered, *marked_tools.skipped, *marked_tools.not_offered])
+if _UNKNOWN_TOOLSETS:
+    logging.getLogger("testlookup.mcp").warning(
+        "TESTLOOKUP_MCP_TOOLSETS names no such toolset: %s. The toolsets are %s, or all. Loaded: %s",
+        ", ".join(_UNKNOWN_TOOLSETS), ", ".join(toolsets.TOOLSETS), ", ".join(LOADED_TOOLSETS),
+    )
+
 # A name in TESTLOOKUP_MCP_DISABLED_TOOLS that matches no tool switches nothing off:
 # say so, or a misspelt name leaves the tool on with nobody the wiser.
 _UNKNOWN_DISABLED = sorted(disabled_tools() - set(marked_tools.skipped))
@@ -313,6 +377,9 @@ templates.register(mcp)
 # Keep request-state/auth semantics and replace its raw diagnostic projection.
 tool_observability = ToolTelemetry(settings, http_path=HTTP_PATH)
 tool_observability.install(mcp)
+# A call to a tool this server does not offer (a set that is not loaded, a tool switched off, a name that was
+# renamed) is answered with how to get it, not with "Unknown tool". Innermost, so telemetry still counts the call.
+mcp.middleware.append(WayOut(LOADED_TOOLSETS, disabled=disabled_tools(), registered=marked_tools.registered))
 
 
 def _observed(app):  # noqa: ANN001, ANN202

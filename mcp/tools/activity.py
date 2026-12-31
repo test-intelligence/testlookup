@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import client as api  # type: ignore[import]
+from parameters import ACTIVITY_CATEGORIES, ActivityCategories, canonical  # type: ignore[import]
 import release_resolver  # type: ignore[import]
 
 _SINCE = re.compile(r"^(\d+)([hdw])$")
@@ -32,7 +33,7 @@ def register(mcp) -> None:  # noqa: ANN001
     @mcp.tool()
     async def list_project_activity(
         project_id: str,
-        category: Optional[list[str]] = None,
+        category: Optional[ActivityCategories] = None,
         since: Optional[str] = None,
         limit: int = 50,
         cursor: Optional[str] = None,
@@ -55,6 +56,7 @@ def register(mcp) -> None:  # noqa: ANN001
         Returns {ok, items, next_cursor, more}. When `more` is true there are
         older events: call again with cursor=next_cursor.
         """
+        category = canonical(category, ACTIVITY_CATEGORIES) if category else category
         try:
             pid = await release_resolver.resolve_project(project_id)
         except release_resolver.UnresolvedName as exc:
@@ -80,8 +82,15 @@ def register(mcp) -> None:  # noqa: ANN001
     @mcp.tool()
     async def get_activity_event(project_id: str, event_id: str) -> dict:
         """
-        One activity event with its before / after diff (changed fields; secret
-        values are never stored).
+        One event of a project's activity ledger in full, as `{ok, ...the event}`: what `list_project_activity`
+        shows for it plus `diff`, the fields that changed with their values before and after. Secret values
+        are never stored, so none is shown.
+
+        Use it when the list shows that something changed and the question is what exactly.
+        `list_project_activity` is the way to find the event; it carries no diff.
+
+        `project_id` is a project's id or exact name from `list_projects`; `event_id` is an item's `id`
+        from `list_project_activity`.
 
         Args:
             project_id: Project id or exact project name.

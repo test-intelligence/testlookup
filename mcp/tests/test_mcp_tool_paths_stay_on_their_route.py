@@ -44,10 +44,10 @@ RETARGET = f"../reviews/{OTHER}/accept?"
 #: Sent by the ``login`` tool straight through the HTTP client: a fixed path, no caller value in it.
 FIXED_PATHS = {("POST", "/api/v1/auth/login")}
 #: Tools that check their own arguments before sending anything, and for which the generic
-#: arguments this file builds (a UUID for every string) are not a valid call. ``login`` refuses
+#: arguments this file builds (a UUID for every string, the first listed value for a fixed set) are not a valid call. ``login`` refuses
 #: on a network session. Every other tool must reach the backend in the positive test.
 SILENT_FOR_GENERIC_ARGUMENTS = {
-    "correct_classification", "create_defect", "diff_ai_versions", "fetch", "get_agent", "invoke_agent", "login",
+    "correct_classification", "diff_ai_versions", "fetch", "get_agent", "invoke_agent", "login", "preview_defect",
     "record_fix_outcome",
 }
 
@@ -137,8 +137,18 @@ def _types(spec: dict) -> set[str]:
     return found
 
 
+def _allowed(spec: dict) -> list | None:
+    """The values a parameter with a fixed set takes (issue 989): its ``enum``, or a nullable one's."""
+    if "enum" in spec:
+        return spec["enum"]
+    return next((found for found in map(_allowed, spec.get("anyOf") or []) if found), None)
+
+
 def _value(spec: dict, flag: bool):
     kinds = _types(spec)
+    if _allowed(spec):
+        # A UUID is not an ordinary value here: the schema lists the values, and anything else is refused.
+        return _allowed(spec)[0]
     if "string" in kinds:
         return BENIGN
     if "boolean" in kinds:

@@ -373,10 +373,15 @@ def register(mcp) -> None:  # noqa: ANN001
 
         Each release has an evaluated, unevaluated, unavailable or stale state.
         An evaluated NOT_EVALUATED verdict means the stored evidence was insufficient.
-        max_age_hours optionally limits the age of a stored decision (1–8760).
         The project pulse is limited to the selected days and carries no release verdict.
-        project_id takes a project id or its exact name (list_projects); release_id a release
-        id or its exact name or version (list_releases).
+
+        Args:
+            project_id: The project's id or its exact name (from list_projects).
+            days: How many days back the project metrics cover (default 30).
+            release_id: One release's id, or its exact name or version (from list_releases).
+                With it, only that release's stored gate decision is returned.
+            max_age_hours: Treat a stored decision older than this many hours as stale (1 to 8760).
+                Leave out for no age limit.
         """
         if max_age_hours is not None and not 1 <= max_age_hours <= 8760:
             return _reply("max_age_hours must be between 1 and 8760.", project_id, None, [],

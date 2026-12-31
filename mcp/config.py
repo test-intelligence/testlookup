@@ -64,6 +64,13 @@ class Settings(BaseSettings):
     mcp_read_only: bool = False
     # Comma-separated tool names that are not registered at all.
     mcp_disabled_tools: str = ""
+    # When the address in ``api_url`` answers with a web page, look for the API
+    # it belongs to (find_api.py) and use that. Off: only the configured
+    # address is ever asked, and a wrong one is reported.
+    mcp_find_api_address: bool = True
+    # Which named sets of tools are offered (toolsets.py): core, triage,
+    # test-management, admin, separated by commas, or all. Empty: core.
+    mcp_toolsets: str = ""
     # The most characters one tool result or resource may hold. A longer one is
     # cut and says so (``result_size``). 0 switches the limit off.
     mcp_max_result_chars: int = DEFAULT_MAX_RESULT_CHARS

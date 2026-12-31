@@ -14,18 +14,10 @@ from __future__ import annotations
 from typing import Optional
 
 import client as api  # type: ignore[import]
+from parameters import TRANSITION_EVENTS, TransitionEvents, canonical  # type: ignore[import]
 import write_approval  # type: ignore[import]
 
-# Mirrors backend TRANSITION_EVENT_VALUES (schemas.py); backend validates.
-TRANSITION_EVENTS = (
-    "test.newly_failing",
-    "test.recovered",
-    "test.newly_flaky",
-    "test.quarantined",
-    "test.unquarantined",
-    "test.quarantine_stale",
-    "test.ready_to_unquarantine",
-)
+# TRANSITION_EVENTS mirrors the backend's TRANSITION_EVENT_VALUES (schemas.py); parameters.py holds the list.
 
 
 def register(mcp) -> None:  # noqa: ANN001
@@ -57,7 +49,7 @@ def register(mcp) -> None:  # noqa: ANN001
         project_id: str,
         transitions_enabled: bool = True,
         per_run_events_enabled: bool = False,
-        enabled_events: Optional[list[str]] = None,
+        enabled_events: Optional[TransitionEvents] = None,
         consecutive_failure_threshold: int = 2,
         approval_id: Optional[str] = None,
     ) -> dict:
@@ -95,6 +87,7 @@ def register(mcp) -> None:  # noqa: ANN001
             "consecutive_failure_threshold": consecutive_failure_threshold,
         }
         if enabled_events is not None:
+            enabled_events = canonical(enabled_events, TRANSITION_EVENTS)
             unknown = [e for e in enabled_events if e not in TRANSITION_EVENTS]
             if unknown:
                 return {

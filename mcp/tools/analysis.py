@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Optional
 
 import client as api  # type: ignore[import]
+from parameters import TEST_STATUSES, TestStatus, canonical  # type: ignore[import]
 import untrusted  # type: ignore[import]
 from tools.metrics import DEFAULT_WINDOW_DAYS  # type: ignore[import]
 
@@ -185,7 +186,7 @@ def register(mcp) -> None:  # noqa: ANN001
     async def search_tests(
         query: str,
         project_id: Optional[str] = None,
-        status: Optional[str] = None,
+        status: Optional[TestStatus] = None,
         days: int = DEFAULT_WINDOW_DAYS,
         page: int = 1,
         size: int = 20,
@@ -203,6 +204,7 @@ def register(mcp) -> None:  # noqa: ANN001
             page: Page number.
             size: Results per page (1-100, default 20).
         """
+        status = canonical(status, TEST_STATUSES)
         data = await api.get(
             api.path("/api/v1/search"),
             params={

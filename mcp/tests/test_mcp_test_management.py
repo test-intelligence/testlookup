@@ -81,7 +81,8 @@ def test_list_resolves_the_project_and_sends_the_routes_names(monkeypatch):
     assert out["ok"] and out["project_id"] == P1
     path, params = calls[-1]
     assert path == LIST and params == {
-        "project_id": P1, "status": ["draft", "approved"], "test_type": ["functional"], "priority": ["P1"],
+        # Issue 989: P1 is the API's own alias for high; the tool sends the value its schema lists.
+        "project_id": P1, "status": ["draft", "approved"], "test_type": ["functional"], "priority": ["high"],
         "suite_name": "checkout", "search": "login", "owner": "me", "automation": "automated",
         "requirement": "REQ-7", "include_archived": True, "page": 1, "size": 200,
     }

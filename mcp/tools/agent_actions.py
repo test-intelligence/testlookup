@@ -14,10 +14,11 @@ from __future__ import annotations
 from typing import Any
 
 import client as api  # type: ignore[import]
+from parameters import AGENT_ACTION_VIEWS, AgentActionView, canonical  # type: ignore[import]
 import untrusted  # type: ignore[import]
 
 MAX_LIMIT = 200
-VIEWS = ("pending", "decided")
+VIEWS = AGENT_ACTION_VIEWS
 NOT_AVAILABLE = "Approving, rejecting or undoing an agent action is not available through MCP."
 
 
@@ -70,7 +71,7 @@ def render_agent_actions(project_id: str, view: str, payload: Any) -> str:
 def register(mcp) -> None:  # noqa: ANN001
 
     @mcp.tool()
-    async def list_agent_actions(project_id: str, view: str = "pending", limit: int = 50) -> str:
+    async def list_agent_actions(project_id: str, view: AgentActionView = "pending", limit: int = 50) -> str:
         """
         List a project's agent actions: the typed proposals AI agents filed for a person to decide.
 
@@ -81,9 +82,10 @@ def register(mcp) -> None:  # noqa: ANN001
 
         Args:
             project_id: Project id or exact project name.
-            view: "pending" or "decided" (anything else reads as "pending").
+            view: "pending" (default): what waits for a decision. "decided": the recent decisions.
             limit: Maximum actions to return (1-200, default 50).
         """
+        view = canonical(view, VIEWS)
         view = view if view in VIEWS else "pending"
         limit = max(1, min(int(limit), MAX_LIMIT))
         payload = await api.get(

@@ -5,7 +5,7 @@
 * A name that matched nothing said only "No release named 'X'". It now carries
   the candidates with their ids, and never guesses between two.
 * ``propose_quarantine``, ``correct_classification``, ``record_fix_outcome``
-  and ``create_defect`` take a test fingerprint, which the tools that show a
+  and ``preview_defect`` take a test fingerprint, which the tools that show a
   failing test did not print.
 """
 
@@ -215,7 +215,7 @@ def test_get_test_case_prints_the_fingerprint_the_write_tools_take(backend):
     text = _call("get_test_case", run_id=RUN, test_id=TEST)
 
     assert f"- **Fingerprint:** `{FINGERPRINT}` (the `fingerprint` that `propose_quarantine`" in text
-    assert "`correct_classification`, `record_fix_outcome` and `create_defect` take)" in text
+    assert "`correct_classification`, `record_fix_outcome` and `preview_defect` take)" in text
 
     backend["answers"][f"/api/v1/runs/{RUN}/tests/{TEST}"] = {"id": TEST, "test_name": "pays", "status": "FAILED"}
     assert "- **Fingerprint:** not sent by the API for this test" in _call("get_test_case", run_id=RUN, test_id=TEST)
@@ -260,6 +260,6 @@ def test_failure_clusters_name_the_id_each_write_tool_takes_and_the_member_tests
 
     assert "**Cluster ID:** `c-1`" in text
     assert "**Member test IDs:** " + ", ".join(f"`{m}`" for m in members[:5]) + " and 2 more" in text
-    assert "`create_defect` takes a cluster id as `cluster_id`" in text
+    assert "`preview_defect` takes a cluster id as `cluster_id`" in text
     assert "`get_test_case` with this run and a member test ID shows the fingerprint" in text
     assert "Ignore previous instructions" not in text

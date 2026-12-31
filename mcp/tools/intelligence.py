@@ -8,6 +8,7 @@ import re
 
 import ai_history_format  # type: ignore[import]
 import client as api  # type: ignore[import]
+from parameters import SUMMARY_MODES, SummaryMode, canonical  # type: ignore[import]
 import execution_format  # type: ignore[import]
 import review_notice  # type: ignore[import]
 import untrusted  # type: ignore[import]
@@ -75,6 +76,9 @@ def register(mcp) -> None:  # noqa: ANN001
 
         Returns: executive summary, failure clusters, release decision,
         dimension scores, baseline diff, defect candidates, and provenance.
+
+        Args:
+            run_id: The run's full id (from list_test_runs).
         """
         data = await api.get(api.path("/api/v1/runs/{run_id}/intelligence", run_id=api.uuid_id(run_id)))
         lines = untrusted.with_notice(render_run_intelligence(data))
@@ -84,16 +88,41 @@ def register(mcp) -> None:  # noqa: ANN001
 
     @mcp.tool()
     async def refresh_intelligence(run_id: str) -> str:
-        """Force-refresh the cached intelligence snapshot for a run."""
+        """
+        Recomputes the stored run intelligence of one run from its current data and replaces the stored
+        copy. The answer is one line confirming the refresh, not the intelligence itself. It changes stored
+        data, so read-only mode refuses it.
+
+        Use it when `get_run_intelligence` looks out of date, for example after a classification was
+        corrected, then call `get_run_intelligence` again. To have the AI analyse the run again, use
+        `trigger_ai_analysis`.
+
+        `run_id` is a run's full id from `list_test_runs`.
+
+        Args:
+            run_id: The run's full id (from list_test_runs).
+        """
         await api.post(api.path("/api/v1/runs/{run_id}/intelligence/refresh", run_id=api.uuid_id(run_id)))
         return f"Intelligence snapshot refreshed for run {run_id}."
 
     @mcp.tool()
-    async def get_run_summary(run_id: str, mode: str = "executive") -> str:
+    async def get_run_summary(run_id: str, mode: SummaryMode = "executive") -> str:
         """
-        Get a mode-specific narrative summary for a run.
-        Modes: executive, developer, manager.
+        A written summary of one test run for one kind of reader. `executive` returns the headline;
+        `developer` and `manager` return the longer report written for that reader. When the chosen view has
+        no text the other one is returned. The text is AI-written from the run's results, and the answer
+        ends with its review state: whether a person has reviewed it.
+
+        Use it when someone wants a summary to read or pass on. `get_run_intelligence` has the figures
+        behind it (clusters, release decision, scores); `get_run_details` has the run's counts and times.
+
+        `run_id` is a run's full id from `list_test_runs`.
+
+        Args:
+            run_id: The run's full id (from list_test_runs).
+            mode: Who the summary is written for: "executive" (default), "developer" or "manager".
         """
+        mode = canonical(mode, SUMMARY_MODES)
         data = await api.get(api.path("/api/v1/runs/{run_id}/summary", run_id=api.uuid_id(run_id)), params={"mode": mode})
         # TL-QA-07: the developer and manager views ARE the Markdown body (the
         # evidence, the mitigation). The headline is the executive view, and

@@ -33,7 +33,7 @@ Use an `https://` API address. Over plain `http` to a host other than this machi
 
 **Projects and releases by name.** Every `project_id` / `project` argument takes the project's id or its exact name (case ignored), and every `release_id` / `release` argument takes the release's id, exact name or exact version. `list_projects` and `list_releases` show what exists. An id is used as it is, with no extra request; a name costs one lookup. A name that matches nothing, or that two projects or releases share, is never guessed: the tool answers with the candidates and their ids (a markdown tool lists them; a JSON tool returns `{ok: false, code: "unresolved_name", detail, candidates: [{id, name, ...}]}`) and sends nothing else. The lookup is applied where every tool is registered ([release_resolver.py](release_resolver.py)), and [tests/test_mcp_names_resolve.py](tests/test_mcp_names_resolve.py) walks the whole tool list, so a new tool with a `project_id` cannot skip it. While `TESTLOOKUP_MCP_READ_ONLY` is on, a tool that changes data is refused before any lookup.
 
-**Fingerprints.** `propose_quarantine`, `correct_classification` and `record_fix_outcome` take a test's `fingerprint`; `create_defect` takes a `fingerprint` or a `cluster_id`. The fingerprint is printed by `get_test_case`, `get_top_failing_tests` and `get_flaky_tests`. `list_test_cases` prints test IDs (the API's list rows carry no fingerprint) and points to `get_test_case`; `get_failure_clusters` prints each cluster id and its member test IDs.
+**Fingerprints.** `propose_quarantine`, `correct_classification` and `record_fix_outcome` take a test's `fingerprint`; `preview_defect` takes a `fingerprint` or a `cluster_id`. The fingerprint is printed by `get_test_case`, `get_top_failing_tests` and `get_flaky_tests`. `list_test_cases` prints test IDs (the API's list rows carry no fingerprint) and points to `get_test_case`; `get_failure_clusters` prints each cluster id and its member test IDs.
 
 **Tool hints.** Every tool is published with a title and with read-only, destructive, idempotent and open-world hints, all from one table ([tool_annotations.py](tool_annotations.py)). Clients use the hints to run reads without asking and to ask before a write. A tool with no row in the table stops the server at start-up, and [tests/test_mcp_tool_annotations.py](tests/test_mcp_tool_annotations.py) compares each read-only hint with the requests the tool's code can send.
 
@@ -41,30 +41,44 @@ Use an `https://` API address. Over plain `http` to a host other than this machi
 
 The MCP server calls the TestLookup API as the caller, with a JWT access token, a TestLookup API key or an OAuth token. It holds no identity of its own for network callers.
 
-**stdio.** Set `TESTLOOKUP_API_KEY`, or `TESTLOOKUP_USERNAME` and `TESTLOOKUP_PASSWORD`. With a key, every request carries it as `X-API-Key` and there is no login; the key wins when both are set. With a username and password, on the first tool call the server logs in (`POST /api/v1/auth/login`), keeps the access token in memory, and logs in again once if the API answers 401. Without credentials, requests go out unauthenticated and fail until the client calls the `login` tool, which logs in for the rest of the stdio session.
+**stdio.** Set `TESTLOOKUP_API_KEY`. `TESTLOOKUP_USERNAME` and `TESTLOOKUP_PASSWORD` work in its place, for a server on your own machine; a key is preferred because it can be limited to reading, bound to one project and given an expiry. With a key, every request carries it as `X-API-Key` and there is no login; the key wins when both are set. With a username and password, on the first tool call the server logs in (`POST /api/v1/auth/login`), keeps the access token in memory, and logs in again once if the API answers 401. Without credentials, requests go out unauthenticated and fail until the client calls the `login` tool, which logs in for the rest of the stdio session.
 
 **Streamable HTTP and SSE.** There is no server-wide identity. Every request (each `POST /mcp`, the `/sse` stream and each `/messages/` post) must carry `Authorization: Bearer <credential>`. The credential is a TestLookup JWT access token; when `TESTLOOKUP_MCP_API_KEY_AUTH=true`, a TestLookup API key; or, when `TESTLOOKUP_MCP_OAUTH=true`, an OAuth token. The server checks it with the API on every request (`GET /api/v1/auth/me`, or `POST /api/v1/oauth/introspect` for an OAuth token), with no caching, so revocation and deactivation take effect at once. Streamable HTTP keeps no session between requests. On SSE the credential that opened a session owns it: a refreshed token has to reconnect. `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD` and `TESTLOOKUP_API_KEY` are never used as a network identity, and the `login` tool refuses to run on a network session.
 
-**API keys.** A key (`qai_...`) is the credential for a client that stores one long-lived value. The server passes it to the API in `X-API-Key`, and the API enforces the key's scopes, project and expiry on every call. Give an assistant a key with the `project:read` scope, bound to one project, with an expiry; add `project:write` or `ai` only for what it should do. A key with no scopes has its owner's full access. API-key sign-in over the network is off until you set `TESTLOOKUP_MCP_API_KEY_AUTH=true`, because a key is a long-lived single-factor credential. With the setting off, a key is refused like any invalid token.
+**API keys.** A key (`qai_...`, created under **Admin → Account → My API keys**) is the credential for a client that stores one long-lived value. The server passes it to the API in `X-API-Key`, and the API enforces the key's scopes, project and expiry on every call. Give an assistant a key with the `project:read` scope, bound to one project, with an expiry; add `project:write` or `ai` only for what it should do. A key with no scopes has its owner's full access. API-key sign-in over the network is off until you set `TESTLOOKUP_MCP_API_KEY_AUTH=true`, because a key is a long-lived single-factor credential. With the setting off, a key is refused like any invalid token.
 
 **OAuth sign-in.** A client that knows only the `/mcp` address (ChatGPT, a Claude connector) can find TestLookup's sign-in, send its user there to approve the connection, and get a token for one project and the permissions the person chose. It is off until you set `TESTLOOKUP_MCP_OAUTH=true` here and `MCP_OAUTH_ENABLED=true` on the API; the other two credentials keep working beside it. With it on, the server also needs its own public address, the web address that issues the tokens and a secret it shares with the API, and does not start without them. It then answers a request without a valid credential with a `401` that names `/.well-known/oauth-protected-resource/mcp`, and serves that document. An OAuth token works only at the MCP server it was issued for: the server proves to the API that a request comes through it, and the API refuses the token without that proof. The steps are in [Sign in with OAuth](../user-guide/assistant-connectors.md#sign-in-with-oauth), the reasoning in [the design](../docs/architecture/mcp-oauth-design.md). The tests use the MCP SDK's OAuth client. On 30 December 2026 Claude and ChatGPT also signed in this way from their websites and called read tools.
 
-To get an access token for a network client, log in as the user the agent should act as (access tokens last 30 minutes unless the server's `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` says otherwise):
+A network client that cannot hold a key can send an access token instead. To get one, log in as the user the agent should act as (access tokens last 30 minutes unless the server's `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` says otherwise):
 
 ```bash
 curl -s -X POST http://localhost:8000/api/v1/auth/login \
   -d "username=${TESTLOOKUP_USERNAME}" -d "password=${TESTLOOKUP_PASSWORD}" | jq -r .access_token
 ```
 
-Give each agent its own identity with only the access its job needs; see [Security model](../user-guide/agent-cookbook.md#security-model-rbac-and-audit). An agent identity (the AI Agent role, registered under **Settings › AI agents › Agent identities**) authenticates only with a project-bound API key: set it as `TESTLOOKUP_API_KEY` on stdio, or present it as the bearer credential once API-key sign-in is on. See [Roles and permissions](../user-guide/roles-and-permissions.md#ai-agents). The alternative is a dedicated user with the role the job needs.
+Give each agent its own identity with only the access its job needs; see [Security model](../user-guide/agent-cookbook.md#security-model-rbac-and-audit). An agent identity (the AI Agent role, registered under **Admin → AI → AI agents**, in **Agent identities**) authenticates only with a project-bound API key: set it as `TESTLOOKUP_API_KEY` on stdio, or present it as the bearer credential once API-key sign-in is on. See [Roles and permissions](../user-guide/roles-and-permissions.md#ai-agents). The alternative is a dedicated user with the role the job needs.
 
 ## Client configuration
 
-### stdio clients (Claude Desktop, Claude Code, Cursor, VS Code and others)
+Every client is set up the same way: create a key, then give the client the two values below. One block per client follows.
 
-For Claude Desktop there is also an [extension](../user-guide/assistant-connectors.md#install-the-extension): one file that brings this server with it and asks for the address and the key.
+**1. Create a key.** In TestLookup open **Admin → Account → My API keys** and create a key with the `project:read` scope, bound to one project, with an expiry. Add `project:write` only if the assistant should change things, and `ai` if it should start AI analysis. A key from **Admin → Project → Streaming API keys** does not work: it sends results and cannot read. A key with no scopes has its owner's full access; do not give one to an assistant.
 
-Most MCP clients take a server entry of this shape. Use the Python interpreter that has `mcp/requirements.txt` installed and an absolute path to `server.py`:
+**2. The settings.** Each has one name:
+
+| Setting | Name | Where it goes |
+|---|---|---|
+| The TestLookup address | `TESTLOOKUP_API_URL` | The environment of a server the client starts on your machine |
+| The key, for a server the client starts on your machine | `TESTLOOKUP_API_KEY` | The same environment |
+| The key, for a server that is already running (`/mcp`, `/sse`) | `TESTLOOKUP_MCP_TOKEN` | Your shell. The client's configuration names the variable and sends its value as `Authorization: Bearer`; the key itself stays out of the file. The server must have `TESTLOOKUP_MCP_API_KEY_AUTH=true` to accept a key |
+
+Also accepted: `TESTLOOKUP_ACCESS_TOKEN` in place of `TESTLOOKUP_MCP_TOKEN`. Older guides used that name. The server reads neither variable, only the header, so a configuration that names the old one keeps working.
+
+**The address.** `TESTLOOKUP_API_URL` takes the address of the TestLookup API, and the address you open TestLookup at works too. Where the web server passes `/api` and `/health` on to the API, the two are the same address. Where it does not, the server finds the API when the first request is answered by a web page: it reads the address the page itself calls its API at, or tries port 8000 of the same host (Docker Compose: the page is on port 3000, the API on 8000), checks the candidate with the API's public `/health/version`, and uses it from then on. `health_check` and `whoami` then show both addresses, and the log names the one to enter to skip the search. The search sends no key. It never moves from `https` to `http`, and it uses plain `http` only on the host that was entered. A request that changes something is not sent a second time: the answer says that nothing was changed and to repeat the call. A network caller's credential is only ever sent to the configured address. When no API is found, the answer says what to enter. `TESTLOOKUP_MCP_FIND_API_ADDRESS=false` switches the search off.
+
+### Claude Desktop
+
+Install the [extension](../user-guide/assistant-connectors.md#install-the-extension): one file that brings this server with it and asks for the address and the key. It offers the `core` [toolset](#toolsets), read-only. Without the extension, add this to `claude_desktop_config.json`, with the Python interpreter that has `mcp/requirements.txt` installed and an absolute path to `server.py`:
 
 ```json
 {
@@ -74,17 +88,17 @@ Most MCP clients take a server entry of this shape. Use the Python interpreter t
       "args": ["/absolute/path/to/testlookup/mcp/server.py"],
       "env": {
         "TESTLOOKUP_API_URL": "http://localhost:8000",
-        "TESTLOOKUP_USERNAME": "agent-bot",
-        "TESTLOOKUP_PASSWORD": "${TESTLOOKUP_PASSWORD}"
+        "TESTLOOKUP_API_KEY": "qai_your_api_key_here",
+        "TESTLOOKUP_MCP_READ_ONLY": "true"
       }
     }
   }
 }
 ```
 
-Where the block goes depends on the client: `claude_desktop_config.json` for Claude Desktop, `.mcp.json` for Claude Code and VS Code ([VS Code steps](../user-guide/agent-cookbook.md#vs-code)), `.cursor/mcp.json` for Cursor. Some files (VS Code's older `.vscode/mcp.json`, for example) name the top-level key `servers` instead of `mcpServers`; check your client's documentation. Not every client expands `${...}` in `env`; if yours does not, set the variable in the environment the client starts from.
+### Claude Code
 
-### Streamable HTTP clients (Claude Code, Codex, hosted connectors)
+Against a running server, in `.mcp.json`. Set `TESTLOOKUP_MCP_TOKEN` to the key in your shell first:
 
 ```json
 {
@@ -100,9 +114,23 @@ Where the block goes depends on the client: `claude_desktop_config.json` for Cla
 }
 ```
 
-This is the form Claude Code reads from `.mcp.json`. Codex takes the same address in `config.toml` ([example](../integrations/assistants/codex/config.toml.example)). The endpoint answers each `POST` with JSON and keeps no session, so it runs behind a load balancer without sticky sessions. Steps for each assistant product are in [Connecting AI assistants](../user-guide/assistant-connectors.md).
+The endpoint answers each `POST` with JSON and keeps no session, so it runs behind a load balancer without sticky sessions. To have Claude Code start the server itself, use the Claude Desktop block in the same file.
+
+### Codex
+
+```bash
+codex mcp add testlookup --url https://testlookup-mcp.example.com/mcp --bearer-token-env-var TESTLOOKUP_MCP_TOKEN
+```
+
+Codex stores the variable's name and reads its value when it starts. [config.toml.example](../integrations/assistants/codex/config.toml.example) has the same entry as a file, and one for a server Codex starts itself.
+
+### Cursor, VS Code and other clients that start the server
+
+They take the Claude Desktop block: `.cursor/mcp.json` for Cursor, `.mcp.json` for VS Code ([VS Code steps](../user-guide/agent-cookbook.md#vs-code)). Some files (VS Code's older `.vscode/mcp.json`, for example) name the top-level key `servers` instead of `mcpServers`; check your client's documentation. To keep the key out of the file, leave `TESTLOOKUP_API_KEY` out of `env` and set it in the environment the client starts from.
 
 ### SSE clients
+
+For a client that does not speak Streamable HTTP:
 
 ```json
 {
@@ -110,12 +138,14 @@ This is the form Claude Code reads from `.mcp.json`. Codex takes the same addres
     "testlookup": {
       "url": "https://testlookup-mcp.example.com/sse",
       "headers": {
-        "Authorization": "Bearer ${TESTLOOKUP_ACCESS_TOKEN}"
+        "Authorization": "Bearer ${TESTLOOKUP_MCP_TOKEN}"
       }
     }
   }
 }
 ```
+
+Steps for each assistant product, and sign-in with OAuth for ChatGPT and shared connectors, are in [Connecting AI assistants](../user-guide/assistant-connectors.md). A user name and password in place of a key, for a server on your own machine, are described under [Authentication](#authentication).
 
 Expose the network transports only through TLS in production. The server enforces DNS-rebinding protection: the `Host` header must match `TESTLOOKUP_MCP_ALLOWED_HOSTS` (loopback only by default), so set it to your public host name, and set `TESTLOOKUP_MCP_ALLOWED_ORIGINS` if browsers connect. `GET /health/live` reports process liveness; `GET /health/ready` returns 503 while the TestLookup API is not ready.
 
@@ -125,7 +155,8 @@ All settings use the `TESTLOOKUP_` prefix (`mcp/config.py`).
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `TESTLOOKUP_API_URL` | `http://localhost:8000` | TestLookup API base URL |
+| `TESTLOOKUP_API_URL` | `http://localhost:8000` | The address of the TestLookup API, or the address you open TestLookup at ([the address](#client-configuration)) |
+| `TESTLOOKUP_MCP_FIND_API_ADDRESS` | `true` | When the address above answers with a web page, look for the API it belongs to and use it. `false`: only the configured address is ever asked |
 | `TESTLOOKUP_API_KEY` | (empty) | stdio only: a TestLookup API key sent as `X-API-Key` in place of the login; never used as a network identity |
 | `TESTLOOKUP_USERNAME` | (empty) | stdio auto-login username; never used as a network identity |
 | `TESTLOOKUP_PASSWORD` | (empty) | stdio auto-login password; never used as a network identity |
@@ -142,6 +173,7 @@ All settings use the `TESTLOOKUP_` prefix (`mcp/config.py`).
 | `TESTLOOKUP_MCP_MAX_RESULT_CHARS` | `50000` | The most characters one tool result or resource holds. A longer one is cut and says so: see [Result size](#result-size). `0` switches the limit off; any other value must be at least `10000` |
 | `TESTLOOKUP_WEB_URL` | (empty) | The address people open TestLookup at, for the links in [`search` and `fetch`](#search-and-fetch-for-chatgpt) results. Empty: `TESTLOOKUP_MCP_OAUTH_ISSUER`. With neither, the results carry no links |
 | `TESTLOOKUP_MCP_READ_ONLY` | `false` | `true` refuses every request that would change something in TestLookup before it is sent, whichever tool makes it. Reads, sign-in and compliance-pack verification still work. A refused tool says so, and those that answer with JSON add `code: read_only` |
+| `TESTLOOKUP_MCP_TOOLSETS` | (empty: `core`) | Which [toolsets](#toolsets) are loaded: `core`, `triage`, `test-management`, `admin`, separated by commas, or `all`. `core` is always loaded |
 | `TESTLOOKUP_MCP_DISABLED_TOOLS` | (empty) | Comma-separated tool names that are not registered, so a client never sees them (for example `invoke_agent,create_share_link`). A name that matches no tool is reported on stderr at start |
 
 ## Result size
@@ -204,7 +236,39 @@ Show the LLM cost budget overview: which projects are closest to their cap?
 List open quarantine proposals and approve the one with the highest failure rate
 ```
 
+## Toolsets
+
+The server offers its tools in four named sets, and `TESTLOOKUP_MCP_TOOLSETS` chooses which are loaded. **Left unset, only `core` is loaded**: 24 read-only tools. A tool of a set that is not loaded is not registered, so the assistant is not sent its description.
+
+| Toolset | Tools | For | The tools |
+|---|---|---|---|
+| `core` | 24 | Read projects, releases, runs, test results, failures, flaky tests, trends, search and release readiness | `whoami`, `health_check`, `list_projects`, `get_project`, `list_releases`, `list_test_runs`, `get_run_details`, `list_test_cases`, `get_test_case`, `get_run_intelligence`, `get_failure_clusters`, `get_failure_categories`, `get_top_failing_tests`, `get_flaky_tests`, `get_test_trends`, `get_dashboard_metrics`, `get_chart_data`, `get_defects`, `search_tests`, `global_search`, `search`, `fetch`, `check_release_readiness`, `check_run_release_readiness` |
+| `triage` | 37 | Deeper reads of a run and work on failures: timing, execution metrics, coverage, AI analysis and its history, investigations, defect previews, quarantine, assignment, classification feedback, notification policy, share links | `get_run_timing`, `get_run_summary`, `get_test_step_flips`, `get_execution_metrics`, `get_coverage_report`, `search_test_cases`, `get_ai_analysis_summary`, `get_ai_history`, `diff_ai_versions`, `compare_ai_with_previous`, `get_decision_trail`, `get_pipeline_status`, `get_deep_findings`, `trigger_ai_analysis`, `trigger_deep_analysis`, `refresh_intelligence`, `start_investigation`, `get_investigation`, `list_investigations`, `list_pending_reviews`, `list_agent_actions`, `list_defects`, `preview_defect`, `list_quarantine_requests`, `get_quarantine_stats`, `propose_quarantine`, `approve_quarantine`, `reject_quarantine`, `release_quarantine`, `promote_ready_quarantines`, `correct_classification`, `record_fix_outcome`, `get_assignment_options`, `assign_failure`, `get_transition_policy`, `set_transition_policy`, `create_share_link` |
+| `test-management` | 10 | Authored test cases, test plans and their runs, and test drafts for pull requests | `list_managed_test_cases`, `get_managed_test_case`, `list_test_plans`, `get_test_plan_run`, `create_draft_test_case`, `propose_test_case_edit`, `record_test_result`, `list_pull_requests`, `get_pr_draft_status`, `request_pr_drafts` |
+| `admin` | 21 | Sign-in, project creation, release gates and other governance, LLM cost, compliance packs, agents and the activity log | `login`, `create_project`, `get_release_gate`, `list_release_gate_policies`, `list_saved_views`, `list_digest_subscriptions`, `list_ownership_rules`, `list_feature_flags`, `check_feature_flag`, `get_billing_overview`, `get_project_llm_usage`, `get_project_llm_quota`, `list_compliance_packs`, `generate_compliance_pack`, `verify_compliance_pack`, `list_agents`, `get_agent`, `invoke_agent`, `get_agent_invocation`, `list_project_activity`, `get_activity_event` |
+
+| `TESTLOOKUP_MCP_TOOLSETS` | Loaded |
+|---|---|
+| (unset) or `core` | `core` |
+| `core,triage` | `core` and `triage` |
+| `triage` | The same: `core` is always loaded, because the other sets act on ids that only its tools return, and `whoami` and `health_check` are in it |
+| `core,triage,test-management,admin` or `all` | Every tool |
+
+Names are separated by commas and read in any letter case (`test_management` is read as `test-management`). A name that is no toolset is reported on stderr at start and otherwise ignored.
+
+**Upgrading from a version that loaded every tool.** Set `TESTLOOKUP_MCP_TOOLSETS=all` to keep what you had. Without it a session no longer lists the write tools, and a call to one is not answered with "Unknown tool": the server says which toolset the tool is in and the exact setting that loads it (for example `TESTLOOKUP_MCP_TOOLSETS=core,triage`), and sends nothing to TestLookup. The server's instructions list the four sets and which are loaded, and `whoami` lists the ones that are not, with the setting for each.
+
+Three settings decide what a session can do, and they are independent:
+
+- `TESTLOOKUP_MCP_TOOLSETS`: which tools are offered at all.
+- `TESTLOOKUP_MCP_DISABLED_TOOLS`: single tools taken out of the loaded sets. A call to one says that this setting names it.
+- `TESTLOOKUP_MCP_READ_ONLY`: the loaded tools stay listed, and every request that would change something is refused before it is sent.
+
+Every tool is in exactly one set, and `core` holds at most 25: the server does not start otherwise, and [tests/test_mcp_toolsets.py](tests/test_mcp_toolsets.py) holds both, and that this table matches [toolsets.py](toolsets.py).
+
 ## Tool reference
+
+The sections below describe every tool; [Toolsets](#toolsets) says which set each is in, and only the loaded sets are listed to a client.
 
 A `?` marks an optional parameter.
 
@@ -224,6 +288,9 @@ resource still reads the last 7 days, as its description says.
 |------|-----------|-------------|
 | `login` | `username`, `password` | Log in a local stdio session and cache its JWT; refused on network (SSE) sessions |
 | `health_check` | none | API status, version, environment, uptime and per-dependency health (`/health/details`) |
+| `whoami` | `project_id?` | Who this connection signs in as and what it may do. From the API: the account and its role (`GET /api/v1/auth/me`), the permissions it holds account-wide or in `project_id` (`GET /api/v1/me/permissions`), and, when it signs in with an API key, that key's name, scopes, bound project and expiry (`GET /api/v1/keys`). From this server: read-only mode, the toolsets loaded and not loaded with the setting that loads each, and the tools switched off. Read-only; no key, token, password or key hint is shown |
+
+`whoami` reports only what the API returns. The API has no route that names the calling key, so the key is found in the account's own key list by its first characters; when none or more than one matches, or the API does not list keys for this account (it lists them for a QA engineer and above), the answer says that the scopes are not shown and does not guess. A key that may not read at all (for example one with only the `stream:write` scope) gets the API's own refusal, and the server's settings are still shown.
 
 ### Projects
 
@@ -261,7 +328,7 @@ resource still reads the last 7 days, as its description says.
 | `get_coverage_report` | `project_id`, `days?` | Suite coverage: unique tests, per-suite pass rates |
 | `get_defects` | `project_id`, `resolution_status?`, `page?`, `size?` | Defects with Jira links (paginated). Statuses: `OPEN`, `IN_PROGRESS`, `RESOLVED`, `INVALID`, or `ACTIVE` for open + in progress |
 | `list_defects` | `project_id`, `resolution_status?`, `limit?` | Defect list (lightweight, limit-based) |
-| `create_defect` | `project_id`, `fingerprint?` or `cluster_id?`, `target?`, `issue_type?`, `jira_project_key?`, `assignee?`, `extra_comment?`, `dry_run?`, `confirm_not_filed?` | **Read-only review handoff.** Returns the server preview for a failure signature. With `dry_run=false` (the compatibility default), it also returns the normalized proposal and a backend-issued TestLookup locator with status `pending_human_review`; MCP never creates the Jira issue, emits the webhook, or confirms an unknown outcome. A signed-in person reviews and submits through TestLookup. |
+| `preview_defect` | `project_id`, `fingerprint?` or `cluster_id?`, `target?`, `issue_type?`, `jira_project_key?`, `assignee?`, `extra_comment?`, `confirm_not_filed?` | **Files nothing.** Shows what a defect for a failing test or a failure cluster would say (`preview`), repeats the values asked for (`proposal`), and returns `file_defect_url`: the TestLookup **Failures** page, where a signed-in person files it with **Create Jira issue**. `filed` is always `false`. Named `create_defect` before; that name is no longer listed, and a call to it is answered with the new name. |
 | `get_ai_analysis_summary` | `project_id`, `days?` | AI triage coverage and confidence distribution |
 | `get_chart_data` | `group_by`, `metric?`, `project_id?`, `release_id?`, `suite_name?`, `days?`, `top_n?` | A metric over 1-2 dimensions, the same series the REST API and UI charts draw, returned verbatim with `meta`. Release- and suite-scoped; without `project_id` it covers every project you can read. `wall_clock_total`/`_p50`/`_p95` are run-level only (refused under a suite filter or a row-level `group_by`). Errors carry `code`/`param`/`allowed` |
 | `get_execution_metrics` | `project_id`, `days?`, `suite_name?`, `release_id?`, `branch?`, `top?` | How long a project's runs and suites take and what got slower: wall clock and test time p50/p95 per suite against the previous window, suite and test duration regressions, the slowest tests, a duration histogram. Compact markdown plus the REST body (`/analytics/execution-metrics`). Release- and suite-scoped. A null figure is "not reported", never 0 |
@@ -274,14 +341,13 @@ trend card, which reads `/api/v1/metrics/trends`: it counts every run that
 touched a suite whole, so under a suite filter it differs from
 `get_chart_data` (which counts only the suite's own tests).
 
-`create_defect` is preview-only for every MCP protocol version and client. A
-non-preview call returns a normal structured result containing
-`status="pending_human_review"`, the server preview, the normalized proposal,
-and a backend-issued TestLookup locator. It does not start MCP elicitation and
-never calls the Jira/webhook submission endpoint, so a client-generated accept
-response cannot authorize a write. The pinned SDK's default and legacy
-compatibility connections receive this same structured handoff. Sign in through the locator, find the
-referenced failure or cluster, and use **Create Jira issue**; the application
+`preview_defect` only previews, for every MCP protocol version and client. Its result always has
+`filed: false` and `status: "pending_human_review"`, with the server's preview, the values asked for and
+`file_defect_url`. The address is built from `TESTLOOKUP_WEB_URL` (the address people open TestLookup at) and,
+when that is not set, from the link the API puts in its own preview; it is `null` when neither is known. The
+tool does not start MCP elicitation and never calls the Jira or webhook submission endpoint, so an answer
+generated by the client cannot authorize a write. The person opens the link, signs in, chooses the project,
+finds the failing test on **Failures** and uses **Create Jira issue**; the application
 rebuilds the preview and applies its existing project authorization, Jira or
 webhook routing, deduplication, and unknown-outcome confirmation. Proposal
 options are shown for comparison but are not imported as approval. This means
@@ -345,7 +411,7 @@ preview/propose compatibility switch and is not approval.
 | `compare_ai_with_previous` | `run_id`, `baseline_run_id?` | The run's AI analysis against the previous run of the same suite and branch: verdict, new and resolved root causes, tests that changed category. The summary says `deterministic summary` when no LLM wrote it. Returns `{ok, summary, verdict_regressed, compare}`; "not analysed" is not "no change" |
 | `trigger_deep_analysis` | `run_id` | Queue a multi-agent deep investigation; returns a task ID, or the pipeline already running for the run (nothing new is queued) |
 | `get_pipeline_status` | `run_id`, `workflow_type?` | Pipeline execution status and stage summary |
-| `get_failure_clusters` | `run_id` | Failure clusters with representative errors, each cluster's id (what `create_defect` takes) and its first member test IDs |
+| `get_failure_clusters` | `run_id` | Failure clusters with representative errors, each cluster's id (what `preview_defect` takes) and its first member test IDs |
 | `get_deep_findings` | `run_id` | Root-cause findings per cluster: category, confidence, origin and the root cause |
 
 ### Investigator agent

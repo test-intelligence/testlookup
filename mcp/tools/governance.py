@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import Optional
 
 import client as api  # type: ignore[import]
+from parameters import SAVED_VIEW_PAGES, SavedViewPage, canonical  # type: ignore[import]
 import untrusted  # type: ignore[import]
 
 
@@ -27,8 +28,16 @@ def register(mcp) -> None:  # noqa: ANN001
         project_id: Optional[str] = None,
     ) -> str:
         """
-        List release gate policies — the active rules that drive the
-        GO/NO_GO/CONDITIONAL_GO recommendation on every ReleaseDecision.
+        The release gate policies: the rules behind the GO / NO_GO / CONDITIONAL_GO recommendation of a
+        release decision. One entry per policy version: its name, version, whether it is a project's own or
+        the workspace default, whether it is active, a draft or retired, and its description. For a project
+        that has no active policy of its own, the first entry names the policy in force for it.
+
+        Use it to see which rules apply. `get_release_gate` gives one release's verdict;
+        `check_release_readiness` assesses a project's recent runs.
+
+        `project_id` is optional: a project's id or exact name from `list_projects`. Without it, only an
+        administrator sees the workspace policies.
 
         Args:
             project_id: Optional (id or exact name) — the project's own policies, and the policy
@@ -79,7 +88,7 @@ def register(mcp) -> None:  # noqa: ANN001
     @mcp.tool()
     async def list_saved_views(
         project_id: Optional[str] = None,
-        page: Optional[str] = None,
+        page: Optional[SavedViewPage] = None,
     ) -> str:
         """
         List saved filter views. Saved views capture a page-specific
@@ -92,6 +101,7 @@ def register(mcp) -> None:  # noqa: ANN001
                 coverage, defects, failures, summary_report, explore, search,
                 test_management (any other value is refused).
         """
+        page = canonical(page, SAVED_VIEW_PAGES)
         params: dict = {}
         if project_id:
             params["project_id"] = project_id

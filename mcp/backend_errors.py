@@ -65,7 +65,8 @@ _SIGN_IN = {
     ),
     CONFIGURED_KEY: (
         "The API key in TESTLOOKUP_API_KEY was not accepted (mistyped, expired or revoked). Create a key in "
-        "TestLookup under Settings, Account, My API keys, set TESTLOOKUP_API_KEY and restart this server."
+        "TestLookup under Admin → Account → My API keys (a Streaming API key cannot read), set TESTLOOKUP_API_KEY "
+        "and restart this server."
     ),
     CONFIGURED_LOGIN: (
         "The sign-in with TESTLOOKUP_USERNAME and TESTLOOKUP_PASSWORD was not accepted or has expired. "
@@ -187,7 +188,7 @@ def next_step(status: int, said: Optional[str], wait: Optional[int], credential:
         scope = named_scope(said)
         if scope:
             return (
-                f"The API key needs the scope `{scope}`. Create a key that has it under Settings, Account, "
+                f"The API key needs the scope `{scope}`. Create a key that has it under Admin → Account → "
                 "My API keys, or sign in as a person whose role allows this."
             )
         return (

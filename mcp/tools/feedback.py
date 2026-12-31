@@ -30,23 +30,13 @@ from __future__ import annotations
 from typing import Optional
 
 import client as api  # type: ignore[import]
+from parameters import FAILURE_CATEGORIES, FIX_OUTCOMES, FailureCategory, FixOutcome  # type: ignore[import]
 import write_approval  # type: ignore[import]
 
-# Mirrors backend FailureCategory (String column; backend validates).
-FAILURE_CATEGORIES = (
-    "PRODUCT_BUG",
-    "INFRASTRUCTURE",
-    "TEST_DATA",
-    "AUTOMATION_DEFECT",
-    "FLAKY",
-    "UNKNOWN",
-)
-
-
-# Closed outcome vocabulary for record_fix_outcome (mirrors the backend's
-# FIX_OUTCOMES; the endpoint validates too — this pre-check just gives the
-# agent a faster, clearer error).
-FIX_OUTCOMES = ("fixed", "not_fixed", "reverted")
+# FAILURE_CATEGORIES mirrors the backend's FailureCategory, and FIX_OUTCOMES its
+# FIX_OUTCOMES (parameters.py holds both lists, next to the others the schema
+# publishes). The endpoint validates too: the checks below answer a direct call
+# sooner and more clearly.
 
 
 def _fix_outcome_body(
@@ -106,7 +96,7 @@ def register(mcp) -> None:  # noqa: ANN001
     async def correct_classification(
         project_id: str,
         fingerprint: str,
-        corrected_category: str,
+        corrected_category: FailureCategory,
         comment: Optional[str] = None,
         corrected_root_cause: Optional[str] = None,
         approval_id: Optional[str] = None,
@@ -197,7 +187,7 @@ def register(mcp) -> None:  # noqa: ANN001
     async def record_fix_outcome(
         project_id: str,
         fingerprint: str,
-        outcome: str,
+        outcome: FixOutcome,
         reference: Optional[str] = None,
         comment: Optional[str] = None,
         approval_id: Optional[str] = None,

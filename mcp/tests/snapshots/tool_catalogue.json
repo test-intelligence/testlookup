@@ -73,23 +73,6 @@
       "project_id"
     ]
   },
-  "create_defect": {
-    "params": [
-      "assignee",
-      "cluster_id",
-      "confirm_not_filed",
-      "dry_run",
-      "extra_comment",
-      "fingerprint",
-      "issue_type",
-      "jira_project_key",
-      "project_id",
-      "target"
-    ],
-    "required": [
-      "project_id"
-    ]
-  },
   "create_draft_test_case": {
     "params": [
       "approval_id",
@@ -717,6 +700,22 @@
       "username"
     ]
   },
+  "preview_defect": {
+    "params": [
+      "assignee",
+      "cluster_id",
+      "confirm_not_filed",
+      "extra_comment",
+      "fingerprint",
+      "issue_type",
+      "jira_project_key",
+      "project_id",
+      "target"
+    ],
+    "required": [
+      "project_id"
+    ]
+  },
   "promote_ready_quarantines": {
     "params": [
       "approval_id",
@@ -920,5 +919,11 @@
     "required": [
       "pack_id"
     ]
+  },
+  "whoami": {
+    "params": [
+      "project_id"
+    ],
+    "required": []
   }
 }

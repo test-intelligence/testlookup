@@ -64,6 +64,22 @@ def call(monkeypatch):
         assert not result.is_error, text
         return (json.loads(text) if text.lstrip().startswith("{") else text), peer
 
+    def _refused(name, arguments):
+        """The refusal of arguments the input schema does not allow, and the peer, which must have seen nothing."""
+        from mcp.server.mcpserver.exceptions import ToolError
+
+        peer = Peer({})
+
+        async def go():
+            async with httpx.AsyncClient(transport=httpx.MockTransport(peer), base_url="http://backend") as http:
+                monkeypatch.setattr(client, "_client", http)
+                return await server.mcp.call_tool(name, arguments)
+
+        with pytest.raises(ToolError) as refusal:
+            asyncio.run(go())
+        return str(refusal.value), peer
+
+    _call.refused = _refused
     return _call
 
 
@@ -108,9 +124,16 @@ def test_an_approved_correction_is_posted_once_with_its_receipt(call):
 
 
 def test_an_unknown_category_is_refused_before_any_request(call):
-    result, peer = call("correct_classification", {**CORRECT, "corrected_category": "GREMLINS"}, {})
-    assert result["ok"] is False and "PRODUCT_BUG" in result["error"]
+    # Issue 989: the categories are a list in the input schema, so the refusal is the schema's and names them.
+    refusal, peer = call.refused("correct_classification", {**CORRECT, "corrected_category": "GREMLINS"})
+    assert "'PRODUCT_BUG'" in refusal and "'UNKNOWN'" in refusal
     assert peer.seen == []
+
+
+def test_a_category_in_another_letter_case_is_the_same_category(call):
+    result, peer = call("correct_classification", {**CORRECT, "corrected_category": "infrastructure"},
+                        {LOOKUP: httpx.Response(200, json={})})
+    assert "trigger_ai_analysis" in result["error"], "it got past the category check to the lookup"
 
 
 @pytest.mark.parametrize("found", [{}, {"analysis_id": None}])
@@ -142,10 +165,16 @@ def test_an_approved_fix_outcome_is_recorded(call):
     assert peer.sent(OUTCOMES)[0][0] == {"fingerprint": "fp1", "outcome": "fixed", "reference": "org/repo#1"}
 
 
-@pytest.mark.parametrize("bad", [{"fingerprint": "  "}, {"outcome": "probably"}])
-def test_a_fix_outcome_with_a_bad_argument_sends_nothing(call, bad):
-    result, peer = call("record_fix_outcome", {**FIXED, **bad}, {})
+def test_a_fix_outcome_without_a_fingerprint_sends_nothing(call):
+    result, peer = call("record_fix_outcome", {**FIXED, "fingerprint": "  "}, {})
     assert result["ok"] is False and peer.seen == []
+
+
+def test_a_fix_outcome_outside_the_three_sends_nothing(call):
+    # Issue 989: the outcomes are a list in the input schema, so the refusal is the schema's and names them.
+    refusal, peer = call.refused("record_fix_outcome", {**FIXED, "outcome": "probably"})
+    assert "'fixed'" in refusal and "'not_fixed'" in refusal and "'reverted'" in refusal
+    assert peer.seen == []
 
 
 def test_a_fix_outcome_waits_for_a_person_or_reports_the_refusal(call):
@@ -246,8 +275,9 @@ def test_a_transition_policy_binds_its_defaults_and_refuses_unknown_events(call)
 
     policy = ("PUT", f"/api/v1/notifications/projects/{PROJECT}/transition-policy")
     args = {"project_id": PROJECT, "transitions_enabled": True}
-    refused, peer = call("set_transition_policy", {**args, "enabled_events": ["test.exploded"]}, {})
-    assert refused["ok"] is False and "test.exploded" in refused["error"] and peer.seen == []
+    # Issue 989: the events are a list in the input schema, so the refusal is the schema's and names them.
+    refusal, peer = call.refused("set_transition_policy", {**args, "enabled_events": ["test.exploded"]})
+    assert "'test.newly_failing'" in refusal and "enabled_events" in refusal and peer.seen == []
     done, peer = call("set_transition_policy", {**args, "approval_id": APPROVAL}, approved() | {policy: {"id": "x"}})
     assert done["ok"] is True
     assert peer.sent(policy)[0][0]["enabled_events"] == list(TRANSITION_EVENTS)

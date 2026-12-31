@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 import client as api  # type: ignore[import]
+from parameters import CASE_AUTOMATION, CASE_PRIORITIES, CASE_PRIORITY_ALIASES, CASE_STATUSES, CaseAutomation, CasePriorities, CaseStatuses, canonical  # type: ignore[import]
 import release_resolver  # type: ignore[import]
 import untrusted  # type: ignore[import]
 
@@ -109,13 +110,13 @@ def register(mcp) -> None:  # noqa: ANN001
     @mcp.tool()
     async def list_managed_test_cases(
         project_id: str,
-        status: Optional[list[str]] = None,
+        status: Optional[CaseStatuses] = None,
         test_type: Optional[list[str]] = None,
-        priority: Optional[list[str]] = None,
+        priority: Optional[CasePriorities] = None,
         suite_name: Optional[str] = None,
         search: Optional[str] = None,
         owner: Optional[str] = None,
-        automation: Optional[str] = None,
+        automation: Optional[CaseAutomation] = None,
         requirement: Optional[str] = None,
         include_archived: bool = False,
         page: int = 1,
@@ -152,6 +153,9 @@ def register(mcp) -> None:  # noqa: ANN001
         `more` is true call again with page=page+1. Errors come back as
         {ok: false, status_code, detail} (a 422 names an unknown filter value).
         """
+        automation = canonical(automation, CASE_AUTOMATION)
+        priority = canonical(priority, CASE_PRIORITIES, CASE_PRIORITY_ALIASES) if priority else priority
+        status = canonical(status, CASE_STATUSES) if status else status
         try:
             pid = await release_resolver.resolve_project(project_id)
         except release_resolver.UnresolvedName as exc:

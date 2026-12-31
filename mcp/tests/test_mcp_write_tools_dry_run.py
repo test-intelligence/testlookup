@@ -8,8 +8,8 @@ Here each write tool is registered on a fake MCP and called, with
 
 * ``promote_ready_quarantines`` by default sends NO write; after a simulated
   consumed approval, ``dry_run=False`` sends one release per ready row;
-* every ``create_defect`` call is read-only; a non-preview request returns the
-  normalized proposal and the trusted application review locator;
+* every ``preview_defect`` call is read-only: it returns the preview, the
+  normalized proposal and the address of the page where a person files it;
 * approved approve / reject / release calls post once to the right path;
 * ``create_project`` drops ``None`` fields;
 * a 403 reaches the agent as ``status_code`` + ``detail`` where the tool
@@ -212,19 +212,18 @@ def test_a_refused_target_refuses_the_atomic_batch(api):
     assert result["detail"] == "A quarantine is no longer ready for promotion"
 
 
-# ── create_defect ────────────────────────────────────────────────────────────
+# ── preview_defect ───────────────────────────────────────────────────────────
 
 
-def test_create_defect_dry_run_previews_and_sends_no_write(api):
+def test_preview_defect_previews_and_sends_no_write(api):
     result = _call(
         api,
-        "create_defect",
+        "preview_defect",
         project_id=PROJECT_ID,
         fingerprint="abcd1234abcd1234",
-        dry_run=True,
     )
 
-    assert _writes(api) == [], "dry_run=True must not file an issue"
+    assert _writes(api) == [], "a preview must not file an issue"
     assert api["calls"] == [
         (
             "GET",
@@ -232,17 +231,15 @@ def test_create_defect_dry_run_previews_and_sends_no_write(api):
             {"fingerprint": "abcd1234abcd1234"},
         )
     ]
-    assert (
-        result["dry_run"] is True
-        and result["preview"]["summary"] == "Checkout total is wrong"
-    )
+    assert result["filed"] is False and result["preview"]["summary"] == "Checkout total is wrong"
+    assert "dry_run" not in result, "there is no other mode to tell this one from"
 
 
 @pytest.mark.parametrize("target", ["jira", "webhook"])
-def test_create_defect_returns_the_exact_proposal_but_never_writes(api, target):
+def test_preview_defect_returns_the_exact_proposal_but_never_writes(api, target):
     result = _call(
         api,
-        "create_defect",
+        "preview_defect",
         project_id=PROJECT_ID,
         cluster_id="cluster-7",
         target=target,
@@ -265,14 +262,15 @@ def test_create_defect_returns_the_exact_proposal_but_never_writes(api, target):
         "extra_comment": "seen twice",
     }
     assert result["status"] == "pending_human_review"
-    assert result["write_performed"] is False and result["dry_run"] is True
-    assert result["review"]["url"] == "https://testlookup.example.test/failures"
+    assert result["write_performed"] is False and result["filed"] is False
+    assert result["file_defect_url"] == "https://testlookup.example.test/failures"
+    assert result["review"]["url"] == result["file_defect_url"]
 
 
-def test_create_defect_cannot_treat_an_automated_accept_as_write_authority(api):
+def test_preview_defect_cannot_treat_an_automated_accept_as_write_authority(api):
     result = _call(
         api,
-        "create_defect",
+        "preview_defect",
         project_id=PROJECT_ID,
         fingerprint="abcd1234abcd1234",
         target="webhook",
@@ -284,11 +282,11 @@ def test_create_defect_cannot_treat_an_automated_accept_as_write_authority(api):
     assert "approval" not in result["review"]
 
 
-def test_create_defect_needs_exactly_one_signature_and_sends_nothing_otherwise(api):
+def test_preview_defect_needs_exactly_one_signature_and_sends_nothing_otherwise(api):
     both = _call(
-        api, "create_defect", project_id=PROJECT_ID, fingerprint="f", cluster_id="c"
+        api, "preview_defect", project_id=PROJECT_ID, fingerprint="f", cluster_id="c"
     )
-    neither = _call(api, "create_defect", project_id=PROJECT_ID)
+    neither = _call(api, "preview_defect", project_id=PROJECT_ID)
 
     assert api["calls"] == []
     assert both["ok"] is False and neither["ok"] is False
@@ -426,7 +424,7 @@ def test_a_refused_defect_preview_surfaces_without_any_write(api):
     path = f"/api/v1/projects/{PROJECT_ID}/defects/jira/preview"
     api["get_error"][path] = _http_error(403, "Project access required")
 
-    result = _call(api, "create_defect", project_id=PROJECT_ID, fingerprint="f")
+    result = _call(api, "preview_defect", project_id=PROJECT_ID, fingerprint="f")
 
     assert _writes(api) == []
     assert result["ok"] is False and result["status_code"] == 403
