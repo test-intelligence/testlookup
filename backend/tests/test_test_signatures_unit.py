@@ -103,9 +103,10 @@ def test_the_digest_does_not_depend_on_the_time_zone_or_the_order_of_the_keys():
     (StrategyVersionRow, signatures.STRATEGY_FIELDS,
      {"id", "changed_by_id", "created_at", "change_type", "changed_fields", "change_summary", "source"}),
     (BaselineRow, signatures.BASELINE_FIELDS,
-     # the project, people and other rows it points at, and a digest that is made again from the items
+     # the project, people and other rows it points at, a digest that is made again from the items, and the
+     # digest an imported baseline had in the project it came from (set by the import only; signatures do not travel)
      {"project_id", "release_id", "source_filter", "source_plan_id", "supersedes_id", "content_digest",
-      "created_by_id", "created_at"}),
+      "source_content_digest", "created_by_id", "created_at"}),
 ])
 def test_a_new_column_is_either_signed_or_left_out_on_purpose(model, covered, left_out):
     columns = {column.name for column in model.__table__.columns}

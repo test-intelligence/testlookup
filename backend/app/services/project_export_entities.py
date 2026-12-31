@@ -106,6 +106,7 @@ class EntitySpec:
     inert: Mapping[str, Any] = field(default_factory=dict, hash=False)   # column → value (or ImportValue) forced on import — counted in switched_off
     scrub: str | None = SCRUB_DEFAULT                            # a SCRUBBERS name (None = typed columns only)
     natural_key: tuple[str, ...] = ()                            # UNIQUE key inside the project (source values): a repeat → invalid_row
+    derived_ids: bool = False                                    # its NEW ids are computed from the source ids (the largest tables): the import keeps no id of it in memory
     # ── W30 run history (all default empty, so phase-1 specs are unchanged) ──
     history: bool = False                                        # written only by a history export; rows selected by ``window``
     window: str | None = None                                    # WINDOW_RUNS | WINDOW_PROJECT | "<kind>:<column>" (WINDOW_KINDS)
@@ -116,6 +117,8 @@ class EntitySpec:
     select_where: str | None = None                              # a HISTORY_PREDICATES name
     # ── W37 D-1: version-gated columns ──
     schema3_columns: tuple[str, ...] = ()                        # dropped below schema 3 (a schema-1 / 2 archive never carries them), exported from schema 3 on, with history
+    # ── Include attached files ──
+    files_columns: tuple[str, ...] = ()                          # JSON lists of file ids: written only by an export WITH the attached files, each id rewritten on import
 
     @property
     def parent(self) -> tuple[str, str] | None:
@@ -166,7 +169,6 @@ _SHARED_STEP_VERSIONS = EntitySpec(
 _MANAGED_TEST_CASES = EntitySpec(
     "managed_test_cases",
     drop=(
-        "file_ids",                                             # TM-6 L4: the files stay (test_case_files below)
         "generation_batch_id",                                   # generation history is excluded (ai_history)
         "last_executed_at", "last_execution_status",             # run history — W37 D-3: stay dropped, even with history
         "is_stale", "stale_reason",                              # knowledge sources are excluded
@@ -176,10 +178,11 @@ _MANAGED_TEST_CASES = EntitySpec(
     cleared=("assignee_id", "reviewer_id"),
     fks={"test_suite_id": "test_suites", "folder_id": "test_case_folders"},
     self_fks=("cloned_from_id",),
+    files_columns=("file_ids",),                                # TM-6 L4: without the files, a case names none
 )
 _TEST_CASE_VERSIONS = EntitySpec(
-    "test_case_versions", scope="parent:managed_test_cases.test_case_id", drop=("file_ids",),
-    user_refs=("changed_by_id",), cleared=("assignee_id",),
+    "test_case_versions", scope="parent:managed_test_cases.test_case_id",
+    user_refs=("changed_by_id",), cleared=("assignee_id",), files_columns=("file_ids",),
     # folder_id is no foreign key: a version can name a folder that is gone, and the copy's then names none.
     fks={"test_case_id": "managed_test_cases", "test_suite_id": "test_suites", "folder_id": "test_case_folders"},
     natural_key=("test_case_id", "version"),
@@ -214,10 +217,9 @@ _TEST_PLANS = EntitySpec(
     "test_plans",
     # the four counters are recomputed by the import from the items (W37 F-W30-3); W37 D-3: actual_start_date /
     # actual_end_date stay dropped (no writer exists)
-    # TM-3 V1: ``version`` counts the plan's versions on the SOURCE; test_plan_versions does not travel, so a
-    # copy starts again at 1 (the column default).
-    drop=("actual_start_date", "actual_end_date", "executed_cases", "passed_cases", "failed_cases", "blocked_cases",
-          "version"),
+    # TM-3 V1: ``version`` is the number of the plan's newest version. It travels with test_plan_versions, so the
+    # copy's next change is numbered after them. An archive from before has neither, and its plans start at 1.
+    drop=("actual_start_date", "actual_end_date", "executed_cases", "passed_cases", "failed_cases", "blocked_cases"),
     user_refs=("created_by_id",), cleared=("assigned_to_id",), self_fks=("cloned_from_id",),
 )
 _PLAN_EXECUTION_RESULT = {"test_case_result_id": "test_cases"}   # → a per-run case (HISTORY; unbounded in the remap)
@@ -233,12 +235,25 @@ _TEST_PLAN_ITEMS = EntitySpec(
     schema3_columns=("executed_by_id", "executed_at", "execution_notes", "actual_duration_minutes",
                      "executed_case_version", "test_case_result_id", "execution_status"),
 )
+_TEST_PLAN_VERSIONS = EntitySpec(
+    # TM-3 V1: every saved version of a plan. ``items`` and ``item_changes`` name cases by id inside JSON: the
+    # import gives each the copy's id before the row is written (``project_import_service._entity_rules``), since
+    # a saved version is never updated. The person a version was assigned to is an assignment, as on the plan.
+    # The two actual dates are dropped as on the plan (no writer exists): the copy's plan and its newest version
+    # must say the same, or the copy's next change would record a difference nobody made.
+    "test_plan_versions", scope="parent:test_plans.plan_id", drop=("actual_start_date", "actual_end_date"),
+    user_refs=("changed_by_id",), cleared=("assigned_to_id",), fks={"plan_id": "test_plans"},
+    natural_key=("plan_id", "version"),
+)
 _TEST_STRATEGIES = EntitySpec(
+    # TM-3 V2: ``version`` and ``approved_version`` are numbers of test_strategy_versions rows, and travel with
+    # them. An archive from before has neither: its strategies start at 1 with no approved version on record.
     "test_strategies", user_refs=("created_by_id", "approved_by_id"),
-    # TM-3 V2: test_strategy_versions does not travel, so ``version`` starts again at 1 and the number of the
-    # approved version, which the copy does not hold, stays behind. Who approved it and when still travel: every
-    # archive written before 0285 lists those two columns, and a dropped column is refused as ``unknown_column``.
-    drop=("version", "approved_version"),
+)
+_TEST_STRATEGY_VERSIONS = EntitySpec(
+    # TM-3 V2: every saved version of a strategy, approvals included (a row whose change_type is ``approved``).
+    "test_strategy_versions", scope="parent:test_strategies.strategy_id", user_refs=("changed_by_id",),
+    fks={"strategy_id": "test_strategies"}, natural_key=("strategy_id", "version"),
 )
 _RELEASES = EntitySpec(
     # is_active kept — the import restores the one-active-release invariant itself (I-7)
@@ -246,6 +261,26 @@ _RELEASES = EntitySpec(
     scrub=SCRUB_URLS,
 )
 _RELEASE_PHASES = EntitySpec("release_phases", scope="parent:releases.release_id", fks={"release_id": "releases"})
+_TEST_ENVIRONMENTS = EntitySpec(
+    # TM-5 X6: where a project runs its test plans. Setup, like the releases: it travels with every archive, so a
+    # copy can start a run on the same environments whether or not the runs themselves were exported.
+    "test_environments", user_refs=("created_by_id",), natural_key=("name",),
+)
+_TEST_BASELINES = EntitySpec(
+    # TM-3 V3: a baseline and what it froze. ``content_digest`` is over the case ids, which are new ones in a
+    # copy: the import checks the digest against the archive's ids, then writes the digest of the copy's ids and
+    # keeps the source's in ``source_content_digest`` (never read from an archive, so a copy of a copy names the
+    # project it was last exported from). A baseline whose digest did not match its content arrives not matching.
+    "test_baselines", drop=("source_content_digest",), user_refs=("created_by_id",),
+    fks={"release_id": "releases", "source_plan_id": "test_plans"}, self_fks=("supersedes_id",),
+    natural_key=("name",),
+)
+_TEST_BASELINE_ITEMS = EntitySpec(
+    # ``test_case_id`` has no foreign key (a frozen set keeps a case that was deleted since): the import gives it
+    # the copy's id of that case, or one id of its own for a case that is in no archive (``_Context.case_ref``).
+    "test_baseline_items", scope="parent:test_baselines.baseline_id", fks={"baseline_id": "test_baselines"},
+    natural_key=("baseline_id", "test_case_id"),
+)
 _RELEASE_GATE_POLICIES = EntitySpec(
     # a NULL-project (system) policy is not the project's: project_id = :source selects only the project's rows
     "release_gate_policies", user_refs=("created_by", "activated_by"), natural_key=("version",),
@@ -465,15 +500,66 @@ _TEST_CASE_COMMENTS = EntitySpec(
     user_refs=("author_id",), fks={"test_case_id": "managed_test_cases"}, self_fks=("parent_id",),
 )
 
+# ── TM-5 (X1-X3): the runs of test plans — Include test plan runs ──
+_TEST_PLAN_RUNS = EntitySpec(
+    # A run and what it was started with. ``matrix_id`` ties the runs that were started together, one per
+    # environment; it has no foreign key, and the import gives each set an id of the copy's own
+    # (``project_import_service._entity_rules``): the same id in two projects would read as one set.
+    "test_plan_runs", user_refs=("created_by_id", "closed_by_id"),
+    fks={"plan_id": "test_plans", "release_id": "releases", "environment_id": "test_environments"},
+    natural_key=("plan_id", "number"),
+)
+_TEST_PLAN_RUN_ITEMS = EntitySpec(
+    # One case of a run. ``test_case_id`` has no foreign key (a finished run keeps a case that was deleted
+    # since): the import names the copy's case, or one id of its own for a case that is gone, as for a baseline.
+    # Who is to run it is an assignment and is cleared; who assigned it and when are dropped with it.
+    # ``derived_ids`` from here down: a project can hold millions of these rows, so the import computes each new
+    # id from the source id and leaves the unique keys (one item per case of a run, one result per number, one
+    # step per number) to Postgres, as for the run history.
+    "test_plan_run_items", scope="parent:test_plan_runs.run_id", drop=("assigned_by_id", "assigned_at"),
+    user_refs=("executed_by_id",), cleared=("assigned_to_id",),
+    fks={"run_id": "test_plan_runs", "plan_item_id": "test_plan_items"}, derived_ids=True,
+)
+_TEST_PLAN_RUN_RESULTS = EntitySpec(
+    # Every recorded result. ``audit_log_id`` names a row of the source's audit trail, which stays there.
+    "test_plan_run_results", scope="parent:test_plan_run_items.run_item_id", drop=("audit_log_id",),
+    user_refs=("recorded_by_id",), fks={"run_item_id": "test_plan_run_items"}, derived_ids=True,
+)
+_TEST_PLAN_RUN_STEP_RESULTS = EntitySpec(
+    # The outcome of each step of a result: by far the most rows.
+    "test_plan_run_step_results", scope="parent:test_plan_run_results.result_id",
+    fks={"result_id": "test_plan_run_results"}, derived_ids=True,
+)
+
+# ── TM-5 X4, TM-6 L4: the files attached to test cases and to results — Include attached files ──
+#: Where a file is stored and what the scanner said of it are the deployment's own: the import works both out
+#: again (``project_import_files``) and no archive carries either.
+_FILE_OWN = ("storage_key", "scan_status")
+_TEST_CASE_FILES = EntitySpec(
+    # One row per file that a test case or a saved version names (``project_export_files`` leaves out the rest:
+    # an upload whose form was never saved). Its bytes are the member ``files/test_case_files/<id>.bin``.
+    # ``derived_ids``: a case names its files inside JSON, with no foreign key, so the copy's id of a file has to
+    # be known wherever it is named, before and after its row is written.
+    "test_case_files", drop=_FILE_OWN, user_refs=("uploaded_by_id",), derived_ids=True,
+)
+_TEST_PLAN_RUN_EVIDENCE = EntitySpec(
+    # A file on a result of a test plan run: only in an archive that also carries the runs.
+    "test_plan_run_evidence", drop=_FILE_OWN, user_refs=("uploaded_by_id",),
+    fks={"result_id": "test_plan_run_results"}, derived_ids=True,
+)
+
 #: Phase 1's 29 settings + catalog entities, in phase 1's order, with the requirements of TM-7 before the links
-#: that point to them, and the folders, custom fields, shared steps and templates of TM-6 before the cases
+#: that point to them, the folders, custom fields, shared steps and templates of TM-6 before the cases, and the
+#: saved versions of plans and strategies and the baselines of TM-3 after what they are versions or sets of
 #: (an export without history or reviews writes exactly these).
 CATALOG: tuple[EntitySpec, ...] = (
     _PROJECTS,
     _TEST_SUITES, _TEST_CASE_FOLDERS, _TEST_CASE_FIELDS, _SHARED_STEP_BLOCKS, _SHARED_STEP_VERSIONS, _TEST_CASE_TEMPLATES,
     _MANAGED_TEST_CASES, _TEST_CASE_VERSIONS, _REQUIREMENTS, _TEST_CASE_REQUIREMENT_LINKS,
-    _DISMISSED_DUPLICATE_PAIRS, _CANONICAL_TEST_CASES, _TEST_PLANS, _TEST_PLAN_ITEMS, _TEST_STRATEGIES,
-    _RELEASES, _RELEASE_PHASES, _RELEASE_GATE_POLICIES, _RELEASE_ATTRIBUTION_RULES,
+    _DISMISSED_DUPLICATE_PAIRS, _CANONICAL_TEST_CASES, _TEST_PLANS, _TEST_PLAN_ITEMS, _TEST_PLAN_VERSIONS,
+    _TEST_STRATEGIES, _TEST_STRATEGY_VERSIONS,
+    _RELEASES, _RELEASE_PHASES, _TEST_ENVIRONMENTS, _TEST_BASELINES, _TEST_BASELINE_ITEMS, _RELEASE_GATE_POLICIES,
+    _RELEASE_ATTRIBUTION_RULES,
     _QUARANTINE_LIFECYCLE_POLICIES, _NOTIFICATION_TRANSITION_POLICIES, _TEAM_NOTIFICATION_CHANNELS,
     _WEBHOOK_SUBSCRIPTIONS, _GITHUB_INTEGRATIONS, _GITLAB_INTEGRATIONS, _SERVICE_OWNERSHIP_RULES,
     _PROJECT_RETENTION_POLICIES, _WORKFLOW_DEFINITIONS, _PROJECT_WORKFLOW_DEFAULTS, _AGENT_CONFIGS,
@@ -496,11 +582,29 @@ OPTIONAL_REASON = "exported only when the exporter ticks Include reviews"
 #: ``EXCLUSION_REASONS`` key, so the manifest says why they are not there.
 OPTIONAL_UNTICKED_REASONS: Mapping[str, str] = {"test_case_comments": "per_user_state",
                                                 "test_case_reviews": "per_user_state"}
+#: TM-5: written ONLY when the exporter ticks Include test plan runs, planned after the catalog and the reviews
+#: (their parents, the plans, plan items, releases and environments, precede them) and before the history.
+PLAN_RUNS: tuple[EntitySpec, ...] = (
+    _TEST_PLAN_RUNS, _TEST_PLAN_RUN_ITEMS, _TEST_PLAN_RUN_RESULTS, _TEST_PLAN_RUN_STEP_RESULTS,
+)
+#: What an export WITHOUT Include test plan runs lists for them in its manifest ``excluded``.
+PLAN_RUNS_UNTICKED_REASONS: Mapping[str, str] = {spec.table: "audit_or_activity" for spec in PLAN_RUNS}
+#: Written ONLY when the exporter ticks Include attached files, planned after the plan runs: the files of test
+#: cases, and (in an archive that also carries the plan runs) the files of their results.
+CASE_FILES: tuple[EntitySpec, ...] = (_TEST_CASE_FILES,)
+RESULT_FILES: tuple[EntitySpec, ...] = (_TEST_PLAN_RUN_EVIDENCE,)
+FILES: tuple[EntitySpec, ...] = CASE_FILES + RESULT_FILES
+#: What an export WITHOUT them lists for them in its manifest ``excluded``.
+FILES_UNTICKED_REASONS: Mapping[str, str] = {spec.table: "artefact_or_index" for spec in FILES}
 #: Dependency order (parents first) — the export writes and the import inserts in this order.
-EXPORTED: tuple[EntitySpec, ...] = CATALOG + OPTIONAL + HISTORY
+EXPORTED: tuple[EntitySpec, ...] = CATALOG + OPTIONAL + PLAN_RUNS + FILES + HISTORY
 EXPORTED_TABLES: tuple[str, ...] = tuple(spec.table for spec in EXPORTED)
 CATALOG_TABLES: tuple[str, ...] = tuple(spec.table for spec in CATALOG)
 OPTIONAL_TABLES: tuple[str, ...] = tuple(spec.table for spec in OPTIONAL)
+PLAN_RUN_TABLES: tuple[str, ...] = tuple(spec.table for spec in PLAN_RUNS)
+FILE_TABLES: tuple[str, ...] = tuple(spec.table for spec in FILES)
+#: Tables whose new ids the import computes instead of remembering (``EntitySpec.derived_ids``).
+DERIVED_ID_TABLES: frozenset[str] = frozenset(spec.table for spec in EXPORTED if spec.derived_ids)
 HISTORY_TABLES: tuple[str, ...] = tuple(spec.table for spec in HISTORY)
 
 #: The settings columns copied onto the new project (contract §2.1 row 1). The
@@ -563,29 +667,13 @@ EXCLUDED: Mapping[str, str] = {
     "access_audit_logs": "audit_or_activity",
     "project_activity_events": "audit_or_activity",
     "test_case_audit_logs": "audit_or_activity",
-    # TM-4 A5: a signature is a person's act HERE, over content under the ids it has here.
+    # TM-4 A5: a signature is a person's act HERE, over content under the ids it has here. The saved versions
+    # and the baselines it may sign travel (CATALOG); the signature does not, and the import's report says so.
     "test_signatures": "audit_or_activity",
-    # TM-3 V1: a plan's versions record the changes made HERE; their item lists hold case ids as JSON,
-    # which the import does not remap. A copied plan starts its history afresh (its first change, or the
-    # backfill task, writes its first version from the plan as imported).
-    "test_plan_versions": "audit_or_activity",
-    # TM-3 V2: the same for a strategy's versions: they record the changes and approvals made HERE.
-    "test_strategy_versions": "audit_or_activity",
-    # TM-3 V3: a baseline records what was frozen HERE, by whom and for which release. A copy under new case
-    # ids would carry a digest that no longer matches its content; freeze the copied project again instead.
-    "test_baselines": "audit_or_activity",
-    "test_baseline_items": "audit_or_activity",
-    # TM-5 X1-X3: a plan's runs record what was executed HERE, by whom, against the versions of the cases here.
-    # The newest result of each case travels with test_plan_items (with history), so the copy shows the same results
-    # and its first run is made from them.
-    "test_plan_runs": "audit_or_activity",
-    "test_plan_run_items": "audit_or_activity",
-    "test_plan_run_results": "audit_or_activity",
-    "test_plan_run_step_results": "audit_or_activity",
-    "test_plan_run_evidence": "audit_or_activity",
-    "test_plan_run_result_defects": "audit_or_activity",
-    # TM-5 X6: the environments those runs name; only the runs use them, so they stay with the runs.
-    "test_environments": "audit_or_activity",
+    # TM-5 X7: a defect link names a ticket in the SOURCE's tracker (``defects`` above), so it cannot travel
+    # with its result. The runs and their results are PLAN_RUNS entities and the files of the results FILES
+    # entities now; the import's report says how many links stayed.
+    "test_plan_run_result_defects": "external_tracker",
     "product_usage_events": "audit_or_activity",
     "search_query_events": "audit_or_activity",
     "notification_logs": "audit_or_activity",
@@ -649,13 +737,30 @@ EXCLUDED: Mapping[str, str] = {
     "knowledge_chunks": "artefact_or_index",
     "knowledge_sync_events": "artefact_or_index",
     "compliance_packs": "artefact_or_index",
-    "test_case_files": "artefact_or_index",         # TM-6 L4: the cases travel, the files attached to them do not
     # a legal act on the SOURCE's data
     "retention_holds": "legal_hold",
     # W36 STRAT-03 (migration 0255): an epic filed in the SOURCE's Jira for a systemic cluster — classified like
     # ``defects`` (X-17), the closest project-scoped Jira-link table; the copy's own clusters get their own epics
     "systemic_cluster_epics": "external_tracker",
 }
+
+#: EXCLUDED tables whose rows a reader of the copy would look for beside what travels → the
+#: ``project_export_vocab.SKIP_REASONS`` key that says why they stayed. The export counts the project's rows of
+#: each (manifest ``left_out``), and the import's report lists every count that is not 0 under "skipped".
+LEFT_OUT_COUNTED: Mapping[str, str] = {"test_signatures": "signature"}
+#: The same for what hangs off a plan run's result, counted only by an export WITH the plan runs (without
+#: them the results are not there either, and the manifest's ``excluded`` says so).
+LEFT_OUT_WITH_PLAN_RUNS: Mapping[str, str] = {
+    "test_plan_run_evidence": "evidence_file", "test_plan_run_result_defects": "defect_link",
+}
+
+
+def left_out_tables(*, plan_runs: bool, files: bool = False) -> tuple[str, ...]:
+    """The tables an export counts in its manifest's ``left_out``: what stays behind beside what travels. An
+    export with the plan runs AND the attached files carries the files of the results, so it does not count
+    them."""
+    with_runs = tuple(table for table in LEFT_OUT_WITH_PLAN_RUNS if not (files and table in FILE_TABLES))
+    return (*LEFT_OUT_COUNTED, *(with_runs if plan_runs else ()))
 
 _IDENTITY = "identity / sign-in state of people, never project data"
 _INSTANCE = "instance-wide setting or secret (never exported)"
@@ -763,34 +868,44 @@ def archive_has_history(schema_version: int, *, history_block: bool) -> bool:
     return schema_version == HISTORY_SCHEMA_VERSION or (schema_version > HISTORY_SCHEMA_VERSION and history_block)
 
 
-def hidden_columns(spec: EntitySpec, *, schema_version: int, history: bool) -> frozenset[str]:
+def hidden_columns(
+    spec: EntitySpec, *, schema_version: int, history: bool, plan_runs: bool = False, files: bool = False,
+) -> frozenset[str]:
     """The columns of ``spec`` an archive of ``schema_version`` (with / without run history) never carries:
     ``drop``; the ``history_fks`` (second-pass pointers into history) when it has no history (schema 1, or
     schema >= 3 without a history block — there are no runs to point at); the ``schema3_columns`` below schema 3
-    AND without history (W37 D-3: plan execution results travel ONLY with history). The export leaves them out and the import refuses a row carrying one
-    (``unknown_column``)."""
+    or without history (W37 D-3: the newest result of each plan item travels with history) — unless the archive
+    carries the plan runs (``plan_runs``): the plan items show the newest run's results, so they travel with
+    the runs too, all but the pointer into the run history; the ``files_columns`` unless the archive carries the
+    attached files (``files``): a list of files that are not there names nothing. The export leaves them out and
+    the import refuses a row carrying one (``unknown_column``)."""
     if schema_version not in SUPPORTED_SCHEMA_VERSIONS:
         raise ValueError(f"schema_version {schema_version!r} is not one of {SUPPORTED_SCHEMA_VERSIONS}")
     hidden = set(spec.drop)
     without_history = not history or schema_version == CATALOG_SCHEMA_VERSION     # schema 1 never carries history
     if without_history:
         hidden |= set(spec.history_fks)
-    if schema_version < PEOPLE_SCHEMA_VERSION or without_history:
+    if schema_version < PEOPLE_SCHEMA_VERSION or (without_history and not plan_runs):
         hidden |= set(spec.schema3_columns)
+    if not files:
+        hidden |= set(spec.files_columns)
     return frozenset(hidden)
 
 
 def exported_columns(
     spec: EntitySpec, metadata: MetaData | None = None, *, schema_version: int = CATALOG_SCHEMA_VERSION,
-    history: bool | None = None,
+    history: bool | None = None, plan_runs: bool = False, files: bool = False,
 ) -> tuple[str, ...]:
     """The columns written for ``spec``'s rows, table order: every column minus :func:`hidden_columns`.
     Schema 1 (the default — phase 1's columns, what every phase-1 caller reads) also drops the ``history_fks``
     (C-1's canonical run pointers) and the ``schema3_columns``; schema 2 keeps the ``history_fks``; schemas 3
     and 4 keep both. ``history`` defaults to the schema's own (1: none; above: with history) — an export
-    WITHOUT history passes ``history=False``. A schema this deployment does not read → ValueError."""
+    WITHOUT history passes ``history=False``, ``plan_runs=True`` when it carries the plan runs and ``files=True``
+    when it carries the attached files. A schema this deployment does not read → ValueError."""
     with_history = schema_version != CATALOG_SCHEMA_VERSION if history is None else history
-    hidden = hidden_columns(spec, schema_version=schema_version, history=with_history)
+    hidden = hidden_columns(
+        spec, schema_version=schema_version, history=with_history, plan_runs=plan_runs, files=files,
+    )
     md = metadata if metadata is not None else _metadata()
     return tuple(c.name for c in md.tables[spec.table].columns if c.name not in hidden)
 
@@ -828,18 +943,28 @@ def _metadata() -> MetaData:
     return Base.metadata
 
 
-@lru_cache(maxsize=4)
-def _checked_plan(include_history: bool, include_reviews: bool = False) -> tuple[EntitySpec, ...]:
-    specs = CATALOG + (OPTIONAL if include_reviews else ()) + (HISTORY if include_history else ())
+@lru_cache(maxsize=16)
+def _checked_plan(
+    include_history: bool, include_reviews: bool = False, include_plan_runs: bool = False,
+    include_files: bool = False,
+) -> tuple[EntitySpec, ...]:
+    files = (CASE_FILES + (RESULT_FILES if include_plan_runs else ())) if include_files else ()
+    specs = (CATALOG + (OPTIONAL if include_reviews else ()) + (PLAN_RUNS if include_plan_runs else ())
+             + files + (HISTORY if include_history else ()))
     problems = order_problems(specs)
     if problems:
         raise RuntimeError("project export plan is not topologically sorted: " + "; ".join(problems))
     return specs
 
 
-def plan(*, include_history: bool = False, include_reviews: bool = False) -> list[EntitySpec]:
+def plan(
+    *, include_history: bool = False, include_reviews: bool = False, include_plan_runs: bool = False,
+    include_files: bool = False,
+) -> list[EntitySpec]:
     """The entities in dependency order (asserted: every parent precedes its children): phase 1's 29
     ``CATALOG`` entities (the default — what every phase-1 caller reads), + the ``OPTIONAL``
     reviews / comments when ``include_reviews`` (W37 F-7: an export that ticked Include reviews, or an import of
-    an archive carrying them), + ``HISTORY`` (an export / import WITH history)."""
-    return list(_checked_plan(include_history, include_reviews))
+    an archive carrying them), + the ``PLAN_RUNS`` when ``include_plan_runs`` (TM-5: the same two cases),
+    + the files of test cases when ``include_files``, and those of results when the plan runs are there too,
+    + ``HISTORY`` (an export / import WITH history)."""
+    return list(_checked_plan(include_history, include_reviews, include_plan_runs, include_files))

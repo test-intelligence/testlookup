@@ -154,7 +154,7 @@ async def _live_export_id(db: AsyncSession, project_id: uuid.UUID) -> Optional[u
 
 
 #: W37 F-2 / F-7: the boolean options stored on a job only when true (export / import).
-EXPORT_FLAGS = ("include_members", "include_reviews")
+EXPORT_FLAGS = ("include_members", "include_reviews", "include_plan_runs", "include_files")
 IMPORT_FLAGS = ("add_members", "keep_reviews")
 
 
@@ -162,7 +162,8 @@ def stored_options(options: Optional[ProjectDataOptions]) -> dict[str, Any]:
     """The ``options`` JSON of an export: ``{}`` for a catalog-only export (no body / ``include_history:
     false`` — the phase-1 row exactly), else ``{"include_history": true, "history_days", "max_runs"}`` — W37: plus
     ``history_release_id`` ONLY when set (a release scope; ``history_days`` is then null). W37 F-2 / F-7:
-    ``{"include_members": true}`` / ``{"include_reviews": true}`` ONLY when ticked (with or without history)."""
+    ``{"include_members": true}`` / ``{"include_reviews": true}`` ONLY when ticked (with or without history);
+    TM-5: ``{"include_plan_runs": true}`` alike, and ``{"include_files": true}`` for the attached files."""
     if options is None:
         return {}
     stored: dict[str, Any] = {}
@@ -190,21 +191,21 @@ def job_options(job: ProjectDataJob) -> ProjectDataOptions:
         chosen = import_flags(job)
         return ProjectDataOptions(add_members=chosen.get("add_members", False),
                                   keep_reviews=chosen.get("keep_reviews", False))
-    members, reviews = raw.get("include_members") is True, raw.get("include_reviews") is True
-    if not raw.get("include_history"):
-        return ProjectDataOptions(include_members=members, include_reviews=reviews)
-    return ProjectDataOptions(
-        include_history=True, history_days=raw.get("history_days"), max_runs=raw.get("max_runs"),
-        history_release_id=raw.get("history_release_id"), include_members=members, include_reviews=reviews,
-    )
+    asked: dict[str, Any] = {flag: raw.get(flag) is True for flag in EXPORT_FLAGS}
+    if raw.get("include_history"):
+        asked.update(
+            include_history=True, history_days=raw.get("history_days"), max_runs=raw.get("max_runs"),
+            history_release_id=raw.get("history_release_id"),
+        )
+    return ProjectDataOptions(**asked)
 
 
 def _echoes_options(job: ProjectDataJob) -> bool:
-    """The job read carries ``options`` for an export with history / members / reviews, or an import with an
+    """The job read carries ``options`` for an export with history / members / reviews / plan runs, or an import with an
     option ticked — never for a catalog-only export or a plain import (their reads are unchanged)."""
     options = job_options(job)
     if job.kind == KIND_EXPORT:
-        return options.include_history or options.include_members or options.include_reviews
+        return options.include_history or any(getattr(options, flag) for flag in EXPORT_FLAGS)
     return options.add_members or options.keep_reviews
 
 

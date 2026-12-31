@@ -64,13 +64,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import Base, Project, ProjectDataJob, User
 from app.services import project_export_vocab as vocab
+from app.services import project_import_files as attached
 from app.services import project_import_history as history
 from app.services.project_export_entities import (
+    DERIVED_ID_TABLES,
+    FILE_TABLES,
     HISTORY_TABLES,
     IMPORT_NOW,
     IMPORT_NOW_PLUS_PAUSE,
     IMPORTER,
+    LEFT_OUT_COUNTED,
+    LEFT_OUT_WITH_PLAN_RUNS,
     OPTIONAL_TABLES,
+    PLAN_RUN_TABLES,
     PROJECT_ROW_COLUMNS,
     EntitySpec,
     ImportValue,
@@ -81,6 +87,7 @@ from app.services.project_export_entities import (
 from app.services.project_import_rows import row_model_for, row_values
 from app.services.safe_archive import UnsafeZipError, looks_like_zip, member_bytes, scan_zip
 from app.services.shared_step_vocab import relinked
+from app.services.test_baseline_vocab import content_digest
 from app.services.test_case_field_vocab import USER as PERSON_FIELD
 
 _slog = structlog.get_logger(__name__)
@@ -117,6 +124,11 @@ _OPEN_REVIEW = ("pending", "in_progress")  # test_case_reviews statuses an actio
 _REVIEWER_ROLES = frozenset({"QA_ENGINEER", "QA_LEAD", "ADMIN"})
 _PLAN_STATUS = "execution_status"         # test_plan_items: travels at schema 3 (W37 F-W30-3) → the plan counters
 _RELEASES_DEACTIVATED = "releases.deactivated"
+#: A baseline whose digest did not match its test cases in the archive: it keeps that digest, so it does not match
+#: here either (``_settle_baseline_digests``).
+_BASELINE_DIGEST_DIFFERS = "test_baselines.digest_differs"
+#: The lists of ``test_plan_versions.item_changes`` whose entries name a case (``test_plan_history_service``).
+_PLAN_CHANGE_LISTS = ("added", "removed", "repinned")
 
 #: The HTTP status the import ROUTE answers for each refusal ``accept_upload``
 #: raises (the job's own refusals never reach a route).
@@ -419,6 +431,7 @@ class _Preflight:
     directory: dict[uuid.UUID, str] = dataclasses.field(default_factory=dict)   # source user id → lower(username)
     release_keeper: Optional[uuid.UUID] = None                                  # the imported release that stays active
     retired: dict[str, int] = dataclasses.field(default_factory=dict)           # RETIRED_ENTITIES table → manifest rows (never read)
+    left_out: dict[str, int] = dataclasses.field(default_factory=dict)          # LEFT_OUT_COUNTED table → the rows the source had
     # W30 (schema 2): what the history needs, bounded — ≤ 2 000 runs and their pipelines / clusters / steps
     schema_version: int = vocab.CATALOG_SCHEMA_VERSION
     source_project_id: Optional[uuid.UUID] = None                               # the manifest's project_id
@@ -432,6 +445,9 @@ class _Preflight:
     suite_owners: list[tuple[str, uuid.UUID]] = dataclasses.field(default_factory=list)     # (suite name, source user)
     emails: dict[uuid.UUID, str] = dataclasses.field(default_factory=dict)      # source user id → e-mail (directory)
     has_reviews: bool = False                                                   # the archive lists the OPTIONAL entities
+    has_plan_runs: bool = False                                                 # TM-5: it lists the runs of the test plans
+    has_files: bool = False                                                     # it lists the files attached to cases / results
+    files: attached.FilesPreflight = dataclasses.field(default_factory=attached.FilesPreflight)
     in_review: dict[uuid.UUID, str] = dataclasses.field(default_factory=dict)  # source case → review_requested / under_review
     open_reviews: dict[uuid.UUID, _OpenReview] = dataclasses.field(default_factory=dict)   # source case → its open review
 
@@ -441,10 +457,11 @@ class _Preflight:
         return archive_has_history(self.schema_version, history_block=self.history_block)
 
 
-def _scan_caps(has_history: bool) -> dict[str, int]:
+def _scan_caps(has_history: bool, has_files: bool = False) -> dict[str, int]:
     """The safe-scan caps of an archive: W24's without run history, the history caps with it (§2.6 I-H2 (c);
-    W37 D-1: "with history" is ``archive_has_history``, not a schema number)."""
-    if has_history:
+    W37 D-1: "with history" is ``archive_has_history``, not a schema number). An archive with the attached
+    files is scanned under the history caps too: a file is one member of up to 50 MB, kept as it was stored."""
+    if has_history or has_files:
         return {
             "max_total": vocab.IMPORT_HISTORY_MAX_TOTAL_UNCOMPRESSED,
             "max_entries": vocab.IMPORT_HISTORY_MAX_ENTRIES,
@@ -466,7 +483,21 @@ def _copied_as_bytes(name: str) -> bool:
     return history.OBJECT_MEMBER.fullmatch(name) is not None
 
 
-def _scan(spool: IO[bytes], has_history: bool = False) -> int:
+def _is_attached_file(name: str) -> bool:
+    """A file attached to a test case or to a result of a test plan run (``files/<table>/<uuid>.bin``)."""
+    return attached.member_of(name) is not None
+
+
+def _may_be_archives(has_history: bool, has_files: bool) -> Optional[Callable[[str], bool]]:
+    """The members of THAT archive that may themselves be a ZIP: a run's attached files in an archive with run
+    history, the attached files of test cases and results in an archive with those. ``None``: no member may."""
+    kinds = [kind for kind, present in ((_copied_as_bytes, has_history), (_is_attached_file, has_files)) if present]
+    if not kinds:
+        return None
+    return lambda name: any(kind(name) for kind in kinds)
+
+
+def _scan(spool: IO[bytes], has_history: bool = False, has_files: bool = False) -> int:
     """(c) the safe scan with THAT archive's caps; returns the member count.
 
     In an archive with run history, a member that is a run's attached file (``_copied_as_bytes``) may itself be
@@ -474,10 +505,16 @@ def _scan(spool: IO[bytes], has_history: bool = False) -> int:
     repeated line): the export writes both, and the import only copies them. Its size limits, and every other
     check of the scan, apply to such a member as to any other. Every member the import READS (the manifest, the
     rows, the documents, the object index) keeps the nested-archive and the ratio check, and so does every
-    member of an archive without run history, where no member is an attached file."""
-    copied = _copied_as_bytes if has_history else None
+    member of an archive without run history, where no member is an attached file.
+
+    In an archive with the attached files of test cases and results, a member that IS one of those files
+    (``_is_attached_file``) may be a ZIP too: it is stored as the bytes it is and never unpacked here. It keeps
+    the ratio check, because the export writes those members uncompressed."""
     try:
-        members = scan_zip(spool, **_scan_caps(has_history), may_be_archive=copied, may_exceed_ratio=copied)
+        members = scan_zip(
+            spool, **_scan_caps(has_history, has_files), may_be_archive=_may_be_archives(has_history, has_files),
+            may_exceed_ratio=_copied_as_bytes if has_history else None,
+        )
     except UnsafeZipError as exc:
         if exc.code == "bad_zip":
             raise ProjectImportFailed("not_a_zip") from None
@@ -558,19 +595,21 @@ def _read_manifest(zf: zipfile.ZipFile) -> tuple[dict[str, Any], str]:
 
 def _check_member_names(
     zf: zipfile.ZipFile, schema_version: int = vocab.CATALOG_SCHEMA_VERSION, history_block: bool = False,
+    with_files: bool = False,
 ) -> list[str]:
     """(d) every entry — directories included — has one of the five shapes; an archive WITH history
     (``archive_has_history``) may also carry ``documents/<collection>/part-NNNN.jsonl``,
     ``objects/index/part-NNNN.jsonl`` and ``objects/<run uuid>/<NNNNNN>.bin`` (never in schema 1). W37 F-2:
     ``directory/members.jsonl`` / ``directory/suite_owners.jsonl`` only at schema >= 3 (a schema-1 / 2 archive
-    listing one is ``tampered``)."""
+    listing one is ``tampered``). ``files/<table>/<uuid>.bin`` only in an archive with the attached files
+    (``archive_has_files``)."""
     names = [info.filename for info in zf.infolist()]
     with_history = archive_has_history(schema_version, history_block=history_block)
     people = schema_version >= vocab.PEOPLE_SCHEMA_VERSION
     for name in names:
         if not (
             _MEMBER_NAME.match(name) or (with_history and history.HISTORY_MEMBER.match(name))
-            or (people and _PEOPLE_MEMBER.match(name))
+            or (people and _PEOPLE_MEMBER.match(name)) or (with_files and _is_attached_file(name))
         ):
             raise ProjectImportFailed("tampered", reason="an unexpected member")
     return names
@@ -582,11 +621,29 @@ def archive_has_reviews(schema_version: int, entities: Iterable[str]) -> bool:
     return schema_version >= vocab.PEOPLE_SCHEMA_VERSION and bool(set(entities) & set(OPTIONAL_TABLES))
 
 
-def _hidden_columns(spec: EntitySpec, schema_version: int, has_history: bool) -> frozenset[str]:
+def archive_has_plan_runs(schema_version: int, entities: Iterable[str]) -> bool:
+    """TM-5: the archive carries the runs of the test plans — the format that first wrote them (5) and its
+    manifest lists one of their tables (an older manifest listing one stays ``unknown_entity``)."""
+    return schema_version >= vocab.PLAN_RUNS_SCHEMA_VERSION and bool(set(entities) & set(PLAN_RUN_TABLES))
+
+
+def archive_has_files(schema_version: int, entities: Iterable[str]) -> bool:
+    """The archive carries the files attached to test cases (and, with the plan runs, to results): the format
+    that first wrote them and its manifest lists one of their tables (an older manifest listing one stays
+    ``unknown_entity``)."""
+    return schema_version >= vocab.FILES_SCHEMA_VERSION and bool(set(entities) & set(FILE_TABLES))
+
+
+def _hidden_columns(
+    spec: EntitySpec, schema_version: int, has_history: bool, has_plan_runs: bool = False, has_files: bool = False,
+) -> frozenset[str]:
     """Columns a row of ``spec`` may NOT carry in this archive (``project_export_entities.hidden_columns``):
     without history the ``history_fks`` (C-1's canonical run pointers, dropped by every phase-1 export, exactly
-    as a phase-1 deployment hides them); below schema 3 the ``schema3_columns`` (W37 D-1)."""
-    return hidden_columns(spec, schema_version=schema_version, history=has_history)
+    as a phase-1 deployment hides them); below schema 3 the ``schema3_columns`` (W37 D-1); without the
+    attached files the ``files_columns`` (which files a test case names)."""
+    return hidden_columns(
+        spec, schema_version=schema_version, history=has_history, plan_runs=has_plan_runs, files=has_files,
+    )
 
 
 def _tamper_reason(result: Mapping[str, Any]) -> str:
@@ -648,7 +705,16 @@ def _check_entities(
             "tampered", reason="the history block is missing" if with_history else "an unexpected history block",
         )
     reviews = archive_has_reviews(schema_version, manifest.entities)       # W37 F-7: + the OPTIONAL entities
-    exported = {spec.table: spec for spec in plan(include_history=with_history, include_reviews=reviews)}
+    plan_runs = archive_has_plan_runs(schema_version, manifest.entities)   # TM-5: + the runs of the test plans
+    files = archive_has_files(schema_version, manifest.entities)           # + the attached files
+    if (attached.MANIFEST_KEY in raw) != files:
+        raise ProjectImportFailed(
+            "tampered",
+            reason="the attached files block is missing" if files else "an unexpected attached files block",
+        )
+    exported = {spec.table: spec for spec in plan(
+        include_history=with_history, include_reviews=reviews, include_plan_runs=plan_runs, include_files=files,
+    )}
     retired = frozenset(vocab.RETIRED_ENTITIES) - set(exported)
     by_table: dict[str, list[tuple[int, str]]] = {}
     for name in names:
@@ -661,7 +727,9 @@ def _check_entities(
     for table, entry in sorted(manifest.entities.items()):
         if entry.columns is not None and table not in retired:
             spec = exported[table]
-            known = column_names(row_model_for(spec)) - _hidden_columns(spec, schema_version, with_history)
+            known = column_names(row_model_for(spec)) - _hidden_columns(
+                spec, schema_version, with_history, plan_runs, files,
+            )
             for column in entry.columns:
                 if column not in known:
                     raise ProjectImportFailed(
@@ -685,8 +753,36 @@ def _check_entities(
     return manifest, parts, retired_rows
 
 
+def _left_out(raw: Mapping[str, Any]) -> dict[str, int]:
+    """The manifest's ``left_out`` block: how many rows of each counted table the source project had (its
+    signatures; with the plan runs, the evidence files and defect links of their results), which no archive
+    carries. Only those tables and whole numbers above 0 are kept; an archive from before has no block. It is a
+    statement for the report, never a row count the import checks."""
+    block = raw.get("left_out")
+    if not isinstance(block, dict):
+        return {}
+    return {
+        table: count for table in _LEFT_OUT_REASONS
+        if isinstance(count := block.get(table), int) and not isinstance(count, bool) and 0 < count < 2**31
+    }
+
+
+#: Every table an export may count in ``left_out`` → the reason its rows are reported as skipped under.
+_LEFT_OUT_REASONS: Mapping[str, str] = {**LEFT_OUT_COUNTED, **LEFT_OUT_WITH_PLAN_RUNS}
+
+
+def _plan_of(pre: "_Preflight") -> list[EntitySpec]:
+    """The entities this archive can carry, in the order they are checked and written."""
+    return plan(
+        include_history=pre.has_history, include_reviews=pre.has_reviews, include_plan_runs=pre.has_plan_runs,
+        include_files=pre.has_files,
+    )
+
+
 def _single_row_tables() -> frozenset[str]:
-    """Exported tables UNIQUE on ``project_id`` alone (one settings row per project)."""
+    """Exported tables UNIQUE on ``project_id`` alone (one settings row per project). An index that also has an
+    expression (``project_id, lower(name)`` on the baselines) is unique on more than the project: its
+    ``columns`` list the project alone, its ``expressions`` both."""
     out: set[str] = set()
     for spec in plan():
         table = Base.metadata.tables[spec.table]
@@ -699,6 +795,7 @@ def _single_row_tables() -> frozenset[str]:
             [c.name for c in index.columns]
             for index in table.indexes
             if index.unique and index.dialect_options["postgresql"].get("where") is None
+            and len(index.expressions) == len(index.columns)
         ]
         if ["project_id"] in keys:
             out.add(spec.table)
@@ -718,16 +815,20 @@ def _validate_rows(zf: zipfile.ZipFile, manifest: _Manifest, pre: _Preflight) ->
     (an imported run is terminal, an imported pipeline terminal: nothing a sweep can claim). The in-memory
     id / natural-key checks run for the catalog and the BOUNDED parents only (a history table's unique
     indexes are enforced by Postgres inside the transaction, before anything outside Postgres is written);
-    the bounded parents' source ids, the runs' ``minio_prefix`` and the source project id are kept."""
+    the bounded parents' source ids, the runs' ``minio_prefix`` and the source project id are kept. The same
+    holds for the ``derived_ids`` tables (the items, results and steps of the runs of test plans). The rows of
+    the attached files are the exception among those: each is kept (``pre.files``), so a repeated id is refused
+    here."""
     from app.services.project_export_entities import HISTORY_PREDICATES
 
     single = _single_row_tables()
-    for spec in plan(include_history=pre.has_history, include_reviews=pre.has_reviews):
+    for spec in _plan_of(pre):
         model = row_model_for(spec)
-        hidden = _hidden_columns(spec, pre.schema_version, pre.has_history)
+        hidden = _hidden_columns(spec, pre.schema_version, pre.has_history, pre.has_plan_runs, pre.has_files)
         predicate = HISTORY_PREDICATES.get(spec.select_where) if spec.select_where else None
         bounded = spec.table in history.BOUNDED_PARENTS
-        track_ids = not spec.history or bounded
+        in_memory = not spec.history and not spec.derived_ids      # else Postgres enforces the unique keys
+        track_ids = in_memory or bounded
         ids_seen: set[uuid.UUID] = set()
         keys_seen: set[bytes] = set()
         active: list[tuple[str, str, uuid.UUID]] = []
@@ -746,6 +847,10 @@ def _validate_rows(zf: zipfile.ZipFile, manifest: _Manifest, pre: _Preflight) ->
                     raise ProjectImportFailed("unknown_column", entity=spec.table, column=sorted(carried)[0])
                 if predicate is not None and values.get(predicate[0]) not in predicate[1]:
                     raise _invalid_row(spec.table, line, name, predicate[0])
+                if spec.table in FILE_TABLES:           # what the row says about its file, kept for step (i)
+                    problem = attached.note_row(pre.files, spec.table, values)
+                    if problem is not None:
+                        raise _invalid_row(spec.table, line, name, problem)
                 count += 1
                 if (spec.table in single or spec.table == "projects") and count > 1:
                     raise _invalid_row(spec.table, line, name, "a second row of a one-per-project setting")
@@ -757,7 +862,7 @@ def _validate_rows(zf: zipfile.ZipFile, manifest: _Manifest, pre: _Preflight) ->
                 if spec.table == "test_runs" and isinstance(source_id, uuid.UUID):
                     prefix = values.get("minio_prefix")
                     pre.run_prefixes[source_id] = prefix if isinstance(prefix, str) else None
-                if spec.natural_key and not spec.history:
+                if spec.natural_key and in_memory:
                     digest = _key_digest(tuple(values.get(c) for c in spec.natural_key))
                     if digest in keys_seen:
                         raise _invalid_row(spec.table, line, name, "duplicate " + "/".join(spec.natural_key))
@@ -929,17 +1034,22 @@ def _preflight_sync(spool: IO[bytes], public_keys: Mapping[str, str]) -> _Prefli
     ``schema_version`` (1, 2 or 3) and whether it carries history (W37 D-1); (c) ``scan_zip`` with THAT
     archive's caps; (d) the member names; (e) the verifier (every member hashed against the signed manifest);
     (f) the listed entities / columns / parts / collections; (g) every row; (h) every document and object
-    index line (with history) — then the directory."""
+    index line (with history); (i) every attached file against its row (with the attached files) — then the
+    directory."""
     _entry_count(spool)                                                     # (a)
     spool.seek(0)
     with zipfile.ZipFile(spool) as zf:
         raw, manifest_sha256 = _read_manifest(zf)                           # (b)
     schema_version = int(raw["schema_version"])
     history_block = "history" in raw
-    file_count = _scan(spool, archive_has_history(schema_version, history_block=history_block))   # (c)
+    listed = raw.get("entities")
+    with_files = archive_has_files(schema_version, listed if isinstance(listed, dict) else ())
+    file_count = _scan(                                                     # (c)
+        spool, archive_has_history(schema_version, history_block=history_block), with_files,
+    )
     spool.seek(0)
     with zipfile.ZipFile(spool) as zf:
-        names = _check_member_names(zf, schema_version, history_block)      # (d)
+        names = _check_member_names(zf, schema_version, history_block, with_files)   # (d)
     signature = _verify(spool, public_keys)                                 # (e)
     spool.seek(0)
     with zipfile.ZipFile(spool) as zf:
@@ -954,16 +1064,25 @@ def _preflight_sync(spool: IO[bytes], public_keys: Mapping[str, str]) -> _Prefli
             file_count=file_count,
             parts=parts,
             retired=retired,
+            # a table this archive carries is not also "left out", whatever its manifest says
+            left_out={table: rows for table, rows in _left_out(raw).items() if table not in manifest.entities},
             schema_version=schema_version,
             history_block=history_block,
             # the projects row never carries its id (dropped): the manifest's project_id names the source tree
             # whose stored prefixes rebuild_prefix accepts — a wrong value only makes every prefix refused (NULL)
             source_project_id=history.as_uuid(raw.get("project_id")),
             has_reviews=archive_has_reviews(schema_version, manifest.entities),
+            has_plan_runs=archive_has_plan_runs(schema_version, manifest.entities),
+            has_files=with_files,
         )
         _validate_rows(zf, manifest, pre)                                   # (g)
         if pre.has_history:
             pre.history_pre = history.validate_history(zf, raw, pre)        # (h)
+        if pre.has_files:
+            try:
+                attached.validate(zf, raw, pre.files)                       # (i) one member per file row
+            except attached.FilesRefused as refused:
+                raise ProjectImportFailed(refused.code, **refused.fmt) from None
         pre.directory = _read_directory(zf, names, schema_version, pre.emails)
         if schema_version >= vocab.PEOPLE_SCHEMA_VERSION:
             _read_people(zf, names, pre)                                    # W37 F-2: members / suite owners
@@ -1046,6 +1165,8 @@ class _Context:
     schema_version: int = vocab.CATALOG_SCHEMA_VERSION
     history_remap: Optional[history.HistoryRemap] = None
     source_project_id: Optional[uuid.UUID] = None
+    #: which attached files this deployment takes, decided before the first write (``project_import_files.check``)
+    files: attached.FileVerdicts = dataclasses.field(default_factory=attached.FileVerdicts)
     history_pending: dict[tuple[str, str], list[tuple[uuid.UUID, uuid.UUID]]] = dataclasses.field(default_factory=dict)
     run_times: list[dt.datetime] = dataclasses.field(default_factory=list)      # created_at of every imported run (≤ 2 000)
     history_skipped: Counter[tuple[str, Optional[str], str]] = dataclasses.field(default_factory=Counter)
@@ -1054,6 +1175,12 @@ class _Context:
     unclaimed_reviews: set[uuid.UUID] = dataclasses.field(default_factory=set)  # source review ids → pending, no claimant
     orphan_reviews: set[uuid.UUID] = dataclasses.field(default_factory=set)     # open reviews no kept case stands behind
     person_fields: set[str] = dataclasses.field(default_factory=set)            # TM-6: the custom fields that name a person
+    # TM-3: a case id that a saved plan version or a baseline names and no case of the archive has (the case was
+    # deleted in the source) → ONE id of the copy's own, so the same gone case stays the same one everywhere
+    gone_cases: dict[uuid.UUID, uuid.UUID] = dataclasses.field(default_factory=dict)
+    baseline_digests: dict[uuid.UUID, Optional[str]] = dataclasses.field(default_factory=dict)   # source baseline → the archive's digest
+    run_sets: dict[uuid.UUID, uuid.UUID] = dataclasses.field(default_factory=dict)   # TM-5: source matrix_id → the copy's
+    id_namespace: uuid.UUID = dataclasses.field(default_factory=uuid.uuid4)          # of this import's derived ids
 
     @property
     def has_history(self) -> bool:
@@ -1070,7 +1197,25 @@ class _Context:
         bounded parent that is not in the archive), W24's remap for a catalog table; None when unresolved."""
         if self.history_remap is not None and table in HISTORY_TABLES:
             return self.history_remap.new_id(table, source)
+        if table in DERIVED_ID_TABLES:
+            return self.derived_id(source)
         return self.remap.get(table, {}).get(source)
+
+    def derived_id(self, source: Any) -> Optional[uuid.UUID]:
+        """The NEW id of a ``derived_ids`` row: computed from this import's own namespace and the source id, so
+        the same wherever the row is named, different in every import, and never a source id. Nothing is kept:
+        a reference to a row the archive does not hold is refused by its foreign key."""
+        src = history.as_uuid(source)
+        return uuid.uuid5(self.id_namespace, str(src)) if src is not None else None
+
+    def case_ref(self, source: uuid.UUID) -> uuid.UUID:
+        """The copy's id of the managed case ``source``, for a place that names a case WITHOUT a foreign key (a
+        baseline's item, the item list of a saved plan version). Such a place keeps a case that was deleted since:
+        that one gets an id of the copy's own, the same wherever it is named. No archive id reaches the database."""
+        known = self.remap.get("managed_test_cases", {}).get(source)
+        if known is not None:
+            return known
+        return self.gone_cases.setdefault(source, uuid.uuid4())
 
     def resolve(self, value: Any) -> Any:
         """An ``inert`` value; ``ImportValue`` sentinels become this import's clock / importer."""
@@ -1099,6 +1244,12 @@ def _entity_rules(ctx: _Context, spec: EntitySpec, values: dict[str, Any], sourc
         if len(kept_values) != len(values["custom_fields"]):
             ctx.cleared[(spec.table, "custom_fields", "assignment")] += 1
         values["custom_fields"] = kept_values or None
+    for column in spec.files_columns:
+        if values.get(column) is not None:
+            # the files it names have new ids here; one this deployment did not take is no longer named
+            values[column], dropped = attached.kept_ids(ctx.files, values[column], ctx.derived_id)
+            if dropped:
+                ctx.cleared[(spec.table, column, attached.NOT_IMPORTED)] += 1
     if spec.table in _WITH_SHARED_STEPS and values.get("steps"):
         # TM-6: the steps name their shared block by its id, which is a new one here
         values["steps"] = relinked(values["steps"], ctx.remap.get("shared_step_blocks", {}))
@@ -1128,10 +1279,98 @@ def _entity_rules(ctx: _Context, spec: EntitySpec, values: dict[str, Any], sourc
         a, b = values.get("case_a_id"), values.get("case_b_id")
         if isinstance(a, uuid.UUID) and isinstance(b, uuid.UUID) and a > b:
             values["case_a_id"], values["case_b_id"] = b, a  # ck_dismissed_dup_canonical_order on the NEW ids
+    elif spec.table == "test_plan_versions":
+        _relink_plan_version(ctx, values)
+    elif spec.table == "test_baselines":
+        # the archive's digest is over the SOURCE's case ids: kept beside, and settled once the items are in
+        values["source_content_digest"] = values.get("content_digest")
+        if isinstance(source_id, uuid.UUID):
+            ctx.baseline_digests[source_id] = values.get("content_digest")
+    elif spec.table in ("test_baseline_items", "test_plan_run_items") and isinstance(values.get("test_case_id"), uuid.UUID):
+        values["test_case_id"] = ctx.case_ref(values["test_case_id"])
+    elif spec.table == "test_plan_runs" and isinstance(values.get("matrix_id"), uuid.UUID):
+        # runs started together share this id and nothing else ties them: the copy's set gets an id of its own
+        values["matrix_id"] = ctx.run_sets.setdefault(values["matrix_id"], uuid.uuid4())
     elif spec.table == "project_retention_policies" and ctx.has_history:
         # §2.7: a history import pauses the copy's purge — the ONE inert rule that overrides the phase-1
         # drop of purge_paused_until, only with history (else the hourly purge would delete the history tonight)
         values["purge_paused_until"] = ctx.retention_paused_until()
+
+
+def _relinked_cases(ctx: _Context, entries: Any) -> tuple[list[Any], int]:
+    """A list of ``{test_case_id, …}`` entries with each case id the copy's (``_Context.case_ref``) →
+    ``(the list, entries removed)``. An entry that names no case (not an object, or no UUID there) is nothing
+    the product writes: it is removed, since what it holds cannot be vouched for."""
+    kept: list[Any] = []
+    for entry in entries if isinstance(entries, list) else []:
+        source = history.as_uuid(entry.get("test_case_id")) if isinstance(entry, dict) else None
+        if source is not None:
+            kept.append({**entry, "test_case_id": str(ctx.case_ref(source))})
+    return kept, (len(entries) if isinstance(entries, list) else 1) - len(kept)
+
+
+def _whole_number(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _relink_plan_version(ctx: _Context, values: dict[str, Any]) -> None:
+    """TM-3 V1: a saved plan version names its cases by id inside JSON — ``items`` (the plan's whole list at that
+    version) and the three lists of ``item_changes``. Each id becomes the copy's HERE, before the INSERT: a saved
+    version is never updated afterwards (and the database refuses it once audit protection is on).
+
+    The changes are written back in the one shape ``test_plan_history_service.diff_items`` writes, ``{count,
+    items}`` per list and a number for ``reordered``, so the copy's history page reads what it expects whatever
+    the archive held. What does not fit is removed and counted."""
+    removed = 0
+    if values.get("items") is not None:
+        values["items"], removed = _relinked_cases(ctx, values["items"])
+    changes = values.get("item_changes")
+    if isinstance(changes, dict):
+        kept: dict[str, Any] = {}
+        for kind in _PLAN_CHANGE_LISTS:
+            block = changes.get(kind)
+            if isinstance(block, dict):
+                entries, dropped = _relinked_cases(ctx, block["items"]) if "items" in block else ([], 0)
+                count = block.get("count")
+                kept[kind] = {"count": count if _whole_number(count) else len(entries), "items": entries}
+                removed += dropped
+            elif block is not None:
+                removed += 1
+        if _whole_number(changes.get("reordered")):
+            kept["reordered"] = changes["reordered"]
+        elif changes.get("reordered") is not None:
+            removed += 1
+        values["item_changes"] = kept or None
+    elif changes is not None:
+        values["item_changes"] = None
+        removed += 1
+    if removed:
+        ctx.cleared[("test_plan_versions", "items", "row_unresolved")] += removed
+
+
+async def _settle_baseline_digests(db: AsyncSession, ctx: _Context) -> None:
+    """TM-3 V3, once the baselines' items are in: a digest is over ``case id:version`` lines, and the ids are the
+    copy's now. For each baseline the stored items are read back, turned to the SOURCE's ids and checked against
+    the archive's digest. It matches → the digest of the copy's ids is written (the source's stays in
+    ``source_content_digest``). It does not → the baseline was not what its digest said in the source either:
+    the archive's digest stays, so the copy says "does not match" too, and the report counts it."""
+    made = ctx.remap.get("test_baselines", {})
+    if not made:
+        return
+    baselines = Base.metadata.tables["test_baselines"]
+    items = Base.metadata.tables["test_baseline_items"]
+    back = {new: source for source, new in ctx.remap.get("managed_test_cases", {}).items()}
+    back.update({new: source for source, new in ctx.gone_cases.items()})
+    for source_id, new_id in made.items():
+        pairs = [(row[0], row[1]) for row in (await db.execute(
+            select(items.c.test_case_id, items.c.case_version).where(items.c.baseline_id == new_id)
+        )).all()]
+        if content_digest((back.get(case_id, case_id), version) for case_id, version in pairs) != ctx.baseline_digests.get(source_id):
+            ctx.switched_off[_BASELINE_DIGEST_DIFFERS] += 1
+            continue
+        await db.execute(
+            update(baselines).where(baselines.c.id == new_id).values(content_digest=content_digest(pairs))
+        )
 
 
 def transform_row(ctx: _Context, spec: EntitySpec, values: dict[str, Any]) -> Optional[dict[str, Any]]:
@@ -1150,6 +1389,13 @@ def transform_row(ctx: _Context, spec: EntitySpec, values: dict[str, Any]) -> Op
     ``json_id_paths`` lists are rewritten id by id (an id outside the archive is removed, counted).
     """
     table = Base.metadata.tables[spec.table]
+    if spec.table in FILE_TABLES:
+        # where it is stored, its type and what the scanner said come from this deployment, never the archive
+        own = attached.own_columns(ctx.files, spec.table, values.get("id"), project_id=ctx.project_id, new_id=ctx.derived_id)
+        if own is None:
+            ctx.skipped[(spec.table, None, attached.refusal(ctx.files, spec.table, values.get("id")))] += 1
+            return None
+        values.update(own)
     if spec.table == "test_case_reviews" and values.get("id") in ctx.orphan_reviews:
         # W37 F-7: an open review whose case does not keep the matching review state (no export writes one)
         ctx.skipped[(spec.table, "status", "row_unresolved")] += 1
@@ -1216,6 +1462,8 @@ def transform_row(ctx: _Context, spec: EntitySpec, values: dict[str, Any]) -> Op
     if "id" in table.c and table.c["id"].primary_key:
         if spec.history and ctx.history_remap is not None and isinstance(source_id, uuid.UUID):
             new_id = history.history_id(ctx.history_remap.job_id, source_id)   # no remap dict for history
+        elif spec.derived_ids and isinstance(source_id, uuid.UUID):
+            new_id = uuid.uuid5(ctx.id_namespace, str(source_id))               # no remap dict for these either
         else:
             new_id = uuid.uuid4()
             if isinstance(source_id, uuid.UUID):
@@ -1502,8 +1750,11 @@ async def _insert_entity(db: AsyncSession, zf: zipfile.ZipFile, ctx: _Context, s
         await _prune_unbounded_ids(db, ctx, spec, batch)
         await _insert_batch(db, table, batch)
         ctx.inserted[spec.table] += len(batch)
-    if spec.table == "test_plan_items" and _PLAN_STATUS not in _hidden_columns(spec, pre.schema_version, pre.has_history):
+    hidden = _hidden_columns(spec, pre.schema_version, pre.has_history, pre.has_plan_runs, pre.has_files)
+    if spec.table == "test_plan_items" and _PLAN_STATUS not in hidden:
         await db.execute(plan_counts_statement(ctx.project_id))
+    if spec.table == "test_baseline_items":
+        await _settle_baseline_digests(db, ctx)
 
 
 def plan_counts_statement(project_id: uuid.UUID) -> Any:
@@ -1618,37 +1869,64 @@ def _case_runs(db: AsyncSession, new_run_ids: frozenset[uuid.UUID]) -> history.C
     return lookup
 
 
+async def _check_files(work: IO[bytes], pre: _Preflight) -> attached.FileVerdicts:
+    """Which of the archive's attached files this deployment takes, by its own rules for an upload — decided
+    before the first write. A malware scanner that does not answer fails the import (``scanner_unavailable``)."""
+    if not pre.has_files:
+        return attached.FileVerdicts()
+    from app.core.config import settings
+
+    try:
+        return await attached.check(work, pre.files, max_bytes=settings.EVIDENCE_MAX_FILE_BYTES)
+    except attached.FilesRefused as refused:
+        raise ProjectImportFailed(refused.code, **refused.fmt) from None
+
+
 async def _outside_postgres(
-    db: AsyncSession, work: IO[bytes], hpre: history.HistoryPreflight, *, remap: history.HistoryRemap,
-    project_id: uuid.UUID, storage: Any, mongo: Any, on_ledger: Optional[Callable[[dict[str, Any]], Awaitable[None]]],
+    db: AsyncSession, work: IO[bytes], hpre: Optional[history.HistoryPreflight], *,
+    remap: Optional[history.HistoryRemap], project_id: uuid.UUID, storage: Any, mongo: Any,
+    on_ledger: Optional[Callable[[dict[str, Any]], Awaitable[None]]],
     on_progress: Optional[Callable[[str, int, int], Awaitable[None]]], outcome: Optional[dict[str, Any]],
-    skipped: dict[str, int],
+    skipped: dict[str, int], files: Optional[_Context] = None,
 ) -> tuple[dict[str, int], tuple[int, int]]:
     """I-H5 the ledger (committed by the runner BEFORE anything exists outside Postgres) → I-H6 documents →
-    I-H7 objects. Any exception after the ledger → ``cleanup_outside_postgres`` by that ledger, then re-raised
-    (a cleanup that itself fails leaves the ledger for the janitor and re-raises the ORIGINAL error)."""
+    I-H7 objects → the attached files this deployment took (``files``: the import's context, when the archive
+    has them). Any exception after the ledger → ``cleanup_outside_postgres`` by that ledger, then re-raised
+    (a cleanup that itself fails leaves the ledger for the janitor and re-raises the ORIGINAL error).
+
+    Without run history (``hpre`` / ``remap`` None: an archive with the attached files only) the ledger names
+    the new project alone, and MongoDB is not opened."""
     if on_ledger is None:
         raise ProjectImportFailed("import_failed", error_type="LedgerUnavailable")   # never write without a ledger
-    if mongo is None:
+    with_history = hpre is not None and remap is not None
+    if mongo is None and with_history:
         from app.db.mongo import get_mongo_db
 
         mongo = get_mongo_db()                     # synchronous: it returns the database handle
-    ledger = remap.ledger(project_id)
+    ledger = remap.ledger(project_id) if remap is not None else history.ledger_without_runs(project_id)
     if outcome is not None:
         outcome["ledger"] = ledger
     await on_ledger(ledger)
-    new_runs = frozenset(history.history_id(remap.job_id, s) for s in remap.bounded.get("test_runs", ()))
+    documents: dict[str, int] = {}
+    objects = (0, 0)
     try:
         work.seek(0)
         with zipfile.ZipFile(work) as zf:
-            documents = await history.import_documents(
-                mongo, zf, pre=hpre, remaps=remap, new_project_id=project_id, on_progress=on_progress,
-                case_runs=_case_runs(db, new_runs), skipped=skipped,
-            )
-            objects = await history.import_objects(
-                storage, zf, pre=hpre, remaps=remap, new_project_id=project_id, on_progress=on_progress,
-                skipped=skipped,
-            )
+            if hpre is not None and remap is not None:
+                new_runs = frozenset(history.history_id(remap.job_id, s) for s in remap.bounded.get("test_runs", ()))
+                documents = await history.import_documents(
+                    mongo, zf, pre=hpre, remaps=remap, new_project_id=project_id, on_progress=on_progress,
+                    case_runs=_case_runs(db, new_runs), skipped=skipped,
+                )
+                objects = await history.import_objects(
+                    storage, zf, pre=hpre, remaps=remap, new_project_id=project_id, on_progress=on_progress,
+                    skipped=skipped,
+                )
+            if files is not None:
+                try:
+                    await attached.store(storage, zf, files.files, project_id=project_id, new_id=files.derived_id)
+                except attached.FilesRefused as refused:
+                    raise ProjectImportFailed(refused.code, **refused.fmt) from None
     except Exception as exc:
         try:
             await history.cleanup_outside_postgres(mongo, storage, ledger)
@@ -1764,6 +2042,7 @@ async def run_import(
     objects = (0, 0)
     history_skipped: dict[str, int] = {}
     past_retention, retention_on, retention_days = 0, False, None
+    ledgered = False                    # something was written outside Postgres, under a committed ledger
     try:
         if own_spool:                                               # I-1 / I-H1
             size = await _fill_spool(storage, job, work)
@@ -1774,7 +2053,7 @@ async def run_import(
         archive_sha256 = await asyncio.to_thread(sha256_of_file, work)
         public_keys = await compliance_signing.public_keys(db)
         pre = await asyncio.to_thread(_preflight_sync, work, public_keys)   # I-2 (a)…(h)
-        specs = plan(include_history=pre.has_history, include_reviews=pre.has_reviews)
+        specs = _plan_of(pre)
         total = len(specs)
         user_map = await _map_users(db, pre.directory)              # I-3
         adding = add_members and pre.people                         # W37 F-2: chosen AND the archive lists members
@@ -1790,10 +2069,11 @@ async def run_import(
             history.HistoryRemap(job.id, {t: frozenset(ids) for t, ids in pre.bounded_ids.items()})
             if pre.has_history else None
         )
+        verdicts = await _check_files(work, pre)                    # this deployment's own rules, before any write
         ctx = _Context(
             project_id=uuid.uuid4(), actor_id=actor.id, now=now, user_map=user_map,
             release_keeper=pre.release_keeper, schema_version=pre.schema_version, history_remap=remap,
-            source_project_id=pre.source_project_id,
+            source_project_id=pre.source_project_id, files=verdicts,
         )
         catalog_total = sum(1 for spec in specs if not spec.history)
         work.seek(0)
@@ -1833,18 +2113,26 @@ async def run_import(
         for table, rows in pre.retired.items():                     # W25d HYG-02: a dropped table's rows
             if rows > 0:
                 ctx.skipped[(table, None, "retired_table")] += rows
+        for table, rows in pre.left_out.items():                    # what no archive carries (signatures …)
+            ctx.skipped[(table, None, _LEFT_OUT_REASONS[table])] += rows
         if pre.people and not add_members:                          # W37 F-2: listed, Add members not chosen
             for entity, listed in (("project_members", len(pre.members)), ("test_suite_owners", len(pre.suite_owners))):
                 if listed:
                     ctx.skipped[(entity, None, "not_chosen")] += listed
-        if remap is not None and pre.history_pre is not None:
+        for (entity, reason), count in sorted(pre.files.export_skips.items()):   # what the export left out
+            ctx.skipped[(entity, None, reason)] += count
+        with_history = remap is not None and pre.history_pre is not None
+        if with_history:
             past_retention, retention_on, retention_days = await _retention_pause(   # I-H4, same transaction
                 db, ctx, project, imported_row=ctx.inserted.get("project_retention_policies", 0) > 0,
             )
-            documents, objects = await _outside_postgres(           # I-H5 … I-H7
-                db, work, pre.history_pre, remap=remap, project_id=project.id, storage=storage,
-                mongo=mongo, on_ledger=on_ledger, on_progress=on_progress, outcome=outcome,
-                skipped=history_skipped,
+        if with_history or verdicts.accepted:
+            ledgered = True
+            documents, objects = await _outside_postgres(           # I-H5 … I-H7, then the attached files
+                db, work, pre.history_pre if with_history else None, remap=remap if with_history else None,
+                project_id=project.id, storage=storage, mongo=mongo, on_ledger=on_ledger,
+                on_progress=on_progress, outcome=outcome, skipped=history_skipped,
+                files=ctx if verdicts.accepted else None,
             )
     finally:
         if own_spool:
@@ -1899,10 +2187,13 @@ async def run_import(
     if history_report is not None:
         counts.update({f"documents.{name}": n for name, n in sorted(documents.items())})
         counts["objects"] = objects[0]
+        activity_context.update(runs=history_report.runs, documents=sum(documents.values()), objects=objects[0])
+    if ledgered:
         # success and "no ledger" commit together (I-H8). SQL NULL, never Python None: the JSONB column would store
         # a JSON ``null`` that ``WHERE cleanup IS NOT NULL`` (the janitor's ledger sweep) still sees.
         row.cleanup = null()
-        activity_context.update(runs=history_report.runs, documents=sum(documents.values()), objects=objects[0])
+    if pre.has_files:
+        activity_context["files"] = len(verdicts.accepted)
     row.counts = counts
     await record_activity(
         db,

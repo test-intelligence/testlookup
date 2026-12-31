@@ -27,6 +27,8 @@ export const BASELINES_EMPTY_TEXT = 'Freeze the test cases a release is tested w
 export const NOTHING_TO_FREEZE = 'No test case matches, so there is nothing to freeze.'
 export const DIGEST_CHANGED =
   'The stored test cases no longer match the digest recorded when this baseline was made. They were changed outside TestLookup.'
+/** A baseline that came with an imported project: its digest there. The one above is over this project's case ids. */
+export const SOURCE_DIGEST_LABEL = 'Digest in the source project'
 export const REASON_MIN = 3
 
 export const count = (n: number, one: string, many = `${one}s`): string => `${formatNumber(n)} ${n === 1 ? one : many}`

@@ -58,8 +58,8 @@ def test_every_exported_entity_builds_with_its_drops():
     from app.services.project_export_entities import plan  # G-A (A0)
 
     # W30: the 27 history entities too (their lease columns, event_archive, idempotency_key dropped)
-    specs = plan(include_history=True, include_reviews=True)
-    assert len(specs) == 64
+    specs = plan(include_history=True, include_reviews=True, include_plan_runs=True)
+    assert len(specs) == 73
     for spec in specs:
         model = row_model_for(spec)
         assert not (set(spec.drop) & column_names(model)), spec.table

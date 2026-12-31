@@ -298,15 +298,15 @@ def row_hook(spec: Any, window: RunWindow, row_skips: dict[tuple[str, str], int]
     return hook
 
 
-def columns_of(spec: Any) -> tuple[str, ...]:
+def columns_of(spec: Any, *, files: bool = False) -> tuple[str, ...]:
     """The columns of ``spec`` in an export WITH history (W37 D-1: phase 1's + C-1's ``history_fks``
-    + the ``schema3_columns``), table order."""
+    + the ``schema3_columns``; + the ``files_columns`` when it also carries the attached files), table order."""
     from app.services.project_export_entities import exported_columns
 
-    return exported_columns(spec, schema_version=vocab.SCHEMA_VERSION, history=True)
+    return exported_columns(spec, schema_version=vocab.SCHEMA_VERSION, history=True, files=files)
 
 
-def rows_statement(spec: Any, window: RunWindow) -> Any:
+def rows_statement(spec: Any, window: RunWindow, *, files: bool = False) -> Any:
     """ONE streamed ``SELECT`` of a schema-2 entity's rows, ordered by the primary key: a catalog entity by its
     phase-1 scope, a history entity by its window; every ``null_unless`` column written NULL in SQL when its
     target row is outside the archive (``CASE WHEN col IN (<exported ids>) THEN col END``)."""
@@ -315,7 +315,7 @@ def rows_statement(spec: Any, window: RunWindow) -> Any:
     table = _table(spec.table)
     null_unless = dict(getattr(spec, "null_unless", None) or {})
     columns = []
-    for name in columns_of(spec):
+    for name in columns_of(spec, files=files):
         column = table.c[name]
         target = null_unless.get(name)
         if target is not None:

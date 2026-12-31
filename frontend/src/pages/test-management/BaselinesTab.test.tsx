@@ -41,7 +41,7 @@ vi.mock('@/hooks/useTestManagement', async (original) => ({
 
 import { testManagementService } from '@/services/testManagementService'
 import BaselinesTab from './BaselinesTab'
-import { BASELINES_EMPTY_TITLE, BASELINES_NEED_PROJECT, BASELINES_OFF_TITLE, DIGEST_CHANGED, NOTHING_TO_FREEZE } from './baselinesModel'
+import { BASELINES_EMPTY_TITLE, BASELINES_NEED_PROJECT, BASELINES_OFF_TITLE, DIGEST_CHANGED, SOURCE_DIGEST_LABEL, NOTHING_TO_FREEZE } from './baselinesModel'
 
 const [B0, B1, B2] = [0, 1, 2].map((n) => `9f000000-0000-4000-8000-00000000000${n}`)
 const service = vi.mocked(testManagementService)
@@ -223,6 +223,21 @@ describe('one baseline', () => {
     service.getBaseline.mockResolvedValue(detail({ digest_matches: false }))
     show('pr-1', OPEN)
     expect(await screen.findByText(DIGEST_CHANGED)).toBeInTheDocument()
+  })
+
+  it('shows the digest of the source project only on a baseline that was imported', async () => {
+    const { unmount } = show('pr-1', OPEN)
+    await screen.findByRole('heading', { name: 'Release 2.4' })
+    expect(screen.queryByText(SOURCE_DIGEST_LABEL)).toBeNull()
+    unmount()
+    service.getBaseline.mockResolvedValue(detail({ source_content_digest: 'cd'.repeat(32) }))
+    show('pr-1', OPEN)
+    const label = await screen.findByText(SOURCE_DIGEST_LABEL)
+    const value = label.parentElement?.querySelector('[data-baseline-source-digest]')
+    expect(value).toHaveTextContent(`${'cd'.repeat(8)}…`)
+    expect(value).toHaveAttribute('title', 'cd'.repeat(32))
+    expect(document.querySelector('[data-baseline-digest]')).toHaveTextContent(`${'ab'.repeat(8)}…`)
+    expect(screen.queryByText(DIGEST_CHANGED)).toBeNull()
   })
 
   it('Delete is for a QA lead; a refusal keeps the reason', async () => {

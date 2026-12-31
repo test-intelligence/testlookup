@@ -552,7 +552,9 @@ async def test_a_catalog_export_passes_no_history_arguments(
     assert activity[0]["context"] == {"rows": 4}
 
 
-@pytest.mark.parametrize("stored", [{"include_members": True}, {"include_reviews": True}])
+@pytest.mark.parametrize("stored", [{"include_members": True}, {"include_reviews": True}, {"include_plan_runs": True},
+                                    {"include_reviews": True, "include_plan_runs": True}, {"include_files": True},
+                                    {"include_plan_runs": True, "include_files": True}])
 async def test_a_members_or_reviews_export_passes_its_options_but_no_history_arguments(
     factory: Any, world: Any, monkeypatch: pytest.MonkeyPatch, activity: list, stored: dict,
 ) -> None:
@@ -569,8 +571,9 @@ async def test_a_members_or_reviews_export_passes_its_options_but_no_history_arg
     assert await runner.run_export_job(job.id, storage=FakeStorage(), session_factory=factory) == "succeeded"
     options = seen["options"]
     assert options.include_history is False and seen["mongo"] is None and seen["on_progress"] is None
-    assert (options.include_members, options.include_reviews) == (
-        bool(stored.get("include_members")), bool(stored.get("include_reviews")))
+    assert (options.include_members, options.include_reviews, options.include_plan_runs, options.include_files) == (
+        bool(stored.get("include_members")), bool(stored.get("include_reviews")),
+        bool(stored.get("include_plan_runs")), bool(stored.get("include_files")))
 
 
 def _parted_job_values(world: Any) -> dict[str, Any]:
