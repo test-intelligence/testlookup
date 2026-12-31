@@ -67,7 +67,7 @@ func TestLogin(t *testing.T) {
 }
 ```
 
-`TestReporter` helpers:
+`TestReporter` helpers. When reporting is off (`tr` is `nil`, as in the example without a configured server), they do nothing, and `RunTest` only runs `fn`:
 
 | Helper | What it does |
 |---|---|
