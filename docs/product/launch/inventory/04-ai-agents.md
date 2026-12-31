@@ -596,20 +596,20 @@ and the automatic Investigator run.
 - Size: **80 tools, 11 resources, 7 prompts** (counted: 80 `@mcp.tool()` decorators across `mcp/tools/*.py`;
   11 in `mcp/resources/registry.py`; 7 in `mcp/prompts/templates.py`; stated in `mcp/README.md:3`).
 - Transports: stdio (`python mcp/server.py`), Streamable HTTP at `/mcp` (`python mcp/server.py --transport http`, port 8002, which also serves SSE) and SSE alone (`--transport sse`)
-  **(port from `user-guide/agent-cookbook.md:12`)**.
+  **(port from `user-guide/agent-cookbook.md`, "Connecting your agent")**.
 - Environment variables: `TESTLOOKUP_API_URL` (default `http://localhost:8000`), `TESTLOOKUP_USERNAME`,
   `TESTLOOKUP_PASSWORD` (stdio only), `TESTLOOKUP_REQUEST_TIMEOUT` (default `120.0`) —
-  `user-guide/agent-cookbook.md:65-69`, `mcp/config.py`.
+  `user-guide/agent-cookbook.md` (the table under "Networked / CI agents"), `mcp/config.py`.
 - Authentication: a JWT access token, or an API key (`TESTLOOKUP_API_KEY` on stdio; over the network only when
   `TESTLOOKUP_MCP_API_KEY_AUTH=true`). On the network every request must carry `Authorization: Bearer <credential>`
   and it is checked on each request — `mcp/README.md` (Authentication).
-- Client configuration example (Claude Code `.mcp.json`, Claude Desktop `claude_desktop_config.json`, Cursor
-  `.cursor/mcp.json`): `user-guide/agent-cookbook.md:22-48`.
+- Client configuration example (Claude Code and VS Code `.mcp.json`, Claude Desktop `claude_desktop_config.json`,
+  Cursor `.cursor/mcp.json`): `user-guide/agent-cookbook.md`, "Connecting your agent".
 - AI-related tools by file: `mcp/tools/analysis.py` (2), `agents.py` (4: catalog and invocation), `deep.py` (4),
   `intelligence.py` (6, includes `get_run_intelligence`, `get_run_summary`), `investigations.py` (3:
   `start_investigation`, `get_investigation`, `list_investigations`), `feedback.py` (2: `correct_classification`,
   `record_fix_outcome`), `decision_trail.py` (1), `reviews.py` (1), `agent_actions.py` (1), `billing.py` (3).
-- Packaged prompt named in the docs: `fix_this_flaky_test` (`user-guide/agent-cookbook.md:176`).
+- Packaged prompt named in the docs: `fix_this_flaky_test` (`user-guide/agent-cookbook.md`).
 
 ### 5.3 Write approval for MCP
 
