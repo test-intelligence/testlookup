@@ -60,7 +60,7 @@ Not by default. The review gate records who accepted or rejected a report and bl
 
 ### Can an AI assistant use TestLookup?
 
-Yes, through the MCP server in the repository. It has 90 tools: 68 read-only, 6 that write directly and 16 that wait for a person's approval. It acts as a TestLookup user or, where the operator allows it, as a scoped API key, so the assistant has exactly that account's role, narrowed by the key's scopes. Claude and Codex connect with a key or an access token. ChatGPT on the web needs OAuth sign-in, which is built, off by default and not yet tried against ChatGPT or Claude. Its `create_defect` tool only previews, and no MCP tool creates a Jira issue. See [Connecting an AI assistant through MCP](../blog/connecting-an-ai-assistant-with-mcp.md).
+Yes, through the MCP server in the repository. It has 90 tools: 68 read-only, 6 that write directly and 16 that wait for a person's approval. It acts as a TestLookup user or, where the operator allows it, as a scoped API key, so the assistant has exactly that account's role, narrowed by the key's scopes. Claude and Codex connect with a key or an access token. ChatGPT on the web needs OAuth sign-in, which is off by default. Claude can sign in the same way. Both were connected from their websites on 30 December 2026, for reading only. Its `create_defect` tool only previews, and no MCP tool creates a Jira issue. See [Connecting an AI assistant through MCP](../blog/connecting-an-ai-assistant-with-mcp.md).
 
 ## Flaky tests and releases
 

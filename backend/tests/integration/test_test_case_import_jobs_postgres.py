@@ -18,6 +18,7 @@ import csv
 import io
 import os
 import uuid
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
@@ -372,9 +373,7 @@ async def test_what_the_route_refuses(world, monkeypatch):
 
 
 async def test_what_the_check_refuses(world, monkeypatch):
-    monkeypatch.setattr(runner, "LIMITS", runner.LIMITS.__class__(
-        rows=3, expanded=runner.LIMITS.expanded, too_many_rows=runner.LIMITS.too_many_rows,
-        workbook_too_large=runner.LIMITS.workbook_too_large))
+    monkeypatch.setattr(runner, "LIMITS", replace(runner.LIMITS, rows=3))
     for content, code, said in (
         (csv_file(cases(4)), "file_refused", vocab.SENTENCES["too_many_rows"]),
         (b"Name,Steps\nx,y\n", "import_no_title_column", v.IMPORT_NO_TITLE_COLUMN),

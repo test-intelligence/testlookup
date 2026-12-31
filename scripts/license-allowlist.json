@@ -61,6 +61,7 @@
     "fastapi": "MIT",
     "flower": "BSD-3-Clause",
     "freezegun": "Apache-2.0",
+    "gherkin-official": "MIT",
     "gunicorn": "MIT",
     "httpcore": "BSD-3-Clause",
     "httpx": "BSD-3-Clause",

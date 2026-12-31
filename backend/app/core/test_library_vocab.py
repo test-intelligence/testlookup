@@ -149,9 +149,20 @@ LIBRARY_EMPTY_SENTENCE = "No authored test cases yet."
 
 # ── TCL-04: import ───────────────────────────────────────────────────────────
 
-IMPORT_FORMATS: tuple[str, ...] = ("csv", "xlsx")
+#: TM-1 I6: the format of a Cucumber ``.feature`` file, whose rows are its scenarios.
+GHERKIN = "gherkin"
+IMPORT_FORMATS: tuple[str, ...] = ("csv", "xlsx", GHERKIN)
 IMPORT_MAX_BYTES = 5 * 1024 * 1024
 IMPORT_MAX_ROWS = 2000
+#: A feature file is parsed whole, so the direct import takes less of it: of one file, and of the
+#: feature files of a ``.zip`` together.
+IMPORT_MAX_FEATURE_BYTES = 1024 * 1024
+#: The file names in a ``.zip`` of feature files, read before any of them is opened: its directory can
+#: take this many bytes, and it can list this many files.
+IMPORT_ARCHIVE_DIRECTORY_BYTES = 4 * 1024 * 1024
+IMPORT_ARCHIVE_MAX_ENTRIES = 20_000
+#: How much of a file's path in the archive a row shows.
+IMPORT_SOURCE_FILE_CHARS = 200
 #: The sum of the archive members' sizes, checked before parsing.
 IMPORT_MAX_XLSX_UNCOMPRESSED = 50 * 1024 * 1024
 #: = ``schemas.MAX_LONG_TEXT``.
@@ -250,7 +261,7 @@ CASE_SEVERITIES: tuple[str, ...] = ("blocker", "critical", "major", "minor", "tr
 AUTOMATION_STATUSES: tuple[str, ...] = ("not_automated", "in_progress", "automated", "broken")
 #: = ``test_management_exports._excel_text``'s prefixes (pinned).
 FORMULA_PREFIXES: tuple[str, ...] = ("=", "+", "-", "@", "\t", "\r")
-IMPORT_NOT_A_FILE = "Upload a .csv or .xlsx file."
+IMPORT_NOT_A_FILE = "Upload a .csv, .xlsx or .feature file, or a .zip of feature files."
 #: TM-1 I3: the refusal of a file that only the background import takes: ``{"code": ..., "message": ...}``.
 IMPORT_TOO_LARGE_CODE = "import_too_large"
 IMPORT_IN_BACKGROUND = (
@@ -258,6 +269,20 @@ IMPORT_IN_BACKGROUND = (
 )
 IMPORT_TOO_LARGE = f"The file is larger than 5 MB. {IMPORT_IN_BACKGROUND}"
 IMPORT_TOO_MANY_ROWS = f"The file has more than 2,000 rows. {IMPORT_IN_BACKGROUND}"
+IMPORT_FEATURE_TOO_LARGE = f"The feature file is larger than 1 MB. {IMPORT_IN_BACKGROUND}"
+IMPORT_FEATURE_TOO_MUCH_TEXT = (
+    f"With its background and tags in each scenario, the file comes to more than 5 MB of text. {IMPORT_IN_BACKGROUND}"
+)
+IMPORT_ARCHIVE_TOO_LARGE = f"The feature files come to more than 1 MB together. {IMPORT_IN_BACKGROUND}"
+IMPORT_ARCHIVE_UNREADABLE = "The .zip file could not be read."
+IMPORT_ARCHIVE_TOO_MANY = "The .zip file has more than 20,000 files. Zip only the folder with the feature files."
+IMPORT_ARCHIVE_NO_FEATURE = "The .zip file has no .feature file."
+IMPORT_ARCHIVE_NO_SCENARIO = "None of the feature files has a scenario."
+#: What a row says of a feature file in a ``.zip`` that could not be read from it.
+IMPORT_ARCHIVE_MEMBER = "The file could not be read from the .zip file."
+#: What the header report of a ``.zip`` says it left out, beside the parts of a feature file.
+IMPORT_ARCHIVE_OTHER_FILES = ("1 other file", "{count} other files")
+IMPORT_ARCHIVE_EMPTY_FILES = ("1 feature file without a scenario", "{count} feature files without a scenario")
 IMPORT_NO_TITLE_COLUMN = "The first row must name the columns, and one of them must be Title."
 IMPORT_UNREADABLE = "The file could not be read as CSV (UTF-8) or as an Excel workbook."
 IMPORT_XLSX_TOO_BIG = f"The workbook expands to more than 50 MB. {IMPORT_IN_BACKGROUND}"
@@ -268,6 +293,7 @@ IMPORT_TEMPLATE_HEADERS: tuple[str, ...] = (
     "Expected Result", "Automated", "Automation Status", "Tags", "Suite", "Description", "Test Data",
 )
 IMPORT_ROW_TITLE = "Title is required (3 to 500 characters)."
+IMPORT_ROW_SCENARIO_NAME = "The scenario needs a name (3 to 500 characters)."
 IMPORT_ROW_PRIORITY = "Priority must be critical, high, medium or low (or P0 to P3)."
 IMPORT_ROW_AUTOMATED = "Automated must be Yes or No."
 IMPORT_ROW_AUTOMATION_STATUS = "Automation Status must be not_automated, in_progress, automated or broken."
@@ -276,6 +302,12 @@ IMPORT_ROW_CELL_TOO_LONG = "{column} is longer than 50,000 characters."
 IMPORT_ROW_TAGS = "Tags must be at most 20, each 1 to 100 characters."
 IMPORT_DUPLICATE_EXISTING = "Same title, objective, steps and expected result as an existing case."
 IMPORT_DUPLICATE_ROW = "Same title, objective, steps and expected result as row {row}."
+IMPORT_DUPLICATE_LINE = "Same title, objective, steps and expected result as the scenario in line {row}."
+#: TM-1 I6: a scenario that an earlier import made a case of, in an import that only adds cases.
+IMPORT_DUPLICATE_SCENARIO = (
+    "This scenario has a test case already, and the two differ. To update the test case, import with "
+    "Update existing cases (--update on the command line)."
+)
 IMPORT_WARN_STATUS = "Status '{value}' is ignored: imported cases start as Draft."
 IMPORT_WARN_SEVERITY = "Severity '{value}' is not one of blocker, critical, major, minor, trivial: imported as '{normalized}'."
 IMPORT_WARN_QUOTE = "{column}: the leading ' an export adds before a formula character was removed."

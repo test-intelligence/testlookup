@@ -908,6 +908,7 @@ jobs:
             tests/integration/test_pr_draft_review_postgres.py \
             tests/integration/test_pr_draft_policy_postgres.py \
             tests/integration/test_generated_test_files_postgres.py \
+            tests/integration/test_test_case_import_gherkin_postgres.py \
             tests/integration/test_test_case_import_jobs_postgres.py \
             tests/integration/test_test_case_import_exploratory_postgres.py \
             tests/integration/test_test_case_import_mapping_postgres.py \
@@ -1466,6 +1467,7 @@ jobs:
           tests/integration/test_test_management_data_export_postgres.py
           tests/integration/test_test_management_audit_coverage_postgres.py
           tests/integration/test_test_case_export_jobs_postgres.py
+          tests/integration/test_test_case_import_gherkin_postgres.py
           tests/integration/test_test_case_import_jobs_postgres.py
           tests/integration/test_test_case_import_exploratory_postgres.py
           tests/integration/test_test_case_import_mapping_postgres.py

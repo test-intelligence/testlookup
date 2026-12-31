@@ -17,7 +17,9 @@ import {
   changedFieldsLine,
   duplicateTarget,
   headerReportLines,
+  numberedByLine,
   outcomeLabel,
+  sourceLine,
   type ImportOutcomeFilter,
   type OutcomeChip,
 } from './importCasesModel'
@@ -26,8 +28,12 @@ import CaseChangeList from './CaseChangeList'
 import { statusLabel } from './caseStatusModel'
 
 export interface ImportRowsProps {
+  /** `gherkin`: the rows are the scenarios of a feature file (TM-1 I6). */
+  format?: string
+  /** Several feature files: the rows are numbered over all of them, and each says its file and line. */
+  archive?: boolean
   headers: ImportHeaderReport | undefined
-  /** TM-1 I4: what the file's own columns and words were read as, a line each. */
+  /** What the file, or its own columns and words (TM-1 I4), were read as, a line each. */
   mapped?: string[]
   /** Under the unknown columns: the button that opens their mapping. */
   mapping?: ReactNode
@@ -72,8 +78,8 @@ function RowChanges({ row, line }: { row: ImportRowResult; line: string }) {
   )
 }
 
-function WhatHappens({ row }: { row: ImportRowResult }) {
-  const target = duplicateTarget(row.duplicate_of)
+function WhatHappens({ row, format, archive }: { row: ImportRowResult; format?: string; archive?: boolean }) {
+  const target = duplicateTarget(row.duplicate_of, format, archive)
   const reasons = row.reasons ?? []
   const warnings = row.warnings ?? []
   const changes = row.outcome === 'update' || row.outcome === 'updated' ? changedFieldsLine(row.changed_fields) : null
@@ -99,8 +105,8 @@ function WhatHappens({ row }: { row: ImportRowResult }) {
   )
 }
 
-export default function ImportRows({ headers, mapped = [], mapping, newFolders, chips, filter, onFilter, rows, onOpenCase, after }: ImportRowsProps) {
-  const headerLines = headerReportLines(headers)
+export default function ImportRows({ format, archive = false, headers, mapped = [], mapping, newFolders, chips, filter, onFilter, rows, onOpenCase, after }: ImportRowsProps) {
+  const headerLines = headerReportLines(headers, format)
   return (
     <>
       {(headerLines.ignored || headerLines.unknown || mapped.length > 0) && (
@@ -133,7 +139,7 @@ export default function ImportRows({ headers, mapped = [], mapping, newFolders, 
         <Table density="dense" className="table-fixed">
           <thead>
             <tr>
-              <Th numeric className="w-14">Row</Th>
+              <Th numeric className="w-14">{numberedByLine(format, archive) ? 'Line' : 'Row'}</Th>
               <Th>Title</Th>
               <Th className="w-24">Outcome</Th>
               <Th>What happens</Th>
@@ -151,13 +157,16 @@ export default function ImportRows({ headers, mapped = [], mapping, newFolders, 
                   ) : (
                     row.title || <span className="text-[var(--color-text-faint)]">—</span>
                   )}
+                  {sourceLine(row) && (
+                    <span data-import-source="" className="block text-xs text-[var(--color-text-muted)]">{sourceLine(row)}</span>
+                  )}
                 </Td>
                 <Td>
                   <span className={clsx(PILL, OUTCOME_TONE[row.outcome] ?? 'border border-[var(--color-border)] text-[var(--color-text-muted)]')}>
                     {outcomeLabel(row.outcome)}
                   </span>
                 </Td>
-                <Td className="min-w-0"><WhatHappens row={row} /></Td>
+                <Td className="min-w-0"><WhatHappens row={row} format={format} archive={archive} /></Td>
               </Tr>
             ))}
           </tbody>

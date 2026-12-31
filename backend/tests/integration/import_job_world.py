@@ -50,6 +50,7 @@ class Store:
 
     def __init__(self) -> None:
         self.objects: dict[tuple, bytes] = {}
+        self.types: dict[tuple, str] = {}                  # what each object was stored as
         self.down = False
 
     async def put_object_stream(self, key, stream, *, size, content_type="application/octet-stream", bucket=None):
@@ -58,6 +59,7 @@ class Store:
         content = stream.read()
         assert len(content) == size
         self.objects[(bucket, key)] = content
+        self.types[(bucket, key)] = content_type
 
     async def get_object_content(self, key, bucket=None):
         return self.objects[(bucket, key)]
@@ -66,6 +68,7 @@ class Store:
         if self.down:
             raise ConnectionError("the object store is unreachable")
         self.objects.pop((bucket, key), None)
+        self.types.pop((bucket, key), None)
 
 
 @asynccontextmanager

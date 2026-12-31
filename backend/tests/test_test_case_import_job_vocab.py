@@ -1,4 +1,4 @@
-"""TM-1 I3, I7: the vocabulary of imports, the tables' CHECK constraints and migration 0318 say the same.
+"""TM-1 I3, I7: the vocabulary of imports, the tables' CHECK constraints and migrations 0318 and 0320 say the same.
 
 A kind, status or outcome added to ``test_case_import_job_vocab`` and not to the constraints is refused by
 PostgreSQL at the first insert, in production; these tests refuse it here.
@@ -18,7 +18,10 @@ from app.services import test_case_import_job_vocab as vocab
 from app.services.test_case_lifecycle_service import RETIRED_STATES
 from app.worker import test_case_import_runner as runner
 
-MIGRATION = Path(__file__).resolve().parents[1] / "migrations" / "versions" / "0318_test_case_imports.py"
+VERSIONS = Path(__file__).resolve().parents[1] / "migrations" / "versions"
+MIGRATION = VERSIONS / "0318_test_case_imports.py"
+#: It replaces the CHECK of ``format``: ``gherkin`` came after the table.
+FORMATS_MIGRATION = VERSIONS / "0320_test_case_import_gherkin.py"
 EXPECTED = {
     "ck_tci_kind": ("kind", vocab.KINDS),
     "ck_tci_status": ("status", vocab.STATUSES),
@@ -39,7 +42,11 @@ def _model_checks() -> dict[str, str]:
 def _migration_checks() -> dict[str, str]:
     source = MIGRATION.read_text(encoding="utf-8")
     found = re.findall(r'CheckConstraint\(\s*((?:"[^"]*"\s*)+),\s*name="(ck_\w+)"', source)
-    return {name: "".join(re.findall(r'"([^"]*)"', sql)) for sql, name in found}
+    checks = {name: "".join(re.findall(r'"([^"]*)"', sql)) for sql, name in found}
+    upgrade = FORMATS_MIGRATION.read_text(encoding="utf-8").split("def downgrade")[0]
+    replaced = re.findall(r'create_check_constraint\("(ck_\w+)", TABLE, "([^"]*)"\)', upgrade)
+    assert [name for name, _sql in replaced] == ["ck_tci_format"]
+    return {**checks, **dict(replaced)}
 
 
 @pytest.mark.parametrize("checks", [_model_checks, _migration_checks], ids=["model", "migration"])
@@ -79,7 +86,10 @@ def test_the_limits_are_the_documented_ones_and_above_the_direct_import() -> Non
     assert vocab.JOB_MAX_ROWS > library.IMPORT_MAX_ROWS and vocab.JOB_MAX_BYTES > library.IMPORT_MAX_BYTES
     assert (runner.LIMITS.rows, runner.LIMITS.expanded) == (vocab.JOB_MAX_ROWS, vocab.JOB_MAX_XLSX_UNCOMPRESSED)
     assert (reader.DIRECT.rows, reader.DIRECT.expanded) == (library.IMPORT_MAX_ROWS, library.IMPORT_MAX_XLSX_UNCOMPRESSED)
-    said = {"file_too_large": "50 MB", "too_many_rows": "50,000 rows", "workbook_too_large": "200 MB"}
+    assert (runner.LIMITS.feature_bytes, runner.LIMITS.feature_text) == (5 * mib, vocab.JOB_MAX_BYTES)
+    assert (reader.DIRECT.feature_bytes, reader.DIRECT.feature_text) == (mib, library.IMPORT_MAX_BYTES)
+    said = {"file_too_large": "50 MB", "too_many_rows": "50,000 rows", "workbook_too_large": "200 MB",
+            "feature_too_large": "5 MB", "feature_too_much_text": "50 MB"}
     assert all(limit in vocab.SENTENCES[code] for code, limit in said.items())
 
 
@@ -93,7 +103,8 @@ def test_a_job_ends_its_turn_before_the_janitor_or_the_worker_would_end_it() -> 
 
 
 def test_the_direct_limits_name_the_way_out() -> None:
-    for text in (library.IMPORT_TOO_LARGE, library.IMPORT_TOO_MANY_ROWS, library.IMPORT_XLSX_TOO_BIG):
+    for text in (library.IMPORT_TOO_LARGE, library.IMPORT_TOO_MANY_ROWS, library.IMPORT_XLSX_TOO_BIG,
+                 library.IMPORT_FEATURE_TOO_LARGE, library.IMPORT_FEATURE_TOO_MUCH_TEXT):
         assert reader.too_large(text) == {"code": "import_too_large", "message": text}
         assert "Import it in the background" in text and "cases import --background" in text
 

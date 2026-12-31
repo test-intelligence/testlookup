@@ -16,6 +16,7 @@ import type { SavedView } from '@/services/savedViewsService'
 import type { ImportFileValue, ImportMapping, ImportMappingReport } from '@/types/test-library'
 import { formatNumber } from '@/utils/formatters'
 import { PRIORITIES, TEST_TYPES } from './caseEditModel'
+import { FEATURE_TEXT, FEATURE_TEXT_UPSERT, GHERKIN } from './importCasesModel'
 
 export const MAPPING_KIND = 'case_import_mapping'
 /** The server's code for a file whose first row has no Title column. */
@@ -202,6 +203,12 @@ export function mappedLines(report: ImportMappingReport | null | undefined): str
     ...(columns.length ? [`Mapped columns: ${listed(columns)}`] : []),
     ...(values.length ? [`Mapped values: ${listed(values)}`] : []),
   ]
+}
+
+/** What the preview says before the rows: how feature files are read (and what becomes of a scenario that has a case), or what the file's own columns and words were read as. */
+export function readAsLines(answer: { format: string; mode?: string; mapping_report?: ImportMappingReport | null }, applied: boolean): string[] {
+  if (answer.format === GHERKIN) return applied ? [] : [answer.mode === 'upsert' ? FEATURE_TEXT_UPSERT : FEATURE_TEXT]
+  return mappedLines(answer.mapping_report)
 }
 
 /** The refusal's list of the file's columns (`{code, message, mapping_report}`), else null. */

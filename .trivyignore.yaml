@@ -35,6 +35,9 @@ vulnerabilities:
   #    and a regression fails the scan. Those five entries keep their original expiry.
   #    Two node-forge advisories published on 2026-12-28 were added on 2026-12-30 (PR #929, job
   #    163028794941), with the same expiry, so that all seven are reviewed together.
+  #    Thirteen more, eleven for node-forge and two for tar, were reported by the scan of 2026-12-30
+  #    (PR #945, job 163616148560) and added that day, again with the same expiry, so that all
+  #    twenty are reviewed together.
   #    Every entry is scoped to that one directory: the same id anywhere else (another image, a
   #    lockfile, a later Cypress) still fails the scan. scripts/test_ci_security.py ties the path to
   #    the Cypress version e2e-runner/reporters/js/package-lock.json installs, so a Cypress bump
@@ -74,4 +77,35 @@ vulnerabilities:
     paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]
   # node-forge 1.4.3: a misplaced "=" in PEM data changes a certificate, not its signature
   - {id: CVE-2026-161164, statement: *cypress-forge, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  # node-forge 1.4.3, eleven advisories: the checks of a certificate chain (name constraints,
+  # basicConstraints, the number of signature checks), forge.tls sessions, and the time and size
+  # limits when ASN.1 data, PKCS#12 files, encrypted keys and RSA keys from outside are read
+  - {id: CVE-2026-159083, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-161284, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-161286, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-161288, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-161290, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-161291, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-161292, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-161304, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-161318, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-161319, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-161320, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  # tar 8.1.1: a gzip stream that fails partway ends the process (162048); an entry read as an
+  # ArrayBuffer returns more memory than the entry (162092)
+  - {id: CVE-2026-162048, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}
+  - {id: CVE-2026-162092, statement: *cypress-bundle, expired_at: 2027-01-07,
       paths: ["opt/cypress/16.7.0/Cypress/resources/app/**"]}

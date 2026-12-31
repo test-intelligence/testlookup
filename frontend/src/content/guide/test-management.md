@@ -66,7 +66,7 @@ The list of test cases, filtered and searched from the bar above it (see [Filter
   - Answer questions marked **Needs an answer**, or explicitly choose to continue without answering. The draft results show your decision. Finding requirements and generating cases each use one request from the hourly limit.
   - **Generate test cases** saves drafts and shows which ones relate to each requirement. Check **Must check** in the expected result. A draft link does not count as verified document coverage.
   - Testers can open drafts. A QA engineer or higher can accept or reject a generation. Accepted cases still follow the project’s review process.
-- **Import** reads test cases from a CSV or Excel file (`TESTER` or higher, one project; see [Importing cases](#importing-cases)).
+- **Import** reads test cases from a CSV, Excel or Gherkin feature file (`TESTER` or higher, one project; see [Importing cases](#importing-cases)).
 - **Export** downloads the cases the list shows (its filters and search apply). It opens four formats: **Excel**, a workbook for reading and sharing; and **Excel, all fields**, **CSV, all fields** and **JSON**, which add the case's ID, each step's expected result and the parameters (see [Updating cases from a file](#updating-cases-from-a-file)). A QA lead of the selected project also sees **Version history** at the foot of the menu: **History, CSV** and **History, Excel** write every saved version of the same cases, one row per version with what changed, who changed it and when. A direct download holds at most 10,000 cases, or 50,000 versions. For more, the page prepares the file in the background: the **Export** button shows that an export is being prepared, you can keep working, and the file downloads when it is ready. Until then, and for 24 hours afterwards, the top of the **Export** menu shows it under **Background export** with a **Download** button, also after a reload. A large **Excel** export is written as **Excel, all fields**. One background export of a project runs at a time and it holds at most 100,000 rows; narrow the filters for more. With **All projects** selected, choose one project first.
 
 Click a case to open it: **Details**, **Timeline** (see [A case's timeline](#a-cases-timeline)), **Lifecycle**, **History**, **Reviews**, **Comments** and **AI Review** (an advisory review by the AI, recorded separately; it never counts as a human review). A viewer reads all of it but changes nothing: there is no **New test case**, **AI Generate**, **Edit**, status move, selection box, comment box or **Run AI Review** below `TESTER`, and the API refuses those writes too.
@@ -168,7 +168,7 @@ The score (0 to 100) weighs four components; each shows both of its numbers on t
 
 ### Importing cases
 
-**Import** (beside **Export**; `TESTER` or higher, one project selected) reads a CSV file (UTF-8) or an Excel workbook (`.xlsx`, its first sheet), up to 50 MB and 50,000 rows. A file above 5 MB or 2,000 rows is imported in the background; see [large files](#large-files). **Download the CSV template** gives the columns it reads: **Title** (required, 3 to 500 characters), **Type**, **Priority**, **Severity**, **Feature Area**, **Objective**, **Preconditions**, **Steps**, **Expected Result**, **Automated**, **Automation Status**, **Tags**, **Suite**, **Description** and **Test Data**. It also reads **Owner** (a username or an email address) and **External Ref**, the case's ID in another system, such as `testrail:C1234`. A project with requirement links also has **Requirements**: `REQ-1; REQ-2 (partially verifies); REQ-3 (related)`. While the project has folders it also reads **Folder path** (`Checkout/Payments`) and adds the folders that are missing; the check lists them first. While the project has its own fields it reads a column for each of them, such as **Field: Browser**; a new test case needs a value for every required field. Headers are matched without regard to case. An **Export** file imports as it is: its other columns (**Status**, **AI Generated**, **AI Quality Score**, **Last Execution Status**, **Version**, **Created At**, **ID**) are listed as ignored, and any column the import does not know is listed as unknown and not imported, unless you [map it](#files-with-other-column-names).
+**Import** (beside **Export**; `TESTER` or higher, one project selected) reads a CSV file (UTF-8) or an Excel workbook (`.xlsx`, its first sheet), up to 50 MB and 50,000 rows. It also reads Gherkin `.feature` files; see [Gherkin feature files](#gherkin-feature-files). A file above 5 MB or 2,000 rows is imported in the background; see [large files](#large-files). **Download the CSV template** gives the columns it reads: **Title** (required, 3 to 500 characters), **Type**, **Priority**, **Severity**, **Feature Area**, **Objective**, **Preconditions**, **Steps**, **Expected Result**, **Automated**, **Automation Status**, **Tags**, **Suite**, **Description** and **Test Data**. It also reads **Owner** (a username or an email address) and **External Ref**, the case's ID in another system, such as `testrail:C1234`. A project with requirement links also has **Requirements**: `REQ-1; REQ-2 (partially verifies); REQ-3 (related)`. While the project has folders it also reads **Folder path** (`Checkout/Payments`) and adds the folders that are missing; the check lists them first. While the project has its own fields it reads a column for each of them, such as **Field: Browser**; a new test case needs a value for every required field. Headers are matched without regard to case. An **Export** file imports as it is: its other columns (**Status**, **AI Generated**, **AI Quality Score**, **Last Execution Status**, **Version**, **Created At**, **ID**) are listed as ignored, and any column the import does not know is listed as unknown and not imported, unless you [map it](#files-with-other-column-names).
 
 Choosing a file runs a check first and writes nothing: a summary (`20 rows: 17 to create · 0 duplicates · 3 invalid`), then every row with what would happen to it. **Import 17 cases** then creates the valid rows, each as a **Draft** at version 1, owned by you, with its own version and audit entry; one entry in the project's activity log records the import (`Imported 17 test cases from cases.csv`). A row that fails while saving is reported and the others are still created.
 
@@ -195,9 +195,40 @@ A file from another tool may call the title **Case name** and write **Must have*
 
 **Save this mapping** keeps it under a name for everyone in the project. Next time, choose it under **Saved mapping** before or after you choose the file. If you saved the mapping, you can also update or delete it.
 
+### Gherkin feature files
+
+**Import** reads the `.feature` files of Cucumber, Behave, SpecFlow, Reqnroll and other tools that use Gherkin, in any language that Gherkin has. A file must be UTF-8 text and can be at most 5 MB.
+
+Each scenario becomes a test case:
+
+| In the feature file | In the test case |
+|---|---|
+| The name of the scenario | **Title** |
+| Its `Given`, `When`, `Then`, `And` and `But` lines | **Steps**, one for each line. A table or a doc string under a line stays in the step |
+| The `Background` of the feature and of the rule | **Preconditions** |
+| The tags of the feature, the rule, the scenario and its examples | **Tags**, without the `@` |
+| The name of the feature | **Suite** |
+| The `Rule`, with its description | **Objective** |
+| The description of the scenario | **Description** |
+
+A scenario outline is one test case, not one for each row. Its steps keep the names in angle brackets, such as `<card>`. Each column of the `Examples` becomes a **parameter** with all its values, such as `Visa | Amex`, and the tables themselves are the **Test Data**.
+
+The description of the feature and the comments are not imported; the check says so. Priority and type get the usual values, medium and functional.
+
+The check numbers the scenarios by the line they start on. If the file has a mistake, nothing is imported and the message names the lines. A scenario without a name cannot be imported.
+
+**Several files.** To import many feature files in one go, choose them together, use **Choose a folder**, or choose a `.zip` of them. From a folder or a `.zip` the import takes every `.feature` file, also the ones in folders inside it. It leaves out other files, hidden folders and `node_modules`, and the check says how many files it left out. The files can be 20 MB together. The check then numbers its rows over all the files, in the order of their paths, and each row names its file and line. A file with a mistake is one invalid row with the lines that are wrong; the other files are still imported. The folders of the files do not become folders of the library: the **Suite** of a test case is the name of its feature.
+
+**Importing again.** You can import the same files again after they changed. The import knows a scenario by three names: its feature, its rule and its own.
+
+- With **Add new cases**, a scenario that was imported before is skipped. If it differs from its test case, the check says so.
+- With **Update existing cases**, the scenario updates its test case. The title, suite, objective, preconditions, description, steps, parameters, test data and tags become what the file says, and the new version names the file and the line it came from. Everything else stays: priority, type, owner, status, folder, requirements, your own fields, and the expected result of every step whose text did not change. The check shows the old and the new value of each field first.
+
+A deprecated or archived test case is not updated; reinstate it first. If you rename a scenario, its rule or its feature, the import takes it for a new scenario: it adds a test case and the earlier one stays. A scenario that you remove from the file keeps its test case. Two scenarios with the same name in one feature are told apart by their order, so give each a name of its own. After you [undo an import](#earlier-imports-and-undo), the same files are imported as new.
+
 ### Large files
 
-A file above 5 MB or 2,000 rows is checked and imported in the background. The steps are the same: choose the file, read the check, then import. The section shows how far it is, and you can leave the page. A check waits for you for 24 hours; open **Import** again to go on with it, or choose **Discard**.
+A file above 5 MB or 2,000 rows, or feature files above 1 MB together, is checked and imported in the background. The steps are the same: choose the file, read the check, then import. The section shows how far it is, and you can leave the page. A check waits for you for 24 hours; open **Import** again to go on with it, or choose **Discard**.
 
 **Cancel the import** stops it. The cases that were already imported stay, and the result says how many rows were not imported. You can undo them, or import the same file again: the cases that are already there are skipped.
 

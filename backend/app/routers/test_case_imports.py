@@ -47,7 +47,14 @@ from app.services import test_case_import_job_vocab as vocab
 from app.services import test_case_import_record as record
 from app.services.agent_case_visibility import require_safe_access
 from app.services.csv_safe import filename_segment
-from app.services.test_case_import_file import XLSX_MAGIC, format_of, mapping_of, safe_file_name
+from app.services.test_case_import_file import (
+    XLSX_MAGIC,
+    format_of,
+    is_archive,
+    mapping_of,
+    safe_file_name,
+    starts_as_zip,
+)
 from app.services.test_case_lifecycle_service import LEAD_ROLES, load_acting_role
 from app.services.test_management_metrics_service import emit_staged_test_management_metrics
 from app.worker import test_case_import_runner as runner
@@ -176,7 +183,8 @@ async def start_case_import(
     """Check a file of up to 50 MB and 50,000 rows in the background; no test case is written.
 
     The columns, ``mode``, ``apply_status`` and ``mapping`` are those of ``POST /cases/import``;
-    the import that follows the check uses the same mapping.
+    the import that follows the check uses the same mapping. A Gherkin file can be at most 5 MB, and
+    the feature files of a ``.zip`` at most 20 MB together.
     The answer is the check. Read it until ``status`` is ``checked``, look at its
     rows, then apply it. A check that nobody applies is removed after 24 hours.
     """
@@ -192,10 +200,10 @@ async def start_case_import(
     size = _size_of(file)
     if size > vocab.JOB_MAX_BYTES:
         raise jobs.refusal("file_too_large", status.HTTP_413_CONTENT_TOO_LARGE)
-    if fmt == "xlsx":
-        starts_as_zip = (await file.read(len(XLSX_MAGIC))) == XLSX_MAGIC
+    if starts_as_zip(name):
+        is_zip = (await file.read(len(XLSX_MAGIC))) == XLSX_MAGIC
         await file.seek(0)
-        if not starts_as_zip:
+        if not is_zip:
             raise HTTPException(status_code=400, detail=IMPORT_NOT_A_FILE)
     job = await jobs.create_check(db, project_id, current_user, file_name=name, fmt=fmt, mode=mode,
                                   apply_status=apply_status, file_bytes=size, mapping=read_by)
@@ -203,7 +211,7 @@ async def start_case_import(
     # Committed before the file is stored: the row names the file, so it is never left behind, and the
     # request holds no connection while it uploads.
     await db.commit()
-    if not await _stored(key or "", file, size, fmt):
+    if not await _stored(key or "", file, size, vocab.ARCHIVE_MEDIA_TYPE if is_archive(name) else vocab.MEDIA_TYPES[fmt]):
         failed = await db.get(TestCaseImport, job_id, populate_existing=True)
         if failed is not None and failed.status in vocab.LIVE_STATUSES:
             await jobs.finish(db, failed, vocab.FAILED, code="file_store")
@@ -222,13 +230,13 @@ def _size_of(file: UploadFile) -> int:
     return size
 
 
-async def _stored(key: str, file: UploadFile, size: int, fmt: str) -> bool:
+async def _stored(key: str, file: UploadFile, size: int, media_type: str) -> bool:
     from app.db.storage import get_storage_provider
     from app.services.compliance_pack_service import COMPLIANCE_BUCKET
 
     try:
         await get_storage_provider().put_object_stream(
-            key, file.file, size=size, content_type=vocab.MEDIA_TYPES[fmt], bucket=COMPLIANCE_BUCKET)
+            key, file.file, size=size, content_type=media_type, bucket=COMPLIANCE_BUCKET)
     except Exception as exc:  # noqa: BLE001 -- said to the person; the job is ended
         _slog.warning("test_case_import_file_not_stored", error_type=type(exc).__name__)
         return False
