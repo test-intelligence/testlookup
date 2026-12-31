@@ -43,14 +43,14 @@
     "address": {
       "type": "string",
       "title": "TestLookup address",
-      "description": "The address you open TestLookup at, for example https://testlookup.example.com. For the Docker Compose stack on this computer, http://localhost:8000.",
+      "description": "The address of the TestLookup API. TestLookup shows it under Admin > Account > My assistants > Claude Desktop. It is usually the address you open TestLookup at, for example https://testlookup.example.com. For the Docker Compose stack on this computer, http://localhost:8000.",
       "default": "http://localhost:8000",
       "required": true
     },
     "api_key": {
       "type": "string",
       "title": "TestLookup API key",
-      "description": "Create one in TestLookup under Settings > API Keys. The project:read scope is enough for reading.",
+      "description": "Create one in TestLookup under Admin > Account > My API keys. The project:read scope is enough for reading. A streaming API key does not work: it cannot read.",
       "sensitive": true,
       "required": true
     },

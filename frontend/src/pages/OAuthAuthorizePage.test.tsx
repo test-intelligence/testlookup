@@ -76,7 +76,7 @@ describe('the page where an assistant is allowed or refused', () => {
       'Continue only if you started this yourself from Example Assistant',
       'leaves your network and goes to the company that runs Example Assistant',
       'test names, error messages, stack traces, failure analysis, and the names of people',
-      'ends after 90 days', 'Settings, Profile, Connected assistants',
+      'ends after 90 days', 'End it sooner under Admin, Account, My assistants.',
     ]) expect(page()).toHaveTextContent(text)
     expect(page()).not.toHaveTextContent('a program on this computer')
     expect(review).toHaveBeenCalledWith(REQUEST)

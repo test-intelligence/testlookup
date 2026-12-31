@@ -528,6 +528,42 @@ async def test_the_person_sees_and_ends_their_own_connections(client, sessions, 
     assert (await client.get(f"{OAUTH}/grants", headers=auth(person))).json()["connections"] == []
 
 
+async def test_a_person_reads_the_address_to_paste_and_what_a_connection_gets(client, sessions, person, project, monkeypatch):
+    """The page that connects an assistant shows the operator's own addresses, never one it made up."""
+    viewer = await make_user(sessions, UserRole.VIEWER, project)
+    monkeypatch.setattr(settings, "MCP_OAUTH_RESOURCES", f" {RESOURCE}/ , HTTPS://MCP-Two.Example.com/mcp")
+    monkeypatch.setattr(settings, "MCP_OAUTH_SCOPES", "ai,project:read,admin")
+    monkeypatch.setattr(settings, "MCP_OAUTH_GRANT_MAX_DAYS", 45)
+    monkeypatch.setattr(settings, "MCP_OAUTH_REFRESH_TOKEN_DAYS", 14)
+
+    for someone in (person, viewer):
+        answer = await client.get(f"{OAUTH}/connect-details", headers=auth(someone))
+
+        assert answer.status_code == 200, answer.text
+        assert answer.json() == {
+            # As a token is checked against them: one spelling, no trailing slash.
+            "server_addresses": [RESOURCE, OTHER_RESOURCE],
+            # Only what a connection can be given, in the order the consent page offers it.
+            "scopes": ["project:read", "ai"],
+            "ends_after_days": 45,
+            "ends_after_unused_days": 14,
+        }
+
+
+async def test_the_address_is_told_to_a_person_who_signed_in_and_to_nothing_else(client, sessions, person, project):
+    made = await client.post("/api/v1/keys", headers=auth(person), json={"name": "script", "scopes": ["project:read"]})
+    assert made.status_code == 201, made.text
+    tokens = await connect(client, person, project)
+
+    by_a_key = await client.get(f"{OAUTH}/connect-details", headers={"X-API-Key": made.json()["raw_key"]})
+    by_an_assistant = await client.get(f"{OAUTH}/connect-details", headers=through_mcp(tokens["access_token"]))
+    by_nobody = await client.get(f"{OAUTH}/connect-details")
+
+    assert (by_a_key.status_code, by_a_key.json()["detail"]["code"]) == (403, "session_required")
+    assert by_an_assistant.status_code == 403, by_an_assistant.text
+    assert by_nobody.status_code == 401, by_nobody.text
+
+
 async def test_an_administrator_ends_someone_elses_connection(client, sessions, person, project):
     tokens, grant = await _connected(client, sessions, person, project)
     admin = await make_user(sessions, UserRole.ADMIN)

@@ -54,6 +54,14 @@ describe('ProfilePage', () => {
     expect(fullNameInput().value).toBe('Alice Adams')
   })
 
+  // Issue 998: the role badge printed the stored key (QA_ENGINEER).
+  it('names the role in words', () => {
+    mocked.state.user = makeUser({ role: 'QA_ENGINEER' as User['role'] })
+    render(<ProfilePage />)
+    expect(screen.getByText('Role:').nextElementSibling).toHaveTextContent(/^QA Engineer$/)
+    expect(screen.queryByText('QA_ENGINEER')).toBeNull()
+  })
+
   it('re-seeds the form when the user object changes (render-phase sync)', () => {
     const { rerender } = render(<ProfilePage />)
     expect(fullNameInput().value).toBe('Alice Adams')

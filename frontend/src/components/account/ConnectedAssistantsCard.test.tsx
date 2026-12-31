@@ -1,5 +1,6 @@
 /** ConnectedAssistantsCard: the assistants a person allowed, listed on request and disconnected one at a time. */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -85,5 +86,15 @@ describe('ConnectedAssistantsCard', () => {
     show()
     expect(await screen.findByRole('alert')).toHaveTextContent('could not be loaded')
     expect(screen.getByRole('button', { name: 'Show connected assistants' })).toBeEnabled()
+  })
+
+  it('names no page to connect on by itself, and links to My assistants where the profile asks for it', () => {
+    const { unmount } = render(<ConnectedAssistantsCard />)
+    expect(screen.queryByRole('link', { name: 'My assistants' })).toBeNull()
+    unmount()
+
+    render(<MemoryRouter><ConnectedAssistantsCard connectTo="/settings/my-assistants" /></MemoryRouter>)
+    expect(screen.getByRole('link', { name: 'My assistants' })).toHaveAttribute('href', '/settings/my-assistants')
+    expect(screen.getByTestId('connected-assistants')).toHaveTextContent('To connect one, open My assistants.')
   })
 })

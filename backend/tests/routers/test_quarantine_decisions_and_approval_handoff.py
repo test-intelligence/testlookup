@@ -277,3 +277,78 @@ async def test_an_expired_proposal_is_410_and_a_proposal_needs_the_role(client, 
     late = await client.post(f"{APPROVALS}/{proposal['approval_id']}/decision", headers=auth(reviewer),
                              json={"decision": "approved", "recovery_code": RECOVERY})
     assert (late.status_code, late.json()["detail"]["code"]) == (410, "approval_expired")
+
+
+# -- issue 984: the review in words, and the two time limits ----------------------
+
+
+async def test_the_review_reads_in_words_with_names_who_asked_and_the_time_left(
+    client, sessions, project, lead, reviewer,
+):
+    row = await _request(sessions, project, "PROPOSED", test_name="checkout_total_is_rounded")
+    proposal = await _propose(client, auth(lead), "quarantine.approve", {
+        "request_id": str(row.id), "quarantine_duration_days": 14, "notes": "Flaky since Tuesday"})
+    path = f"{APPROVALS}/{proposal['approval_id']}"
+
+    response = await client.get(f"{path}/review", headers=auth(reviewer))
+    assert response.status_code == 200, response.text
+    shown = response.json()
+    assert shown["summary"] == f"Quarantine test checkout_total_is_rounded in project {project.name} for 14 days"
+    assert (shown["project_name"], shown["target"], shown["target_kind"]) == (
+        project.name, "checkout_total_is_rounded", "Test")
+    assert {"field": "Status", "before": "Proposed", "after": "Quarantined"} in shown["changes"]
+    assert {"field": "Notes", "before": None, "after": "Flaky since Tuesday"} in shown["changes"]
+    assert shown["requested_by"]["name"] == (lead.full_name or lead.username)
+    assert shown["requested_by"]["username"] == lead.username
+    assert shown["requested_by"]["via"] == "its own sign-in to TestLookup"
+    assert shown["requested_at"]
+    # The limit comes from the server: five minutes to approve, ten for the assistant afterwards.
+    assert (shown["approve_window_seconds"], shown["carry_out_window_seconds"]) == (300, 600)
+    assert 290 <= shown["seconds_left"] <= 300
+    # The raw values stay available for the page's "Show raw data".
+    assert shown["arguments"]["request_id"] == str(row.id) and shown["argument_digest"]
+
+    # Someone who may not review it gets none of this.
+    outsider = await make_user(sessions, UserRole.QA_LEAD, await make_project(sessions))
+    refused = await client.get(f"{path}/review", headers=auth(outsider))
+    assert refused.status_code == 403 and "checkout_total_is_rounded" not in refused.text
+
+
+async def test_an_approval_starts_the_assistants_own_ten_minutes(client, sessions, project, lead, reviewer):
+    row, session = await _request(sessions, project), auth(lead)
+    arguments = {"request_id": str(row.id), "reason": "Stable again"}
+    proposal = await _propose(client, session, "quarantine.release", arguments)
+    approval_id = uuid.UUID(proposal["approval_id"])
+    path = f"{APPROVALS}/{approval_id}"
+    # The person approves with five seconds of the five minutes left.
+    async with sessions() as db:
+        stored = await db.get(McpWriteApproval, approval_id)
+        stored.expires_at = datetime.now(timezone.utc) + timedelta(seconds=5)
+        await db.commit()
+
+    decided = await client.post(
+        f"{path}/decision", json={"decision": "approved", "recovery_code": RECOVERY}, headers=auth(reviewer))
+    assert decided.status_code == 200, decided.text
+    body = decided.json()
+    assert body["status"] == "approved" and body["carry_out_window_seconds"] == 600
+    assert 590 <= body["seconds_left"] <= 600
+    stored = await _stored(sessions, McpWriteApproval, approval_id)
+    assert timedelta(minutes=9, seconds=50) < stored.expires_at - datetime.now(timezone.utc) <= timedelta(minutes=10)
+
+    # The assistant's repeated call works on the new deadline, and its receipt covers it.
+    status = (await client.get(path, headers=session)).json()
+    assert status["status"] == "approved" and status["expires_at"] == body["expires_at"]
+    consumed = await client.post(
+        f"{path}/consume", json={"action": "quarantine.release", "arguments": arguments, "receipt": status["receipt"]},
+        headers=session)
+    assert (consumed.status_code, consumed.json().get("status")) == (200, "consumed"), consumed.text
+
+    # After the carry-out window the guarded write is refused and nothing changes.
+    async with sessions() as db:
+        stored = await db.get(McpWriteApproval, approval_id)
+        stored.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        await db.commit()
+    late = await client.post(
+        f"{QUARANTINE}/{row.id}/release", json={"notes": "Stable again"}, headers={**session, EXECUTION_HEADER: str(approval_id)})
+    assert (late.status_code, late.json()["detail"]["code"]) == (410, "approval_expired")
+    assert (await _stored(sessions, FlakyQuarantineRequest, row.id)).status == "QUARANTINED"

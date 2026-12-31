@@ -5,8 +5,8 @@
  *
  *  - "Sprint 42 regression" shows no result, but an earlier run of it holds one: the server refuses to delete it (409,
  *    in its own sentence) and takes the archive. "Smoke test, never run" is deleted and leaves the list.
- *  - A proposal waits for a decision: an edit of a test case, with its name and the values it replaces. A wrong code is
- *    refused in the server's sentence; the right one approves it.
+ *  - A proposal waits for a decision: an edit of a test case, as one sentence with its name, who asked, the time left
+ *    and a before and after table. A wrong code is refused in the server's sentence; the right one approves it.
  *
  * Every write is recorded (`writes`). Not a spec file.
  */
@@ -51,6 +51,9 @@ export function planDeleteWorld() {
 export const APPROVAL_ID = '9f810000-0000-4000-8000-000000000001'
 export const APPROVAL_API = `/api/v1/mcp/write-approvals/${APPROVAL_ID}`
 export const APPROVAL_TARGET = 'TC-1A2B3C Refund a card payment (version 3, active)'
+/** The request as the server words it (issue 984): the page's heading. */
+export const APPROVAL_SENTENCE = 'Edit test case TC-1A2B3C “Refund a card payment” in project Checkout'
+export const APPROVAL_ASKER = 'QA Lead (qa_lead), through the API key “Claude Desktop”'
 export const RIGHT_CODE = '492039'
 export const WRONG_CODE_REFUSAL = 'The authenticator or recovery code is invalid or was already used.'
 
@@ -65,6 +68,23 @@ export function approvalWorld() {
     status: 'pending',
     expires_at: isoAgo(0, -1),
     target: APPROVAL_TARGET,
+    target_kind: 'Test case',
+    summary: APPROVAL_SENTENCE,
+    project_name: 'Checkout',
+    changes: [
+      { field: 'Expected result', before: null, after: 'The whole amount is back on the card' },
+      { field: 'Title', before: 'Refund a card payment', after: 'Refund a card payment in full' },
+      { field: 'Note for the history', before: null, after: 'Say what to check' },
+    ],
+    requested_by: {
+      name: 'QA Lead', username: 'qa_lead', credential_kind: 'api_key', client_name: 'Claude Desktop',
+      via: 'the API key “Claude Desktop”',
+    },
+    requested_at: isoAgo(0, 0),
+    // The page counts down from the server's seconds; the pinned clock keeps it at 4:32.
+    seconds_left: 272,
+    approve_window_seconds: 300,
+    carry_out_window_seconds: 600,
     current: { expected_result: null, title: 'Refund a card payment' },
     arguments: {
       case_id: '1a2b3c00-0000-4000-8000-000000000001',
@@ -82,6 +102,8 @@ export function approvalWorld() {
         return respond(422, { detail: { code: 'approval_factor_invalid', message: WRONG_CODE_REFUSAL } })
       }
       review.status = body.decision
+      // An approval starts the assistant's own ten minutes.
+      if (body.decision === 'approved') Object.assign(review, { seconds_left: 600, expires_at: isoAgo(0, -1 / 6) })
       return review
     }, 'POST'],
   ]

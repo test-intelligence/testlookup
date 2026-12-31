@@ -67,6 +67,19 @@ export const listConnectedAssistants = () =>
 export const disconnectAssistant = (id: string) =>
   deleteData(`/api/v1/oauth/grants/${encodeURIComponent(id)}`, QUIET)
 
+/** What a person needs to connect their own assistant. The addresses are the server's own setting, never built here. */
+export interface AssistantConnectDetails {
+  /** The public address of each MCP server a connection may be made to. */
+  server_addresses: string[]
+  scopes: string[]
+  ends_after_days: number
+  ends_after_unused_days: number
+}
+
+/** A 404 means signing in from an assistant is turned off in this TestLookup. */
+export const getAssistantConnectDetails = () =>
+  getData<AssistantConnectDetails>('/api/v1/oauth/connect-details', QUIET)
+
 // ── For an administrator ──────────────────────────────────────────────────────
 
 export interface PersonsConnectedAssistant extends ConnectedAssistant {

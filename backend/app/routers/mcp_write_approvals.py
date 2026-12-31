@@ -13,6 +13,7 @@ from app.core.permissions import Permission
 from app.core.deps import human_case_decision, get_current_active_user, require_role
 from app.db.postgres import get_db
 from app.models.postgres import User, UserRole
+from app.services import mcp_write_approval_review as review_words
 from app.services import mcp_write_approval_service as approvals
 
 router = APIRouter(prefix="/api/v1/mcp/write-approvals", tags=["MCP write approvals"])
@@ -145,10 +146,19 @@ async def review_write(
         row = await approvals.load_for_review(db, approval_id, current_user)
     except approvals.ApprovalRefused as exc:
         raise _refused(exc) from None
-    answer = {**approvals.public_status(row), "arguments": row.arguments}
-    # TM-8 W2: the target in words and what an edit replaces, for the actions that name one by its id only.
+    answer = {**approvals.public_status(row), **approvals.review_timing(row), "arguments": row.arguments}
+    # TM-8 W2: what an edit replaces, as stored, for the actions that name their target by its id only.
     described = await approvals.describe_target(db, row)
-    return {**answer, **described} if described else answer
+    if described:
+        answer["current"] = described.get("current")
+    # Issue 984: the request in words. Names are read here, for a reader ``load_for_review`` let in; a name
+    # the assistant sent is never shown as the name of something.
+    return {
+        **answer,
+        **await review_words.describe(db, row, answer["action_title"]),
+        "requested_by": await review_words.requested_by(db, row),
+        "requested_at": row.created_at.isoformat() if row.created_at else None,
+    }
 
 
 # activity: none - records a private review decision in the approval audit before any target write.
@@ -181,7 +191,8 @@ async def decide_write(
             # same wrong code again, so one typing mistake would count twice towards the lock-out.
             exc.status_code = status.HTTP_422_UNPROCESSABLE_ENTITY
         raise _refused(exc) from None
-    return approvals.public_status(row)
+    # After an approval ``expires_at`` is the assistant's deadline for carrying the change out.
+    return {**approvals.public_status(row), **approvals.review_timing(row)}
 
 
 # activity: none - reserves the single-use approval and audits that transition; the target is unchanged.

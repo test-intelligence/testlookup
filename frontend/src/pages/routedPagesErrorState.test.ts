@@ -167,6 +167,8 @@ const REVIEWED: Record<string, ErrorState> = {
   // P5: My API keys (was a /users tab); a failed list is DataUnavailable,
   // never "You have no API keys" (PersonalKeysPage.test.tsx).
   'settings/PersonalKeysPage': 'data-unavailable',
+  // Issue 990: a failed read of the server address shows Retry and no address; a 404 is "turned off", in words.
+  'settings/MyAssistantsPage': 'data-unavailable',
   'settings/IntegrationsPage': 'known-silent',
   'settings/StoragePage': 'known-silent',
   'settings/IntegrationHealthPage': 'known-silent',

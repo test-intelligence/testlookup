@@ -3,7 +3,8 @@
  *
  *  - `tm-plan-delete`: an open test plan and the question before it is deleted;
  *  - `tm-plan-delete-refused`: the server's reason why a plan with results stays, with Archive plan;
- *  - `mcp-approval-case-edit`: an assistant's edit of a test case: what it is about, the current and the proposed values.
+ *  - `mcp-approval-case-edit`: an assistant's edit of a test case: the request in one sentence, who asked, the time left,
+ *    and the before and after table.
  *
  * Fixtures: `planDeleteWorld()`, `approvalWorld()`. Baselines come from `visual-baselines.yml` on Linux, never from a
  * local run.
@@ -11,7 +12,9 @@
 import { expect, test, type Page } from '@playwright/test'
 import { assertHermetic, PINNED_TALL, THEMES, visualRegion } from '../lib/production-pages'
 import { networkQuiet, openRollout } from '../lib/rollout'
-import { APPROVAL_ID, approvalWorld, EMPTY_PLAN, planDeleteWorld } from './production/fixtures-assistant-writes'
+import {
+  APPROVAL_ID, APPROVAL_SENTENCE, approvalWorld, EMPTY_PLAN, planDeleteWorld,
+} from './production/fixtures-assistant-writes'
 import { TM_PLAN_NAME } from './production/fixtures-in-page-b'
 import { LIBRARY_USERS } from './production/fixtures-test-library'
 
@@ -48,7 +51,7 @@ for (const theme of THEMES) {
 
   test(`an assistant's edit of a test case waits for approval — ${theme}`, async ({ page }) => {
     const { api, errors } = await openRollout(page, `/mcp-approvals/${APPROVAL_ID}`, {
-      theme, handlers: approvalWorld().handlers, ready: (p) => p.getByRole('heading', { name: 'Edit a test case', level: 1 }),
+      theme, handlers: approvalWorld().handlers, ready: (p) => p.getByRole('heading', { name: APPROVAL_SENTENCE, level: 1 }),
     })
     await networkQuiet(page, api)
     await blur(page)

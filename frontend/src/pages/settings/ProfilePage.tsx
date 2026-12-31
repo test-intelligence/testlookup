@@ -10,6 +10,7 @@ import MfaSecuritySection from '@/components/mfa/MfaSecuritySection'
 import MyDataCard from '@/components/subjectRights/MyDataCard'
 import { newestExport } from '@/components/subjectRights/myDataModel'
 import { useMyExports } from '@/hooks/useSubjectRights'
+import { roleLabel } from '@/content/roles'
 import { useAuthStore } from '@/store/authStore'
 import { serverReason } from '@/services/apiErrors'
 import { api } from '@/services/api'
@@ -259,7 +260,7 @@ export default function ProfilePage() {
           <div className="flex items-center gap-2 text-sm text-[var(--color-text-muted)]">
             <span>Role:</span>
             <span className="px-2 py-0.5 rounded text-xs font-medium bg-[var(--color-bg-secondary)] text-[var(--color-text)] border border-[var(--color-border)]">
-              {user.role}
+              {roleLabel(user.role)}
             </span>
           </div>
 
@@ -414,7 +415,7 @@ export default function ProfilePage() {
       <MySessionsCard />
 
       {/* ── Assistants allowed through OAuth sign-in: listed on request, disconnected one at a time ── */}
-      <ConnectedAssistantsCard />
+      <ConnectedAssistantsCard connectTo="/settings/my-assistants" />
     </div>
   )
 }

@@ -14,7 +14,7 @@ export const ROUTE_TEMPLATES: readonly string[] = [
   'agents/workflows', 'deep-investigate', 'deep-investigate/:runId', 'release-gate', 'release-gate/:runId',
   'releases/attribution-rules',
   'flaky', 'flaky-coach', 'quarantine', 'reviews', 'mcp-approvals/:approvalId', 'test-management', 'live', 'my-failures',
-  'reports/summary', 'settings/profile', 'settings/my-notifications', 'settings/my-api-keys', 'projects',
+  'reports/summary', 'settings/profile', 'settings/my-notifications', 'settings/my-api-keys', 'settings/my-assistants', 'projects',
   'releases', 'releases/:releaseId', 'activity', 'users', 'settings', 'settings/notifications',
   'settings/team-channels', 'settings/ai', 'settings/review-gate', 'settings/integrations', 'settings/storage', 'settings/sso',
   'settings/digests', 'settings/integration-health', 'settings/system-health', 'settings/audit', 'settings/ai-eval',
