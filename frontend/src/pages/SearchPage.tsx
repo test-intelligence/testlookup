@@ -411,6 +411,19 @@ function VerdictStat({
 }
 
 // ── Page ────────────────────────────────────────────────────────────────
+/** The address parameters that make a search, in a fixed order: what the page reads and what `runSearch` writes. */
+const OWN_PARAMS = ['q', 'mode', 'scope'] as const
+
+/** The page's own part of an address. Anything else in it (the scope line's `project` and `window`, a `release`) is not a search. */
+function ownParamsKey(params: URLSearchParams): string {
+  const own = new URLSearchParams()
+  for (const name of OWN_PARAMS) {
+    const value = params.get(name)
+    if (value !== null) own.set(name, value)
+  }
+  return own.toString()
+}
+
 export default function SearchPage() {
   const navigate = useNavigate()
   const project = useProjectStore(s => s.activeProject)
@@ -506,7 +519,7 @@ export default function SearchPage() {
       if (trimmed) np.set('q', trimmed); else np.delete('q')
       np.set('mode', effectiveMode)
       np.set('scope', effectiveScope)
-      selfWrittenSearchParamsRef.current = np.toString()
+      selfWrittenSearchParamsRef.current = ownParamsKey(np)
       return np
     }, { replace: true })
     if (page === 1) closeSave()
@@ -577,7 +590,12 @@ export default function SearchPage() {
   // Treat those URL changes as new searches. Updates written by runSearch
   // are marked so their resulting render does not feed back into a second
   // request. This effect also owns the initial browse/search request.
-  const searchParamsKey = searchParams.toString()
+  //
+  // Only the page's own three parameters are a search. The scope line writes
+  // `?project=` and `?window=` into the same address just after a load
+  // (issue 993); read whole, that write looked like a new search and the first
+  // one was sent, and recorded, twice. A project switch is the effect below.
+  const searchParamsKey = ownParamsKey(searchParams)
   useEffect(() => {
     if (selfWrittenSearchParamsRef.current === searchParamsKey) {
       selfWrittenSearchParamsRef.current = null

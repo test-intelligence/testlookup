@@ -151,6 +151,18 @@ function SearchNavigationHarness() {
         Navigate to legacy search
       </button>
       <button type="button" onClick={() => navigate(-1)}>Go back</button>
+      {/* What the scope line does just after a load (issue 993): the same address, with the project and the window. */}
+      <button
+        type="button"
+        onClick={() => {
+          const params = new URLSearchParams(location.search)
+          params.set('project', 'proj-1')
+          params.set('window', '30')
+          navigate({ search: `?${params.toString()}` }, { replace: true })
+        }}
+      >
+        Write the scope into the address
+      </button>
       <output aria-label="Current search params">{location.search}</output>
       <SearchPage />
     </>
@@ -417,6 +429,27 @@ describe('SearchPage', () => {
         q: 'first', project_id: 'proj-1', entity_types: ['test_case'], page: 1, size: 25, record: true,
       })
     })
+  })
+
+  // Pull request 1003: the scope line writes `?project=` and `?window=` into the address just after a load. The page
+  // read the whole address, took that for a new search and sent, and recorded, the first one a second time
+  // (CI: perf-hot-pages-request-inventory, "search"). Only q, mode and scope are a search.
+  it('sends one search when the scope line adds the project and the window to the address', async () => {
+    renderAt('/search?q=checkout&mode=keyword', true)
+
+    await waitFor(() => expect(mockGlobalSearch).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByLabelText('Current search params')).toHaveTextContent('scope=all'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Write the scope into the address' }))
+
+    await waitFor(() => expect(screen.getByLabelText('Current search params')).toHaveTextContent('project=proj-1'))
+    expect(screen.getByLabelText('Current search params')).toHaveTextContent('window=30')
+    // The words, mode and scope are still in the address, and the box still shows the words.
+    expect(screen.getByLabelText('Current search params')).toHaveTextContent('q=checkout')
+    expect(screen.getByRole('textbox', { name: 'Search across the workspace' })).toHaveValue('checkout')
+    // Give a second request the time it would need, then count.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+    expect(mockGlobalSearch).toHaveBeenCalledTimes(1)
   })
 
   // W12 (deliberate rewrite, §6.5): the one-time move of this browser's saved
