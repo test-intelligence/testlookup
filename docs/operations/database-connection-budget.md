@@ -22,8 +22,8 @@ autocommit while the worker holds the connection.
 
 At the production HPA ceilings, every DB-owning Deployment is also charged one
 rolling-surge pod. The resulting maximum is 272 application connections plus
-eight simultaneous migration connections. After the PostgreSQL superuser
-reserve and the 50-slot operational reserve, 67 additional slots remain.
+one singleton migration connection. After the PostgreSQL superuser
+reserve and the 50-slot operational reserve, 74 additional slots remain.
 
 Run this gate against the rendered production manifest before every rollout:
 

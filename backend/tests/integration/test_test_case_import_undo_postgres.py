@@ -11,6 +11,9 @@
 """
 from __future__ import annotations
 
+import csv
+import io
+
 import pytest
 from sqlalchemy import select, text
 
@@ -35,7 +38,7 @@ from tests.integration.import_job_world import (
     stored,
     work,
 )
-from tests.integration.plan_run_world import call, edit
+from tests.integration.plan_run_world import call, case as make_case, edit
 
 pytest.importorskip("asyncpg")
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -76,6 +79,82 @@ async def audits(world, case_id) -> list[AuditRow]:
         return list((await db.execute(
             select(AuditRow).where(AuditRow.entity_id == case_id).order_by(AuditRow.created_at)
         )).scalars())
+
+
+def _edit_export(content, fmt, column, value):
+    """Edit one cell in the actual exported CSV/workbook, retaining ID and Version."""
+    if fmt == "csv":
+        found = list(csv.DictReader(io.StringIO(content.decode("utf-8-sig"))))
+        found[0][column] = value
+        return edited(found)
+    from openpyxl import load_workbook
+
+    book = load_workbook(io.BytesIO(content))
+    sheet = book.worksheets[0]
+    index = [cell.value for cell in sheet[1]].index(column) + 1
+    cell = sheet.cell(2, index, value)
+    cell.data_type = "s"  # an edited text cell, including text beginning with '='; never a calculated formula
+    output = io.BytesIO()
+    book.save(output)
+    book.close()
+    return output.getvalue()
+
+
+@pytest.mark.parametrize("background", [False, True], ids=["direct", "background"])
+@pytest.mark.parametrize("fmt,name", [("csv", "cases.csv"), ("xlsx-v2", "cases.xlsx")])
+@pytest.mark.parametrize("description", ["'Tis ready", "'=literal"])
+async def test_c4_literal_apostrophe_edit_commits_once_and_undo_restores_it(world, background, fmt, name, description):
+    await make_case(world, "Checkout", description=description)
+    original = await call(world, "GET", "/cases/export/v2", params={"project_id": str(world.project.id), "format": fmt})
+    content = _edit_export(original.content, fmt, "Description", description[1:])
+    preview = await call(world, "POST", "/cases/import", files={"file": (name, content)},
+                         params={"project_id": str(world.project.id), "mode": "upsert"})
+    assert preview["rows"][0]["outcome"] == "update"
+    assert preview["rows"][0]["changed_fields"] == ["description"]
+    save = imported if background else direct
+    answer = await save(world, content, name=name, mode="upsert")
+    assert answer["summary"]["updated"] == 1
+    import_id = answer["id"] if background else answer["import_id"]
+    now = await stored(world, "Checkout")
+    assert (now.description, now.version) == (description[1:], 2)
+    again = await direct(world, content, name=name, mode="upsert")
+    assert again["summary"]["unchanged"] == 1
+    assert (await stored(world, "Checkout")).version == 2
+    assert (await undone(world, import_id))["undo"]["restored"] == 1
+    restored = await stored(world, "Checkout")
+    assert (restored.description, restored.version) == (description, 3)
+
+
+@pytest.mark.parametrize("fmt,name", [("csv", "cases.csv"), ("xlsx-v2", "cases.xlsx")])
+async def test_c4_writer_added_prefix_and_untouched_literal_are_unchanged(world, fmt, name):
+    await make_case(world, "Checkout", description="=formula text", objective="'Tis ready")
+    original = await call(world, "GET", "/cases/export/v2", params={"project_id": str(world.project.id), "format": fmt})
+    for content in (original.content, _edit_export(original.content, fmt, "Description", "=formula text")):
+        answer = await direct(world, content, name=name, mode="upsert")
+        assert answer["summary"]["unchanged"] == 1
+    case = await stored(world, "Checkout")
+    assert (case.version, case.description, case.objective) == (1, "=formula text", "'Tis ready")
+
+
+@pytest.mark.parametrize("background", [False, True], ids=["direct", "background"])
+@pytest.mark.parametrize("fmt,name", [("csv", "cases.csv"), ("xlsx-v2", "cases.xlsx")])
+async def test_c2_exported_links_persist_exactly_after_create_import(world, background, fmt, name):
+    from app.models.postgres import TestCaseRequirementLink as Link
+
+    case_id = await make_case(world, "Original")
+    wanted = [("REQ-1\\", "verifies"), ("REQ-2\\\\", "partially_verifies"),
+              ("A;B", "related"), ("Path\\part;end\\", "verifies")]
+    for key, link_type in wanted:
+        await call(world, "POST", f"/cases/{case_id}/requirements", expect=201,
+                   json={"requirement_key": key, "link_type": link_type})
+    original = await call(world, "GET", "/cases/export/v2", params={"project_id": str(world.project.id), "format": fmt})
+    content = _edit_export(original.content, fmt, "Title", "Imported")
+    save = imported if background else direct
+    assert (await save(world, content, name=name))["summary"]["created"] == 1
+    copied = await stored(world, "Imported")
+    async with world.factory() as db:
+        links = (await db.execute(select(Link.requirement_key, Link.link_type).where(Link.test_case_id == copied.id))).all()
+    assert sorted(map(tuple, links)) == sorted(wanted)
 
 
 # ── 1, 2 ─────────────────────────────────────────────────────────────────────

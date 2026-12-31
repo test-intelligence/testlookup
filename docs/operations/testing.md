@@ -4,6 +4,8 @@
 
 The repository combines behavior tests, architecture/contract guards, browser tests and deployment checks. A passing unit suite cannot establish deployed queue connectivity or model accuracy. What the documentation checks cover is in [verification](../maintainers/verification.md).
 
+Browser CI and the required exploratory regression lane own a Vite server in the Playwright process. Startup refuses an occupied port 4179; teardown awaits server shutdown. This avoids shell process-tree termination hangs on Windows. `npm run test:e2e:ci` first runs startup, port-release and occupied-port controls; run those alone with `node --test scripts/test-playwright-server.mjs` from `frontend`.
+
 ## Test map
 
 | Layer | Location and purpose | Typical command |

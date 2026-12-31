@@ -94,7 +94,7 @@ def test_anything_else_is_refused(typed):
 def test_a_cell_that_reads_as_exported_is_no_edit():
     exported = {"objective": "Line 1\nLine 2", "tags": "a, b", "priority": "high", "title": "'=1+1", "owner": "dana"}
     raw = {"objective": "Line 1\r\nLine 2 ", "tags": "a, b, c", "priority": "", "title": "=1+1", "steps_json": "[]"}
-    left, names = changes.edited(raw, {"objective", "tags", "priority", "title", "steps_json"}, exported)
+    left, names = changes.edited(raw, {"objective", "tags", "priority", "title", "steps_json"}, exported, protected={"title"})
     assert left == {"tags": "a, b, c", "priority": "", "steps_json": "[]"}
     # `owner` is no column of the file, so a missing cell is not an edit and is not in what is left.
     assert names == {"tags", "priority", "steps_json"}

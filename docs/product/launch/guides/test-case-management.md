@@ -195,7 +195,7 @@ A file above 5 MB or 2,000 rows is imported in the background, up to 50 MB and 5
 | **Title** | Required, 3 to 500 characters |
 | **Type** | Up to 50 letters, digits, spaces, `-` or `_`. Blank is functional |
 | **Priority** | critical, high, medium or low, or P0 to P3. Blank is medium |
-| **Severity** | blocker, critical, major, minor or trivial. Blank is major. Another value of up to 20 characters is kept as written, with a warning |
+| **Severity** | blocker, critical, major, minor or trivial. Blank is major. Another value of up to 20 characters is stored in lowercase, with a warning showing the stored value |
 | **Feature Area**, **Objective**, **Preconditions**, **Expected Result**, **Description**, **Test Data** | Text |
 | **Steps** | `Step 1: open the basket; Step 2: pay`, or one step per line. Steps are imported as actions, without an expected result for each step |
 | **Automated** | Yes or No |
