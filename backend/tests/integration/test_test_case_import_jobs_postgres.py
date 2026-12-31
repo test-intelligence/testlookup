@@ -18,6 +18,7 @@ import csv
 import io
 import os
 import uuid
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
@@ -76,6 +77,38 @@ async def checked(world, content, **params) -> str:
 
 async def applied(world, import_id, **params) -> None:
     await call(world, "POST", f"/case-imports/{import_id}/apply", expect=202, **params)
+
+
+@pytest.mark.parametrize("background", [False, True], ids=["direct", "background"])
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+async def test_c1_c3_preview_and_committed_steps_and_severity_agree(world, background, newline):
+    content = csv_file([
+        ("Checkout", f"Step 1: Open; inspect{newline}Step 2: Pay", "TeamRed"),
+        ("Plain control", "Open\nPay", "major"),
+    ], header=("Title", "Steps", "Severity"))
+    if background:
+        import_id = await checked(world, content)
+        preview_rows = await rows(world, import_id)
+    else:
+        preview = await call(world, "POST", "/cases/import", files={"file": ("cases.csv", content)},
+                             params={"project_id": str(world.project.id)})
+        preview_rows = preview["rows"]
+    assert await count(world) == 0
+    assert preview_rows[0]["warnings"] == [
+        "Severity 'TeamRed' is not one of blocker, critical, major, minor, trivial: stored as 'teamred'."
+    ]
+    assert preview_rows[1]["warnings"] == []
+    if background:
+        await applied(world, import_id)
+        assert await work(world) == ["succeeded"]
+        assert (await read(world, import_id))["summary"]["created"] == 2
+    else:
+        assert (await direct(world, content))["summary"]["created"] == 2
+    case = await stored(world, "Checkout")  # a fresh session, after the route/worker committed
+    assert (case.severity, case.version) == ("teamred", 1)
+    assert [(step["step_number"], step["action"]) for step in case.steps] == [(1, "Open; inspect"), (2, "Pay")]
+    control = await stored(world, "Plain control")
+    assert control.severity == "major" and len(control.steps) == 2
 
 
 def before_batch(monkeypatch, number: int, action) -> None:
@@ -372,9 +405,7 @@ async def test_what_the_route_refuses(world, monkeypatch):
 
 
 async def test_what_the_check_refuses(world, monkeypatch):
-    monkeypatch.setattr(runner, "LIMITS", runner.LIMITS.__class__(
-        rows=3, expanded=runner.LIMITS.expanded, too_many_rows=runner.LIMITS.too_many_rows,
-        workbook_too_large=runner.LIMITS.workbook_too_large))
+    monkeypatch.setattr(runner, "LIMITS", replace(runner.LIMITS, rows=3))
     for content, code, said in (
         (csv_file(cases(4)), "file_refused", vocab.SENTENCES["too_many_rows"]),
         (b"Name,Steps\nx,y\n", "import_no_title_column", v.IMPORT_NO_TITLE_COLUMN),

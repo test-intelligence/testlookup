@@ -160,9 +160,9 @@ export function PlanItemVersionSteps({ item, kind = 'ran' }: PlanItemVersionStep
                 <li key={block.start + at} className="text-xs text-[var(--color-text-secondary)] [overflow-wrap:anywhere]" data-plan-item-step="">
                   {block.shared && at === 0 && <SharedStepsLabel use={block.shared} />}
                   <span className="font-mono text-[var(--color-text-muted)]">#{block.start + at + 1}</span>{' '}
-                  <span className="text-[var(--color-text)]">{step.action}</span>
+                  <span className="whitespace-pre-wrap text-[var(--color-text)]">{step.action}</span>
                   {step.expected_result && (
-                    <span className="block pl-5 text-[var(--color-text-muted)]">Expected: {step.expected_result}</span>
+                    <span className="block whitespace-pre-wrap pl-5 text-[var(--color-text-muted)]">Expected: {step.expected_result}</span>
                   )}
                 </li>
               )))}
