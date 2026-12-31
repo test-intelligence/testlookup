@@ -15,6 +15,8 @@ catalog part covers the edge cases the export and the import must survive:
 * a plan with two saved versions and a strategy with three (the last an approval), written by the real history
   services; three baselines: one with a case that was deleted since, one that replaces it, and one whose digest
   is not that of its cases;
+* two environments and three runs of the plan (``_seed_plan_runs``): two started together and closed, one open
+  and assigned; a case that failed and then passed, with steps, a file and a defect; a case deleted since;
 * the rows that must NOT travel: a run with test cases (the canonical case
   and the plan item point at them), a defect, a cluster's Jira epic link, a retention hold, a knowledge
   source, a digest subscription, a project API key, a signature on a baseline, members, instance secrets;
@@ -49,7 +51,7 @@ from datetime import datetime, time, timedelta, timezone
 from typing import Any, Optional
 from unittest.mock import AsyncMock, patch
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import postgres as m
@@ -58,6 +60,7 @@ from app.services.project_export_entities import (
     CATALOG,
     HISTORY,
     HISTORY_TABLES,
+    PLAN_RUNS,
     SCOPE_PROJECT,
     SCOPE_ROOT,
     EntitySpec,
@@ -130,6 +133,8 @@ class SeededProject:
     # (scope, key_name) → the instance secret row BEFORE the seed overwrote it (None = there was none), so
     # remove_transfer_data can put the shared database back.
     instance_secrets: dict[tuple[str, str], Optional[dict[str, Any]]] = field(default_factory=dict)
+    # the runs of the test plans: table → rows of this project (written by an export with Include test plan runs)
+    plan_run_counts: dict[str, int] = field(default_factory=dict)
     # ── W30 run history (history=True) ──
     history: bool = False
     history_counts: dict[str, int] = field(default_factory=dict)  # history table → ALL rows of this project
@@ -210,11 +215,12 @@ async def _count(db: AsyncSession, spec: EntitySpec, project_id: uuid.UUID) -> i
 
 
 async def exported_counts(
-    db: AsyncSession, project_id: uuid.UUID, *, include_history: bool = False,
+    db: AsyncSession, project_id: uuid.UUID, *, include_history: bool = False, include_plan_runs: bool = False,
 ) -> dict[str, int]:
     """Rows of ``project_id`` per CATALOG table (phase 1's 29 — the seed's own coverage check, and the round
-    trip's); with ``include_history`` the 27 history tables too (ALL rows of the project, unwindowed)."""
-    specs = CATALOG + (HISTORY if include_history else ())
+    trip's); with ``include_history`` the 27 history tables too (ALL rows of the project, unwindowed); with
+    ``include_plan_runs`` the four tables of the runs of the test plans."""
+    specs = CATALOG + (PLAN_RUNS if include_plan_runs else ()) + (HISTORY if include_history else ())
     return {spec.table: await _count(db, spec, project_id) for spec in specs}
 
 
@@ -619,6 +625,87 @@ async def _seed_what_must_not_travel(db: AsyncSession, seed: SeededProject, s: S
         db, "integrations_config", "jira_api_token", s.vault_ref, seed.admin_id, allow_reference=True,
     )
     await db.flush()
+
+
+#: A build is often named by its commit: 40 hex characters, which the text pass takes for a token elsewhere.
+PLAN_RUN_BUILD = "9f2c4e7a1b3d5f6078a9b0c1d2e3f4a5b6c7d8e9"
+
+
+async def _seed_plan_runs(db: AsyncSession, seed: SeededProject, s: Sentinels, now: datetime) -> None:
+    """TM-5: two environments and three runs of the plan, written with the product's own store. Runs 1 and 2
+    were started together, one per environment (a set), and are closed; run 1 has a case that failed and then
+    passed, with steps, a file and a defect, and a case that was deleted since. Run 3 is open and assigned.
+
+    The plan item keeps the result the catalog seed typed into it: nothing here makes it show run 3, so a copy
+    can only match by carrying what the archive says."""
+    from app.services import test_plan_run_store as store
+
+    pid = seed.project_id
+    plan = await db.get(m.TestPlan, seed.ids["plan"])
+    release = await db.get(m.Release, seed.ids["release_child"])
+    assert plan is not None and release is not None
+    staging = m.TestEnvironment(project_id=pid, name="Staging", type="staging", created_by_id=seed.author_id)
+    chrome = m.TestEnvironment(project_id=pid, name="Chrome 131", type="browser", created_by_id=seed.admin_id)
+    db.add_all([staging, chrome])
+    await db.flush()
+    cases = await store.plan_cases(db, plan)
+    assert [case.plan_item_id for case in cases] == [seed.ids["plan_item"]], "the plan has one case left"
+    together, started = uuid.uuid4(), now - timedelta(days=3)
+    runs = [
+        await store.insert_run(db, plan, number=1, name="Regression on Staging", source="person",
+                               created_by_id=seed.author_id, release=release, build=PLAN_RUN_BUILD,
+                               environment=staging, matrix_id=together, started_at=started),
+        await store.insert_run(db, plan, number=2, name="Regression on Chrome 131", source="person",
+                               created_by_id=seed.author_id, release=release, build=PLAN_RUN_BUILD,
+                               environment=chrome, matrix_id=together, started_at=started),
+        await store.insert_run(db, plan, number=3, name="Retest after the gateway fix", source="person",
+                               created_by_id=seed.admin_id, started_at=now - timedelta(hours=6)),
+    ]
+    items = [(await store.insert_run_items(db, run, cases))[seed.ids["plan_item"]] for run in runs]
+    gone = m.TestPlanRunItem(id=uuid.uuid4(), run_id=runs[0].id, plan_item_id=None, test_case_id=seed.ids["case_gone"],
+                             case_version=1, case_title="Pay by cheque", suite_name="Checkout", order_index=1)
+    db.add(gone)
+    await db.flush()
+    await db.refresh(gone)
+    first = await db.get(m.TestPlanRunItem, items[0])
+    assert first is not None
+    failed = await store.append_result(db, first, store.NewResult(
+        status="failed", recorded_at=started + timedelta(hours=1), recorded_by_id=seed.assignee_id,
+        notes="Declined at the gateway. Retried with key " + s.github_pat, duration_minutes=12, case_version=1,
+        audit_log_id=uuid.uuid4(),
+        steps=[(1, "passed", None), (2, "failed", "The sandbox answered 402 to Bearer " + s.jwt)],
+    ))
+    passed = await store.append_result(db, first, store.NewResult(
+        status="passed", recorded_at=started + timedelta(hours=5), recorded_by_id=seed.author_id,
+        duration_minutes=9, case_version=1, steps=[(1, "passed", None), (2, "passed", None)],
+    ))
+    await store.append_result(db, gone, store.NewResult(
+        status="skipped", recorded_at=started + timedelta(hours=2), recorded_by_id=None, source="import",
+    ))
+    evidence = m.TestPlanRunEvidence(
+        project_id=pid, result_id=failed.id, file_name="declined.png", media_type="image/png", size_bytes=2048,
+        sha256=hashlib.sha256(f"evidence-{seed.tag}".encode()).hexdigest(),
+        storage_key=f"test-evidence/{pid}/{uuid.uuid4()}", scan_status="clean", uploaded_by_id=seed.assignee_id,
+    )
+    db.add(evidence)
+    db.add(m.TestPlanRunResultDefect(result_id=failed.id, defect_id=seed.excluded["defects"][0],
+                                     linked_by_id=seed.assignee_id))
+    for run in runs[:2]:
+        run.state, run.closed_by_id, run.closed_at = "closed", seed.admin_id, started + timedelta(days=1)
+    await db.execute(update(m.TestPlanRunItem).where(m.TestPlanRunItem.id == items[2]).values(
+        assigned_to_id=seed.assignee_id, assigned_by_id=seed.admin_id, assigned_at=now - timedelta(hours=5)))
+    await db.flush()
+    seed.excluded.setdefault("test_plan_run_evidence", []).append(evidence.id)
+    seed.ids.update(
+        env_staging=staging.id, env_chrome=chrome.id, run_first=runs[0].id, run_second=runs[1].id,
+        run_third=runs[2].id, run_set=together, run_item_first=items[0], run_item_gone=gone.id,
+        run_item_assigned=items[2], run_result_failed=failed.id, run_result_passed=passed.id,
+    )
+    counted = await exported_counts(db, pid, include_plan_runs=True)
+    seed.plan_run_counts = {spec.table: counted[spec.table] for spec in PLAN_RUNS}
+    assert seed.plan_run_counts == {
+        "test_plan_runs": 3, "test_plan_run_items": 4, "test_plan_run_results": 3, "test_plan_run_step_results": 4,
+    }, seed.plan_run_counts
 
 
 _INSTANCE_SECRETS = (("smtp_config", "password"), ("ai_config", "anthropic_api_key"),
@@ -1064,6 +1151,7 @@ async def seed_transfer_project(
     await _seed_senders(db, seed, s, admin)
     await _seed_settings(db, seed, s, now)
     await _seed_what_must_not_travel(db, seed, s)
+    await _seed_plan_runs(db, seed, s, now)
 
     seed.history = history
     runs: dict[str, Any] = {}

@@ -580,6 +580,10 @@ def test_a_release_without_history_with_days_or_not_an_id_is_refused_with_no_req
     (("--include-members", "--include-reviews"), {"include_members": True, "include_reviews": True}),
     (("--history", "--days", "30", "--include-members"),
      {"include_history": True, "history_days": 30, "max_runs": 2000, "include_members": True}),
+    (("--include-plan-runs",), {"include_plan_runs": True}),
+    (("--include-reviews", "--include-plan-runs"), {"include_reviews": True, "include_plan_runs": True}),
+    (("--history", "--include-plan-runs"),
+     {"include_history": True, "history_days": 90, "max_runs": 2000, "include_plan_runs": True}),
 ])
 def test_include_members_and_reviews_are_sent_only_when_given(wire, tmp_path, argv, body):
     seen = wire(_export_handler(_zip_bytes()))
@@ -666,6 +670,43 @@ def test_signatures_left_behind_and_a_baseline_with_a_wrong_digest_are_report_li
         "test_plan_versions: 4", "test_baselines: 2", "test_baseline_items: 30",
     ):
         assert line in result.output, line
+
+
+def test_an_archive_with_plan_runs_reports_the_files_and_defect_links_that_stayed_behind(wire, tmp_path):
+    """The runs of the test plans travel when chosen at export; the files attached to their results and the links
+    to defects do not. The report says how many, in the server's sentences."""
+    archive = tmp_path / "export.zip"
+    archive.write_bytes(_zip_bytes())
+    report = {
+        **_REPORT,
+        "inserted": {**_REPORT["inserted"], "test_plan_runs": 3, "test_plan_run_items": 40,
+                     "test_plan_run_results": 55, "test_plan_run_step_results": 120},
+        "skipped": [
+            {"entity": "test_plan_run_evidence", "column": None, "reason": "evidence_file", "count": 2},
+            {"entity": "test_plan_run_result_defects", "column": None, "reason": "defect_link", "count": 1},
+        ],
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(202, json=_job("queued", kind="import"))
+        return httpx.Response(200, json=_job("succeeded", kind="import", import_report=report))
+
+    wire(handler)
+    result = _run("projects", "import", str(archive))
+    assert result.exit_code == 0, result.output
+    for line in (
+        "test_plan_run_evidence: 2 rows were skipped: a file attached to a result stays with the project it was added in",
+        "test_plan_run_result_defects: 1 row was skipped: a defect is a ticket in the source project's tracker",
+        "test_plan_runs: 3", "test_plan_run_items: 40", "test_plan_run_results: 55", "test_plan_run_step_results: 120",
+    ):
+        assert line in result.output, line
+
+
+def test_the_export_help_names_the_plan_runs_option():
+    result = _run("projects", "export", "--help")
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+    assert result.exit_code == 0 and "--include-plan-runs" in plain
 
 
 def test_the_cli_mirrors_the_servers_w37_sentences():

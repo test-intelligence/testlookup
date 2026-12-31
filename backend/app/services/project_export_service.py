@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum
-from typing import Any, AsyncGenerator, Awaitable, Callable, Optional
+from typing import Any, AsyncGenerator, Awaitable, Callable, Mapping, Optional
 from urllib.parse import urlsplit
 
 import structlog
@@ -44,7 +44,9 @@ from app.services import project_export_vocab as vocab
 from app.services.project_export_entities import (
     EXCLUDED,
     LEFT_OUT_COUNTED,
+    LEFT_OUT_WITH_PLAN_RUNS,
     OPTIONAL_UNTICKED_REASONS,
+    PLAN_RUNS_UNTICKED_REASONS,
     SCOPE_ROOT,
     EntitySpec,
     exported_columns,
@@ -228,9 +230,9 @@ README_TEXT = "\n".join((
     "TestLookup project export: settings and test catalog",
     "",
     "This ZIP holds ONE project's settings and test catalog (suites, test cases and their versions,",
-    "plans and strategies with their saved versions, baselines, releases, gates, policies, ownership",
-    "rules, workflow definitions, cadences), one JSONL file per part under entities/<table>/, in",
-    "dependency order.",
+    "plans and strategies with their saved versions, baselines, releases, test environments, gates,",
+    "policies, ownership rules, workflow definitions, cadences), one JSONL file per part under",
+    "entities/<table>/, in dependency order.",
     "",
     "It does NOT hold: run history, logs, attachments or other stored files, members, roles, API keys,",
     "or any secret. Secrets kept in the deployment's secret store never travel; a secret typed into a",
@@ -296,9 +298,21 @@ REVIEWS_README_TEXT = "\n".join((
     "(review notes and comment text are scrubbed). An import keeps them only when Keep reviews is ticked.",
     "",
 ))
+#: TM-5: the section of an export with Include test plan runs; the line of README_TEXT it corrects.
+_RUNS_STAY = "Electronic signatures, the runs of test plans and the files attached to test cases stay with the"
+_RUNS_TRAVEL = "Electronic signatures and the files attached to test cases and to results stay with the"
+PLAN_RUNS_README_TEXT = "\n".join((
+    "Test plan runs (chosen at export with Include test plan runs):",
+    "entities/test_plan_runs/, test_plan_run_items/, test_plan_run_results/ and test_plan_run_step_results/",
+    "hold every run of the test plans with each recorded result and its steps (notes are scrubbed), and the",
+    "plan items show the results of the newest run. A run that is open arrives open. The evidence files of",
+    "the results and the links from results to defects stay; manifest.json `left_out` says how many there",
+    "were. Importing them records no new result and sends no notification.",
+    "",
+))
 
 
-def readme_text(*, history: bool, members: bool = False, reviews: bool = False) -> str:
+def readme_text(*, history: bool, members: bool = False, reviews: bool = False, plan_runs: bool = False) -> str:
     """The README of an export: phase 1's (catalog only), the history one, + the sections the exporter chose."""
     text = HISTORY_README_TEXT if history else README_TEXT
     if members:
@@ -306,12 +320,14 @@ def readme_text(*, history: bool, members: bool = False, reviews: bool = False) 
         text = text.replace(" members, roles, API keys,", " API keys,", 1) + MEMBERS_README_TEXT
     if reviews:
         text += REVIEWS_README_TEXT
+    if plan_runs:
+        text = text.replace(_RUNS_STAY, _RUNS_TRAVEL, 1) + PLAN_RUNS_README_TEXT
     return text
 
 
 async def iter_members(
     db: Any, *, project_id: uuid.UUID, stats: dict[str, Any], on_table: Optional[OnTable] = None,
-    include_members: bool = False, include_reviews: bool = False,
+    include_members: bool = False, include_reviews: bool = False, include_plan_runs: bool = False,
 ) -> AsyncGenerator[tuple[str, bytes], None]:
     """Every member of the archive but the manifest, in plan order: the JSONL parts, the directory, the
     README. Fills ``stats["entities"]`` ({table: {rows, parts, columns}}) table by table and
@@ -319,16 +335,19 @@ async def iter_members(
 
     W37 (no history): ``include_reviews`` adds the OPTIONAL reviews / comments after the catalog,
     ``include_members`` the members / suite owners (+ their e-mails) after the directory. Plan execution
-    results travel only with history (D-3).
+    results travel with history (D-3) or with ``include_plan_runs`` (TM-5), which adds the runs of the test
+    plans after the reviews.
 
     A row whose encoding exceeds ``ROW_BYTES_MAX`` is counted and NOT written; the table then fails the
     export with ``row_too_large`` (the entity and the count, never the row)."""
-    specs = plan(include_history=False, include_reviews=include_reviews)
+    specs = plan(include_history=False, include_reviews=include_reviews, include_plan_runs=include_plan_runs)
     total = len(specs)
     entities: dict[str, dict[str, Any]] = stats.setdefault("entities", {})
     referenced: set[Any] = set()
     for done, spec in enumerate(specs, start=1):
-        columns = exported_columns(spec, schema_version=vocab.SCHEMA_VERSION, history=False)
+        columns = exported_columns(
+            spec, schema_version=vocab.SCHEMA_VERSION, history=False, plan_runs=include_plan_runs,
+        )
         async for member in entity_parts(
             db, spec, rows_statement(spec, project_id, columns=columns), columns,
             entities=entities, referenced=referenced,
@@ -336,10 +355,10 @@ async def iter_members(
             yield member
         if on_table is not None:
             await on_table(done, total)
-    stats["left_out"] = await left_out_counts(db, project_id)
+    stats["left_out"] = await left_out_counts(db, project_id, plan_runs=include_plan_runs)
     async for member in directory_and_readme(
-        db, referenced, stats, readme=readme_text(history=False, members=include_members, reviews=include_reviews),
-        project_id=project_id if include_members else None,
+        db, referenced, stats, project_id=project_id if include_members else None,
+        readme=readme_text(history=False, members=include_members, reviews=include_reviews, plan_runs=include_plan_runs),
     ):
         yield member
 
@@ -420,15 +439,30 @@ async def directory_and_readme(
     yield README_MEMBER, readme.encode("utf-8")
 
 
-async def left_out_counts(db: Any, project_id: uuid.UUID) -> dict[str, int]:
+#: A counted table without a ``project_id`` → the exported table it hangs off, and by which column.
+_LEFT_OUT_PARENTS: Mapping[str, tuple[str, str]] = {
+    "test_plan_run_result_defects": ("test_plan_run_results", "result_id"),
+}
+
+
+def _left_out_clause(name: str, project_id: uuid.UUID) -> Any:
+    """This project's rows of a counted table: by its ``project_id``, or through the exported table it hangs off."""
+    table = _table(name)
+    if "project_id" in table.c:
+        return table.c.project_id == project_id
+    parent, column = _LEFT_OUT_PARENTS[name]
+    return table.c[column].in_(select(_table(parent).c.id).where(scope_clause(spec_for(parent), project_id)))
+
+
+async def left_out_counts(db: Any, project_id: uuid.UUID, *, plan_runs: bool = False) -> dict[str, int]:
     """``{table: rows}`` of the ``LEFT_OUT_COUNTED`` tables for this project, without the ones that have none:
-    what stays behind and a reader of the copy would look for (its signatures). The manifest carries the counts
-    (``left_out``), so the import can say how many there were. One ``COUNT`` per table; no row is read."""
+    what stays behind and a reader of the copy would look for (its signatures; with the plan runs, the evidence
+    files and defect links of their results). The manifest carries the counts (``left_out``), so the import can
+    say how many there were. One ``COUNT`` per table; no row is read."""
     out: dict[str, int] = {}
-    for name in LEFT_OUT_COUNTED:
-        table = _table(name)
+    for name in (*LEFT_OUT_COUNTED, *(LEFT_OUT_WITH_PLAN_RUNS if plan_runs else ())):
         counted = (await db.execute(
-            select(func.count()).select_from(table).where(table.c.project_id == project_id)
+            select(func.count()).select_from(_table(name)).where(_left_out_clause(name, project_id))
         )).all()
         rows = int(counted[0][0] or 0) if counted else 0
         if rows:
@@ -453,11 +487,16 @@ def _public_host() -> Optional[str]:
         return None
 
 
-def excluded_by_reason(*, include_reviews: bool = False) -> dict[str, list[str]]:
+def excluded_by_reason(*, include_reviews: bool = False, include_plan_runs: bool = False) -> dict[str, list[str]]:
     """``{reason: [tables]}`` -- what this archive deliberately leaves out, and why. W37 F-7: without Include
-    reviews the OPTIONAL entities are left out under their W24 reason (a catalog manifest stays phase 1's)."""
+    reviews the OPTIONAL entities are left out under their W24 reason (a catalog manifest stays phase 1's);
+    TM-5: without Include test plan runs, so are the runs of the test plans."""
     out: dict[str, list[str]] = {}
-    left_out = dict(EXCLUDED) if include_reviews else {**EXCLUDED, **OPTIONAL_UNTICKED_REASONS}
+    left_out = {
+        **EXCLUDED,
+        **({} if include_reviews else OPTIONAL_UNTICKED_REASONS),
+        **({} if include_plan_runs else PLAN_RUNS_UNTICKED_REASONS),
+    }
     for table, reason in left_out.items():
         out.setdefault(reason, []).append(table)
     return {reason: sorted(tables) for reason, tables in sorted(out.items())}
@@ -465,7 +504,7 @@ def excluded_by_reason(*, include_reviews: bool = False) -> dict[str, list[str]]
 
 def manifest_extra(
     *, project_name: str, project_slug: str, stats: dict[str, Any],
-    history: Optional[dict[str, Any]] = None, include_reviews: bool = False,
+    history: Optional[dict[str, Any]] = None, include_reviews: bool = False, include_plan_runs: bool = False,
 ) -> dict[str, Any]:
     """The project branch's manifest keys (§1.3), from what the member iterator recorded. A history
     export also has the ``history`` block (W30 §1.3)."""
@@ -478,7 +517,7 @@ def manifest_extra(
         "project": {"name": project_name, "slug": project_slug},
         "entities": dict(stats.get("entities") or {}),
         "directory": dict(stats.get("directory") or {"users": 0}),
-        "excluded": excluded_by_reason(include_reviews=include_reviews),
+        "excluded": excluded_by_reason(include_reviews=include_reviews, include_plan_runs=include_plan_runs),
         "left_out": dict(stats.get("left_out") or {}),
     }
     if history is not None:
@@ -517,16 +556,18 @@ def _include_history(options: Any) -> bool:
 async def iter_history_members(
     db: Any, *, project_id: uuid.UUID, history: HistoryPlan, stats: dict[str, Any],
     on_progress: Optional[OnProgress] = None, include_members: bool = False, include_reviews: bool = False,
+    include_plan_runs: bool = False,
 ) -> AsyncGenerator[tuple[str, Any], None]:
     """Every member of an archive with history but the manifest, in order, on ONE snapshot: the catalog (with its
     run pointers and execution results) → the history entities → documents → objects (+ index) → directory →
     README. Progress
     ``{done, total, phase, phase_done, phase_total}`` after each table / document batch / object batch.
     W37: ``include_reviews`` / ``include_members`` add the reviews / comments (after the catalog, phase "catalog")
-    and the members / suite owners (after the directory), as in :func:`iter_members`."""
+    and the members / suite owners (after the directory), ``include_plan_runs`` the runs of the test plans
+    (after the reviews, phase "catalog"), as in :func:`iter_members`."""
     from app.services import project_export_history as hx
 
-    specs = plan(include_history=True, include_reviews=include_reviews)
+    specs = plan(include_history=True, include_reviews=include_reviews, include_plan_runs=include_plan_runs)
     total = len(specs)
     catalog_total = sum(1 for spec in specs if not spec.history)
     entities: dict[str, dict[str, Any]] = stats.setdefault("entities", {})
@@ -560,10 +601,10 @@ async def iter_history_members(
         on_progress=phase_progress, plan=history.objects,
     ):
         yield member
-    stats["left_out"] = await left_out_counts(db, project_id)
+    stats["left_out"] = await left_out_counts(db, project_id, plan_runs=include_plan_runs)
     async for member in directory_and_readme(
-        db, referenced, stats, readme=readme_text(history=True, members=include_members, reviews=include_reviews),
-        project_id=project_id if include_members else None,
+        db, referenced, stats, project_id=project_id if include_members else None,
+        readme=readme_text(history=True, members=include_members, reviews=include_reviews, plan_runs=include_plan_runs),
     ):
         yield member
 
@@ -572,12 +613,14 @@ async def _build(
     db: Any, *, project_id: uuid.UUID, project_name: str, project_slug: str, sink: Any, now: datetime,
     stats: dict[str, Any], on_table: Optional[OnTable], history: Optional[HistoryPlan] = None,
     on_progress: Optional[OnProgress] = None, include_members: bool = False, include_reviews: bool = False,
+    include_plan_runs: bool = False,
 ) -> Any:
     from app.services import compliance_pack_service as packs
 
     extra: dict[str, Any] = {}
     scope = packs.ExportScope.for_project(project_id=project_id, manifest_extra=extra)
-    chosen = {"include_members": include_members, "include_reviews": include_reviews}
+    chosen = {"include_members": include_members, "include_reviews": include_reviews,
+              "include_plan_runs": include_plan_runs}
 
     if history is None:
         inner: AsyncGenerator[tuple[str, Any], None] = iter_members(
@@ -597,7 +640,7 @@ async def _build(
         if history is None:
             extra.update(manifest_extra(
                 project_name=project_name, project_slug=project_slug, stats=stats,
-                include_reviews=include_reviews,
+                include_reviews=include_reviews, include_plan_runs=include_plan_runs,
             ))
         else:
             from app.services import project_export_history as hx
@@ -605,7 +648,7 @@ async def _build(
             extra.update(manifest_extra(
                 project_name=project_name, project_slug=project_slug, stats=stats,
                 history=hx.history_block(history.window, stats, skipped=history.skipped, plan=history.objects),
-                include_reviews=include_reviews,
+                include_reviews=include_reviews, include_plan_runs=include_plan_runs,
             ))
 
     outer = members()
@@ -671,8 +714,8 @@ async def run_project_export(
     snapshot (``history_too_large`` before any member), then the history members (``mongo`` = the Motor
     database, default ``get_mongo_db()``), capped at ``HISTORY_EXPORT_MAX_BYTES``; ``on_progress`` receives the
     phase progress. No options = settings and catalog, 50 MiB. W37:
-    ``options.include_members`` / ``include_reviews`` add the members / reviews (with or without
-    history; without history the caps stay phase 1's)."""
+    ``options.include_members`` / ``include_reviews`` / ``include_plan_runs`` add the members / reviews / runs of
+    the test plans (with or without history; without history the caps stay phase 1's)."""
     from app.services import compliance_pack_service as packs
     from app.services import compliance_signing
     from app.services.retention_export_service import (
@@ -699,6 +742,7 @@ async def run_project_export(
                 db, project_id=project_id, project_name=str(project.name), project_slug=str(project.slug),
                 sink=spool, now=now, stats=stats, on_table=on_table, history=history, on_progress=on_progress,
                 include_members=_option(options, "include_members"), include_reviews=_option(options, "include_reviews"),
+                include_plan_runs=_option(options, "include_plan_runs"),
             )
             # End the read-only snapshot NOW: every row is in the spool, and holding its connection through the
             # sign / write / verify steps needed a THIRD one (on_written, the storage config) — the worker's pool

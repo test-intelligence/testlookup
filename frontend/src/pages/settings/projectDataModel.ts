@@ -103,6 +103,8 @@ export const NO_RELEASES = 'No releases in this project'
 /** Export: two boxes independent of history (W24 F-2 / F-7), sent only when ticked. */
 export const INCLUDE_MEMBERS_LABEL = 'Include members and suite owners (with their e-mail addresses)'
 export const INCLUDE_REVIEWS_LABEL = 'Include test case reviews and comments'
+/** TM-5: the runs of the test plans, with their results; files attached to results and defect links stay behind. */
+export const INCLUDE_PLAN_RUNS_LABEL = 'Include test plan runs and their results'
 /** Import: two boxes, sent only when ticked. */
 export const ADD_MEMBERS_LABEL = 'Add members who have an account here (matched by e-mail)'
 export const KEEP_REVIEWS_LABEL = 'Keep test case reviews'
@@ -199,12 +201,13 @@ export function historyOptionsFromForm(
   return { include_history: true, history_days: historyDaysOf(form.window), max_runs: HISTORY_MAX_RUNS }
 }
 
-/** W37: the whole Export form — the history window, the release it may name, and the two include boxes. */
+/** W37: the whole Export form — the history window, the release it may name, and the include boxes. */
 export interface ExportForm extends HistoryForm {
   /** `window === 'release'`: the chosen release's id (`''` = none chosen yet). */
   releaseId?: string
   includeMembers?: boolean
   includeReviews?: boolean
+  includePlanRuns?: boolean
 }
 
 export interface ExportBody {
@@ -214,6 +217,7 @@ export interface ExportBody {
   history_release_id?: string
   include_members?: true
   include_reviews?: true
+  include_plan_runs?: true
 }
 
 /** W37: "One release" is chosen but no release is: Export (and Export again) wait, and no estimate is read. */
@@ -224,7 +228,8 @@ export function exportFormBlocked(form: ExportForm): boolean {
 /**
  * W37: the body of `POST …/export`. Nothing ticked → `undefined` (W24's body-less POST, exactly). A day window keeps
  * W30's `{include_history, history_days, max_runs}`; "One release" sends `history_release_id` and NO `history_days`
- * (the release replaces the window). `include_members` / `include_reviews` are keys only when ticked.
+ * (the release replaces the window). `include_members` / `include_reviews` / `include_plan_runs` are keys only when
+ * ticked.
  */
 export function exportBodyFromForm(form: ExportForm): ExportBody | undefined {
   const body: ExportBody = {}
@@ -235,6 +240,7 @@ export function exportBodyFromForm(form: ExportForm): ExportBody | undefined {
   }
   if (form.includeMembers) body.include_members = true
   if (form.includeReviews) body.include_reviews = true
+  if (form.includePlanRuns) body.include_plan_runs = true
   return Object.keys(body).length > 0 ? body : undefined
 }
 

@@ -33,6 +33,7 @@ import {
   importOptionsFromForm,
   importReportLines,
   importSummaryLine,
+  INCLUDE_PLAN_RUNS_LABEL,
   isLargeDownload,
   isUploadingJob,
   LARGE_DOWNLOAD_BYTES,
@@ -244,6 +245,22 @@ describe('the import report', () => {
       ['test_signatures', '3 rows were skipped: a signature stays with the project it was made in'],
     )
     expect(SKIP_REASONS.signature).toBe('a signature stays with the project it was made in')
+  })
+
+  it('an archive with test plan runs says which files and defect links stayed behind, and who is no longer assigned', () => {
+    const lines = importReportLines({
+      ...report,
+      skipped: [
+        { entity: 'test_plan_run_evidence', reason: 'evidence_file', count: 2 },
+        { entity: 'test_plan_run_result_defects', reason: 'defect_link', count: 1 },
+      ],
+      cleared: [{ entity: 'test_plan_run_items', column: 'assigned_to_id', reason: 'assignment', count: 4 }],
+    })
+    expect(lines.notImported.map((l) => [l.entity, l.text])).toEqual([
+      ['test_plan_run_evidence', '2 rows were skipped: a file attached to a result stays with the project it was added in'],
+      ['test_plan_run_result_defects', "1 row was skipped: a defect is a ticket in the source project's tracker"],
+      ['test_plan_run_items.assigned_to_id', '4 assignments were cleared: the new project has no other members yet'],
+    ])
   })
 
   it('skipped and cleared: the SINGULAR for 1 ("1 row was skipped: …"), the plural otherwise', () => {
@@ -530,6 +547,22 @@ describe('the Export form (W37)', () => {
     expect(exportBodyFromForm({ ...base, includeReviews: true })).toStrictEqual({ include_reviews: true })
     expect(exportBodyFromForm({ ...base, includeHistory: true, includeMembers: true, includeReviews: true })).toStrictEqual({
       include_history: true, history_days: 90, max_runs: 2000, include_members: true, include_reviews: true,
+    })
+  })
+
+  it('test plan runs are a key of their own, only when ticked, beside any other choice', () => {
+    expect(INCLUDE_PLAN_RUNS_LABEL).toBe('Include test plan runs and their results')
+    expect(exportBodyFromForm({ ...base, includePlanRuns: false })).toBeUndefined()
+    expect(exportBodyFromForm({ ...base, includePlanRuns: true })).toStrictEqual({ include_plan_runs: true })
+    expect(exportBodyFromForm({ ...base, includeReviews: true, includePlanRuns: true })).toStrictEqual({
+      include_reviews: true, include_plan_runs: true,
+    })
+    expect(exportBodyFromForm({ ...base, includeHistory: true, includePlanRuns: true })).toStrictEqual({
+      include_history: true, history_days: 90, max_runs: 2000, include_plan_runs: true,
+    })
+    const oneRelease = { ...base, includeHistory: true, window: 'release' as const, releaseId: 'rel-spring' }
+    expect(exportBodyFromForm({ ...oneRelease, includePlanRuns: true })).toStrictEqual({
+      include_history: true, max_runs: 2000, history_release_id: 'rel-spring', include_plan_runs: true,
     })
   })
 

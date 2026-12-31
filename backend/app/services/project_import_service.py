@@ -66,12 +66,15 @@ from app.models.postgres import Base, Project, ProjectDataJob, User
 from app.services import project_export_vocab as vocab
 from app.services import project_import_history as history
 from app.services.project_export_entities import (
+    DERIVED_ID_TABLES,
     HISTORY_TABLES,
     IMPORT_NOW,
     IMPORT_NOW_PLUS_PAUSE,
     IMPORTER,
     LEFT_OUT_COUNTED,
+    LEFT_OUT_WITH_PLAN_RUNS,
     OPTIONAL_TABLES,
+    PLAN_RUN_TABLES,
     PROJECT_ROW_COLUMNS,
     EntitySpec,
     ImportValue,
@@ -440,6 +443,7 @@ class _Preflight:
     suite_owners: list[tuple[str, uuid.UUID]] = dataclasses.field(default_factory=list)     # (suite name, source user)
     emails: dict[uuid.UUID, str] = dataclasses.field(default_factory=dict)      # source user id → e-mail (directory)
     has_reviews: bool = False                                                   # the archive lists the OPTIONAL entities
+    has_plan_runs: bool = False                                                 # TM-5: it lists the runs of the test plans
     in_review: dict[uuid.UUID, str] = dataclasses.field(default_factory=dict)  # source case → review_requested / under_review
     open_reviews: dict[uuid.UUID, _OpenReview] = dataclasses.field(default_factory=dict)   # source case → its open review
 
@@ -568,11 +572,19 @@ def archive_has_reviews(schema_version: int, entities: Iterable[str]) -> bool:
     return schema_version >= vocab.PEOPLE_SCHEMA_VERSION and bool(set(entities) & set(OPTIONAL_TABLES))
 
 
-def _hidden_columns(spec: EntitySpec, schema_version: int, has_history: bool) -> frozenset[str]:
+def archive_has_plan_runs(schema_version: int, entities: Iterable[str]) -> bool:
+    """TM-5: the archive carries the runs of the test plans — the format that first wrote them (4) and its
+    manifest lists one of their tables (an older manifest listing one stays ``unknown_entity``)."""
+    return schema_version >= vocab.PLAN_RUNS_SCHEMA_VERSION and bool(set(entities) & set(PLAN_RUN_TABLES))
+
+
+def _hidden_columns(
+    spec: EntitySpec, schema_version: int, has_history: bool, has_plan_runs: bool = False,
+) -> frozenset[str]:
     """Columns a row of ``spec`` may NOT carry in this archive (``project_export_entities.hidden_columns``):
     without history the ``history_fks`` (C-1's canonical run pointers, dropped by every phase-1 export, exactly
     as a phase-1 deployment hides them); below schema 3 the ``schema3_columns`` (W37 D-1)."""
-    return hidden_columns(spec, schema_version=schema_version, history=has_history)
+    return hidden_columns(spec, schema_version=schema_version, history=has_history, plan_runs=has_plan_runs)
 
 
 def _tamper_reason(result: Mapping[str, Any]) -> str:
@@ -634,7 +646,10 @@ def _check_entities(
             "tampered", reason="the history block is missing" if with_history else "an unexpected history block",
         )
     reviews = archive_has_reviews(schema_version, manifest.entities)       # W37 F-7: + the OPTIONAL entities
-    exported = {spec.table: spec for spec in plan(include_history=with_history, include_reviews=reviews)}
+    plan_runs = archive_has_plan_runs(schema_version, manifest.entities)   # TM-5: + the runs of the test plans
+    exported = {spec.table: spec for spec in plan(
+        include_history=with_history, include_reviews=reviews, include_plan_runs=plan_runs,
+    )}
     retired = frozenset(vocab.RETIRED_ENTITIES) - set(exported)
     by_table: dict[str, list[tuple[int, str]]] = {}
     for name in names:
@@ -647,7 +662,7 @@ def _check_entities(
     for table, entry in sorted(manifest.entities.items()):
         if entry.columns is not None and table not in retired:
             spec = exported[table]
-            known = column_names(row_model_for(spec)) - _hidden_columns(spec, schema_version, with_history)
+            known = column_names(row_model_for(spec)) - _hidden_columns(spec, schema_version, with_history, plan_runs)
             for column in entry.columns:
                 if column not in known:
                     raise ProjectImportFailed(
@@ -672,16 +687,26 @@ def _check_entities(
 
 
 def _left_out(raw: Mapping[str, Any]) -> dict[str, int]:
-    """The manifest's ``left_out`` block: how many rows of each ``LEFT_OUT_COUNTED`` table the source project had
-    (its signatures), which no archive carries. Only those tables and whole numbers above 0 are kept; an archive
-    from before has no block. It is a statement for the report, never a row count the import checks."""
+    """The manifest's ``left_out`` block: how many rows of each counted table the source project had (its
+    signatures; with the plan runs, the evidence files and defect links of their results), which no archive
+    carries. Only those tables and whole numbers above 0 are kept; an archive from before has no block. It is a
+    statement for the report, never a row count the import checks."""
     block = raw.get("left_out")
     if not isinstance(block, dict):
         return {}
     return {
-        table: count for table in LEFT_OUT_COUNTED
+        table: count for table in _LEFT_OUT_REASONS
         if isinstance(count := block.get(table), int) and not isinstance(count, bool) and 0 < count < 2**31
     }
+
+
+#: Every table an export may count in ``left_out`` → the reason its rows are reported as skipped under.
+_LEFT_OUT_REASONS: Mapping[str, str] = {**LEFT_OUT_COUNTED, **LEFT_OUT_WITH_PLAN_RUNS}
+
+
+def _plan_of(pre: "_Preflight") -> list[EntitySpec]:
+    """The entities this archive can carry, in the order they are checked and written."""
+    return plan(include_history=pre.has_history, include_reviews=pre.has_reviews, include_plan_runs=pre.has_plan_runs)
 
 
 def _single_row_tables() -> frozenset[str]:
@@ -720,16 +745,18 @@ def _validate_rows(zf: zipfile.ZipFile, manifest: _Manifest, pre: _Preflight) ->
     (an imported run is terminal, an imported pipeline terminal: nothing a sweep can claim). The in-memory
     id / natural-key checks run for the catalog and the BOUNDED parents only (a history table's unique
     indexes are enforced by Postgres inside the transaction, before anything outside Postgres is written);
-    the bounded parents' source ids, the runs' ``minio_prefix`` and the source project id are kept."""
+    the bounded parents' source ids, the runs' ``minio_prefix`` and the source project id are kept. The same
+    holds for the ``derived_ids`` tables (the items, results and steps of the runs of test plans)."""
     from app.services.project_export_entities import HISTORY_PREDICATES
 
     single = _single_row_tables()
-    for spec in plan(include_history=pre.has_history, include_reviews=pre.has_reviews):
+    for spec in _plan_of(pre):
         model = row_model_for(spec)
-        hidden = _hidden_columns(spec, pre.schema_version, pre.has_history)
+        hidden = _hidden_columns(spec, pre.schema_version, pre.has_history, pre.has_plan_runs)
         predicate = HISTORY_PREDICATES.get(spec.select_where) if spec.select_where else None
         bounded = spec.table in history.BOUNDED_PARENTS
-        track_ids = not spec.history or bounded
+        in_memory = not spec.history and not spec.derived_ids      # else Postgres enforces the unique keys
+        track_ids = in_memory or bounded
         ids_seen: set[uuid.UUID] = set()
         keys_seen: set[bytes] = set()
         active: list[tuple[str, str, uuid.UUID]] = []
@@ -759,7 +786,7 @@ def _validate_rows(zf: zipfile.ZipFile, manifest: _Manifest, pre: _Preflight) ->
                 if spec.table == "test_runs" and isinstance(source_id, uuid.UUID):
                     prefix = values.get("minio_prefix")
                     pre.run_prefixes[source_id] = prefix if isinstance(prefix, str) else None
-                if spec.natural_key and not spec.history:
+                if spec.natural_key and in_memory:
                     digest = _key_digest(tuple(values.get(c) for c in spec.natural_key))
                     if digest in keys_seen:
                         raise _invalid_row(spec.table, line, name, "duplicate " + "/".join(spec.natural_key))
@@ -963,6 +990,7 @@ def _preflight_sync(spool: IO[bytes], public_keys: Mapping[str, str]) -> _Prefli
             # whose stored prefixes rebuild_prefix accepts — a wrong value only makes every prefix refused (NULL)
             source_project_id=history.as_uuid(raw.get("project_id")),
             has_reviews=archive_has_reviews(schema_version, manifest.entities),
+            has_plan_runs=archive_has_plan_runs(schema_version, manifest.entities),
         )
         _validate_rows(zf, manifest, pre)                                   # (g)
         if pre.has_history:
@@ -1061,6 +1089,8 @@ class _Context:
     # deleted in the source) → ONE id of the copy's own, so the same gone case stays the same one everywhere
     gone_cases: dict[uuid.UUID, uuid.UUID] = dataclasses.field(default_factory=dict)
     baseline_digests: dict[uuid.UUID, Optional[str]] = dataclasses.field(default_factory=dict)   # source baseline → the archive's digest
+    run_sets: dict[uuid.UUID, uuid.UUID] = dataclasses.field(default_factory=dict)   # TM-5: source matrix_id → the copy's
+    id_namespace: uuid.UUID = dataclasses.field(default_factory=uuid.uuid4)          # of this import's derived ids
 
     @property
     def has_history(self) -> bool:
@@ -1077,7 +1107,16 @@ class _Context:
         bounded parent that is not in the archive), W24's remap for a catalog table; None when unresolved."""
         if self.history_remap is not None and table in HISTORY_TABLES:
             return self.history_remap.new_id(table, source)
+        if table in DERIVED_ID_TABLES:
+            return self.derived_id(source)
         return self.remap.get(table, {}).get(source)
+
+    def derived_id(self, source: Any) -> Optional[uuid.UUID]:
+        """The NEW id of a ``derived_ids`` row: computed from this import's own namespace and the source id, so
+        the same wherever the row is named, different in every import, and never a source id. Nothing is kept:
+        a reference to a row the archive does not hold is refused by its foreign key."""
+        src = history.as_uuid(source)
+        return uuid.uuid5(self.id_namespace, str(src)) if src is not None else None
 
     def case_ref(self, source: uuid.UUID) -> uuid.UUID:
         """The copy's id of the managed case ``source``, for a place that names a case WITHOUT a foreign key (a
@@ -1151,8 +1190,11 @@ def _entity_rules(ctx: _Context, spec: EntitySpec, values: dict[str, Any], sourc
         values["source_content_digest"] = values.get("content_digest")
         if isinstance(source_id, uuid.UUID):
             ctx.baseline_digests[source_id] = values.get("content_digest")
-    elif spec.table == "test_baseline_items" and isinstance(values.get("test_case_id"), uuid.UUID):
+    elif spec.table in ("test_baseline_items", "test_plan_run_items") and isinstance(values.get("test_case_id"), uuid.UUID):
         values["test_case_id"] = ctx.case_ref(values["test_case_id"])
+    elif spec.table == "test_plan_runs" and isinstance(values.get("matrix_id"), uuid.UUID):
+        # runs started together share this id and nothing else ties them: the copy's set gets an id of its own
+        values["matrix_id"] = ctx.run_sets.setdefault(values["matrix_id"], uuid.uuid4())
     elif spec.table == "project_retention_policies" and ctx.has_history:
         # §2.7: a history import pauses the copy's purge — the ONE inert rule that overrides the phase-1
         # drop of purge_paused_until, only with history (else the hourly purge would delete the history tonight)
@@ -1317,6 +1359,8 @@ def transform_row(ctx: _Context, spec: EntitySpec, values: dict[str, Any]) -> Op
     if "id" in table.c and table.c["id"].primary_key:
         if spec.history and ctx.history_remap is not None and isinstance(source_id, uuid.UUID):
             new_id = history.history_id(ctx.history_remap.job_id, source_id)   # no remap dict for history
+        elif spec.derived_ids and isinstance(source_id, uuid.UUID):
+            new_id = uuid.uuid5(ctx.id_namespace, str(source_id))               # no remap dict for these either
         else:
             new_id = uuid.uuid4()
             if isinstance(source_id, uuid.UUID):
@@ -1603,7 +1647,8 @@ async def _insert_entity(db: AsyncSession, zf: zipfile.ZipFile, ctx: _Context, s
         await _prune_unbounded_ids(db, ctx, spec, batch)
         await _insert_batch(db, table, batch)
         ctx.inserted[spec.table] += len(batch)
-    if spec.table == "test_plan_items" and _PLAN_STATUS not in _hidden_columns(spec, pre.schema_version, pre.has_history):
+    hidden = _hidden_columns(spec, pre.schema_version, pre.has_history, pre.has_plan_runs)
+    if spec.table == "test_plan_items" and _PLAN_STATUS not in hidden:
         await db.execute(plan_counts_statement(ctx.project_id))
     if spec.table == "test_baseline_items":
         await _settle_baseline_digests(db, ctx)
@@ -1877,7 +1922,7 @@ async def run_import(
         archive_sha256 = await asyncio.to_thread(sha256_of_file, work)
         public_keys = await compliance_signing.public_keys(db)
         pre = await asyncio.to_thread(_preflight_sync, work, public_keys)   # I-2 (a)…(h)
-        specs = plan(include_history=pre.has_history, include_reviews=pre.has_reviews)
+        specs = _plan_of(pre)
         total = len(specs)
         user_map = await _map_users(db, pre.directory)              # I-3
         adding = add_members and pre.people                         # W37 F-2: chosen AND the archive lists members
@@ -1936,8 +1981,8 @@ async def run_import(
         for table, rows in pre.retired.items():                     # W25d HYG-02: a dropped table's rows
             if rows > 0:
                 ctx.skipped[(table, None, "retired_table")] += rows
-        for table, rows in pre.left_out.items():                    # what no archive carries (signatures)
-            ctx.skipped[(table, None, LEFT_OUT_COUNTED[table])] += rows
+        for table, rows in pre.left_out.items():                    # what no archive carries (signatures …)
+            ctx.skipped[(table, None, _LEFT_OUT_REASONS[table])] += rows
         if pre.people and not add_members:                          # W37 F-2: listed, Add members not chosen
             for entity, listed in (("project_members", len(pre.members)), ("test_suite_owners", len(pre.suite_owners))):
                 if listed:

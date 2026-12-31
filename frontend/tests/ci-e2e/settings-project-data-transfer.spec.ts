@@ -78,6 +78,7 @@ const GENERATED = { name: 'history-export.zip', bytes: 60 * MB, lastModified: 1_
 const releaseSelect = (p: Page) => exportCard(p).locator('[data-export-release] select')
 const membersBox = (p: Page) => exportCard(p).getByRole('checkbox', { name: 'Include members and suite owners (with their e-mail addresses)' })
 const reviewsBox = (p: Page) => exportCard(p).getByRole('checkbox', { name: 'Include test case reviews and comments' })
+const planRunsBox = (p: Page) => exportCard(p).getByRole('checkbox', { name: 'Include test plan runs and their results' })
 const addMembersBox = (p: Page) => importCard(p).getByRole('checkbox', { name: 'Add members who have an account here (matched by e-mail)' })
 const keepReviewsBox = (p: Page) => importCard(p).getByRole('checkbox', { name: 'Keep test case reviews' })
 const TICKET_POST = /^\/api\/v1\/project-data-jobs\/[^/]+\/download-ticket$/
@@ -382,6 +383,20 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 1440, height: 900
       await expect(downloadButton(page)).toBeVisible(PROGRESS)
       await networkQuiet(page, api)
       expect(world.writes).toEqual([{ line: `POST /api/v1/projects/${P}/export`, body: { include_members: true, include_reviews: true } }])
+      expect(requestsTo(api, ESTIMATE), 'no history, no estimate').toEqual([])
+      await noAxiosWording(page)
+      assertHermetic(api, errors)
+    })
+
+    test('ADMIN: Include test plan runs → the export body names it alone, and no estimate is read', async ({ page }) => {
+      const world = projectDataWorld()
+      const { api, errors } = await openRollout(page, '/settings/project-data', { handlers: world.handlers, ready: exportCard, user: ADMIN })
+      await expect(planRunsBox(page)).not.toBeChecked()
+      await planRunsBox(page).check()
+      await exportButton(page).click()
+      await expect(downloadButton(page)).toBeVisible(PROGRESS)
+      await networkQuiet(page, api)
+      expect(world.writes).toEqual([{ line: `POST /api/v1/projects/${P}/export`, body: { include_plan_runs: true } }])
       expect(requestsTo(api, ESTIMATE), 'no history, no estimate').toEqual([])
       await noAxiosWording(page)
       assertHermetic(api, errors)

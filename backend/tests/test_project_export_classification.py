@@ -68,6 +68,8 @@ SCHEMA_V1_REQUIRED_COLUMNS = frozenset({
     "test_strategy_versions.version", "test_strategy_versions.name", "test_strategy_versions.change_type",
     "test_baselines.name", "test_baselines.source_kind", "test_baselines.item_count", "test_baselines.content_digest",
     "test_baseline_items.test_case_id", "test_baseline_items.case_version", "test_baseline_items.case_title",
+    # Project archives (deliberate): and the environments the test plans are run on.
+    "test_environments.name", "test_environments.type",
     "release_gate_policies.version", "release_gate_policies.name", "release_gate_policies.rules",
     "release_attribution_rules.name", "release_attribution_rules.match_field",
     "release_attribution_rules.match_pattern", "release_attribution_rules.target_release_name",
@@ -106,6 +108,15 @@ SCHEMA_V2_HISTORY_REQUIRED_COLUMNS = frozenset({
 # Guard (7') the same pin for the OPTIONAL entities (W37 F-7): a schema-3 archive with reviews always carries these.
 SCHEMA_V3_OPTIONAL_REQUIRED_COLUMNS = frozenset({"test_case_comments.content"})
 
+# Guard (7') and for the runs of the test plans: an archive with Include test plan runs always carries these.
+SCHEMA_V4_PLAN_RUNS_REQUIRED_COLUMNS = frozenset({
+    "test_plan_runs.number", "test_plan_runs.name", "test_plan_runs.source",
+    "test_plan_run_items.test_case_id", "test_plan_run_items.case_version", "test_plan_run_items.case_title",
+    "test_plan_run_results.number", "test_plan_run_results.status", "test_plan_run_results.recorded_at",
+    "test_plan_run_results.source",
+    "test_plan_run_step_results.step_number", "test_plan_run_step_results.status",
+})
+
 # Guard (6') phase 1's 29 catalog entities, in phase 1's order, the requirements of TM-7 (migration 0310) before
 # the links that point to them, the folders, custom fields, shared steps and templates of TM-6 (0311 to 0313)
 # before the cases, and the saved versions of plans and strategies and the baselines of TM-3 (0284 to 0286) after
@@ -115,7 +126,8 @@ PHASE_1_PLAN = (
     "shared_step_blocks", "shared_step_versions", "test_case_templates", "managed_test_cases", "test_case_versions", "requirements",
     "test_case_requirement_links", "dismissed_duplicate_pairs", "canonical_test_cases", "test_plans", "test_plan_items",
     "test_plan_versions", "test_strategies", "test_strategy_versions",
-    "releases", "release_phases", "test_baselines", "test_baseline_items", "release_gate_policies", "release_attribution_rules",
+    "releases", "release_phases", "test_environments", "test_baselines", "test_baseline_items",
+    "release_gate_policies", "release_attribution_rules",
     "quarantine_lifecycle_policies", "notification_transition_policies", "team_notification_channels",
     "webhook_subscriptions", "github_integrations", "gitlab_integrations", "service_ownership_rules",
     "project_retention_policies", "workflow_definitions", "project_workflow_defaults", "agent_configs",
@@ -265,6 +277,40 @@ def test_6_both_plans_are_phase_1_then_history():
         list(PHASE_1_PLAN) + optional + list(e.HISTORY_TABLES)
     )
     assert e.order_problems(e.CATALOG + e.OPTIONAL) == []
+    # Project archives: the runs of the test plans join ONLY when chosen, after the reviews, before history
+    runs = ["test_plan_runs", "test_plan_run_items", "test_plan_run_results", "test_plan_run_step_results"]
+    assert list(e.PLAN_RUN_TABLES) == runs
+    assert [s.table for s in e.plan(include_plan_runs=True)] == list(PHASE_1_PLAN) + runs
+    assert [s.table for s in e.plan(include_reviews=True, include_plan_runs=True)] == list(PHASE_1_PLAN) + optional + runs
+    assert [s.table for s in e.plan(include_history=True, include_plan_runs=True)] == (
+        list(PHASE_1_PLAN) + runs + list(e.HISTORY_TABLES)
+    )
+    assert e.order_problems(e.CATALOG + e.PLAN_RUNS) == []
+    assert all(not s.history for s in e.PLAN_RUNS)
+
+
+def test_6_tables_with_computed_ids_leave_their_unique_keys_to_postgres():
+    # Project archives: the items, results and steps of the runs of test plans can be millions of rows. The import
+    # computes each new id from the source id and keeps none in memory, so nothing that needs a remembered id
+    # or an in-memory key may be declared on them, and a real unique constraint must stand in for each key.
+    derived = [spec for spec in e.EXPORTED if spec.derived_ids]
+    assert [spec.table for spec in derived] == [
+        "test_plan_run_items", "test_plan_run_results", "test_plan_run_step_results",
+    ]
+    assert e.DERIVED_ID_TABLES == {spec.table for spec in derived}
+    unique = {
+        "test_plan_run_items": {"run_id", "test_case_id"},
+        "test_plan_run_results": {"run_item_id", "number"},
+        "test_plan_run_step_results": {"result_id", "step_number"},
+    }
+    for spec in derived:
+        assert not spec.history and not spec.natural_key and not spec.self_fks and not spec.history_fks, spec.table
+        assert not spec.json_id_paths and not spec.null_unless, spec.table
+        table = TABLES[spec.table]
+        keys = [{c.name for c in k.columns} for k in table.constraints if k.__class__.__name__ == "UniqueConstraint"]
+        keys += [{c.name for c in i.columns} for i in table.indexes if i.unique]
+        assert unique[spec.table] in keys, f"{spec.table}: no unique constraint on {sorted(unique[spec.table])}"
+        assert [c.name for c in table.primary_key.columns] == ["id"], spec.table
 
 
 def test_6_history_fks_are_second_pass_columns_of_catalog_entities_pointing_at_history():
@@ -312,6 +358,22 @@ def test_6_the_columns_of_each_schema_differ_exactly_where_pinned():
     for spec in e.EXPORTED:
         for version in (3, 4):
             assert e.exported_columns(spec, schema_version=version, history=False) == e.exported_columns(spec), spec.table
+    # Project archives: with the runs of the test plans the plan items show the newest run, so their results
+    # travel without history too — all but the pointer into the run history, which has nothing to point to
+    items = e.spec_for("test_plan_items")
+    shown = _PLAN_EXECUTION - {"test_case_result_id"}
+    for version in (3, 4):
+        with_runs = set(e.exported_columns(items, schema_version=version, history=False, plan_runs=True))
+        assert with_runs - set(e.exported_columns(items)) == shown
+        assert e.hidden_columns(items, schema_version=version, history=False, plan_runs=True) == {"test_case_result_id"}
+        assert e.hidden_columns(items, schema_version=version, history=True, plan_runs=True) == frozenset()
+    assert _PLAN_EXECUTION <= e.hidden_columns(items, schema_version=1, history=False, plan_runs=True)
+    for spec in e.EXPORTED:                      # and no other entity changes with the runs
+        if spec.table != "test_plan_items":
+            for history in (False, True):
+                assert e.exported_columns(spec, schema_version=4, history=history, plan_runs=True) == (
+                    e.exported_columns(spec, schema_version=4, history=history)
+                ), spec.table
     # the gating is the spec's: schema3_columns are only ever F-W30-3's, on a catalog entity
     gated = {spec.table: set(spec.schema3_columns) for spec in e.EXPORTED if spec.schema3_columns}
     assert gated == {"test_plan_items": _PLAN_EXECUTION}
@@ -346,7 +408,7 @@ def test_6_the_has_history_rule():
 
 
 #: What an export of each schema carries, as a digest of its tables and columns.
-_WRITTEN = {4: "efdc18902b7d035b"}
+_WRITTEN = {4: "63cb119771fca15f"}
 
 
 def test_6_a_table_or_column_more_needs_a_new_schema_version():
@@ -361,12 +423,13 @@ def test_6_a_table_or_column_more_needs_a_new_schema_version():
 
 
 def test_6_plan_is_topologically_sorted():
-    assert [s.table for s in e.plan(include_history=True, include_reviews=True)] == list(e.EXPORTED_TABLES)
+    everything = e.plan(include_history=True, include_reviews=True, include_plan_runs=True)
+    assert [s.table for s in everything] == list(e.EXPORTED_TABLES)
     assert e.plan()[0].table == "projects" and e.plan()[0].scope == e.SCOPE_ROOT
     assert e.order_problems() == []
     # every fks / parent edge points at an EXPORTED table that precedes the child
     position = {t: i for i, t in enumerate(e.EXPORTED_TABLES)}
-    for i, spec in enumerate(e.plan(include_history=True, include_reviews=True)):
+    for i, spec in enumerate(everything):
         parents = dict(spec.fks)
         parents.update({c: t for c, t in spec.null_unless.items() if t != spec.table and c not in spec.history_fks})
         if spec.parent is not None:
@@ -521,7 +584,8 @@ def _required_without_default(specs: tuple[e.EntitySpec, ...]) -> set[str]:
 def test_7_a_new_not_null_column_without_a_default_is_a_deliberate_decision():
     for specs, pin, version in ((e.CATALOG, SCHEMA_V1_REQUIRED_COLUMNS, "SCHEMA_V1_REQUIRED_COLUMNS"),
                                 (e.HISTORY, SCHEMA_V2_HISTORY_REQUIRED_COLUMNS, "SCHEMA_V2_HISTORY_REQUIRED_COLUMNS"),
-                                (e.OPTIONAL, SCHEMA_V3_OPTIONAL_REQUIRED_COLUMNS, "SCHEMA_V3_OPTIONAL_REQUIRED_COLUMNS")):
+                                (e.OPTIONAL, SCHEMA_V3_OPTIONAL_REQUIRED_COLUMNS, "SCHEMA_V3_OPTIONAL_REQUIRED_COLUMNS"),
+                                (e.PLAN_RUNS, SCHEMA_V4_PLAN_RUNS_REQUIRED_COLUMNS, "SCHEMA_V4_PLAN_RUNS_REQUIRED_COLUMNS")):
         found = _required_without_default(specs)
         new = sorted(found - pin)
         assert not new, (
@@ -619,16 +683,28 @@ def test_8_pinned_counts():
     # TM-1 I3, I7 (deliberate): + test_case_imports, test_case_import_rows under EXCLUDED, job_or_outbox (110 → 112)
     # Project archives (deliberate): test_plan_versions, test_strategy_versions, test_baselines and
     # test_baseline_items move from EXCLUDED to EXPORTED, with what they are versions or sets of (64 → 68, 112 → 108)
-    assert counts == (68, 108, 33), (
+    # Project archives (deliberate): test_environments and the four tables of the runs of test plans move from
+    # EXCLUDED to EXPORTED (68 → 73, 108 → 103); the evidence files and defect links of the results stay
+    assert counts == (73, 103, 33), (
         f"EXPORTED / EXCLUDED / NOT_PROJECT_SCOPED = {counts}: a table was added or moved — "
         "classify it in project_export_entities.py and update this pin deliberately"
     )
     assert sum(counts) == len(TABLES)
-    assert (len(e.CATALOG), len(e.OPTIONAL), len(e.HISTORY)) == (39, 2, 27)
+    assert (len(e.CATALOG), len(e.OPTIONAL), len(e.PLAN_RUNS), len(e.HISTORY)) == (40, 2, 4, 27)
     assert e.OPTIONAL_REASON == "exported only when the exporter ticks Include reviews"
     # without Include reviews they are left out exactly as W24 did — under their W24 reason (a schema-1 manifest)
     assert dict(e.OPTIONAL_UNTICKED_REASONS) == {t: "per_user_state" for t in e.OPTIONAL_TABLES}
     assert set(e.OPTIONAL_UNTICKED_REASONS.values()) <= set(EXCLUSION_REASONS)
+    # without Include test plan runs the runs are left out as they were before they could travel
+    assert dict(e.PLAN_RUNS_UNTICKED_REASONS) == {t: "audit_or_activity" for t in e.PLAN_RUN_TABLES}
+    # what hangs off a result and stays in every archive, counted only beside the runs
+    assert dict(e.LEFT_OUT_WITH_PLAN_RUNS) == {
+        "test_plan_run_evidence": "evidence_file", "test_plan_run_result_defects": "defect_link",
+    }
+    assert e.EXCLUDED["test_plan_run_evidence"] == "artefact_or_index"
+    assert e.EXCLUDED["test_plan_run_result_defects"] == "external_tracker"
+    assert not set(e.LEFT_OUT_COUNTED) & set(e.LEFT_OUT_WITH_PLAN_RUNS)
+    assert set(e.LEFT_OUT_COUNTED) | set(e.LEFT_OUT_WITH_PLAN_RUNS) <= set(e.EXCLUDED)
     assert sum(1 for r in e.EXCLUDED.values() if r == "run_history") == 0   # W30: the reason retired
 
 

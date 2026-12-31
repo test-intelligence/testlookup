@@ -1379,6 +1379,7 @@ class ProjectExportRequest(BaseModel):
     # ── W37 F-2 / F-7 (contract §2.1): independent of history ──
     include_members: bool = False                  # the project's human members + suite owners, with e-mails
     include_reviews: bool = False                  # the test case reviews + comments
+    include_plan_runs: bool = False                # TM-5: every run of the test plans, with its results and steps
 
 
 class ProjectExportEstimate(BaseModel):
@@ -1411,9 +1412,11 @@ class ProjectDataOptions(BaseModel):
     include_reviews: bool = False
     add_members: bool = False
     keep_reviews: bool = False
+    include_plan_runs: bool = False                  # TM-5: the export's Include test plan runs
 
     _SET_ONLY: ClassVar[tuple[str, ...]] = (          # W37 keys left out of the echo while unset
         "history_release_id", "include_members", "include_reviews", "add_members", "keep_reviews",
+        "include_plan_runs",
     )
 
     @model_serializer(mode="wrap")

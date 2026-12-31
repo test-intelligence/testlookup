@@ -1010,6 +1010,60 @@ async def test_a_catalog_round_trip_still_drops_the_plan_execution_results(env):
     assert await _plan_counters(env, job.project_id) == [(1, 0, 0, 0, 0)]     # total_cases as exported, the rest 0
 
 
+async def test_the_plan_runs_travel_beside_the_run_history_when_both_are_chosen(env):
+    """Include run history + Include test plan runs: the 2 GB archive carries both. The runs of the test plans
+    arrive whole, and the plan items still point at the copy's case of the automated run."""
+    from app.models.schemas import ProjectDataOptions
+    from app.services.project_export_entities import PLAN_RUN_TABLES
+    from app.services.project_import_history import history_id
+    from tests.integration.project_transfer_seed import exported_counts
+
+    seed = env.seeded
+    options = ProjectDataOptions(include_history=True, history_days=None, max_runs=2000, include_plan_runs=True)
+    export, archive = await _export(env.sessions, env.storage, env.runner, project_id=seed.project_id,
+                                    actor=env.admin, history=True, options=options)
+    assert export.options == {"include_history": True, "history_days": None, "max_runs": 2000,
+                              "include_plan_runs": True}
+    manifest = json.loads(_members(archive)["manifest.json"])
+    assert {table: manifest["entities"][table]["rows"] for table in PLAN_RUN_TABLES} == seed.plan_run_counts
+    assert manifest["left_out"] == {
+        "test_signatures": 1, "test_plan_run_evidence": 1, "test_plan_run_result_defects": 1}
+    assert "history" in manifest and set(_PLAN_EXECUTION) <= set(manifest["entities"]["test_plan_items"]["columns"])
+    left_out = {table for tables in manifest["excluded"].values() for table in tables}
+    assert not left_out & set(PLAN_RUN_TABLES), "a table that travels is not listed as left out"
+    assert {"test_plan_run_evidence", "test_plan_run_result_defects"} <= left_out
+
+    job = await _import_parted(env, archive)
+    assert job.status == "succeeded", (job.error_code, job.error)
+    async with env.sessions() as db:
+        source = await exported_counts(db, seed.project_id, include_plan_runs=True)
+        copy = await exported_counts(db, job.project_id, include_plan_runs=True)
+    assert {table: copy[table] for table in PLAN_RUN_TABLES} == seed.plan_run_counts
+    assert {table: job.report["inserted"][table] for table in PLAN_RUN_TABLES} == seed.plan_run_counts
+    assert copy == source
+    for table in PLAN_RUN_TABLES:
+        assert not await _ids(env, table, job.project_id) & await _ids(env, table, seed.project_id), table
+    # the plan item: the manual result AND the pointer to the copy's case of the same automated run
+    items = await _plan_items(env, job.project_id)
+    assert items[CHARGED]["test_case_result_id"] == history_id(job.id, seed.ids["run_case_charge"])
+    assert items[CHARGED]["execution_status"] == "passed"
+    # each run's first case is the copy's own case, with the source's outcome
+    rows = await _scalar_rows(env, (
+        "SELECT r.number, i.status, i.result_count, c.project_id FROM test_plan_run_items i "
+        "JOIN test_plan_runs r ON r.id = i.run_id JOIN managed_test_cases c ON c.id = i.test_case_id "
+        "WHERE r.project_id = :p ORDER BY r.number"), p=job.project_id)
+    assert rows == [(1, "passed", 2, job.project_id), (2, "not_run", 0, job.project_id),
+                    (3, "not_run", 0, job.project_id)]
+    skipped = {(s["entity"], s["reason"]): s["count"] for s in job.report["skipped"]}
+    assert skipped[("test_plan_run_evidence", "evidence_file")] == 1
+    assert skipped[("test_plan_run_result_defects", "defect_link")] == 1
+
+
+async def _scalar_rows(env: Any, sql: str, **params: Any) -> list[tuple[Any, ...]]:
+    async with env.sessions() as db:
+        return [tuple(row) for row in (await db.execute(text(sql), params)).all()]
+
+
 @pytest_asyncio.fixture(loop_scope="module", scope="module")
 async def windowed(env):
     """A 30-DAY history export of the seed (the 45-day-old run stays behind) and its import."""

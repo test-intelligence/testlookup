@@ -27,6 +27,7 @@ from __future__ import annotations
 
 ARCHIVE_FORMAT = "testlookup.project-export"   # manifest["format"]; anything else → refused "not_a_project_export"
 SCHEMA_VERSION = 4                             # TM-9 M5: what every export writes; > max(SUPPORTED) → "schema_newer"; < 1 / not int → "schema_unknown"
+PLAN_RUNS_SCHEMA_VERSION = 4                   # the first that may carry the runs of the test plans (Include test plan runs)
 PEOPLE_SCHEMA_VERSION = 3                      # W37: the first with members, reviews and plan execution results; no longer written, still read
 HISTORY_SCHEMA_VERSION = 2                     # W30's history archive: no longer written, still read (always carries history)
 CATALOG_SCHEMA_VERSION = 1                     # phase 1's settings + catalog archive: no longer written, still read
@@ -208,6 +209,8 @@ SKIP_REASONS = {      # import_report.skipped[*] / cleared[*].reason → the sen
     "row_unresolved": "it pointed at a row that is not in the export",   # optional FK → NULL (cleared[]); required FK → row skipped (skipped[])
     "retired_table": "the table no longer exists in this version",    # a RETIRED_ENTITIES table listed with rows (skipped[], column null)
     "signature": "a signature stays with the project it was made in",   # manifest left_out.test_signatures (skipped[], column null)
+    "evidence_file": "a file attached to a result stays with the project it was added in",   # manifest left_out.test_plan_run_evidence
+    "defect_link": "a defect is a ticket in the source project's tracker",                     # manifest left_out.test_plan_run_result_defects
     # ── W30 run history (entity = a table, a collection or "objects") ──
     "run_not_exported": "its run is not in the export",                       # a history row / document / object whose run was not exported
     "pipeline_not_terminal": "its AI pipeline was still running at export",   # pipeline + stage results skipped at export (manifest)

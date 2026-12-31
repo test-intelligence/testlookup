@@ -633,6 +633,10 @@ async def test_a_bad_export_body_reads_its_sentence_and_creates_nothing(
     ({"include_members": True, "include_reviews": True, "include_history": False},
      {"include_members": True, "include_reviews": True}),
     ({"include_members": False, "include_reviews": False}, {}),
+    # TM-5: Include test plan runs, alone and beside the others
+    ({"include_plan_runs": True}, {"include_plan_runs": True}),
+    ({"include_plan_runs": True, "include_reviews": True}, {"include_reviews": True, "include_plan_runs": True}),
+    ({"include_plan_runs": False}, {}),
 ])
 async def test_members_and_reviews_are_stored_and_echoed_only_when_ticked_without_the_history_limits(
     factory: Any, world: Any, dispatched: _Dispatched, body: dict, stored: dict,
@@ -658,16 +662,19 @@ async def test_members_with_history_keep_the_w30_keys_exact_and_add_only_theirs(
     async with _client(factory, world.lead) as client:
         answer = await client.post(f"/api/v1/projects/{world.project.id}/export", json={
             "include_history": True, "history_days": 90, "max_runs": 500, "include_reviews": True,
+            "include_plan_runs": True,
         })
     assert answer.status_code == 202, answer.text
-    expected = {"include_history": True, "history_days": 90, "max_runs": 500, "include_reviews": True}
+    expected = {"include_history": True, "history_days": 90, "max_runs": 500, "include_reviews": True,
+                "include_plan_runs": True}
     assert answer.json()["options"] == expected and dispatched.options == [HISTORY_LIMITS]
     async with factory() as db:
         row = await db.get(ProjectDataJob, uuid.UUID(answer.json()["id"]))
     assert row.options == expected
 
 
-@pytest.mark.parametrize("body", [{"include_members": "maybe"}, {"include_reviews": [1]}, {"include_people": True}])
+@pytest.mark.parametrize("body", [{"include_members": "maybe"}, {"include_reviews": [1]}, {"include_people": True},
+                                  {"include_plan_runs": "all"}, {"include_runs": True}])
 async def test_a_bad_members_or_reviews_flag_is_422_and_creates_nothing(
     factory: Any, world: Any, dispatched: _Dispatched, body: dict,
 ) -> None:

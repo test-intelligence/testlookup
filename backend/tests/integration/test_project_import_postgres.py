@@ -552,6 +552,11 @@ async def _assert_versions_and_baselines(env, new_id: uuid.UUID, report: dict[st
     assert json.loads(_members(env.archive)["manifest.json"])["left_out"] == {"test_signatures": 1}
     assert {"entity": "test_signatures", "column": None, "reason": "signature", "count": 1} in report["skipped"]
     assert await _scalar(env, "SELECT count(*) FROM test_signatures WHERE project_id = :p", p=new_id) == 0
+    # The environments are setup and arrive with every archive; the runs only when the exporter chose them.
+    names = "SELECT array_agg(name ORDER BY name) FROM test_environments WHERE project_id = :p"
+    assert await _scalar(env, names, p=new_id) == ["Chrome 131", "Staging"]
+    assert await _scalar(env, "SELECT count(*) FROM test_plan_runs WHERE project_id = :p", p=new_id) == 0
+    assert not set(report["inserted"]) & {"test_plan_runs", "test_plan_run_items", "test_plan_run_results"}
 
 
 async def _assert_inert(env, new_id: uuid.UUID, report: dict[str, Any]) -> None:
@@ -619,6 +624,208 @@ async def _assert_isolated(env, new_id: uuid.UUID, in_review: int, report: dict[
     seeded_people |= {env.seeded.admin_id, env.seeded.author_id, env.seeded.assignee_id}
     assert not members & seeded_people                                    # an archive never grants access
     assert not set(vocab.REVIEW_RESET_STATES) & set(await _column_values(env, "managed_test_cases", "status", new_id))
+
+
+# ── 1b. the runs of the test plans (Include test plan runs) ─────────────────
+
+
+async def _export(env, **options: Any) -> bytes:
+    """An export of the seeded project with ``options``, through the real runner."""
+    from app.models.postgres import Project, ProjectDataJob
+    from app.models.schemas import ProjectDataOptions
+    from app.services import project_data_job_service as jobs
+    from app.services.compliance_pack_service import COMPLIANCE_BUCKET
+
+    async with env.sessions() as db:
+        source = await db.get(Project, env.seeded.project_id)
+        job = await jobs.create_export_job(db, project=source, actor=env.admin, options=ProjectDataOptions(**options))
+        await db.commit()
+    await env.runner.run_export_job(job.id, storage=env.storage, session_factory=env.sessions)
+    async with env.sessions() as db:
+        done = await db.get(ProjectDataJob, job.id)
+    assert done.status == "succeeded", (done.error_code, done.error)
+    assert done.options == {flag: True for flag in options}
+    return await env.storage.get_object_content(done.storage_key, bucket=COMPLIANCE_BUCKET)
+
+
+async def _rows(env, sql: str, project_id: uuid.UUID) -> list[tuple[Any, ...]]:
+    async with env.sessions() as db:
+        return [tuple(row) for row in (await db.execute(text(sql), {"p": project_id})).all()]
+
+
+_RUNS = (
+    "SELECT r.number, r.name, r.state, r.source, r.plan_version, r.release_name, r.build, r.environment_name, "
+    "r.created_at, r.closed_at, c.username, k.username, e.name, l.name, e.project_id, l.project_id, t.project_id "
+    "FROM test_plan_runs r JOIN test_plans t ON t.id = r.plan_id "
+    "LEFT JOIN test_environments e ON e.id = r.environment_id LEFT JOIN releases l ON l.id = r.release_id "
+    "LEFT JOIN users c ON c.id = r.created_by_id LEFT JOIN users k ON k.id = r.closed_by_id "
+    "WHERE r.project_id = :p ORDER BY r.number"
+)
+_RUN_ITEMS = (
+    "SELECT r.number, i.order_index, i.case_title, i.suite_name, i.case_version, i.status, i.result_count, "
+    "i.executed_at, u.username, c.title, pi.plan_id = r.plan_id "
+    "FROM test_plan_run_items i JOIN test_plan_runs r ON r.id = i.run_id "
+    "LEFT JOIN users u ON u.id = i.executed_by_id LEFT JOIN managed_test_cases c ON c.id = i.test_case_id "
+    "LEFT JOIN test_plan_items pi ON pi.id = i.plan_item_id "
+    "WHERE r.project_id = :p ORDER BY r.number, i.order_index"
+)
+_RUN_RESULTS = (
+    "SELECT r.number, i.order_index, x.number, x.status, x.duration_minutes, x.case_version, x.recorded_at, "
+    "x.source, u.username FROM test_plan_run_results x JOIN test_plan_run_items i ON i.id = x.run_item_id "
+    "JOIN test_plan_runs r ON r.id = i.run_id LEFT JOIN users u ON u.id = x.recorded_by_id "
+    "WHERE r.project_id = :p ORDER BY r.number, i.order_index, x.number"
+)
+_RUN_STEPS = (
+    "SELECT r.number, i.order_index, x.number, s.step_number, s.status FROM test_plan_run_step_results s "
+    "JOIN test_plan_run_results x ON x.id = s.result_id JOIN test_plan_run_items i ON i.id = x.run_item_id "
+    "JOIN test_plan_runs r ON r.id = i.run_id WHERE r.project_id = :p "
+    "ORDER BY r.number, i.order_index, x.number, s.step_number"
+)
+_PLAN_ITEMS = (
+    "SELECT i.execution_status, i.executed_at, i.actual_duration_minutes, i.executed_case_version, u.username, "
+    "t.total_cases, t.executed_cases, t.passed_cases, t.failed_cases, t.blocked_cases "
+    "FROM test_plan_items i JOIN test_plans t ON t.id = i.plan_id LEFT JOIN users u ON u.id = i.executed_by_id "
+    "WHERE t.project_id = :p ORDER BY i.order_index"
+)
+
+
+async def test_an_archive_with_the_plan_runs_copies_every_run_result_and_step(env):
+    from app.models.postgres import Base
+    from app.services.project_export_entities import PLAN_RUN_TABLES
+    from tests.integration.project_transfer_seed import PLAN_RUN_BUILD, exported_counts
+
+    seeded = env.seeded
+    archive = await _export(env, include_plan_runs=True)
+    manifest = json.loads(_members(archive)["manifest.json"])
+    assert {table: manifest["entities"][table]["rows"] for table in PLAN_RUN_TABLES} == seeded.plan_run_counts
+    assert manifest["left_out"] == {
+        "test_signatures": 1, "test_plan_run_evidence": 1, "test_plan_run_result_defects": 1,
+    }
+    assert "history" not in manifest and manifest["schema_version"] == 4
+
+    job = await _import(env, archive, name=f"Runs copy {env.tag}")
+    assert job.status == "succeeded", (job.error_code, job.error)
+    new_id, report = job.project_id, job.report
+    async with env.sessions() as db:
+        source_counts = await exported_counts(db, seeded.project_id, include_plan_runs=True)
+        new_counts = await exported_counts(db, new_id, include_plan_runs=True)
+    assert new_counts == source_counts == report["inserted"] == job.counts
+    assert {table: new_counts[table] for table in PLAN_RUN_TABLES} == seeded.plan_run_counts
+
+    # No row of the copy has an id of the source's.
+    for table_name in PLAN_RUN_TABLES:
+        mine = set(await _column_values(env, table_name, "id", new_id))
+        assert mine and not mine & set(await _column_values(env, table_name, "id", seeded.project_id)), table_name
+
+    # The runs read as they did: number, name, state, dates, what they ran on, who started and closed them.
+    before, after = await _rows(env, _RUNS, seeded.project_id), await _rows(env, _RUNS, new_id)
+    assert [row[:14] for row in after] == [row[:14] for row in before]
+    assert [(row[0], row[2], row[6], row[12], row[13]) for row in after] == [
+        (1, "closed", PLAN_RUN_BUILD, "Staging", "2026.11"), (2, "closed", PLAN_RUN_BUILD, "Chrome 131", "2026.11"),
+        (3, "open", None, None, None),
+    ]
+    assert [(row[10], row[11]) for row in after[:2]] == [(seeded.usernames["author"], seeded.usernames["admin"])] * 2
+    # Their plan, release and environment are the copy's own.
+    assert {owner for row in after for owner in row[14:] if owner is not None} == {new_id}
+    # Runs that were started together are still one set, under an id of the copy's own.
+    sets = await _column_values(env, "test_plan_runs", "matrix_id", new_id)
+    together = [value for value in sets if value is not None]
+    assert len(sets) == 3 and len(together) == 2 and len(set(together)) == 1
+    assert together[0] != seeded.ids["run_set"]
+
+    # Each case of each run: the copy's case and plan item, the same outcome, nobody assigned.
+    before, after = await _rows(env, _RUN_ITEMS, seeded.project_id), await _rows(env, _RUN_ITEMS, new_id)
+    assert after == before
+    assert [(row[0], row[1], row[5], row[6], row[9], row[10]) for row in after] == [
+        (1, 0, "passed", 2, "Checkout charges the saved card", True), (1, 1, "skipped", 1, None, None),
+        (2, 0, "not_run", 0, "Checkout charges the saved card", True),
+        (3, 0, "not_run", 0, "Checkout charges the saved card", True),
+    ]
+    cases = set(await _column_values(env, "test_plan_run_items", "test_case_id", new_id))
+    charge = await _scalar(env, (
+        "SELECT id FROM managed_test_cases WHERE project_id = :p AND title = 'Checkout charges the saved card'"
+    ), p=new_id)
+    [gone] = cases - {charge}
+    # The case that was deleted since is the one the plan's first saved version names, and no case anywhere.
+    listed = await _scalar(env, (
+        "SELECT v.items FROM test_plan_versions v JOIN test_plans t ON t.id = v.plan_id "
+        "WHERE t.project_id = :p AND v.version = 1"
+    ), p=new_id)
+    assert str(gone) in {item["test_case_id"] for item in listed} and gone != seeded.ids["case_gone"]
+    assert await _scalar(env, "SELECT count(*) FROM managed_test_cases WHERE id = :g", g=gone) == 0
+    for column in ("assigned_to_id", "assigned_by_id", "assigned_at"):
+        assert set(await _column_values(env, "test_plan_run_items", column, new_id)) == {None}, column
+    cleared = {(c["entity"], c["column"], c["reason"]): c["count"] for c in report["cleared"]}
+    assert cleared[("test_plan_run_items", "assigned_to_id", "assignment")] == 1
+
+    # Every result and step, in order; the notes without the secrets typed into them.
+    assert await _rows(env, _RUN_RESULTS, new_id) == await _rows(env, _RUN_RESULTS, seeded.project_id)
+    assert [row[:4] for row in await _rows(env, _RUN_RESULTS, new_id)] == [
+        (1, 0, 1, "failed"), (1, 0, 2, "passed"), (1, 1, 1, "skipped"),
+    ]
+    assert await _rows(env, _RUN_STEPS, new_id) == await _rows(env, _RUN_STEPS, seeded.project_id) == [
+        (1, 0, 1, 1, "passed"), (1, 0, 1, 2, "failed"), (1, 0, 2, 1, "passed"), (1, 0, 2, 2, "passed"),
+    ]
+    notes = [note for note in await _column_values(env, "test_plan_run_results", "notes", new_id) if note]
+    assert len(notes) == 1 and notes[0].startswith("Declined at the gateway.") and "ghp_" not in notes[0]
+    [step_note] = [note for note in await _column_values(env, "test_plan_run_step_results", "note", new_id) if note]
+    assert step_note.startswith("The sandbox answered 402") and "eyJ" not in step_note
+    assert set(await _column_values(env, "test_plan_run_results", "audit_log_id", new_id)) == {None}
+    for value in seeded.sentinels.values().values():
+        assert value.encode() not in archive
+
+    # The file and the defect of the failed result stay behind, and the report says so.
+    results = await _column_values(env, "test_plan_run_results", "id", new_id)
+    async with env.sessions() as db:
+        for table_name in ("test_plan_run_evidence", "test_plan_run_result_defects"):
+            table = Base.metadata.tables[table_name]
+            hanging = select(func.count()).select_from(table).where(table.c.result_id.in_(results))
+            assert (await db.execute(hanging)).scalar_one() == 0, table_name
+    assert {"entity": "test_plan_run_evidence", "column": None, "reason": "evidence_file", "count": 1} in report["skipped"]
+    assert {"entity": "test_plan_run_result_defects", "column": None, "reason": "defect_link", "count": 1} in report["skipped"]
+    assert str(seeded.excluded["test_plan_run_evidence"][0]).encode() not in archive
+
+    # The plan shows what it showed in the source, counters included; nothing points into a run history.
+    assert await _rows(env, _PLAN_ITEMS, new_id) == await _rows(env, _PLAN_ITEMS, seeded.project_id)
+    assert (await _rows(env, _PLAN_ITEMS, new_id))[0][:1] == ("passed",)
+    assert set(await _column_values(env, "test_plan_items", "test_case_result_id", new_id)) == {None}
+    [plan_note] = [n for n in await _column_values(env, "test_plan_items", "execution_notes", new_id) if n]
+    assert plan_note.startswith("Passed after re-auth") and "eyJ" not in plan_note
+
+
+def _a_result_of_no_run(archive: bytes) -> bytes:
+    """The archive with one more result, of a case of a run the archive does not hold."""
+    name = "entities/test_plan_run_results/part-0001.jsonl"
+    part = _members(archive)[name]
+    stray = {**json.loads(part.decode("utf-8").splitlines()[0]), "id": str(uuid.uuid4()),
+             "run_item_id": str(uuid.uuid4())}
+    body = part + json.dumps(stray, sort_keys=True).encode("utf-8") + b"\n"
+
+    def count(manifest: dict[str, Any]) -> None:
+        manifest["entities"]["test_plan_run_results"]["rows"] += 1
+
+    return _rewrap(archive, replace={name: body}, manifest=count, relist=True, unsign=True)
+
+
+async def test_a_result_of_a_run_the_archive_does_not_hold_fails_the_import_and_leaves_nothing(env):
+    """Run items, results and steps get ids computed from the archive's, so nothing remembers which of them
+    arrived: a result that names a missing case of a run is refused by its foreign key, and the import is undone."""
+    from app.services import project_export_vocab as vocab
+
+    archive = _a_result_of_no_run(await _export(env, include_plan_runs=True))
+    name = f"Runs broken {env.tag}"
+    before = {table: await _scalar(env, f"SELECT count(*) FROM {table}")      # noqa: S608 - fixed names
+              for table in ("projects", "test_plan_runs", "test_plan_run_items", "test_plan_run_results",
+                            "test_plan_run_step_results", "test_environments")}
+
+    job = await _import(env, archive, name=name)
+
+    assert (job.status, job.error_code) == ("failed", "import_failed")
+    assert job.error == vocab.ERROR_SENTENCES["import_failed"].format(error_type="IntegrityError")
+    assert job.project_id is None and job.storage_key is None
+    assert await _scalar(env, "SELECT count(*) FROM projects WHERE lower(name) = lower(:n)", n=name) == 0
+    after = {table: await _scalar(env, f"SELECT count(*) FROM {table}") for table in before}   # noqa: S608
+    assert after == before
 
 
 # ── 2. idempotency ───────────────────────────────────────────────────────────
@@ -894,10 +1101,11 @@ FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 FIXTURE = FIXTURES / "project_export_w24_schema1.zip"
 #: TM-7, TM-6: what the catalog gained after 0.1.1 — requirement records (0310), folders (0311), custom fields and
 #: templates (0312) and shared steps (0313), then the saved versions of plans and strategies and the baselines
-#: (in the product since 0284 to 0286, in an archive only now). An archive from before lists none of them.
+#: (in the product since 0284 to 0286, in an archive only now) and the environments of the test plan runs (0306).
+#: An archive from before lists none of them.
 AFTER_0_1_1 = ("requirements", "test_case_folders", "test_case_field_definitions", "test_case_templates",
                "shared_step_blocks", "shared_step_versions", "test_plan_versions", "test_strategy_versions",
-               "test_baselines", "test_baseline_items")
+               "test_baselines", "test_baseline_items", "test_environments")
 
 
 async def test_a_pre_w25d_archive_imports_with_quality_gates_skipped_and_nothing_else_lost(env):

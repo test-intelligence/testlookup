@@ -345,7 +345,7 @@ An install that has test plans, strategies or requirement links from before this
 
 ### Project archives have format 4
 
-A project archive written by this version says `schema_version: 4`. It carries what test management added: requirements, folders, custom fields, templates and shared steps, the saved versions of test plans and strategies, and baselines. Archives of the formats 1 to 3, which 0.1.1 and earlier versions write, import as before.
+A project archive written by this version says `schema_version: 4`. It carries what test management added: requirements, folders, custom fields, templates and shared steps, the saved versions of test plans and strategies, baselines and test environments, and, when the export asks for them, the runs of test plans. Archives of the formats 1 to 3, which 0.1.1 and earlier versions write, import as before.
 
 An older version refuses an archive of format 4 and says which formats it reads. To move a project to an install that has not been upgraded, upgrade that install first.
 
@@ -354,7 +354,9 @@ Migration `0321` adds the empty column `test_baselines.source_content_digest`. N
 - **Saved versions arrive as they were written.** A plan or strategy keeps its version number and its history. Each version names the test cases of the new project. A case that was deleted in the source is still listed, with no title, as it is there.
 - **A baseline's digest is written again.** The digest is taken over the ids of the test cases, and a copy has new ids. The import checks the digest against the archive first. When it matches, the baseline gets the digest of the new ids, and the page shows the digest it had before as **Digest in the source project**. When it does not match, the baseline keeps the digest it came with and the page says that its test cases no longer match, as it did in the source. The import report counts these baselines.
 - **Signatures stay behind.** A signature belongs to the project it was made in. The archive says how many there were (`left_out` in `manifest.json`), and the import report has a line for them.
-- **Still not in an archive:** the runs of test plans with their results, test environments, and the files attached to test cases and results.
+- **Test plan runs travel when you ask for them.** **Include test plan runs and their results** on the export card (`include_plan_runs` in the API, `--include-plan-runs` in the CLI) adds every run of the project's test plans with its test cases, results and step results. It is off by default, so an export made without it is the same as before, and a plan in the copy then reads as never run. With it, a closed run arrives closed and an open run arrives open, results keep their dates and their authors (matched by username), nobody is assigned, and each plan shows the result of its newest run. An archive without run history is limited to 50 MB; a project with very many runs can be exported with **Include run history** as well, up to 2 GB.
+- **A broken archive with runs fails as a whole.** The test cases of a run, the results and the step results get their new ids computed from the ids in the archive, so the import keeps no list of them in memory. A result that names a test case of a run which the archive does not hold is refused by the database, and the import leaves nothing behind. An export never writes such an archive.
+- **Still not in an archive:** the files attached to test cases and to results, and the links from a result to a defect. With test plan runs, the archive says how many files and links there were (`left_out` in `manifest.json`), and the import report has a line for each.
 
 ### The database can protect the audit records, once you turn it on
 

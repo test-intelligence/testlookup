@@ -119,6 +119,12 @@ TEXT_PASS_EXEMPT: Mapping[str, frozenset[str]] = {
     "test_plans": frozenset({"name", "status"}),
     "test_plan_items": frozenset({"priority_override", "execution_status"}),
     "test_plan_versions": frozenset({"name", "status", "change_type", "source"}),
+    # TM-5: a build label is often a commit id, which the text pass would take for a token
+    "test_environments": frozenset({"name", "type"}),
+    "test_plan_runs": frozenset({"name", "state", "source", "release_name", "environment_name", "build"}),
+    "test_plan_run_items": frozenset({"case_title", "suite_name", "status"}),
+    "test_plan_run_results": frozenset({"status", "source"}),
+    "test_plan_run_step_results": frozenset({"status"}),
     "test_strategies": frozenset({"name", "version_label", "status", "ai_model_used"}),
     "test_strategy_versions": frozenset({"name", "version_label", "status", "change_type", "source"}),
     # content_digest is a SHA-256 the service computes: 64 hex characters, exactly what the token rule replaces

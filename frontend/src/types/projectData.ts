@@ -157,6 +157,8 @@ export const SKIP_REASONS = {
   row_unresolved: 'it pointed at a row that is not in the export',
   retired_table: 'the table no longer exists in this version',
   signature: 'a signature stays with the project it was made in',
+  evidence_file: 'a file attached to a result stays with the project it was added in',
+  defect_link: "a defect is a ticket in the source project's tracker",
   run_not_exported: 'its run is not in the export',
   pipeline_not_terminal: 'its AI pipeline was still running at export',
   unsafe_key: 'its storage key is not a safe path',
@@ -193,7 +195,7 @@ export interface ProjectDataProgress {
 /**
  * W30: the optional body of `POST /api/v1/projects/{id}/export` (no body = the catalog-only export).
  * W37: a release-scoped history export sends `history_release_id` and NO `history_days`; `include_members` /
- * `include_reviews` are sent only when ticked (an unticked box is an absent key).
+ * `include_reviews` / `include_plan_runs` are sent only when ticked (an unticked box is an absent key).
  */
 export interface ProjectExportRequest {
   include_history?: boolean
@@ -206,6 +208,8 @@ export interface ProjectExportRequest {
   include_members?: boolean
   /** W37 (W24 F-7): test case reviews and comments. */
   include_reviews?: boolean
+  /** TM-5: the runs of the test plans, with every result and step result. */
+  include_plan_runs?: boolean
 }
 
 /** W30: `GET /api/v1/projects/{id}/export-estimate` — counts only; null = that store was not measured. */
@@ -237,6 +241,7 @@ export interface ProjectDataOptions {
   history_release_id?: string | null
   include_members?: boolean
   include_reviews?: boolean
+  include_plan_runs?: boolean
   /** W37: an import's options. */
   add_members?: boolean
   keep_reviews?: boolean

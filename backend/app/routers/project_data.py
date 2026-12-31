@@ -213,7 +213,8 @@ async def start_project_export(
     with the history time limits (422 ``history_window_invalid`` / ``max_runs_invalid`` for a bad body). W37
     F-W30-1: ``history_release_id`` (with history, without ``history_days``) must name a release OF THIS PROJECT —
     unknown, another project's or deleted alike answer 422 ``history_release_invalid`` (no existence oracle).
-    W37 F-2 / F-7: ``include_members`` / ``include_reviews`` (independent of history) are stored only when ticked."""
+    W37 F-2 / F-7: ``include_members`` / ``include_reviews`` (independent of history) are stored only when ticked;
+    TM-5: ``include_plan_runs`` alike."""
     from app.worker.tasks import export_project_data
 
     project = await db.get(Project, project_id)
@@ -228,10 +229,11 @@ async def start_project_export(
             include_history=True, history_days=body.history_days, max_runs=body.max_runs,
             history_release_id=body.history_release_id,
         )
-    if body is not None and (body.include_members or body.include_reviews):
-        # W37 F-2 / F-7: independent of history; stored only when ticked (a members-only export has no window)
+    if body is not None and (body.include_members or body.include_reviews or body.include_plan_runs):
+        # W37 F-2 / F-7, TM-5: independent of history; stored only when ticked (a members-only export has no window)
         options = options or ProjectDataOptions()
         options.include_members, options.include_reviews = body.include_members, body.include_reviews
+        options.include_plan_runs = body.include_plan_runs
     try:
         job = await jobs.create_export_job(db, project=project, actor=current_user, options=options)
     except jobs.ExportRunning as running:

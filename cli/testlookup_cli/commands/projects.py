@@ -35,6 +35,8 @@ SKIP_REASONS = {
     "row_unresolved": "it pointed at a row that is not in the export",
     "retired_table": "the table no longer exists in this version",
     "signature": "a signature stays with the project it was made in",
+    "evidence_file": "a file attached to a result stays with the project it was added in",
+    "defect_link": "a defect is a ticket in the source project's tracker",
     "run_not_exported": "its run is not in the export",
     "pipeline_not_terminal": "its AI pipeline was still running at export",
     "unsafe_key": "its storage key is not a safe path",
@@ -335,11 +337,11 @@ def history_body(days: str, max_runs: int) -> dict[str, Any]:
 
 def export_body(
     *, history: bool, days: Optional[str], max_runs: int, release: Optional[str] = None,
-    include_members: bool = False, include_reviews: bool = False,
+    include_members: bool = False, include_reviews: bool = False, include_plan_runs: bool = False,
 ) -> Optional[dict[str, Any]]:
     """The ``ProjectExportRequest`` body: None with nothing chosen (the W24 request, byte for byte); ``--history``
     as before (``--days`` default 90); W37 ``--release <id>`` (with ``--history``) sends ``history_release_id`` and NO
-    ``history_days``; ``include_members`` / ``include_reviews`` only when given."""
+    ``history_days``; ``include_members`` / ``include_reviews`` / ``include_plan_runs`` only when given."""
     body: dict[str, Any] = {}
     if release is not None and not history:
         raise CLIError(RELEASE_NEEDS_HISTORY, EXIT_ERROR)
@@ -359,6 +361,8 @@ def export_body(
         body["include_members"] = True
     if include_reviews:
         body["include_reviews"] = True
+    if include_plan_runs:
+        body["include_plan_runs"] = True
     return body or None
 
 
@@ -435,6 +439,9 @@ def export_project(
         False, "--include-members", help="Include the members and suite owners, with their e-mail addresses",
     ),
     include_reviews: bool = typer.Option(False, "--include-reviews", help="Include test case reviews and comments"),
+    include_plan_runs: bool = typer.Option(
+        False, "--include-plan-runs", help="Include the runs of the test plans, with their results",
+    ),
     wait: bool = typer.Option(True, "--wait/--no-wait", help="Wait for the export and download it"),
     timeout: Optional[float] = typer.Option(
         None, "--timeout", help="Seconds to wait for the export (default 600; 10800 with --history)",
@@ -448,7 +455,9 @@ def export_project(
     Raw report uploads and pipeline scratch files are never included; secrets never are.
     --release <id> (with --history) exports the runs linked to that release instead of a day
     window. --include-members adds the members and suite owners with their e-mail addresses;
-    --include-reviews adds the test case reviews and comments.
+    --include-reviews adds the test case reviews and comments. --include-plan-runs adds the
+    runs of the test plans with every result; files attached to results and links to defects
+    stay behind.
 
     Examples:
         testlookup projects export "Payment Service"
@@ -456,10 +465,12 @@ def export_project(
         testlookup projects export "Payment Service" --history --days all
         testlookup projects export "Payment Service" --history --release <release-id>
         testlookup projects export "Payment Service" --include-members --include-reviews
+        testlookup projects export "Payment Service" --include-plan-runs
     """
     try:
         body = export_body(history=history, days=days, max_runs=max_runs, release=release,
-                           include_members=include_members, include_reviews=include_reviews)
+                           include_members=include_members, include_reviews=include_reviews,
+                           include_plan_runs=include_plan_runs)
         wait_for = timeout if timeout is not None else (HISTORY_TIMEOUT_SECONDS if history else CATALOG_TIMEOUT_SECONDS)
         found, job, dest, written = asyncio.run(
             _export(project, out, force=force, wait=wait, timeout=wait_for, profile_name=profile_name, body=body)
