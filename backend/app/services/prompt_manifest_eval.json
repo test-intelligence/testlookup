@@ -1,6 +1,6 @@
 {
-  "attested_at": "2026-12-30T21:12:11.336864+00:00",
-  "change_id": "llm-call-spans",
+  "attested_at": "2026-12-31T21:53:56.009720+00:00",
+  "change_id": "menu-paths-in-product-text",
   "database_review": {
     "baselines": 0,
     "checks": {
@@ -13,7 +13,7 @@
     "verdict": "fail"
   },
   "eval_gate_run_id": null,
-  "eval_manifest_checksum": "e0b46273a1fe4a73ba17a96906043afca2a725fe1f1096ba6a084371dd26d29d",
+  "eval_manifest_checksum": "7d12cf3eb40c13850db1e78cf7ae72d0faa2ce7aa07a40b20311115ceddc59b3",
   "gate_results": [
     {
       "agent_name": "AnalysisAgent",
@@ -188,7 +188,7 @@
     ]
   },
   "mode": "source_review",
-  "notes": "No prompt, model choice or routing changed. llm_factory.py gained an OpenTelemetry span around each provider call (app/services/llm_call_span.py); the span holds the provider, the model name, reported token counts and an exception class name, and no prompt or completion text. No evaluation was re-run: the gate results, verdict and mode are carried forward unchanged from the previous attestation, whose notes were: Owner-authorized Phase 3 source review after contract, PostgreSQL, synthetic model and UI tests. Reviewed untrusted inputs, bounded calls, permission checks, requirement links and add-only persistence. The second pass incorrectly dismissed one valid upper-bound omission. The legacy offline verdict remains insufficient_samples and the database gate failed with zero baselines. Independent tester scoring remains pending. The feature defaults to off.",
+  "notes": "No prompt, model choice or routing changed. In llm_factory.py five lines of wording changed (issue 991): two error messages and three docstrings named the menu path as Settings > AI Configuration and now name it as it is on screen, Admin \u2192 AI \u2192 AI configuration. No evaluation was re-run: the gate results, verdict and mode are carried forward unchanged from the previous attestation (llm-call-spans), which carried them forward from the one whose notes were: Owner-authorized Phase 3 source review after contract, PostgreSQL, synthetic model and UI tests. Reviewed untrusted inputs, bounded calls, permission checks, requirement links and add-only persistence. The second pass incorrectly dismissed one valid upper-bound omission. The legacy offline verdict remains insufficient_samples and the database gate failed with zero baselines. Independent tester scoring remains pending. The feature defaults to off.",
   "offline_review": {
     "eval_manifest_checksum": "1cbf7c5e9f8d4169e537d9b5b075abd6232fd5c843374be8e8125b2b23aaa015",
     "unmeasured_prompts": [
@@ -202,6 +202,7 @@
   },
   "prior_attestations": {
     "description_gap_review_v2": "543e597aed592c4e791e5b342d4863a9d439d31b9dfa98adcd280ed4506c02f9",
+    "llm_call_spans": "e0b46273a1fe4a73ba17a96906043afca2a725fe1f1096ba6a084371dd26d29d",
     "missing_case_review_v1": "94f6e9df593acc80e6b38b5a766af795d4d6d810f57b332214164c36a442ec1f",
     "pr_draft_review": "4acfcaefe7c7e372989ee5d3b07da25c02b9f50cc8175bb95cf6fead51dd5e6d",
     "pytest_author_review": "ec44e4a467cc20db8e26c9976b06b839023aa9b61e7181e2faa6e0da12f7c61e",
@@ -249,7 +250,7 @@
   "watched_sources": {
     "backend/app/agents/reviewer_agent.py": "9a68e8508d3fbd78620bf1f290482438618bc66676a21fc31bae797ab222bf47",
     "backend/app/services/agent_capability_registry.py": "cd7574054793b43c875b2210535005fe93eaf662fd2deb40b165dbd724922438",
-    "backend/app/services/llm_factory.py": "4cf48eae505e92ab5492f3be9e2a1862b217082a98d959aad603db78017c738d",
+    "backend/app/services/llm_factory.py": "8d2e7e0db71bc641713ff0fcba93483ac6bb11600bce7f9467a9dd0b1b99d9a0",
     "backend/app/services/model_router.py": "65048cdf67c973ca7413acf0c7e4be61282476d657d9c3ce38036911ba8ac87d"
   }
 }

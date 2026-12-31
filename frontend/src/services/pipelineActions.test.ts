@@ -122,8 +122,8 @@ describe('the copy', () => {
     expect(readPipelineActionConflict(httpError(409, 'plain string'))).toBeNull()
     expect(readPipelineActionConflict(httpError(409, { reason: 'x' }))).toBeNull()
     expect(readPipelineActionConflict(new Error('Network Error'))).toBeNull()
-    expect(pipelineActionError(httpError(422, 'Deep investigation is disabled in Settings › AI.'), 'Retry failed')).toBe(
-      'Deep investigation is disabled in Settings › AI.',
+    expect(pipelineActionError(httpError(422, 'Deep investigation is disabled in Admin → AI → AI configuration.'), 'Retry failed')).toBe(
+      'Deep investigation is disabled in Admin → AI → AI configuration.',
     )
     expect(pipelineActionError(httpError(403, 'Requires at least QA_ENGINEER role'), 'Retry failed')).toBe('Requires at least QA_ENGINEER role')
     expect(pipelineActionError(new Error('Network Error'), 'Retry failed')).toBe('Cannot reach the TestLookup server. Check your connection, then try again.')

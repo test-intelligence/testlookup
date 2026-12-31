@@ -245,7 +245,7 @@ README_TEXT = "\n".join((
     "digest is over its case ids, which are new ones in a copy: an import checks it, writes the digest of",
     "the new ids and keeps this one beside it.",
     "",
-    "Import it as a NEW project (Settings > Project data > Import as a new project, or",
+    "Import it as a NEW project (Admin → Project → Project data → Import as a new project, or",
     "`testlookup projects import <zip>`). Nothing is merged into an existing project; webhooks, team",
     "channels, Git integrations and notification rules arrive switched off, run cadences paused.",
     "",

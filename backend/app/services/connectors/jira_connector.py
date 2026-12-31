@@ -47,7 +47,7 @@ class JiraKnowledgeConnector(KnowledgeConnectorBase):
     def with_config(self, config: dict[str, Any]) -> "JiraKnowledgeConnector":
         """This connector bound to the deployment's resolved Jira config.
 
-        A Jira set up under Settings -> Integrations stores its domain and email
+        A Jira set up under Admin → Integrations → Integrations stores its domain and email
         in an AppSetting and its token in the secret service; none of that is
         in ``settings``. Reading ``settings`` alone, knowledge sources reported
         "JIRA_DOMAIN is not configured" on a Jira that filed defects fine (the
@@ -61,7 +61,7 @@ class JiraKnowledgeConnector(KnowledgeConnectorBase):
     def _base_url(self) -> str:
         domain = self._value("domain", settings.JIRA_DOMAIN)
         if not domain:
-            raise ConnectorFetchError("Jira is not configured: no domain (Settings -> Integrations)")
+            raise ConnectorFetchError("Jira is not configured: no domain (Admin → Integrations → Integrations)")
         return f"https://{domain}"
 
     def _auth_header(self) -> str:
@@ -69,7 +69,7 @@ class JiraKnowledgeConnector(KnowledgeConnectorBase):
         token = self._value("api_token", settings.JIRA_API_TOKEN)
         if not email or not token:
             raise ConnectorFetchError(
-                "Jira credentials not configured (email and API token, Settings -> Integrations)"
+                "Jira credentials not configured (email and API token, Admin → Integrations → Integrations)"
             )
         raw = f"{email}:{token}"
         return f"Basic {base64.b64encode(raw.encode()).decode()}"
@@ -123,7 +123,7 @@ class JiraKnowledgeConnector(KnowledgeConnectorBase):
                     "success": False,
                     "latency_ms": 0,
                     "error": "Jira credentials not configured",
-                    "detail": "Set the Jira domain, email and API token under Settings -> Integrations",
+                    "detail": "Set the Jira domain, email and API token under Admin → Integrations → Integrations",
                 }
             url = f"{self._base_url()}/rest/api/3/myself"
             client = get_integration_http_client(IntegrationScope.JIRA)

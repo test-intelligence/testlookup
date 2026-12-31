@@ -105,7 +105,7 @@ The **Evidence** tab of the run shows the same material on screen: the decision 
 1. Open **Inbox**, then **Approvals**. The **Run reports** group lists reports in the state **Awaiting review**.
 2. Use **Open report** to read it, then **Accept** or **Reject**. The **State** filter shows Pending, Accepted, Rejected, Superseded or All.
 
-A QA engineer sees the queue without the **Accept** and **Reject** buttons. The API answers `403` "Requires at least QA_LEAD role".
+A QA engineer sees the queue without the **Accept** and **Reject** buttons. The API answers `403` "This needs the QA Lead role or higher. Ask an administrator to change your role."
 
 ## 3. Export a chart, a table or a comparison
 
@@ -203,7 +203,7 @@ What a pack is not: it records what was decided and on what evidence. It does no
 
 ## 6. Send reports by email and on a schedule
 
-Email is off until an administrator configures a mail server on **Admin → Integrations → Email (SMTP) & channels**: **Enable SMTP email delivery**, host, port, from address, and STARTTLS or implicit TLS. Plain SMTP is not supported. A QA lead can read the page and use **Send test email** but cannot save it. Until a server is set, every email feature below answers `Email is not configured — Settings › Notifications.`
+Email is off until an administrator configures a mail server on **Admin → Integrations → Email (SMTP) & channels**: **Enable SMTP email delivery**, host, port, from address, and STARTTLS or implicit TLS. Plain SMTP is not supported. A QA lead can read the page and use **Send test email** but cannot save it. Until a server is set, every email feature below answers `Email is not configured — Admin → Integrations → Email (SMTP) & channels.`
 
 **Email report… (Trends).** Open **Trends**, **⋯**, **Email report…** (QA Lead). Tick project members and add up to 5 other addresses, 10 recipients at most, then press **Send**. The mail is an HTML summary of the Trends page for its window, releases and suites. It is not a PDF and has no attachment. Each recipient gets a separate message that contains only the sections their role may see. An address that does not belong to a project member gets a short notice without the data. The activity log records the number of recipients, not the addresses.
 

@@ -80,7 +80,7 @@ describe('StrategyTab: generating', () => {
 })
 
 describe('StrategyTab: a generation is followed until it has ended', () => {
-  const NO_ANSWER = 'The model did not answer, so no strategy was written. Check Settings › AI and try again.'
+  const NO_ANSWER = 'The model did not answer, so no strategy was written. Check Admin → AI → AI configuration and try again.'
   const task = (status: string, error?: string | null) => ({ task_id: 't-1', status, error }) as never
   const generate = async () => {
     fireEvent.click(screen.getAllByRole('button', { name: /Generate Strategy/ })[0])

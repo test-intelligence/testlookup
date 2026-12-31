@@ -96,7 +96,7 @@ async def test_a_stored_false_overrides_env_true(monkeypatch):
     assert decision.allowed is False
     assert decision.reason_code == "disabled"
     assert decision.message == MESSAGE_DISABLED
-    assert "Deep investigation is disabled in Settings › AI" in decision.message
+    assert "Deep investigation is disabled in Admin → AI → AI configuration" in decision.message
     assert decision.deep_investigation_enabled is False
     assert decision.deep_investigation_enabled_source == "ai_config"
 

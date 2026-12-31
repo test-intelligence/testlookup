@@ -9,7 +9,7 @@ single_reader.py`` holds that).
 * ``auth_kind = "pat"`` (the default; every pre-0234 row): the PAT stored in
   ``secret_service`` (scope ``github_integration``, key ``project:<id>:pat``).
 * ``auth_kind = "app"`` with an ``installation_id``: an installation token,
-  minted from the deployment's GitHub App (Settings › GitHub App: App id, slug,
+  minted from the deployment's GitHub App (Admin → Integrations → GitHub → GitHub App: App id, slug,
   private key, webhook secret; the key and secret in ``secret_service`` scope
   ``github_app``). The App JWT is RS256 with ``iat`` 60 s in the past and a
   9-minute ``exp`` (GitHub refuses more than 10); the exchange is
@@ -242,7 +242,7 @@ async def get_github_token(
         app = await load_app_config(db)
         if app is None:
             if raise_app_errors:
-                raise GitHubAppUnavailable("The deployment's GitHub App is not configured (Settings › GitHub App)")
+                raise GitHubAppUnavailable("The deployment's GitHub App is not configured (Admin → Integrations → GitHub → GitHub App)")
             return None
         try:
             # The App identity goes to the operator's GitHub API base and

@@ -71,7 +71,7 @@ async def _authorized_get(
     purpose: a reader who has understood one has understood both.
 
     **Where the credential comes from.** ``resolve_jira_config``, not
-    ``settings``. A deployment configured through Settings -> Integrations
+    ``settings``. A deployment configured through Admin → Integrations → Integrations
     stores the API token in the SECRET SERVICE, because the AppSetting value it
     writes is stripped of secrets -- so reading ``settings.JIRA_API_TOKEN``
     directly finds nothing and this sync would refuse to run, with "No Jira

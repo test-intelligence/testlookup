@@ -3,7 +3,7 @@ import re
 from typing import Any
 
 
-REENABLE_HINT = "Fix the receiver, then Re-enable it in Settings › Outbound webhooks."
+REENABLE_HINT = "Fix the receiver, then Re-enable it in Admin → Integrations → Outbound webhooks."
 _BLOCKED = "The outbound URL policy blocked the receiver."
 _SIGNING_FAILED = "The configured signing secret is unavailable."
 

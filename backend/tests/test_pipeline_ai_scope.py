@@ -1,6 +1,6 @@
 """The AI configuration a pipeline froze at its start (W04 AIC-02 / AIC-03).
 
-``services/pipeline_ai_scope`` is the one place the Settings > AI confidence
+``services/pipeline_ai_scope`` is the one place the Admin → AI → AI configuration confidence
 threshold and LLM timeout live for the duration of a pipeline. These pin:
 
 * the scope's lifetime (nesting, exit, ``None`` keeps the outer scope, tasks

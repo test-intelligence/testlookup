@@ -659,7 +659,7 @@ describe('AIConfigPage — faithfulness evaluator', () => {
 
     const off = await screen.findByTestId('faithfulness-gate-off')
     expect(off).toHaveTextContent('rag_faithfulness_gate')
-    expect(off).toHaveTextContent('Feature Flags')
+    expect(off).toHaveTextContent('Turn it on in Admin → System → Feature flags to choose the evaluator.')
     expect(screen.queryByRole('radio', { name: /^Ragas/ })).not.toBeInTheDocument()
     expect(screen.queryByTestId('faithfulness-evaluator-in-use')).not.toBeInTheDocument()
   })

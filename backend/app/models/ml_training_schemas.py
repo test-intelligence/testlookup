@@ -42,7 +42,7 @@ class MLLastRun(BaseModel):
 
 
 class MLStatusRead(BaseModel):
-    """What the Settings > AI ML card shows (QA lead and above)."""
+    """What the Admin → AI → AI configuration ML card shows (QA lead and above)."""
 
     model_available: bool
     version: Optional[str] = None         # "YYYYMMDD_HHMMSS" (training_metadata.version)

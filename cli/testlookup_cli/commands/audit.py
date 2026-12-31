@@ -2,7 +2,7 @@
 
 ``verify`` asks the deployment to read its audit records again and compare them
 with the signed checkpoints, waits for the answer and prints every stretch that
-no longer matches (the check of **Settings > Audit**; administrator only).
+no longer matches (the check of **Admin > Security & access > Audit dashboard**; administrator only).
 ``verify-export`` checks a downloaded audit trail on this computer: nothing is
 uploaded and no request is made.
 

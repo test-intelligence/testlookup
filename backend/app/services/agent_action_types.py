@@ -258,7 +258,7 @@ UNKNOWN_DECIDER = "a QA lead"
 
 _ACT_OFF = (
     "This action type does not run in this project: a QA lead turns it on under "
-    "Settings › AI agents › Investigator › Act, or do it yourself."
+    "Admin → AI → AI agents → Investigator → Act, or do it yourself."
 )
 
 #: The refusal / error codes the executor (and the approve check) write into

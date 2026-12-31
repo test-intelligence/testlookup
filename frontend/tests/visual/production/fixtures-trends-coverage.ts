@@ -88,7 +88,7 @@ export const LISTED_MEMBERS = [MEMBER.dana, MEMBER.omar, MEMBER.lead]
 export const EMAIL_AVAILABILITY_PATH = '/api/v1/reports/email-trends/availability'
 export const EMAIL_TRENDS_PATH = '/api/v1/reports/email-trends'
 export const TRENDS_PDF_PATH = '/api/v1/reports/trends/pdf'
-export const NOT_CONFIGURED = 'Email is not configured — Settings › Notifications.'
+export const NOT_CONFIGURED = 'Email is not configured — Admin → Integrations → Email (SMTP) & channels.'
 
 /** A one-page PDF's bytes (what the browser saves; the spec reads its name and magic number). */
 const PDF_BYTES = '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n'

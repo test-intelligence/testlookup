@@ -22,7 +22,7 @@ logger = logging.getLogger("training.tasks")
 
 
 async def _finetune_enabled() -> bool:
-    """The EFFECTIVE fine-tuning switch (Settings > AI over env), read fresh so a
+    """The EFFECTIVE fine-tuning switch (Admin → AI → AI configuration over env), read fresh so a
     task never acts on a toggle flipped within the resolver's 60 s cache."""
     from app.services.ai_config_resolver import get_effective_ai_config
 

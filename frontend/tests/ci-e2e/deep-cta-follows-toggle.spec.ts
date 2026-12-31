@@ -20,7 +20,7 @@ import { RUN_PAGE } from '../visual/production/fixtures-run'
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
-const OFF_NOTE = 'Deep investigation is turned off in Settings › AI.'
+const OFF_NOTE = 'Deep investigation is turned off in Admin → AI → AI configuration.'
 const verdict = (p: Page) => p.getByRole('region', { name: 'Investigation verdict' })
 const deepRegion = (p: Page) => p.getByRole('region', { name: 'Deep investigation' })
 const DEEP_PAGE = `/deep-investigate?run=${RUN_ID}`

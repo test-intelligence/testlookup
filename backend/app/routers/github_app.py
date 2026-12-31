@@ -42,9 +42,9 @@ logger = structlog.get_logger(__name__)
 settings_router = APIRouter(prefix="/api/v1/settings", tags=["GitHub App"])
 router = APIRouter(prefix="/api/v1/github/app", tags=["GitHub App"])
 
-INVALID_STATE = "This GitHub App installation link is invalid or expired. Start the installation again from Settings › GitHub."
-SETUP_CHANGED = "GitHub App setup changed while it was in progress. Start the installation again from Settings › GitHub."
-SETUP_UNAVAILABLE = "GitHub App setup is temporarily unavailable. Try again from Settings › GitHub."
+INVALID_STATE = "This GitHub App installation link is invalid or expired. Start the installation again from Admin → Integrations → GitHub."
+SETUP_CHANGED = "GitHub App setup changed while it was in progress. Start the installation again from Admin → Integrations → GitHub."
+SETUP_UNAVAILABLE = "GitHub App setup is temporarily unavailable. Try again from Admin → Integrations → GitHub."
 
 
 def _setup_matches(transaction: github_app_setup_state.SetupTransaction, row, app, app_base: str) -> bool:
@@ -140,11 +140,11 @@ async def github_app_install_url(
     app = await _read(db)
     if not app.configured or not app.slug or not app.app_id:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
-                            detail="The deployment's GitHub App is not configured. An administrator sets it in Settings › GitHub App.")
+                            detail="The deployment's GitHub App is not configured. An administrator sets it in Admin → Integrations → GitHub → GitHub App.")
     row = await gh.get_integration(db, project_id)
     if row is None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
-                            detail="Save the project's GitHub repository on Settings › GitHub first, then install the App")
+                            detail="Save the project's GitHub repository on Admin → Integrations → GitHub first, then install the App")
     app_base = (settings.GITHUB_APP_API_BASE_URL or "").strip().rstrip("/")
     if not same_api_base(row.api_base_url, app_base):
         raise HTTPException(
@@ -193,7 +193,7 @@ async def github_app_setup_callback(
     row = await gh.get_integration(db, project_id)
     if row is None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
-                            detail="Save the project's GitHub repository on Settings › GitHub first, then install the App")
+                            detail="Save the project's GitHub repository on Admin → Integrations → GitHub first, then install the App")
     app_base = (settings.GITHUB_APP_API_BASE_URL or "").strip().rstrip("/")
     app = await github_auth.load_app_config(db)
     if not _setup_matches(transaction, row, app, app_base):

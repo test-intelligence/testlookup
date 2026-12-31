@@ -36,7 +36,7 @@ A release can have an **owner**: a person who can work on its project. A release
 
 A project's **active** release (marked **ACTIVE**) is where a run lands when nothing else names its release. A QA lead makes another release active with **Release actions** (**⋯** on the release) → **Set as active release**, then **Make active** in the question that appears under the release; a released or cancelled release cannot be made active. **Delete** (a release) and **Remove phase** ask the same way, in place, and change nothing until you confirm.
 
-**Sync releases** (QA lead, one project selected) pulls releases in from **GitHub milestones** or **Jira fix versions** (optionally with a **Jira project key**; empty uses the configured default). It brings names and links only; phases, gate policy and run [attribution](/docs/concepts#a) stay in TestLookup. A synced release links to its milestone or fix version. While the deployment runs offline (`AI_OFFLINE_MODE`), or the integration has no credential, the sync says why and changes nothing; **`Open Settings › Integrations`** goes to **Admin → Integrations → Integrations**.
+**Sync releases** (QA lead, one project selected) pulls releases in from **GitHub milestones** or **Jira fix versions** (optionally with a **Jira project key**; empty uses the configured default). It brings names and links only; phases, gate policy and run [attribution](/docs/concepts#a) stay in TestLookup. A synced release links to its milestone or fix version. While the deployment runs offline (`AI_OFFLINE_MODE`), or the integration has no credential, the sync says why and changes nothing; the link **`Open Admin → Integrations → Integrations`** goes to that page.
 
 ### Getting runs into a release
 

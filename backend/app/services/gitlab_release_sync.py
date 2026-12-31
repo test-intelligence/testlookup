@@ -1,6 +1,6 @@
 """Sync GitLab project milestones into releases (W19 INT-05) — the GitLab twin of ``github_release_sync``.
 
-Read-only against GitLab, through the project's GitLab integration (Settings ›
+Read-only against GitLab, through the project's GitLab integration (Admin → Integrations →
 GitLab: base URL, project path, PAT in ``secret_service``). Every request is
 gated by the ``gitlab`` flag + ``AI_OFFLINE_MODE`` (``gitlab_integration_service.
 _post_allowed``) and the SSRF guard, because the configured base URL receives

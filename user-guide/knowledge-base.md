@@ -38,7 +38,7 @@ The message appears beside the form. Nothing is saved in any of these cases.
 | The selected sources returned no usable evidence | `409` (generate) | "No usable evidence was retrieved from the selected sources". **Preview Evidence** says "No usable evidence was retrieved" instead |
 | The knowledge index is unreachable or slow | `503` | "Knowledge retrieval is temporarily unavailable" or "Knowledge retrieval timed out" (`KNOWLEDGE_RETRIEVAL_TIMEOUT_SECONDS`, 30 seconds) |
 | The model is unreachable or slow | `503` | "test case generation provider is unavailable" or "test case generation timed out" (**Timeout (seconds)** in the AI configuration) |
-| Generation is paused for the project | `503` | `Knowledge RAG feature is not enabled. Enable it from Settings > AI Configuration.` (that is **Admin → AI → AI configuration**) |
+| Generation is paused for the project | `503` | `Knowledge RAG feature is not enabled. Enable it from Admin → AI → AI configuration.` |
 
 ## Reviewing generated drafts
 

@@ -48,7 +48,7 @@ async def _feature_enabled(
 
     Each retro is one project's, built by the digest dispatcher on nobody's
     behalf (no user). Asked without the project, a project allow-list turned
-    every retro off while Settings > Digests (which asks with the active
+    every retro off while Admin → Integrations → Digests & views (which asks with the active
     project) offered the retro subscription as available.
     """
     try:

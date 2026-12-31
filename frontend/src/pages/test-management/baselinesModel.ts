@@ -20,7 +20,7 @@ import { EMPTY, type FieldChange, type HistoryFieldKey } from './caseHistoryMode
 export const BASELINES_INTRO =
   'A baseline keeps a named set of test cases exactly as they are now. Editing a case later does not change it.'
 export const BASELINES_OFF_TITLE = 'Baselines are off for this project'
-export const BASELINES_OFF_TEXT = 'An admin can turn them on in Settings › Feature flags.'
+export const BASELINES_OFF_TEXT = 'An admin can turn them on in Admin → System → Feature flags.'
 export const BASELINES_NEED_PROJECT = 'Baselines belong to one project. Choose it in the top bar.'
 export const BASELINES_EMPTY_TITLE = 'No baselines yet'
 export const BASELINES_EMPTY_TEXT = 'Freeze the test cases a release is tested with, and read them later as they were.'

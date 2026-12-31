@@ -251,7 +251,7 @@ def _prompt_registry_versions() -> dict[str, str]:
 async def _resolve_analysis_mode_snapshot(db: Any = None) -> dict[str, Any]:
     """Resolve analysis mode once so a pipeline is reproducible end-to-end.
 
-    W04 AIC-04: the CONFIGURED mode comes from the stored Settings > AI value
+    W04 AIC-04: the CONFIGURED mode comes from the stored Admin → AI → AI configuration value
     (Redis only accelerates it), and the provider/model/offline recorded here
     are the EFFECTIVE ones (stored over env), not the environment's. With
     ``db`` given (a request handler) that session is the only one used, by

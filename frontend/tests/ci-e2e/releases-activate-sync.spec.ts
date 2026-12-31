@@ -74,7 +74,7 @@ test('Sync releases offline: the server sentence verbatim, the Settings link, an
   const failure = dialog.locator('[data-sync-error]')
   await expect(failure).toContainText(SYNC_OFFLINE)
   await expect(failure).toHaveAttribute('data-status', '503')
-  await expect(failure.getByRole('link', { name: 'Open Settings › Integrations' })).toHaveAttribute('href', '/settings/integrations')
+  await expect(failure.getByRole('link', { name: 'Open Admin → Integrations → Integrations' })).toHaveAttribute('href', '/settings/integrations')
   // Once: the dialog renders it, the global toast does not repeat it.
   await expect(page.getByText(SYNC_OFFLINE)).toHaveCount(1)
   await networkQuiet(page, api)

@@ -25,7 +25,7 @@ export const RUNS_EMPTY_TEXT = 'Start a run to execute the plan. Each run keeps 
 export const RUNS_OLDER_RESULTS =
   'Some results of this plan were recorded before test plan runs were turned on. They are added to a run when a run is started or a result is recorded.'
 export const RUNS_OFF_TITLE = 'Test plan runs are off for this project'
-export const RUNS_OFF_TEXT = 'An admin can turn them on in Settings › Feature flags.'
+export const RUNS_OFF_TEXT = 'An admin can turn them on in Admin → System → Feature flags.'
 /** The server's answer for a run of a project that has them off. */
 export const saysRunsAreOff = (error: unknown): boolean => errorSentence(error, '') === `${RUNS_OFF_TITLE}.`
 export const NEW_RUN_TEXT =

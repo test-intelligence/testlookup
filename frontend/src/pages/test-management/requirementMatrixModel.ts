@@ -27,7 +27,7 @@ export const REQUIREMENTS_INTRO =
   'What each requirement is tested by, and the last result of those test cases in closed test plan runs. Results of automated runs are not counted.'
 export const REQUIREMENTS_NEED_PROJECT = 'Requirements belong to one project. Choose it in the top bar.'
 export const REQUIREMENTS_OFF_TITLE = 'Requirements are off for this project'
-export const REQUIREMENTS_OFF_TEXT = 'An admin can turn on test case requirement traceability in Settings › Feature flags.'
+export const REQUIREMENTS_OFF_TEXT = 'An admin can turn on test case requirement traceability in Admin → System → Feature flags.'
 export const REQUIREMENTS_NONE_TITLE = 'No requirements yet'
 export const REQUIREMENTS_NONE_TEXT = 'Add a requirement here, or add its key to a test case. Then see which test cases cover it and what their last results were.'
 export const NOTHING_MATCHES = 'No requirement matches.'

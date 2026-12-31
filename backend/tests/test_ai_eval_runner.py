@@ -457,7 +457,7 @@ async def test_a_local_llm_candidate_resolves_to_the_configured_model(ai_config)
         ({"provider": "openai", "model": "gpt-4o"}, {"tier": "llm"}, "candidate_offline_blocked",
          "Offline mode is on and openai is not a local provider: only rules, ML or a local model can be evaluated."),
         ({}, {"tier": "llm", "model": "llama3.1:70b"}, "candidate_model_not_configured",
-         "Only the configured model (qwen2.5:7b) can be evaluated; configure llama3.1:70b under Settings › AI first."),
+         "Only the configured model (qwen2.5:7b) can be evaluated; configure llama3.1:70b under Admin → AI → AI configuration first."),
         ({}, {"tier": "llm", "prompt_version": "react_triage@v2:000000000000"}, "candidate_prompt_not_current",
          f"Only the current prompt version ({current_prompt_tag()}) can be replayed."),
         ({"model": ""}, {"tier": "llm"}, "candidate_tier_unavailable", "No language model is configured."),
