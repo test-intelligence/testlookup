@@ -1326,6 +1326,105 @@ Handler return expressions (source excerpts, not an inferred wire schema):
 
 Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
 
+## POST `/api/v1/admin/maintenance/outbox/dismiss`
+
+Dismiss Failed Outbox Operations
+
+Mark failed post-ingestion work as not to be run again.
+
+A requeue sends the notifications and starts the AI pipelines of runs that
+may be months old. This keeps each row as ``failed``, takes it out of the
+failed-work metric and its alert, and out of what a requeue matches. It takes
+the filters of ``/outbox/requeue``, is a dry run unless ``dry_run`` is false,
+and writes the reason to the access audit log.
+
+Source: [backend/app/routers/admin_maintenance.py:807](../../../backend/app/routers/admin_maintenance.py#L807).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+body: OutboxDismissRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=422, detail=str(exc))
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "dismiss_failed_outbox_operations_api_v1_admin_maintenance_outbox_dismiss_post",
+  "parameters": [
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/OutboxDismissRequest"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {}
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+Handler return expressions (source excerpts, not an inferred wire schema):
+
+```python
+{'operation': body.operation, 'dry_run': body.dry_run, 'matched': len(rows), 'dismissed': done, 'rows': rows}
+```
+
+Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
+
 ## POST `/api/v1/admin/maintenance/outbox/requeue`
 
 Requeue Failed Outbox Operations
@@ -1449,7 +1548,7 @@ source changes) — best effort, a Redis error is logged by TYPE and never
 fails the POST. The body is ignored. Reversible until F-W25-2: turning the
 flag back ON at /settings/feature-flags resumes legacy reads and writes.
 
-Source: [backend/app/routers/admin_maintenance.py:992](../../../backend/app/routers/admin_maintenance.py#L992).
+Source: [backend/app/routers/admin_maintenance.py:1037](../../../backend/app/routers/admin_maintenance.py#L1037).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1538,7 +1637,7 @@ ENDS at ``cutover.cut_over_at`` (the 14 UTC days ending on that date, runs
 started before it), so the evidence stays readable and the dates after the
 cutover never read as missed days. Before it the answer is today's.
 
-Source: [backend/app/routers/admin_maintenance.py:853](../../../backend/app/routers/admin_maintenance.py#L853).
+Source: [backend/app/routers/admin_maintenance.py:898](../../../backend/app/routers/admin_maintenance.py#L898).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1615,7 +1714,7 @@ than ``RUN_STALE_MINUTES`` ago is still running (read before enqueueing;
 the runner's unique claim is the real guard). 503 when the broker refuses
 the task — its exception TYPE is logged, never echoed.
 
-Source: [backend/app/routers/admin_maintenance.py:950](../../../backend/app/routers/admin_maintenance.py#L950).
+Source: [backend/app/routers/admin_maintenance.py:995](../../../backend/app/routers/admin_maintenance.py#L995).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1698,7 +1797,7 @@ One comparison: its counts per reason, the projects with differences and the sam
 
 Project names are resolved at read time (None for a project deleted since).
 
-Source: [backend/app/routers/admin_maintenance.py:891](../../../backend/app/routers/admin_maintenance.py#L891).
+Source: [backend/app/routers/admin_maintenance.py:936](../../../backend/app/routers/admin_maintenance.py#L936).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 

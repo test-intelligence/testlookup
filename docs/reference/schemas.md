@@ -3201,6 +3201,11 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Risk Score"
     },
+    "summary_fallback_used": {
+      "default": false,
+      "title": "Summary Fallback Used",
+      "type": "boolean"
+    },
     "summary_version": {
       "anyOf": [
         {
@@ -3423,6 +3428,11 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Risk Score"
+    },
+    "summary_fallback_used": {
+      "default": false,
+      "title": "Summary Fallback Used",
+      "type": "boolean"
     },
     "summary_version": {
       "anyOf": [
@@ -19024,6 +19034,27 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## DismissDeadLetterRequest
+
+```json
+{
+  "properties": {
+    "reason": {
+      "description": "Why this work is not to be run again.",
+      "maxLength": 500,
+      "minLength": 3,
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "reason"
+  ],
+  "title": "DismissDeadLetterRequest",
+  "type": "object"
+}
+```
+
 ## DraftCaseEdit
 
 ```json
@@ -26837,7 +26868,7 @@ These are the full generated JSON Schema definitions, including required fields,
       "type": "string"
     },
     "retention_days": {
-      "default": 2555,
+      "default": 2557,
       "maximum": 3650.0,
       "minimum": 365.0,
       "title": "Retention Days",
@@ -37235,6 +37266,69 @@ These are the full generated JSON Schema definitions, including required fields,
     "reason"
   ],
   "title": "OmittedFile",
+  "type": "object"
+}
+```
+
+## OutboxDismissRequest
+
+```json
+{
+  "description": "Which failed run-outbox intents are not to be run again.",
+  "properties": {
+    "dry_run": {
+      "default": true,
+      "description": "List what would be dismissed, and change nothing. The default.",
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "last_error": {
+      "description": "Only intents that failed with exactly this error, for example broker_TypeError. Required: a requeue without it re-ran every failed intent of the operation, including notifications and webhooks that had executed and failed for their own reasons (code review round 3).",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Last Error",
+      "type": "string"
+    },
+    "limit": {
+      "default": 100,
+      "description": "At most this many, oldest first.",
+      "maximum": 500.0,
+      "minimum": 1.0,
+      "title": "Limit",
+      "type": "integer"
+    },
+    "operation": {
+      "description": "The post-ingestion operation, for example agent_pipeline.",
+      "title": "Operation",
+      "type": "string"
+    },
+    "reason": {
+      "description": "Why, for the audit log.",
+      "maxLength": 500,
+      "minLength": 3,
+      "title": "Reason",
+      "type": "string"
+    },
+    "run_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Only this run's intents.",
+      "title": "Run Id"
+    }
+  },
+  "required": [
+    "operation",
+    "last_error",
+    "reason"
+  ],
+  "title": "OutboxDismissRequest",
   "type": "object"
 }
 ```
