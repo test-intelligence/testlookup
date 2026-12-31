@@ -76,7 +76,7 @@ The page has five tabs. The tab is in the address (`?tab=`), so a link can open 
 
 ### Tests
 
-Every test result in the run. Filter chips (**All**, **failed**, **broken**, **passed**, **skipped**, and **unrecognised** when the report had statuses TestLookup could not map) and a suite filter narrow the list. Columns: test name, suite, status, duration and failure category.
+Every test result in the run. Filter chips (**All**, **failed**, **broken**, **passed**, **skipped**, and **unrecognised** when the report had statuses TestLookup could not map) and a suite filter narrow the list. Columns: test name, suite, status, duration and failure category. Click a column header to sort by it. The sort covers the whole run, not only the page on screen, so **Duration** puts the slowest test of the run first on page 1 (click again for the fastest); tests with no value in the column come last.
 
 Click a row to open the test beside the list, with **Previous failure** / **Next failure** to step through the failures on the page and **Open full page** for the test result page. The address carries the open test (`?test=`), so a refresh or a shared link opens it again, and **Back** closes it. Ctrl- or ⌘-click opens the full page directly.
 

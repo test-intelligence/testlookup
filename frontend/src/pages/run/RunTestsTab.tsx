@@ -43,7 +43,7 @@ import TestCaseBody from '@/pages/testCase/TestCaseBody'
 import { KindBadgeWithEvidence } from '@/components/failures/KindEvidence'
 import AttributionVerdictBadge from '@/components/failures/AttributionVerdictBadge'
 import { useRunAttribution, useTestCases } from '@/hooks/useRuns'
-import { useTableSort } from '@/hooks/useTableSort'
+import type { SortDir } from '@/hooks/useTableSort'
 import { serverReason } from '@/services/apiErrors'
 import { api } from '@/services/api'
 import type { AttributionItem } from '@/types/attribution'
@@ -149,12 +149,28 @@ export default function RunTestsTab({
     return map
   }, [attributionData])
 
+  // Issue 982: the sort is the SERVER's, over the whole run. Sorting the 25 rows on screen put the slowest test
+  // of the page first, while the slowest test of the run stayed on another page.
+  const [sortKey, setSortKey] = useState('')
+  const [sortDir, setSortDir] = useState<SortDir>('asc')
+  const toggleSort = (key: string) => {
+    if (sortKey === key) {
+      setSortDir((dir) => (dir === 'asc' ? 'desc' : 'asc'))
+    } else {
+      setSortKey(key)
+      // Duration opens slowest first: that is the question the column is sorted to answer.
+      setSortDir(key === 'duration_ms' ? 'desc' : 'asc')
+    }
+    // Another order is another list: start at its first page.
+    if (page !== 1) onPage(1)
+  }
   const { data, isLoading, error } = useTestCases(runId, {
     page, size: PAGE_SIZE,
     ...(statusFilter && { status: statusFilter }),
     ...(suiteFilter && { suite: suiteFilter }),
+    ...(sortKey && { sort: sortKey, order: sortDir }),
   })
-  const tcItems = (data?.items ?? []) as TestCase[]
+  const tcItems = useMemo(() => (data?.items ?? []) as TestCase[], [data])
   // D-72: the attribution is fetched once, but the list polls. When the pipeline writes a category onto a test
   // already on screen, the verdict beside it was computed before that, so fetch it again. A finished run's
   // categories never change, so it is never re-fetched there; a new page or filter only records what it shows.
@@ -171,10 +187,10 @@ export default function RunTestsTab({
     }
     if (changed) void refreshAttribution()
   }, [data, runId, refreshAttribution])
-  const { sorted, sortKey, sortDir, toggleSort } = useTableSort(tcItems, '', 'asc')
+  // Sorted: the server's order, as it came. Unsorted: failed and broken first within the page (a stable sort).
   const rows = useMemo(
-    () => (sortKey ? sorted : [...sorted].sort((a, b) => Number(isFailing(b.status)) - Number(isFailing(a.status)))),
-    [sorted, sortKey],
+    () => (sortKey ? tcItems : [...tcItems].sort((a, b) => Number(isFailing(b.status)) - Number(isFailing(a.status)))),
+    [tcItems, sortKey],
   )
   // The test open beside the list (`?test=`): a server id (a UUID), or a row
   // of this page; anything else is rejected before it can reach a request.

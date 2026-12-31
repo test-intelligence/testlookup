@@ -12124,6 +12124,47 @@
         "title": "ClassificationHintUpdate",
         "type": "object"
       },
+      "ClassifyUncategorizedPreviewResponse": {
+        "description": "What POST /api/v1/analytics/classify-uncategorized would tag for the same\nbody. Nothing is written.",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "suite_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suite Name"
+          },
+          "would_update": {
+            "title": "Would Update",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "would_update",
+          "category",
+          "project_id",
+          "days"
+        ],
+        "title": "ClassifyUncategorizedPreviewResponse",
+        "type": "object"
+      },
       "ClassifyUncategorizedRequest": {
         "description": "POST body for /api/v1/analytics/classify-uncategorized — bulk-assign a\nfailure category to every test case currently labelled UNKNOWN (or\nNULL) in the requested project + window.",
         "properties": {
@@ -77892,6 +77933,71 @@
         ]
       }
     },
+    "/api/v1/analytics/classify-uncategorized/preview": {
+      "post": {
+        "description": "Count what ``POST /classify-uncategorized`` would tag for the same body,\nand write nothing. The Failures page asks this before the bulk write so\nits confirmation can name the number of failures (issue 981).",
+        "operationId": "preview_classify_uncategorized_failures_api_v1_analytics_classify_uncategorized_preview_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClassifyUncategorizedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassifyUncategorizedPreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Preview Classify Uncategorized Failures",
+        "tags": [
+          "Analytics"
+        ]
+      }
+    },
     "/api/v1/analytics/coverage": {
       "get": {
         "description": "Return test suite coverage stats aggregated over the period.",
@@ -116543,7 +116649,7 @@
     },
     "/api/v1/runs/{run_id}/tests": {
       "get": {
-        "description": "List the run's tests.\n\nOn a run that is still streaming, tests that are in the live buffer and have\nno stored row yet follow the stored rows, and `total` and `pages` count both.\nThe `status` and `suite` filters apply to both.",
+        "description": "List the run's tests.\n\nOn a run that is still streaming, tests that are in the live buffer and have\nno stored row yet follow the stored rows, and `total` and `pages` count both.\nThe `status` and `suite` filters apply to both. `sort` orders the stored\nrows; the buffered tests still follow them.",
         "operationId": "list_test_cases_api_v1_runs__run_id__tests_get",
         "parameters": [
           {
@@ -116615,6 +116721,47 @@
                 }
               ],
               "title": "Suite"
+            }
+          },
+          {
+            "description": "Column to order the whole list by before it is paged. Without it the list is ordered by status, then name. Tests with no value in the column come last.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "test_name",
+                    "suite_name",
+                    "status",
+                    "duration_ms",
+                    "failure_category"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Column to order the whole list by before it is paged. Without it the list is ordered by status, then name. Tests with no value in the column come last.",
+              "title": "Sort"
+            }
+          },
+          {
+            "description": "Direction of `sort`: `asc` (the default) or `desc`. Ignored without `sort`.",
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "description": "Direction of `sort`: `asc` (the default) or `desc`. Ignored without `sort`.",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Order",
+              "type": "string"
             }
           },
           {

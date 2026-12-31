@@ -937,6 +937,8 @@ async def list_run_test_cases(
     size: int,
     status: str | Sequence[str] | None = None,
     suite: str | None = None,
+    sort: str | None = None,
+    order: str = "asc",
 ):
     query = select(TestCase).where(TestCase.test_run_id == run_id)
     statuses = test_case_status_filter(status)
@@ -949,7 +951,7 @@ async def list_run_test_cases(
     if suite:
         from app.services.sql_utils import like_contains
         query = query.where(TestCase.suite_name.ilike(like_contains(suite), escape="\\"))
-    ordered = query.order_by(*(getattr(TestCase, name) for name in _TEST_LISTING_ORDER))
+    ordered = query.order_by(*test_listing_order(sort, order))
 
     # While a live-stream run is in progress its tests are in two stores: the
     # rows the drainer has projected into PostgreSQL, and the per-run durable
@@ -1001,6 +1003,31 @@ async def list_run_test_cases(
 #: ``LIMIT`` / ``OFFSET``: ordered by status and name alone, a run of 60 such
 #: tests read 7 to a page showed one test on four pages and three on none.
 _TEST_LISTING_ORDER = ("status", "test_name", "id")
+
+#: The columns a caller may sort a run's test listing by (``?sort=``).
+TEST_LISTING_SORTS = ("test_name", "suite_name", "status", "duration_ms", "failure_category")
+
+
+def test_listing_order(sort: str | None = None, order: str = "asc") -> list:
+    """The ``ORDER BY`` of a run's test listing.
+
+    Without ``sort`` it is ``_TEST_LISTING_ORDER``. With one, the chosen column
+    leads, in the direction asked, and rows without a value come last in either
+    direction (a test with no duration is not "the fastest"). The name and the
+    id follow, so rows that tie keep one order across pages.
+
+    The ordering is applied here, before the page is cut: sorted in the browser,
+    a 60-test run read 25 to a page put the slowest test of the PAGE first, not
+    of the run (issue 982).
+    """
+    if not sort:
+        return [getattr(TestCase, name) for name in _TEST_LISTING_ORDER]
+    if sort not in TEST_LISTING_SORTS:
+        raise ValueError(f"sort must be one of {', '.join(TEST_LISTING_SORTS)}")
+    column = getattr(TestCase, sort)
+    leading = column.desc() if order == "desc" else column.asc()
+    tie_breakers = [TestCase.test_name, TestCase.id] if sort != "test_name" else [TestCase.id]
+    return [leading.nulls_last(), *tie_breakers]
 
 
 async def _stored_page_total_and_fingerprints(

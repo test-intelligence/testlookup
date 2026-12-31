@@ -106,6 +106,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/analytics/chart-data` | Chart Data | [Analytics](api/analytics.md) |
 | GET | `/api/v1/analytics/chart-data/rows` | Chart Data Rows | [Analytics](api/analytics.md) |
 | POST | `/api/v1/analytics/classify-uncategorized` | Classify Uncategorized Failures | [Analytics](api/analytics.md) |
+| POST | `/api/v1/analytics/classify-uncategorized/preview` | Preview Classify Uncategorized Failures | [Analytics](api/analytics.md) |
 | GET | `/api/v1/analytics/coverage` | Coverage Stats | [Analytics](api/analytics.md) |
 | GET | `/api/v1/analytics/coverage-map` | Coverage Map | [Analytics](api/analytics.md) |
 | GET | `/api/v1/analytics/coverage/history` | Coverage History | [Analytics](api/analytics.md) |
@@ -963,4 +964,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **954 HTTP operations**, **801 paths**, **100 domain pages**.
+Total: **955 HTTP operations**, **802 paths**, **100 domain pages**.

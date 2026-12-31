@@ -12954,6 +12954,52 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## ClassifyUncategorizedPreviewResponse
+
+```json
+{
+  "description": "What POST /api/v1/analytics/classify-uncategorized would tag for the same\nbody. Nothing is written.",
+  "properties": {
+    "category": {
+      "title": "Category",
+      "type": "string"
+    },
+    "days": {
+      "title": "Days",
+      "type": "integer"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "suite_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Suite Name"
+    },
+    "would_update": {
+      "title": "Would Update",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "would_update",
+    "category",
+    "project_id",
+    "days"
+  ],
+  "title": "ClassifyUncategorizedPreviewResponse",
+  "type": "object"
+}
+```
+
 ## ClassifyUncategorizedRequest
 
 ```json
