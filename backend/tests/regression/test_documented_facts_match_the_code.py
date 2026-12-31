@@ -45,3 +45,27 @@ def test_the_api_docs_check_says_who_can_read_them():
     source = Path(security_posture.__file__).read_text(encoding="utf-8")
     (said,) = re.findall(r'bad="(API_DOCS_ENABLED[^"]+)"', source)
     assert "without signing in" in said
+
+
+def test_system_health_says_who_is_told_and_who_is_sent_home():
+    """Issue 1012: the route is a QA lead's, so nobody below that rank ever sees the page's own refusal."""
+    routes = (ROOT / "frontend/src/App.tsx").read_text(encoding="utf-8")
+    management = routes.split("const managementRoutes", 1)[1].split("\n]", 1)[0]
+    assert "path: 'settings/system-health'" in management
+    page = (ROOT / "docs/operations/system-health.md").read_text(encoding="utf-8")
+    assert "A QA lead who opens the address is told so" in page
+    assert "Anyone below QA lead is sent to **Home**" in page
+
+
+@pytest.mark.parametrize("guide", ["deploy-compose.md", "deploy-k3s.md"])
+def test_a_guide_whose_mcp_server_is_not_published_gives_its_local_address(guide):
+    """Issue 1020: on K3s the site's own /mcp is the web UI, which a client reads as a broken server."""
+    assert "http://127.0.0.1:8002/mcp" in (ROOT / "docs/operations" / guide).read_text(encoding="utf-8")
+
+
+def test_the_k3s_guide_forwards_the_port_the_mcp_service_has():
+    guide = (ROOT / "docs/operations/deploy-k3s.md").read_text(encoding="utf-8")
+    (service, port) = re.findall(r"kubectl -n testlookup port-forward svc/(\S+) 8002:(\d+)", guide)[0]
+    manifests = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "k8s/base").rglob("*.y*ml"))
+    (block,) = [d for d in manifests.split("\n---") if "kind: Service\n" in d and f"name: {service}\n" in d]
+    assert f"port: {port}" in block

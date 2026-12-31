@@ -190,6 +190,16 @@ spec:
       secretName: testlookup-tls
 ```
 
+### Connect an MCP client
+
+The MCP server runs in the cluster but is not published. The site's own address answers `/mcp` and `/sse` with the web UI. The ingress may serve plain HTTP, and an MCP client sends its credential with every request. Forward the port to your computer instead:
+
+```bash
+kubectl -n testlookup port-forward svc/testlookup-mcp 8002:8002
+```
+
+While that runs, point the client at `http://127.0.0.1:8002/mcp` (or `/sse` for a client that only speaks SSE) with an `Authorization: Bearer <credential>` header. Without a credential the server answers 401. Client configuration: [`mcp/README.md`](../../mcp/README.md).
+
 ## Site patches
 
 `K3S_PATCHES_DIR` holds strategic-merge patches applied on top of the overlay
@@ -222,7 +232,7 @@ changes.
 
 - **Redis and MongoDB need a password.** Step 4c of the deploy generates both on the first run after this change, adds them to the `testlookup-secrets` Secret and to the credentials file, creates the MongoDB root user in the running database, and only then applies the manifests that turn authentication on. A later run keeps the values. `kubectl exec ... redis-cli` keeps working; `mongosh` in the MongoDB pod needs `-u testlookup_root -p --authenticationDatabase admin`. Applying `k8s/overlays/k3s` by hand to an existing install is not supported, and a site patch that replaces the Redis `command` must keep `--requirepass`.
 - **Images are deployed by digest.** The overlay the script renders pins each TestLookup image as `@sha256:...`, so a later push under the same tag is not pulled. A site patch may not set a TestLookup image.
-- **Only Traefik reaches the site's pods.** The NetworkPolicy admits `kube-system` pods labelled `app.kubernetes.io/name=traefik` to the frontend (8080) and the backend (8000). Step 0 stops if no such pod exists; `SKIP_TRAEFIK_LABEL_CHECK=true` skips the check for a differently labelled ingress controller, which then needs a site patch. MCP is reached with `kubectl port-forward` only.
+- **Only Traefik reaches the site's pods.** The NetworkPolicy admits `kube-system` pods labelled `app.kubernetes.io/name=traefik` to the frontend (8080) and the backend (8000). Step 0 stops if no such pod exists; `SKIP_TRAEFIK_LABEL_CHECK=true` skips the check for a differently labelled ingress controller, which then needs a site patch. MCP is reached with `kubectl port-forward` only ([how](#connect-an-mcp-client)).
 - **Health paths.** The ingress publishes `/health/live`, `/health/ready`, `/health/version`, `/health/details` and `/health/ingestion` (the last two need a sign-in).
 - **The image registry** the script deploys is still plain HTTP with no login on a NodePort; keep that port off untrusted networks.
 
