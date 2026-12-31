@@ -126,8 +126,8 @@ describe('the quarantine policy rules (W09 FLK-02)', () => {
 
   it('builds the defaults sentence from the answer, never from literals', () => {
     expect(policyDefaultsText({ sla_days: 14, promote_after_passes: 20, detection_flip_rate_threshold: 0.2, detection_min_runs: 10 }))
-      .toBe('Using defaults: SLA 14 days, promote after 20 passes, detection 20 % over 10 runs.')
+      .toBe('Using defaults: SLA 14 days, end quarantine after 20 passes, detection 20 % over 10 runs.')
     expect(policyDefaultsText({ sla_days: 30, promote_after_passes: 5, detection_flip_rate_threshold: 0.35, detection_min_runs: 4 }))
-      .toBe('Using defaults: SLA 30 days, promote after 5 passes, detection 35 % over 4 runs.')
+      .toBe('Using defaults: SLA 30 days, end quarantine after 5 passes, detection 35 % over 4 runs.')
   })
 })

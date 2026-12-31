@@ -209,7 +209,9 @@ function PolicyForm({
         </div>
 
         <div>
-          <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--color-text)]">
+          {/* Two rows on purpose: the switch, then its number. On one wrapping row the longer words of issue 991
+              ("End quarantine automatically after") left "consecutive passes" alone on a second line. */}
+          <div className="space-y-2 text-sm text-[var(--color-text)]" data-policy-auto-end="">
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
@@ -219,22 +221,25 @@ function PolicyForm({
                 onChange={(e) => setAutoPromote(e.target.checked)}
                 aria-label="End quarantine automatically after the consecutive passes below"
               />
-              <span aria-hidden>End quarantine automatically after</span>
+              <span aria-hidden>End quarantine automatically</span>
             </label>
-            <input
-              type="number"
-              min={1}
-              max={1000}
-              step={1}
-              value={passes}
-              disabled={disabled}
-              onChange={(e) => setPasses(e.target.value)}
-              aria-label="End quarantine after this many consecutive passes"
-              aria-invalid={values.passes === null ? true : undefined}
-              className="input w-24 text-sm disabled:opacity-60"
-            />
-            <span>consecutive passes</span>
-            {values.passes === null && <span className={RANGE} data-policy-range="">1-1000 passes</span>}
+            <div className="flex flex-wrap items-center gap-2 pl-6">
+              <span aria-hidden>after</span>
+              <input
+                type="number"
+                min={1}
+                max={1000}
+                step={1}
+                value={passes}
+                disabled={disabled}
+                onChange={(e) => setPasses(e.target.value)}
+                aria-label="End quarantine after this many consecutive passes"
+                aria-invalid={values.passes === null ? true : undefined}
+                className="input w-24 text-sm disabled:opacity-60"
+              />
+              <span>consecutive passes</span>
+              {values.passes === null && <span className={RANGE} data-policy-range="">1-1000 passes</span>}
+            </div>
           </div>
           <p className={HINT}>Off: the test is only flagged “Ready to end quarantine” for a person to end it.</p>
         </div>

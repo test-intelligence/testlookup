@@ -74,7 +74,7 @@ describe('QuarantinePolicyCard', () => {
     state.policy = { ...DEFAULTS, sla_days: 30, promote_after_passes: 5, detection_flip_rate_threshold: 0.35, detection_min_runs: 4 }
     renderCard()
     expect(state.calls).toContainEqual(['p1', true])
-    expect(card()).toHaveTextContent('Using defaults: SLA 30 days, promote after 5 passes, detection 35 % over 4 runs.')
+    expect(card()).toHaveTextContent('Using defaults: SLA 30 days, end quarantine after 5 passes, detection 35 % over 4 runs.')
     expect(sla()).toHaveValue(30)
     expect(screen.getByLabelText('Detection threshold (failure %)')).toHaveValue(35)
     expect(screen.getByLabelText('Minimum runs')).toHaveValue(4)

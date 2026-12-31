@@ -2,7 +2,7 @@
  * W09 FLK-02 (contract §2.6), hermetic: the quarantine policy has a page, `/flaky?tab=policy`.
  *
  *  - a QA lead: the card (`[data-quarantine-policy]`, in the tab, no dialog) reads the project's defaults
- *    (`Using defaults: SLA 14 days, promote after 20 passes, detection 20 % over 10 runs.`, built from the
+ *    (`Using defaults: SLA 14 days, end quarantine after 20 passes, detection 20 % over 10 runs.`, built from the
  *    answer), `2 of 8 active now.` from the counts the page already reads; SLA 7 and auto-release on → Save →
  *    the PUT body (the whole policy, the failure rate sent as 0-1); toast; after a reload the GET answers the PUT
  *    and the card shows the saved values without the defaults line;
@@ -29,7 +29,7 @@ const card = (page: Page) => page.locator('[data-quarantine-policy]')
 const tab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(`^${name}`) })
 const policyGets = (api: { seen: string[] }) => api.seen.filter((line) => line === `GET ${POLICY_PATH}`).length
 
-const DEFAULTS_LINE = 'Using defaults: SLA 14 days, promote after 20 passes, detection 20 % over 10 runs.'
+const DEFAULTS_LINE = 'Using defaults: SLA 14 days, end quarantine after 20 passes, detection 20 % over 10 runs.'
 
 /** The card's fields, by the labels of the contract (§2.6). */
 const fields = (scope: Locator) => ({

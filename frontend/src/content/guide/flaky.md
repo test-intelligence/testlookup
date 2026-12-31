@@ -93,7 +93,7 @@ Proposing, approving, rejecting and releasing need `QA_LEAD` or higher; everyone
 
 ### The quarantine policy
 
-The **Policy** tab holds the project's quarantine policy. Until someone saves one it reads `Using defaults: SLA 14 days, promote after 20 passes, detection 20 % over 10 runs.`
+The **Policy** tab holds the project's quarantine policy. Until someone saves one it reads `Using defaults: SLA 14 days, end quarantine after 20 passes, detection 20 % over 10 runs.`
 
 | Setting | What it does |
 |---|---|

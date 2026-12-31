@@ -38,7 +38,7 @@ interface Retired {
 }
 
 const RETIRED: readonly Retired[] = [
-  { id: 'quarantine-promote', pattern: /Promote out|Promoted out of quarantine|[Rr]eady to promote/, use: 'End quarantine' },
+  { id: 'quarantine-promote', pattern: /Promote out|Promoted out of quarantine|[Rr]eady to promote|promote after (?:\d|\$\{)/, use: 'End quarantine' },
   {
     id: 'quarantine-release',
     pattern: /Release automatically after|Release after this many|Confirm release|Quarantine released|released from quarantine|quarantine is released/,
@@ -155,6 +155,7 @@ describe('fixed words in the sources (issue 991)', () => {
     const cases: [string, string, string][] = [
       ['quarantine-promote', '<ArrowUpCircle /> Promote out', '<ArrowUpCircle /> End quarantine now'],
       ['quarantine-promote', 'Ready to promote', 'Ready to end quarantine'],
+      ['quarantine-promote', 'SLA ${policy.sla_days} days, promote after ${policy.promote_after_passes} passes', 'SLA ${policy.sla_days} days, end quarantine after ${policy.promote_after_passes} passes'],
       ['quarantine-release', 'aria-label="Release automatically after the consecutive passes below"', 'aria-label="End quarantine automatically after the consecutive passes below"'],
       ['quarantine-release', "success: 'Quarantine released'", "success: 'Quarantine ended'"],
       ['hold', 'Retention holds', 'Legal holds'],
