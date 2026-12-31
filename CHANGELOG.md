@@ -11,6 +11,15 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 - Traces: each call to an AI model is now its own span, named `chat <model>` after the OpenTelemetry generative-AI conventions. It shows how long the provider took, which provider and model answered, the token counts the provider reported and, on failure, the kind of error. Prompts, completions and tool arguments are never recorded. Until now only the agent step around the calls was traced, and the reference collector removed its model and token attributes before storage; it now keeps those bounded attributes for both spans. Chat and triage calls, which run outside an agent step, are traced as well. See `docs/operations/durable-telemetry.md`. Tests: `backend/tests/services/test_llm_call_span.py`, `scripts/monitoring/tests/test_genai_span_projection.py`.
 
+### Fixed
+
+- Profile: turning on two-factor authentication shows the recovery codes. The page installed the replacement session and the whole app was rebuilt at that moment, so the card went straight to "Enabled" and the ten single-use codes, which are shown only once, never appeared. The app is now rebuilt with an empty cache when the signed-in account changes, not when one account's session is replaced; saving the profile no longer rebuilds it either.
+- A refused password on the forced "set a new password" page shows the server's reason once. It was shown twice, by the page and by the shared error handler.
+
+### Tests
+
+- Browser tests without a server for pages that had none: invitation, forgotten and reset passwords, the forced password change, the second step of sign-in and its refusals, the single sign-on return, the consent page for assistants (`/oauth/authorize`), two-factor set-up and the MFA policy page, the in-app guide with its deep links, and background exports of test cases.
+
 ## [0.2.0] - 2026-12-30
 
 The first minor release after 0.1.1. It contains breaking changes, and [UPGRADING.md](UPGRADING.md#020) lists each one. The ones most installs will meet: more reads now need the role in the project as well as on the instance; the Summary report's `flaky_rate_pct` is now `null`; evidence bundles wait for the report review where the review gate is enforced; and direct exports of test cases have a size limit.
