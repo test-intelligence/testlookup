@@ -54,6 +54,7 @@ import {
 } from '../visual/production/fixtures-in-page-b'
 import { RELEASE_ID, RELEASES } from '../visual/production/fixtures'
 import { ADMIN } from '../visual/production/fixtures-releases'
+import { withoutScope } from '../lib/scope-address'
 
 const P = PROJECT_ID
 const MB = 1024 * 1024
@@ -235,7 +236,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 1440, height: 900
 
       // Open: the new project is selected and Test Management opens (its own reads are not this world's).
       await open.click()
-      await expect(page).toHaveURL(/\/test-management$/)
+      await expect(page).toHaveURL((url) => /\/test-management$/.test(withoutScope(url)))
       await expect
         .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('testlookup-active-project') ?? '{}')?.state?.activeProjectId))
         .toBe(IMPORTED_PROJECT_ID)
@@ -401,7 +402,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 1440, height: 900
       expect(requestsTo(api, BLOB_GET), 'no Blob read above 512 MB').toEqual([])
       expect(world.tickets).toEqual([HISTORY_EXPORT_JOB_ID])
       expect(world.writes, 'a download writes nothing').toEqual([])
-      await expect(page, 'the page stays where it is').toHaveURL(/\/settings\/project-data$/)
+      await expect(page, 'the page stays where it is').toHaveURL((url) => /\/settings\/project-data$/.test(withoutScope(url)))
       await expect(exportCard(page).getByRole('alert')).toHaveCount(0)
       await noAxiosWording(page)
       assertHermetic(api, errors)

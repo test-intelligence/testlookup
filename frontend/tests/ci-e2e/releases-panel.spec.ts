@@ -14,6 +14,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { expectNoOverlay, watchNativeDialogs } from '../lib/inPage'
 import { MAIN, networkQuiet, openRollout } from '../lib/rollout'
 import { RELEASE_ACTIVE_ID as ACTIVE_ID, RELEASES_PAGE } from '../visual/production/fixtures-pages'
+import { withoutScope } from '../lib/scope-address'
 
 const ready = (p: Page) => p.getByRole('heading', { name: 'Releases', level: 1 })
 
@@ -103,7 +104,7 @@ test('"Open full page" goes to the release’s own page, where the detail is the
   await panel.getByRole('link', { name: /Open full page/ }).click()
 
   const origin = new URL(page.url()).origin
-  await expect(page).toHaveURL(`${origin}/releases/${ACTIVE_ID}`)
+  await expect(page).toHaveURL((url) => withoutScope(url) === `${origin}/releases/${ACTIVE_ID}`)
   await expect(page.locator('aside[data-in-page="detail"]'), 'no pane on the release’s own page').toHaveCount(0)
   const primary = page.locator('[data-primary]')
   await expect(primary.getByRole('heading', { name: '2026.11', exact: true })).toBeVisible()

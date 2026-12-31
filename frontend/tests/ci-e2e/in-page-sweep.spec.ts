@@ -95,6 +95,7 @@ import { RUN_COMPARE_PICKER } from '../visual/production/fixtures-runs-failures'
 import { ADMIN, QA_ENGINEER, VIEWER } from '../visual/production/fixtures-releases'
 import { releasesInPageWorld, runAnalysisWorld } from '../visual/production/fixtures-in-page'
 import { attributionRulesWorld } from '../visual/production/fixtures-release-planning'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ viewport: { width: 1280, height: 1000 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
@@ -140,7 +141,7 @@ interface SweepRoute {
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const h1 = (name: string) => (p: Page) => p.getByRole('heading', { level: 1, name, exact: true })
 const headerH1 = (p: Page) => p.locator('[data-page-header] h1')
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const trendsReady = (p: Page) => landmark(p, 'Trend metrics')
 const button = (name: string) => (c: Locator) => c.getByRole('button', { name, exact: true }).click()
 const cancel = button('Cancel')
@@ -206,7 +207,7 @@ const EDITABLE_NOTE = note('99999999-9999-4999-8999-0000000000f1', daysAgo(11), 
 
 const ROUTES: SweepRoute[] = [
   // ── fold-budget's routes that W27b does not convert: the load only ──
-  { route: '/overview', path: '/overview', roles: EVERY, handlers: () => OVERVIEW_ON, ready: h1('Dashboard') },
+  { route: '/overview', path: '/overview', roles: EVERY, handlers: () => OVERVIEW_ON, ready: h1('Home') },
   { route: '/runs', path: '/runs', roles: EVERY, handlers: () => RUNS_PAGE, ready: (p) => p.locator('[data-status-banner]') },
   { route: '/runs/:id', path: `/runs/${RUN_ID}`, roles: EVERY, handlers: () => RUN_PAGE, ready: (p) => p.locator('[data-primary] table') },
   { route: '/runs/:id/tests/:testId', path: TEST_CASE_PATH, roles: EVERY, handlers: () => TEST_CASE, ready: h1(TEST_CASE_NAME) },
@@ -314,7 +315,7 @@ const ROUTES: SweepRoute[] = [
     path: '/suites',
     roles: EVERY,
     handlers: () => suitesInPageWorld().handlers,
-    ready: h1('Test Suites'),
+    ready: h1('Suites'),
     actions: [
       only(ENGINEER_UP, form('New suite', (p) => p.getByRole('button', { name: 'New suite' }), 'New Test Suite')),
       only(LEAD_UP, ask('a suite\'s Delete', (p) => p.locator('[data-primary] tbody > tr:not([data-in-page-row])').filter({ has: p.locator('[data-suite-name]', { hasText: LEGACY_SUITE_NAME }) }).getByRole('button', { name: 'Delete' }))),
@@ -450,7 +451,7 @@ const ROUTES: SweepRoute[] = [
     path: '/users',
     roles: MANAGEMENT,
     handlers: () => usersInPageWorld().handlers,
-    ready: h1('User Management'),
+    ready: h1('Users'),
     actions: [
       only(ADMIN_ONLY, form('Add User', (p) => p.getByRole('button', { name: 'Add User' }), 'Add User')),
       only(ADMIN_ONLY, form('Invite User', (p) => p.getByRole('button', { name: 'Invite User' }), 'Invite User')),
@@ -462,7 +463,7 @@ const ROUTES: SweepRoute[] = [
     path: '/users?tab=project-members',
     roles: MANAGEMENT,
     handlers: () => usersInPageWorld().handlers,
-    ready: h1('User Management'),
+    ready: h1('Users'),
     prepare: async (p) => {
       await p.getByLabel('Select Project:').selectOption(PROJECT_ID)
     },
@@ -505,7 +506,7 @@ const ROUTES: SweepRoute[] = [
     path: '/settings/feature-flags',
     roles: MANAGEMENT,
     handlers: () => flagsDeleteWorld().handlers,
-    ready: h1('Feature Flags'),
+    ready: h1('Feature flags'),
     actions: [
       only(ADMIN_ONLY, form('a flag\'s Edit', (p) => p.locator('tr[data-flag-key="defect_commander"]').getByRole('button', { name: 'Edit' }), 'Edit defect_commander')),
       only(ADMIN_ONLY, ask('a flag\'s Delete', (p) => p.getByRole('button', { name: 'Delete flag defect_commander' }))),
@@ -516,9 +517,9 @@ const ROUTES: SweepRoute[] = [
     path: '/settings/project-data',
     roles: MANAGEMENT,
     handlers: () => projectDataWorld().handlers,
-    ready: h1('Project Data'),
+    ready: h1('Project data'),
     // W24 ADM-05 (deliberate): a QA lead now opens the page (the Export card); the reset stays ADMIN-only.
-    readyFor: { QA_LEAD: h1('Project Data') },
+    readyFor: { QA_LEAD: h1('Project data') },
     actions: [only(ADMIN_ONLY, form('Delete test runs', (p) => p.getByRole('button', { name: 'Delete test runs' }), 'Delete test runs'))],
   },
 
@@ -528,7 +529,7 @@ const ROUTES: SweepRoute[] = [
     path: '/policies',
     roles: MANAGEMENT,
     handlers: () => policiesInPageWorld().handlers,
-    ready: h1('Release Gate Policies'),
+    ready: h1('Gate policies'),
     actions: [only(ADMIN_ONLY, ask('Deactivate', (p) => p.getByRole('button', { name: 'Deactivate', exact: true }).first()))],
   },
   {
@@ -565,7 +566,7 @@ const ROUTES: SweepRoute[] = [
     path: '/settings/retention',
     roles: MANAGEMENT,
     handlers: () => retentionInPageWorld().handlers,
-    ready: h1('Retention & Purge'),
+    ready: h1('Retention & purge'),
     readyFor: { QA_LEAD: adminNotice },
     actions: [only(ADMIN_ONLY, form('Purge now', (p) => p.getByRole('button', { name: 'Purge now' }), 'Purge old data now'))],
   },
@@ -574,7 +575,7 @@ const ROUTES: SweepRoute[] = [
     path: '/settings/digests',
     roles: MANAGEMENT,
     handlers: () => digestsDeleteWorld().handlers,
-    ready: h1('Digests & Saved Views'),
+    ready: h1('Digests & views'),
     actions: [ask('Unsubscribe', (p) => p.getByRole('button', { name: 'Unsubscribe' }).first())],
   },
   {
@@ -582,14 +583,14 @@ const ROUTES: SweepRoute[] = [
     path: '/settings/sso',
     roles: MANAGEMENT,
     handlers: () => ssoInPageWorld().handlers,
-    ready: h1('SSO & Identity Management'),
+    ready: h1('SSO & identity'),
     actions: [
       only(ADMIN_ONLY, ask('Activate', (p) => p.locator('div.space-y-2').filter({ has: p.getByRole('heading', { name: SSO_ENFORCED.display_name, exact: true, level: 3 }) }).last().getByRole('button', { name: 'Activate', exact: true }))),
       only(ADMIN_ONLY, ask('Delete', (p) => p.locator('div.space-y-2').filter({ has: p.getByRole('heading', { name: SSO_ENFORCED.display_name, exact: true, level: 3 }) }).last().getByRole('button', { name: 'Delete', exact: true }))),
     ],
   },
-  { route: '/settings/github', path: '/settings/github', roles: MANAGEMENT, handlers: () => githubInPageWorld().handlers, ready: h1('GitHub Integration'), actions: [ask('Remove', (p) => p.getByRole('button', { name: 'Remove', exact: true }))] },
-  { route: '/settings/gitlab', path: '/settings/gitlab', roles: MANAGEMENT, handlers: () => gitlabInPageWorld().handlers, ready: h1('GitLab Integration'), actions: [ask('Remove token', (p) => p.getByRole('button', { name: 'Remove token' }))] },
+  { route: '/settings/github', path: '/settings/github', roles: MANAGEMENT, handlers: () => githubInPageWorld().handlers, ready: h1('GitHub'), actions: [ask('Remove', (p) => p.getByRole('button', { name: 'Remove', exact: true }))] },
+  { route: '/settings/gitlab', path: '/settings/gitlab', roles: MANAGEMENT, handlers: () => gitlabInPageWorld().handlers, ready: h1('GitLab'), actions: [ask('Remove token', (p) => p.getByRole('button', { name: 'Remove token' }))] },
   {
     route: '/settings/my-notifications',
     path: '/settings/my-notifications',
@@ -598,7 +599,7 @@ const ROUTES: SweepRoute[] = [
     ready: h1('My notifications'),
     actions: [ask('Remove', (p) => p.locator('[data-channel-card="slack"]').getByRole('button', { name: 'Remove', exact: true }))],
   },
-  { route: '/settings/webhooks', path: '/settings/webhooks', roles: MANAGEMENT, handlers: () => webhooksInPageWorld().handlers, ready: h1('Outbound Webhooks'), actions: [ask('Delete', (p) => p.getByRole('button', { name: `Delete ${WEBHOOK.name}` }))] },
+  { route: '/settings/webhooks', path: '/settings/webhooks', roles: MANAGEMENT, handlers: () => webhooksInPageWorld().handlers, ready: h1('Outbound webhooks'), actions: [ask('Delete', (p) => p.getByRole('button', { name: `Delete ${WEBHOOK.name}` }))] },
   { route: '/settings/team-channels', path: '/settings/team-channels', roles: MANAGEMENT, handlers: () => teamChannelsWorld().handlers, ready: h1('Team channels'), actions: [ask('Remove', (p) => p.locator('[data-team-row="Identity"]').getByRole('button', { name: 'Remove' }))] },
 ]
 
@@ -671,7 +672,8 @@ for (const r of ROUTES) {
 // ── 2. The detail URLs ─────────────────────────────────────────────────────
 
 const pathAndSearch = (page: Page) => {
-  const url = new URL(page.url())
+  // Issue 993: the page's own address, without the shared scope the shell keeps beside it.
+  const url = new URL(withoutScope(page.url()))
   return `${url.pathname}${url.search}`
 }
 
@@ -854,7 +856,7 @@ test.describe('the popovers that stay popovers (OR-03): no overlay once each is 
 
   test('the run picker on /runs/compare', async ({ page }) => {
     watchNativeDialogs(page)
-    const { api, errors } = await openRollout(page, '/runs/compare', { handlers: RUN_COMPARE_PICKER, ready: h1('Run Compare') })
+    const { api, errors } = await openRollout(page, '/runs/compare', { handlers: RUN_COMPARE_PICKER, ready: h1('Compare') })
     await networkQuiet(page, api)
     await page.getByTestId('compare-left-picker').click()
     await expect(page.getByRole('dialog', { name: 'Left run (baseline)' })).toBeVisible()

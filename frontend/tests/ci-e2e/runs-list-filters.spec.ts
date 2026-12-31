@@ -15,6 +15,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { assertHermetic, networkQuiet, openRollout, requestsTo } from '../lib/rollout'
 import { PROJECT_ID, RUN_ID, RUNS_PAGE, runs } from '../visual/production/fixtures'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
@@ -105,7 +106,7 @@ test('the verdict filter lists exactly the run whose row shows that pill', async
 
 test('the retired /intelligence?branch=main lands on the filtered Runs list', async ({ page }) => {
   const { api, errors } = await openRollout(page, '/intelligence?branch=main', { handlers: RUNS_PAGE, ready })
-  await expect(page).toHaveURL(/\/runs\?branch=main$/)
+  await expect(page).toHaveURL((url) => /\/runs\?branch=main$/.test(withoutScope(url)))
   await expect(branch(page)).toHaveValue('main')
   await networkQuiet(page, api)
   const asked = listQueries(requestsTo(api, '/api/v1/runs'))

@@ -13,6 +13,7 @@ import {
   ACCOUNT, assertHermetic, expectNoTokenInAddress, expectSignedOut, openSignedOut, PUBLIC_VIEWPORT, recording, respond,
   SIGN_IN_PAGE, signedInShell, storedSession, type Write,
 } from '../lib/public-pages'
+import { withoutScope } from '../lib/scope-address'
 
 test.use(PUBLIC_VIEWPORT)
 
@@ -51,7 +52,7 @@ for (const [what, next] of [
       [EXCHANGE_API, () => SSO_TOKENS, 'POST'],
       ...signedInShell(),
     ])
-    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/overview$/)
+    await expect(page).toHaveURL((url) => /127\.0\.0\.1:\d+\/overview$/.test(withoutScope(url)))
     await expect.poll(async () => (await storedSession(page))?.token).toBe('sso-access')
   })
 }

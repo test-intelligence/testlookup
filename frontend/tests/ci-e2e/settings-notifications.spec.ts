@@ -26,6 +26,7 @@ import { respond } from '../lib/production-pages'
 import { MAIN, SHELL_BASE, expectInventory, networkQuiet, observed, openRollout, requestsTo } from '../lib/rollout'
 import { LAYOUT, PROJECT_ID, PROJECTS, USER } from '../visual/production/fixtures'
 import { DEFAULT_TRANSITION_POLICY, TRANSITION_POLICY_PATH } from '../visual/production/fixtures-notify-flaky'
+import { withoutScope } from '../lib/scope-address'
 
 const P = PROJECT_ID
 
@@ -299,7 +300,7 @@ test('/ownership no longer asks for team channels, and its one line opens Team c
   expectInventory(api, errors, [...SHELL_BASE, RULES_LINE, COVERAGE_LINE, SOURCE_ROOTS_LINE], '/ownership')
 
   await page.locator('[data-team-channels-link]').getByRole('link', { name: 'Team channels' }).click()
-  await expect(page).toHaveURL(/\/settings\/team-channels$/)
+  await expect(page).toHaveURL((url) => /\/settings\/team-channels$/.test(withoutScope(url)))
   await expect(ready(page)).toHaveText('Team channels')
   await expect(page.locator('[data-team-row]')).toHaveCount(2)
 })

@@ -40,6 +40,7 @@ import {
   refusingNotesWorld,
 } from '../visual/production/fixtures-in-page-b'
 import { note, notesWorld, QA_ENGINEER } from '../visual/production/fixtures-trends-coverage'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ viewport: { width: 1440, height: 1400 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
@@ -48,7 +49,8 @@ const NOTES = `/api/v1/projects/${P}/timeline-notes`
 const trendsReady = (p: Page) => landmark(p, 'Trend metrics')
 const hero = (page: Page) => page.locator('[data-catalogue-section="trends-pass-rate"]')
 const pathAndSearch = (page: Page) => {
-  const url = new URL(page.url())
+  // Issue 993: the page's own address, without the shared scope the shell keeps beside it.
+  const url = new URL(withoutScope(page.url()))
   return `${url.pathname}${url.search}`
 }
 
@@ -164,7 +166,7 @@ test('N4 the hero\'s Notes › Edit: nothing changed sends nothing; two changes 
   assertHermetic(api, errors)
 })
 
-const activityReady = (p: Page) => p.getByRole('heading', { level: 1, name: 'Activity' })
+const activityReady = (p: Page) => p.getByRole('heading', { level: 1, name: 'Activity log' })
 const eventPath = (id: string) => `/api/v1/projects/${P}/activity/${id}`
 const rowButton = (page: Page, summary: string) => page.getByRole('feed').getByRole('button', { name: summary, exact: true })
 const [FLAG, RETENTION, GONE] = ACTIVITY_EVENTS
@@ -180,12 +182,19 @@ test('N6 /activity: a row opens its detail (?event=, the category kept), another
   let detail = opened(page, FLAG.summary)
   await expect(detail).toBeVisible()
   await expect.poll(() => pathAndSearch(page)).toBe(`/activity?category=configuration&event=${FLAG.id}`)
-  await expect(detail).toContainText('feature_flag.updated')
+  // Issue 998: the detail reads in words; the stored names are under "Technical details".
+  await expect(detail).toContainText('Configuration · Feature flag updated')
+  await expect(detail).not.toContainText('feature_flag.updated')
   await expect(detail).toContainText('Priya Nair')
-  await expect(detail).toContainText('Compliance record: audit_logs · al-1')
+  await expect(detail).toContainText('Compliance record: Audit log')
+  // Checked before the toggle below is clicked: a click moves focus to the toggle.
+  await expect(detail.getByRole('button', { name: 'Close activity details' }), 'focus moves to the X').toBeFocused()
+  await detail.getByRole('button', { name: 'Technical details' }).click()
+  await expect(detail.locator('[data-technical-details]')).toContainText('feature_flag.updated')
+  await expect(detail.locator('[data-technical-details]')).toContainText('audit_logs · al-1')
+  await detail.getByRole('button', { name: 'Hide technical details' }).click()
   await expect(detail.getByRole('button', { name: 'Show raw payload' })).toBeVisible()
   await expect(detail.getByRole('button', { name: 'Copy link to this event' })).toBeVisible()
-  await expect(detail.getByRole('button', { name: 'Close activity details' }), 'focus moves to the X').toBeFocused()
   await networkQuiet(page, api)
   expect(requestsTo(api, eventPath(FLAG.id))).toEqual([`GET ${eventPath(FLAG.id)}`])
 
@@ -218,7 +227,7 @@ test('N6 /activity: a row opens its detail (?event=, the category kept), another
   // A reload with ?event= reopens it.
   await page.goto(`/activity?category=configuration&event=${RETENTION.id}`)
   await expect(opened(page, RETENTION.summary)).toBeVisible()
-  await expect(opened(page, RETENTION.summary)).toContainText('retention.updated')
+  await expect(opened(page, RETENTION.summary)).toContainText('Configuration · Retention updated')
   await networkQuiet(page, api)
   assertHermetic(api, errors)
 })

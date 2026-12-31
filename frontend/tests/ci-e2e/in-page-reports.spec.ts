@@ -58,12 +58,14 @@ import {
   QA_ENGINEER,
   trendsReportWorld,
 } from '../visual/production/fixtures-trends-coverage'
+import { withoutScope } from '../lib/scope-address'
 
 const P = PROJECT_ID
 const trendsReady = (p: Page) => landmark(p, 'Trend metrics')
 const header = (page: Page) => page.locator('[data-page-header]')
 const pathAndSearch = (page: Page) => {
-  const url = new URL(page.url())
+  // Issue 993: the page's own address, without the shared scope the shell keeps beside it.
+  const url = new URL(withoutScope(page.url()))
   return `${url.pathname}${url.search}`
 }
 const historyLength = (page: Page) => page.evaluate(() => window.history.length)
@@ -168,7 +170,7 @@ for (const width of [1280, 1440]) {
     test(`/activity @${width}: the detail under its row, ?event= pushed (Back closes), replaced on a switch, reopened on a reload; an unloaded event above the list; a malformed id sends nothing`, async ({ page }) => {
       watchNativeDialogs(page)
       const { handlers } = activityDeepLinkWorld()
-      const ready = (p: Page) => p.getByRole('heading', { level: 1, name: 'Activity' })
+      const ready = (p: Page) => p.getByRole('heading', { level: 1, name: 'Activity log' })
       const { api, errors } = await openRollout(page, '/activity?category=configuration', { handlers, ready })
       const [FLAG, RETENTION] = ACTIVITY_EVENTS
       const feed = page.getByRole('feed')

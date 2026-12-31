@@ -19,6 +19,7 @@ import { assertHermetic, networkQuiet, openRollout, requestsTo } from '../lib/ro
 import { openProductionPage } from '../lib/production-pages'
 import { NOW, PROJECT_ID } from '../visual/production/fixtures'
 import { ADMIN, RELEASE, RELEASE_PACK, releasesHandlers } from '../visual/production/fixtures-releases'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
@@ -65,8 +66,8 @@ test('Recent activity is the ledger’s release events, and a row opens the even
   expect(requestsTo(api, /\/activity$/)).toEqual([`GET /api/v1/projects/${PROJECT_ID}/activity?category=release&limit=8`])
 
   await rows.nth(0).click()
-  await expect(page).toHaveURL(/\/activity\?category=release&event=ev-rel-1$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible()
+  await expect(page).toHaveURL((url) => /\/activity\?category=release&event=ev-rel-1$/.test(withoutScope(url)))
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity log' })).toBeVisible()
   await expect(opened(page, 'Release 2026.11 was activated')).toContainText('Release 2026.11 was activated')
   await networkQuiet(page, api)
   expect(requestsTo(api, `/api/v1/projects/${PROJECT_ID}/activity/ev-rel-1`)).toHaveLength(1)

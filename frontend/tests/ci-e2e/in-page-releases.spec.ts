@@ -27,6 +27,7 @@ import { assertHermetic, expectNoHorizontalOverflow, networkQuiet, openRollout, 
 import { GATE_CLUSTERS, releaseGateOn, RUN_ID } from '../visual/production/fixtures'
 import { releasesInPageWorld } from '../visual/production/fixtures-in-page'
 import { ADMIN, RELEASE } from '../visual/production/fixtures-releases'
+import { withoutScope } from '../lib/scope-address'
 
 const ready = (p: Page) => p.getByRole('heading', { name: 'Releases', level: 1 })
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -54,7 +55,7 @@ const releaseReads = (id: string) =>
 /** The whole URL is `<origin><pathAndQuery>`. */
 async function expectUrl(page: Page, pathAndQuery: string) {
   const origin = new URL(page.url()).origin
-  await expect(page).toHaveURL(`${origin}${pathAndQuery}`)
+  await expect(page).toHaveURL((url) => withoutScope(url) === `${origin}${pathAndQuery}`)
 }
 
 async function openList(page: Page, user?: typeof ADMIN) {

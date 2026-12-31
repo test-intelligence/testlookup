@@ -40,8 +40,9 @@ import {
   tmCaseId,
   tmCaseTitle,
 } from '../visual/production/fixtures-in-page-b'
+import { withoutScope } from '../lib/scope-address'
 
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const headerReady = (p: Page) => p.locator('[data-page-header] h1')
 const header = (page: Page) => page.locator('[data-page-header]')
 const ownRows = (table: Locator) => table.locator('tbody > tr:not([data-in-page-row])')
@@ -293,7 +294,7 @@ for (const width of [1280, 1440]) {
     test(`/suites and /suites/:id @${width}: New suite under the header, the Delete strip and Move under their rows, the bulk form above the tests`, async ({ page }) => {
       watchNativeDialogs(page)
       const world = suitesInPageWorld()
-      const { api, errors } = await openRollout(page, '/suites', { handlers: world.handlers, ready: (p) => p.getByRole('heading', { name: 'Test Suites', level: 1 }) })
+      const { api, errors } = await openRollout(page, '/suites', { handlers: world.handlers, ready: (p) => p.getByRole('heading', { name: 'Suites', level: 1 }) })
       const list = page.locator('[data-primary]')
       await expect(list.getByText(LEGACY_SUITE_NAME)).toBeVisible()
       await networkQuiet(page, api)
@@ -316,7 +317,7 @@ for (const width of [1280, 1440]) {
       await expectRowForm(page, '/suites delete', width, table, row, 9, strip, closed)
       await strip.getByRole('button', { name: 'Cancel' }).click()
       await expect(strip).toHaveCount(0)
-      await expect(page, 'the strip never opened the suite').toHaveURL(/\/suites$/)
+      await expect(page, 'the strip never opened the suite').toHaveURL((url) => /\/suites$/.test(withoutScope(url)))
 
       await page.goto(`/suites/${SUITE_ID}`)
       const tests = page.locator('[data-suite-tests]')

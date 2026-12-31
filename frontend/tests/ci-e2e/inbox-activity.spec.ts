@@ -21,6 +21,7 @@ import { NOW, PROJECT_ID, USER } from '../visual/production/fixtures'
 import { inboxHandlers } from '../visual/production/fixtures-pages'
 import { activityLiveWorld, LIVE_DEFECT, SECOND_PROJECT } from '../visual/production/fixtures-activity-live'
 import { ADMIN } from '../visual/production/fixtures-releases'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ viewport: { width: 1280, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
@@ -31,7 +32,8 @@ const activityTab = (p: Page) => p.getByRole('tab', { name: /^Activity/ })
 const rows = (p: Page) => p.locator('[data-inbox-activity]').getByTestId('activity-row')
 const countLine = (p: Page) => p.locator('[data-activity-count]')
 const pathAndSearch = (p: Page) => {
-  const url = new URL(p.url())
+  // Issue 993: the page's own address, without the shared scope the shell keeps beside it.
+  const url = new URL(withoutScope(p.url()))
   return `${url.pathname}${url.search}`
 }
 /** The query of each `/activity/mine` read, in order. */

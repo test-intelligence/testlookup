@@ -31,6 +31,7 @@ import {
   type TryAgentWorldOptions,
 } from '../visual/production/fixtures-review-gate-inline'
 import { INLINE_ERRORS, INLINE_SENTENCES, inlineTemplate } from '../../src/types/agentInvoke'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce', viewport: { width: 1280, height: 900 } })
 
@@ -180,7 +181,7 @@ test('Approvals lists the invocation row and its link opens the section on that 
   const link = row(page).getByRole('link', { name: 'Open invocation' })
   await expect(link).toHaveAttribute('href', `/agents?run=${RUN_ID}&invocation=${WORLD_INVOCATION_ID}`)
   await link.click()
-  await expect(page).toHaveURL(new RegExp(`/agents\\?run=${RUN_ID}&invocation=${WORLD_INVOCATION_ID}$`))
+  await expect(page).toHaveURL((url) => new RegExp(`/agents\\?run=${RUN_ID}&invocation=${WORLD_INVOCATION_ID}$`).test(withoutScope(url)))
   await expect(panel(page)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Try an agent' })).toHaveAttribute('aria-expanded', 'true')
   await expect(detail(page)).toContainText('Inline (sha256 ')

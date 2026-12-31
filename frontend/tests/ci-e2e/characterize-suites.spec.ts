@@ -27,11 +27,12 @@ import { assertHermetic, networkQuiet, openRollout, requestsTo } from '../lib/ro
 import { NOW, PROJECT_ID, SUITE, SUITE_ID } from '../visual/production/fixtures'
 import { LEGACY_SUITE_ID, LEGACY_SUITE_NAME, suitesInPageWorld } from '../visual/production/fixtures-in-page-b'
 import { ADMIN, QA_ENGINEER, VIEWER } from '../visual/production/fixtures-releases'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
 type Api = Parameters<typeof requestsTo>[0]
-const listReady = (p: Page) => p.getByRole('heading', { name: 'Test Suites', level: 1 })
+const listReady = (p: Page) => p.getByRole('heading', { name: 'Suites', level: 1 })
 const testsReady = (p: Page) => p.locator('[data-suite-tests]')
 /** A suite's own row on `/suites` (never a form or strip row a conversion puts under it). */
 const suiteRow = (page: Page, name: string) =>
@@ -135,7 +136,7 @@ test('L17 Delete (QA lead): dismissed sends nothing; accepted → the DELETE, th
   expect(asked.message).toBe(`Delete suite "${LEGACY_SUITE_NAME}"? Test cases must already be moved out.`)
   await networkQuiet(page, api)
   expect(world.writes).toEqual([])
-  await expect(page, 'the row click did not run: still on the list').toHaveURL(/\/suites$/)
+  await expect(page, 'the row click did not run: still on the list').toHaveURL((url) => /\/suites$/.test(withoutScope(url)))
   await expect(suiteRow(page, LEGACY_SUITE_NAME)).toBeVisible()
 
   const reads = listReads(api)
@@ -145,7 +146,7 @@ test('L17 Delete (QA lead): dismissed sends nothing; accepted → the DELETE, th
   await networkQuiet(page, api)
   expect(world.writes).toEqual([{ line: `DELETE /api/v1/suites/${LEGACY_SUITE_ID}`, body: null }])
   expect(listReads(api), 'the list re-reads').toBeGreaterThan(reads)
-  await expect(page).toHaveURL(/\/suites$/)
+  await expect(page).toHaveURL((url) => /\/suites$/.test(withoutScope(url)))
   assertHermetic(api, errors)
 })
 

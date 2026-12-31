@@ -63,6 +63,7 @@ import {
   withoutObjectMemberLabels,
 } from '../visual/production/fixtures'
 import { expectNoBlockingViolations } from '../lib/axe-gate'
+import { withoutScope } from '../lib/scope-address'
 
 const P = PROJECT_ID
 const ready = (p: Page) => p.getByRole('heading', { name: /^Run history/ })
@@ -126,7 +127,7 @@ test.use({ viewport: { width: 1280, height: 2400 }, timezoneId: 'UTC', locale: '
 test('the pass-rate frame has trend analysis and zoom, and nothing is asked for it', async ({ page }) => {
   const { api, errors } = await openRollout(page, PATH, { handlers: SUITE_DETAIL_ON, ready })
   // P4: the old URL is the suite page's Charts tab now (its ?days=30 adopted as the window).
-  await expect(page).toHaveURL(new RegExp(`/suites/${SUITE_ID}\\?tab=charts$`))
+  await expect(page).toHaveURL((url) => new RegExp(`/suites/${SUITE_ID}\\?tab=charts$`).test(withoutScope(url)))
   await expect(page.getByRole('tab', { name: 'Charts' })).toHaveAttribute('aria-selected', 'true')
   const passRate = sectionFrame(page, 'suite-pass-rate', /^Pass rate trend/)
   await expectDrawn(passRate, 'suite-pass-rate')

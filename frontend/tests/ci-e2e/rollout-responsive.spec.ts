@@ -38,6 +38,7 @@ import {
   SUMMARY_REPORT_ON,
   TRENDS_ON,
 } from '../visual/production/fixtures'
+import { withoutScope } from '../lib/scope-address'
 
 interface RoutePage {
   name: string
@@ -61,7 +62,7 @@ const PAGES: RoutePage[] = [
   {
     name: 'Overview',
     path: '/overview',
-    ready: (p) => p.getByRole('heading', { level: 1, name: 'Dashboard' }),
+    ready: (p) => p.getByRole('heading', { level: 1, name: 'Home' }),
     // Phase D S1: the catalogue mounts unconditionally; the page asks no flag.
     handlers: OVERVIEW_ON,
     frames: 4,
@@ -175,7 +176,7 @@ for (const report of PAGES) {
 
 // ── The narrow shell's navigation drawer (B5, plan 3.3) ─────────────────────
 
-const overviewReady = (p: Page) => p.getByRole('heading', { level: 1, name: 'Dashboard' })
+const overviewReady = (p: Page) => p.getByRole('heading', { level: 1, name: 'Home' })
 
 /** Whether the focused element is inside the drawer. */
 const focusInDrawer = (page: Page) =>
@@ -224,7 +225,7 @@ test.describe('the navigation drawer at 375 px', () => {
     await expect(drawer).toBeVisible()
     // UX redesign P1: Reports (Summary · Value), selected by its stable nav id.
     await drawer.locator('[data-nav-id="reports"]').click()
-    await expect(page).toHaveURL(/\/reports\/summary$/)
+    await expect(page).toHaveURL((url) => /\/reports\/summary$/.test(withoutScope(url)))
     await expect(page.getByText('Total tests', { exact: true })).toBeVisible()
     await expect(drawer).toHaveCount(0)
     await networkQuiet(page, api)

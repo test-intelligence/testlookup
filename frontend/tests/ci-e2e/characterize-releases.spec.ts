@@ -31,6 +31,7 @@ import { assertHermetic, networkQuiet, openRollout, requestsTo } from '../lib/ro
 import { PROJECT_ID } from '../visual/production/fixtures'
 import { LINKABLE_RUN_ID, releasesInPageWorld } from '../visual/production/fixtures-in-page'
 import { ADMIN, RELEASE } from '../visual/production/fixtures-releases'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
@@ -43,7 +44,7 @@ const ADMIN_REQUIRED = 'Admin role required'
 /** The whole URL is `<origin><path>` (never a substring match). */
 async function expectPath(page: Page, path: string) {
   const origin = new URL(page.url()).origin
-  await expect(page).toHaveURL(`${origin}${path}`)
+  await expect(page).toHaveURL((url) => withoutScope(url) === `${origin}${path}`)
 }
 
 /** Open a release from its card; its detail has loaded. */

@@ -172,6 +172,8 @@ export interface TopBarNavToggle {
 const HEADER_NARROW =
   'max-lg:h-auto max-lg:min-h-14 max-lg:flex-wrap max-lg:px-4 max-lg:py-2 max-lg:gap-x-3 max-lg:gap-y-2 max-lg:[&>select]:min-w-0 max-lg:[&>select]:max-w-full'
 const SEARCH_NARROW = 'max-lg:order-last max-lg:basis-full max-lg:max-w-none'
+/** The visible label before a scope select; `-mr-2` keeps it nearer its select than the bar's gap. Desktop bar only. */
+const SCOPE_LABEL = '-mr-2 flex-shrink-0 text-xs text-[var(--color-text-muted)] max-lg:hidden'
 
 export default function TopBar({ navToggle = null }: { navToggle?: TopBarNavToggle | null } = {}) {
   const navigate = useNavigate()
@@ -323,8 +325,11 @@ export default function TopBar({ navToggle = null }: { navToggle?: TopBarNavTogg
         </ErrorBoundary>
       </div>
 
-      {/* Project selector */}
+      {/* Project selector. Its visible label, and the release picker's, are
+          issue 993: two unlabelled selects could not be told apart at a glance. */}
+      <label htmlFor="scope-project" className={SCOPE_LABEL}>Project</label>
       <select
+        id="scope-project"
         aria-label="Select project"
         className="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] text-[var(--color-text-secondary)] text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-[var(--color-ring)]"
         value={activeProjectId === ALL_PROJECTS_ID ? ALL_PROJECTS_ID : (activeProject?.id ?? '')}

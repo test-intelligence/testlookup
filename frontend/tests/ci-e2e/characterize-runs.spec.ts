@@ -26,6 +26,7 @@ import { assertHermetic, networkQuiet, observed, openRollout, requestsTo } from 
 import { PROJECT_ID, RUN_ID } from '../visual/production/fixtures'
 import { runsUploadWorld, UPLOAD_TASK_ID } from '../visual/production/fixtures-in-page'
 import { QA_ENGINEER, VIEWER } from '../visual/production/fixtures-releases'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
@@ -38,7 +39,7 @@ const uploadButton = (page: Page) => page.locator('[data-page-header]').getByRol
 /** The whole URL is `<origin><path>` (never a substring match). */
 async function expectPath(page: Page, path: string) {
   const origin = new URL(page.url()).origin
-  await expect(page).toHaveURL(`${origin}${path}`)
+  await expect(page).toHaveURL((url) => withoutScope(url) === `${origin}${path}`)
 }
 
 const polls = (api: Parameters<typeof requestsTo>[0]) => requestsTo(api, `/api/v1/ingest/uploads/${UPLOAD_TASK_ID}`).length

@@ -19,6 +19,7 @@ import {
   ACCOUNT, assertHermetic, expectSignedOut, openSignedOut, PUBLIC_VIEWPORT, recording, respond, SIGN_IN_PAGE,
   signedInShell, storedSession, TOKENS, type Write,
 } from '../lib/public-pages'
+import { withoutScope } from '../lib/scope-address'
 
 test.use(PUBLIC_VIEWPORT)
 
@@ -69,7 +70,7 @@ test.describe('the second factor', () => {
     await page.getByLabel('Authentication code').fill('123456')
     await verify(page).click()
 
-    await expect(page).toHaveURL(/\/overview$/)
+    await expect(page).toHaveURL((url) => /\/overview$/.test(withoutScope(url)))
     expect(writes).toEqual([
       { line: `POST ${LOGIN_API}`, body: { username: 'dana', password: 'correct horse battery staple' } },
       { line: `POST ${VERIFY_API}`, body: { challenge_token: 'challenge-1', code: '000000' } },
@@ -99,7 +100,7 @@ test.describe('the second factor', () => {
     await page.getByLabel('Recovery code').fill('ABCD-EFGH')
     await verify(page).click()
 
-    await expect(page).toHaveURL(/\/overview$/)
+    await expect(page).toHaveURL((url) => /\/overview$/.test(withoutScope(url)))
     expect(writes).toHaveLength(1)
     expect(writes[0].line).toBe(`POST ${VERIFY_API}`)
     const sent = writes[0].body as Record<string, unknown>
@@ -294,7 +295,7 @@ test.describe('what sign-in offers', () => {
     await expect(page.getByLabel('Password')).toHaveCount(0)
     await page.getByRole('button', { name: 'Explore the demo' }).click()
 
-    await expect(page).toHaveURL(/\/overview$/)
+    await expect(page).toHaveURL((url) => /\/overview$/.test(withoutScope(url)))
     expect(writes).toEqual([{ line: 'POST /api/v1/auth/demo-login', body: {} }])
     await expect.poll(async () => (await storedSession(page))?.username).toBe('demo')
   })

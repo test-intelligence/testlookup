@@ -21,6 +21,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { MAIN, SHELL_BASE, expectInventory, networkQuiet, openRollout, requestsTo } from '../lib/rollout'
 import { PROJECT_ID } from '../visual/production/fixtures'
 import { inboxHandlers } from '../visual/production/fixtures-pages'
+import { withoutScope } from '../lib/scope-address'
 
 /** The fold budget of the page template (§2): primary content top, px below the scroller's top. */
 const FOLD_BUDGET_PX = 300
@@ -108,7 +109,7 @@ test('Approvals: the four sources, the source filter, and a decision taken from 
   const { api, errors } = await openRollout(page, '/my-failures', { handlers: inboxHandlers(), ready })
   await networkQuiet(page, api)
   await page.getByRole('tab', { name: /^Approvals/ }).click()
-  await expect(page).toHaveURL(/\/my-failures\?tab=approvals$/)
+  await expect(page).toHaveURL((url) => /\/my-failures\?tab=approvals$/.test(withoutScope(url)))
 
   const primary = page.locator('[data-primary]')
   await expect(primary.getByRole('region', { name: 'Run reports' }).getByTestId('review-row')).toHaveCount(1)
@@ -124,7 +125,7 @@ test('Approvals: the four sources, the source filter, and a decision taken from 
 
   // Narrow to one source; the choice is in the URL.
   await page.getByRole('radio', { name: 'Run reports 1' }).click()
-  await expect(page).toHaveURL(/\/my-failures\?tab=approvals&source=reports$/)
+  await expect(page).toHaveURL((url) => /\/my-failures\?tab=approvals&source=reports$/.test(withoutScope(url)))
   await expect(primary.getByRole('region', { name: 'Quarantine proposals' })).toHaveCount(0)
   await expect(primary.getByRole('region', { name: 'Defects' })).toHaveCount(0)
 
@@ -144,7 +145,7 @@ test('Approvals: the four sources, the source filter, and a decision taken from 
 test('/reviews lands on Approvals', async ({ page }) => {
   const { api, errors } = await openRollout(page, '/my-failures', { handlers: inboxHandlers(), ready })
   await page.goto('/reviews')
-  await expect(page).toHaveURL(/\/my-failures\?tab=approvals$/)
+  await expect(page).toHaveURL((url) => /\/my-failures\?tab=approvals$/.test(withoutScope(url)))
   await expect(page.getByRole('tab', { name: /^Approvals/ })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByTestId('review-row')).toHaveCount(1)
   expect(api.unhandled).toEqual([])

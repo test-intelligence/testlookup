@@ -16,6 +16,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { assertHermetic, openProductionPage, type ApiHandlers } from '../lib/production-pages'
 import { LAYOUT, NOW, PROJECT_ID, USER } from '../visual/production/fixtures'
+import { withoutScope } from '../lib/scope-address'
 
 const ADMIN = { ...USER, username: 'admin', full_name: 'Admin', role: 'ADMIN' }
 
@@ -172,20 +173,20 @@ test('Streaming API keys: the project\'s keys, current in the sub-nav, linking t
   assertHermetic(api, errors)
 })
 
-test('/users: the sub-nav\'s "Members & access" opens Project access, and the tab is in the URL', async ({ page }) => {
-  const { api, errors } = await open(page, '/users', h1('User Management'))
+test('/users: the sub-nav\'s "Members & access" opens the Members & access tab, and the tab is in the URL', async ({ page }) => {
+  const { api, errors } = await open(page, '/users', h1('Users'))
   await expect(page.getByRole('tab', { name: 'Users' })).toHaveAttribute('aria-selected', 'true')
 
   await page.locator('[data-settings-item="members"]').click()
-  await expect(page).toHaveURL(/\/users\?tab=project-members$/)
-  await expect(page.getByRole('tab', { name: 'Project access' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page).toHaveURL((url) => /\/users\?tab=project-members$/.test(withoutScope(url)))
+  await expect(page.getByRole('tab', { name: 'Members & access' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.locator('[data-settings-item="members"]')).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('tab', { name: 'API Keys', exact: true })).toHaveCount(0)
   assertHermetic(api, errors)
 })
 
 test('Profile: the profile and password cards share a row at 1280 px', async ({ page }) => {
-  const { api, errors } = await open(page, '/settings/profile', h1('My Profile'))
+  const { api, errors } = await open(page, '/settings/profile', h1('Profile'))
   const section = (name: string) => page.locator('section.card').filter({ has: page.getByRole('heading', { level: 2, name }) })
 
   await expectSideBySide(section('Profile Information'), section('Change Password'))

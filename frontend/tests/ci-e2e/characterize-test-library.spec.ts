@@ -52,13 +52,14 @@ import {
 } from '../visual/production/fixtures-in-page-b'
 import { RELEASE_PEOPLE } from '../visual/production/fixtures-pages'
 import { ADMIN, QA_ENGINEER } from '../visual/production/fixtures-releases'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
 type Api = Parameters<typeof requestsTo>[0]
 const P = PROJECT_ID
 const CASES = '/api/v1/test-management/cases'
-const ready = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const ready = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const V2 = { test_case_lifecycle_v2: true }
 
 async function open(page: Page, path: string, options: TestLibraryOptions & { user?: typeof QA_ENGINEER } = {}) {
@@ -81,7 +82,8 @@ const rollReads = (api: Api) => {
   return { table: lines.filter((l) => l.includes('size=25')).length, health: requestsTo(api, '/api/v1/test-management/health').length }
 }
 const pathAndSearch = (page: Page) => {
-  const url = new URL(page.url())
+  // Issue 993: the page's own address, without the shared scope the shell keeps beside it.
+  const url = new URL(withoutScope(page.url()))
   return `${url.pathname}${url.search}`
 }
 /** Every request path the page asked since `from` (index into the request log). */

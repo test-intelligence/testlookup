@@ -4,6 +4,7 @@
  */
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import { usePageScopeStore } from '@/store/pageScopeStore'
 import { usePageSuiteFilter } from './usePageSuiteFilter'
 
 describe('usePageSuiteFilter', () => {
@@ -41,5 +42,15 @@ describe('usePageSuiteFilter', () => {
     const first = result.current
     rerender()
     expect(result.current).toBe(first)
+  })
+
+  // Issue 993: the scope strip under the top bar names the suite the page is filtered by.
+  it('reports the suite to the scope strip while the page is mounted, and withdraws it after', () => {
+    const { result, unmount } = renderHook(() => usePageSuiteFilter())
+    expect(usePageScopeStore.getState().suite).toBe('')
+    act(() => result.current.setSelectedSuite('payments'))
+    expect(usePageScopeStore.getState().suite).toBe('payments')
+    unmount()
+    expect(usePageScopeStore.getState().suite).toBeNull()
   })
 })

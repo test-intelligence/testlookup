@@ -529,4 +529,39 @@ describe('ReleasePicker', () => {
     expect(screen.getByTestId('url')).toHaveTextContent('tab=failures')
     expect(screen.getByTestId('url')).not.toHaveTextContent('release=')
   })
+
+  // Issue 993.
+  describe('beside the scope strip', () => {
+    it('has a visible label, and keeps the name it had', () => {
+      renderPicker()
+      const label = screen.getByText('Release')
+      expect(label.tagName).toBe('LABEL')
+      expect(label.getAttribute('for')).toBe(picker().id)
+      expect(picker()).toHaveAccessibleName('Filter by release')
+    })
+
+    it('leaves a linked release alone while the link names a project that is not selected yet', async () => {
+      const { rerender } = renderPicker(`/?project=${PROJECT_B}&release=${REL_2}`)
+      // Not adopted against project A, so not dropped as "not in the selected project" either.
+      expect(useReleaseStore.getState().activeReleaseId).toBeNull()
+      expect(mocked.toast.error).not.toHaveBeenCalled()
+      expect(screen.getByTestId('url')).toHaveTextContent(`release=${REL_2}`)
+
+      // The strip selects the linked project: the release is resolved against it.
+      mocked.projectState = { activeProjectId: PROJECT_B }
+      rerender(
+        <MemoryRouter initialEntries={['/']}>
+          <ReleasePicker />
+          <UrlProbe />
+        </MemoryRouter>,
+      )
+      await waitFor(() => expect(useReleaseStore.getState()).toMatchObject({ activeReleaseId: REL_2, scopedProjectId: PROJECT_B }))
+      expect(mocked.toast.error).not.toHaveBeenCalled()
+    })
+
+    it('a link whose project is the selected one is applied at once, as before', async () => {
+      renderPicker(`/?project=${PROJECT_A}&release=${REL_2}`)
+      await waitFor(() => expect(useReleaseStore.getState().activeReleaseId).toBe(REL_2))
+    })
+  })
 })

@@ -21,6 +21,7 @@ import { opened } from '../lib/inPage'
 import { MAIN, SHELL_BASE, expectInventory, networkQuiet, openRollout, requestsTo } from '../lib/rollout'
 import { PROJECT_ID } from '../visual/production/fixtures'
 import { flakyHandlers } from '../visual/production/fixtures-pages'
+import { withoutScope } from '../lib/scope-address'
 
 /** The fold budget of the page template (§2): primary content top, px below the scroller's top. */
 const FOLD_BUDGET_PX = 300
@@ -107,7 +108,7 @@ test('each tab renders its section; History asks for the settled requests', asyn
   await expect(primary.getByText('test_quarantine_3')).toBeVisible()
 
   await page.getByRole('tab', { name: /^Proposed/ }).click()
-  await expect(page).toHaveURL(/\/flaky\?tab=proposed$/)
+  await expect(page).toHaveURL((url) => /\/flaky\?tab=proposed$/.test(withoutScope(url)))
   await expect(primary.getByTestId('quarantine-row')).toHaveCount(2)
 
   expect(requestsTo(api, '/api/v1/quarantine').filter((line) => line === ALL_LINE)).toEqual([])
@@ -119,7 +120,7 @@ test('each tab renders its section; History asks for the settled requests', asyn
   expect(requestsTo(api, '/api/v1/quarantine')).toContain(ALL_LINE)
 
   await page.getByRole('tab', { name: /^Detected/ }).click()
-  await expect(page).toHaveURL(/\/flaky$/)
+  await expect(page).toHaveURL((url) => /\/flaky$/.test(withoutScope(url)))
   await expect(primary.getByRole('table', { name: 'Flaky tests' })).toBeVisible()
   expect(api.unhandled).toEqual([])
   expect(errors).toEqual([])
@@ -148,7 +149,7 @@ test('Propose quarantine from a detected row; a test with a live request links t
   await expect(row.getByRole('button', { name: /Proposed/ })).toBeVisible()
   await expect(page.getByRole('tab', { name: /^Proposed/ })).toHaveText('Proposed3')
   await row.getByRole('button', { name: /Proposed/ }).click()
-  await expect(page).toHaveURL(/\/flaky\?tab=proposed$/)
+  await expect(page).toHaveURL((url) => /\/flaky\?tab=proposed$/.test(withoutScope(url)))
   await expect(page.locator('[data-primary]').getByText('test_checkout_flow_4')).toBeVisible()
   expect(api.unhandled).toEqual([])
   expect(errors).toEqual([])
@@ -169,11 +170,11 @@ test('a detected row opens its details in the side panel', async ({ page }) => {
 test('/flaky-coach and /quarantine land on their tabs', async ({ page }) => {
   const { api, errors } = await openRollout(page, '/flaky', { handlers: flakyHandlers(), ready })
   await page.goto('/quarantine')
-  await expect(page).toHaveURL(/\/flaky\?tab=quarantined$/)
+  await expect(page).toHaveURL((url) => /\/flaky\?tab=quarantined$/.test(withoutScope(url)))
   await expect(page.getByRole('tab', { name: /^Quarantined/ })).toHaveAttribute('aria-selected', 'true')
   await expect(page.locator('[data-primary]').getByTestId('quarantine-row')).toHaveCount(1)
   await page.goto('/flaky-coach')
-  await expect(page).toHaveURL(/\/flaky$/)
+  await expect(page).toHaveURL((url) => /\/flaky$/.test(withoutScope(url)))
   await expect(page.locator('[data-primary]').getByRole('table', { name: 'Flaky tests' })).toBeVisible()
   expect(api.unhandled).toEqual([])
   expect(errors).toEqual([])

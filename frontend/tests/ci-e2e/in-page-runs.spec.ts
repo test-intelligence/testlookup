@@ -24,6 +24,7 @@ import { RUN_ID } from '../visual/production/fixtures'
 import { runAnalysisWorld, runsUploadWorld } from '../visual/production/fixtures-in-page'
 import { TEST_CASE_ID, TEST_CASE_NAME } from '../visual/production/fixtures-pages'
 import { TIMED, withTiming } from '../visual/production/fixtures-timing'
+import { withoutScope } from '../lib/scope-address'
 
 const runsReady = (p: Page) => p.locator('[data-status-banner]')
 const testsReady = (p: Page) => p.locator('[data-primary] table')
@@ -32,7 +33,7 @@ const pane = (page: Page) => page.locator('aside[data-in-page="detail"]')
 /** The whole URL is `<origin><pathAndQuery>`. */
 async function expectUrl(page: Page, pathAndQuery: string) {
   const origin = new URL(page.url()).origin
-  await expect(page).toHaveURL(`${origin}${pathAndQuery}`)
+  await expect(page).toHaveURL((url) => withoutScope(url) === `${origin}${pathAndQuery}`)
 }
 
 /** The first failing row of the Tests table, in the order the table shows it. */

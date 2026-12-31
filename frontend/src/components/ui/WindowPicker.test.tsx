@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { usePageScopeStore } from '@/store/pageScopeStore'
 import { useTimeWindowStore } from '@/store/timeWindowStore'
 import WindowPicker from './WindowPicker'
 
@@ -40,5 +41,29 @@ describe('WindowPicker', () => {
     fireEvent.click(screen.getByRole('radio', { name: '90d' }))
     expect(onChange).toHaveBeenCalledWith(90)
     expect(useTimeWindowStore.getState().days).toBe(30)
+  })
+
+  // Issue 993: the scope strip names the window the page is drawn for.
+  describe('reports the window it shows to the scope strip', () => {
+    it('the snapped value, not the stored one, and the new one after a pick', () => {
+      useTimeWindowStore.setState({ days: 90 })
+      render(<WindowPicker options={[1, 7, 14, 30]} />)
+      expect(usePageScopeStore.getState().windowDays).toBe(30)
+      fireEvent.click(screen.getByRole('radio', { name: '7d' }))
+      expect(usePageScopeStore.getState().windowDays).toBe(7)
+    })
+
+    it('a page-held value', () => {
+      render(<WindowPicker value={14} onChange={() => {}} />)
+      expect(usePageScopeStore.getState().windowDays).toBe(14)
+      expect(useTimeWindowStore.getState().days).toBe(30)
+    })
+
+    it('nothing once the page has gone', () => {
+      const { unmount } = render(<WindowPicker />)
+      expect(usePageScopeStore.getState().windowDays).toBe(30)
+      unmount()
+      expect(usePageScopeStore.getState().windowDays).toBeNull()
+    })
   })
 })

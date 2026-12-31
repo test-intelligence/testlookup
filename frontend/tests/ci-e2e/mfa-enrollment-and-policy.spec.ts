@@ -20,6 +20,7 @@ import {
   ACCOUNT, expectSignedOut, openSignedOut, recording, SIGN_IN_PAGE, signedInShell, storedSession, TOKENS, type Write,
 } from '../lib/public-pages'
 import { LAYOUT, USER } from '../visual/production/fixtures'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ viewport: { width: 1280, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
@@ -49,7 +50,7 @@ const PROFILE: ApiHandlers = [
 ]
 
 const card = (page: Page) => page.locator('section.card').filter({ has: page.getByRole('heading', { level: 2, name: 'Two-Factor Authentication' }) })
-const profileReady = (page: Page) => page.getByRole('heading', { level: 1, name: 'My Profile' })
+const profileReady = (page: Page) => page.getByRole('heading', { level: 1, name: 'Profile' })
 const codesPanel = (page: Page) => page.getByTestId('recovery-codes-panel')
 
 async function expectCodesShownOnce(page: Page, codes: string[], dismiss: string) {
@@ -293,7 +294,7 @@ test.describe('sign-in when the workspace requires two-factor and the account ha
     expect(errors).toEqual([])
 
     await proceed.click()
-    await expect(page).toHaveURL(/\/overview$/)
+    await expect(page).toHaveURL((url) => /\/overview$/.test(withoutScope(url)))
     await expect.poll(() => storedSession(page)).toEqual({
       token: NEW_SESSION.access_token, refreshToken: NEW_SESSION.refresh_token, username: ACCOUNT.username, isAuthenticated: true,
     })
@@ -352,7 +353,7 @@ test.describe('/settings/mfa-policy: the workspace requirement', () => {
   async function openPolicy(page: Page, policy: Record<string, unknown>, writes: Write[], answer?: (body: unknown) => unknown) {
     return openRollout(page, '/settings/mfa-policy', {
       user: ADMIN,
-      ready: (p) => p.getByRole('heading', { level: 1, name: 'MFA & Lockout Policy' }),
+      ready: (p) => p.getByRole('heading', { level: 1, name: 'MFA & lockout' }),
       handlers: [
         [POLICY_API, () => policy],
         [POLICY_API, recording(writes, (body) => (answer ? answer(body) : { ...policy, ...(body as object) })), 'PUT'],

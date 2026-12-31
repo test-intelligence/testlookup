@@ -130,6 +130,15 @@ export function ReleasePicker() {
     // either. Leave it alone and adopt it once a project resolves.
     if (isAllProjects) return
 
+    // Issue 993: the link names a project as well (`?project=`), and it is not
+    // the selected one yet. The release is THAT project's, so it is left alone
+    // in the same way until the scope strip has selected the project, or has
+    // corrected the address because the reader cannot open it. Resolving it
+    // now would drop it as "not in the selected project", for a link that is
+    // right.
+    const linkedProject = searchParams.get('project')
+    if (fromUrl !== null && fromUrl !== lastWrittenRef.current && linkedProject !== null && linkedProject !== scopeProjectId) return
+
     if (fromUrl !== null && fromUrl !== lastWrittenRef.current) {
       // The URL names a DIFFERENT release — a deep link, an in-app `<Link>`
       // carrying one, or the back button. It wins.
@@ -237,7 +246,11 @@ export function ReleasePicker() {
       : undefined
 
   return (
+    <>
+    {/* Issue 993: the visible label (the class is TopBar's `SCOPE_LABEL`, repeated here: TopBar imports this file). */}
+    <label htmlFor="scope-release" className="-mr-2 flex-shrink-0 text-xs text-[var(--color-text-muted)] max-lg:hidden">Release</label>
     <select
+      id="scope-release"
       aria-label="Filter by release"
       title={disabledReason}
       disabled={Boolean(disabledReason)}
@@ -269,5 +282,6 @@ export function ReleasePicker() {
         <option value={activeReleaseId}>{listLoaded ? 'Unknown release' : 'Loading…'}</option>
       )}
     </select>
+    </>
   )
 }

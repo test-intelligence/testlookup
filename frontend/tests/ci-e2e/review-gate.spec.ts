@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
+import { withoutScope } from '../lib/scope-address'
 
 const PROJECT_ID = '00000000-0000-4000-8000-000000000101'
 const REVIEW_ID = '00000000-0000-4000-8000-000000000201'
@@ -131,7 +132,7 @@ test.describe('hermetic human review gate', () => {
 
     await page.goto('/reviews')
     // P4 (D4): the review queue is Inbox › Approvals now; the old URL lands there.
-    await expect(page).toHaveURL(/\/my-failures\?tab=approvals$/)
+    await expect(page).toHaveURL((url) => /\/my-failures\?tab=approvals$/.test(withoutScope(url)))
     await expect(page.getByRole('tab', { name: /^Approvals/ })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('cell', { name: 'Awaiting review' })).toBeVisible()
     await page.getByTestId('review-accept').click()

@@ -31,6 +31,7 @@ import {
   SCHEDULE_CSV_HEADER,
   scheduleFilename,
 } from '../visual/production/fixtures-release-planning'
+import { withoutScope } from '../lib/scope-address'
 
 test.use({ timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
@@ -38,7 +39,8 @@ const P = PROJECT_ID
 const ready = (p: Page) => p.getByRole('heading', { name: 'Releases', level: 1 })
 const header = (page: Page) => page.locator('[data-page-header]')
 const pane = (page: Page, name: string) => page.getByRole('complementary', { name, exact: true })
-const searchOf = (page: Page) => [...new URL(page.url()).searchParams.entries()]
+// Issue 993: the page's own parameters, without the shared scope the shell keeps beside them.
+const searchOf = (page: Page) => [...new URL(withoutScope(page.url())).searchParams.entries()]
 
 async function openMenu(page: Page) {
   await header(page).getByRole('button', { name: 'More actions' }).click()

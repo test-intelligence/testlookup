@@ -30,6 +30,7 @@ import { MAIN, networkQuiet, openRollout } from '../lib/rollout'
 import { RUN_ID } from '../visual/production/fixtures'
 import { AI_REPORT_SUMMARY, RUN } from '../visual/production/fixtures-run'
 import { agentsHandlers } from '../visual/production/fixtures-pages'
+import { withoutScope } from '../lib/scope-address'
 
 /** The fold budget of the page template (§2): primary content top, px below the scroller's top. */
 const FOLD_BUDGET_PX = 300
@@ -92,7 +93,7 @@ test('a run on screen: one picker, the run report full width within the fold, th
   await expect(picker.locator('option:checked')).toHaveText(`Auth · Build ${RUN.build_number} · Run #${RUN.run_seq}`)
   const row = page.getByRole('region', { name: 'Pipelines' }).getByRole('button', { name: /offline pipeline/i })
   await expect(row).toHaveAttribute('aria-pressed', 'true')
-  await expect(row.getByTestId('pipeline-status-chip')).toHaveText('COMPLETED')
+  await expect(row.getByTestId('pipeline-status-chip')).toHaveText('Done, needs review')
 
   // The stages: collapsed, so the compute canvas is not drawn; opening draws it.
   const stages = report(page).getByRole('button', { name: 'Agent stages' })
@@ -119,14 +120,14 @@ test('a pipeline picked from the recent list opens its run: picker and URL follo
   await expect(report(page)).toContainText('Select a pipeline run to see agent stages')
 
   await list.getByRole('button', { name: /offline pipeline/i }).click()
-  await expect(page).toHaveURL(new RegExp(`/agents\\?run=${RUN_ID}$`))
+  await expect(page).toHaveURL((url) => new RegExp(`/agents\\?run=${RUN_ID}$`).test(withoutScope(url)))
   await expect(page.getByLabel('Test suite & build')).toHaveValue(RUN_ID)
   await expect(list.getByRole('heading', { name: "This run's pipelines" })).toBeVisible()
   await expect(ready(page)).toBeVisible()
 
   // Back to every recent pipeline through the same picker.
   await page.getByLabel('Test suite & build').selectOption('')
-  await expect(page).toHaveURL(/\/agents$/)
+  await expect(page).toHaveURL((url) => /\/agents$/.test(withoutScope(url)))
   await expect(list.getByRole('heading', { name: 'Recent pipelines' })).toBeVisible()
 
   expect(api.unhandled).toEqual([])
@@ -138,12 +139,12 @@ test('the trigger queues a pipeline for the run in the picker', async ({ page })
     handlers: AGENTS,
     ready: (p) => p.getByRole('region', { name: 'Pipelines' }).getByRole('button', { name: /offline pipeline/i }),
   })
-  const trigger = page.getByRole('button', { name: 'Trigger pipeline' })
+  const trigger = page.getByRole('button', { name: 'Analyse', exact: true })
   // No run picked: nothing to queue.
   await expect(trigger).toBeDisabled()
 
   await page.getByLabel('Test suite & build').selectOption(RUN_ID)
-  await expect(page).toHaveURL(new RegExp(`/agents\\?run=${RUN_ID}$`))
+  await expect(page).toHaveURL((url) => new RegExp(`/agents\\?run=${RUN_ID}$`).test(withoutScope(url)))
   await expect(trigger).toBeEnabled()
   await trigger.click()
   await expect(page.getByText('Pipeline queued — it will appear in the list shortly.')).toBeVisible()

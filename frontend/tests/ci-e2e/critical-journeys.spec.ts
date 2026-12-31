@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
+import { withoutScope } from '../lib/scope-address'
 
 const user = {
   id: '00000000-0000-4000-8000-000000000001',
@@ -70,7 +71,7 @@ test.describe('hermetic critical journeys', () => {
 
     // Back to the deep link, which since the UX redesign P4 (D4) redirects to
     // Inbox › Approvals: the review queue's new home.
-    await expect(page).toHaveURL(/\/my-failures\?tab=approvals$/)
+    await expect(page).toHaveURL((url) => /\/my-failures\?tab=approvals$/.test(withoutScope(url)))
     // Named: since the UX redesign P1 a section's tabs are a <nav> too.
     await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
   })
@@ -93,8 +94,8 @@ test.describe('hermetic critical journeys', () => {
     await page.getByLabel('Password').fill('correct horse battery staple')
     await page.getByRole('button', { name: 'Log In' }).click()
 
-    await expect(page).toHaveURL(/\/overview$/)
-    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible({ timeout: 20_000 })
+    await expect(page).toHaveURL((url) => /\/overview$/.test(withoutScope(url)))
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible({ timeout: 20_000 })
     const atPaint = { ...reads }
     // A late second read would still be a second read: give the shell a moment.
     await page.waitForTimeout(1_500)

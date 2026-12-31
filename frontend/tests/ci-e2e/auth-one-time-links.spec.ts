@@ -18,6 +18,7 @@ import {
   ACCOUNT, assertHermetic, expectNoTokenInAddress, expectSignedOut, openSignedOut, PUBLIC_VIEWPORT, recording, respond,
   SIGN_IN_PAGE, signedInShell, storedSession, TOKENS, type Write,
 } from '../lib/public-pages'
+import { withoutScope } from '../lib/scope-address'
 
 test.use(PUBLIC_VIEWPORT)
 
@@ -64,7 +65,7 @@ test.describe('accepting an invitation', () => {
     await fillInvite(page)
     await createAccount(page).click()
 
-    await expect(page).toHaveURL(/\/overview$/)
+    await expect(page).toHaveURL((url) => /\/overview$/.test(withoutScope(url)))
     expect(writes).toEqual([
       { line: `POST ${PREVIEW_API}`, body: { token: INVITE_LINK_ID } },
       {
@@ -121,7 +122,7 @@ test.describe('accepting an invitation', () => {
 
     await page.getByLabel('Username').fill('dana.w')
     await createAccount(page).click()
-    await expect(page).toHaveURL(/\/overview$/)
+    await expect(page).toHaveURL((url) => /\/overview$/.test(withoutScope(url)))
     expect(writes.map((write) => (write.body as { username: string }).username)).toEqual(['dana', 'dana.w'])
   })
 
