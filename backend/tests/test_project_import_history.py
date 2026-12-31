@@ -39,6 +39,20 @@ def _jsonl(rows: list[dict[str, Any]]) -> bytes:
     return b"".join(json.dumps(r, sort_keys=True, default=str).encode("utf-8") + b"\n" for r in rows)
 
 
+def _an_archive() -> bytes:
+    """A ZIP as a run attaches one (a browser trace)."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("trace/0-trace.trace", b'{"type": "before"}\n')
+        zf.writestr("resources/page.html", b"<html></html>")
+    return buf.getvalue()
+
+
+_LOG_LINE = b"2026-12-31T00:00:00Z INFO poll: still waiting for the device\n"
+# 256 KiB that deflate more than 200 times. Small on purpose: ``FakeStorage`` reads seven bytes at a time.
+_REPEATED_LOG = _LOG_LINE * (256 * 1024 // len(_LOG_LINE))
+
+
 class World:
     """One source project with one FAILED run, one case, documents of four collections and one object."""
 
@@ -393,6 +407,24 @@ _CRAFTED: list[tuple[str, Callable[[World], bytes], str, str]] = [
      "tampered", "an unexpected member"),
     ("escaping-member", lambda w: build_history_archive(w, extra_members={_UP + _UP + "x.bin": b"x"}),
      "unsafe_archive", "unsafe"),
+    # an attached file may be an archive and may pack very well (the safe scan copies it only); nothing else may
+    ("nested-archive-in-the-readme", lambda w: build_history_archive(w, extra_members={"README.txt": _an_archive()}),
+     "unsafe_archive", "is a nested archive"),
+    ("nested-archive-in-a-document-part", lambda w: build_history_archive(w, raw_documents={"run_summaries": _an_archive()}),
+     "unsafe_archive", "is a nested archive"),
+    ("nested-archive-in-the-object-index", lambda w: build_history_archive(
+        w, extra_members={"objects/index/part-0001.jsonl": _an_archive()}),
+     "unsafe_archive", "is a nested archive"),
+    ("nested-archive-beside-the-attached-files", lambda w: build_history_archive(
+        w, extra_members={f"objects/{w.run}/000002.zip": _an_archive()}),
+     "unsafe_archive", "is a nested archive"),
+    ("ratio-bomb-in-a-document-part", lambda w: build_history_archive(
+        w, raw_documents={"run_summaries": b" " * (4 * 1024 * 1024)}),
+     "unsafe_archive", "has a compression ratio of"),
+    # the scan lets it through as an attached file, and the history proof then finds no index line for it
+    ("unlisted-archive-under-an-attached-files-name", lambda w: build_history_archive(
+        w, extra_members={f"objects/{w.run}/000002.bin": _an_archive()}),
+     "tampered", "an unexpected member"),
 ]
 
 
@@ -567,6 +599,27 @@ async def test_objects_are_written_under_the_rebuilt_root_with_the_archives_byte
     key = f"{new_project}/builds/build-77/allure/r1-result.json"
     assert (count, size) == (1, len(world.object)) and storage.objects == {key: world.object}
     assert all(k.startswith(f"{new_project}/") for k in storage.puts)
+
+
+@pytest.mark.parametrize("attached", [_an_archive(), _REPEATED_LOG], ids=["a ZIP", "a log of one repeated line"])
+async def test_an_attached_archive_and_a_file_that_packs_very_well_are_written_as_the_bytes_they_are(attached):
+    """Through the whole preflight (the safe scan included), then the copy: neither file is unpacked or changed."""
+    from app.services.safe_archive import UnsafeZipError, scan_zip
+
+    world, storage = World(), FakeStorage()
+    world.object = attached
+    blob = build_history_archive(world)
+    with pytest.raises(UnsafeZipError) as plain:                 # the control: the scan alone refuses this archive
+        scan_zip(io.BytesIO(blob), **svc._scan_caps(True))
+    assert plain.value.code in ("nested_zip", "zip_bomb")
+
+    pre, zf, remap = _proved(world, blob)
+    new_project = uuid.uuid4()
+    count, size = await hist.import_objects(storage, zf, pre=pre.history_pre, remaps=remap, new_project_id=new_project)
+
+    key = f"{new_project}/builds/build-77/allure/r1-result.json"
+    assert (count, size) == (1, len(attached)) and storage.objects == {key: attached}
+    assert hashlib.sha256(storage.objects[key]).hexdigest() == hashlib.sha256(attached).hexdigest()
 
 
 async def test_a_refused_run_prefix_writes_no_object_and_is_counted():

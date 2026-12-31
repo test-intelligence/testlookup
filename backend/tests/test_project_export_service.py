@@ -339,6 +339,95 @@ def test_parts_are_cut_at_the_byte_limit(signing: Any, monkeypatch: pytest.Monke
     assert sum(len(archive.read(p).splitlines()) for p in parts) == 5
 
 
+# ── a part the import's safe scan would refuse for how well it packs ─────────
+
+def _deflated(archive: zipfile.ZipFile) -> bytes:
+    """The same members, every one of them deflated: the archive as it was written before."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as target:
+        for info in archive.infolist():
+            target.writestr(info.filename, archive.read(info))
+    return buffer.getvalue()
+
+
+def test_a_part_that_would_deflate_past_the_imports_limit_is_stored(
+    signing: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Rows that are almost nothing but repetition deflate more than 200 times, which the import refuses."""
+    from app.services import project_import_service as importer
+
+    monkeypatch.setattr(vocab, "IMPORT_HISTORY_MAX_RATIO", 1_000_000)     # a catalog export goes by IMPORT_MAX_RATIO
+    project, rows, users = _seed()
+    for row in rows["test_suites"]:
+        row["description"] = "retry the payment and wait. " * 12_000      # 336 KB of one sentence in each of 5 rows
+    storage = FakeStorage()
+    _run(RecordingSession(rows, users), project, storage, sign_db=RecordingSession({}))
+    (blob,) = storage.objects.values()
+    archive = _zip(storage)
+
+    part = archive.getinfo("entities/test_suites/part-0001.jsonl")
+    data = archive.read(part)
+    assert len(data) > 5 * 336_000 and b"retry the payment and wait. retry" in data
+    assert (part.compress_type, part.compress_size) == (zipfile.ZIP_STORED, len(data))
+    others = [i for i in archive.infolist() if i is not part and i.file_size > 200]
+    assert {i.filename for i in others} >= {"manifest.json", "README.txt", "entities/managed_test_cases/part-0001.jsonl"}
+    assert all(i.compress_type == zipfile.ZIP_DEFLATED and i.compress_size < i.file_size for i in others)
+
+    # the import's safe scan accepts this archive, and its verifier the stored part's digest and the signature
+    # (the rows of this seed are too few columns for the import's row proof; the real-database tests import)
+    assert importer._scan(io.BytesIO(blob)) == len(archive.infolist())
+    assert importer._verify(io.BytesIO(blob), {signing.key_id: signing.public_key_pem}) == "valid"
+    # and the scan refuses the same members when that part is deflated, as it was before
+    with pytest.raises(importer.ProjectImportFailed) as refused:
+        importer._scan(io.BytesIO(_deflated(archive)))
+    assert refused.value.code == "unsafe_archive" and "has a compression ratio of" in refused.value.message
+
+
+def test_the_ratio_is_counted_with_the_packing_the_archive_is_written_with(
+    signing: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The export asks "would this deflate past the limit?" of the same Deflate that ``zipfile`` then writes
+    the member with: one level, one raw stream. A second kind of compressor here means the two can disagree."""
+    import zlib
+
+    made: list[tuple[Any, ...]] = []
+    make = zlib.compressobj
+
+    def recording(*args: Any, **kwargs: Any) -> Any:
+        made.append((args, tuple(sorted(kwargs.items()))))
+        return make(*args, **kwargs)
+
+    monkeypatch.setattr(zlib, "compressobj", recording)
+    project, rows, users = _seed()
+    storage = FakeStorage()
+    _run(RecordingSession(rows, users), project, storage, sign_db=RecordingSession({}))
+
+    members = _zip(storage).infolist()
+    assert all(info.compress_type == zipfile.ZIP_DEFLATED for info in members)
+    assert len(made) > len(members), "one for each member written, and one more for each part that was asked about"
+    assert set(made) == {((zlib.Z_DEFAULT_COMPRESSION, zlib.DEFLATED, -15), ())}
+
+
+def test_only_a_member_held_as_bytes_that_packs_past_the_limit_is_changed() -> None:
+    from app.services.compliance_pack_service import StreamedMember
+
+    async def chunks() -> Any:
+        yield b"\0" * 1_000_000
+
+    async def collected(member: StreamedMember) -> list[bytes]:
+        return [chunk async for chunk in member.chunks]
+
+    ordinary = b'{"id": "a", "name": "checkout pays"}\n' * 50
+    assert svc.as_the_import_accepts(ordinary, max_ratio=200) is ordinary
+    attached = StreamedMember(chunks=chunks())                              # a run's attached file: passed on
+    assert svc.as_the_import_accepts(attached, max_ratio=200) is attached
+    zeros = b"\0" * 1_000_000                                               # deflates about a thousand times
+    assert svc.as_the_import_accepts(zeros, max_ratio=5_000) is zeros
+    stored = svc.as_the_import_accepts(zeros, max_ratio=200)
+    assert isinstance(stored, StreamedMember) and stored.stored is True
+    assert asyncio.run(collected(stored)) == [zeros]
+
+
 # ── refusals ────────────────────────────────────────────────────────────────
 
 def test_a_row_over_the_cap_fails_the_export_naming_the_entity_and_count(
