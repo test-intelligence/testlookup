@@ -97,8 +97,8 @@ describe('RunComparePage — the run pickers (FAIL-06)', () => {
 
   it('a deep link\'s two runs are labelled from one read each', async () => {
     renderPage(`/runs/compare?mode=manual&left=${LEFT}&right=${RIGHT}`)
-    await waitFor(() => expect(screen.getByTestId('compare-left-picker')).toHaveTextContent(/^Build 407 · Run #7 · PASSED · main · /))
-    await waitFor(() => expect(screen.getByTestId('compare-right-picker')).toHaveTextContent(/^Build 409 · Run #9 · FAILED · main · /))
+    await waitFor(() => expect(screen.getByTestId('compare-left-picker')).toHaveTextContent(/^Build 407 · Run #7 · Passed · main · /))
+    await waitFor(() => expect(screen.getByTestId('compare-right-picker')).toHaveTextContent(/^Build 409 · Run #9 · Failed · main · /))
     expect(svc.getRun).toHaveBeenCalledWith(LEFT, { suppressToast: true })
     expect(svc.getRun).toHaveBeenCalledWith(RIGHT, { suppressToast: true })
   })

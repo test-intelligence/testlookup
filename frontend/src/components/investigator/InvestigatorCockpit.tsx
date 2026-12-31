@@ -81,7 +81,7 @@ const HYPOTHESIS_META: Record<HypothesisId, { title: string; icon: typeof Server
 const TRIGGER_LABEL: Record<string, string> = {
   'manual':             'manual',
   'auto:newly_failing': 'auto · newly failing',
-  'auto:gate_no_go':    'auto · gate NO_GO',
+  'auto:gate_no_go':    'auto · gate No-Go',
 }
 
 // ── Small atoms ──────────────────────────────────────────────────────────

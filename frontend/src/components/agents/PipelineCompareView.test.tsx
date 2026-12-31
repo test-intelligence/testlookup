@@ -44,7 +44,8 @@ describe('PipelineCompareView', () => {
     renderView()
     const options = within(screen.getByLabelText('Compare with')).getAllByRole('option')
     expect(options.map(o => o.getAttribute('value'))).toEqual(['p-new-deep', 'p-old-offline', 'p-older-offline'])
-    expect(options[0].textContent).toMatch(/^deep · completed · /)
+    // Issue 998 (changed on purpose): the public status in words, as on the pipelines list.
+    expect(options[0].textContent).toMatch(/^deep · done, needs review · /)
   })
 
   it('defaults to rerun_of, else the newest OLDER pipeline of the same type, else the newest other one', () => {
@@ -80,6 +81,15 @@ describe('PipelineCompareView', () => {
     expect(ingestion.querySelectorAll('[data-changed]')).toHaveLength(0)
     expect(ingestion.textContent).toContain('same')
     for (const verdict of container.querySelectorAll('[data-release-verdict]')) expect(verdict).toHaveTextContent('—')
+  })
+
+  it('prints each side\'s release verdict in the one vocabulary, never the stored value (issue 992)', () => {
+    compareHook.mockReturnValue(idleSwr({
+      data: { ...COMPARE_FIXTURE, a: { ...COMPARE_FIXTURE.a, release_verdict: 'CONDITIONAL_GO' }, b: { ...COMPARE_FIXTURE.b, release_verdict: 'NO_GO' } },
+    }) as never)
+    const { container } = renderView()
+    const verdicts = [...container.querySelectorAll('[data-release-verdict]')].map((node) => node.textContent)
+    expect(verdicts).toEqual(['Conditional', 'No-Go'])
   })
 
   it('says a stage is missing on one side', () => {

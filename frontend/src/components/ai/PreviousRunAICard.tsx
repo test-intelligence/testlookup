@@ -19,7 +19,7 @@ import type { TestRun } from '@/types/runs'
 import { buildCompareWithPreviousHref } from '@/utils/runComparisons'
 import FailureCategoryMark from '@/components/charts/FailureCategoryMark'
 import { formatRunWhen } from '@/utils/formatters'
-import { baselineChipText, buildDiffModel, previousRunEmptyText, runLabel, type DiffTestRow } from './aiDigestDiff.model'
+import { aiChangeText, baselineChipText, buildDiffModel, previousRunEmptyText, runLabel, type DiffTestRow } from './aiDigestDiff.model'
 import { runTestHref } from './aiHistoryUrl'
 
 export type PreviousRunCardState = 'loading' | 'collapsed' | 'expanded' | 'empty' | 'unavailable'
@@ -286,7 +286,7 @@ export default function PreviousRunAICard({
               )}
               {(data.narrative.ai_changes ?? []).length > 0 && (
                 <ul className="m-0 mt-1 list-disc pl-5 text-xs text-[var(--color-text-secondary)]">
-                  {data.narrative.ai_changes.map((line, i) => <li key={`${i}-${line}`}>{line}</li>)}
+                  {data.narrative.ai_changes.map((line, i) => <li key={`${i}-${line}`}>{aiChangeText(line)}</li>)}
                 </ul>
               )}
             </div>

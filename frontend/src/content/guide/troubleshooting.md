@@ -153,7 +153,7 @@ The message names the cause:
 - **You do not have access to this project**: ask a QA lead to add you.
 - **This API key is restricted to a different project**: use a key for the right project.
 - **This API key cannot submit test results**: its scopes only allow reading. Create one with `project:write` or `stream:write`.
-- **Streaming requires a project-scoped API key**: a personal key cannot stream results. Ask an administrator for a project key (a streaming key); see [API keys](/docs/administration#api-keys).
+- **Streaming requires a project-scoped API key**: a personal key cannot stream results. Ask an administrator for a project key (a [streaming key](/docs/concepts#s)); see [API keys](/docs/administration#api-keys).
 
 ### Upload answers 400, 409, 413, 422 or 429
 
@@ -199,7 +199,7 @@ Its declared fallback applies and is recorded. The run continues; the stage is m
 
 ### A test is flagged that is not flaky
 
-Check the confidence band first. The list starts at 3 results in 30 days, but below 5 there is no flakiness score, and a **low** band (fewer than 10 results) is weak evidence. Look at the raw history: flipping, or consistently failing? If it fails every time, treat it as a regression and fix it instead of quarantining it. Check whether environment disagreement is driving it.
+Check the confidence band first. The list starts at 3 results in 30 days, but below 5 there is no [flakiness score](/docs/concepts#f), and a **low** band (fewer than 10 results) is weak evidence. Look at the raw history: flipping, or consistently failing? If it fails every time, treat it as a regression and fix it instead of quarantining it. Check whether environment disagreement is driving it.
 
 ### A known flaky test is not flagged
 
@@ -210,7 +210,7 @@ It needs at least 3 results in the last 30 days to be listed, and 5 to get a sco
 - **It is only proposed**: it starts when a QA lead approves it. A proposal expires after 7 days.
 - **Earlier failures still count**: only results that arrive after the approval are left out.
 - **It ended**: a check before the end date releases a test that has become stable.
-- **"Quarantine is off for this project"**: quarantine proposals need the `flaky_auto_quarantine` feature flag. It is on by default; if an administrator turned it off, they turn it back on under **Admin → System → Feature flags**.
+- **"Quarantine is off for this project"**: [quarantine](/docs/concepts#q) proposals need the `flaky_auto_quarantine` feature flag. It is on by default; if an administrator turned it off, they turn it back on under **Admin → System → Feature flags**.
 
 ## Dashboards
 
@@ -258,11 +258,11 @@ Your administrator has made human review of run reports mandatory. A QA lead acc
 
 ### Outbound webhook "Test" says no delivery was enqueued
 
-Outbound webhooks need the `outbound_webhooks` flag on and offline mode off.
+Outbound webhooks need the `outbound_webhooks` flag on and [offline mode](/docs/concepts#o) off.
 
 ### "Release compliance pack feature is disabled"
 
-Generating a compliance pack needs the `release_compliance_pack` flag (on for a new install; an upgraded install may still have it off). Existing packs can always be listed and downloaded.
+Generating a [compliance pack](/docs/concepts#c) needs the `release_compliance_pack` flag (on for a new install; an upgraded install may still have it off). Existing packs can always be listed and downloaded.
 
 ### The page asks for a reason when I complete or skip a phase
 

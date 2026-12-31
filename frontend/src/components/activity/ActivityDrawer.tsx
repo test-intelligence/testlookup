@@ -3,6 +3,10 @@ import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 
 import { InlineFormSection } from '@/components/ui/inPage/InlineFormSection'
+import TechnicalDetails, { TechnicalLine } from '@/components/ui/TechnicalDetails'
+import {
+  activityCategoryLabel, activityEventLabel, activitySourceLabel, actorTypeLabel, plainLabel, storedValueLabel,
+} from '@/content/labels'
 import { useActivityEvent } from '@/hooks/useActivityFeed'
 import { copyTextToClipboard } from '@/utils/clipboard'
 import { formatCompactDateTime } from '@/utils/formatters'
@@ -53,7 +57,7 @@ export default function ActivityDrawer({ projectId, eventId, onClose, rejected =
     <InlineFormSection
       as="aside"
       title={event?.summary ?? 'Activity event'}
-      description={event?.event_type}
+      description={event ? `${activityCategoryLabel(event.category)} · ${activityEventLabel(event.event_type)}` : undefined}
       onClose={onClose}
       closeLabel="Close activity details"
       dataAttributes={{ 'data-activity-detail': '' }}
@@ -95,7 +99,7 @@ export default function ActivityDrawer({ projectId, eventId, onClose, rejected =
               <dd className="min-w-0 break-words text-[var(--color-text)]">
                 {event.actor.name || 'Unknown'}{' '}
                 <span className="text-[var(--color-text-muted)]">
-                  ({event.actor.type.replace('_', ' ')}
+                  ({actorTypeLabel(event.actor.type)}
                   {event.actor.ref ? ` · ${event.actor.ref}` : ''})
                 </span>
               </dd>
@@ -126,8 +130,8 @@ export default function ActivityDrawer({ projectId, eventId, onClose, rejected =
                       key={field}
                       className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-2 rounded bg-[var(--color-bg-secondary)]/50 px-2 py-1"
                     >
-                      <span className="min-w-0 truncate text-[var(--color-text-muted)]">
-                        {field}
+                      <span className="min-w-0 truncate text-[var(--color-text-muted)]" title={field}>
+                        {plainLabel(field)}
                       </span>
                       <span className="text-[var(--color-text-muted)]">→</span>
                       <span className="min-w-0 truncate text-[var(--color-text)]">
@@ -152,8 +156,8 @@ export default function ActivityDrawer({ projectId, eventId, onClose, rejected =
                 <dl className="grid grid-cols-[130px_1fr] gap-x-3 gap-y-1">
                   {Object.entries(event.context).map(([key, value]) => (
                     <div key={key} className="contents">
-                      <dt className="truncate text-[var(--color-text-muted)]">
-                        {key.replace(/_/g, ' ')}
+                      <dt className="truncate text-[var(--color-text-muted)]" title={key}>
+                        {plainLabel(key)}
                       </dt>
                       <dd className="break-words text-[var(--color-text)]">
                         {formatValue(value) ?? '—'}
@@ -166,10 +170,23 @@ export default function ActivityDrawer({ projectId, eventId, onClose, rejected =
 
             {event.source && (
               <p className="text-2xs text-[var(--color-text-muted)]">
-                Compliance record: {event.source.table}
-                {event.source.id ? ` · ${event.source.id}` : ''}
+                Compliance record: {activitySourceLabel(event.source.table)}
               </p>
             )}
+
+            {/* Issue 998: the stored names an administrator matches against the API, the export or a
+                database row. Closed by default; the page above them reads in words. */}
+            <TechnicalDetails>
+              <TechnicalLine name="Event type" value={event.event_type} />
+              <TechnicalLine name="Event id" value={event.id} />
+              {event.source && (
+                <TechnicalLine
+                  name="Compliance record"
+                  value={`${event.source.table}${event.source.id ? ` · ${event.source.id}` : ''}`}
+                />
+              )}
+              {changed.length > 0 && <TechnicalLine name="Changed fields" value={changed.join(', ')} />}
+            </TechnicalDetails>
 
             {event.has_diff && (
               <div>
@@ -206,5 +223,6 @@ export default function ActivityDrawer({ projectId, eventId, onClose, rejected =
 function formatValue(value: unknown): string | null {
   if (value === null || value === undefined) return null
   if (typeof value === 'object') return JSON.stringify(value)
-  return String(value)
+  // A stored identifier (`enabled_global`) reads as words; a name, a number or a sentence is shown as it is.
+  return typeof value === 'string' ? storedValueLabel(value) : String(value)
 }

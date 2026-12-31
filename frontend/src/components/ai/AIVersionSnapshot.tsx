@@ -19,7 +19,7 @@ import { useAIHistory, useAIVersion } from '@/hooks/useAIHistory'
 import type { AIDigest, AIRunSummaryPayload } from '@/types/aiHistory'
 import FailureCategoryMark from '@/components/charts/FailureCategoryMark'
 import { confidenceColor } from '@/utils/formatters'
-import { engineLabel, engineWord, whenLabel } from './aiDigestDiff.model'
+import { engineLabel, engineWord, verdictWord, whenLabel } from './aiDigestDiff.model'
 import { applyAiVersion, evidenceHref, runTestHref } from './aiHistoryUrl'
 
 const TEST_ROWS = 50
@@ -135,7 +135,7 @@ export default function AIVersionSnapshot({ runId, version }: { runId: string; v
 
       <SnapshotSection id="verdict" title="Verdict">
         <p className="m-0 text-base font-semibold text-[var(--color-text)]">
-          {verdict?.recommendation ?? 'No verdict was recorded'}
+          {verdict?.recommendation ? verdictWord(verdict.recommendation) : 'No verdict was recorded'}
           {verdict?.risk_score != null && <span className="ml-2 text-xs font-normal text-[var(--color-text-muted)]">risk {verdict.risk_score}/100</span>}
           {verdict?.overridden && <span className="ml-2 text-2xs font-normal text-[var(--color-text-muted)]">(the verdict before a human override)</span>}
         </p>

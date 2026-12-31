@@ -25,6 +25,14 @@ vi.mock('@/hooks/useRuns', () => ({
   useRuns: vi.fn(),
 }))
 
+// Issue 992: the header's run picker (Run Compare's `RunPicker`). Its own reads are covered by its own tests;
+// here it is a button that says which run it holds and picks another.
+vi.mock('@/components/runs/RunPicker', () => ({
+  default: ({ label, value, onChange, testId }: { label: string; value: string; onChange: (id: string) => void; testId: string }) => (
+    <button type="button" data-testid={testId} data-run={value} onClick={() => onChange('run-other')}>{label}: {value}</button>
+  ),
+}))
+
 // The risk ring is real Recharts; jsdom lays nothing out, so only the
 // container is given the gauge's own 120 px box (everything else is real).
 vi.mock('recharts', async (importOriginal) => {
@@ -380,7 +388,7 @@ describe('ReleaseGatePage — the run it opens', () => {
       pass_rate: null,
       synthesized: true,
     }))
-    expect(screen.getByText('PENDING')).toBeInTheDocument()
+    expect(screen.getByText('Pending')).toBeInTheDocument()
     expect(screen.getByText(/No test evidence yet/)).toBeInTheDocument()
     // On the verdict card and in Why.
     expect(screen.getAllByText('Wait for the run to finish: it is still in progress.').length).toBeGreaterThan(0)
@@ -508,12 +516,12 @@ describe('ReleaseGatePage — the risk score explains itself', () => {
       input_snapshot: { verdict_driver: 'scorer_failed' },
     }))
     expect(await screen.findByText('Not scored: the risk model failed')).toBeInTheDocument()
-    expect(screen.queryByRole('meter', { name: 'Risk Score' })).toBeNull()
+    expect(screen.queryByRole('meter', { name: 'Risk score' })).toBeNull()
   })
 
   it('S-B-4: a scored decision keeps its ring and says nothing about a failure', async () => {
     await renderGate(flooredDecision())
-    expect(await screen.findByRole('meter', { name: 'Risk Score' })).toBeInTheDocument()
+    expect(await screen.findByRole('meter', { name: 'Risk score' })).toBeInTheDocument()
     expect(screen.queryByText(/Not scored/)).toBeNull()
   })
 
@@ -543,7 +551,7 @@ describe('ReleaseGatePage — the risk ring (OD-6)', () => {
 
   it('is a named meter reading the verdict score, in theme tokens', async () => {
     await renderGate(flooredDecision())
-    const ring = await screen.findByRole('meter', { name: 'Risk Score' })
+    const ring = await screen.findByRole('meter', { name: 'Risk score' })
     expect(ring).toHaveAttribute('aria-valuenow', '60')
     expect(ring).toHaveAttribute('aria-valuetext', '60')
     expect(within(ring).getByText('60').className).toContain('text-[var(--color-text)]')
@@ -563,7 +571,7 @@ describe('ReleaseGatePage — the risk ring (OD-6)', () => {
     // They were 40 and 70, so a Conditional risk of 30 drew green and a No-Go risk of 60 drew amber.
     expect(RISK_SCORE_BANDS).toEqual({ direction: 'lower-is-better', thresholds: [20, 55] })
     await renderGate(flooredDecision())
-    await screen.findByRole('meter', { name: 'Risk Score' })
+    await screen.findByRole('meter', { name: 'Risk score' })
     // 60 is at or above the No-Go threshold.
     expect(arc()).toHaveAttribute('fill', 'var(--status-failed)')
   })
@@ -576,7 +584,7 @@ describe('ReleaseGatePage — the risk ring (OD-6)', () => {
     [19, 'var(--status-passed)'],
   ])('colours a risk of %s with %s', async (score, fill) => {
     await renderGate(flooredDecision({ risk_score: score, composite_risk: score, input_snapshot: {} }))
-    await screen.findByRole('meter', { name: 'Risk Score' })
+    await screen.findByRole('meter', { name: 'Risk score' })
     expect(arc()).toHaveAttribute('fill', fill)
   })
 })
@@ -682,7 +690,7 @@ describe('ReleaseGatePage — the catalogue Context group', () => {
         </MemoryRouter>
       </SWRConfig>,
     )
-    await screen.findByRole('meter', { name: 'Risk Score' })
+    await screen.findByRole('meter', { name: 'Risk score' })
     if (waitForChart) {
       // The group is its own lazy chunk: the first import can take a moment, and
       // more than 5 s under the full suite with coverage (it timed out twice there).
@@ -702,7 +710,7 @@ describe('ReleaseGatePage — the catalogue Context group', () => {
   /** What a reader takes from the verdict: its words, the ring's reading, the card itself. */
   const verdictReading = () => ({
     words: card().textContent,
-    ring: screen.getByRole('meter', { name: 'Risk Score' }).getAttribute('aria-valuenow'),
+    ring: screen.getByRole('meter', { name: 'Risk score' }).getAttribute('aria-valuenow'),
     markup: stableMarkup(card()),
   })
 
@@ -813,7 +821,7 @@ describe('ReleaseGatePage — the catalogue Context group', () => {
       await renderWith(flooredDecision({ cluster_insights: CLUSTERS, blocking_issues: ['Checkout down'] }), false)
       expect(await screen.findByText('Could not load charts')).toBeInTheDocument()
       expect(card().textContent).toContain('No-Go')
-      expect(screen.getByRole('meter', { name: 'Risk Score' })).toHaveAttribute('aria-valuenow', '60')
+      expect(screen.getByRole('meter', { name: 'Risk score' })).toHaveAttribute('aria-valuenow', '60')
       expect(within(card()).getByRole('button', { name: 'Override decision' })).toBeInTheDocument()
       expect(screen.getByRole('heading', { name: 'Linked Failure Clusters' })).toBeInTheDocument()
     } finally {
@@ -848,7 +856,7 @@ describe('ReleaseGatePage — the catalogue Context group', () => {
         </MemoryRouter>
       </SWRConfig>,
     )
-    await screen.findByRole('meter', { name: 'Risk Score' })
+    await screen.findByRole('meter', { name: 'Risk score' })
     expect(screen.getByRole('tab', { name: 'Why' })).toHaveAttribute('aria-selected', 'true')
     const tabs = screen.getByRole('tablist', { name: 'Release gate sections' })
     const rationale = rationaleHeading()
@@ -961,7 +969,7 @@ describe('ReleaseGatePage — verdict first (P4 item 6)', () => {
         </MemoryRouter>
       </SWRConfig>,
     )
-    await screen.findByRole('meter', { name: 'Risk Score' })
+    await screen.findByRole('meter', { name: 'Risk score' })
     return where
   }
 
@@ -978,7 +986,7 @@ describe('ReleaseGatePage — verdict first (P4 item 6)', () => {
     expect(document.querySelectorAll('[data-primary]')).toHaveLength(1)
     expect(primary()).toHaveTextContent('Recommendation')
     expect(primary()).toHaveTextContent('No-Go')
-    expect(within(primary()).getByRole('meter', { name: 'Risk Score' })).toBeInTheDocument()
+    expect(within(primary()).getByRole('meter', { name: 'Risk score' })).toBeInTheDocument()
     expect(primary()).toHaveTextContent('Pass rate: 44.4%')
     const tablist = screen.getByRole('tablist', { name: 'Release gate sections' })
     const disclosure = screen.getByRole('button', { name: 'How this was decided' }).closest('[data-disclosure]') as HTMLElement
@@ -1005,7 +1013,7 @@ describe('ReleaseGatePage — verdict first (P4 item 6)', () => {
       recommendation: 'CONDITIONAL_GO', blocking_issues: [], conditions_for_go: ['Approve smoke run'],
     }))
     expect(within(primary()).queryByRole('list', { name: 'Top blockers' })).toBeNull()
-    expect(within(within(primary()).getByRole('list', { name: 'Conditions for GO' })).getByText('Approve smoke run')).toBeInTheDocument()
+    expect(within(within(primary()).getByRole('list', { name: 'Conditions for Go' })).getByText('Approve smoke run')).toBeInTheDocument()
   })
 
   it('Override opens in the card and applies through the service', async () => {
@@ -1018,7 +1026,8 @@ describe('ReleaseGatePage — verdict first (P4 item 6)', () => {
     expect(within(primary()).getByRole('heading', { name: 'QA Lead Override' })).toBeInTheDocument()
     fireEvent.click(within(primary()).getByRole('button', { name: 'Go' }))
     fireEvent.change(within(primary()).getByRole('textbox', { name: 'Reason for override' }), { target: { value: 'Known flake' } })
-    fireEvent.click(within(primary()).getByRole('button', { name: 'Apply Override' }))
+    // Issue 992: the button is named after the outcome it sets.
+    fireEvent.click(within(primary()).getByRole('button', { name: 'Set Go' }))
     await waitFor(() => expect(override).toHaveBeenCalledWith('run-1', 'GO', 'Known flake'))
     await waitFor(() => expect(refresh).toHaveBeenCalled())
     override.mockRestore()
@@ -1217,7 +1226,7 @@ describe('ReleaseGatePage — the band policy and the top-bar release (W11)', ()
 
   it('no release in the top bar: no strip, and the gate read is keyed null', async () => {
     await renderGate(flooredDecision())
-    await screen.findByRole('meter', { name: 'Risk Score' })
+    await screen.findByRole('meter', { name: 'Risk score' })
     expect(document.querySelector('[data-release-verdict-strip]')).toBeNull()
     expect(releaseGateRead.useReleaseGate).toHaveBeenCalled()
     for (const call of releaseGateRead.useReleaseGate.mock.calls) expect(call[0]).toBeNull()
@@ -1374,7 +1383,10 @@ describe('ReleaseGatePage — batch 8: the card says what it was decided with', 
     expect(await marked('[data-verdict-thresholds]')).toHaveTextContent(
       'Go under risk 20 and at 90% or more · No-Go at risk 55 or under 63% · Pass-rate bands: No-Go under 90%, Conditional under 95%',
     )
-    expect(await marked('[data-band-hold]')).toHaveTextContent('Held back by the pass-rate band: 92.0% is under 95% (Conditional).')
+    // Issue 992: the hold is said once, as the rule that decided (it was a second line, "Held back by the
+    // pass-rate band: 92.0% is under 95% (Conditional).").
+    expect(await marked('[data-band-hold]')).toHaveTextContent(/^Conditional because the pass rate 92\.0% is under the 95% pass-rate band\.$/)
+    expect(document.querySelectorAll('[data-band-hold]')).toHaveLength(1)
     expect(document.querySelector('[data-band-policy]')).toHaveTextContent('including its pass-rate bands')
   })
 
@@ -1384,7 +1396,7 @@ describe('ReleaseGatePage — batch 8: the card says what it was decided with', 
       release_readiness_band: 'red', band_held_back: true, original_recommendation: 'CONDITIONAL_GO',
     }))
     expect(await marked('[data-verdict-thresholds]')).toHaveTextContent('Pass-rate bands: No-Go under 90%, Conditional under 95%')
-    expect(await marked('[data-band-hold]')).toHaveTextContent('Held back by the pass-rate band: 85.0% is under 90% (No-Go).')
+    expect(await marked('[data-band-hold]')).toHaveTextContent(/^No-Go because the pass rate 85\.0% is under the 90% pass-rate band\.$/)
   })
 
   it('F1: no hold line when the band did not move the verdict', async () => {
@@ -1433,5 +1445,116 @@ describe('ReleaseGatePage — batch 8: the card says what it was decided with', 
     }))
     await screen.findByText(/Evaluated with/)
     expect(document.querySelector('[data-analysis-changed]')).toBeNull()
+  })
+})
+
+// ── Issue 992: one score direction, one verdict vocabulary, the rule that decided, and which run ──────────────
+describe('ReleaseGatePage — the run gate (issue 992)', () => {
+  const POLICY = { policy_snapshot: { document: { thresholds: { go_threshold: 20, no_go_threshold: 55, pass_rate_minimum: 90, pass_rate_hard_floor_factor: 0.7 } } } }
+  const primary = () => document.querySelector('[data-primary]') as HTMLElement
+
+  function Where() {
+    return <p data-testid="where">{useLocation().pathname}</p>
+  }
+
+  it('is titled "Run gate", says which run it is about, and picks another run from the header', async () => {
+    const { useReleaseCouncil } = await import('@/hooks/useReleaseCouncil')
+    const { useRuns } = await import('@/hooks/useRuns')
+    ;(useReleaseCouncil as ReturnType<typeof vi.fn>).mockReturnValue({ council: flooredDecision(), isLoading: false, isError: false, refresh: vi.fn() })
+    ;(useRuns as ReturnType<typeof vi.fn>).mockReturnValue({ data: { items: [] } })
+    render(
+      <MemoryRouter initialEntries={['/release-gate/run-1']}>
+        <Routes>
+          <Route path="/release-gate/:runId" element={<><ReleaseGatePage /><Where /></>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(/^Run gate$/)
+    expect(screen.queryByText('Release Gate')).toBeNull()
+    expect(screen.getByText(/Build ui-6 — release decision/)).toBeInTheDocument()
+    const picker = screen.getByTestId('run-gate-run')
+    expect(picker).toHaveAttribute('data-run', 'run-1')
+    fireEvent.click(picker)
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/release-gate/run-other'))
+  })
+
+  it('says the ONE rule that decided, above the list of every line', async () => {
+    await renderGate(flooredDecision({ input_snapshot: { ...POLICY, verdict_driver: 'pass_rate_floor' } }))
+    await screen.findByText(/Evaluated with/)
+    expect(primary().querySelector('[data-deciding-rule]')).toHaveTextContent(/^No-Go because the pass rate 44\.4% is under the 63% floor\.$/)
+    expect(primary().querySelector('[data-verdict-thresholds]')).toHaveTextContent(
+      'All the lines: Go under risk 20 and at 90% or more · No-Go at risk 55 or under 63%',
+    )
+  })
+
+  it('the case from the review: No-Go at a 91.7% pass rate and risk 35 is explained by its failing rule', async () => {
+    await renderGate(flooredDecision({
+      risk_score: 35, composite_risk: 35, pass_rate: 91.7, input_snapshot: POLICY,
+      rule_evaluations: [{ rule_id: 'r1', rule_name: 'Open defect limit', rule_type: 'open_defect_limit', passed: false, action: 'BLOCK', message: 'Open defects: 7 (limit: 5) forces NO_GO', actual_value: 7, threshold_value: 5 }],
+    } as Partial<ReleaseCouncilDecision>))
+    await screen.findByText(/Evaluated with/)
+    expect(primary().querySelector('[data-deciding-rule]')).toHaveTextContent(
+      'No-Go because the rule "Open defect limit" failed: Open defects: 7 (limit: 5) forces No-Go.',
+    )
+  })
+
+  it('an overridden decision names the earlier verdict in words, with the risk score\'s direction', async () => {
+    await renderGate(flooredDecision({
+      recommendation: 'GO', human_override: 'Known flake', original_recommendation: 'NO_GO', original_risk_score: 35,
+      input_snapshot: POLICY, risk_score: 35, pass_rate: 91.7,
+    }))
+    await screen.findByText(/Evaluated with/)
+    expect(primary()).toHaveTextContent('Before the override: No-Go (risk score 35, lower is better)')
+    expect(primary().querySelector('[data-deciding-rule]')).toHaveTextContent("Go because a QA lead overrode the gate's No-Go.")
+    expect(primary()).not.toHaveTextContent(/Original recommendation|score: 35/)
+  })
+
+  it.each([
+    ['GO', 'Go'], ['CONDITIONAL_GO', 'Conditional'], ['NO_GO', 'No-Go'],
+  ])('a stored %s is printed as "%s" and nowhere as the stored value', async (stored, word) => {
+    await renderGate(flooredDecision({
+      recommendation: stored as ReleaseCouncilDecision['recommendation'], input_snapshot: POLICY, risk_score: 35, pass_rate: 91.7,
+      conditions_for_go: ['Approve smoke run'],
+      original_recommendation: stored === 'GO' ? 'NO_GO' : 'GO', human_override: 'Agreed in the release review',
+      override_audit: [{ timestamp: '2026-11-20T09:00:00Z', actor_id: 'u1', actor_name: 'Priya Nair', before_recommendation: stored === 'GO' ? 'NO_GO' : 'GO', after_recommendation: stored, before_risk_score: 35, policy_id: null, policy_version: null, reason: 'Agreed' }],
+      rule_evaluations: [{ rule_id: 'r1', rule_name: 'Ceiling', rule_type: 'dimension_ceiling', passed: false, action: 'WARN', message: 'regression_likely: 81.0 forces CONDITIONAL_GO', actual_value: 81, threshold_value: 70 }],
+    } as Partial<ReleaseCouncilDecision>))
+    await screen.findByText(/Evaluated with/)
+    expect(within(primary()).getByText(word, { selector: 'p.text-4xl' })).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/NO_GO|CONDITIONAL_GO|\bGO\b|\bNO GO\b|regression_likely/)
+    fireEvent.click(screen.getByRole('tab', { name: /History/ }))
+    expect(document.querySelector('[data-tab-panel="history"]')).toHaveTextContent(stored === 'GO' ? 'No-Go→Go' : `Go→${word}`)
+    expect(document.body.textContent).not.toMatch(/NO_GO|CONDITIONAL_GO|\bGO\b/)
+  })
+
+  it('the risk ring prints "lower is better" and takes its two edges from the lines the verdict used', async () => {
+    await renderGate(flooredDecision({ input_snapshot: POLICY }))
+    await screen.findByRole('meter', { name: 'Risk score' })
+    const ring = document.querySelector('[data-risk-gauge]') as HTMLElement
+    expect(ring).toHaveAttribute('data-score-edges', '20,55')
+    expect(within(ring).getByText('lower is better')).toHaveAttribute('data-score-direction', 'lower-is-better')
+    cleanup()
+
+    const moved = { policy_snapshot: { document: { thresholds: { go_threshold: 30, no_go_threshold: 70 } } } }
+    await renderGate(flooredDecision({ input_snapshot: moved }))
+    await screen.findByRole('meter', { name: 'Risk score' })
+    expect(document.querySelector('[data-risk-gauge]')).toHaveAttribute('data-score-edges', '30,70')
+  })
+
+  it('the All Projects list names each run\'s status with the standard pill, never the stored value in capitals', async () => {
+    const { useReleaseCouncil } = await import('@/hooks/useReleaseCouncil')
+    const { useRuns } = await import('@/hooks/useRuns')
+    ;(useReleaseCouncil as ReturnType<typeof vi.fn>).mockReturnValue({ council: null, isLoading: false, isError: false, refresh: vi.fn() })
+    ;(useRuns as ReturnType<typeof vi.fn>).mockReturnValue({ data: { items: [
+      { id: 'r1', status: 'failed', build_number: 'main-1', run_seq: 1, created_at: '2026-11-20T00:00:00Z' },
+      { id: 'r2', status: 'in_progress', build_number: 'main-2', run_seq: 2, created_at: '2026-11-20T00:00:00Z' },
+    ] } })
+    selectProject('all')
+    render(<MemoryRouter initialEntries={['/release-gate']}><Routes><Route path="/release-gate" element={<ReleaseGatePage />} /></Routes></MemoryRouter>)
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(/^Run gate$/)
+    const table = screen.getByRole('table')
+    expect(within(table).getByText('Failed')).toHaveAttribute('data-status', 'failed')
+    expect(table.textContent).not.toMatch(/FAILED|IN_PROGRESS|in_progress/)
+    expect(within(table).getAllByRole('button', { name: /Open run gate/ })).toHaveLength(2)
   })
 })

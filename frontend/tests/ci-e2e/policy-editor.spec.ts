@@ -166,15 +166,17 @@ test('the editor: the rules open, the tuning collapsed, the simulator a sticky r
 
   // Edit a threshold far down the form, simulate from the column beside it (W11: the run is PICKED, from the
   // policy's project's runs).
-  await page.getByLabel('NO_GO Threshold').fill('65')
+  await page.getByLabel('No-Go from risk score').fill('65')
   await pickRun(page, RUN)
   expect(requestsTo(api, '/api/v1/runs').filter((line) => line.includes('size=20')), 'the picker searches the policy\'s project').toEqual([
     `GET /api/v1/runs?project_id=${PROJECT_ID}&page=1&size=20&days=0`,
   ])
   await page.getByRole('button', { name: 'Simulate' }).click()
   const result = page.locator('[data-policy-simulation]')
-  await expect(result).toContainText('A NO_GO threshold of 65 turns this NO_GO into a CONDITIONAL_GO.')
-  await expect(result).toContainText('CONDITIONAL_GO')
+  // Issue 998: the server's sentence with its stored verdicts in words, and the verdict as the one chip.
+  await expect(result).toContainText('A No-Go threshold of 65 turns this No-Go into a Conditional.')
+  await expect(result.locator('[data-decision="conditional"]')).toHaveText('Conditional')
+  await expect(result).not.toContainText(/NO_GO|CONDITIONAL_GO/)
   await expect(result).toBeInViewport()
   expect(simulated).toHaveLength(1)
   expect(simulated[0]).toMatchObject({ run_id: RUN, policy_document: { thresholds: { no_go_threshold: 65 } } })
@@ -183,7 +185,7 @@ test('the editor: the rules open, the tuning collapsed, the simulator a sticky r
   await page.locator('[data-page-header]').getByRole('button', { name: 'More actions' }).click()
   await page.getByRole('menuitem', { name: 'Back to policies' }).click()
   await expect(page).toHaveURL(/\/policies$/)
-  await expect(page.getByRole('heading', { name: 'Release Gate Policies', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Gate policies', level: 1 })).toBeVisible()
   await networkQuiet(page, api)
   expect(api.unhandled).toEqual([])
   expect(errors).toEqual([])
@@ -201,7 +203,7 @@ test('below 1280 px the simulator follows the form', async ({ page }) => {
 })
 
 test('the list: a compact header, New Policy, the policies as primary content', async ({ page }) => {
-  const ready = (p: Page) => p.getByRole('heading', { name: 'Release Gate Policies', level: 1 })
+  const ready = (p: Page) => p.getByRole('heading', { name: 'Gate policies', level: 1 })
   const { api, errors } = await openRollout(page, '/policies', { handlers: POLICY_PAGE, ready, user: ADMIN })
   await networkQuiet(page, api)
   await expect(page.locator('[data-page-header]')).toHaveAttribute('data-compact', 'true')
@@ -257,7 +259,7 @@ test('a published policy: New version from this posts its document, the draft is
     },
   ])
 
-  await page.getByLabel('GO Threshold', { exact: true }).fill('25')
+  await page.getByLabel('Go below risk score', { exact: true }).fill('25')
   await page.getByRole('button', { name: 'Save Draft', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Policy saved' })).toBeVisible()
   expect(world.writes.map((w) => w.line)).toEqual(['POST /api/v1/release-gate-policies', `PATCH /api/v1/release-gate-policies/${POLICY_IDS.v5}`])
@@ -277,7 +279,7 @@ test('a published policy: New version from this posts its document, the draft is
   await versionRow(versions, 'v5 · Draft').getByRole('checkbox').check()
   await expect(versionRow(versions, 'v3 · Published').getByRole('checkbox'), 'at most two').toBeDisabled()
   await versions.getByRole('button', { name: 'Compare v4 → v5', exact: true }).click()
-  await expect(versions.getByText('GO threshold 20 → 25', { exact: true })).toBeVisible()
+  await expect(versions.getByText('Go below risk score: 20 → 25', { exact: true })).toBeVisible()
   await expect(versions.getByText('No settings differ.', { exact: true })).toHaveCount(0)
 
   // Simulate the draft against a run picked from the policy's project.
@@ -302,7 +304,7 @@ test('as QA LEAD a published policy offers no New version from this, but Version
   await versionRow(versions, 'v3 · Published').getByRole('checkbox').check()
   await versionRow(versions, 'v4 · Active').getByRole('checkbox').check()
   await versions.getByRole('button', { name: 'Compare v3 → v4', exact: true }).click()
-  await expect(versions.getByText('Pass-rate band yellow_min 95 → 97', { exact: true })).toBeVisible()
+  await expect(versions.getByText('Go starts at: 95% → 97%', { exact: true })).toBeVisible()
   await networkQuiet(page, api)
   expect(world.writes).toEqual([])
   expect(api.unhandled).toEqual([])
@@ -340,7 +342,7 @@ function deleteDraftWorld() {
 
 test('D-141: the list shows the active policy and drafts first, past versions closed; a draft is deleted, a refused delete says why', async ({ page }) => {
   const world = deleteDraftWorld()
-  const ready = (p: Page) => p.getByRole('heading', { name: 'Release Gate Policies', level: 1 })
+  const ready = (p: Page) => p.getByRole('heading', { name: 'Gate policies', level: 1 })
   const { api, errors } = await openRollout(page, '/policies', { handlers: world.handlers, ready, user: ADMIN })
   await networkQuiet(page, api)
   const primary = page.locator('[data-primary]')
@@ -388,7 +390,7 @@ test('D-141: the list shows the active policy and drafts first, past versions cl
 test('D-141: with no active policy the list says the built-in rule applies', async ({ page }) => {
   const rows = [{ ...OLD_GATE }]
   const handlers: ApiHandlers = [['/api/v1/release-gate-policies', () => rows], ...LAYOUT]
-  const ready = (p: Page) => p.getByRole('heading', { name: 'Release Gate Policies', level: 1 })
+  const ready = (p: Page) => p.getByRole('heading', { name: 'Gate policies', level: 1 })
   const { api, errors } = await openRollout(page, '/policies', { handlers, ready, user: ADMIN })
   await networkQuiet(page, api)
   await expect(page.getByText('No active policy: the built-in rule applies.', { exact: true })).toBeVisible()

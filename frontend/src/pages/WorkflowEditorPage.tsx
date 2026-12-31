@@ -37,6 +37,7 @@ import {
   validateWorkflow,
 } from '@/services/workflowService'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
+import { plainLabel } from '@/content/labels'
 import type {
   WorkflowBody,
   WorkflowEdge,
@@ -421,7 +422,7 @@ function WorkflowEditorForProject({ projectId }: { projectId: string }) {
       const result = await evaluateWorkflow(projectId, selected.workflow_id, selected.version)
       setEvaluationManifestChecksum(result.manifest_checksum)
       await mutate()
-      toast.success(`Evaluation ${result.verdict}: ${Math.round(result.coverage * 100)}% coverage`)
+      toast.success(`Evaluation: ${plainLabel(result.verdict).toLowerCase()}, ${Math.round(result.coverage * 100)}% coverage`)
     } catch (evaluationError) {
       toast.error(errorMessage(evaluationError))
     } finally {
@@ -535,7 +536,7 @@ function WorkflowEditorForProject({ projectId }: { projectId: string }) {
                     <p className="mt-1 text-sm text-[var(--color-text-muted)]">{selected.description || 'No description.'}</p>
                     <div className="mt-2 flex flex-wrap gap-3 text-xs text-[var(--color-text-muted)]">
                       <span>Base: <strong className="text-[var(--color-text-secondary)]">{selected.base}</strong></span>
-                      <span>Evaluation: <strong className="text-[var(--color-text-secondary)]">{selected.eval_verdict ?? 'unmeasured'}</strong></span>
+                      <span>Evaluation: <strong className="text-[var(--color-text-secondary)]" data-eval-verdict={selected.eval_verdict ?? ''}>{selected.eval_verdict ? plainLabel(selected.eval_verdict).toLowerCase() : 'unmeasured'}</strong></span>
                       <span data-testid="workflow-eval-coverage">{formatCoverage(selected.eval_coverage)}</span>
                       <WorkflowDefaultSwitch projectId={projectId} workflow={selected} canManage={isQaLead} />
                     </div>

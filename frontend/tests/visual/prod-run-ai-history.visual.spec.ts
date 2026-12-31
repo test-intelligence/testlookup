@@ -34,7 +34,7 @@ for (const theme of THEMES) {
     })
 
     const card = page.locator('[data-previous-run-card]')
-    await expect(card.locator('[data-previous-verdict]')).toContainText('Verdict GO -> NO_GO')
+    await expect(card.locator('[data-previous-verdict]')).toContainText('Verdict Go -> No-Go')
     await expect(card.locator('[data-previous-narrative-label]')).toHaveText('deterministic summary')
     await visualRegion(page, 'run-ai-previous-card', theme, card)
 
@@ -47,7 +47,7 @@ for (const theme of THEMES) {
     await expect(page.locator('[data-ai-snapshot-version="1"]')).toBeVisible()
     await page.getByRole('combobox', { name: 'Compare with' }).selectOption('2')
     const drawer = page.locator('[data-ai-diff-drawer]')
-    await expect(drawer.locator('[data-ai-diff-section="verdict"]')).toContainText('Verdict CONDITIONAL_GO -> NO_GO')
+    await expect(drawer.locator('[data-ai-diff-section="verdict"]')).toContainText('Verdict Conditional -> No-Go')
     await visualRegion(page, 'run-ai-diff', theme, drawer)
     assertHermetic(api, errors)
   })

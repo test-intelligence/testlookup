@@ -140,7 +140,8 @@ import {
 } from '@/components/charts/failureTaxonomy'
 import type { PatternDecal } from '@/components/charts/patterns'
 import { shiftDayIso, utcDayIso } from '@/utils/calendarDay'
-import GaugeBar from '@/components/charts/GaugeBar'
+import ScoreMeter from '@/components/charts/ScoreMeter'
+import { healthBand } from '@/components/charts/scoreScale'
 import { useContainerWidth } from '@/components/charts/chartLayout'
 import DayStrip from '@/components/charts/DayStrip'
 import { countTones, dayWindow, type DayStripCell } from '@/components/charts/dayStrip.model'
@@ -556,10 +557,9 @@ function compositeScore(dimensions: readonly DimensionScore[]): number {
   return weights > 0 ? Math.round(weighted / weights) : 0
 }
 
+/** A dimension's band: the one health scale (33 / 66), the same on every page (issue 992). */
 function toneFor(score: number): 'good' | 'warn' | 'bad' {
-  if (score >= 70) return 'good'
-  if (score >= 33) return 'warn'
-  return 'bad'
+  return healthBand(score)
 }
 
 function pickVerdict(model: StabilityModel): Verdict {
@@ -591,48 +591,24 @@ function ScoreDetails({ model, verdict, topFailing }: { model: StabilityModel; v
   )
 }
 
+/** Issue 992: the one score component; the edges, the scale and "higher is better" are its own. */
 function StabilityMeter({ model, verdict }: { model: StabilityModel; verdict: Verdict }) {
   const t = VERDICT_THEME[verdict]
-  const score = model.composite
+  // PENDING has no score to place, so the bar is not measured, never a 0 fill.
   return (
-    <div>
-      <div className="eyebrow uppercase text-[var(--color-text-muted)] mb-1.5">
-        Stability score
-      </div>
-      <div className="flex items-end justify-between">
-        <div>
-          <span className="font-bold tabular-nums leading-none" style={{ fontSize: 'var(--text-display-lg)', color: t.meter, letterSpacing: '-0.02em' }}>
-            {verdict === 'PENDING' ? '—' : score}
-          </span>
-          <span className="text-sm text-[var(--color-text-muted)] ml-1">/ 100</span>
-        </div>
-        <span
-          className="inline-flex items-center px-2.5 py-1 rounded-full text-2xs font-semibold"
-          style={{ background: t.pillBg, border: `1px solid ${t.pillBd}`, color: t.pillFg }}
-        >
-          {t.label}
-        </span>
-      </div>
-      {/* `--gradient-stability` IS `--gradient-health` (index.css). PENDING
-          has no score to place, so the bar is not measured, never a 0 fill. */}
-      <GaugeBar
-        className="mt-3"
-        value={verdict === 'PENDING' ? null : score}
-        label="Stability score"
-        valueText={`${score} of 100, ${t.label}`}
-        gradient="health"
-        ticks={STABILITY_TICKS}
-      />
-    </div>
+    <ScoreMeter
+      kind="health"
+      label="Stability score"
+      score={verdict === 'PENDING' ? null : model.composite}
+      bandNames={STABILITY_BAND_NAMES}
+      pill={t.label}
+      theme={t}
+    />
   )
 }
 
-const STABILITY_TICKS = [
-  { value: 0, label: 'Block' },
-  { value: 33, label: 'At risk' },
-  { value: 66, label: 'Stable' },
-  { value: 100 },
-]
+/** Stability's words for the three bands of the one health scale (`scoreScale.ts`: 33 / 66). */
+const STABILITY_BAND_NAMES = ['Block', 'At risk', 'Stable'] as const
 
 function DimensionGrid({ dimensions }: { dimensions: DimensionScore[] }) {
   return (
@@ -2614,7 +2590,7 @@ export default function FailureAnalysisPage() {
       <PageShell className="space-y-4">
         <PageHeader
           compact
-          title="Failure Analysis"
+          title="Failures"
           helpTopic={HELP_TOPIC}
           actions={
             <>
@@ -2697,7 +2673,7 @@ export default function FailureAnalysisPage() {
     <PageShell className="space-y-4">
       <PageHeader
         compact
-        title="Failure Analysis"
+        title="Failures"
         helpTopic={HELP_TOPIC}
         actions={
           <>

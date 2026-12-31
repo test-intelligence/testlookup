@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { clsx } from 'clsx'
 import { InlineFormSection } from '@/components/ui/inPage/InlineFormSection'
 import type { InlineSlot } from '@/components/ui/inPage/useInlineSlot'
+import { healthBand, scoreDirectionText } from '@/components/charts/scoreScale'
 
 /** A status / priority pill, coloured from one of the `format.ts` maps. */
 export function StatusPill({ status, map }: { status: string; map: Record<string, string> }) {
@@ -13,11 +14,14 @@ export function StatusPill({ status, map }: { status: string; map: Record<string
   )
 }
 
+const QUALITY_INK = { good: 'text-[var(--status-passed-ink)]', warn: 'text-[var(--status-broken-ink)]', bad: 'text-[var(--status-failed-ink)]' } as const
+
 /** The AI quality score, or a dash when none was computed. */
 export function QualityScore({ score }: { score?: number }) {
   if (score == null) return <span className="text-[var(--color-text-faint)] text-xs">—</span>
-  const color = score >= 80 ? 'text-[var(--status-passed-ink)]' : score >= 60 ? 'text-[var(--status-broken-ink)]' : 'text-[var(--status-failed-ink)]'
-  return <span className={clsx('text-sm font-semibold tabular-nums', color)}>{score}</span>
+  // Issue 992: the one health scale (33 / 66, higher is better); this drew 60 / 80.
+  const color = QUALITY_INK[healthBand(score)]
+  return <span data-score-band={healthBand(score)} title={`Quality score ${score} of 100 (${scoreDirectionText('health')})`} className={clsx('text-sm font-semibold tabular-nums', color)}>{score}</span>
 }
 
 interface ModalWrapProps {

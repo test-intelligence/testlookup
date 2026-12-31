@@ -189,7 +189,7 @@ test('Recommended actions put the reader\'s role first: QA for a QA lead', async
  * audit trail): the banner says "(overridden)" with who and why, and the
  * release gate shows the same override in its History.
  */
-test('Approve with conditions from the Analysis banner persists as the release gate override', async ({ page }) => {
+test('Set Conditional from the Analysis banner persists as the release gate override', async ({ page }) => {
   const reason = 'perf soak pending'
   const posted: unknown[] = []
   let decision: Record<string, unknown> = { ...RUN_RELEASE_DECISION, recommendation: 'NO_GO' }
@@ -237,7 +237,8 @@ test('Approve with conditions from the Analysis banner persists as the release g
   await expect(banner.locator('[data-verdict-override]')).toHaveCount(0)
 
   await actions.getByRole('button', { name: 'Set Conditional' }).click()
-  await expect(banner.getByRole('button', { name: 'Conditional' })).toHaveAttribute('aria-pressed', 'true')
+  // The form's own choice (exact: the action and the submit are both "Set Conditional" since issue 992).
+  await expect(banner.getByRole('button', { name: 'Conditional', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await banner.getByRole('textbox', { name: 'Reason for override' }).fill(reason)
   const intelligenceReads = requestsTo(api, `/api/v1/runs/${RUN_ID}/intelligence`).length
   await banner.locator('[data-override-form]').getByRole('button', { name: 'Set Conditional' }).click()

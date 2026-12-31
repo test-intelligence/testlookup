@@ -39,6 +39,7 @@ import type { TestRun } from '@/types/runs'
 import { describeLoadError } from '@/utils/loadError'
 import { runIdent } from '@/utils/runOption'
 import { measuredRunPassRate, noPassRateReason } from '@/utils/runPassRate'
+import { aiChangeText } from '@/components/ai/aiDigestDiff.model'
 
 /**
  * Two-run compare page — Tier 2 item 8.
@@ -159,7 +160,7 @@ export default function RunComparePage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Run Compare"
+        title="Compare"
         subtitle="Side-by-side diff of suite or run results"
       />
 
@@ -589,7 +590,7 @@ function AIReportPanel({ report }: { report: RunCompareAIReport }) {
           {/* W03 AIH-03: the v2 report's AI-analysis changes (computed server-side, deterministic). */}
           {(report.ai_changes ?? []).length > 0 && (
             <div data-ai-report-changes="">
-              <MiniList title="Analysis changes" items={report.ai_changes ?? []} max={12} />
+              <MiniList title="Analysis changes" items={(report.ai_changes ?? []).map(aiChangeText)} max={12} />
             </div>
           )}
         </>

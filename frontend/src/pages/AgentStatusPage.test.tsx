@@ -883,8 +883,9 @@ describe('AgentStatusPage — a foreign pipeline is not drawn as the offline one
 
   it('names the stages that actually ran', async () => {
     await renderInvestigation()
-    expect(await screen.findByText('hypothesis_infra')).toBeInTheDocument()
-    expect(screen.getByText('investigator_synthesis')).toBeInTheDocument()
+    // Issue 998 (changed on purpose): the stages read in words; the stored name is each one's title.
+    expect(await screen.findByText('Hypothesis infra')).toHaveAttribute('title', 'hypothesis_infra')
+    expect(screen.getByText('Investigator synthesis')).toBeInTheDocument()
   })
 
   it('does not show offline stages that never ran', async () => {

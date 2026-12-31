@@ -113,7 +113,7 @@ describe('PolicyEditorPage: saving a draft', () => {
     expect(valueOf('Description')).toBe('Nightly gate')
     set('Name', 'Payments gate 2')
     set('Description', 'Nightly and release')
-    set('GO Threshold', '12')
+    set('Go below risk score', '12')
     press('Save Draft')
     expect(screen.getByRole('button', { name: 'Saving...' })).toBeDisabled()
     await act(async () => answer())
@@ -146,11 +146,11 @@ describe('PolicyEditorPage: saving a draft', () => {
     vi.mocked(updatePolicy).mockRejectedValueOnce(new Error('Network Error'))
     open('/policies/draft-a')
     await screen.findByDisplayValue('Payments gate')
-    set('GO Threshold', '12')
+    set('Go below risk score', '12')
     press('Save Draft')
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
     expect(toast.success).not.toHaveBeenCalled()
-    expect(valueOf('GO Threshold')).toBe('12')
+    expect(valueOf('Go below risk score')).toBe('12')
     expect(screen.getByRole('button', { name: 'Save Draft' })).toBeEnabled()
   })
 
@@ -170,7 +170,7 @@ describe('PolicyEditorPage: saving a draft', () => {
     await screen.findByDisplayValue('Payments gate')
     go('open draft-b')
     expect(await screen.findByDisplayValue('Search gate')).toBeInTheDocument()
-    expect(valueOf('GO Threshold')).toBe('33')
+    expect(valueOf('Go below risk score')).toBe('33')
     // A policy with no description must not keep the last one's.
     expect(valueOf('Description')).toBe('')
     expect(screen.getByText('Draft · v3 · System default')).toBeInTheDocument()
@@ -179,7 +179,7 @@ describe('PolicyEditorPage: saving a draft', () => {
   it('a saved draft that is opened again shows what was saved', async () => {
     open('/policies/draft-a')
     await screen.findByDisplayValue('Payments gate')
-    set('GO Threshold', '12')
+    set('Go below risk score', '12')
     press('Save Draft')
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Policy saved'))
     go('Releases')
@@ -187,19 +187,19 @@ describe('PolicyEditorPage: saving a draft', () => {
     go('open draft-a')
     await screen.findByDisplayValue('Payments gate')
     await settle()
-    expect(valueOf('GO Threshold')).toBe('12')
+    expect(valueOf('Go below risk score')).toBe('12')
   })
 
   it('and shows it at once, not the old values until the server answers', async () => {
     open('/policies/draft-a')
     await screen.findByDisplayValue('Payments gate')
-    set('GO Threshold', '12')
+    set('Go below risk score', '12')
     press('Save Draft')
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Policy saved'))
     go('Releases')
     vi.mocked(getPolicy).mockReturnValue(new Promise(() => undefined))
     go('open draft-a')
-    expect(valueOf('GO Threshold')).toBe('12')
+    expect(valueOf('Go below risk score')).toBe('12')
   })
 
   /** Opens the draft, leaves it, and lets `change` happen on the server before it is opened again. */
@@ -213,14 +213,14 @@ describe('PolicyEditorPage: saving a draft', () => {
 
   it('a draft that someone else saved meanwhile is opened on their values', async () => {
     await reopenAfter(() => { stored[0] = { ...stored[0], description: 'Changed by a colleague', rules: doc(44) } })
-    await waitFor(() => expect(valueOf('GO Threshold')).toBe('44'))
+    await waitFor(() => expect(valueOf('Go below risk score')).toBe('44'))
     expect(valueOf('Description')).toBe('Changed by a colleague')
   })
 
   it.each([
     { field: 'Name', typed: 'Payments gate 2' },
     { field: 'Description', typed: 'Nightly and release' },
-    { field: 'GO Threshold', typed: '12' },
+    { field: 'Go below risk score', typed: '12' },
   ])('an answer that arrives after $field was changed leaves the form alone', async ({ field, typed }) => {
     let answer: () => void = () => undefined
     await reopenAfter(() => {
@@ -311,7 +311,7 @@ describe('PolicyEditorPage: a new policy', () => {
     press(/New Policy/)
     expect(screen.getByRole('heading', { name: 'New Policy' })).toBeInTheDocument()
     expect(valueOf('Name')).toBe('')
-    expect(valueOf('GO Threshold')).toBe('20')
+    expect(valueOf('Go below risk score')).toBe('20')
     expect(screen.getByRole('button', { name: 'Save Draft' })).toBeInTheDocument()
   })
 })
@@ -353,7 +353,7 @@ describe('PolicyEditorPage: a new version of a published policy', () => {
     fireEvent.click(within(versions).getByRole('button', { name: 'Open' }))
     expect(await screen.findByRole('heading', { name: 'Edit: Payments gate' })).toBeInTheDocument()
     expect(where()).toBe('/policies/draft-a')
-    expect(valueOf('GO Threshold')).toBe('20')
+    expect(valueOf('Go below risk score')).toBe('20')
   })
 })
 
@@ -370,7 +370,7 @@ describe('PolicyEditorPage: publishing', () => {
     expect(screen.getByText('Published (read-only) · v2 · Project: Payments')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save Draft' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull()
-    for (const label of ['Name', 'Project', 'Description', 'GO Threshold', 'Orange ≥ (%)']) expect(screen.getByLabelText(label), label).toBeDisabled()
+    for (const label of ['Name', 'Project', 'Description', 'Go below risk score', 'Conditional starts at (%)']) expect(screen.getByLabelText(label), label).toBeDisabled()
     expect(screen.queryByLabelText('Add rule')).toBeNull()
     expect(screen.getByRole('button', { name: 'New version from this' })).toBeInTheDocument()
   })
@@ -379,11 +379,11 @@ describe('PolicyEditorPage: publishing', () => {
   it('a published policy shows what was published, not changes that were never saved', async () => {
     open('/policies/draft-a')
     await screen.findByDisplayValue('Payments gate')
-    set('GO Threshold', '12')
+    set('Go below risk score', '12')
     press('Publish')
     fireEvent.click(within(document.querySelector('[data-inline-confirm]') as HTMLElement).getByRole('button', { name: 'Publish' }))
     await screen.findByRole('heading', { name: 'View: Payments gate' })
-    expect(valueOf('GO Threshold')).toBe('20')
+    expect(valueOf('Go below risk score')).toBe('20')
     // Opened again before the server answers, it is still the published one.
     go('Releases')
     vi.mocked(getPolicy).mockReturnValue(new Promise(() => undefined))

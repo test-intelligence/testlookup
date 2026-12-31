@@ -71,6 +71,8 @@ describe('CriticalityMatrix weights (GATE-05)', () => {
     // 50 × 0.40 + 20 × 0.15 = 23, the verdict's composite (the stored rows sum to 15.5).
     expect(screen.getAllByText('23/100')).not.toHaveLength(0)
     expect(screen.getByText('23/100 weighted')).toBeInTheDocument()
+    // Issue 992: a risk score says its direction beside the number.
+    expect(screen.getByText('lower is better')).toHaveAttribute('data-score-direction', 'lower-is-better')
 
     fireEvent.click(screen.getAllByTitle('Why this score?')[0])
     expect(screen.getByText(DESCRIPTIONS.user_impact)).toBeInTheDocument()

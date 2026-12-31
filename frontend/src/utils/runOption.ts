@@ -23,10 +23,15 @@ export function runIdent(run: RunNameFields): string {
   return seq ? `${runBuildLabel(run)} · ${seq}` : runBuildLabel(run)
 }
 
-/** `main-1865 · Run #12 · FAILED · main · R2.4 · <local start time>`. */
-export function formatRunOption(run: TestRun): string {
+/**
+ * `main-1865 · Run #12 · Failed · main · R2.4 · <local start time>`.
+ *
+ * `statusWord` turns the stored status into the word the status pill prints (issue 998). It is a parameter so
+ * this module keeps its one import: the caller that draws the option already has the vocabulary loaded.
+ */
+export function formatRunOption(run: TestRun, statusWord: (status: string) => string = (status) => status): string {
   const branch = run.branch ? ` · ${run.branch}` : ''
   const release = run.release_name ? ` · ${run.release_name}` : ''
   const created = new Date(run.created_at).toLocaleString()
-  return `${runIdent(run)} · ${run.status}${branch}${release} · ${created}`
+  return `${runIdent(run)} · ${statusWord(run.status)}${branch}${release} · ${created}`
 }

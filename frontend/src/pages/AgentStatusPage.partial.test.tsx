@@ -29,13 +29,18 @@ describe('AgentStatusPage — degraded pipeline rendering (BUG-004 regression, E
     expect(pageSource).toMatch(/StatusIcon\s+status=\{publicPipelineStatus\(pipeline\)\}\s+degraded=\{isDegradedPipeline\(pipeline\)\}/)
   })
 
-  it('keeps the degraded marker as its own tag with the broken tone (E7.5)', () => {
-    expect(pageSource).toMatch(/data-testid="pipeline-quality-tag"[\s\S]{0,120}STATUS_COLOUR\.degraded[\s\S]{0,40}DEGRADED/)
+  // Issue 998 (changed on purpose): the row no longer prints "DEGRADED" beside an upper-case status. The
+  // standard pill says "Done with gaps" on the broken tint, and the reason is its own tag beside it.
+  it('keeps the reason for a run with gaps as its own tag, beside a pill on the broken tint (E7.5)', () => {
+    expect(pageSource).toMatch(/data-testid="pipeline-quality-tag"[\s\S]{0,200}degradedWhy\(pipeline\)/)
+    expect(pageSource).toMatch(/return degraded \? 'broken' : 'passed'/)
+    expect(pageSource).not.toMatch(/DEGRADED\s*<\/span>/)
   })
 
-  it('the card chip renders only the four-value public label, never the raw status (E7.5)', () => {
-    expect(pageSource).toMatch(/\{PUBLIC_PIPELINE_STATUS_LABEL\[publicPipelineStatus\(pipeline\)\]\}/)
+  it('the row pill renders only the public status in words, never the raw status (E7.5)', () => {
+    expect(pageSource).toMatch(/label=\{pipelineStatusLabel\(publicPipelineStatus\(pipeline\), isDegradedPipeline\(pipeline\)\)\}/)
     expect(pageSource).not.toMatch(/pipeline\.status\.toUpperCase\(\)/)
+    expect(pageSource).not.toMatch(/\.status\.toUpperCase\(\)/)
   })
 
   it('the degraded icon uses the broken warning tone, ahead of the completed check', () => {

@@ -99,7 +99,7 @@ describe('ProfilePage layout', () => {
   it('renders the compact template header with a help topic', () => {
     render(<ProfilePage />)
     expect(document.querySelector('[data-page-header]')).toHaveAttribute('data-compact', 'true')
-    expect(screen.getByRole('button', { name: 'Help: My Profile' })).toHaveAttribute('data-help-topic', 'administration')
+    expect(screen.getByRole('button', { name: 'Help: Profile' })).toHaveAttribute('data-help-topic', 'administration')
   })
 
   it('puts the profile and password forms in a grid that goes two-up at xl, with no max-w column', () => {

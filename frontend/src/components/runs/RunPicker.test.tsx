@@ -158,7 +158,7 @@ describe('RunPicker — the server is searched, not the page\'s 100 runs', () =>
   it('shows the selected run in today\'s words (read once, by id)', async () => {
     svc.getRun.mockResolvedValue(run(7, { id: RUN_UUID, status: 'FAILED', branch: 'release/2.4' }))
     renderPicker({ value: RUN_UUID })
-    await waitFor(() => expect(screen.getByTestId('compare-left-picker')).toHaveTextContent(/^Build 207 · Run #7 · FAILED · release\/2\.4 · /))
+    await waitFor(() => expect(screen.getByTestId('compare-left-picker')).toHaveTextContent(/^Build 207 · Run #7 · Failed · release\/2\.4 · /))
     expect(svc.getRun).toHaveBeenCalledWith(RUN_UUID, { suppressToast: true })
   })
 })
@@ -246,5 +246,23 @@ describe('RunPicker — bound to a project (the policy simulator)', () => {
     openPicker()
     await waitFor(() => expect(options()).toHaveLength(1))
     expect(searchCalls()).toEqual([{ projectId: 'p1', q: '', suite_name: null, page: 1, size: 20, days: 0 }])
+  })
+})
+
+// Issue 992: the run gate names its run in the header's picker, from the decision it already read.
+describe('RunPicker — a page that already knows the selected run\'s name', () => {
+  it('prints the name it is given and makes no read for the selected run', async () => {
+    svc.getRun.mockResolvedValue(run(7, { id: RUN_UUID }))
+    renderPicker({ value: RUN_UUID, selectedLabel: 'Build ui-6' })
+    expect(screen.getByTestId('compare-left-picker')).toHaveTextContent(/^Build ui-6$/)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(svc.getRun).not.toHaveBeenCalled()
+  })
+
+  it('without one, it reads the run once and names it with the status in words', async () => {
+    svc.getRun.mockResolvedValue(run(7, { id: RUN_UUID, status: 'FAILED' }))
+    renderPicker({ value: RUN_UUID })
+    await waitFor(() => expect(screen.getByTestId('compare-left-picker')).toHaveTextContent(/^Build 207 · Run #7 · Failed · main · /))
+    expect(svc.getRun).toHaveBeenCalledTimes(1)
   })
 })

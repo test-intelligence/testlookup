@@ -464,10 +464,10 @@ export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolea
                         onChange={e => handleRoleChange(m.user_id, e.target.value as UserRole)}
                         className="text-xs rounded px-2 py-1 border border-transparent bg-[var(--color-bg-hover)] text-[var(--color-text-secondary)] focus:outline-none"
                       >
-                        {grantableRoles(isAdmin, m.role).map(r => <option key={r} value={r} title={ROLE_INFO[r].description}>{r}</option>)}
+                        {grantableRoles(isAdmin, m.role).map(r => <option key={r} value={r} title={ROLE_INFO[r].description}>{ROLE_INFO[r].label}</option>)}
                       </select>
                     ) : (
-                      <span className={`text-xs px-2 py-0.5 rounded font-medium ${ROLE_COLORS[m.role] || 'bg-[var(--color-bg-hover)] text-[var(--color-text-secondary)]'}`}>{m.role}</span>
+                      <span className={`text-xs px-2 py-0.5 rounded font-medium ${ROLE_COLORS[m.role] || 'bg-[var(--color-bg-hover)] text-[var(--color-text-secondary)]'}`} title={ROLE_INFO[m.role]?.description}>{ROLE_INFO[m.role]?.label ?? m.role}</span>
                     )}
                     {extrasText(m.additional_roles) && (
                       <div data-extra-roles-line="" className="mt-0.5 max-w-[180px] truncate text-2xs text-[var(--color-text-muted)]"
@@ -677,7 +677,7 @@ function AddProjectMemberModal({ projectId, projectName, memberUserIds, isAdmin 
               onChange={e => setRole(e.target.value as UserRole)}
               className="w-full bg-[var(--color-bg-secondary)] border border-[var(--color-border-light)] rounded-lg px-3 py-2 text-sm text-[var(--color-text)] focus:outline-none focus:border-[var(--color-border)]"
             >
-              {grantableRoles(isAdmin).map(r => <option key={r} value={r} title={ROLE_INFO[r].description}>{r}</option>)}
+              {grantableRoles(isAdmin).map(r => <option key={r} value={r} title={ROLE_INFO[r].description}>{ROLE_INFO[r].label}</option>)}
             </select>
           </div>
         </div>

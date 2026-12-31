@@ -31,10 +31,13 @@ import {
   isDegradedPipeline,
   isPipelineInProgress,
   isResumablePipeline,
-  PUBLIC_PIPELINE_STATUS_LABEL,
   publicPipelineStatus,
 } from '@/types/agent'
-import type { ActiveLiveRun, AgentPipelineRun, AgentStageResult, PipelineTimeline } from '@/types/agent'
+import type {
+  ActiveLiveRun, AgentPipelineRun, AgentStageResult, PipelineTimeline, PublicPipelineStatus,
+} from '@/types/agent'
+import StatusBadge from '@/components/ui/StatusBadge'
+import { analysisEngineLabel, pipelineStatusLabel, plainLabel, stageStatusLabel } from '@/content/labels'
 import WorkflowTimeline from '@/components/workflow/WorkflowTimeline'
 import Disclosure from '@/components/ui/Disclosure'
 import ComputeCanvas from '@/components/agents/computeGraph/ComputeCanvas'
@@ -290,8 +293,8 @@ function StageCard({ stage, showLLMMetrics = true }: { stage: AgentStageResult; 
           {duration !== null && (
             <span className="text-xs text-[var(--color-text-muted)]">{duration}s</span>
           )}
-          <span className={`text-xs font-mono ${STATUS_COLOUR[stage.status]}`}>
-            {stage.status.toUpperCase()}
+          <span className={`text-xs ${STATUS_COLOUR[stage.status]}`} title={stage.status}>
+            {stageStatusLabel(stage.status)}
           </span>
           {open ? <ChevronDown className="w-4 h-4 text-[var(--color-text-muted)]" /> : <ChevronRight className="w-4 h-4 text-[var(--color-text-muted)]" />}
         </div>
@@ -341,7 +344,7 @@ function StageCard({ stage, showLLMMetrics = true }: { stage: AgentStageResult; 
           )}
           {stage.error_category && (
             <div className="text-2xs text-[var(--color-text-muted)]">
-              Error category: <span className="text-[var(--status-failed-ink)] font-mono">{stage.error_category}</span>
+              Error category: <span className="text-[var(--status-failed-ink)]" title={stage.error_category}>{plainLabel(stage.error_category)}</span>
             </div>
           )}
           {stage.result_data && (
@@ -470,7 +473,31 @@ function attemptText(pipeline: Pick<AgentPipelineRun, 'attempt' | 'created_at' |
 
 const plainWords = (value: string) => (value === 'timeout' ? 'timed out' : value.replace(/_/g, ' '))
 
-/** D-153: the DEGRADED tag's title, from the stages that failed or used their fallback (the server's detail). */
+/** Issue 998: a stage as words, from the page's own stage names (`root_cause_analysis` → "root cause analysis"). */
+const stageWords = (stageName: string) => STAGE_META[stageName]?.label.toLowerCase() ?? plainWords(stageName)
+
+/**
+ * Issue 998: the reason beside "Done with gaps", short enough for the row: the first step that failed or used
+ * its fallback, then how many more. The whole list is the tag's title (`degradedTitle`).
+ */
+function degradedWhy(pipeline: Pick<AgentPipelineRun, 'stage_quality_detail'>): string {
+  const issues = pipeline.stage_quality_detail?.issues ?? []
+  if (issues.length === 0) return 'some steps did not finish cleanly'
+  const [first] = issues
+  const why = first.fallback_reason || first.error_category
+  const what = first.status === 'failed' ? 'failed' : 'used its fallback'
+  const more = issues.length > 1 ? `, and ${issues.length - 1} more` : ''
+  return `${stageWords(first.stage_name)} ${what}${why && first.status === 'failed' ? `: ${plainWords(why)}` : ''}${more}`
+}
+
+/** The tint of a pipeline run's status pill: one of the standard pill's result tints, or the neutral one. */
+function pipelinePillTone(status: PublicPipelineStatus, degraded: boolean): string {
+  if (status === 'failed') return 'failed'
+  if (status === 'in_progress') return 'in_progress'
+  return degraded ? 'broken' : 'passed'
+}
+
+/** D-153: the gaps tag's title, from the stages that failed or used their fallback (the server's detail). */
 function degradedTitle(pipeline: Pick<AgentPipelineRun, 'stage_quality_detail'>): string {
   const detail = pipeline.stage_quality_detail
   if (!detail || detail.issues.length === 0) return 'Some steps did not finish cleanly; the run finished without them.'
@@ -563,42 +590,43 @@ function PipelineRow({
             {/* E7.5: the chip only ever shows one of the four public statuses.
                 Degradation is a quality qualifier, not a fifth status, so it gets
                 its own tag and keeps the amber tone that BUG-004 needed. */}
+            {/* Issue 998: the standard status pill with the words of `content/labels.ts`: "In progress",
+                "Done, needs review", "Done", "Failed"; a finished run with gaps reads "Done with gaps" and
+                says why beside it (the whole list is the tag's title). Never the stored status. */}
+            <StatusBadge
+              testId="pipeline-status-chip"
+              status={pipelinePillTone(publicPipelineStatus(pipeline), isDegradedPipeline(pipeline))}
+              label={pipelineStatusLabel(publicPipelineStatus(pipeline), isDegradedPipeline(pipeline))}
+            />
             {isDegradedPipeline(pipeline) && (
               <span
                 title={degradedTitle(pipeline)}
                 data-testid="pipeline-quality-tag"
-                className={`text-2xs font-mono ${STATUS_COLOUR.degraded}`}
+                className="max-w-[26rem] truncate text-2xs text-[var(--color-text-muted)]"
               >
-                DEGRADED
+                ({degradedWhy(pipeline)})
               </span>
             )}
-            <span
-              data-testid="pipeline-status-chip"
-              className={`text-xs font-mono ${
-                isDegradedPipeline(pipeline) ? STATUS_COLOUR.degraded : STATUS_COLOUR[publicPipelineStatus(pipeline)]
-              }`}
-            >
-              {PUBLIC_PIPELINE_STATUS_LABEL[publicPipelineStatus(pipeline)]}
-            </span>
             {reviewedAt && (
-              <span data-testid="pipeline-reviewed-at" className="text-2xs font-mono text-[var(--color-text-muted)]">
+              <span data-testid="pipeline-reviewed-at" className="text-2xs text-[var(--color-text-muted)]">
                 · reviewed {reviewedAt}
               </span>
             )}
             {/* E8.5: a finished report pipeline rests at `completed` until a person
                 accepts its report (section 7.2); accepting moves it to `passed`. */}
-            {publicPipelineStatus(pipeline) === 'completed' && (
-              <span data-testid="pipeline-awaiting-review" className="text-2xs font-mono text-[var(--color-text-muted)]">
-                awaiting review
+            {/* The pill of a clean run already says "Done, needs review"; a run with gaps says it here. */}
+            {publicPipelineStatus(pipeline) === 'completed' && isDegradedPipeline(pipeline) && (
+              <span data-testid="pipeline-awaiting-review" className="text-2xs text-[var(--color-text-muted)]">
+                needs review
               </span>
             )}
             {pipeline.status === 'retry_wait' && pipeline.attempt != null && (
-              <span data-testid="pipeline-retry-detail" className="text-2xs font-mono text-[var(--color-text-muted)]">
+              <span data-testid="pipeline-retry-detail" className="text-2xs text-[var(--color-text-muted)]">
                 retrying · {pipeline.attempt}/{pipeline.max_attempts ?? '?'}
               </span>
             )}
             {pipeline.cancel_requested && isPipelineInProgress(pipeline.status) && (
-              <span data-testid="pipeline-stopping" className="text-2xs font-mono text-[var(--color-text-muted)]">
+              <span data-testid="pipeline-stopping" className="text-2xs text-[var(--color-text-muted)]">
                 stopping
               </span>
             )}
@@ -861,8 +889,8 @@ function PlainStageList({ stages }: { stages: AgentStageResult[] }) {
           key={s.stage_name}
           className="flex items-center justify-between text-sm border-b border-[var(--color-border)] py-1.5"
         >
-          <span className="font-mono text-sm">{s.stage_name}</span>
-          <span className="text-[var(--color-text-muted)]">{s.status}</span>
+          <span className="text-sm" title={s.stage_name}>{STAGE_META[s.stage_name]?.label ?? plainLabel(s.stage_name)}</span>
+          <span className="text-[var(--color-text-muted)]" title={s.status}>{stageStatusLabel(s.status)}</span>
         </li>
       ))}
     </ul>
@@ -1458,7 +1486,7 @@ export default function AgentStatusPage() {
               {triggerSubmitting
                 ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
                 : <Zap className="h-3.5 w-3.5" />}
-              Trigger pipeline
+              Analyse
             </button>
             <button
               type="button"
@@ -1500,7 +1528,7 @@ export default function AgentStatusPage() {
               <div>
                 <p className="font-medium text-[var(--color-text)]">No agent pipelines yet</p>
                 <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-                  Active analysis mode: <span className="font-mono text-[var(--color-text-secondary)]">{analysisMode}</span>.
+                  Active analysis engine: <span className="text-[var(--color-text-secondary)]">{analysisEngineLabel(analysisMode)}</span>.
                   Pipelines are recorded once a test run finalises.
                 </p>
               </div>
@@ -1519,7 +1547,7 @@ export default function AgentStatusPage() {
               <ul className="list-disc list-inside space-y-0.5 marker:text-[var(--color-text-faint)]">
                 <li>Stream tests via the SDK (<code className="px-1 bg-[var(--color-bg-secondary)] rounded">LiveStream</code>) or <code className="px-1 bg-[var(--color-bg-secondary)] rounded">POST /api/v1/stream/ingest</code> with a closing <code className="px-1 bg-[var(--color-bg-secondary)] rounded">run_complete</code> event.</li>
                 <li>Or upload a JUnit / Allure / TestNG report at <Link to="/runs" className="text-[var(--color-text-secondary)] underline">/runs</Link>.</li>
-                <li>The pipeline runs in every mode — <span className="font-mono">llm</span>, <span className="font-mono">ml</span>, <span className="font-mono">rules</span>, <span className="font-mono">auto</span>. The mode only changes which engine each stage uses.</li>
+                <li>The pipeline runs with every analysis engine ({(['llm', 'ml', 'rules', 'auto'] as const).map(analysisEngineLabel).join(', ')}). The engine only changes how each stage works.</li>
               </ul>
             </div>
 

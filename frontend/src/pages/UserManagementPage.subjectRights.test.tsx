@@ -89,7 +89,7 @@ describe('UserManagementPage — Personal data', () => {
     const erased = rowOf('Erased user')
     expect(within(erased).getByText('erased-0a1b2c3d')).toBeInTheDocument()
     expect(within(erased).getByText(UI_SENTENCES.erased_badge)).toHaveAttribute('data-erased-badge')
-    expect(within(erased).getByText('QA_ENGINEER').tagName).toBe('SPAN')
+    expect(within(erased).getByText('QA Engineer').tagName).toBe('SPAN')
     expect(within(erased).queryByRole('combobox')).toBeNull()
     expect(within(erased).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Personal data for erased-0a1b2c3d'])
     expect(erased.textContent).not.toMatch(/erased\.invalid|Inactive|Deactivate|Activate/)

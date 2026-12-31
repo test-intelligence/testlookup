@@ -22,11 +22,16 @@ const PUBLIC_BY_INTERNAL: Record<string, PublicPipelineStatus> = {
   canceled: 'failed',
 }
 
+/**
+ * The words of the four public statuses (issue 998; read through `content/labels.ts`). `completed` is a
+ * finished run whose report a person has not accepted yet; accepting it moves the run to `passed`. "Done",
+ * not "Passed": a pipeline run sits beside a test's "Passed" and is not a test result.
+ */
 export const PUBLIC_PIPELINE_STATUS_LABEL: Record<PublicPipelineStatus, string> = {
-  in_progress: 'IN PROGRESS',
-  completed: 'COMPLETED',
-  failed: 'FAILED',
-  passed: 'PASSED',
+  in_progress: 'In progress',
+  completed: 'Done, needs review',
+  failed: 'Failed',
+  passed: 'Done',
 }
 
 /**

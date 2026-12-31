@@ -254,9 +254,10 @@ test('the gate card states the thresholds and the pass-rate bands the verdict us
   })
   const card = page.locator('[data-primary]')
   await expect(card.locator('[data-verdict-thresholds]')).toHaveText(
-    'Go under risk 20 and at 90% or more · No-Go at risk 55 or under 63% · Pass-rate bands: No-Go under 90%, Conditional under 95%',
+    'All the lines: Go under risk 20 and at 90% or more · No-Go at risk 55 or under 63% · Pass-rate bands: No-Go under 90%, Conditional under 95%',
   )
-  await expect(card.locator('[data-band-hold]')).toHaveText('Held back by the pass-rate band: 92.0% is under 95% (Conditional).')
+  // Issue 992: the hold is said once, as the rule that decided.
+  await expect(card.locator('[data-band-hold]')).toHaveText('Conditional because the pass rate 92.0% is under the 95% pass-rate band.')
   await networkQuiet(page, api)
   expect(api.unhandled).toEqual([])
   expect(errors).toEqual([])

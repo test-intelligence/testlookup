@@ -20,7 +20,7 @@ const PUBLIC_OF: Record<(typeof INTERNAL)[number], string> = {
   passed: 'passed',
   failed: 'failed',
 }
-const ALLOWED = ['IN PROGRESS', 'COMPLETED', 'FAILED', 'PASSED']
+const ALLOWED = ['In progress', 'Done, needs review', 'Failed', 'Done']
 
 function row(i: number, status: (typeof INTERNAL)[number], withPublic: boolean) {
   const hex = i.toString(16).padStart(12, '0')
@@ -72,8 +72,8 @@ test.describe('/agents status chips (E7.5)', () => {
       expect(ALLOWED, `chip "${text}"`).toContain(text)
     }
     // pending + running + retry_wait, twice (projected and fallback)
-    expect(texts.filter(t => t === 'IN PROGRESS')).toHaveLength(6)
-    expect(texts.filter(t => t === 'PASSED')).toHaveLength(2)
+    expect(texts.filter(t => t === 'In progress')).toHaveLength(6)
+    expect(texts.filter(t => t === 'Done')).toHaveLength(2)
   })
 
   test('a run waiting to retry says so without leaking the internal state', async ({ page }) => {

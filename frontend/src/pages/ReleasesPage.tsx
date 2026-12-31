@@ -89,6 +89,7 @@ import PhaseGateChip from '@/components/releases/PhaseGateChip'
 import PhaseReasonDialog from '@/components/releases/PhaseReasonDialog'
 import SyncReleasesDialog from '@/components/releases/SyncReleasesDialog'
 import OwnerSelect from '@/components/releases/OwnerSelect'
+import { ALL_EXECUTIONS_LABEL, ALL_EXECUTIONS_NOTE } from '@/components/releases/passRateLabels'
 import { measuredRunPassRate, noPassRateReason } from '@/utils/runPassRate'
 import {
   evaluateAllPartialToast, evaluateAllToast, evaluationToast, verdictWord,
@@ -771,15 +772,18 @@ function ReleaseDetailPanel({ releaseId, onEvaluate, evaluating = false, slot, i
           : 'grid grid-cols-2 sm:grid-cols-5 gap-2'}
       >
         {[
-          { label: 'Runs',    value: m.total_runs ?? 0,    color: 'text-[var(--color-text-secondary)]' },
-          { label: 'Tests',   value: m.total_tests ?? 0,   color: 'text-[var(--color-text-secondary)]' },
-          { label: 'Passed',  value: m.total_passed ?? 0,  color: 'text-[var(--status-passed-ink)]' },
-          { label: 'Failed',  value: m.total_failed ?? 0,  color: 'text-[var(--status-failed-ink)]' },
-          { label: 'Pass Rate', value: passRate,           color: passColor },
-        ].map(({ label, value, color }) => (
-          <div key={label} className="card py-2.5">
+          { label: 'Runs',    value: m.total_runs ?? 0,    color: 'text-[var(--color-text-secondary)]', note: undefined },
+          { label: 'Tests',   value: m.total_tests ?? 0,   color: 'text-[var(--color-text-secondary)]', note: undefined },
+          { label: 'Passed',  value: m.total_passed ?? 0,  color: 'text-[var(--status-passed-ink)]', note: undefined },
+          { label: 'Failed',  value: m.total_failed ?? 0,  color: 'text-[var(--status-failed-ink)]', note: undefined },
+          // Issue 992: NOT the release's headline pass rate (that one is on the card and in the gate panel,
+          // over the latest result per test). This one counts every execution, so it is named for that.
+          { label: ALL_EXECUTIONS_LABEL, value: passRate,  color: passColor, note: ALL_EXECUTIONS_NOTE },
+        ].map(({ label, value, color, note }) => (
+          <div key={label} className="card py-2.5" data-release-metric={label}>
             <p className="eyebrow text-[var(--color-text-muted)] uppercase">{label}</p>
             <p className={clsx('text-xl font-bold tabular-nums mt-0.5', color)}>{value}</p>
+            {note && <p className="text-2xs text-[var(--color-text-faint)]">{note}</p>}
           </div>
         ))}
       </div>

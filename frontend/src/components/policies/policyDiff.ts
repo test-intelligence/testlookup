@@ -7,25 +7,13 @@
  * editor (`pages/PolicyEditorPage.tsx`) also reads for its own field labels, so
  * the Compare list and the form cannot name one field two ways.
  */
+import {
+  POLICY_FIELD_LABELS, decisionKey, decisionLabel, dimensionLabel, plainLabel, ruleActionLabel, ruleParamLabel,
+} from '@/content/labels'
 import type { PolicyDocument, PolicyKindBudget, PolicyRule } from '@/services/policyService'
 
-/** The editor's field labels and hints — the one source for both surfaces. */
-export const POLICY_FIELD_LABELS = {
-  thresholds: {
-    go_threshold: { label: 'GO Threshold', hint: 'Composite below this → GO' },
-    no_go_threshold: { label: 'NO_GO Threshold', hint: 'Composite at or above this → NO_GO' },
-    pass_rate_minimum: { label: 'Pass Rate Minimum', hint: 'Target pass rate (%)' },
-    pass_rate_hard_floor_factor: { label: 'Hard Floor Factor', hint: 'Factor × min pass rate → force NO_GO' },
-  },
-  /** The other sections, named before the setting's key in a Compare line. */
-  sections: {
-    pass_rate_bands: 'Pass-rate band',
-    hard_caps: 'Hard cap',
-    dimension_weights: 'Dimension weight',
-    kind_rules: 'Failure-kind budget',
-    manual_runs: 'Test plan runs block the release',
-  },
-} as const
+/** The editor's field labels and hints: declared in the one label map (`content/labels.ts`, issue 998). */
+export { POLICY_FIELD_LABELS }
 
 export type PolicySection =
   | 'thresholds'
@@ -40,34 +28,30 @@ export interface PolicyChange {
   section: PolicySection
   /** The setting (or the rule id). */
   key: string
-  /** What the line names: `GO threshold`, `Pass-rate band yellow_min`, `Rule "Block on P0"`. */
+  /** What the line names: `Go below risk score`, `Go starts at`, `Rule "Block on P0"`. Never a stored key. */
   label: string
-  /** The two values as shown (`20`, `0.30`), or null for an added / removed rule or budget. */
+  /** The two values as shown (`20`, `0.30`, `97%`), or null for an added / removed rule or budget. */
   before: string | null
   after: string | null
-  /** The whole line: `GO threshold 20 → 25`, `Rule "Block on P0" added`. */
+  /** The whole line: `Go below risk score: 20 → 25`, `Go starts at: 95% → 97%`, `Rule "Block on P0" added`. */
   text: string
 }
 
-/** The Compare list's word for a setting: the editor's label in sentence case (`GO Threshold` → `GO threshold`). */
-export function sentenceLabel(label: string): string {
-  // The first word stays; so does an acronym (`GO`, `NO_GO`); the rest lower-case.
-  const acronym = /^[A-Z][A-Z0-9_]+$/
-  return label
-    .split(' ')
-    .map((word, index) => (index === 0 || acronym.test(word) ? word : word.toLowerCase()))
-    .join(' ')
+/** A stored word as a reader's: a verdict (`CONDITIONAL_GO` → `Conditional`), else the plain words. */
+function word(value: string): string {
+  if (decisionKey(value)) return decisionLabel(value)
+  return /^[A-Za-z]+(?:_[A-Za-z]+)+$/.test(value) || /^[A-Z]{2,}$/.test(value) ? plainLabel(value) : value
 }
 
-function show(value: unknown, fixed?: number): string {
+function show(value: unknown, fixed?: number, unit = ''): string {
   if (value === null || value === undefined) return 'none'
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) return String(value)
-    if (fixed !== undefined) return value.toFixed(fixed)
-    return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(4)))
+    if (fixed !== undefined) return `${value.toFixed(fixed)}${unit}`
+    return `${Number.isInteger(value) ? String(value) : String(Number(value.toFixed(4)))}${unit}`
   }
   if (typeof value === 'boolean') return value ? 'on' : 'off'
-  if (typeof value === 'string') return value
+  if (typeof value === 'string') return word(value)
   return JSON.stringify(value)
 }
 
@@ -78,11 +62,12 @@ function valueChange(
   a: unknown,
   b: unknown,
   fixed?: number,
+  unit?: string,
 ): PolicyChange | null {
-  const before = show(a, fixed)
-  const after = show(b, fixed)
+  const before = show(a, fixed, unit)
+  const after = show(b, fixed, unit)
   if (before === after) return null
-  return { section, key, label, before, after, text: `${label} ${before} → ${after}` }
+  return { section, key, label, before, after, text: `${label}: ${before} → ${after}` }
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -97,10 +82,24 @@ function keysOf(a: Record<string, unknown>, b: Record<string, unknown>): string[
 function thresholdChanges(a: PolicyDocument, b: PolicyDocument): PolicyChange[] {
   const before = record(a.thresholds)
   const after = record(b.thresholds)
-  const labels: Record<string, { label: string }> = POLICY_FIELD_LABELS.thresholds
+  const labels: Record<string, { label: string; unit?: string }> = POLICY_FIELD_LABELS.thresholds
   return keysOf(before, after)
-    .map((key) => valueChange('thresholds', key, labels[key] ? sentenceLabel(labels[key].label) : `Threshold ${key}`, before[key], after[key]))
+    .map((key) => valueChange(
+      'thresholds', key, labels[key]?.label ?? `Threshold, ${plainLabel(key).toLowerCase()}`, before[key], after[key],
+      undefined, labels[key]?.unit,
+    ))
     .filter((change): change is PolicyChange => change !== null)
+}
+
+/** A band's, a cap's or a weight's name: the form's own label; a key the form does not know reads in words. */
+function settingName(
+  section: 'pass_rate_bands' | 'hard_caps' | 'dimension_weights',
+  key: string,
+): { label: string; unit?: string } {
+  if (section === 'dimension_weights') return { label: `${POLICY_FIELD_LABELS.sections.dimension_weights} ${dimensionLabel(key).toLowerCase()}` }
+  const table: Record<string, { label: string; unit?: string }> =
+    section === 'pass_rate_bands' ? POLICY_FIELD_LABELS.bands : POLICY_FIELD_LABELS.caps
+  return table[key] ?? { label: `${POLICY_FIELD_LABELS.sections[section]}, ${plainLabel(key).toLowerCase()}` }
 }
 
 function keyedChanges(
@@ -111,13 +110,27 @@ function keyedChanges(
 ): PolicyChange[] {
   const before = record(a)
   const after = record(b)
-  const prefix = POLICY_FIELD_LABELS.sections[section]
   return keysOf(before, after)
-    .map((key) => valueChange(section, key, `${prefix} ${key}`, before[key], after[key], fixed))
+    .map((key) => {
+      const named = settingName(section, key)
+      return valueChange(section, key, named.label, before[key], after[key], fixed, named.unit)
+    })
     .filter((change): change is PolicyChange => change !== null)
 }
 
 const KIND_KEYS = ['infrastructure', 'test_code'] as const
+
+function budgetWord(key: string): string {
+  const words: Record<string, string> = POLICY_FIELD_LABELS.budget
+  return words[key] ?? plainLabel(key).toLowerCase()
+}
+
+/** A rule parameter's value: its action and its dimension in words, else the value as shown. */
+function paramValue(key: string, value: unknown): string {
+  if (key === 'action' && typeof value === 'string') return ruleActionLabel(value)
+  if (key === 'dimension' && typeof value === 'string') return dimensionLabel(value)
+  return show(value)
+}
 
 function kindChanges(a: PolicyDocument, b: PolicyDocument): PolicyChange[] {
   const before = record(a.kind_rules)
@@ -129,7 +142,7 @@ function kindChanges(a: PolicyDocument, b: PolicyDocument): PolicyChange[] {
   for (const kind of KIND_KEYS) {
     const was = (before[kind] ?? null) as PolicyKindBudget | null
     const now = (after[kind] ?? null) as PolicyKindBudget | null
-    const label = `${prefix} ${kind}`
+    const label = `${prefix}, ${POLICY_FIELD_LABELS.kinds[kind]}`
     if (!was && !now) continue
     if (!was || !now) {
       const word = now ? 'added' : 'removed'
@@ -137,7 +150,7 @@ function kindChanges(a: PolicyDocument, b: PolicyDocument): PolicyChange[] {
       continue
     }
     const budget = keysOf(record(was), record(now))
-      .map((key) => valueChange('kind_rules', `${kind}.${key}`, `${label} ${key}`, record(was)[key], record(now)[key]))
+      .map((key) => valueChange('kind_rules', `${kind}.${key}`, `${label}, ${budgetWord(key)}`, record(was)[key], record(now)[key]))
       .filter((change): change is PolicyChange => change !== null)
     changes.push(...budget)
   }
@@ -178,8 +191,8 @@ function ruleChanges(a: PolicyDocument, b: PolicyDocument): PolicyChange[] {
     const now = record(next.params)
     const params = keysOf(was, now)
       .filter((key) => show(was[key]) !== show(now[key]))
-      .map((key) => `${key} ${show(was[key])} → ${show(now[key])}`)
-    if (params.length > 0) line(next, `params changed (${params.join(', ')})`)
+      .map((key) => `${ruleParamLabel(key)} ${paramValue(key, was[key])} → ${paramValue(key, now[key])}`)
+    if (params.length > 0) line(next, `changed (${params.join(', ')})`)
   }
   for (const rule of after) {
     if (!beforeIds.has(rule.id)) line(rule, 'added')

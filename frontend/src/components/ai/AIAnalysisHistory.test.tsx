@@ -114,7 +114,7 @@ describe('AIAnalysisHistory — the diff drawer', () => {
     expect(state.diffCalls).toContainEqual(['run-1', V1.version_id, V2.version_id])
     const drawer = container.querySelector('[data-ai-diff-drawer]') as HTMLElement
     expect(drawer.querySelector('[data-ai-diff]')).toHaveAttribute('data-ai-diff-mode', 'versions')
-    expect(drawer).toHaveTextContent('Verdict CONDITIONAL_GO -> NO_GO')
+    expect(drawer).toHaveTextContent('Verdict Conditional -> No-Go')
   })
 
   it('viewing Current, a version is diffed against the current data (`to=live`)', () => {

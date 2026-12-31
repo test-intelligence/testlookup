@@ -66,7 +66,7 @@ twenty, unless it was a deep run.
 Not every deep stage runs on every install. Each optional stage has a feature flag, listed under **Admin → System → Feature flags** in the group **Agent stages (deep pipeline)**. The planner skips a stage whose flag is off for the project, and records why ("feature flag is off for this project"):
 
 - `contract_validation`, `log_intelligence`, `regression_watchman` and `change_ownership` are read-only specialists, each with a flag of the same name. They are **on** for a new install. An install upgraded from an earlier version gets them **off** until an administrator switches them on (for `contract_validation` and `change_ownership`, a server environment setting that was already on keeps them on).
-- `defect_commander` is marked **MUTATING**: it creates defects from high-confidence failure clusters, so its flag is **off** until an administrator turns it on. The agent must also be enabled in **Act** mode on **Admin → AI → AI agents**; with only the flag on, the run says the agent is disabled.
+- `defect_commander` is marked **MUTATING**: it creates defects from high-confidence failure [clusters](/docs/concepts#c), so its flag is **off** until an administrator turns it on. The agent must also be enabled in **Act** mode on **Admin → AI → AI agents**; with only the flag on, the run says the agent is disabled.
 - `gap_detection` and `report_refinement` run when the flag `aiq_gap_refinement` is on. Both are deterministic (no LLM, no network), and the flag is **on** for every install unless the server setting `AIQ_GAP_REFINEMENT_ENABLED` says otherwise. With them, the decision report carries an **Analysis coverage** line.
 - `async_decision_report_supersession` is listed in the same group and is **off** unless its server setting is on.
 
@@ -156,7 +156,7 @@ The deep-investigation buttons are offered only while **Deep Investigation** is 
 
 ## Pipeline runs
 
-**Pipeline runs** (`/agents`, listed under **AI** in the settings index) lists every analysis pipeline run in the projects you can see, newest first. Pick a run under **Test suite & build** to see only its pipelines and to enable **Analyse**. The badge next to it shows the analysis mode in use (**LLM Mode**, **ML Mode**, **Rules Mode** or **Auto Mode**).
+**Pipeline runs** (`/agents`, listed under **AI** in the settings index) lists every [analysis pipeline](/docs/concepts#a) run in the projects you can see, newest first. Pick a run under **Test suite & build** to see only its pipelines and to enable **Analyse**. The badge next to it shows the analysis mode in use (**LLM Mode**, **ML Mode**, **Rules Mode** or **Auto Mode**).
 
 Each pipeline shows its type, run, suite, start time, duration and status: **In progress**, **Done, needs review** (its report is waiting for a human decision), **Done** (the report was accepted), **Failed**, or **Done with gaps** when a stage failed or fell back, with the reason beside it. A row also says **retrying** while it retries. Select one to read its **AI Report** (**View AI report**), its **Agent stages** (each stage, its timing, the compute graph and the raw stage records) and its **Workflow Progress**.
 
@@ -177,7 +177,7 @@ Open a pipeline's **Agent stages** (here, or on a run's **Evidence** tab) and th
 
 **Audit** is the pipeline's replay record. Its tab label already says `Audit · replayable ✓` or `Audit · N gaps`. Inside: whether the pipeline is replayable, the analysis mode it asked for and the one it resolved to, its final-state checksum, and a table of every stage with its input and output checksums, whether a checkpoint was saved and restored, and how many decisions it logged. Below the table come the route decisions, the memory references the pipeline read, and its events (a count per type, then the newest 200 with their details). When the pipeline is not fully replayable, an **Audit gaps** panel comes first and lists what is missing: start or terminal events, replay checksums, checkpoints, or the final-state checksum. Older pipelines often have gaps; they are facts about the record, not an error.
 
-**Compare** puts this pipeline beside another pipeline of the same run. **Compare with** lists that run's other pipelines and starts on the one this pipeline was re-run from, otherwise the newest older pipeline of the same type. For each stage the table shows status, duration, tokens, cost, fallback, confidence and output as `before → after`, marks the cells that changed, and says when a stage ran in only one of the two. Above it: `Output identical`, `Output changed in N stages`, or `Output unknown` when no stage recorded a checksum, and each side's workflow, resolved analysis mode, release verdict and totals. A value a pipeline did not report is shown as `—`, never as zero. Only pipelines of one project can be compared.
+**Compare** puts this pipeline beside another pipeline of the same run. **Compare with** lists that run's other pipelines and starts on the one this pipeline was re-run from, otherwise the newest older pipeline of the same type. For each stage the table shows status, duration, tokens, cost, fallback, confidence and output as `before → after`, marks the cells that changed, and says when a stage ran in only one of the two. Above it: `Output identical`, `Output changed in N stages`, or `Output unknown` when no stage recorded a checksum, and each side's workflow, resolved analysis mode, release [verdict](/docs/concepts#v) and totals. A value a pipeline did not report is shown as `—`, never as zero. Only pipelines of one project can be compared.
 
 ## The graph of any pipeline
 
@@ -214,7 +214,7 @@ Each agent climbs the same ladder per project, and only a QA lead moves it:
 
 - **Shadow** (the default) — the Investigator reasons and records the actions it *would* take. Nothing is proposed and nothing changes.
 - **Suggest** — the Investigator turns its recommendation into typed proposals: quarantine a known-flaky offender, reassign a newly failing test to its suite owner, promote an internal defect for a concentrated failure cluster. They wait in **Inbox › Approvals › Agent actions**, where a QA lead approves or rejects each one (a rejection needs a reason), or does the job by hand. Nothing executes in Suggest. A newer investigation replaces the older pending proposals for the same target.
-- **Act** — an approved proposal runs, but only for the action types a QA lead ticked under the Investigator's **Act** card. There are three, all internal and reversible: **Quarantine flaky offenders** (needs quarantine turned on for the project), **Reassign failures to the suite owner** and **Promote an internal defect** (never Jira). There is no auto-approval: a person approves every action from an interactive login, the AI report must be accepted first, and the person who requested the investigation cannot approve the changes it proposes. Every run is audited, appears in the activity feed and can be undone with **Undo**. An action whose outcome is unknown (the worker stopped while it ran) is never retried; check the target on its own page.
+- **Act** — an approved proposal runs, but only for the action types a QA lead ticked under the Investigator's **Act** card. There are three, all internal and reversible: **Quarantine flaky offenders** (needs [quarantine](/docs/concepts#q) turned on for the project), **Reassign failures to the suite owner** and **Promote an internal defect** (never Jira). There is no auto-approval: a person approves every action from an interactive login, the AI report must be accepted first, and the person who requested the investigation cannot approve the changes it proposes. Every run is audited, appears in the activity feed and can be undone with **Undo**. An action whose outcome is unknown (the worker stopped while it ran) is never retried; check the target on its own page.
 
 Decision-report items in the same queue are acknowledged rather than executed: acknowledging records the decision, changes nothing and needs no Act.
 
@@ -223,7 +223,7 @@ Decision-report items in the same queue are acknowledged rather than executed: a
 - Every AI-produced category or explanation can be **corrected**; the correction is stored alongside the original.
 - Decision reports carry their evidence, so a reviewer can check the reasoning rather than the wording.
 - Every run report is a **review request**: a QA lead can accept or reject it from the Inbox's **Approvals** tab, and the report carries a banner saying whether it is a draft, accepted, rejected or superseded. An administrator can make review mandatory before a report is distributed. See [Your inbox and approvals](/docs/inbox#approvals).
-- Nothing an agent produces is treated as final by the release gate — see [Releases and gates](/docs/releases).
+- Nothing an agent produces is treated as final by the [release gate](/docs/concepts#r) — see [Releases and gates](/docs/releases).
 
 ## Outside agents have their own identity
 

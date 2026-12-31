@@ -54,6 +54,7 @@ import type { JobRole } from '@/types/permissions'
 import { ExtraRolesPicker } from '@/components/roles/ExtraRolesPicker'
 import { jobRolesIn } from '@/lib/roles'
 import { PERSON_ROLE_OPTIONS, ROLE_INFO, rolesSummary } from '@/content/roles'
+import { roleLabel } from '@/content/labels'
 
 /** Roles a person may hold (enterprise roles E00): the five ranks, then the four job roles. Never AGENT. */
 const ROLES: UserRole[] = PERSON_ROLE_OPTIONS.map((option) => option.value)
@@ -74,6 +75,16 @@ const ROLE_COLORS: Record<UserRole, string> = {
   PRODUCT_MANAGER: 'bg-[var(--color-bg-hover)] text-[var(--color-text)]',
   DEVELOPER: 'bg-[var(--color-bg-hover)] text-[var(--color-text)]',
   AGENT: 'bg-[var(--color-bg-secondary)] text-[var(--color-text-muted)]',
+}
+
+/**
+ * Issue 998: one line on what the chosen role can do, under a Role select (`ROLE_INFO`, which follows the
+ * permission rules in `backend/app/core/permissions.py`). The stored key is never printed.
+ */
+function RoleDescription({ role }: { role: UserRole }) {
+  const info = ROLE_INFO[role]
+  if (!info) return null
+  return <p data-role-description="" className="mt-1 text-xs text-[var(--color-text-muted)]">{info.description}</p>
 }
 
 /** "+ Release Manager, Developer" under a role, when the person holds extra roles. */
@@ -134,7 +145,7 @@ const TAB_IDS: readonly UsersPageTab[] = ['users', 'project-members', 'invitatio
  */
 const TAB_ITEMS: readonly TabItem<UsersPageTab>[] = [
   { id: 'users', label: 'Users' },
-  { id: 'project-members', label: 'Project access' },
+  { id: 'project-members', label: 'Members & access' },
 ]
 /**
  * W17b ADM-01: admins also see the invitations nobody has accepted yet. W38 (W31 F-1): and the erasure requests
@@ -158,7 +169,7 @@ export default function UserManagementPage() {
       <PageHeader
         compact
         helpTopic={HELP_TOPIC}
-        title="User Management"
+        title="Users"
         subtitle="Users and roles, and who has access to each project"
         tabs={<Tabs items={isAdmin ? ADMIN_TAB_ITEMS : TAB_ITEMS} value={tab} onChange={setTab} ariaLabel="User management sections" />}
       />
@@ -275,7 +286,7 @@ function UsersTab({ canManageUsers, isAdmin }: { canManageUsers: boolean; isAdmi
             className="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] text-[var(--color-text)] text-sm rounded px-3 py-1.5"
           >
             <option value="">All roles</option>
-            {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
+            {ROLES.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
           </select>
           <select
             aria-label="Filter by status"
@@ -380,7 +391,7 @@ function UsersTab({ canManageUsers, isAdmin }: { canManageUsers: boolean; isAdmi
                 </td>
                 <td className="px-4 py-3">
                   {erased ? (
-                    <span className="text-xs text-[var(--color-text-muted)]">{user.role}</span>
+                    <span className="text-xs text-[var(--color-text-muted)]">{roleLabel(user.role)}</span>
                   ) : isAdmin ? (
                     <select
                       aria-label={`Role for ${user.username}`}
@@ -388,11 +399,11 @@ function UsersTab({ canManageUsers, isAdmin }: { canManageUsers: boolean; isAdmi
                       onChange={(e) => handleRoleChange(user.id, e.target.value as UserRole)}
                       className="bg-[var(--color-bg-hover)] border border-[var(--color-border-light)] text-[var(--color-text)] text-xs rounded px-2 py-1"
                     >
-                      {ROLES.map((r) => <option key={r} value={r} title={ROLE_INFO[r].description}>{r}</option>)}
+                      {ROLES.map((r) => <option key={r} value={r} title={ROLE_INFO[r].description}>{roleLabel(r)}</option>)}
                     </select>
                   ) : (
                     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${ROLE_COLORS[user.role] ?? ROLE_COLORS.VIEWER}`}>
-                      <Shield className="h-3 w-3" />{user.role}
+                      <Shield className="h-3 w-3" />{roleLabel(user.role)}
                     </span>
                   )}
                   {!erased && <ExtraRolesLine extras={user.additional_roles} />}
@@ -730,8 +741,9 @@ function EditUserModal({ user, onClose, slot }: { user: UserItem; onClose: () =>
                 onChange={e => setRole(e.target.value as UserRole)}
                 className="w-full bg-[var(--color-bg-card)] border border-[var(--color-border)] text-[var(--color-text)] text-sm rounded px-3 py-2 focus:outline-none focus:border-[var(--color-border)]"
               >
-                {ROLES.map(r => <option key={r} value={r} title={ROLE_INFO[r].description}>{r}</option>)}
+                {ROLES.map(r => <option key={r} value={r} title={ROLE_INFO[r].description}>{roleLabel(r)}</option>)}
               </select>
+              <RoleDescription role={role} />
             </div>
             <div>
               <label htmlFor="user-field-4" className="block text-sm text-[var(--color-text-muted)] mb-1">Status</label>
@@ -762,7 +774,7 @@ function EditUserModal({ user, onClose, slot }: { user: UserItem; onClose: () =>
                   <div key={ap.project_id} className="flex items-center justify-between bg-[var(--color-bg-card)]/60 rounded px-3 py-1.5">
                     <span className="text-sm text-[var(--color-text-secondary)]">{ap.project_name}</span>
                     <div className="flex items-center gap-2">
-                      <span className={`text-xs px-1.5 py-0.5 rounded ${ROLE_COLORS[ap.role]}`}>{ap.role}</span>
+                      <span className={`text-xs px-1.5 py-0.5 rounded ${ROLE_COLORS[ap.role]}`}>{roleLabel(ap.role)}</span>
                       <button
                         type="button"
                         onClick={() => handleRemoveFromProject(ap.project_id)}
@@ -795,7 +807,7 @@ function EditUserModal({ user, onClose, slot }: { user: UserItem; onClose: () =>
                   onChange={e => setAssignRole(e.target.value as UserRole)}
                   className="bg-[var(--color-bg-card)] border border-[var(--color-border)] text-[var(--color-text)] text-xs rounded px-2 py-1.5"
                 >
-                  {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
+                  {ROLES.map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}
                 </select>
                 <button
                   type="button"
@@ -926,7 +938,7 @@ function AddUserModal({ onClose, slot }: { onClose: () => void; slot?: InlineSlo
                     onChange={e => setAssignRole(e.target.value as UserRole)}
                     className="bg-[var(--color-bg-card)] border border-[var(--color-border)] text-[var(--color-text)] text-xs rounded px-2 py-1.5"
                   >
-                    {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
+                    {ROLES.map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}
                   </select>
                   <button
                     onClick={handleAssignProject}
@@ -985,8 +997,9 @@ function AddUserModal({ onClose, slot }: { onClose: () => void; slot?: InlineSlo
                 <label htmlFor="user-field-8" className="block text-sm text-[var(--color-text-muted)] mb-1">Role</label>
                 <select id="user-field-8" value={role} onChange={(e) => setRole(e.target.value as UserRole)}
                   className="w-full bg-[var(--color-bg-card)] border border-[var(--color-border)] text-[var(--color-text)] text-sm rounded px-3 py-2 focus:outline-none focus:border-[var(--color-border)]">
-                  {ROLES.map((r) => <option key={r} value={r} title={ROLE_INFO[r].description}>{r}</option>)}
+                  {ROLES.map((r) => <option key={r} value={r} title={ROLE_INFO[r].description}>{roleLabel(r)}</option>)}
                 </select>
+                <RoleDescription role={role} />
               </div>
             </div>
             <ExtraRolesPicker idPrefix="add-extra" value={extras} onChange={setExtras} primary={role} />
@@ -1090,8 +1103,9 @@ function InviteUserModal({ onClose, slot }: { onClose: () => void; slot?: Inline
               <label htmlFor="user-field-10" className="block text-sm text-[var(--color-text-muted)] mb-1">Role</label>
               <select id="user-field-10" value={role} onChange={(e) => setRole(e.target.value as UserRole)}
                 className="w-full bg-[var(--color-bg-card)] border border-[var(--color-border)] text-[var(--color-text)] text-sm rounded px-3 py-2 focus:outline-none focus:border-[var(--color-border)]">
-                {ROLES.map((r) => <option key={r} value={r} title={ROLE_INFO[r].description}>{r}</option>)}
+                {ROLES.map((r) => <option key={r} value={r} title={ROLE_INFO[r].description}>{roleLabel(r)}</option>)}
               </select>
+              <RoleDescription role={role} />
             </div>
             <ExtraRolesPicker idPrefix="invite-extra" value={extras} onChange={setExtras} primary={role} />
             {projectsError != null && <ReadFailed what="The list of projects" error={projectsError} onRetry={loadProjects} />}

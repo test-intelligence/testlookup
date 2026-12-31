@@ -91,7 +91,9 @@ import GaugeBar from '@/components/charts/GaugeBar'
 import Sparkline from '@/components/charts/Sparkline'
 import { buildSparklineModel } from '@/components/charts/Sparkline.model'
 import { countTones, type DayStripCell } from '@/components/charts/dayStrip.model'
-import type { GaugeTick, GaugeTone } from '@/components/charts/gaugeBar.model'
+import type { GaugeTone } from '@/components/charts/gaugeBar.model'
+import ScoreMeter from '@/components/charts/ScoreMeter'
+import { healthBand, scoreBandName } from '@/components/charts/scoreScale'
 import { useDataFreshness } from '@/hooks/useDataFreshness'
 import { useRuns } from '@/hooks/useRuns'
 import { useReleaseScope } from '@/hooks/useReleaseScope'
@@ -464,10 +466,9 @@ export function buildPipelineModel(
   }
 }
 
+/** A dimension's band: the one health scale (33 / 66), the same on every page (issue 992). */
 function toneFor(score: number): 'good' | 'warn' | 'bad' {
-  if (score >= 70) return 'good'
-  if (score >= 33) return 'warn'
-  return 'bad'
+  return healthBand(score)
 }
 
 /**
@@ -511,7 +512,7 @@ function pickVerdict(model: PipelineModel): Verdict {
   if (model.totalRuns === 0) return 'PENDING'
   if (model.failedRuns === 0) return 'HEALTHY'
   const finished = model.totalRuns - model.inProgressRuns
-  if (model.composite < 33 && finished >= MIN_BUILDS_FOR_BROKEN) return 'BROKEN'
+  if (healthBand(model.composite) === 'bad' && finished >= MIN_BUILDS_FOR_BROKEN) return 'BROKEN'
   return 'MIXED'
 }
 
@@ -595,14 +596,16 @@ function GhostSelect<T extends string | number>({
 // ── Verdict banner ────────────────────────────────────────────────────────
 /** The verdict in words: the banner's title after the state pill. */
 function verdictSummary(model: PipelineModel, verdict: Verdict): string {
-  if (verdict === 'PENDING') return 'no builds in window'
-  if (verdict === 'HEALTHY') return `${model.totalRuns} build${model.totalRuns === 1 ? '' : 's'} passing`
+  // Issue 991: these numbers count runs (`totalRuns = runs.length`, one per upload), so they say "runs".
+  // A build is the CI's build number, and two runs can carry the same one.
+  if (verdict === 'PENDING') return 'no runs in window'
+  if (verdict === 'HEALTHY') return `${model.totalRuns} run${model.totalRuns === 1 ? '' : 's'} passing`
   // D-131: a window this small says what it holds, not a proportion.
   if (model.totalRuns - model.inProgressRuns < MIN_BUILDS_FOR_BROKEN) {
-    if (model.totalRuns === 1) return '1 build, with failures'
-    return `${model.totalRuns} builds, ${model.failedRuns} with failures`
+    if (model.totalRuns === 1) return '1 run, with failures'
+    return `${model.totalRuns} runs, ${model.failedRuns} with failures`
   }
-  const failed = `${model.failedRuns} of ${model.totalRuns} builds failed`
+  const failed = `${model.failedRuns} of ${model.totalRuns} runs failed`
   // "The same error" only when the data shows it: the primary group holds at
   // least 80 % of the failed builds the signatures grouped (two or more).
   const { groups, groupedRuns } = model.signatures
@@ -657,13 +660,8 @@ export function VerdictDetails({ model, verdict }: { model: PipelineModel; verdi
   )
 }
 
-/** The health meter's scale: the band edges the pill uses, in words and values. */
-const HEALTH_TICKS: readonly GaugeTick[] = [
-  { value: 0, label: 'Blocked' },
-  { value: 33, label: 'At risk' },
-  { value: 66, label: 'Stable' },
-  { value: 100 },
-]
+/** Pipeline health's words for the three bands of the one health scale (`scoreScale.ts`: 33 / 66). */
+const HEALTH_BAND_NAMES = ['Blocked', 'At risk', 'Stable'] as const
 
 const VERDICT_GAUGE_TONE: Record<Verdict, GaugeTone> = {
   BROKEN: 'bad',
@@ -672,43 +670,20 @@ const VERDICT_GAUGE_TONE: Record<Verdict, GaugeTone> = {
   PENDING: 'neutral',
 }
 
+/** Issue 992: the one score component; the edges, the scale and "higher is better" are its own. */
 export function HealthMeter({ model, verdict }: { model: PipelineModel; verdict: Verdict }) {
-  const t = VERDICT_THEME[verdict]
-  const score = model.composite
-  const pillLabel = score >= 66 ? 'Stable' : score >= 33 ? 'At risk' : 'Blocked'
+  // PENDING has no score: a dash and an empty track ("not measured"), never a marker parked at 0.
   return (
-    <div>
-      <div className="eyebrow uppercase text-[var(--color-text-muted)] mb-1.5">
-        Pipeline health
-      </div>
-      <div className="flex items-end justify-between">
-        <div>
-          <span className="font-bold tabular-nums leading-none" style={{ fontSize: 'var(--text-display-lg)', color: t.meter, letterSpacing: '-0.02em' }}>
-            {verdict === 'PENDING' ? '—' : score}
-          </span>
-          <span className="text-sm text-[var(--color-text-muted)] ml-1">/ 100</span>
-        </div>
-        <span
-          className="inline-flex items-center px-2.5 py-1 rounded-full text-2xs font-semibold"
-          style={{ background: t.pillBg, border: `1px solid ${t.pillBd}`, color: t.pillFg }}
-        >
-          {pillLabel}
-        </span>
-      </div>
-      {/* PENDING has no score: the header says "—", so the meter is an empty
-          track ("not measured"), never a marker parked at 0. */}
-      <div className="mt-3">
-        <GaugeBar
-          variant="marker"
-          gradient="health"
-          tone={VERDICT_GAUGE_TONE[verdict]}
-          value={verdict === 'PENDING' ? null : score}
-          label="Pipeline health"
-          valueText={`${score} of 100, ${pillLabel}`}
-          ticks={HEALTH_TICKS}
-        />
-      </div>
-    </div>
+    <ScoreMeter
+      kind="health"
+      label="Pipeline health"
+      score={verdict === 'PENDING' ? null : model.composite}
+      bandNames={HEALTH_BAND_NAMES}
+      pill={scoreBandName(model.composite, 'health', HEALTH_BAND_NAMES)}
+      theme={VERDICT_THEME[verdict]}
+      tone={VERDICT_GAUGE_TONE[verdict]}
+      variant="marker"
+    />
   )
 }
 
@@ -1034,7 +1009,7 @@ function SignatureChip({
     <button
       type="button"
       onClick={onOpen}
-      title={builds > 1 ? `${title} (${builds} builds failed this way)` : title}
+      title={builds > 1 ? `${title} (${builds} runs failed this way)` : title}
       aria-label={`Signature ${label}: show the failure signatures`}
       data-signature-chip=""
       className={clsx(
@@ -1927,7 +1902,7 @@ export default function RunsPage() {
     // D-21: runs come from any reporter (SDK, upload, CI), not only Jenkins.
     `Runs for ${projectLabel}`,
     suiteLabel ? `Suite ${suiteLabel}` : null,
-    `${model.totalRuns} build${model.totalRuns === 1 ? '' : 's'} in window`,
+    `${model.totalRuns} run${model.totalRuns === 1 ? '' : 's'} in window`,
     filtersActive ? 'filtered' : null,
     `refreshed ${refreshedAt}`,
   ].filter(Boolean).join(' · ')
@@ -1960,7 +1935,7 @@ export default function RunsPage() {
     <PageShell className="space-y-4">
       <PageHeader
         compact
-        title="Test Runs"
+        title="Runs"
         subtitle={subtitle}
         helpTopic={HELP_TOPIC}
         actions={

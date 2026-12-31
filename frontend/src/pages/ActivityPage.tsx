@@ -13,6 +13,7 @@ import PageHeader from '@/components/ui/PageHeader'
 import ProjectRequiredEmptyState from '@/components/ui/ProjectRequiredEmptyState'
 import { SectionErrorBoundary } from '@/components/ui/SectionErrorBoundary'
 import { windowLabel } from '@/components/ui/WindowPicker'
+import { activityCategoryLabel, actorTypeLabel } from '@/content/labels'
 import { useActivityEventTypes, useActivityFeed } from '@/hooks/useActivityFeed'
 import { readLivePreference, useActivityLive, writeLivePreference } from '@/hooks/useActivityLive'
 import { exportActivity } from '@/services/activityService'
@@ -171,7 +172,7 @@ export default function ActivityPage() {
     return (
       <div className="space-y-6">
         <PageHeader
-          title="Activity"
+          title="Activity log"
           subtitle="Everything that happened in a project — runs, releases, quality and configuration changes."
         />
         <ProjectRequiredEmptyState
@@ -185,7 +186,7 @@ export default function ActivityPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Activity"
+        title="Activity log"
         subtitle="Everything that happened in this project — runs, releases, quality and configuration changes."
         actions={
           <button
@@ -228,7 +229,7 @@ export default function ActivityPage() {
           <option value="">All categories</option>
           {(eventTypes?.categories ?? []).map(c => (
             <option key={c} value={c}>
-              {c.replace('_', ' ')}
+              {activityCategoryLabel(c)}
             </option>
           ))}
         </select>
@@ -242,7 +243,7 @@ export default function ActivityPage() {
           <option value="">Anyone</option>
           {(eventTypes?.actor_types ?? []).map(a => (
             <option key={a} value={a}>
-              {a.replace('_', ' ')}
+              {actorTypeLabel(a)}
             </option>
           ))}
         </select>

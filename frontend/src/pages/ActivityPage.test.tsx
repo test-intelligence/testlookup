@@ -11,6 +11,7 @@ import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import { useTimeWindowStore } from '@/store/timeWindowStore'
 import { encodeSseFrame, makeActivityEvent, mockStreamResponse, type SseFrame } from '@/test/activityLiveMocks'
 import { STREAM_ERROR_SENTENCES } from '@/types/activityLive'
+import { STORED_VOCABULARIES, expectNoStoredValues } from '@/test/storedValues'
 import type { ActivityEvent, ActivityPage as Page } from '@/services/activityService'
 
 vi.mock('@/services/activityService', () => ({
@@ -91,6 +92,32 @@ describe('ActivityPage', () => {
     expect(
       await screen.findByText('Build 4312 completed — 3 failed of 812'),
     ).toBeInTheDocument()
+  })
+
+  // Issue 998: every category and every kind of actor the API declares, in the filters and in the rows.
+  it('prints no stored value: the filters and the rows name categories and actors in words', async () => {
+    const categories = [...STORED_VOCABULARIES.activityCategories] as ActivityEvent['category'][]
+    const actors = [...STORED_VOCABULARIES.actorTypes] as ActivityEvent['actor']['type'][]
+    vi.mocked(listActivityEventTypes).mockResolvedValue({ categories, actor_types: actors, entity_types: ['run'], events: {} })
+    vi.mocked(listActivity).mockResolvedValue(page(categories.map((category, index) => event({
+      id: `e${index}`,
+      category,
+      event_type: 'feature_flag.updated',
+      actor: { type: actors[index % actors.length], id: null, name: 'Priya Nair', ref: null },
+      entity: { type: 'feature_flag', id: `f${index}`, label: null, href: '/settings/flags' },
+      summary: `Priya Nair changed setting ${index}`,
+    }))))
+    const { container } = renderPage()
+    await screen.findByText('Priya Nair changed setting 0')
+
+    // Positive controls: the stored value is still what is sent, its label is what is shown.
+    const category = screen.getByLabelText('Filter by category') as HTMLSelectElement
+    expect(Array.from(category.options, (o) => o.value)).toEqual(expect.arrayContaining(categories))
+    expect(Array.from(category.options, (o) => o.text)).toEqual(expect.arrayContaining(['Test management', 'Releases']))
+    const actor = screen.getByLabelText('Filter by who acted') as HTMLSelectElement
+    expect(Array.from(actor.options, (o) => o.text)).toEqual(expect.arrayContaining(['Person', 'Service account', 'API key']))
+    expect(screen.getAllByRole('link', { name: 'Feature flag' })).toHaveLength(categories.length)
+    expectNoStoredValues(container)
   })
 
   it('says the ledger is UNAVAILABLE when the fetch fails, not that it is empty', async () => {

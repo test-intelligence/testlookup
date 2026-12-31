@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   describeBandHold,
+  describeDecidingRule,
   describePassRateBands,
   describeVerdictThresholds,
   rulesNotChecked,
@@ -79,8 +80,62 @@ describe('rulesNotChecked (D-142)', () => {
         { name: '  ' },
         'nope',
       ],
-    })).toEqual(['Flaky test limit', 'perf_regression'])
+    })).toEqual(['Flaky test limit', 'Performance regression'])
     expect(rulesNotChecked({})).toEqual([])
     expect(rulesNotChecked(null)).toEqual([])
+  })
+})
+
+// Issue 992: "The gate shows the one rule that decided (No-Go because …)", from what the API already returns.
+describe('describeDecidingRule', () => {
+  const POLICY = { policy_snapshot: { document: { thresholds: { go_threshold: 20, no_go_threshold: 55, pass_rate_minimum: 90, pass_rate_hard_floor_factor: 0.7 } } } }
+  const base = { recommendation: 'NO_GO', risk_score: 35, pass_rate: 91.7, input_snapshot: POLICY, rule_evaluations: [] }
+  const rule = (action: string, passed = false) => ({ rule_name: 'Open defect limit', passed, action, message: 'Open defects: 7 (limit: 5).' })
+
+  it.each([
+    ['the pass-rate floor', { ...base, risk_score: 60, pass_rate: 44.4, input_snapshot: { ...POLICY, verdict_driver: 'pass_rate_floor' } },
+      'No-Go because the pass rate 44.4% is under the 63% floor.'],
+    ['the risk score at the No-Go line', { ...base, risk_score: 61.2 },
+      'No-Go because the risk score 61.2 is at or above 55 (lower is better).'],
+    ['a failing Block rule under the No-Go line', { ...base, rule_evaluations: [rule('WARN'), rule('BLOCK')] },
+      'No-Go because the rule "Open defect limit" failed: Open defects: 7 (limit: 5).'],
+    ['a blocking issue when nothing else says why', { ...base, blocking_issues: ['3 P0 defects are open.'] },
+      'No-Go because of a blocking issue: 3 P0 defects are open.'],
+    ['the risk score between the lines', { ...base, recommendation: 'CONDITIONAL_GO' },
+      'Conditional because the risk score 35 is 20 or more: Go is under 20 (lower is better).'],
+    ['the pass rate under the one needed for Go', { ...base, recommendation: 'CONDITIONAL_GO', risk_score: 12, pass_rate: 83, input_snapshot: { ...POLICY, verdict_driver: 'pass_rate_below_threshold' } },
+      'Conditional because the pass rate 83.0% is under the 90% needed for Go.'],
+    ['a failing Warn rule on a Go', { ...base, recommendation: 'CONDITIONAL_GO', risk_score: 12, pass_rate: 96, rule_evaluations: [rule('WARN')] },
+      'Conditional because the rule "Open defect limit" warned: Open defects: 7 (limit: 5).'],
+    ['a Go that cleared both lines', { ...base, recommendation: 'GO', risk_score: 12, pass_rate: 96 },
+      'Go because the risk score 12 is under 20 and the pass rate 96.0% is at 90% or more.'],
+    ['the pass-rate band, applied when the gate is read', {
+      ...base, recommendation: 'CONDITIONAL_GO', risk_score: 12, pass_rate: 92, band_held_back: true, release_readiness_band: 'orange',
+      pass_rate_bands: { orange_min: 90, yellow_min: 95, green_min: 99 },
+    }, 'Conditional because the pass rate 92.0% is under the 95% pass-rate band.'],
+    ['a hard cap of the band policy', {
+      ...base, recommendation: 'CONDITIONAL_GO', risk_score: 12, pass_rate: 99, band_held_back: true, release_readiness_band: 'orange',
+      pass_rate_bands: { orange_min: 90, yellow_min: 95, green_min: 99 }, band_downgrades: ['p0_defects:2>0'],
+    }, 'Conditional because a hard cap was passed (Open critical (P0) defects: 2, cap 0).'],
+    ['a person\'s override, which comes last and so decides', {
+      ...base, recommendation: 'GO', risk_score: 61, human_override: 'Known flake', original_recommendation: 'NO_GO',
+    }, 'Go because a QA lead overrode the gate\'s No-Go.'],
+    ['a risk model that failed', { ...base, recommendation: 'CONDITIONAL_GO', risk_score: 50, input_snapshot: { verdict_driver: 'scorer_failed' } },
+      'Conditional because the risk model failed: this is its stand-in verdict, not a measured one.'],
+  ])('%s', (_what, decision, sentence) => {
+    expect(describeDecidingRule(decision)).toBe(sentence)
+  })
+
+  it('names no rule when the response does not say enough, and never prints a stored verdict', () => {
+    expect(describeDecidingRule({ ...base, input_snapshot: null })).toBeNull()
+    expect(describeDecidingRule({ ...base, recommendation: 'NOT_EVALUATED' })).toBeNull()
+    expect(describeDecidingRule({ ...base, recommendation: 'GO', input_snapshot: null })).toBeNull()
+    const sentences = [
+      describeDecidingRule({ ...base, risk_score: 61 }),
+      describeDecidingRule({ ...base, recommendation: 'CONDITIONAL_GO' }),
+      describeDecidingRule({ ...base, rule_evaluations: [{ rule_name: 'Ceiling', passed: false, action: 'BLOCK', message: 'regression_likely: 81.0 (ceiling: 70) forces NO_GO' }] }),
+    ]
+    for (const sentence of sentences) expect(sentence).not.toMatch(/NO_GO|CONDITIONAL_GO|\bGO\b|regression_likely/)
+    expect(sentences[2]).toBe('No-Go because the rule "Ceiling" failed: likely regression: 81.0 (ceiling: 70) forces No-Go.')
   })
 })

@@ -14,9 +14,9 @@ import type { DigestSide } from '@/types/aiHistory'
 import FailureCategoryMark from '@/components/charts/FailureCategoryMark'
 import { DECISION_TOKEN, decisionKey } from '@/components/ui/statusVocabulary'
 import AIDigestDiff from './AIDigestDiff'
-import { engineWord, previousRunEmptyText, runLabel } from './aiDigestDiff.model'
+import { engineWord, previousRunEmptyText, runLabel, verdictWord } from './aiDigestDiff.model'
 
-/** The verdict's colour from the one decision vocabulary (W29a UIX-03); its words stay the API's (`CONDITIONAL_GO`). */
+/** The verdict's colour from the one decision vocabulary (W29a UIX-03); its words are that vocabulary's too (issue 992). */
 function verdictColor(verdict: string | null | undefined): string | undefined {
   const key = decisionKey(verdict)
   return key ? DECISION_TOKEN[key].hue : undefined
@@ -46,7 +46,7 @@ function SideColumn({ side, title, runName, data }: { side: 'baseline' | 'curren
               className={clsx('font-semibold', !verdictHue && 'text-[var(--color-text)]')}
               style={verdictHue ? { color: verdictHue } : undefined}
             >
-              {data.verdict ?? 'No verdict'}
+              {verdictWord(data.verdict, 'No verdict')}
             </span>
             {data.risk_score != null && <span className="ml-2 text-[var(--color-text-muted)]">risk {data.risk_score}/100</span>}
           </p>

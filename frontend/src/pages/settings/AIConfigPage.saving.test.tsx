@@ -64,7 +64,7 @@ describe('Save', () => {
     ['the model', 'Model', 'llama3', { llm_model: 'llama3' }],
     ['the temperature', /^Temperature/, '0.7', { llm_temperature: 0.7 }],
     ['the token limit', 'Max Tokens', '8192', { llm_max_tokens: 8192 }],
-    ['the confidence threshold', /^Confidence Threshold/, '65', { ai_confidence_threshold: 65 }],
+    ['the confidence threshold', /^Confidence threshold \(%\)/, '65', { ai_confidence_threshold: 65 }],
     ['offline mode', 'Offline', null, { ai_offline_mode: false }],
     ['Knowledge RAG', /^Enable Knowledge RAG/, null, { knowledge_rag_enabled: true }],
     ['an OpenAI key', /^OpenAI API Key/, 'typed-1', { openai_api_key: 'typed-1' }],
@@ -117,7 +117,7 @@ describe('Save', () => {
   it.each<[string | RegExp, string, object]>([
     [/^Temperature/, '0.7', { llm_temperature: 0.7 }],
     ['Max Tokens', '8192', { llm_max_tokens: 8192 }],
-    [/^Confidence Threshold/, '65', { ai_confidence_threshold: 65 }],
+    [/^Confidence threshold \(%\)/, '65', { ai_confidence_threshold: 65 }],
     [/^Timeout/, '120', { ai_timeout_seconds: 120 }],
   ])('sends nothing while %s is empty, and the number typed next', async (label, next, changed) => {
     await show()

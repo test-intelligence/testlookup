@@ -77,7 +77,9 @@ describe('AIVersionSnapshot', () => {
     expect(Array.from(root.querySelectorAll('[data-ai-snapshot-section]')).map((s) => s.getAttribute('data-ai-snapshot-section')))
       .toEqual(['verdict', 'summary', 'categories', 'clusters', 'tests', 'provenance'])
     const verdict = root.querySelector('[data-ai-snapshot-section="verdict"]') as HTMLElement
-    expect(verdict).toHaveTextContent('CONDITIONAL_GO')
+    // Issue 992: the one verdict vocabulary, never the stored value.
+    expect(verdict).toHaveTextContent('Conditional')
+    expect(verdict).not.toHaveTextContent('CONDITIONAL_GO')
     expect(verdict).toHaveTextContent('risk 55/100')
     // The paired run summary (the same pipeline's), rendered as markdown without raw HTML.
     const summary = root.querySelector('[data-ai-snapshot-section="summary"]') as HTMLElement

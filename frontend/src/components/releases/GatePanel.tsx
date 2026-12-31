@@ -22,6 +22,7 @@ import GateBadge from './GateBadge'
 import { mapVerdict } from './mapping'
 import { percent, signed } from './gateCopy'
 import ManualRuns from './ManualRuns'
+import { PASS_RATE_HEADLINE_LABEL, PASS_RATE_POPULATION } from './passRateLabels'
 
 export interface GatePanelProps {
   releaseId: string
@@ -58,7 +59,8 @@ function Scorecard({ gate }: { gate: ReleaseGateDetail }) {
   return (
     <div className="space-y-2" data-gate-scorecard="">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        <Tile label="Pass rate" value={percent(card.pass_rate)} />
+        {/* Issue 992: the headline pass rate, the one this verdict used, names its population. */}
+        <Tile label={PASS_RATE_HEADLINE_LABEL} value={percent(card.pass_rate)} sub={PASS_RATE_POPULATION} />
         <Tile label="Evidence" value={card.evidence_count} sub="tests with results" />
         <Tile label="In scope" value={card.denominator} sub="tests" />
         <Tile label="Runs" value={card.run_count} sub="in this verdict" />

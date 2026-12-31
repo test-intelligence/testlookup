@@ -9,6 +9,9 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UserItem } from '@/services/userManagementService'
+import { ROLE_INFO } from '@/content/labels'
+import { expectNoStoredValues } from '@/test/storedValues'
+import { ALL_ROLES, JOB_ROLES } from '@/types/permissions'
 
 const users = vi.hoisted(() => ({ items: [] as unknown[] }))
 vi.mock('@/hooks/useUserManagement', () => ({
@@ -82,6 +85,47 @@ describe('Settings › Users — extra job roles', () => {
       'RELEASE_MANAGER', 'PROJECT_MANAGER', 'PRODUCT_MANAGER', 'DEVELOPER',
     ])
     expect(within(row).getByText('+ Release Manager')).toBeInTheDocument()
+  })
+
+  // Issue 998: a person in every role (and every extra role), the Edit, Add and Invite forms open: no stored
+  // role key is printed, and each Role field says in one line what the role can do.
+  it('prints no stored role key: the table, the role pickers and the three forms read in words', async () => {
+    users.items = ALL_ROLES.map((role, index) => ({
+      ...PRIYA,
+      id: `person-${index}`,
+      username: `person${index}`,
+      email: `person${index}@testlookup.example.com`,
+      full_name: `Person ${index}`,
+      role,
+      additional_roles: JOB_ROLES.filter((extra) => extra !== role),
+    }))
+    renderPage()
+    const table = screen.getByRole('table')
+    // Positive controls: the rows are there and name their roles.
+    expect(within(table).getAllByRole('row').length).toBeGreaterThan(ALL_ROLES.length)
+    expect(within(table).getAllByText(/^\+ Release Manager, Project Manager/).length).toBeGreaterThan(0)
+    const picker = within(table).getByLabelText('Role for person2') as HTMLSelectElement
+    expect(picker.value).toBe('QA_ENGINEER')
+    expect(picker.selectedOptions[0].text).toBe('QA Engineer')
+    expectNoStoredValues(table)
+
+    fireEvent.click(within(screen.getByText('Person 2').closest('tr') as HTMLElement).getByTitle('Edit user'))
+    const edit = screen.getByRole('region', { name: 'Edit User' })
+    expect(edit.querySelector('[data-role-description]')).toHaveTextContent(ROLE_INFO.QA_ENGINEER.description)
+    fireEvent.change(within(edit).getByLabelText('Role'), { target: { value: 'VIEWER' } })
+    expect(edit.querySelector('[data-role-description]')).toHaveTextContent(ROLE_INFO.VIEWER.description)
+    expectNoStoredValues(edit)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add User' }))
+    const add = screen.getByRole('region', { name: 'Add User' })
+    expect(add.querySelector('[data-role-description]')).toHaveTextContent(ROLE_INFO.QA_ENGINEER.description)
+    expectNoStoredValues(add)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Invite User' }))
+    const invite = screen.getByRole('region', { name: 'Invite User' })
+    await within(invite).findByLabelText('Payments')
+    expect(invite.querySelector('[data-role-description]')).toHaveTextContent(ROLE_INFO.QA_ENGINEER.description)
+    expectNoStoredValues(invite)
   })
 
   it('Edit sends the changed extra roles, in catalogue order, and nothing when unchanged', async () => {

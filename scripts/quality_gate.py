@@ -2663,12 +2663,8 @@ _AI_WORD_ALLOWED: dict[tuple[str, str], str] = {
         'opens Ask AI, the model-only chat',
     ('frontend/src/pages/settings/AgentActivityPage.tsx', 'Every run by a governed AI agent — like the Investigator — lands here with its trigger, mode, token/cost spend, and the actions it proposed or took. Trigger an investigation from the Deep Investigation page, or enable auto-triggers under Settings → AI Agents.'):
         'governed agents such as the Investigator are model-only',
-    ('frontend/src/pages/settings/AIAgentsPage.tsx', 'AI Agents'):
-        "the AI Agents settings page's own name",
     ('frontend/src/pages/settings/AIAgentsPage.tsx', 'AI agents'):
-        "the same page's tab bar label (enterprise roles E01): it names the page",
-    ('frontend/src/pages/settings/AIConfigPage.tsx', 'LLM (AI Agent)'):
-        'the LLM mode option, which is a model',
+        "the AI agents settings page's own name, as its title and its tab bar's label (issue 991: one name, in sentence case)",
     ('frontend/src/pages/settings/AIConfigPage.tsx',
      'Machine Learning and Rules-Based change how failures are analysed and turn off Ask AI. '
      'Buttons that write with a model, such as AI Create Plan and AI Generate Test Cases, still use '
@@ -2682,16 +2678,14 @@ _AI_WORD_ALLOWED: dict[tuple[str, str], str] = {
         "the AI settings page's own name",
     ('frontend/src/pages/settings/AIConfigPage.tsx', 'Failed to save AI configuration'):
         "the AI settings page's own name",
-    ('frontend/src/pages/settings/AIConfigPage.tsx', 'AI Configuration'):
-        "the AI settings page's own name",
+    ('frontend/src/pages/settings/AIConfigPage.tsx', 'AI configuration'):
+        "the AI settings page's own name (issue 991: the Admin item's label, in sentence case)",
     ('frontend/src/pages/settings/AIConfigPage.tsx', 'LLM provider, model selection, and AI pipeline settings'):
         "the AI settings page's own subtitle",
     ('frontend/src/pages/settings/AIConfigPage.tsx', 'Choose how test failures are classified and summarized. Non-LLM modes work without any external AI service.'):
         'sets the model modes apart from the model-free ones',
     ('frontend/src/pages/settings/AIConfigPage.tsx', 'human labels needed). Until your team confirms or corrects more verdicts, ML mode largely reproduces the LLM&apos;s behavior rather than learning from your corrections. Label composition is tracked per model on the AI Evaluation dashboard.'):
         "names the AI Evaluation dashboard, a settings page; the verdicts themselves are no longer called AI",
-    ('frontend/src/pages/settings/AIEvalDashboardPage.tsx', 'AI Evaluation Dashboard'):
-        "the AI evaluation settings page's own name",
     ('frontend/src/pages/settings/AIEvalDashboardPage.tsx', 'Measure AI output quality: precision, recall, agreement, and drift over time.'):
         "the AI evaluation page's own subtitle; the page exists to grade the model's verdicts",
     ('frontend/src/pages/settings/AIEvalDashboardPage.tsx', 'AI evaluation'):

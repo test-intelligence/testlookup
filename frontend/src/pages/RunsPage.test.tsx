@@ -475,6 +475,7 @@ describe('HealthMeter — the kit GaugeBar', () => {
     const meter = screen.getByRole('meter', { name: 'Pipeline health' })
     expect(meter).toHaveAttribute('aria-valuenow', '72')
     expect(meter).toHaveAttribute('aria-valuetext', '72 of 100, Stable')
+    expect(document.querySelector('[data-score-meter] [data-score-direction]')).toHaveTextContent(/^higher is better$/) // issue 992
   })
 
   it('is not measured (an empty track, no marker) while the verdict is PENDING', () => {
@@ -620,7 +621,7 @@ describe('RunsPage — the page template (P3)', () => {
     expect(banner()).toHaveAttribute('data-status-banner', 'fail')
     expect(banner()).toHaveTextContent('Failing')
     // FAIL-03: "the same error" once the signatures show the three share one.
-    await waitFor(() => expect(banner()).toHaveTextContent('Pipeline broken · 3 of 4 builds failed with the same error'))
+    await waitFor(() => expect(banner()).toHaveTextContent('Pipeline broken · 3 of 4 runs failed with the same error'))
     const facts = Array.from(banner().querySelectorAll('[data-banner-fact]'), (f) => f.textContent)
     expect(facts).toEqual([
       'Last green #101 · 1d ago',
@@ -678,8 +679,8 @@ describe('RunsPage — the page template (P3)', () => {
   it('a window holding one failed run is not "Pipeline broken"', () => {
     renderRunsPage([run(1, { status: 'FAILED', passed_tests: 0, failed_tests: 3, total_tests: 3, pass_rate: 0, created_at: hoursAgo(1) })])
     expect(banner()).not.toHaveTextContent('Pipeline broken')
-    expect(banner()).toHaveTextContent('1 build, with failures')
-    expect(banner()).not.toHaveTextContent('1 of 1 builds failed')
+    expect(banner()).toHaveTextContent('1 run, with failures')
+    expect(banner()).not.toHaveTextContent('1 of 1 runs failed')
   })
 
   it('two failed runs are still too few to call the pipeline broken', () => {
@@ -688,13 +689,13 @@ describe('RunsPage — the page template (P3)', () => {
       run(2, { status: 'FAILED', passed_tests: 0, failed_tests: 3, total_tests: 3, pass_rate: 0, created_at: hoursAgo(1) }),
     ]))
     expect(banner()).not.toHaveTextContent('Pipeline broken')
-    expect(banner()).toHaveTextContent('2 builds, 2 with failures')
+    expect(banner()).toHaveTextContent('2 runs, 2 with failures')
   })
 
   it('a green window: OK, no Bisect, no signatures button', () => {
     renderRunsPage(greenWindow())
     expect(banner()).toHaveAttribute('data-status-banner', 'ok')
-    expect(banner()).toHaveTextContent('Pipeline healthy · 2 builds passing')
+    expect(banner()).toHaveTextContent('Pipeline healthy · 2 runs passing')
     expect(within(banner()).queryByRole('button')).toBeNull()
     expect(screen.queryByRole('button', { name: /^Failure signatures/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /show the failure signatures/ })).toBeNull()
@@ -703,8 +704,8 @@ describe('RunsPage — the page template (P3)', () => {
   it('header: the help topic, one secondary action, and ⋯ with the window-wide actions', async () => {
     perms.isQaEngineer = true
     renderRunsPage(brokenWindow())
-    expect(screen.getByRole('heading', { level: 1, name: 'Test Runs' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Help: Test Runs' })).toHaveAttribute('data-help-topic', 'runs')
+    expect(screen.getByRole('heading', { level: 1, name: 'Runs' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Help: Runs' })).toHaveAttribute('data-help-topic', 'runs')
     // The trigger-all / deep-all buttons left the header row for ⋯.
     expect(screen.queryByRole('button', { name: /Trigger all failed/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
@@ -968,7 +969,7 @@ describe('RunsPage — the failure signatures open in a side panel (P3 drill-dow
     const chip = within(primary().querySelector('#run-row-run-4') as HTMLElement).getByRole('button', { name: /^Signature/ })
     // D-46: the chip reads the start of the shared error (it was an "abc-cluster" hash); the title has all of it
     // and how many builds share it.
-    expect(chip).toHaveAttribute('title', 'AssertionError: expected 3 but was 4 (3 builds failed this way)')
+    expect(chip).toHaveAttribute('title', 'AssertionError: expected 3 but was 4 (3 runs failed this way)')
     expect(chip).toHaveTextContent(/^AssertionError: expected 3 but…$/)
     const passed = primary().querySelector('#run-row-run-1 [data-run-signature]') as HTMLElement
     expect(passed).toHaveTextContent(/^—$/)
@@ -987,7 +988,7 @@ describe('RunsPage — the failure signatures open in a side panel (P3 drill-dow
     expect(chipOf('run-3')).toHaveClass('italic')
     expect(chipOf('run-4')).not.toHaveClass('italic')
     // 2 of 3 is not "the same error"; two errors score a higher diversity.
-    expect(banner()).toHaveTextContent('Mixed · 3 of 4 builds failed')
+    expect(banner()).toHaveTextContent('Mixed · 3 of 4 runs failed')
     expect(banner()).not.toHaveTextContent('same error')
   })
 

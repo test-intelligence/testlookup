@@ -11,6 +11,7 @@
 import type { ReactNode } from 'react'
 import { Panel } from '@/components/ui/PanelHeader'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
+import { evidenceSourceLabel, modelTierOption } from '@/content/labels'
 import type { DeepPreScan, DeepRunConfiguration } from '@/types/agentOps'
 import DeepPreScanList from './DeepPreScanList'
 import {
@@ -76,11 +77,12 @@ function DeepRunControls({
             disabled={!configuration || configuration.allowed_tiers.length <= 1}
             title={configuration && configuration.allowed_tiers.length <= 1 ? 'This project does not allow a lower model tier' : undefined}
           >
-            {(configuration?.allowed_tiers ?? []).map((tier) => <option key={tier} value={tier}>{tier}</option>)}
+            {/* Issue 998: a name and a cost or speed hint, never the stored tier (it stays the option's value). */}
+            {(configuration?.allowed_tiers ?? []).map((tier) => <option key={tier} value={tier}>{modelTierOption(tier)}</option>)}
           </select>
         </label>
         <label className="inline-flex items-center gap-1.5 text-[var(--color-text-secondary)]">
-          Max
+          Max failures
           <input
             type="number"
             aria-label="Failures analysed at most"
@@ -123,7 +125,8 @@ function DeepRunControls({
                 disabled={narrowingOff || (chosenSources.length === 1 && chosenSources.includes(source))}
                 onChange={() => toggleSource(source)}
               />
-              <span className="font-mono">{source}</span>
+              {/* The stored tool name stays in the title for whoever edits the agent's settings. */}
+              <span title={source}>{evidenceSourceLabel(source)}</span>
             </label>
           ))}
         </fieldset>

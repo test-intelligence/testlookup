@@ -1,7 +1,7 @@
 /**
  * W11 GATE-02: the Compare list — one line per changed setting, the values in
- * mono (`GO threshold 20 → 25`), or `No settings differ.`. Every name (a rule's,
- * a setting's) is React text.
+ * mono (`Go below risk score: 20 → 25`), or `No settings differ.`. Every name (a rule's,
+ * a setting's) is React text, and none is a stored key (issue 998: the names come from `content/labels.ts`).
  */
 import { NO_DIFFERENCES, type PolicyChange } from './policyDiff'
 
@@ -15,7 +15,7 @@ export default function PolicyDiffList({ changes }: { changes: readonly PolicyCh
         <li key={`${change.section}:${change.key}:${change.text}`} data-policy-change={change.section} className="list-none">
           {change.before !== null && change.after !== null && change.section !== 'rules' ? (
             <>
-              <span className="text-[var(--color-text)]">{change.label}</span>{' '}
+              <span className="text-[var(--color-text)]">{change.label}:</span>{' '}
               <span className="font-mono">{change.before} → {change.after}</span>
             </>
           ) : (

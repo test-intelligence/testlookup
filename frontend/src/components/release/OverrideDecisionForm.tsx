@@ -63,6 +63,9 @@ export default function OverrideDecisionForm({
   const [submitting, setSubmitting] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
 
+  // Issue 992: the button is named after the outcome it sets ("Set No-Go"), not "Apply Override".
+  const chosen = OVERRIDE_OPTIONS.find(option => option.value === recommendation) ?? OVERRIDE_OPTIONS[0]
+
   const submit = async () => {
     const trimmed = reason.trim()
     if (!trimmed) {
@@ -73,7 +76,7 @@ export default function OverrideDecisionForm({
     setRefusal(null)
     try {
       const updated = await releaseCouncilService.override(runId, recommendation, trimmed)
-      toast.success('Release decision overridden')
+      toast.success(`Decision set to ${chosen.label}`)
       setReason('')
       await onApplied(updated)
     } catch (error) {
@@ -129,7 +132,7 @@ export default function OverrideDecisionForm({
           disabled={submitting}
           className="btn-primary"
         >
-          {submitting ? 'Saving…' : 'Apply Override'}
+          {submitting ? 'Saving…' : `Set ${chosen.label}`}
         </button>
         <button
           type="button"

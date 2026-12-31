@@ -105,7 +105,8 @@ async function renderPage(entry = '/agents') {
   )
 }
 
-const trigger = () => screen.getByRole('button', { name: /trigger pipeline/i })
+// Issue 991: the button that starts an analysis reads "Analyse" (it read "Trigger pipeline").
+const trigger = () => screen.getByRole('button', { name: 'Analyse' })
 
 describe('Pipeline runs — one run picker, and the trigger acts on it (BUG-011, P5)', () => {
   beforeEach(() => {
@@ -165,7 +166,7 @@ describe('Pipeline runs — one run picker, and the trigger acts on it (BUG-011,
   it('offers no trigger to a role below QA engineer', async () => {
     permissions.isQaEngineer = false
     await renderPage('/agents?run=run-1')
-    expect(screen.queryByRole('button', { name: /trigger pipeline/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Analyse' })).toBeNull()
     // The picker is everyone's.
     expect(screen.getByLabelText(/test suite & build/i)).toBeInTheDocument()
   })

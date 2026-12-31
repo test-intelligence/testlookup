@@ -21,6 +21,7 @@ import type {
 } from '@/types/aiHistory'
 import { formatDistanceStrict } from 'date-fns'
 import { fromNow } from '@/utils/formatters'
+import { decisionLabel } from '@/components/ui/statusVocabulary'
 
 export type DiffSectionId = 'provenance' | 'verdict' | 'categories' | 'clusters' | 'tests' | 'actions'
 
@@ -103,6 +104,20 @@ const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 const list = <T>(value: T[] | null | undefined): T[] => (Array.isArray(value) ? value : [])
 const yesNo = (value: boolean | null | undefined) => (value ? 'yes' : 'no')
 const word = (value: string | null | undefined, empty = 'none') => (value == null || value === '' ? empty : value)
+
+/** Issue 992: a verdict in the one vocabulary (Go / Conditional / No-Go), never the stored `CONDITIONAL_GO`. */
+export const verdictWord = (value: string | null | undefined, empty = 'not decided') =>
+  value == null || value === '' ? empty : decisionLabel(value)
+
+/**
+ * One line of the server's `ai_changes` for the screen. The server writes the verdict line with the stored
+ * values ("Verdict GO -> NO_GO (risk 35 -> 72)"); only that line is reworded. Every other line carries a
+ * root-cause or test name a person wrote, and is printed as it came.
+ */
+export function aiChangeText(line: string): string {
+  if (!/^Verdict\b/.test(line)) return line
+  return line.replace(/\b(NO[_-]?GO|CONDITIONAL[_-]GO|CONDITIONAL|GO)\b/g, (stored) => decisionLabel(stored))
+}
 
 /** `+3` / `-2` / `0`. */
 export function signed(delta: number): string {
@@ -257,7 +272,7 @@ function verdictModel(diff: AIDigestDiff): DiffVerdictModel | null {
   if (!v) return null
   const riskMoved = v.risk_delta != null && v.risk_delta !== 0
   if (!v.changed && !riskMoved) return null
-  const text = v.changed ? `Verdict ${word(v.from, 'not decided')} -> ${word(v.to, 'not decided')}` : `Verdict ${word(v.to, 'not decided')} (unchanged)`
+  const text = v.changed ? `Verdict ${verdictWord(v.from)} -> ${verdictWord(v.to)}` : `Verdict ${verdictWord(v.to)} (unchanged)`
   const risk =
     v.from_risk != null || v.to_risk != null
       ? `risk ${v.from_risk ?? 'not reported'} -> ${v.to_risk ?? 'not reported'}${v.risk_delta != null ? ` (${signed(v.risk_delta)})` : ''}`

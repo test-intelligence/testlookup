@@ -93,7 +93,7 @@ describe('DecisionIntelligencePanel', () => {
     renderPanel(report(), passed, published)
     expect(screen.getByRole('status')).toBeTruthy()
     expect(screen.getByText('Verified', { selector: 'span' })).toBeTruthy()
-    expect(screen.getByText('NO_GO')).toBeTruthy()
+    expect(screen.getByText('No-Go')).toBeTruthy()
     const disclosure = screen.getByRole('button', { name: 'Verification and provenance' })
     expect(disclosure.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(disclosure)
@@ -246,28 +246,28 @@ describe('DecisionIntelligencePanel', () => {
     renderPanel(report(), failed, rejected)
     expect(screen.getAllByRole('alert')).toHaveLength(1)
     expect(screen.getByText(/Showing the last verified report/)).toBeTruthy()
-    expect(screen.getByText('NO_GO')).toBeTruthy()
+    expect(screen.getByText('No-Go')).toBeTruthy()
     expect(screen.getByText(/Failed checks: release_policy_replay/)).toBeTruthy()
   })
 
   it('fails closed when the latest attempt is rejected without a retained report', () => {
     renderPanel(null, failed, rejected)
     expect(screen.getByText(/No verified decision report is available/)).toBeTruthy()
-    expect(screen.queryByText('NO_GO')).toBeNull()
+    expect(screen.queryByText('No-Go')).toBeNull()
     expect(screen.queryByText(/Risk 78/)).toBeNull()
   })
 
   it('treats a rejected attempt with an unverified retained payload as no verified report', () => {
     renderPanel(report({ verification: { status: 'failed' } }), failed, rejected)
     expect(screen.getByText(/No verified decision report is available/)).toBeTruthy()
-    expect(screen.queryByText('NO_GO')).toBeNull()
+    expect(screen.queryByText('No-Go')).toBeNull()
   })
 
   it('fails closed while terminal verification is pending', () => {
     renderPanel(report({ verification: { status: 'pending' } }), { status: 'pending' }, null)
     expect(screen.getByText('Verification pending')).toBeTruthy()
     expect(screen.getByText(/No decision-ready recommendation/)).toBeTruthy()
-    expect(screen.queryByText('NO_GO')).toBeNull()
+    expect(screen.queryByText('No-Go')).toBeNull()
   })
 
   it('names the disagreement and shows the earlier verified report for reference (D-154)', () => {
@@ -277,14 +277,14 @@ describe('DecisionIntelligencePanel', () => {
     expect(screen.getByText(/Showing the last verified report for reference\. It is not decision-ready\./)).toBeTruthy()
     expect(screen.queryByText(/missing or inconsistent/)).toBeNull()
     // The report that passed is shown, as the stale case does.
-    expect(screen.getByText('NO_GO')).toBeTruthy()
+    expect(screen.getByText('No-Go')).toBeTruthy()
   })
 
   it('fails closed with a named disagreement when no report passed verification', () => {
     renderPanel(report({ verification: { status: 'failed' } }), passed, published)
     expect(screen.getByText('Verification unavailable')).toBeTruthy()
     expect(screen.getByText(/recorded as published, but its report failed verification\. This report is not decision-ready\./)).toBeTruthy()
-    expect(screen.queryByText('NO_GO')).toBeNull()
+    expect(screen.queryByText('No-Go')).toBeNull()
   })
 
   it('allows an authorized user to select an immutable report version', () => {

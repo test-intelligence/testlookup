@@ -14,6 +14,7 @@ import {
 } from '@/services/policyService'
 import { useAuthStore } from '@/store/authStore'
 import PolicyEditorPage from './PolicyEditorPage'
+import { expectNoStoredValues } from '@/test/storedValues'
 
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/components/runs/RunPicker', () => ({
@@ -126,13 +127,13 @@ describe('PolicyEditorPage: the simulator', () => {
     let answer: () => void = () => undefined
     vi.mocked(simulatePolicy).mockReturnValueOnce(new Promise((resolve) => { answer = () => resolve(ANSWER) }))
     open('/policies/new')
-    fireEvent.change(screen.getByLabelText('Run ID'), { target: { value: '   ' } })
+    fireEvent.change(screen.getByLabelText('Past run'), { target: { value: '   ' } })
     press('Simulate')
     expect(toast.error).toHaveBeenCalledWith('Choose a run to simulate')
     expect(simulatePolicy).not.toHaveBeenCalled()
 
-    fireEvent.change(screen.getByLabelText('GO Threshold'), { target: { value: '10' } })
-    fireEvent.change(screen.getByLabelText('Run ID'), { target: { value: ' run-7 ' } })
+    fireEvent.change(screen.getByLabelText('Go below risk score'), { target: { value: '10' } })
+    fireEvent.change(screen.getByLabelText('Past run'), { target: { value: ' run-7 ' } })
     press('Simulate')
     expect(within(simulator()).getByRole('button', { name: 'Simulating...' })).toBeDisabled()
     expect(result()).toBeNull()
@@ -141,8 +142,10 @@ describe('PolicyEditorPage: the simulator', () => {
     // The document on the screen, saved or not.
     expect(vi.mocked(simulatePolicy).mock.calls).toEqual([['run-7', expect.objectContaining({ thresholds: { ...DEFAULT_THRESHOLDS, go_threshold: 10 } })]])
     const [before, after] = [within(result()).getByText('Original').parentElement, within(result()).getByText('Simulated').parentElement]
-    expect(before).toHaveTextContent('OriginalGOComposite: 18.3')
-    expect(after).toHaveTextContent('SimulatedNO_GOComposite: 61.0')
+    expect(before).toHaveTextContent('OriginalGoRisk score 18.3 (lower is better)')
+    expect(after).toHaveTextContent('SimulatedNo-GoRisk score 61.0 (lower is better)')
+    // Issue 998: the simulation prints no stored verdict or action.
+    expectNoStoredValues(result(), { minText: 20 })
     expect(result()).toHaveTextContent('The defect rule now blocks')
     // Issue 986: each rule's answer is a word beside a SOLID dot; the dot was the chip tint (about 1.2:1) and the only sign.
     expect(result()).toHaveTextContent('FailedNo open defectsOpen defect count 3 exceeds limit of 0')
@@ -160,7 +163,7 @@ describe('PolicyEditorPage: the simulator', () => {
   it('a failure with no sentence from the server still says it failed, and can be tried again', async () => {
     vi.mocked(simulatePolicy).mockRejectedValueOnce(new Error('Network Error'))
     open('/policies/new')
-    fireEvent.change(screen.getByLabelText('Run ID'), { target: { value: 'run-7' } })
+    fireEvent.change(screen.getByLabelText('Past run'), { target: { value: 'run-7' } })
     press('Simulate')
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Simulation failed'))
     expect(result()).toBeNull()

@@ -158,7 +158,7 @@ export default function ProfilePage() {
       <PageHeader
         compact
         helpTopic={HELP_TOPIC}
-        title="My Profile"
+        title="Profile"
         subtitle="Update your display name, avatar, password, and two-factor authentication"
       />
 

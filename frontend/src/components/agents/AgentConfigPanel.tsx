@@ -21,6 +21,7 @@ import { agentLabel, saveErrorLines } from '@/utils/agentConfig'
 import { formatCompactDateTime } from '@/utils/formatters'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import Tabs, { type TabItem } from '@/components/ui/Tabs'
+import { evidenceSourceLabel, modelTierOption, plainLabel } from '@/content/labels'
 import type { AgentMode } from '@/types/investigator'
 import type {
   AgentConfigDocument,
@@ -38,9 +39,9 @@ const MODES: { value: AgentMode; label: string; copy: string }[] = [
 
 const TIERS: { value: AgentTier; label: string }[] = [
   { value: 'auto', label: 'Auto (start at the default, escalate by rules)' },
-  { value: 'deterministic', label: 'Deterministic only' },
-  { value: 'slm', label: 'Small language model' },
-  { value: 'llm', label: 'Large language model' },
+  { value: 'deterministic', label: modelTierOption('deterministic') },
+  { value: 'slm', label: modelTierOption('slm') },
+  { value: 'llm', label: modelTierOption('llm') },
 ]
 
 const REVIEW_POLICIES: { value: ReviewPolicy; label: string }[] = [
@@ -282,7 +283,7 @@ function AgentConfigForm({
                 <label key={name} className="flex items-center gap-2 text-sm cursor-pointer">
                   <input
                     type="checkbox"
-                    aria-label={name}
+                    aria-label={evidenceSourceLabel(name)}
                     checked={doc.tools.allowlist.includes(name)}
                     onChange={(e) =>
                       update((d) => {
@@ -293,10 +294,11 @@ function AgentConfigForm({
                       })
                     }
                   />
-                  <span className="font-mono text-xs text-[var(--color-text-secondary)]">{name}</span>
+                  {/* Issue 998: the tool in words; its stored name stays in the tooltip for an administrator. */}
+                  <span className="text-xs text-[var(--color-text-secondary)]" title={name}>{evidenceSourceLabel(name)}</span>
                   {permission !== 'read_only' && (
                     <span className="text-2xs px-1.5 py-px rounded-full bg-[var(--color-bg-hover)] text-[var(--color-text-muted)]">
-                      {permission}
+                      {plainLabel(permission).toLowerCase()}
                     </span>
                   )}
                 </label>

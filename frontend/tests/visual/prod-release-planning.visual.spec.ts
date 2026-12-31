@@ -189,7 +189,7 @@ for (const theme of THEMES_WITH_PAPER) {
     await versions.locator('li, [data-policy-version]').filter({ hasText: 'v3 · Published' }).first().getByRole('checkbox').check()
     await versions.locator('li, [data-policy-version]').filter({ hasText: 'v4 · Active' }).first().getByRole('checkbox').check()
     await versions.getByRole('button', { name: 'Compare v3 → v4', exact: true }).click()
-    await expect(versions.getByText('Pass-rate band yellow_min 95 → 97', { exact: true })).toBeVisible()
+    await expect(versions.getByText('Go starts at: 95% → 97%', { exact: true })).toBeVisible()
     await page.mouse.move(0, 0)
     await shoot(page, api, 'policy-versions-compare', theme, versions)
     assertHermetic(api, errors)
@@ -200,7 +200,7 @@ for (const theme of THEMES_WITH_PAPER) {
     const { api, errors } = await openRollout(page, '/overview', {
       theme,
       handlers: overviewPolicyWorld(),
-      ready: (p) => p.getByRole('heading', { level: 1, name: 'Dashboard' }),
+      ready: (p) => p.getByRole('heading', { level: 1, name: 'Home' }),
       user: QA_LEAD,
     })
     await page.getByRole('button', { name: /^How this verdict is decided/ }).click()

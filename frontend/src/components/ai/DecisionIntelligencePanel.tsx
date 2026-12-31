@@ -17,6 +17,7 @@ import DecisionReportFeedbackControls from './DecisionReportFeedbackControls'
 import SpecialistEvidence from './SpecialistEvidence'
 import { formatCompactDateTime, formatNumber } from '@/utils/formatters'
 import { ACTIONS_QUEUE_HREF, CHIP_TONE_CLASS, chipFor, type AgentActionLike } from '@/pages/inbox/agentActionModel'
+import { decisionLabel } from '@/components/ui/statusVocabulary'
 
 interface Props {
   runId: string
@@ -386,7 +387,8 @@ export default function DecisionIntelligencePanel({
             <div className="rounded-lg border border-[var(--color-border)] p-3">
               <p className="m-0 eyebrow uppercase text-[var(--color-text-muted)]">Release policy</p>
               <div className="mt-1 flex items-end gap-2">
-                <strong className="text-2xl">{text(release?.recommendation, 'Unavailable')}</strong>
+                {/* Issue 992: the one verdict vocabulary (Go / Conditional / No-Go), never the stored value. */}
+                <strong className="text-2xl" data-verdict={text(release?.recommendation, '')}>{release?.recommendation ? decisionLabel(text(release.recommendation, '')) : 'Unavailable'}</strong>
                 <span className="pb-0.5 text-xs text-[var(--color-text-muted)]">{risk === null ? 'Risk unavailable' : `Risk ${Math.round(risk)}/100`}</span>
               </div>
               {release?.reasoning && <p className="mb-0 text-xs text-[var(--color-text-secondary)]">{release.reasoning}</p>}
