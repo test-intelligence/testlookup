@@ -30,6 +30,11 @@ from app.worker.queue_inventory import (
     AGENT_CHILDREN_QUEUE, AI_ANALYSIS_QUEUE, CRITICAL_QUEUE, DEFAULT_QUEUE,
     INGESTION_QUEUE, all_task_queue_names,
 )
+from app.worker.worker_process import accept_stop_signal
+
+# Before the task modules load, which takes seconds: a worker asked to stop
+# while it starts stops here (issue 1006). Does nothing in any other process.
+accept_stop_signal()
 
 
 class TimeLimitedTask(Task):

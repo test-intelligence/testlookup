@@ -313,10 +313,14 @@ def test_the_documented_https_patch_builds_on_the_overlay(tmp_path: Path):
 
 # ── --skip-build gets the same checks ───────────────────────────────────────
 
-def _rollout(tmp_path: Path, skip_build: str, *, image_ok: bool = True, revision: str = "abc", ready: bool = True):
+def _rollout(tmp_path: Path, skip_build: str, *, image_ok: bool = True, revision: str = "abc", ready: bool = True,
+             rolled: tuple[str, ...] = ()):
+    """``rolled``: the Deployments whose pod template the apply changed."""
     kubectl = LOG_CALL + (
         'case " $* " in\n'
         '  *" get svc traefik "*) printf 192.0.2.1 ;;\n'
+        '  *" get deployment "*) template="$(cat "$WORK/applied" 2>/dev/null || true)"\n'
+        f'    case " {" ".join(rolled)} " in *" $5 "*) printf "%s" "new-$template" ;; *) printf same ;; esac ;;\n'
         f'  *" rollout status deployment/testlookup-beat "*) exit {0 if ready else 1} ;;\n'
         "esac\n"
     )
@@ -326,6 +330,8 @@ def _rollout(tmp_path: Path, skip_build: str, *, image_ok: bool = True, revision
         "IMAGE_AUTHORITY_TIMEOUT_SECONDS=1; IMAGE_AUTHORITY_FAILURE=stub\n"
         f'wait_for_deployment_image() {{ echo "IMAGE $1"; {"true" if image_ok else "false"}; }}\n'
         'verify_serving_revision() { echo "REVISION $2"; }\n'
+        + _between("# Every Deployment that runs an image", 'log "Applying Kustomize overlay..."')
+        + '\nprintf applied > "$WORK/applied"\n'
         + _between("# ── Step 5b: Force rollout", "# ── Step 6: Wait") + '\necho "degraded=${DEPLOY_DEGRADED:-false}"\n'
     )
     return _bash(tmp_path, body, {"kubectl": kubectl})
@@ -340,6 +346,16 @@ def test_every_deploy_checks_the_rollout_the_digests_and_the_revision(tmp_path: 
     calls = _calls(tmp_path)
     assert sum("rollout status" in call for call in calls) == 9
     assert any("rollout restart" in call for call in calls) is (skip_build == "false")
+
+
+@needs_bash
+def test_a_deploy_starts_one_rollout_per_deployment(tmp_path: Path):
+    """The apply already rolls a changed Deployment; restarting it as well stopped pods as they started (1006)."""
+    rolled = ("testlookup-backend", "testlookup-worker-ai", "testlookup-worker-children")
+    result = _rollout(tmp_path, "false", rolled=rolled)
+    assert result.returncode == 0, result.stdout + result.stderr
+    restarted = {call.rsplit("/", 1)[1] for call in _calls(tmp_path) if "rollout restart" in call}
+    assert len(restarted) == 6 and restarted.isdisjoint(rolled)
 
 
 @needs_bash

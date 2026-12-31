@@ -1767,6 +1767,30 @@ if kubectl -n "$NAMESPACE" get deployment testlookup-backend >/dev/null 2>&1; th
   bash "$REPO_ROOT/scripts/run-k8s-migrations.sh" "$NAMESPACE" "$MIGRATION_IMAGE"
 fi
 
+# Every Deployment that runs an image of this build.
+APP_DEPLOYMENTS=(
+  testlookup-backend
+  testlookup-frontend
+  testlookup-mcp
+  testlookup-worker-critical
+  testlookup-worker-ingestion
+  testlookup-worker-ai
+  testlookup-worker-children
+  testlookup-worker-default
+  testlookup-beat
+)
+
+# The pod template of a Deployment, or nothing when it does not exist.
+pod_template() {
+  kubectl -n "$NAMESPACE" get deployment "$1" -o 'jsonpath={.spec.template}' 2>/dev/null || true
+}
+
+# Read before the apply: Step 5b restarts only what the apply does not roll out.
+# One variable each, because the bash of macOS has no associative arrays.
+for dep in "${APP_DEPLOYMENTS[@]}"; do
+  printf -v "TEMPLATE_BEFORE_${dep//-/_}" '%s' "$(pod_template "$dep")"
+done
+
 log "Applying Kustomize overlay..."
 bash "$REPO_ROOT/scripts/prepare-live-fanout-cutover.sh" "$NAMESPACE"
 kubectl apply -k "$RENDER_DIR"
@@ -1810,33 +1834,25 @@ fi
 
 # ── Step 5b: Force rollout for app deployments ─────────────
 # Each deploy names its images by digest, so kubectl apply -k creates a new
-# ReplicaSet on its own whenever an image changed. The explicit
-# rollout-restart below is kept as a belt-and-suspenders for a rebuild that
-# produced byte-identical images (same digests, so no template change).
+# ReplicaSet on its own whenever an image changed. A Deployment is restarted only
+# when the apply left its pod template as it was (a rebuild with the same
+# digests), so its pods still read a changed ConfigMap or Secret. Restarting the
+# others as well made a second ReplicaSet and stopped pods that were just
+# starting (issue 1006).
 #
 # Only the restart belongs to a build. --skip-build also applies manifests and
 # may move the pods to another digest, so it gets the same checks.
 header "Step 5b — Roll Out and Verify the Application Pods"
 
-APP_DEPLOYMENTS=(
-  testlookup-backend
-  testlookup-frontend
-  testlookup-mcp
-  testlookup-worker-critical
-  testlookup-worker-ingestion
-  testlookup-worker-ai
-  testlookup-worker-children
-  testlookup-worker-default
-  testlookup-beat
-)
-
 if [ "$SKIP_BUILD" = false ]; then
-  log "Restarting app deployments on the images of ${BUILD_TAG}..."
+  log "Restarting the app deployments that the apply did not change (${BUILD_TAG})..."
   for dep in "${APP_DEPLOYMENTS[@]}"; do
-    if kubectl -n "$NAMESPACE" get deployment "$dep" >/dev/null 2>&1; then
-      kubectl -n "$NAMESPACE" rollout restart deployment/"$dep" >/dev/null
-    else
+    template_now="$(pod_template "$dep")"
+    template_before="TEMPLATE_BEFORE_${dep//-/_}"
+    if [ -z "$template_now" ]; then
       warn "Deployment $dep not found yet — will start fresh on first reconcile."
+    elif [ "$template_now" = "${!template_before}" ]; then
+      kubectl -n "$NAMESPACE" rollout restart deployment/"$dep" >/dev/null
     fi
   done
 else
