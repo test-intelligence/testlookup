@@ -19,15 +19,21 @@ Because the route takes no credential, everything it accepts is bounded:
 * a per-address rate limit (``_AUTH_RATE_LIMITS`` in ``main.py``);
 * records are logged at WARNING at most, never ERROR, so an anonymous caller
   cannot raise the error rate that alerts key on; and through structlog
-  key-values, so the privacy redaction (``logging_config``) reads every field.
+  key-values, so the privacy redaction (``logging_config``) reads every field;
+* each record is also counted (``app.core.metrics``, "Browser telemetry") under
+  labels from fixed sets only, never the page address, so a caller cannot
+  create a metric series. No alert rule reads those counts.
 """
 import json
+import math
 from datetime import datetime, timezone
 from typing import Any, List, Optional
 
 import structlog
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field, field_validator
+
+from app.core import metrics
 
 logger = structlog.get_logger("observability.frontend")
 
@@ -46,6 +52,38 @@ _MAX_CONTEXT_CHARS = 2000
 def _page_address(value: str) -> str:
     """``value`` up to its first ``?`` or ``#``: no query string, no fragment."""
     return value.split("?", 1)[0].split("#", 1)[0][:_MAX_URL_CHARS]
+
+
+def _one_of(value: str, allowed: tuple[str, ...]) -> str:
+    return value if value in allowed else "other"
+
+
+def count_error(kind: str) -> None:
+    """Count one reported error. Telemetry must never fail the request."""
+    try:
+        metrics.frontend_errors_total.labels(kind=_one_of(kind, metrics.FRONTEND_ERROR_KINDS)).inc()
+    except Exception:  # noqa: BLE001
+        logger.debug("frontend_metric_failed", metric="errors")
+
+
+def count_vital(name: str, rating: str, value: float) -> None:
+    """Count one reported web vital, and record its value where it has a
+    known unit: milliseconds for the timing vitals, a score for CLS. A value
+    that is not a finite number of zero or more is counted and not recorded.
+    """
+    try:
+        vital = _one_of(name, metrics.FRONTEND_VITALS)
+        metrics.frontend_web_vitals_total.labels(
+            vital=vital, rating=_one_of(rating, metrics.FRONTEND_VITAL_RATINGS),
+        ).inc()
+        if not math.isfinite(value) or value < 0:
+            return
+        if vital in metrics.FRONTEND_TIMING_VITALS:
+            metrics.frontend_web_vital_seconds.labels(vital=vital).observe(value / 1000.0)
+        elif vital == "CLS":
+            metrics.frontend_layout_shift_score.observe(value)
+    except Exception:  # noqa: BLE001
+        logger.debug("frontend_metric_failed", metric="web_vitals")
 
 
 # ── Request schemas ───────────────────────────────────────────────────────────
@@ -141,6 +179,7 @@ async def receive_frontend_telemetry(
     now = datetime.now(timezone.utc).isoformat()
 
     for err in payload.errors:
+        count_error(err.type)
         # WARNING, not ERROR: the caller is anonymous. ``error`` and ``stack``
         # are free-text fields to the privacy redaction, which is what a
         # browser's message and stack trace are.
@@ -158,6 +197,7 @@ async def receive_frontend_telemetry(
         )
 
     for vital in payload.vitals:
+        count_vital(vital.name, vital.rating, vital.value)
         log = logger.warning if vital.rating == "poor" else logger.info
         log(
             "web_vital",
