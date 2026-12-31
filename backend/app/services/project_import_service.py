@@ -476,17 +476,44 @@ def _scan_caps(has_history: bool, has_files: bool = False) -> dict[str, int]:
     }
 
 
+def _copied_as_bytes(name: str) -> bool:
+    """A file a test run attached (``objects/<run uuid>/<NNNNNN>.bin``): the one kind of member an import never
+    unpacks or parses. It is hashed, checked against its index line and the manifest (``validate_history``) and
+    streamed into storage as the bytes it is. The whole name has to have that shape."""
+    return history.OBJECT_MEMBER.fullmatch(name) is not None
+
+
 def _is_attached_file(name: str) -> bool:
+    """A file attached to a test case or to a result of a test plan run (``files/<table>/<uuid>.bin``)."""
     return attached.member_of(name) is not None
 
 
+def _may_be_archives(has_history: bool, has_files: bool) -> Optional[Callable[[str], bool]]:
+    """The members of THAT archive that may themselves be a ZIP: a run's attached files in an archive with run
+    history, the attached files of test cases and results in an archive with those. ``None``: no member may."""
+    kinds = [kind for kind, present in ((_copied_as_bytes, has_history), (_is_attached_file, has_files)) if present]
+    if not kinds:
+        return None
+    return lambda name: any(kind(name) for kind in kinds)
+
+
 def _scan(spool: IO[bytes], has_history: bool = False, has_files: bool = False) -> int:
-    """(c) the safe scan with THAT archive's caps; returns the member count. In an archive with the attached
-    files, a member that IS one of those files may be an archive itself (a ZIP can be attached to a test case):
-    it is stored as the bytes it is and never unpacked here. Every other member is checked as before."""
+    """(c) the safe scan with THAT archive's caps; returns the member count.
+
+    In an archive with run history, a member that is a run's attached file (``_copied_as_bytes``) may itself be
+    a ZIP (a Playwright ``trace.zip``, a workbook) and may deflate better than the ratio limit (a log of one
+    repeated line): the export writes both, and the import only copies them. Its size limits, and every other
+    check of the scan, apply to such a member as to any other. Every member the import READS (the manifest, the
+    rows, the documents, the object index) keeps the nested-archive and the ratio check, and so does every
+    member of an archive without run history, where no member is an attached file.
+
+    In an archive with the attached files of test cases and results, a member that IS one of those files
+    (``_is_attached_file``) may be a ZIP too: it is stored as the bytes it is and never unpacked here. It keeps
+    the ratio check, because the export writes those members uncompressed."""
     try:
         members = scan_zip(
-            spool, **_scan_caps(has_history, has_files), may_be_archive=_is_attached_file if has_files else None,
+            spool, **_scan_caps(has_history, has_files), may_be_archive=_may_be_archives(has_history, has_files),
+            may_exceed_ratio=_copied_as_bytes if has_history else None,
         )
     except UnsafeZipError as exc:
         if exc.code == "bad_zip":

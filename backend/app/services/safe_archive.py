@@ -14,7 +14,9 @@ Design (from the MRU-11 spike):
   * Reject absolute / drive / UNC / ``..`` paths and non-regular (symlink)
     entries before reading a single byte.
   * Reject nested archives (a ``.zip`` entry or one whose first bytes are the
-    ZIP magic) — no recursive inflation.
+    ZIP magic) — no recursive inflation. ``scan_zip`` alone can be told which
+    members a caller copies as the bytes they are and never unpacks
+    (``may_be_archive``, ``may_exceed_ratio``); every other check applies to them.
   * Each violation raises ``UnsafeZipError(code, message)`` so the upload path
     can record a structured ``error.code`` in the status record.
 """
@@ -391,6 +393,7 @@ def scan_zip(
     max_entry: int,
     max_ratio: int,
     may_be_archive: Optional[Callable[[str], bool]] = None,
+    may_exceed_ratio: Optional[Callable[[str], bool]] = None,
 ) -> list[ScannedMember]:
     """Scan a seekable ZIP file object with ``safe_extract_zip``'s checks.
 
@@ -405,13 +408,25 @@ def scan_zip(
     from: an encrypted member and a member whose compressed stream is corrupt
     raise ``bad_zip`` instead of a bare ``RuntimeError`` / ``zlib.error``.
 
-    ``may_be_archive`` (default: no entry may): the entries, by name, that are
-    kept as the bytes they are and that nothing unpacks — a file somebody
-    attached, which can be a ZIP. For those, and only those, the
-    nested-archive check is left out; every other check still applies to them.
-
     The messages carry entry POSITIONS, never entry names: an archive is
     attacker-controlled, and a name may end up in a job's error sentence.
+
+    Two checks can be left out for members that the caller names, by their RAW
+    entry name, and for those only. Both are for a member the caller copies as
+    the bytes it is and never unpacks or parses (a file a test run attached):
+
+    * ``may_be_archive(name)`` true: the member may itself be a ZIP. The
+      nested-archive rule guards a reader that would unpack what it finds
+      inside; a member that is only copied is not unpacked.
+    * ``may_exceed_ratio(name)`` true: the member may deflate better than
+      ``max_ratio``. A log of one repeated line does, 300 times and more. What
+      bounds such a member is its size: ``max_entry`` and ``max_total`` are
+      counted on the bytes read, whatever the ratio.
+
+    Every other check applies to such a member as to any other: its path, its
+    type, encryption, the packing method, that it holds no more than it states,
+    ``max_entry``, ``max_total`` and the entry count. Without the two arguments
+    nothing is left out.
     """
     _refuse_oversized_directory(fileobj, max_entries)
     try:
@@ -444,11 +459,11 @@ def scan_zip(
             digest = hashlib.sha256()
             entry_total = 0
             first = True
-            kept_whole = may_be_archive is not None and may_be_archive(name)
+            copied_whole = may_be_archive is not None and may_be_archive(name)
             with closing(member_chunks(zf, zi, unreadable=f"Entry {position} could not be read.")) as chunks:
                 for chunk in chunks:
                     if first:
-                        if not kept_whole and (name.lower().endswith(".zip") or chunk[:4] == _ZIP_MAGIC):
+                        if not copied_whole and (name.lower().endswith(".zip") or chunk[:4] == _ZIP_MAGIC):
                             raise UnsafeZipError(
                                 "nested_zip", f"Entry {position} is a nested archive; nested archives are not allowed."
                             )
@@ -464,7 +479,9 @@ def scan_zip(
                     digest.update(chunk)
 
             comp = zi.compress_size or 0
-            if comp > 0 and entry_total / comp > max_ratio:
+            if comp > 0 and entry_total / comp > max_ratio and not (
+                may_exceed_ratio is not None and may_exceed_ratio(name)
+            ):
                 raise UnsafeZipError(
                     "zip_bomb",
                     f"Entry {position} has a compression ratio of {entry_total // comp}x; the limit is {max_ratio}x.",
@@ -472,3 +489,37 @@ def scan_zip(
             scanned.append(ScannedMember(name=name, size=entry_total, sha256=digest.hexdigest()))
 
     return scanned
+
+
+# ── the ratio, from the side of a writer ─────────────────────────────────────
+
+_DEFLATE_PIECE = 256 * 1024
+
+
+def deflates_past(data: bytes, max_ratio: int) -> bool:
+    """True when ``zipfile`` would deflate ``data`` to less than one ``max_ratio``-th of its size.
+
+    For a WRITER whose archive a scan with that ``max_ratio`` has to accept: a
+    member that deflates this well is what the scan refuses as a ``zip_bomb``,
+    so the writer stores it uncompressed instead (ratio 1). It is the stream
+    ``zipfile`` writes for a ``ZIP_DEFLATED`` member at its default level (raw
+    Deflate), and the scan's own comparison on the size that stream has, so the
+    two agree on every member (pinned by ``tests/test_safe_archive_scan.py``;
+    ``tests/test_project_export_service.py`` pins that the project export's
+    archive is written with that same packing).
+
+    Ordinary data costs a few per cent of one pass: the count stops as soon as
+    the output is already too large for the ratio to be passed.
+    """
+    size = len(data)
+    if size == 0:
+        return False
+    compressor = zlib.compressobj(zlib.Z_DEFAULT_COMPRESSION, zlib.DEFLATED, -zlib.MAX_WBITS)
+    view = memoryview(data)
+    packed = 0
+    for start in range(0, size, _DEFLATE_PIECE):
+        packed += len(compressor.compress(view[start : start + _DEFLATE_PIECE]))
+        if packed * max_ratio >= size:
+            return False
+    packed += len(compressor.flush())
+    return size > packed * max_ratio

@@ -843,6 +843,59 @@ def test_a_history_export_reads_only_and_writes_its_history(
     assert set(manifest["entities"]) == {spec.table for spec in svc.plan(include_history=True)}
 
 
+def test_a_history_export_with_an_attached_archive_and_very_repetitive_files_is_one_the_import_accepts(
+    monkeypatch: pytest.MonkeyPatch, signing: Any,
+) -> None:
+    """What a run attaches is copied as it is (a ZIP stays a ZIP, a log of one line packs 300 times); a part of
+    documents that would deflate past the import's limit is stored. The import's safe scan accepts all of it."""
+    import io
+    import json
+    import zipfile
+
+    from app.services import project_import_service as importer
+    from app.services.safe_archive import UnsafeZipError, scan_zip
+
+    monkeypatch.setattr(vocab, "IMPORT_MAX_RATIO", 1_000_000)       # an export with history goes by the history limit
+    world = _history_world(monkeypatch)
+    root = f"{world['project'].id}/builds/build-77/"
+    trace = io.BytesIO()
+    with zipfile.ZipFile(trace, "w", zipfile.ZIP_DEFLATED) as inner:
+        inner.writestr("trace/0-trace.trace", b'{"type": "before"}\n')
+    line = b"2026-12-31T00:00:00Z INFO poll: still waiting for the device\n"
+    attached = {
+        "playwright/trace.zip": trace.getvalue(),
+        "reports/summary.xlsx": trace.getvalue(),                    # a ZIP under another name
+        "logs/console.log": line * (4 * 1024 * 1024 // len(line)),
+    }
+    world["store"].objects.update({root + suffix: data for suffix, data in attached.items()})
+    world["mongo"]["raw_allure_json"].docs.append(
+        {"_id": 2, "test_run_id": str(world["run_id"]), "name": "test_poll", "stdout": "waiting " * 80_000})
+
+    outcome = _export(world, RecordingSession(world["rows"], users=world["users"], counts=(1, 1), skipped=0),
+                      sign_db=RecordingSession({}))
+    (data,) = world["store"].archives.values()
+    archive = zipfile.ZipFile(io.BytesIO(data))
+    assert outcome.counts["objects"] == 4
+
+    index = [json.loads(row) for row in archive.read("objects/index/part-0001.jsonl").splitlines()]
+    member = {row["suffix"]: archive.getinfo(row["member"]) for row in index}
+    for suffix, sent in attached.items():
+        assert archive.read(member[suffix]) == sent, suffix
+    assert member["playwright/trace.zip"].compress_type == zipfile.ZIP_STORED
+    assert member["reports/summary.xlsx"].compress_type == zipfile.ZIP_DEFLATED
+    log = member["logs/console.log"]
+    assert log.compress_type == zipfile.ZIP_DEFLATED and log.file_size / log.compress_size > vocab.IMPORT_HISTORY_MAX_RATIO
+    part = archive.getinfo("documents/raw_allure_json/part-0001.jsonl")
+    assert (part.compress_type, part.compress_size) == (zipfile.ZIP_STORED, part.file_size) and part.file_size > 600_000
+    rows = archive.getinfo("entities/test_runs/part-0001.jsonl")
+    assert rows.compress_type == zipfile.ZIP_DEFLATED                # an ordinary part is packed as before
+
+    with pytest.raises(UnsafeZipError):                              # the control: the scan with nothing named
+        scan_zip(io.BytesIO(data), **importer._scan_caps(True))
+    assert importer._scan(io.BytesIO(data), True) == len(archive.infolist())
+    assert importer._verify(io.BytesIO(data), {signing.key_id: signing.public_key_pem}) == "valid"
+
+
 def test_a_history_export_over_the_caps_fails_before_any_member(
     monkeypatch: pytest.MonkeyPatch, signing: Any,
 ) -> None:
