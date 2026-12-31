@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { extractErrorMessage, serverReason, shouldToastError } from './apiErrors'
+import { extractErrorMessage, serverReason } from './apiErrors'
+import { shouldToastError } from './apiErrorsCore'
 
 describe('shouldToastError', () => {
   it('surfaces 422 validation errors (the silent "empty page" footgun)', () => {

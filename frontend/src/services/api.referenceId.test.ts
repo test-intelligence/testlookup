@@ -18,7 +18,7 @@ vi.mock('@/store/authStore', () => ({
 vi.mock('react-hot-toast', () => ({ default: { error: toastError, success: vi.fn() } }))
 
 const { api } = await import('./api')
-const { noteFailedRequest, recentFailedRequestIds, referenceIdOf, withReferenceId } = await import('./apiErrors')
+const { noteFailedRequest, recentFailedRequestIds, referenceIdOf, withReferenceId } = await import('./apiErrorsCore')
 const { requestIdOf } = await import('./chartHeaders')
 
 interface Failure {
@@ -137,7 +137,7 @@ describe('withReferenceId', () => {
 })
 
 describe('referenceIdOf reads a response the way the chart frames do', () => {
-  // Two readers of one rule: `apiErrors.referenceIdOf` (in the bundle every route loads first) and
+  // Two readers of one rule: `apiErrorsCore.referenceIdOf` (in the bundle every route loads first) and
   // `chartHeaders.requestIdOf` (in the chart chunk). A response must give both the same id, or a chart's
   // "Request ID" and a toast's "Reference ID" could name different things for the same request.
   const responses: Array<[string, { headers?: unknown; data?: unknown } | null | undefined]> = [

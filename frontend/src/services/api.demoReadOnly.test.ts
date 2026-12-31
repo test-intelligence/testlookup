@@ -17,7 +17,7 @@ vi.mock('@/store/authStore', () => ({
 vi.mock('react-hot-toast', () => ({ default: { error: toastError, success: vi.fn() } }))
 
 const { api, DEMO_READ_ONLY_TOAST_ID } = await import('./api')
-const { isDemoReadOnly } = await import('./apiErrors')
+const { isDemoReadOnly } = await import('./apiErrorsCore')
 
 const DEMO_DETAIL = {
   code: 'demo_read_only',

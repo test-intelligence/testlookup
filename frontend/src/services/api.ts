@@ -2,14 +2,26 @@ import axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'ax
 import toast from 'react-hot-toast'
 import { useAuthStore } from '../store/authStore'
 import {
-  failureMessage,
   isDemoReadOnly,
   isPasswordChangeRequired,
   noteFailedRequest,
   referenceIdOf,
   shouldToastError,
   withReferenceId,
-} from './apiErrors'
+} from './apiErrorsCore'
+
+/**
+ * The sentence a failed request is shown as (issue 983: the server's reason, else what happened and the next step).
+ *
+ * The sentences are in `apiErrors.ts`, which is not in the bundle every route loads first: it is fetched when a
+ * request first fails, and `main.tsx` fetches it just after the first render so it is there before one does. If
+ * the file itself cannot be fetched, the failure is still said in a sentence, never in the HTTP library's words.
+ */
+export const failureSentence = (error: unknown): Promise<string> =>
+  import('./apiErrors').then(
+    (sentences) => sentences.failureMessage(error),
+    () => 'The request failed. Check your connection, then try again.',
+  )
 
 /** Toast id for the public demo's write refusal: a second refusal replaces the first. */
 export const DEMO_READ_ONLY_TOAST_ID = 'demo-read-only'
@@ -237,7 +249,7 @@ api.interceptors.response.use(
     // page that saves several things at once does not stack identical toasts.
     if (error.response?.status === 403 && isDemoReadOnly(error.response?.data?.detail)) {
       if (shouldToastError(403, originalRequest)) {
-        toast.error(failureMessage(error), {
+        toast.error(await failureSentence(error), {
           id: DEMO_READ_ONLY_TOAST_ID,
         })
       }
@@ -248,7 +260,7 @@ api.interceptors.response.use(
     // surfaced (was silently swallowed — the "empty page, no error" footgun);
     // 401/404 stay quiet. See services/apiErrors.
     if (shouldToastError(status, originalRequest)) {
-      toast.error(withReferenceId(failureMessage(error), status, requestId))
+      toast.error(withReferenceId(await failureSentence(error), status, requestId))
     }
     return Promise.reject(error)
   }

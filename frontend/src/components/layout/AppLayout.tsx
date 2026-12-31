@@ -2,7 +2,6 @@ import { lazy, Suspense, useCallback, useRef, useState, useSyncExternalStore } f
 import { Outlet, useLocation } from 'react-router-dom'
 import Sidebar from './Sidebar'
 import TopBar from './TopBar'
-import DegradedBanner from './DegradedBanner'
 import { useSystemHealth } from '@/hooks/useSystemHealth'
 import { useAuthStore } from '@/store/authStore'
 import { isSettingsAreaPath } from './settingsRoutes'
@@ -22,6 +21,10 @@ const DemoBanner = lazy(() => import('./DemoBanner'))
 // (issue 993): loaded right after the shell's first render, never in it (the
 // eager bundle budget). The line it fills is reserved below.
 const ScopeStrip = lazy(() => import('./ScopeStrip'))
+// Drawn only while a service is down. Its sentences stay out of the bundle fetched
+// before the first render; `main.tsx` fetches the file just after it, so the banner
+// does not depend on a download at the moment the backend stops answering.
+const DegradedBanner = lazy(() => import('./DegradedBanner'))
 
 // The settings sub-nav (UX redesign P5) and its groups' words: loaded on the
 // first settings or admin page, never in the shell's first load (the budget).
@@ -63,7 +66,8 @@ export default function AppLayout() {
   const demoMode = useAuthStore((s) => s.demoSession)
   // The health poll DegradedBanner runs (same SWR key: no extra request). On
   // the demo, an unreachable backend is the nightly rebuild: DemoBanner says so.
-  const backendUnreachable = useSystemHealth().isUnreachable
+  const health = useSystemHealth()
+  const backendUnreachable = health.isUnreachable
   // Every settings and admin page sits in the settings layout, keyed off the
   // route here, never per page (BUG-009: a per-page rule is one 14 of 23
   // pages forgot). It replaced the "Back to Settings" bar.
@@ -127,7 +131,13 @@ export default function AppLayout() {
               <DemoBanner refreshing={backendUnreachable} />
             </Suspense>
           )}
-          <DegradedBanner demo={demoMode} />
+          {(health.isDegraded || backendUnreachable) && (
+            <ErrorBoundary fallback={() => null}>
+              <Suspense fallback={null}>
+                <DegradedBanner demo={demoMode} />
+              </Suspense>
+            </ErrorBoundary>
+          )}
           {/* `relative`: the scroll box is the containing block of the page's
               absolutely positioned descendants (every `sr-only` label, the chart
               announcer's live regions). Without it they are positioned against

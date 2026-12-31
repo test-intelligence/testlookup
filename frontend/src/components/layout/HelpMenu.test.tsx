@@ -22,7 +22,8 @@ describe('HelpMenu (UX redesign P1)', () => {
   it('"Help for this page" opens the topic mapped to the current route', async () => {
     renderAt('/defects')
     fireEvent.click(screen.getByRole('button', { name: 'Help' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /Help for this page/ }))
+    // The items load when the menu is first opened (only the button is in the eager bundle).
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Help for this page/ }))
     expect(screen.queryByRole('menuitem', { name: /Help for this page/ })).toBeNull()
     // The topic map loads on this click (kept off the eager bundle).
     await waitFor(() =>
@@ -34,7 +35,7 @@ describe('HelpMenu (UX redesign P1)', () => {
     renderAt('/runs')
     expect(screen.queryByText('v9.9.9')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Help' }))
-    const hrefs = screen.getAllByRole('menuitem').map((el) => el.getAttribute('href')).filter(Boolean)
+    const hrefs = (await screen.findAllByRole('menuitem')).map((el) => el.getAttribute('href')).filter(Boolean)
     expect(hrefs).toEqual(['/getting-started', '/docs/workflows', '/docs', '/docs/charts', '/docs/troubleshooting'])
     // The task recipes are the guide's one task-based page: reachable from every page, by name.
     expect(screen.getByRole('menuitem', { name: 'Step-by-step workflows' })).toHaveAttribute('href', '/docs/workflows')

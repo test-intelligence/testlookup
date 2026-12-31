@@ -50,7 +50,7 @@ const SOURCES: Record<string, string> = {
   ...(import.meta.glob(['../pages/**/*.tsx', '!../pages/**/*.test.tsx'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>),
   // Where a page's title constant lives when it is shared with the page's tests.
   ...(import.meta.glob(['../**/*Model.ts', '!../**/*.test.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>),
-  ...(import.meta.glob('../components/layout/HelpMenu.tsx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>),
+  ...(import.meta.glob('../components/layout/HelpMenuItems.tsx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>),
 }
 
 const SUFFIX = ` · ${BASE_DOCUMENT_TITLE}`
@@ -61,8 +61,8 @@ const SUFFIX = ` · ${BASE_DOCUMENT_TITLE}`
  * be in that file (so the label is on screen, not only written here).
  */
 const OTHER_LINKS: Record<string, { name: string; file: string; text: string }> = {
-  '/getting-started': { name: 'Getting started', file: 'components/layout/HelpMenu.tsx', text: "{ to: '/getting-started', label: 'Getting started'" },
-  '/docs': { name: 'Documentation', file: 'components/layout/HelpMenu.tsx', text: "{ to: '/docs', label: 'Documentation'" },
+  '/getting-started': { name: 'Getting started', file: 'components/layout/HelpMenuItems.tsx', text: "{ to: '/getting-started', label: 'Getting started'" },
+  '/docs': { name: 'Documentation', file: 'components/layout/HelpMenuItems.tsx', text: "{ to: '/docs', label: 'Documentation'" },
   '/releases/attribution-rules': {
     name: 'Attribution rules',
     file: 'pages/ReleasesPage.tsx',
