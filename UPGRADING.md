@@ -147,7 +147,7 @@ curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" "$TESTLOOKUP_URL/api/v1/adm
 
 That is a dry run (the default): it answers how many plans have no history and queues nothing. Add `?dry_run=false` to queue the task `app.worker.tasks.backfill_test_plan_baselines` on the `default` queue. It writes one `baseline` version per plan in batches of 500, skips a plan someone is changing at that moment, and can be stopped and run again: a plan with a version is never selected twice. The counter `testlookup_test_plan_baselines_backfilled_total` counts the versions written, and the trigger is recorded in the settings audit log. The backfill does not pin existing items.
 
-A project archive (export and import of a project) carries each item's pinned version. It does not carry plan versions: an imported plan starts at version 1 with no history, like a plan from before the upgrade.
+A project archive (export and import of a project) carries each item's pinned version and the plan's saved versions; see [Project archives have format 4](#project-archives-have-format-4). A plan from an archive of an older format starts at version 1 with no history, like a plan from before the upgrade.
 
 ### Test strategies keep a history, and case versions record their requirement links
 
@@ -170,7 +170,7 @@ To give every existing strategy its first version now, an instance administrator
 curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" "$TESTLOOKUP_URL/api/v1/admin/maintenance/backfill-test-strategy-baselines"
 ```
 
-A project archive does not carry strategy versions: an imported strategy starts at version 1 with no history. Who approved it and when are carried, as before; which version was approved is not. Archives written before the upgrade import as before.
+A project archive carries a strategy's saved versions, and which version was approved. A strategy from an archive of an older format starts at version 1 with no history; who approved it and when are carried, as before, and which version was approved is not.
 
 ### Baselines of test cases are off until you turn them on
 
@@ -178,7 +178,7 @@ Migration `0286` adds the tables `test_baselines` and `test_baseline_items` and 
 
 - **The flag is off on an upgraded install.** Turn it on in **Settings › Feature flags**, for every project or for chosen ones. A new install has it on. While it is off, the page does not offer **Baselines** and the routes answer `404`; baselines made before it was turned off are kept.
 - **A test case from before version history gets its first version when a baseline first freezes it.** That version has the change type `baseline` and holds the case as it stands. It is written once per case, and the case itself does not change.
-- **Resetting a project deletes its baselines.** The full reset names `test_baselines` in its list. A project archive does not carry baselines: an imported project starts with none.
+- **Resetting a project deletes its baselines.** The full reset names `test_baselines` in its list. A project archive carries baselines; a project imported from an archive of an older format starts with none.
 
 ### Test plan runs are off until you turn them on, and older results are kept
 
@@ -345,9 +345,16 @@ An install that has test plans, strategies or requirement links from before this
 
 ### Project archives have format 4
 
-A project archive written by this version says `schema_version: 4`. It carries what test management added: requirements, folders, custom fields, templates and shared steps. Archives of the formats 1 to 3, which 0.1.1 and earlier versions write, import as before.
+A project archive written by this version says `schema_version: 4`. It carries what test management added: requirements, folders, custom fields, templates and shared steps, the saved versions of test plans and strategies, and baselines. Archives of the formats 1 to 3, which 0.1.1 and earlier versions write, import as before.
 
 An older version refuses an archive of format 4 and says which formats it reads. To move a project to an install that has not been upgraded, upgrade that install first.
+
+Migration `0321` adds the empty column `test_baselines.source_content_digest`. No row is rewritten, and the downgrade drops the column.
+
+- **Saved versions arrive as they were written.** A plan or strategy keeps its version number and its history. Each version names the test cases of the new project. A case that was deleted in the source is still listed, with no title, as it is there.
+- **A baseline's digest is written again.** The digest is taken over the ids of the test cases, and a copy has new ids. The import checks the digest against the archive first. When it matches, the baseline gets the digest of the new ids, and the page shows the digest it had before as **Digest in the source project**. When it does not match, the baseline keeps the digest it came with and the page says that its test cases no longer match, as it did in the source. The import report counts these baselines.
+- **Signatures stay behind.** A signature belongs to the project it was made in. The archive says how many there were (`left_out` in `manifest.json`), and the import report has a line for them.
+- **Still not in an archive:** the runs of test plans with their results, test environments, and the files attached to test cases and results.
 
 ### The database can protect the audit records, once you turn it on
 

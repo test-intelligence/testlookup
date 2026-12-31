@@ -120,6 +120,8 @@ const SWITCHED_OFF_SUFFIX: Record<string, string> = {
   'managed_test_cases.review_reset': 'returned to draft — review requests are not exported',
   // W37 (F-7, keep reviews): an under-review case whose claimant is not a reviewer member of the copy.
   'managed_test_cases.review_unclaimed': 'returned to Review requested — the reviewer is not a member here',
+  // TM-3: a baseline whose digest did not match its test cases in the source keeps that digest.
+  'test_baselines.digest_differs': 'kept a digest that does not match its test cases, as in the source',
 }
 const SWITCHED_OFF_DEFAULT = 'switched off'
 

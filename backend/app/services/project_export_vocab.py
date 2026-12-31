@@ -207,6 +207,7 @@ SKIP_REASONS = {      # import_report.skipped[*] / cleared[*].reason → the sen
     "assignment": "the new project has no other members yet",       # a `cleared` column that was non-null (cleared[])
     "row_unresolved": "it pointed at a row that is not in the export",   # optional FK → NULL (cleared[]); required FK → row skipped (skipped[])
     "retired_table": "the table no longer exists in this version",    # a RETIRED_ENTITIES table listed with rows (skipped[], column null)
+    "signature": "a signature stays with the project it was made in",   # manifest left_out.test_signatures (skipped[], column null)
     # ── W30 run history (entity = a table, a collection or "objects") ──
     "run_not_exported": "its run is not in the export",                       # a history row / document / object whose run was not exported
     "pipeline_not_terminal": "its AI pipeline was still running at export",   # pipeline + stage results skipped at export (manifest)

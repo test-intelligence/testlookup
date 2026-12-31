@@ -34,6 +34,7 @@ SKIP_REASONS = {
     "assignment": "the new project has no other members yet",
     "row_unresolved": "it pointed at a row that is not in the export",
     "retired_table": "the table no longer exists in this version",
+    "signature": "a signature stays with the project it was made in",
     "run_not_exported": "its run is not in the export",
     "pipeline_not_terminal": "its AI pipeline was still running at export",
     "unsafe_key": "its storage key is not a safe path",
@@ -81,6 +82,7 @@ SWITCHED_OFF_SUFFIX = {
     "releases.deactivated": "set inactive — one active release is kept",
     "managed_test_cases.review_reset": "returned to draft — review requests are not exported",
     "managed_test_cases.review_unclaimed": "returned to Review requested — the reviewer is not a member here",
+    "test_baselines.digest_differs": "kept a digest that does not match its test cases, as in the source",
 }
 SWITCHED_OFF_DEFAULT = "switched off"
 _ZIP_MAGIC = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")

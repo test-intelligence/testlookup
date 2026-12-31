@@ -56203,6 +56203,17 @@
             ],
             "title": "Release Name"
           },
+          "source_content_digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Content Digest"
+          },
           "source_filter": {
             "anyOf": [
               {
@@ -56608,6 +56619,17 @@
               }
             ],
             "title": "Release Name"
+          },
+          "source_content_digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Content Digest"
           },
           "source_filter": {
             "anyOf": [

@@ -156,6 +156,7 @@ export const SKIP_REASONS = {
   assignment: 'the new project has no other members yet',
   row_unresolved: 'it pointed at a row that is not in the export',
   retired_table: 'the table no longer exists in this version',
+  signature: 'a signature stays with the project it was made in',
   run_not_exported: 'its run is not in the export',
   pipeline_not_terminal: 'its AI pipeline was still running at export',
   unsafe_key: 'its storage key is not a safe path',

@@ -38,11 +38,12 @@ from typing import Any, AsyncGenerator, Awaitable, Callable, Optional
 from urllib.parse import urlsplit
 
 import structlog
-from sqlalchemy import Table, select
+from sqlalchemy import Table, func, select
 
 from app.services import project_export_vocab as vocab
 from app.services.project_export_entities import (
     EXCLUDED,
+    LEFT_OUT_COUNTED,
     OPTIONAL_UNTICKED_REASONS,
     SCOPE_ROOT,
     EntitySpec,
@@ -227,13 +228,18 @@ README_TEXT = "\n".join((
     "TestLookup project export: settings and test catalog",
     "",
     "This ZIP holds ONE project's settings and test catalog (suites, test cases and their versions,",
-    "plans, strategies, releases, gates, policies, ownership rules, workflow definitions, cadences),",
-    "one JSONL file per part under entities/<table>/, in dependency order.",
+    "plans and strategies with their saved versions, baselines, releases, gates, policies, ownership",
+    "rules, workflow definitions, cadences), one JSONL file per part under entities/<table>/, in",
+    "dependency order.",
     "",
     "It does NOT hold: run history, logs, attachments or other stored files, members, roles, API keys,",
     "or any secret. Secrets kept in the deployment's secret store never travel; a secret typed into a",
     "free-text or JSON field is replaced by [REDACTED]. Pattern fields (ownership, attribution and",
     "classification patterns, test fingerprints) travel byte-exact.",
+    "Electronic signatures, the runs of test plans and the files attached to test cases stay with the",
+    "project they were made in; manifest.json `left_out` says how many signatures there were. A baseline's",
+    "digest is over its case ids, which are new ones in a copy: an import checks it, writes the digest of",
+    "the new ids and keeps this one beside it.",
     "",
     "Import it as a NEW project (Settings > Project data > Import as a new project, or",
     "`testlookup projects import <zip>`). Nothing is merged into an existing project; webhooks, team",
@@ -330,6 +336,7 @@ async def iter_members(
             yield member
         if on_table is not None:
             await on_table(done, total)
+    stats["left_out"] = await left_out_counts(db, project_id)
     async for member in directory_and_readme(
         db, referenced, stats, readme=readme_text(history=False, members=include_members, reviews=include_reviews),
         project_id=project_id if include_members else None,
@@ -413,6 +420,22 @@ async def directory_and_readme(
     yield README_MEMBER, readme.encode("utf-8")
 
 
+async def left_out_counts(db: Any, project_id: uuid.UUID) -> dict[str, int]:
+    """``{table: rows}`` of the ``LEFT_OUT_COUNTED`` tables for this project, without the ones that have none:
+    what stays behind and a reader of the copy would look for (its signatures). The manifest carries the counts
+    (``left_out``), so the import can say how many there were. One ``COUNT`` per table; no row is read."""
+    out: dict[str, int] = {}
+    for name in LEFT_OUT_COUNTED:
+        table = _table(name)
+        counted = (await db.execute(
+            select(func.count()).select_from(table).where(table.c.project_id == project_id)
+        )).all()
+        rows = int(counted[0][0] or 0) if counted else 0
+        if rows:
+            out[name] = rows
+    return out
+
+
 def counts_of(stats: dict[str, Any]) -> dict[str, int]:
     """Rows written per entity (the job's ``counts``)."""
     return {table: int(entry.get("rows", 0)) for table, entry in (stats.get("entities") or {}).items()}
@@ -456,6 +479,7 @@ def manifest_extra(
         "entities": dict(stats.get("entities") or {}),
         "directory": dict(stats.get("directory") or {"users": 0}),
         "excluded": excluded_by_reason(include_reviews=include_reviews),
+        "left_out": dict(stats.get("left_out") or {}),
     }
     if history is not None:
         extra["history"] = history
@@ -536,6 +560,7 @@ async def iter_history_members(
         on_progress=phase_progress, plan=history.objects,
     ):
         yield member
+    stats["left_out"] = await left_out_counts(db, project_id)
     async for member in directory_and_readme(
         db, referenced, stats, readme=readme_text(history=True, members=include_members, reviews=include_reviews),
         project_id=project_id if include_members else None,

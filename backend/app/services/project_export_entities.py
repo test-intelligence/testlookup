@@ -214,10 +214,9 @@ _TEST_PLANS = EntitySpec(
     "test_plans",
     # the four counters are recomputed by the import from the items (W37 F-W30-3); W37 D-3: actual_start_date /
     # actual_end_date stay dropped (no writer exists)
-    # TM-3 V1: ``version`` counts the plan's versions on the SOURCE; test_plan_versions does not travel, so a
-    # copy starts again at 1 (the column default).
-    drop=("actual_start_date", "actual_end_date", "executed_cases", "passed_cases", "failed_cases", "blocked_cases",
-          "version"),
+    # TM-3 V1: ``version`` is the number of the plan's newest version. It travels with test_plan_versions, so the
+    # copy's next change is numbered after them. An archive from before has neither, and its plans start at 1.
+    drop=("actual_start_date", "actual_end_date", "executed_cases", "passed_cases", "failed_cases", "blocked_cases"),
     user_refs=("created_by_id",), cleared=("assigned_to_id",), self_fks=("cloned_from_id",),
 )
 _PLAN_EXECUTION_RESULT = {"test_case_result_id": "test_cases"}   # → a per-run case (HISTORY; unbounded in the remap)
@@ -233,12 +232,25 @@ _TEST_PLAN_ITEMS = EntitySpec(
     schema3_columns=("executed_by_id", "executed_at", "execution_notes", "actual_duration_minutes",
                      "executed_case_version", "test_case_result_id", "execution_status"),
 )
+_TEST_PLAN_VERSIONS = EntitySpec(
+    # TM-3 V1: every saved version of a plan. ``items`` and ``item_changes`` name cases by id inside JSON: the
+    # import gives each the copy's id before the row is written (``project_import_service._entity_rules``), since
+    # a saved version is never updated. The person a version was assigned to is an assignment, as on the plan.
+    # The two actual dates are dropped as on the plan (no writer exists): the copy's plan and its newest version
+    # must say the same, or the copy's next change would record a difference nobody made.
+    "test_plan_versions", scope="parent:test_plans.plan_id", drop=("actual_start_date", "actual_end_date"),
+    user_refs=("changed_by_id",), cleared=("assigned_to_id",), fks={"plan_id": "test_plans"},
+    natural_key=("plan_id", "version"),
+)
 _TEST_STRATEGIES = EntitySpec(
+    # TM-3 V2: ``version`` and ``approved_version`` are numbers of test_strategy_versions rows, and travel with
+    # them. An archive from before has neither: its strategies start at 1 with no approved version on record.
     "test_strategies", user_refs=("created_by_id", "approved_by_id"),
-    # TM-3 V2: test_strategy_versions does not travel, so ``version`` starts again at 1 and the number of the
-    # approved version, which the copy does not hold, stays behind. Who approved it and when still travel: every
-    # archive written before 0285 lists those two columns, and a dropped column is refused as ``unknown_column``.
-    drop=("version", "approved_version"),
+)
+_TEST_STRATEGY_VERSIONS = EntitySpec(
+    # TM-3 V2: every saved version of a strategy, approvals included (a row whose change_type is ``approved``).
+    "test_strategy_versions", scope="parent:test_strategies.strategy_id", user_refs=("changed_by_id",),
+    fks={"strategy_id": "test_strategies"}, natural_key=("strategy_id", "version"),
 )
 _RELEASES = EntitySpec(
     # is_active kept — the import restores the one-active-release invariant itself (I-7)
@@ -246,6 +258,21 @@ _RELEASES = EntitySpec(
     scrub=SCRUB_URLS,
 )
 _RELEASE_PHASES = EntitySpec("release_phases", scope="parent:releases.release_id", fks={"release_id": "releases"})
+_TEST_BASELINES = EntitySpec(
+    # TM-3 V3: a baseline and what it froze. ``content_digest`` is over the case ids, which are new ones in a
+    # copy: the import checks the digest against the archive's ids, then writes the digest of the copy's ids and
+    # keeps the source's in ``source_content_digest`` (never read from an archive, so a copy of a copy names the
+    # project it was last exported from). A baseline whose digest did not match its content arrives not matching.
+    "test_baselines", drop=("source_content_digest",), user_refs=("created_by_id",),
+    fks={"release_id": "releases", "source_plan_id": "test_plans"}, self_fks=("supersedes_id",),
+    natural_key=("name",),
+)
+_TEST_BASELINE_ITEMS = EntitySpec(
+    # ``test_case_id`` has no foreign key (a frozen set keeps a case that was deleted since): the import gives it
+    # the copy's id of that case, or one id of its own for a case that is in no archive (``_Context.case_ref``).
+    "test_baseline_items", scope="parent:test_baselines.baseline_id", fks={"baseline_id": "test_baselines"},
+    natural_key=("baseline_id", "test_case_id"),
+)
 _RELEASE_GATE_POLICIES = EntitySpec(
     # a NULL-project (system) policy is not the project's: project_id = :source selects only the project's rows
     "release_gate_policies", user_refs=("created_by", "activated_by"), natural_key=("version",),
@@ -466,14 +493,16 @@ _TEST_CASE_COMMENTS = EntitySpec(
 )
 
 #: Phase 1's 29 settings + catalog entities, in phase 1's order, with the requirements of TM-7 before the links
-#: that point to them, and the folders, custom fields, shared steps and templates of TM-6 before the cases
+#: that point to them, the folders, custom fields, shared steps and templates of TM-6 before the cases, and the
+#: saved versions of plans and strategies and the baselines of TM-3 after what they are versions or sets of
 #: (an export without history or reviews writes exactly these).
 CATALOG: tuple[EntitySpec, ...] = (
     _PROJECTS,
     _TEST_SUITES, _TEST_CASE_FOLDERS, _TEST_CASE_FIELDS, _SHARED_STEP_BLOCKS, _SHARED_STEP_VERSIONS, _TEST_CASE_TEMPLATES,
     _MANAGED_TEST_CASES, _TEST_CASE_VERSIONS, _REQUIREMENTS, _TEST_CASE_REQUIREMENT_LINKS,
-    _DISMISSED_DUPLICATE_PAIRS, _CANONICAL_TEST_CASES, _TEST_PLANS, _TEST_PLAN_ITEMS, _TEST_STRATEGIES,
-    _RELEASES, _RELEASE_PHASES, _RELEASE_GATE_POLICIES, _RELEASE_ATTRIBUTION_RULES,
+    _DISMISSED_DUPLICATE_PAIRS, _CANONICAL_TEST_CASES, _TEST_PLANS, _TEST_PLAN_ITEMS, _TEST_PLAN_VERSIONS,
+    _TEST_STRATEGIES, _TEST_STRATEGY_VERSIONS,
+    _RELEASES, _RELEASE_PHASES, _TEST_BASELINES, _TEST_BASELINE_ITEMS, _RELEASE_GATE_POLICIES, _RELEASE_ATTRIBUTION_RULES,
     _QUARANTINE_LIFECYCLE_POLICIES, _NOTIFICATION_TRANSITION_POLICIES, _TEAM_NOTIFICATION_CHANNELS,
     _WEBHOOK_SUBSCRIPTIONS, _GITHUB_INTEGRATIONS, _GITLAB_INTEGRATIONS, _SERVICE_OWNERSHIP_RULES,
     _PROJECT_RETENTION_POLICIES, _WORKFLOW_DEFINITIONS, _PROJECT_WORKFLOW_DEFAULTS, _AGENT_CONFIGS,
@@ -563,18 +592,9 @@ EXCLUDED: Mapping[str, str] = {
     "access_audit_logs": "audit_or_activity",
     "project_activity_events": "audit_or_activity",
     "test_case_audit_logs": "audit_or_activity",
-    # TM-4 A5: a signature is a person's act HERE, over content under the ids it has here.
+    # TM-4 A5: a signature is a person's act HERE, over content under the ids it has here. The saved versions
+    # and the baselines it may sign travel (CATALOG); the signature does not, and the import's report says so.
     "test_signatures": "audit_or_activity",
-    # TM-3 V1: a plan's versions record the changes made HERE; their item lists hold case ids as JSON,
-    # which the import does not remap. A copied plan starts its history afresh (its first change, or the
-    # backfill task, writes its first version from the plan as imported).
-    "test_plan_versions": "audit_or_activity",
-    # TM-3 V2: the same for a strategy's versions: they record the changes and approvals made HERE.
-    "test_strategy_versions": "audit_or_activity",
-    # TM-3 V3: a baseline records what was frozen HERE, by whom and for which release. A copy under new case
-    # ids would carry a digest that no longer matches its content; freeze the copied project again instead.
-    "test_baselines": "audit_or_activity",
-    "test_baseline_items": "audit_or_activity",
     # TM-5 X1-X3: a plan's runs record what was executed HERE, by whom, against the versions of the cases here.
     # The newest result of each case travels with test_plan_items (with history), so the copy shows the same results
     # and its first run is made from them.
@@ -656,6 +676,11 @@ EXCLUDED: Mapping[str, str] = {
     # ``defects`` (X-17), the closest project-scoped Jira-link table; the copy's own clusters get their own epics
     "systemic_cluster_epics": "external_tracker",
 }
+
+#: EXCLUDED tables whose rows a reader of the copy would look for beside what travels → the
+#: ``project_export_vocab.SKIP_REASONS`` key that says why they stayed. The export counts the project's rows of
+#: each (manifest ``left_out``), and the import's report lists every count that is not 0 under "skipped".
+LEFT_OUT_COUNTED: Mapping[str, str] = {"test_signatures": "signature"}
 
 _IDENTITY = "identity / sign-in state of people, never project data"
 _INSTANCE = "instance-wide setting or secret (never exported)"

@@ -640,6 +640,34 @@ def test_the_people_and_review_report_lines_read_in_the_servers_sentences(wire, 
     assert projects.OPTIONS_IGNORED["add_members"] not in result.output
 
 
+def test_signatures_left_behind_and_a_baseline_with_a_wrong_digest_are_report_lines(wire, tmp_path):
+    """Saved versions and baselines travel; the signatures on them do not, and a baseline whose digest was already
+    wrong in the source keeps it. Both are lines of the report, in the server's sentences."""
+    archive = tmp_path / "export.zip"
+    archive.write_bytes(_zip_bytes())
+    report = {
+        **_REPORT,
+        "inserted": {**_REPORT["inserted"], "test_plan_versions": 4, "test_baselines": 2, "test_baseline_items": 30},
+        "skipped": [{"entity": "test_signatures", "column": None, "reason": "signature", "count": 3}],
+        "switched_off": {"test_baselines.digest_differs": 1},
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(202, json=_job("queued", kind="import"))
+        return httpx.Response(200, json=_job("succeeded", kind="import", import_report=report))
+
+    wire(handler)
+    result = _run("projects", "import", str(archive))
+    assert result.exit_code == 0, result.output
+    for line in (
+        "test_signatures: 3 rows were skipped: a signature stays with the project it was made in",
+        "test_baselines.digest_differs: 1 row kept a digest that does not match its test cases, as in the source",
+        "test_plan_versions: 4", "test_baselines: 2", "test_baseline_items: 30",
+    ):
+        assert line in result.output, line
+
+
 def test_the_cli_mirrors_the_servers_w37_sentences():
     """The CLI installs without the backend; its copies must read exactly the server's (contract §2.3)."""
     assert {k: projects.SKIP_REASONS[k] for k in ("email_not_found", "email_ambiguous", "role_unknown",

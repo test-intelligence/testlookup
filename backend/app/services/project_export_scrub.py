@@ -118,7 +118,12 @@ TEXT_PASS_EXEMPT: Mapping[str, frozenset[str]] = {
     "canonical_test_cases": frozenset({"test_fingerprint", "test_name", "class_name", "status", "source", "review_tag"}),
     "test_plans": frozenset({"name", "status"}),
     "test_plan_items": frozenset({"priority_override", "execution_status"}),
+    "test_plan_versions": frozenset({"name", "status", "change_type", "source"}),
     "test_strategies": frozenset({"name", "version_label", "status", "ai_model_used"}),
+    "test_strategy_versions": frozenset({"name", "version_label", "status", "change_type", "source"}),
+    # content_digest is a SHA-256 the service computes: 64 hex characters, exactly what the token rule replaces
+    "test_baselines": frozenset({"name", "release_name", "source_kind", "content_digest"}),
+    "test_baseline_items": frozenset({"case_title", "case_status", "suite_name"}),
     "releases": frozenset({
         "name", "version", "status", "release_type", "sort_key", "target_environment", "source_system", "external_id",
     }),

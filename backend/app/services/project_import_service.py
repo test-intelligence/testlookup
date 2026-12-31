@@ -70,6 +70,7 @@ from app.services.project_export_entities import (
     IMPORT_NOW,
     IMPORT_NOW_PLUS_PAUSE,
     IMPORTER,
+    LEFT_OUT_COUNTED,
     OPTIONAL_TABLES,
     PROJECT_ROW_COLUMNS,
     EntitySpec,
@@ -81,6 +82,7 @@ from app.services.project_export_entities import (
 from app.services.project_import_rows import row_model_for, row_values
 from app.services.safe_archive import UnsafeZipError, looks_like_zip, scan_zip
 from app.services.shared_step_vocab import relinked
+from app.services.test_baseline_vocab import content_digest
 from app.services.test_case_field_vocab import USER as PERSON_FIELD
 
 _slog = structlog.get_logger(__name__)
@@ -117,6 +119,11 @@ _OPEN_REVIEW = ("pending", "in_progress")  # test_case_reviews statuses an actio
 _REVIEWER_ROLES = frozenset({"QA_ENGINEER", "QA_LEAD", "ADMIN"})
 _PLAN_STATUS = "execution_status"         # test_plan_items: travels at schema 3 (W37 F-W30-3) → the plan counters
 _RELEASES_DEACTIVATED = "releases.deactivated"
+#: A baseline whose digest did not match its test cases in the archive: it keeps that digest, so it does not match
+#: here either (``_settle_baseline_digests``).
+_BASELINE_DIGEST_DIFFERS = "test_baselines.digest_differs"
+#: The lists of ``test_plan_versions.item_changes`` whose entries name a case (``test_plan_history_service``).
+_PLAN_CHANGE_LISTS = ("added", "removed", "repinned")
 
 #: The HTTP status the import ROUTE answers for each refusal ``accept_upload``
 #: raises (the job's own refusals never reach a route).
@@ -419,6 +426,7 @@ class _Preflight:
     directory: dict[uuid.UUID, str] = dataclasses.field(default_factory=dict)   # source user id → lower(username)
     release_keeper: Optional[uuid.UUID] = None                                  # the imported release that stays active
     retired: dict[str, int] = dataclasses.field(default_factory=dict)           # RETIRED_ENTITIES table → manifest rows (never read)
+    left_out: dict[str, int] = dataclasses.field(default_factory=dict)          # LEFT_OUT_COUNTED table → the rows the source had
     # W30 (schema 2): what the history needs, bounded — ≤ 2 000 runs and their pipelines / clusters / steps
     schema_version: int = vocab.CATALOG_SCHEMA_VERSION
     source_project_id: Optional[uuid.UUID] = None                               # the manifest's project_id
@@ -663,8 +671,23 @@ def _check_entities(
     return manifest, parts, retired_rows
 
 
+def _left_out(raw: Mapping[str, Any]) -> dict[str, int]:
+    """The manifest's ``left_out`` block: how many rows of each ``LEFT_OUT_COUNTED`` table the source project had
+    (its signatures), which no archive carries. Only those tables and whole numbers above 0 are kept; an archive
+    from before has no block. It is a statement for the report, never a row count the import checks."""
+    block = raw.get("left_out")
+    if not isinstance(block, dict):
+        return {}
+    return {
+        table: count for table in LEFT_OUT_COUNTED
+        if isinstance(count := block.get(table), int) and not isinstance(count, bool) and 0 < count < 2**31
+    }
+
+
 def _single_row_tables() -> frozenset[str]:
-    """Exported tables UNIQUE on ``project_id`` alone (one settings row per project)."""
+    """Exported tables UNIQUE on ``project_id`` alone (one settings row per project). An index that also has an
+    expression (``project_id, lower(name)`` on the baselines) is unique on more than the project: its
+    ``columns`` list the project alone, its ``expressions`` both."""
     out: set[str] = set()
     for spec in plan():
         table = Base.metadata.tables[spec.table]
@@ -677,6 +700,7 @@ def _single_row_tables() -> frozenset[str]:
             [c.name for c in index.columns]
             for index in table.indexes
             if index.unique and index.dialect_options["postgresql"].get("where") is None
+            and len(index.expressions) == len(index.columns)
         ]
         if ["project_id"] in keys:
             out.add(spec.table)
@@ -932,6 +956,7 @@ def _preflight_sync(spool: IO[bytes], public_keys: Mapping[str, str]) -> _Prefli
             file_count=file_count,
             parts=parts,
             retired=retired,
+            left_out=_left_out(raw),
             schema_version=schema_version,
             history_block=history_block,
             # the projects row never carries its id (dropped): the manifest's project_id names the source tree
@@ -1032,6 +1057,10 @@ class _Context:
     unclaimed_reviews: set[uuid.UUID] = dataclasses.field(default_factory=set)  # source review ids → pending, no claimant
     orphan_reviews: set[uuid.UUID] = dataclasses.field(default_factory=set)     # open reviews no kept case stands behind
     person_fields: set[str] = dataclasses.field(default_factory=set)            # TM-6: the custom fields that name a person
+    # TM-3: a case id that a saved plan version or a baseline names and no case of the archive has (the case was
+    # deleted in the source) → ONE id of the copy's own, so the same gone case stays the same one everywhere
+    gone_cases: dict[uuid.UUID, uuid.UUID] = dataclasses.field(default_factory=dict)
+    baseline_digests: dict[uuid.UUID, Optional[str]] = dataclasses.field(default_factory=dict)   # source baseline → the archive's digest
 
     @property
     def has_history(self) -> bool:
@@ -1049,6 +1078,15 @@ class _Context:
         if self.history_remap is not None and table in HISTORY_TABLES:
             return self.history_remap.new_id(table, source)
         return self.remap.get(table, {}).get(source)
+
+    def case_ref(self, source: uuid.UUID) -> uuid.UUID:
+        """The copy's id of the managed case ``source``, for a place that names a case WITHOUT a foreign key (a
+        baseline's item, the item list of a saved plan version). Such a place keeps a case that was deleted since:
+        that one gets an id of the copy's own, the same wherever it is named. No archive id reaches the database."""
+        known = self.remap.get("managed_test_cases", {}).get(source)
+        if known is not None:
+            return known
+        return self.gone_cases.setdefault(source, uuid.uuid4())
 
     def resolve(self, value: Any) -> Any:
         """An ``inert`` value; ``ImportValue`` sentinels become this import's clock / importer."""
@@ -1106,10 +1144,95 @@ def _entity_rules(ctx: _Context, spec: EntitySpec, values: dict[str, Any], sourc
         a, b = values.get("case_a_id"), values.get("case_b_id")
         if isinstance(a, uuid.UUID) and isinstance(b, uuid.UUID) and a > b:
             values["case_a_id"], values["case_b_id"] = b, a  # ck_dismissed_dup_canonical_order on the NEW ids
+    elif spec.table == "test_plan_versions":
+        _relink_plan_version(ctx, values)
+    elif spec.table == "test_baselines":
+        # the archive's digest is over the SOURCE's case ids: kept beside, and settled once the items are in
+        values["source_content_digest"] = values.get("content_digest")
+        if isinstance(source_id, uuid.UUID):
+            ctx.baseline_digests[source_id] = values.get("content_digest")
+    elif spec.table == "test_baseline_items" and isinstance(values.get("test_case_id"), uuid.UUID):
+        values["test_case_id"] = ctx.case_ref(values["test_case_id"])
     elif spec.table == "project_retention_policies" and ctx.has_history:
         # §2.7: a history import pauses the copy's purge — the ONE inert rule that overrides the phase-1
         # drop of purge_paused_until, only with history (else the hourly purge would delete the history tonight)
         values["purge_paused_until"] = ctx.retention_paused_until()
+
+
+def _relinked_cases(ctx: _Context, entries: Any) -> tuple[list[Any], int]:
+    """A list of ``{test_case_id, …}`` entries with each case id the copy's (``_Context.case_ref``) →
+    ``(the list, entries removed)``. An entry that names no case (not an object, or no UUID there) is nothing
+    the product writes: it is removed, since what it holds cannot be vouched for."""
+    kept: list[Any] = []
+    for entry in entries if isinstance(entries, list) else []:
+        source = history.as_uuid(entry.get("test_case_id")) if isinstance(entry, dict) else None
+        if source is not None:
+            kept.append({**entry, "test_case_id": str(ctx.case_ref(source))})
+    return kept, (len(entries) if isinstance(entries, list) else 1) - len(kept)
+
+
+def _whole_number(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _relink_plan_version(ctx: _Context, values: dict[str, Any]) -> None:
+    """TM-3 V1: a saved plan version names its cases by id inside JSON — ``items`` (the plan's whole list at that
+    version) and the three lists of ``item_changes``. Each id becomes the copy's HERE, before the INSERT: a saved
+    version is never updated afterwards (and the database refuses it once audit protection is on).
+
+    The changes are written back in the one shape ``test_plan_history_service.diff_items`` writes, ``{count,
+    items}`` per list and a number for ``reordered``, so the copy's history page reads what it expects whatever
+    the archive held. What does not fit is removed and counted."""
+    removed = 0
+    if values.get("items") is not None:
+        values["items"], removed = _relinked_cases(ctx, values["items"])
+    changes = values.get("item_changes")
+    if isinstance(changes, dict):
+        kept: dict[str, Any] = {}
+        for kind in _PLAN_CHANGE_LISTS:
+            block = changes.get(kind)
+            if isinstance(block, dict):
+                entries, dropped = _relinked_cases(ctx, block["items"]) if "items" in block else ([], 0)
+                count = block.get("count")
+                kept[kind] = {"count": count if _whole_number(count) else len(entries), "items": entries}
+                removed += dropped
+            elif block is not None:
+                removed += 1
+        if _whole_number(changes.get("reordered")):
+            kept["reordered"] = changes["reordered"]
+        elif changes.get("reordered") is not None:
+            removed += 1
+        values["item_changes"] = kept or None
+    elif changes is not None:
+        values["item_changes"] = None
+        removed += 1
+    if removed:
+        ctx.cleared[("test_plan_versions", "items", "row_unresolved")] += removed
+
+
+async def _settle_baseline_digests(db: AsyncSession, ctx: _Context) -> None:
+    """TM-3 V3, once the baselines' items are in: a digest is over ``case id:version`` lines, and the ids are the
+    copy's now. For each baseline the stored items are read back, turned to the SOURCE's ids and checked against
+    the archive's digest. It matches → the digest of the copy's ids is written (the source's stays in
+    ``source_content_digest``). It does not → the baseline was not what its digest said in the source either:
+    the archive's digest stays, so the copy says "does not match" too, and the report counts it."""
+    made = ctx.remap.get("test_baselines", {})
+    if not made:
+        return
+    baselines = Base.metadata.tables["test_baselines"]
+    items = Base.metadata.tables["test_baseline_items"]
+    back = {new: source for source, new in ctx.remap.get("managed_test_cases", {}).items()}
+    back.update({new: source for source, new in ctx.gone_cases.items()})
+    for source_id, new_id in made.items():
+        pairs = [(row[0], row[1]) for row in (await db.execute(
+            select(items.c.test_case_id, items.c.case_version).where(items.c.baseline_id == new_id)
+        )).all()]
+        if content_digest((back.get(case_id, case_id), version) for case_id, version in pairs) != ctx.baseline_digests.get(source_id):
+            ctx.switched_off[_BASELINE_DIGEST_DIFFERS] += 1
+            continue
+        await db.execute(
+            update(baselines).where(baselines.c.id == new_id).values(content_digest=content_digest(pairs))
+        )
 
 
 def transform_row(ctx: _Context, spec: EntitySpec, values: dict[str, Any]) -> Optional[dict[str, Any]]:
@@ -1482,6 +1605,8 @@ async def _insert_entity(db: AsyncSession, zf: zipfile.ZipFile, ctx: _Context, s
         ctx.inserted[spec.table] += len(batch)
     if spec.table == "test_plan_items" and _PLAN_STATUS not in _hidden_columns(spec, pre.schema_version, pre.has_history):
         await db.execute(plan_counts_statement(ctx.project_id))
+    if spec.table == "test_baseline_items":
+        await _settle_baseline_digests(db, ctx)
 
 
 def plan_counts_statement(project_id: uuid.UUID) -> Any:
@@ -1811,6 +1936,8 @@ async def run_import(
         for table, rows in pre.retired.items():                     # W25d HYG-02: a dropped table's rows
             if rows > 0:
                 ctx.skipped[(table, None, "retired_table")] += rows
+        for table, rows in pre.left_out.items():                    # what no archive carries (signatures)
+            ctx.skipped[(table, None, LEFT_OUT_COUNTED[table])] += rows
         if pre.people and not add_members:                          # W37 F-2: listed, Add members not chosen
             for entity, listed in (("project_members", len(pre.members)), ("test_suite_owners", len(pre.suite_owners))):
                 if listed:

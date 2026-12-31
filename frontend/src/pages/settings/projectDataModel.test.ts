@@ -44,6 +44,7 @@ import {
   SIGNED_ELSEWHERE,
   SIGNED_HERE,
   signatureLine,
+  SKIP_REASONS,
   skippedSentence,
   UI_SENTENCES,
   UNSIGNED,
@@ -227,6 +228,22 @@ describe('the import report', () => {
     expect(lines.map((l) => [l.entity, l.text])).toEqual([
       ['managed_test_cases.review_reset', '1 row returned to draft — review requests are not exported'],
     ])
+  })
+
+  it('a baseline whose digest was already wrong in the source says so, and signatures are a skipped line', () => {
+    const lines = importReportLines({
+      ...report,
+      switched_off: { 'test_baselines.digest_differs': 1 },
+      skipped: [{ entity: 'test_signatures', reason: 'signature', count: 3 }],
+      cleared: [{ entity: 'test_plan_versions', column: 'items', reason: 'row_unresolved', count: 1 }],
+    })
+    expect(lines.switchedOff.map((l) => [l.entity, l.text])).toEqual([
+      ['test_baselines.digest_differs', '1 row kept a digest that does not match its test cases, as in the source'],
+    ])
+    expect(lines.notImported.map((l) => [l.entity, l.text])[0]).toEqual(
+      ['test_signatures', '3 rows were skipped: a signature stays with the project it was made in'],
+    )
+    expect(SKIP_REASONS.signature).toBe('a signature stays with the project it was made in')
   })
 
   it('skipped and cleared: the SINGULAR for 1 ("1 row was skipped: …"), the plural otherwise', () => {

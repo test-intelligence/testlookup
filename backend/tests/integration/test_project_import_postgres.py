@@ -471,6 +471,87 @@ async def test_the_round_trip_copies_every_entity_into_a_new_project_and_nothing
 
     await _assert_inert(env, new_id, report)
     await _assert_isolated(env, new_id, in_review, report)
+    await _assert_versions_and_baselines(env, new_id, report)
+
+
+async def _assert_versions_and_baselines(env, new_id: uuid.UUID, report: dict[str, Any]) -> None:
+    """The saved versions of the plan and the strategy and the baselines arrive whole, name the copy's cases, and
+    read as they did in the source: a digest that matched matches, one that did not still does not."""
+    from app.models.postgres import ManagedTestCase, TestBaseline, TestBaselineItem, TestPlan, TestPlanVersion
+    from app.models.postgres import TestStrategy, TestStrategyVersion
+    from app.services import test_baseline_service, test_plan_history_service, test_strategy_history_service
+    from app.services.test_baseline_vocab import content_digest
+
+    seeded = env.seeded
+    source_cases = {seeded.ids[name] for name in ("case_author_assignee", "case_review_requested", "case_other", "case_gone")}
+    async with env.sessions() as db:
+        every_case = set((await db.execute(select(ManagedTestCase.id))).scalars())
+        charge = (await db.execute(select(ManagedTestCase.id).where(
+            ManagedTestCase.project_id == new_id, ManagedTestCase.title == "Checkout charges the saved card",
+        ))).scalar_one()
+        plan = (await db.execute(select(TestPlan).where(TestPlan.project_id == new_id))).scalar_one()
+        versions = list((await db.execute(
+            select(TestPlanVersion).where(TestPlanVersion.plan_id == plan.id).order_by(TestPlanVersion.version)
+        )).scalars())
+        assert [(v.version, v.change_type, v.item_count) for v in versions] == [(1, "baseline", 2), (2, "items_removed", 1)]
+        assert plan.version == 2 and {v.assigned_to_id for v in versions} == {None}
+        assert "ghp_" not in versions[1].objective and versions[1].changed_fields == ["objective"]
+        # The case that was deleted in the source is one id of the copy's own, in no project, wherever it is named.
+        [gone] = [item["test_case_id"] for item in versions[0].items if item["test_case_id"] != str(charge)]
+        assert uuid.UUID(gone) not in every_case | source_cases
+        assert [item["test_case_id"] for item in versions[0].items] == [str(charge), gone]
+        assert [item["test_case_id"] for item in versions[1].items] == [str(charge)]
+        assert versions[1].item_changes["removed"] == {"count": 1, "items": [{"test_case_id": gone, "pinned_case_version": 1}]}
+        stored = json.dumps([[v.items, v.item_changes] for v in versions])
+        assert not any(str(case_id) in stored for case_id in source_cases)
+        # The copy's plan is what its newest version says: a change that changes nothing writes no version.
+        assert await test_plan_history_service.record_plan_version(db, plan, env.admin, "updated") is None
+
+        strategy = (await db.execute(select(TestStrategy).where(TestStrategy.project_id == new_id))).scalar_one()
+        saved = list((await db.execute(
+            select(TestStrategyVersion).where(TestStrategyVersion.strategy_id == strategy.id)
+            .order_by(TestStrategyVersion.version)
+        )).scalars())
+        assert [(v.version, v.change_type) for v in saved] == [(1, "created"), (2, "updated"), (3, "approved")]
+        assert (strategy.version, strategy.approved_version, strategy.approved_by_id) == (3, 3, seeded.admin_id)
+        assert saved[2].changed_by_id == seeded.admin_id and "ghp_" not in saved[1].scope
+        assert await test_strategy_history_service.record_strategy_version(db, strategy, env.admin, "updated") is None
+        plan_id = plan.id
+        await db.rollback()                      # nothing was written; the rows read above are not used again
+
+        baselines = {b.name: b for b in (await db.execute(
+            select(TestBaseline).where(TestBaseline.project_id == new_id))).scalars()}
+        before = {b.name: b for b in (await db.execute(
+            select(TestBaseline).where(TestBaseline.project_id == seeded.project_id))).scalars()}
+        assert set(baselines) == set(before) == {"2026.11 scope", "2026.12 scope", "Changed behind the product"}
+        first, second, changed = (baselines[name] for name in ("2026.11 scope", "2026.12 scope", "Changed behind the product"))
+        assert second.supersedes_id == first.id and (second.source_plan_id, second.source_plan_version) == (plan_id, 2)
+        assert first.release_name == "2026.11" and "ghp_" not in first.description
+        assert await _scalar(env, "SELECT name FROM releases WHERE id = :r AND project_id = :p", r=first.release_id, p=new_id) == "2026.11"
+        pairs = {}
+        for name, baseline in baselines.items():
+            rows = (await db.execute(select(TestBaselineItem.test_case_id, TestBaselineItem.case_version).where(
+                TestBaselineItem.baseline_id == baseline.id))).all()
+            pairs[name] = [(row[0], row[1]) for row in rows]
+            assert len(rows) == baseline.item_count == before[name].item_count
+            assert baseline.source_content_digest == before[name].content_digest and before[name].source_content_digest is None
+        # The deleted case is the same one as in the plan's versions, and is still missing here.
+        assert {case_id for case_id, _version in pairs["2026.11 scope"]} - every_case == {uuid.UUID(gone)}
+        for name in ("2026.11 scope", "2026.12 scope"):
+            assert baselines[name].content_digest == content_digest(pairs[name]) != before[name].content_digest
+            assert (await test_baseline_service.baseline_detail(db, baselines[name]))["digest_matches"] is True
+        assert changed.content_digest == before[changed.name].content_digest != content_digest(pairs[changed.name])
+        assert (await test_baseline_service.baseline_detail(db, changed))["digest_matches"] is False
+        detail = await test_baseline_service.baseline_detail(db, first)
+        assert detail["source_content_digest"] == before[first.name].content_digest
+        links = (await db.execute(select(TestBaselineItem.requirement_links).where(
+            TestBaselineItem.baseline_id == second.id))).scalar_one()
+        assert [link["requirement_key"] for link in links] == ["PAY-101"]
+    assert report["switched_off"]["test_baselines.digest_differs"] == 1
+    # A signature stays where it was made, and the report says how many there were.
+    assert json.loads(_members(env.archive)["manifest.json"])["left_out"] == {"test_signatures": 1}
+    assert {"entity": "test_signatures", "column": None, "reason": "signature", "count": 1} in report["skipped"]
+    assert await _scalar(env, "SELECT count(*) FROM test_signatures WHERE project_id = :p", p=new_id) == 0
 
 
 async def _assert_inert(env, new_id: uuid.UUID, report: dict[str, Any]) -> None:
@@ -812,9 +893,11 @@ async def test_the_import_runs_inside_a_two_connection_worker_pool(env):
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 FIXTURE = FIXTURES / "project_export_w24_schema1.zip"
 #: TM-7, TM-6: what the catalog gained after 0.1.1 — requirement records (0310), folders (0311), custom fields and
-#: templates (0312) and shared steps (0313). An archive from before lists none of them.
+#: templates (0312) and shared steps (0313), then the saved versions of plans and strategies and the baselines
+#: (in the product since 0284 to 0286, in an archive only now). An archive from before lists none of them.
 AFTER_0_1_1 = ("requirements", "test_case_folders", "test_case_field_definitions", "test_case_templates",
-               "shared_step_blocks", "shared_step_versions")
+               "shared_step_blocks", "shared_step_versions", "test_plan_versions", "test_strategy_versions",
+               "test_baselines", "test_baseline_items")
 
 
 async def test_a_pre_w25d_archive_imports_with_quality_gates_skipped_and_nothing_else_lost(env):
@@ -880,3 +963,8 @@ async def test_an_archive_written_by_0_1_1_imports_whole(env):
     assert job.report["inserted"] == expected
     async with env.sessions() as db:
         assert await exported_counts(db, job.project_id) == expected
+    # It carries no version number and no saved version: each plan and strategy starts at 1, with nothing approved
+    # on record, and its history begins with its first change here.
+    assert set(await _column_values(env, "test_plans", "version", job.project_id)) == {1}
+    assert set(await _column_values(env, "test_strategies", "version", job.project_id)) == {1}
+    assert set(await _column_values(env, "test_strategies", "approved_version", job.project_id)) == {None}

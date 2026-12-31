@@ -23,7 +23,7 @@ from app.services import compliance_signing
 from app.services import project_export_service as svc
 from app.services import project_export_vocab as vocab
 from app.services.compliance_pack_verify import verify_archive_file
-from app.services.project_export_entities import CATALOG_TABLES, exported_columns, plan, spec_for
+from app.services.project_export_entities import CATALOG_TABLES, LEFT_OUT_COUNTED, exported_columns, plan, spec_for
 from app.services.project_export_scrub import scrub_row
 
 
@@ -287,7 +287,8 @@ def test_the_source_session_executes_only_selects(signing: Any) -> None:
     for stmt in db.statements:
         assert isinstance(stmt, Select), type(stmt).__name__
         assert str(stmt.compile(dialect=postgresql.dialect())).lstrip().upper().startswith("SELECT")
-    assert len(db.statements) == len(plan()) + 1     # one streamed SELECT per table + the directory
+    # one streamed SELECT per table, the count of what stays behind (signatures) and the directory
+    assert len(db.statements) == len(plan()) + len(LEFT_OUT_COUNTED) + 1
 
 
 def test_the_snapshot_is_ended_before_the_archive_is_written(signing: Any) -> None:
@@ -433,6 +434,55 @@ def test_the_row_encoding_follows_the_archive_format() -> None:
         svc.encode_row({"blob": b"bytes never travel"})
 
 
+# ── Project archives: what stays behind is counted ──────────────────────────
+
+
+class _CountingSession(RecordingSession):
+    """Answers ``SELECT count(*) FROM <table>`` from ``counts``; everything else as ``RecordingSession``."""
+
+    def __init__(self, rows: dict[str, list[dict[str, Any]]], users: list[tuple] = (), *, counts: dict[str, Any]) -> None:
+        super().__init__(rows, users)
+        self.counts = counts
+
+    async def execute(self, stmt: Any, *args: Any, **kwargs: Any) -> _Result:
+        table = self._table(stmt)
+        if table in self.counts and "count(" in str(stmt):
+            self.statements.append(stmt)
+            return _Result([{"count": self.counts[table]}])
+        return await super().execute(stmt, *args, **kwargs)
+
+
+@pytest.mark.parametrize(("stored", "written"), [(3, {"test_signatures": 3}), (0, {}), (None, {})])
+def test_the_manifest_says_how_many_signatures_stayed_behind(signing: Any, stored: Any, written: dict[str, int]) -> None:
+    """A signature never travels (``EXCLUDED``); its count does, so the import can say what the copy lacks.
+    Counted per project, by one statement, and left out of the manifest when there is none."""
+    from app.services.project_export_entities import EXCLUDED, LEFT_OUT_COUNTED
+
+    assert set(LEFT_OUT_COUNTED) == {"test_signatures"} <= set(EXCLUDED)
+    assert all(reason in vocab.SKIP_REASONS for reason in LEFT_OUT_COUNTED.values())
+    project, rows, users = _seed()
+    db, storage = _CountingSession(rows, users, counts={"test_signatures": stored}), FakeStorage()
+
+    _run(db, project, storage, sign_db=RecordingSession({}))
+
+    archive = _zip(storage)
+    manifest = json.loads(archive.read("manifest.json"))
+    assert manifest["left_out"] == written
+    assert not any(name.startswith("entities/test_signatures/") for name in archive.namelist())
+    counted = [str(stmt.compile(dialect=postgresql.dialect())) for stmt in db.statements if "count(" in str(stmt)]
+    assert len(counted) == 1 and "FROM test_signatures" in counted[0]
+    assert "WHERE test_signatures.project_id = " in counted[0]
+
+
+def test_the_readme_says_what_a_copy_does_not_get() -> None:
+    text = " ".join(svc.README_TEXT.split())
+    assert "saved versions" in text and "baselines" in text
+    assert "Electronic signatures" in text and "left_out" in text
+    for kept in ("the runs of test plans", "the files attached to test cases"):
+        assert kept in text, kept
+    assert " ".join(svc.HISTORY_README_TEXT.split()) != text and "left_out" in svc.HISTORY_README_TEXT
+
+
 # ── W30: schema versions, history jobs ──────────────────────────────────────
 
 def test_the_manifest_keys_of_a_catalog_and_a_history_export() -> None:
@@ -442,6 +492,9 @@ def test_the_manifest_keys_of_a_catalog_and_a_history_export() -> None:
     assert catalog["schema_version"] == history["schema_version"] == vocab.SCHEMA_VERSION
     assert "history" not in catalog and history["history"] == {"runs": 3}
     assert set(history) - set(catalog) == {"history"}
+    assert catalog["left_out"] == history["left_out"] == {}
+    counted = svc.manifest_extra(project_name="P", project_slug="p", stats={**stats, "left_out": {"test_signatures": 2}})
+    assert counted["left_out"] == {"test_signatures": 2}
 
 
 def test_the_history_readme_says_what_travels_and_that_binaries_are_unscanned() -> None:

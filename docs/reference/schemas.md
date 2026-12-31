@@ -60421,6 +60421,17 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Release Name"
     },
+    "source_content_digest": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source Content Digest"
+    },
     "source_filter": {
       "anyOf": [
         {
@@ -60856,6 +60867,17 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Release Name"
+    },
+    "source_content_digest": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source Content Digest"
     },
     "source_filter": {
       "anyOf": [
