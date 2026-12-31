@@ -17,7 +17,10 @@
   store → ``on_written(key)`` → RE-READ + verify (``verify_stored_archive``).
   The source session only reads: the runner holds it on a READ ONLY
   ``REPEATABLE READ`` transaction; the signing key (created on a deployment's
-  first pack) is written on ``sign_db``, never on the snapshot.
+  first pack) is written on ``sign_db``, never on the snapshot. A part is
+  written packed unless it would then be more than the import's ratio limit
+  times its packed size (:func:`deflates_past`): the import refuses such a
+  member, so that part is written as it is.
 * :func:`sweep` -- the janitor's body (expire exports, remove import uploads,
   fail stale running jobs). Stage-only: the runner commits.
 
@@ -30,6 +33,7 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
+import zlib
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -543,6 +547,35 @@ async def iter_history_members(
         yield member
 
 
+_PROBE_PIECE = 256 * 1024
+
+
+def deflates_past(data: bytes, ratio: int) -> bool:
+    """Whether ``data``, written as the archive writes a part (Deflate at the default level), would be MORE than
+    ``ratio`` times its packed size — a member the import's safe scan refuses (``IMPORT_MAX_RATIO``).
+
+    It packs the bytes with the packer ``zipfile`` makes for such a member, piece by piece, and stops with "no" as
+    soon as the packed bytes reach ``len(data) / ratio``: an ordinary part is settled by the packer's first block
+    (a few hundred kilobytes read). Only a part that is nearly all one short repeated unit (megabytes of one log
+    line, a blank payload) is packed to its end. The answer is the WHOLE part's, never that of the pieces so far:
+    ordinary rows may come first."""
+    if not data:
+        return False
+    packer = zlib.compressobj(zlib.Z_DEFAULT_COMPRESSION, zlib.DEFLATED, -15)
+    view = memoryview(data)
+    packed = 0
+    for start in range(0, len(view), _PROBE_PIECE):
+        packed += len(packer.compress(view[start:start + _PROBE_PIECE]))
+        if packed * ratio >= len(view):
+            return False
+    packed += len(packer.flush())
+    return packed * ratio < len(view)
+
+
+async def _in_one_piece(data: bytes) -> AsyncGenerator[bytes, None]:
+    yield data
+
+
 async def _build(
     db: Any, *, project_id: uuid.UUID, project_name: str, project_slug: str, sink: Any, now: datetime,
     stats: dict[str, Any], on_table: Optional[OnTable], history: Optional[HistoryPlan] = None,
@@ -566,8 +599,13 @@ async def _build(
         max_bytes = vocab.HISTORY_EXPORT_MAX_BYTES
 
     async def members() -> AsyncGenerator[tuple[str, Any], None]:
-        async for item in inner:
-            yield item
+        # The import refuses a member packed tighter than its ratio limit, and it must go on refusing one:
+        # it PARSES these. So a part that would pass the limit of this kind of archive is written as it is.
+        max_ratio = vocab.IMPORT_MAX_RATIO if history is None else vocab.IMPORT_HISTORY_MAX_RATIO
+        async for name, value in inner:
+            if isinstance(value, bytes) and deflates_past(value, max_ratio):
+                value = packs.StreamedMember(chunks=_in_one_piece(value), stored=True)
+            yield name, value
         # build_archive writes the manifest AFTER the last member: fill the scope's keys now.
         if history is None:
             extra.update(manifest_extra(

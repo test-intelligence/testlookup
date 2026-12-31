@@ -339,6 +339,162 @@ def test_parts_are_cut_at_the_byte_limit(signing: Any, monkeypatch: pytest.Monke
     assert sum(len(archive.read(p).splitlines()) for p in parts) == 5
 
 
+# ── a part the import would refuse for how tightly it packs ─────────────────
+
+# One line, repeated: megabytes of it pack past the import's limit of 200 times (a part of ordinary rows packs
+# 5 to 30 times). ``_REPEATED`` is about 1 MB.
+_LINE = "2026-12-01 10:00:00 INFO waiting for the payment gateway to answer\n"
+_REPEATED = _LINE * 15_000
+
+
+def _archive_of(data: bytes) -> tuple[bytes, int]:
+    """``data`` as the archive writer packs a part (the very call ``build_archive`` makes for a ``(name, bytes)``
+    member): the archive, and the part's packed size in it."""
+    from app.services import compliance_pack_service as packs
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(packs._member_info("entities/x/part-0001.jsonl"), data)
+        packed = zf.infolist()[0].compress_size
+    return buf.getvalue(), packed
+
+
+def _packed_size(data: bytes) -> int:
+    return _archive_of(data)[1]
+
+
+def _import_refuses_for_ratio(archive: bytes, ratio: int) -> bool:
+    """The import's own scan of an archive, at this limit and with no other limit in the way."""
+    from app.services.safe_archive import UnsafeZipError, scan_zip
+
+    try:
+        scan_zip(io.BytesIO(archive), max_total=1 << 40, max_entries=10, max_entry=1 << 40, max_ratio=ratio)
+    except UnsafeZipError as exc:
+        assert exc.code == "zip_bomb", exc.code
+        return True
+    return False
+
+
+def _digest_rows(count: int) -> bytes:
+    """Rows that hardly pack: each holds a digest."""
+    import hashlib
+
+    return b"".join(
+        svc.encode_row({"id": uuid.UUID(int=n), "sha256": hashlib.sha256(str(n).encode()).hexdigest()})
+        for n in range(count)
+    )
+
+
+_SAMPLES = {
+    "one-repeated-line": _REPEATED.encode(),
+    "zeros": bytes(3 * 1024 * 1024),
+    "ordinary-rows": b"".join(
+        svc.encode_row({"id": uuid.UUID(int=n), "name": f"test_checkout_{n}", "status": "FAILED", "duration_ms": n * 37})
+        for n in range(4_000)
+    ),
+    "rows-around-one-repeated-text": b"".join(
+        svc.encode_row({"id": uuid.UUID(int=n), "stdout": _REPEATED[: 200_000 + n]}) for n in range(12)
+    ),
+    # Its first pieces hardly pack, the part as a whole is past the limit: an answer taken from the start is wrong.
+    "rows-then-blank-payloads": _digest_rows(300) + b"".join(
+        svc.encode_row({"id": uuid.UUID(int=n), "response_body": "A" * 3_000_000}) for n in range(2)
+    ),
+    "does-not-pack": _digest_rows(700),
+    "a-few-bytes": b'{"id":1}\n',
+}
+_PAST_THE_LIMIT = {"one-repeated-line", "zeros", "rows-around-one-repeated-text", "rows-then-blank-payloads"}
+
+
+@pytest.mark.parametrize("sample", sorted(_SAMPLES))
+def test_the_ratio_check_answers_as_the_imports_scan_does(sample: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """At the limits just under, at and just over the part's real ratio, whatever the size of the pieces the
+    check reads the part in (the answer must be the whole part's, not that of the pieces read so far)."""
+    data = _SAMPLES[sample]
+    archive, packed = _archive_of(data)
+    whole = len(data) // packed
+    answers = {}
+    for ratio in sorted({1, 2, max(1, whole - 1), max(1, whole), whole + 1, whole + 2, vocab.IMPORT_MAX_RATIO}):
+        answers[ratio] = refused = _import_refuses_for_ratio(archive, ratio)
+        for piece in (1_000, 256 * 1024, 1 << 30):
+            monkeypatch.setattr(svc, "_PROBE_PIECE", piece)
+            assert svc.deflates_past(data, ratio) is refused, (sample, ratio, piece, len(data), packed)
+    assert answers[vocab.IMPORT_MAX_RATIO] is (sample in _PAST_THE_LIMIT)
+    if whole >= 2:          # the samples that pack at all: both answers were seen, so neither is the only one given
+        assert set(answers.values()) == {True, False}, answers
+
+
+def test_the_ratio_check_reads_an_ordinary_part_only_in_part_and_nothing_of_an_empty_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The cost of the check on the parts nearly every export holds: it stops once the answer is certain."""
+    import zlib
+
+    fed: list[int] = []
+    real = zlib.compressobj
+
+    class Counting:
+        def __init__(self, *args: Any) -> None:
+            self._packer = real(*args)
+
+        def compress(self, piece: Any) -> bytes:
+            fed.append(len(piece))
+            return self._packer.compress(piece)
+
+        def flush(self) -> bytes:
+            fed.append(-1)
+            return self._packer.flush()
+
+    monkeypatch.setattr(svc.zlib, "compressobj", Counting)
+    monkeypatch.setattr(svc, "_PROBE_PIECE", 4_096)
+    ordinary = _SAMPLES["ordinary-rows"] * 8          # 3.5 MB; the packer hands out its first block after ~0.3 MB
+    assert svc.deflates_past(ordinary, vocab.IMPORT_MAX_RATIO) is False
+    assert -1 not in fed and sum(fed) < len(ordinary) // 4, (sum(fed), len(ordinary))
+    fed.clear()
+    assert svc.deflates_past(b"", vocab.IMPORT_MAX_RATIO) is False and fed == []
+
+
+def test_a_part_the_import_would_refuse_for_its_ratio_is_written_unpacked(signing: Any) -> None:
+    """A suite description of megabytes of one line: packed, its part is refused by the import (so was every
+    archive of that project); written as it is, the archive is read back, verified and scanned by the import."""
+    from app.services import project_import_service as importer
+
+    project, rows, users = _seed()
+    for suite in rows["test_suites"]:
+        suite["description"] = _REPEATED
+    storage = FakeStorage()
+    outcome = _run(RecordingSession(rows, users), project, storage, sign_db=RecordingSession({}))
+    data = storage.objects[outcome.key]
+    archive = _zip(storage)
+    part = "entities/test_suites/part-0001.jsonl"
+    content = archive.read(part)
+    # the fixture is what the test says it is: packed, this part is past the limit and the import refuses it
+    packed_archive, packed = _archive_of(content)
+    assert len(content) > vocab.IMPORT_MAX_RATIO * packed
+    assert _import_refuses_for_ratio(packed_archive, vocab.IMPORT_MAX_RATIO)
+    # so it is written unpacked, and it alone
+    unpacked = [info.filename for info in archive.infolist() if info.compress_type == zipfile.ZIP_STORED]
+    assert unpacked == [part]
+    assert archive.getinfo(part).compress_size == archive.getinfo(part).file_size == len(content)
+    assert [json.loads(line)["description"] for line in content.splitlines()] == [_REPEATED] * 5
+    # the import's scan takes the archive whole, and the manifest still lists the part by its size and digest
+    assert importer._scan(io.BytesIO(data), False) == len(archive.namelist())
+    result = verify_archive_file(io.BytesIO(data), recorded_manifest_sha256=None,
+                                 public_keys={signing.key_id: signing.public_key_pem})
+    assert result["chain"] == "intact" and result["signature"] == "valid"
+
+
+def test_a_part_under_the_imports_limit_is_packed_as_before(signing: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The limit is the import's own for THIS kind of archive (a catalog export: ``IMPORT_MAX_RATIO``)."""
+    project, rows, users = _seed()
+    for suite in rows["test_suites"]:
+        suite["description"] = _REPEATED
+    monkeypatch.setattr(vocab, "IMPORT_HISTORY_MAX_RATIO", 1)       # not this archive's limit
+    monkeypatch.setattr(vocab, "IMPORT_MAX_RATIO", 1_000)           # the part packs about 270 times
+    storage = FakeStorage()
+    _run(RecordingSession(rows, users), project, storage, sign_db=RecordingSession({}))
+    assert {info.compress_type for info in _zip(storage).infolist()} == {zipfile.ZIP_DEFLATED}
+
+
 # ── refusals ────────────────────────────────────────────────────────────────
 
 def test_a_row_over_the_cap_fails_the_export_naming_the_entity_and_count(

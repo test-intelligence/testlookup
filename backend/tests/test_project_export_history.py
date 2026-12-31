@@ -843,6 +843,67 @@ def test_a_history_export_reads_only_and_writes_its_history(
     assert set(manifest["entities"]) == {spec.table for spec in svc.plan(include_history=True)}
 
 
+# megabytes of one line: packed, such a part is more than 200 times its packed size, which the import refuses
+_REPEATED = "2026-12-01 10:00:00 INFO waiting for the payment gateway to answer\n" * 15_000
+
+
+def _repetitive_world(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """The history world, with one row and one stored document that are nearly all one repeated line."""
+    world = _history_world(monkeypatch)
+    world["rows"]["ai_analysis"][0]["root_cause_summary"] = _REPEATED
+    world["mongo"] = FakeMongo({"raw_allure_json": [
+        {"_id": 1, "test_run_id": str(world["run_id"]), "name": "test_login", "stdout": _REPEATED},
+    ]})
+    return world
+
+
+def test_a_history_part_the_import_would_refuse_for_its_ratio_is_written_unpacked(
+    monkeypatch: pytest.MonkeyPatch, signing: Any,
+) -> None:
+    """Export and import must agree: the import refuses a member packed past ``IMPORT_HISTORY_MAX_RATIO`` (it
+    parses these parts, so it keeps that limit), so the export writes such a part as it is."""
+    import io
+    import json
+    import zipfile
+
+    from app.services import project_import_service as importer
+    from app.services.safe_archive import UnsafeZipError, scan_zip
+
+    world = _repetitive_world(monkeypatch)
+    _export(world, RecordingSession(world["rows"], users=world["users"], counts=(1, 0)), sign_db=RecordingSession({}))
+    (data,) = world["store"].archives.values()
+    archive = zipfile.ZipFile(io.BytesIO(data))
+    row_part, document_part = "entities/ai_analysis/part-0001.jsonl", "documents/raw_allure_json/part-0001.jsonl"
+    unpacked = sorted(info.filename for info in archive.infolist() if info.compress_type == zipfile.ZIP_STORED)
+    assert unpacked == sorted([row_part, document_part])
+    assert json.loads(archive.read(row_part))["root_cause_summary"] == _REPEATED
+    assert json.loads(archive.read(document_part))["stdout"] == _REPEATED
+    # the import's scan takes the archive as written …
+    assert importer._scan(io.BytesIO(data), True) == len(archive.namelist())
+    # … and refuses the same members packed, which is what the export wrote before
+    for part in (row_part, document_part):
+        packed = io.BytesIO()
+        with zipfile.ZipFile(packed, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(part, archive.read(part))
+        with pytest.raises(UnsafeZipError) as caught:
+            scan_zip(packed, **importer._scan_caps(True))
+        assert caught.value.code == "zip_bomb", part
+
+
+def test_a_history_export_holds_its_parts_to_the_history_imports_limit(
+    monkeypatch: pytest.MonkeyPatch, signing: Any,
+) -> None:
+    import io
+    import zipfile
+
+    world = _repetitive_world(monkeypatch)
+    monkeypatch.setattr(vocab, "IMPORT_MAX_RATIO", 1)               # a catalog archive's limit: not this one's
+    monkeypatch.setattr(vocab, "IMPORT_HISTORY_MAX_RATIO", 1_000)   # the parts pack about 280 times
+    _export(world, RecordingSession(world["rows"], users=world["users"], counts=(1, 0)), sign_db=RecordingSession({}))
+    (data,) = world["store"].archives.values()
+    assert {info.compress_type for info in zipfile.ZipFile(io.BytesIO(data)).infolist()} == {zipfile.ZIP_DEFLATED}
+
+
 def test_a_history_export_over_the_caps_fails_before_any_member(
     monkeypatch: pytest.MonkeyPatch, signing: Any,
 ) -> None:
