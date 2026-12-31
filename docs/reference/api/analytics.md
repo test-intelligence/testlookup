@@ -14,7 +14,7 @@ VIZ-202: ``release_id`` / ``suite_name`` (repeatable) count the analyses
 of executions in those releases (run's primary release) and suites
 (effective suite).
 
-Source: [backend/app/routers/analytics.py:797](../../../backend/app/routers/analytics.py#L797).
+Source: [backend/app/routers/analytics.py:806](../../../backend/app/routers/analytics.py#L806).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -172,7 +172,7 @@ so the table view and CSV export need no transformation. Each point carries
 panel of the Explorer's small multiples; ``meta.definitions.facet`` states
 it.
 
-Source: [backend/app/routers/analytics.py:1081](../../../backend/app/routers/analytics.py#L1081).
+Source: [backend/app/routers/analytics.py:1090](../../../backend/app/routers/analytics.py#L1090).
 
 Dependency chain: `OAuth2PasswordBearer`, `_gate_dependency.<locals>.analytics_gate`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -860,7 +860,7 @@ Used by the Failures page "Classify" CTA when the AI classifier left a
 large chunk of failures uncategorized — lets the user tag them all in
 one shot rather than per-test.
 
-Source: [backend/app/routers/analytics.py:965](../../../backend/app/routers/analytics.py#L965).
+Source: [backend/app/routers/analytics.py:974](../../../backend/app/routers/analytics.py#L974).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -943,7 +943,7 @@ Count what ``POST /classify-uncategorized`` would tag for the same body,
 and write nothing. The Failures page asks this before the bulk write so
 its confirmation can name the number of failures (issue 981).
 
-Source: [backend/app/routers/analytics.py:945](../../../backend/app/routers/analytics.py#L945).
+Source: [backend/app/routers/analytics.py:954](../../../backend/app/routers/analytics.py#L954).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1710,6 +1710,13 @@ Return defects for a project with optional resolution status filter.
 ACTIVE, or the legacy CLOSED (any case). Another word is a 422: it used
 to answer an empty page, which read as "no such defects".
 
+Each row names its evidence (issue 994): ``test_case_id``, ``run_id`` and
+``run_build_number`` (the linked failure's run, else the run a cluster
+promotion recorded), ``cluster_id`` with its ``cluster_label`` and
+``cluster_size``, and ``error_signature``, the id of the failure group on
+the Failures page that holds the linked failure. Each is ``null`` when the
+defect has none.
+
 VIZ-202: ``release_id`` / ``suite_name`` (repeatable) keep the defects
 whose originating execution ran in one of the releases (the run's primary
 release) and suites (effective suite). A defect with no linked execution
@@ -1917,7 +1924,7 @@ Manual Defect Intake. Creates an OPEN defect for the project,
 best-effort attaching to the most-recent matching TestCase when
 ``test_name`` (and optionally ``suite_name``) are supplied.
 
-Source: [backend/app/routers/analytics.py:736](../../../backend/app/routers/analytics.py#L736).
+Source: [backend/app/routers/analytics.py:745](../../../backend/app/routers/analytics.py#L745).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -2010,7 +2017,7 @@ affect had shipped, among those that affect a shipped release.
 on purpose: marking a release shipped bumps no analytics epoch. The suite
 filter does not apply (declared in ``meta.ignored_filters``).
 
-Source: [backend/app/routers/analytics.py:712](../../../backend/app/routers/analytics.py#L712).
+Source: [backend/app/routers/analytics.py:721](../../../backend/app/routers/analytics.py#L721).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -2166,7 +2173,7 @@ mean time to resolve; plus totals over EVERY defect in scope (no row cap).
 in no point and counted in ``totals.closed_without_time``. Release, suite
 and ``release_match`` scope it exactly as the defect list.
 
-Source: [backend/app/routers/analytics.py:689](../../../backend/app/routers/analytics.py#L689).
+Source: [backend/app/routers/analytics.py:698](../../../backend/app/routers/analytics.py#L698).
 
 Dependency chain: `OAuth2PasswordBearer`, `_gate_dependency.<locals>.analytics_gate`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -3628,7 +3635,7 @@ review feature: explicit ``test_suite_owners`` row → ``Project.manager_user_id
 Returns ``{queued: false, reason}`` when no owner can be resolved instead
 of erroring, so the UI can show a clear actionable message.
 
-Source: [backend/app/routers/analytics.py:823](../../../backend/app/routers/analytics.py#L823).
+Source: [backend/app/routers/analytics.py:832](../../../backend/app/routers/analytics.py#L832).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 

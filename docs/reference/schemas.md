@@ -14546,6 +14546,45 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## ConnectDetailsOut
+
+```json
+{
+  "properties": {
+    "ends_after_days": {
+      "title": "Ends After Days",
+      "type": "integer"
+    },
+    "ends_after_unused_days": {
+      "title": "Ends After Unused Days",
+      "type": "integer"
+    },
+    "scopes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Scopes",
+      "type": "array"
+    },
+    "server_addresses": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Server Addresses",
+      "type": "array"
+    }
+  },
+  "required": [
+    "server_addresses",
+    "scopes",
+    "ends_after_days",
+    "ends_after_unused_days"
+  ],
+  "title": "ConnectDetailsOut",
+  "type": "object"
+}
+```
+
 ## Connection
 
 ```json
@@ -36037,6 +36076,18 @@ These are the full generated JSON Schema definitions, including required fields,
       "default": "PENDING_REVIEW",
       "title": "Triage Status",
       "type": "string"
+    },
+    "triage_updated_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Triage Updated At"
     }
   },
   "required": [
@@ -49329,6 +49380,50 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Reviewed At"
+    },
+    "run_build_number": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Run Build Number"
+    },
+    "run_failure_count": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Run Failure Count"
+    },
+    "run_suite_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Run Suite Name"
+    },
+    "run_verdict": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Run Verdict"
     },
     "state": {
       "enum": [

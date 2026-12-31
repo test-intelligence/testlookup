@@ -212,7 +212,7 @@ List Clients
 
 The assistants that have asked to sign someone in, and the ones registered by hand. Requires ADMIN.
 
-Source: [backend/app/routers/oauth.py:562](../../../backend/app/routers/oauth.py#L562).
+Source: [backend/app/routers/oauth.py:590](../../../backend/app/routers/oauth.py#L590).
 
 Dependency chain: `OAuth2PasswordBearer`, `_oauth_is_on`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `signed_in_administrator`.
 
@@ -286,7 +286,7 @@ Register an assistant by hand and get the client ID to type into it. Requires AD
 There is no client secret. Its redirect addresses must also be on the
 operator's list (``MCP_OAUTH_REDIRECT_URIS``) before a sign-in can use them.
 
-Source: [backend/app/routers/oauth.py:572](../../../backend/app/routers/oauth.py#L572).
+Source: [backend/app/routers/oauth.py:600](../../../backend/app/routers/oauth.py#L600).
 
 Dependency chain: `OAuth2PasswordBearer`, `_oauth_is_on`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `signed_in_administrator`.
 
@@ -367,7 +367,7 @@ Disable Client
 
 Stop an assistant from signing anyone in, and end every connection made through it. Requires ADMIN.
 
-Source: [backend/app/routers/oauth.py:588](../../../backend/app/routers/oauth.py#L588).
+Source: [backend/app/routers/oauth.py:616](../../../backend/app/routers/oauth.py#L616).
 
 Dependency chain: `OAuth2PasswordBearer`, `_oauth_is_on`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `signed_in_administrator`.
 
@@ -441,7 +441,7 @@ Enable Client
 
 Allow a disabled assistant again. The connections that ended stay ended. Requires ADMIN.
 
-Source: [backend/app/routers/oauth.py:601](../../../backend/app/routers/oauth.py#L601).
+Source: [backend/app/routers/oauth.py:629](../../../backend/app/routers/oauth.py#L629).
 
 Dependency chain: `OAuth2PasswordBearer`, `_oauth_is_on`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `signed_in_administrator`.
 
@@ -516,13 +516,88 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## GET `/api/v1/oauth/connect-details`
+
+Connect Details
+
+What a person needs to connect their own assistant: the address to paste, and what a connection gets.
+
+The addresses are the operator's ``MCP_OAUTH_RESOURCES``, the same list a token is checked against, so the
+page never shows an address a sign-in would be refused for. Like every route here it is a 404 while signing
+in from an assistant is off. Any signed-in person may read it; an API key or an assistant's token may not.
+
+Source: [backend/app/routers/oauth.py:473](../../../backend/app/routers/oauth.py#L473).
+
+Dependency chain: `OAuth2PasswordBearer`, `_oauth_is_on`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `signed_in_person`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+_current_user: User=Depends(signed_in_person)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "connect_details_api_v1_oauth_connect_details_get",
+  "parameters": [
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/ConnectDetailsOut"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## GET `/api/v1/oauth/connections`
 
 List Everyones Connections
 
 Every assistant connected as anybody, latest first. ``DELETE /grants/{id}`` ends one. Requires ADMIN.
 
-Source: [backend/app/routers/oauth.py:462](../../../backend/app/routers/oauth.py#L462).
+Source: [backend/app/routers/oauth.py:490](../../../backend/app/routers/oauth.py#L490).
 
 Dependency chain: `OAuth2PasswordBearer`, `_oauth_is_on`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `signed_in_administrator`.
 
@@ -731,7 +806,7 @@ End Connection
 
 Disconnect an assistant. Its next request is refused.
 
-Source: [backend/app/routers/oauth.py:477](../../../backend/app/routers/oauth.py#L477).
+Source: [backend/app/routers/oauth.py:505](../../../backend/app/routers/oauth.py#L505).
 
 Dependency chain: `OAuth2PasswordBearer`, `_oauth_is_on`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `signed_in_person`.
 

@@ -13561,6 +13561,40 @@
         "title": "Connect",
         "type": "object"
       },
+      "ConnectDetailsOut": {
+        "properties": {
+          "ends_after_days": {
+            "title": "Ends After Days",
+            "type": "integer"
+          },
+          "ends_after_unused_days": {
+            "title": "Ends After Unused Days",
+            "type": "integer"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          },
+          "server_addresses": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Server Addresses",
+            "type": "array"
+          }
+        },
+        "required": [
+          "server_addresses",
+          "scopes",
+          "ends_after_days",
+          "ends_after_unused_days"
+        ],
+        "title": "ConnectDetailsOut",
+        "type": "object"
+      },
       "Connection": {
         "properties": {
           "api_base": {
@@ -33569,6 +33603,18 @@
             "default": "PENDING_REVIEW",
             "title": "Triage Status",
             "type": "string"
+          },
+          "triage_updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Triage Updated At"
           }
         },
         "required": [
@@ -45901,6 +45947,50 @@
               }
             ],
             "title": "Reviewed At"
+          },
+          "run_build_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Build Number"
+          },
+          "run_failure_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Failure Count"
+          },
+          "run_suite_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Suite Name"
+          },
+          "run_verdict": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Verdict"
           },
           "state": {
             "enum": [
@@ -78574,7 +78664,7 @@
     },
     "/api/v1/analytics/defects": {
       "get": {
-        "description": "Return defects for a project with optional resolution status filter.\n\n``resolution_status`` is OPEN, IN_PROGRESS, RESOLVED, INVALID, the alias\nACTIVE, or the legacy CLOSED (any case). Another word is a 422: it used\nto answer an empty page, which read as \"no such defects\".\n\nVIZ-202: ``release_id`` / ``suite_name`` (repeatable) keep the defects\nwhose originating execution ran in one of the releases (the run's primary\nrelease) and suites (effective suite). A defect with no linked execution\ncannot be placed and is left out while either filter is set. The list has\nno time window (``meta.ignored_filters``): open defects of any age.\n\nW06: ``resolution_status=ACTIVE`` lists every live defect (OPEN and\nIN_PROGRESS). ``release_match=affects`` places a defect in a release by\nthe release gate's own rule instead (asserted impact, else where it was\nfound), so the page and the gate count the same set; the suite filter\nstill places it through its execution.",
+        "description": "Return defects for a project with optional resolution status filter.\n\n``resolution_status`` is OPEN, IN_PROGRESS, RESOLVED, INVALID, the alias\nACTIVE, or the legacy CLOSED (any case). Another word is a 422: it used\nto answer an empty page, which read as \"no such defects\".\n\nEach row names its evidence (issue 994): ``test_case_id``, ``run_id`` and\n``run_build_number`` (the linked failure's run, else the run a cluster\npromotion recorded), ``cluster_id`` with its ``cluster_label`` and\n``cluster_size``, and ``error_signature``, the id of the failure group on\nthe Failures page that holds the linked failure. Each is ``null`` when the\ndefect has none.\n\nVIZ-202: ``release_id`` / ``suite_name`` (repeatable) keep the defects\nwhose originating execution ran in one of the releases (the run's primary\nrelease) and suites (effective suite). A defect with no linked execution\ncannot be placed and is left out while either filter is set. The list has\nno time window (``meta.ignored_filters``): open defects of any age.\n\nW06: ``resolution_status=ACTIVE`` lists every live defect (OPEN and\nIN_PROGRESS). ``release_match=affects`` places a defect in a release by\nthe release gate's own rule instead (asserted impact, else where it was\nfound), so the page and the gate count the same set; the suite filter\nstill places it through its execution.",
         "operationId": "list_defects_api_v1_analytics_defects_get",
         "parameters": [
           {
@@ -90790,7 +90880,7 @@
     },
     "/api/v1/me/assigned-failures": {
       "get": {
-        "description": "Return the caller's FAILED/BROKEN TestCase rows, newest first.\n\nPagination notes:\n  * ``unresolved_total`` is the same-filter total without pagination so\n    the sidebar badge stays accurate while the user is on page 2.\n  * ``total`` is the paginated total (matches ``items`` count summed\n    across pages) — currently equal to ``unresolved_total`` because we\n    don't yet have a \"resolved\" concept; future-proofed by keeping both\n    fields distinct now.",
+        "description": "Return the caller's FAILED/BROKEN TestCase rows, newest first.\n\nIssue 994: ``q`` searches them, ``sort`` orders them and ``triage=triaged``\nlists the ones that already have a triage status (same scope, same\nauthorisation: only whose rows and which projects decide what is read).\n\nPagination notes:\n  * ``total`` counts the rows the list holds: every filter, ``q`` and\n    ``triage`` included.\n  * ``unresolved_total`` is what the sidebar badge counts: the PENDING rows\n    of the same scope, whatever ``q`` and ``triage`` say. The two are equal\n    (one statement) when neither is sent.",
         "operationId": "list_my_assigned_failures_api_v1_me_assigned_failures_get",
         "parameters": [
           {
@@ -90901,6 +90991,72 @@
               "pattern": "^(mine|team)$",
               "title": "Scope",
               "type": "string"
+            }
+          },
+          {
+            "description": "Only failures whose test, class, suite or error message contains this text (any case).",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only failures whose test, class, suite or error message contains this text (any case).",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "'pending' (default) = failures nobody has triaged yet; 'triaged' = the ones that have a triage status, so a row that was just triaged can be found again.",
+            "in": "query",
+            "name": "triage",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pending",
+                    "triaged"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "'pending' (default) = failures nobody has triaged yet; 'triaged' = the ones that have a triage status, so a row that was just triaged can be found again.",
+              "title": "Triage"
+            }
+          },
+          {
+            "description": "Row order. Default: newest failure first for 'pending', most recently triaged first for 'triaged'. age_* sorts by when the failure was recorded, suite_* by suite name (any case).",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "newest",
+                    "oldest",
+                    "suite_asc",
+                    "suite_desc",
+                    "recently_triaged"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Row order. Default: newest failure first for 'pending', most recently triaged first for 'triaged'. age_* sorts by when the failure was recorded, suite_* by suite name (any case).",
+              "title": "Sort"
             }
           },
           {
@@ -93735,6 +93891,61 @@
           }
         ],
         "summary": "Enable Client",
+        "tags": [
+          "OAuth"
+        ]
+      }
+    },
+    "/api/v1/oauth/connect-details": {
+      "get": {
+        "description": "What a person needs to connect their own assistant: the address to paste, and what a connection gets.\n\nThe addresses are the operator's ``MCP_OAUTH_RESOURCES``, the same list a token is checked against, so the\npage never shows an address a sign-in would be refused for. Like every route here it is a 404 while signing\nin from an assistant is off. Any signed-in person may read it; an API key or an assistant's token may not.",
+        "operationId": "connect_details_api_v1_oauth_connect_details_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectDetailsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Connect Details",
         "tags": [
           "OAuth"
         ]
@@ -105163,7 +105374,7 @@
     },
     "/api/v1/projects/{project_id}/reviews": {
       "get": {
-        "description": "The project's review queue, newest first. ``?state=pending_review`` for the open queue.\n\nThe body stays a bare list cut at ``limit``; the number of reviews\nmatching the filter is the ``X-Total-Count`` header.",
+        "description": "The project's review queue, newest first. ``?state=pending_review`` for the open queue.\n\nThe body stays a bare list cut at ``limit``; the number of reviews\nmatching the filter is the ``X-Total-Count`` header.\n\nEach row carries its run's build, suite, verdict and failure count\n(``run_*``, issue 994), read in one statement for the page.",
         "operationId": "list_reviews_api_v1_projects__project_id__reviews_get",
         "parameters": [
           {

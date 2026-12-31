@@ -13,7 +13,10 @@ The project's review queue, newest first. ``?state=pending_review`` for the open
 The body stays a bare list cut at ``limit``; the number of reviews
 matching the filter is the ``X-Total-Count`` header.
 
-Source: [backend/app/routers/reviews.py:260](../../../backend/app/routers/reviews.py#L260).
+Each row carries its run's build, suite, verdict and failure count
+(``run_*``, issue 994), read in one statement for the page.
+
+Source: [backend/app/routers/reviews.py:321](../../../backend/app/routers/reviews.py#L321).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -132,7 +135,7 @@ Get Review
 
 
 
-Source: [backend/app/routers/reviews.py:293](../../../backend/app/routers/reviews.py#L293).
+Source: [backend/app/routers/reviews.py:358](../../../backend/app/routers/reviews.py#L358).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_review_access.<locals>._check`.
 
@@ -219,7 +222,7 @@ Accept Review
 
 Accept an AI report. Its run becomes ``passed``.
 
-Source: [backend/app/routers/reviews.py:307](../../../backend/app/routers/reviews.py#L307).
+Source: [backend/app/routers/reviews.py:372](../../../backend/app/routers/reviews.py#L372).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_review_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -317,7 +320,7 @@ Reject Review
 
 Reject an AI report with a reason code. Its run becomes ``failed``.
 
-Source: [backend/app/routers/reviews.py:334](../../../backend/app/routers/reviews.py#L334).
+Source: [backend/app/routers/reviews.py:399](../../../backend/app/routers/reviews.py#L399).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_review_access.<locals>._check`, `require_role.<locals>._check`.
 
