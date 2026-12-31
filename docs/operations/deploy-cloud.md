@@ -99,7 +99,7 @@ Prepare metadata-dependent controllers before applying this Terraform to an exis
 
    For a cluster provisioned independently, pass the CIDR of each actual subnet selected for the ALB (for example, the subnets named by `alb.ingress.kubernetes.io/subnets` or tagged `kubernetes.io/role/elb`) instead of a security-group or client range. Use explicit AWS subnet notation: IPv4 prefixes may be /16 through /28, and IPv6 prefixes may be /44 through /64 in four-bit increments. Public BYOIP subnet ranges remain supported. The script rejects a missing value, bare address, malformed or duplicate network, unsuitable subnet size and unrestricted IPv4 or IPv6 source before any cluster mutation.
 
-The overlay installs a `gp3` StorageClass marked as the cluster default, uses ALB `target-type: ip` with `/health/live` health checks, redirects port 80 to 443, publishes the health endpoints by name (`/health/live`, `/health/ready`, `/health/version` and `/health/details`, not the whole `/health/` prefix), and keeps MCP on the same ALB group with a one-hour idle timeout. The deploy script adds the validated ALB subnet sources to `allow-frontend`, `allow-backend` and `allow-mcp` on their existing application ports; the model and datastore boundaries remain unchanged ([network policies](deploy-kubernetes.md#network-policies)).
+The overlay installs a `gp3` StorageClass marked as the cluster default, uses ALB `target-type: ip` with `/health/live` health checks, redirects port 80 to 443, publishes the health endpoints by name (`/health/live`, `/health/ready`, `/health/version`, `/health/details` and `/health/ingestion`, not the whole `/health/` prefix), and keeps MCP on the same ALB group with a one-hour idle timeout. The deploy script adds the validated ALB subnet sources to `allow-frontend`, `allow-backend` and `allow-mcp` on their existing application ports; the model and datastore boundaries remain unchanged ([network policies](deploy-kubernetes.md#network-policies)).
 
 ## Google GKE
 
@@ -109,7 +109,7 @@ The overlay installs a `gp3` StorageClass marked as the cluster default, uses AL
 4. Replace `REGION-docker.pkg.dev/PROJECT/...` in the overlay's `images:` block, or pass `--registry` to `deploy-k8s.sh`.
 5. Deploy with `scripts/deploy-k8s.sh --cloud=gcp ...`.
 
-The overlay switches to the GCE Ingress class with the `testlookup-cert` ManagedCertificate and the `testlookup-ip` address, redirects plain HTTP to HTTPS with a `FrontendConfig` (`redirectToHttps`), serves the MCP host from the same Ingress (and deletes the separate MCP Ingress), publishes the health endpoints by name (`/health/live`, `/health/ready`, `/health/version` and `/health/details`), enables container-native load balancing (`cloud.google.com/neg`) on the backend, frontend and MCP Services, adds a `BackendConfig` with a one-hour timeout and `/health/live` health check for MCP, and sets `TRUSTED_PROXY_IPS` to Google's front-end and health-check ranges, `35.191.0.0/16` and `130.211.0.0/22`. The load balancer reaches the pods directly, so the overlay also admits those two ranges in `allow-frontend`, `allow-backend` and `allow-mcp`.
+The overlay switches to the GCE Ingress class with the `testlookup-cert` ManagedCertificate and the `testlookup-ip` address, redirects plain HTTP to HTTPS with a `FrontendConfig` (`redirectToHttps`), serves the MCP host from the same Ingress (and deletes the separate MCP Ingress), publishes the health endpoints by name (`/health/live`, `/health/ready`, `/health/version`, `/health/details` and `/health/ingestion`), enables container-native load balancing (`cloud.google.com/neg`) on the backend, frontend and MCP Services, adds a `BackendConfig` with a one-hour timeout and `/health/live` health check for MCP, and sets `TRUSTED_PROXY_IPS` to Google's front-end and health-check ranges, `35.191.0.0/16` and `130.211.0.0/22`. The load balancer reaches the pods directly, so the overlay also admits those two ranges in `allow-frontend`, `allow-backend` and `allow-mcp`.
 
 ## Azure AKS
 
@@ -118,7 +118,7 @@ The overlay switches to the GCE Ingress class with the `testlookup-cert` Managed
 3. Replace `REGISTRY.azurecr.io` in the overlay's `images:` block and the hosts.
 4. Deploy with `scripts/deploy-k8s.sh --cloud=azure ...`.
 
-The overlay keeps the NGINX annotations from the base (120-second proxy timeouts, 100 MB request bodies, TLS redirect), publishes the health endpoints by name (`/health/live`, `/health/ready`, `/health/version` and `/health/details`) and pins PVCs to `managed-csi`. Azure Blob Storage is not S3-compatible on its own; use an S3-compatible gateway or store.
+The overlay keeps the NGINX annotations from the base (120-second proxy timeouts, 100 MB request bodies, TLS redirect), publishes the health endpoints by name (`/health/live`, `/health/ready`, `/health/version`, `/health/details` and `/health/ingestion`) and pins PVCs to `managed-csi`. Azure Blob Storage is not S3-compatible on its own; use an S3-compatible gateway or store.
 
 ## Related
 

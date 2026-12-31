@@ -38,7 +38,7 @@ OVERLAYS = ROOT / "k8s" / "overlays"
 APP_HOST = "testlookup.example.com"
 MCP_HOST = "testlookup-mcp.example.com"
 DIAGNOSTICS = "testlookup-backend-diagnostics"
-PUBLISHED_HEALTH = {"/health/live", "/health/ready", "/health/version", "/health/details"}
+PUBLISHED_HEALTH = {"/health/live", "/health/ready", "/health/version", "/health/details", "/health/ingestion"}
 CLOUD_OVERLAYS = ("aws-eks", "gcp-gke", "azure-aks")
 FRONTEND_CONFIG_ANNOTATION = "networking.gke.io/v1beta1.FrontendConfig"
 

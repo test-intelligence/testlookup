@@ -223,7 +223,7 @@ changes.
 - **Redis and MongoDB need a password.** Step 4c of the deploy generates both on the first run after this change, adds them to the `testlookup-secrets` Secret and to the credentials file, creates the MongoDB root user in the running database, and only then applies the manifests that turn authentication on. A later run keeps the values. `kubectl exec ... redis-cli` keeps working; `mongosh` in the MongoDB pod needs `-u testlookup_root -p --authenticationDatabase admin`. Applying `k8s/overlays/k3s` by hand to an existing install is not supported, and a site patch that replaces the Redis `command` must keep `--requirepass`.
 - **Images are deployed by digest.** The overlay the script renders pins each TestLookup image as `@sha256:...`, so a later push under the same tag is not pulled. A site patch may not set a TestLookup image.
 - **Only Traefik reaches the site's pods.** The NetworkPolicy admits `kube-system` pods labelled `app.kubernetes.io/name=traefik` to the frontend (8080) and the backend (8000). Step 0 stops if no such pod exists; `SKIP_TRAEFIK_LABEL_CHECK=true` skips the check for a differently labelled ingress controller, which then needs a site patch. MCP is reached with `kubectl port-forward` only.
-- **Health paths.** The ingress publishes `/health/live`, `/health/ready`, `/health/version` and `/health/details` (the last needs a sign-in).
+- **Health paths.** The ingress publishes `/health/live`, `/health/ready`, `/health/version`, `/health/details` and `/health/ingestion` (the last two need a sign-in).
 - **The image registry** the script deploys is still plain HTTP with no login on a NodePort; keep that port off untrusted networks.
 
 ## Troubleshooting

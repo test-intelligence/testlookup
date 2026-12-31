@@ -94,9 +94,9 @@ spec:
     termination: edge
 ---
 # One Route per published health endpoint. A Route path is a prefix match with
-# no exact mode, so a single Route at /health/ also published /health/ingestion
-# and every health endpoint added later. Each of these still matches sub-paths
-# of itself (/health/live/x), which reach nothing. All four go to the
+# no exact mode, so a single Route at /health/ also published every health
+# endpoint added later. Each of these still matches sub-paths
+# of itself (/health/live/x), which reach nothing. All five go to the
 # diagnostics Service, as in the Ingress.
 apiVersion: route.openshift.io/v1
 kind: Route
@@ -162,6 +162,24 @@ metadata:
 spec:
   host: testlookup-api.apps.example.com
   path: /health/details
+  to:
+    kind: Service
+    name: testlookup-backend-diagnostics
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: testlookup-api-health-ingestion
+  namespace: testlookup
+  annotations:
+    haproxy.router.openshift.io/hsts_header: "max-age=31536000"
+spec:
+  host: testlookup-api.apps.example.com
+  path: /health/ingestion
   to:
     kind: Service
     name: testlookup-backend-diagnostics
