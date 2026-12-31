@@ -6,9 +6,15 @@ import {
   UTF8_BOM,
   applyLabel,
   changedFieldsLine,
+  countedAs,
   duplicateTarget,
   filterRows,
   headerReportLines,
+  IMPORT_ACCEPT,
+  isArchive,
+  isFeatureFile,
+  numberedByLine,
+  sourceLine,
   importToast,
   outcomeChips,
   outcomeLabel,
@@ -58,6 +64,29 @@ describe('importCasesModel', () => {
     expect(duplicateTarget({ case_id: '1a2b3c4d-1111-2222-3333-444455556666', title: 'Login works' })).toBe('TC-1a2b3c Login works')
     expect(duplicateTarget({ row: 7 })).toBe('row 7')
     expect(duplicateTarget(null)).toBeNull()
+  })
+
+  it('counts scenarios and names lines for a feature file', () => {
+    expect(summaryLine({ rows: 1, create: 1, duplicate: 0, invalid: 0 }, 'create', 'gherkin')).toBe('1 scenario: 1 to create · 0 duplicates · 0 invalid')
+    const counts = { rows: 6, create: 1, created: 1, updated: 0, unchanged: 2, duplicate: 3, invalid: 0 }
+    expect(resultLine(counts, 'upsert', false, 'gherkin')).toBe('1 case imported as Draft. 0 cases updated. 2 scenarios had no changes. 3 scenarios were not applied.')
+    expect(resultLine(counts, 'create', false, 'gherkin')).toBe('1 case imported as Draft. 5 scenarios were not imported.')
+    expect(headerReportLines({ recognised: ['Feature'], ignored: ['Comments'], unknown: [] }, 'gherkin')).toEqual({ ignored: 'Not imported: Comments', unknown: null })
+    expect(duplicateTarget({ row: 7 }, 'gherkin')).toBe('line 7')
+    expect([isFeatureFile('a.Feature'), isFeatureFile('feature.csv'), isFeatureFile(undefined)]).toEqual([true, false, false])
+  })
+
+  it('counts rows and names files for several feature files', () => {
+    expect(IMPORT_ACCEPT).toBe('.csv,.xlsx,.feature,.zip')
+    expect([isArchive('Features.ZIP'), isArchive('a.feature'), isArchive(undefined)]).toEqual([true, false, false])
+    expect(isFeatureFile('features.zip')).toBe(true)
+    // A row of an archive can be a whole file that was not read: the counts are of rows.
+    expect([countedAs('gherkin', 'features.zip'), countedAs('gherkin', 'a.feature'), countedAs('csv', 'a.csv')]).toEqual([undefined, 'gherkin', 'csv'])
+    expect([numberedByLine('gherkin'), numberedByLine('gherkin', true), numberedByLine('csv')]).toEqual([true, false, false])
+    expect(duplicateTarget({ row: 7 }, 'gherkin', true)).toBe('row 7')
+    expect(sourceLine({ source_file: 'shop/pay.feature', source_line: 12 })).toBe('shop/pay.feature, line 12')
+    expect(sourceLine({ source_file: 'broken.feature', source_line: null })).toBe('broken.feature')
+    expect([sourceLine({}), sourceLine({ source_file: null, source_line: 4 })]).toEqual([null, null])
   })
 
   it('builds the template from the one header list (the server parity test reads it)', () => {

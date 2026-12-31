@@ -30,6 +30,7 @@ import { opened } from '../lib/inPage'
 import { assertHermetic, cardByHeading, PINNED_TALL, THEMES_WITH_PAPER, visualRegion, type ApiHandlers, type Theme } from '../lib/production-pages'
 import { networkQuiet, openRollout } from '../lib/rollout'
 import { bigCheck, caseImportsWorld, earlierImports, importId } from './production/fixtures-case-imports'
+import { FEATURE, FEATURE_FILE, FEATURES_ZIP, featureDryRun, featuresAnswer } from './production/fixtures-feature-import'
 import { TOOL_FILE, importMappingWorld, savedMappingRow, toolCsv } from './production/fixtures-import-mapping'
 import {
   caseFiltersWorld,
@@ -125,11 +126,40 @@ for (const theme of THEMES_WITH_PAPER) {
     const { api, errors } = await openTm(page, { theme, handlers: world.handlers, role: 'TESTER' })
     await page.getByRole('button', { name: 'Import', exact: true }).click()
     const section = page.locator('[data-tm-import]')
-    await section.locator('input[type="file"]').setInputFiles({ name: IMPORT_FILE_NAME, mimeType: 'text/csv', buffer: Buffer.from(importCsv(), 'utf8') })
+    await section.locator('[data-import-file]').setInputFiles({ name: IMPORT_FILE_NAME, mimeType: 'text/csv', buffer: Buffer.from(importCsv(), 'utf8') })
     await expect(section.locator('[data-import-summary]')).toHaveText('20 rows: 16 to create · 1 duplicate · 3 invalid')
     await networkQuiet(page, api)
     await blur(page)
     await visualRegion(page, 'tm-import-preview', theme, section)
+    assertHermetic(api, errors)
+  })
+
+  test(`the Import preview of a feature file — ${theme}`, async ({ page }) => {
+    const world = importWorld({ role: 'TESTER', dryRun: featureDryRun() })
+    const { api, errors } = await openTm(page, { theme, handlers: world.handlers, role: 'TESTER' })
+    await page.getByRole('button', { name: 'Import', exact: true }).click()
+    const section = page.locator('[data-tm-import]')
+    await section.locator('[data-import-file]').setInputFiles({ name: FEATURE_FILE, mimeType: 'text/plain', buffer: Buffer.from(FEATURE, 'utf8') })
+    await expect(section.locator('[data-import-summary]')).toHaveText('5 scenarios: 3 to create · 1 duplicate · 1 invalid')
+    await networkQuiet(page, api)
+    await blur(page)
+    await visualRegion(page, 'tm-import-feature', theme, section)
+    assertHermetic(api, errors)
+  })
+
+  test(`the Import preview of a zip of feature files, as an update — ${theme}`, async ({ page }) => {
+    const world = importWorld({ role: 'TESTER', answer: (mode, applied) => featuresAnswer(mode, applied) })
+    const { api, errors } = await openTm(page, { theme, handlers: world.handlers, role: 'TESTER' })
+    await page.getByRole('button', { name: 'Import', exact: true }).click()
+    const section = page.locator('[data-tm-import]')
+    await section.getByRole('radio', { name: /^Update existing cases/ }).check()
+    // A `.zip` is read by the server: the fixture answers for `FEATURE_FILES`, whatever the bytes.
+    await section.locator('[data-import-file]').setInputFiles({ name: FEATURES_ZIP, mimeType: 'application/zip', buffer: Buffer.from('PK') })
+    await expect(section.locator('[data-import-summary]')).toHaveText('7 rows: 4 to create · 1 to update · 0 unchanged · 0 conflicts · 0 duplicates · 2 invalid')
+    await section.locator('[data-import-row="2"] [data-import-changes-toggle]').click()
+    await networkQuiet(page, api)
+    await blur(page)
+    await visualRegion(page, 'tm-import-features', theme, section)
     assertHermetic(api, errors)
   })
 
@@ -140,7 +170,7 @@ for (const theme of THEMES_WITH_PAPER) {
     await page.getByRole('button', { name: 'Import', exact: true }).click()
     const section = page.locator('[data-tm-import]')
     await section.getByLabel('Saved mapping', { exact: true }).selectOption({ label: 'Old tool' })
-    await section.locator('input[type="file"]').setInputFiles({ name: TOOL_FILE, mimeType: 'text/csv', buffer: Buffer.from(toolCsv(), 'utf8') })
+    await section.locator('[data-import-file]').setInputFiles({ name: TOOL_FILE, mimeType: 'text/csv', buffer: Buffer.from(toolCsv(), 'utf8') })
     await expect(section.locator('[data-import-summary]')).toHaveText('5 rows: 2 to create · 0 duplicates · 3 invalid')
     const step = section.locator('[data-import-mapping]')
     await step.getByLabel('Import the priority Must have as').selectOption('critical')

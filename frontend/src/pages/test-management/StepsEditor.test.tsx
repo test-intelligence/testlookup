@@ -20,11 +20,11 @@ const PATH = '/api/v1/test-management/shared-steps'
 const onButton = vi.fn()
 const SAVED = numbered([step(1, 'Pay'), ...from(LOGIN_STEPS)])
 
-function Form({ steps, uses, canShare, projectId = 'project-1' }: { steps: TestStep[]; uses?: SharedStepUse[]; canShare?: boolean; projectId?: string | null }) {
+function Form({ steps, uses, canShare, columns, projectId = 'project-1' }: { steps: TestStep[]; uses?: SharedStepUse[]; canShare?: boolean; columns?: 1 | 2; projectId?: string | null }) {
   const [rows, setRows] = useState(() => stepForms(steps, uses))
   return (
     <>
-      <StepsEditor projectId={projectId} steps={rows} onChange={(change) => setRows(change)} onButton={onButton} canShare={canShare} />
+      <StepsEditor projectId={projectId} steps={rows} onChange={(change) => setRows(change)} onButton={onButton} canShare={canShare} columns={columns} />
       <output>{JSON.stringify(stepsBody(rows))}</output>
     </>
   )
@@ -114,6 +114,32 @@ describe('shared steps in a form', () => {
     expect(screen.getByRole('button', { name: 'Add step' })).toBeInTheDocument()
     expect(screen.queryByRole('combobox')).toBeNull()
     expect(http.getData).not.toHaveBeenCalled()
+  })
+})
+
+describe('a step of several lines, as a feature file has them', () => {
+  const TABLE = 'Given these items\n| tea  | 3.50 |\n| milk | 1.20 |'
+
+  it.each([1, 2] as const)('keeps its lines while it is edited, in %i column(s)', (columns) => {
+    show({ steps: [step(1, TABLE), step(2, 'Pay')], columns })
+    const action = screen.getByLabelText('Step 1 action')
+    expect(action).toHaveValue(TABLE)
+    fireEvent.change(action, { target: { value: `${TABLE}\n| jam  | 2.00 |` } })
+    expect(body()[0].action).toBe(`${TABLE}\n| jam  | 2.00 |`)
+    // It stays the same box when its last line break goes.
+    fireEvent.change(action, { target: { value: 'Given tea' } })
+    expect(screen.getByLabelText('Step 1 action')).toBe(action)
+    expect(body()[0].action).toBe('Given tea')
+  })
+
+  it('is typed in one line where it has one', () => {
+    show({ steps: [step(1, 'Pay')], columns: 2 })
+    expect(screen.getByLabelText('Step 1 action').tagName).toBe('INPUT')
+  })
+
+  it('reads with its lines and its spaces', () => {
+    render(<MemoryRouter><CaseSteps steps={[step(1, TABLE)]} /></MemoryRouter>)
+    expect(screen.getByText((_text, element) => element?.textContent === TABLE)).toHaveClass('whitespace-pre-wrap')
   })
 })
 

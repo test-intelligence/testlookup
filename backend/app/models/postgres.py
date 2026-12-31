@@ -10553,7 +10553,7 @@ class TestCaseExportJob(Base):
 
 
 class TestCaseImport(Base):
-    """One import of test cases (TM-1 I3, I7; migrations 0318 and 0319), or the undo of one.
+    """One import of test cases (TM-1 I3, I7; migrations 0318 to 0320), or the undo of one.
 
     Every import that changed a case is recorded, whether it ran in the request
     or in a worker (``background``). A background import starts as a ``check``,
@@ -10574,7 +10574,7 @@ class TestCaseImport(Base):
             "status IN ('queued', 'running', 'checked', 'succeeded', 'cancelled', 'failed')",
             name="ck_tci_status",
         ),
-        CheckConstraint("format IN ('csv', 'xlsx')", name="ck_tci_format"),
+        CheckConstraint("format IN ('csv', 'xlsx', 'gherkin')", name="ck_tci_format"),
         CheckConstraint("mode IN ('create', 'upsert')", name="ck_tci_mode"),
         CheckConstraint("(kind = 'undo') = (undoes_id IS NOT NULL)", name="ck_tci_undoes"),
         # one queued / running import per project (409 import_running)
