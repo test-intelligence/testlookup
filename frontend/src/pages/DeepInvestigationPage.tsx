@@ -1040,8 +1040,9 @@ export function InvestigationKpiStrip({ model }: { model: DeepModel }) {
             hint="Likely clusters"
             metric={{ value: model.preScanClusters }}
             // W14 AGT-07: these are the LAST ANALYSIS's clusters; "pre-scan" now names the real pre-scan.
-            // "conf", not "avg conf": on CI's DejaVu the longer caption cut the number off the tile.
-            caption={<>last analysis · confidence {avgConfidence != null ? confidenceText(avgConfidence) : '—'}</>}
+            // No figure here: the average confidence is the Confidence tile's own value, two tiles along, and
+            // with it ("· confidence 71%") the caption was cut off on CI's wider DejaVu ("· confiden…").
+            caption={<>from the last analysis</>}
             sparkline={severityGauge}
           />,
           <InputTile

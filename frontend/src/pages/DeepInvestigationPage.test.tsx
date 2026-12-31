@@ -415,8 +415,9 @@ describe('InvestigationKpiStrip — glyphs from real numbers only', () => {
       preScanClusters: 0, preScanAvgConfidence: 0, proposedClusters: [], severityCounts: { p0: 0, p1: 0, p2: 0, p3: 0 },
     })} />)
     const likely = kpiCell('Likely clusters')
-    expect(likely).toHaveTextContent('last analysis · confidence —')
-    expect(likely).not.toHaveTextContent('0.00')
+    // The tile says whose clusters they are and carries no confidence figure (the Confidence tile's own value).
+    expect(likely).toHaveTextContent('from the last analysis')
+    expect(likely).not.toHaveTextContent(/confidence|0\.00/)
     // "Avg cluster confidence" says "—" in the neutral tone: not measured is not a bad reading.
     const value = within(kpiCell('Avg cluster confidence')).getByText('—')
     expect(declaredInk(value)).toBe('var(--color-text)')
@@ -709,7 +710,9 @@ describe('DeepInvestigationPage — only what it really does', () => {
     expect(avg).not.toHaveTextContent(/0\.\d/)
     expect(within(avg).getByRole('meter')).toHaveAttribute('aria-valuetext', '74% of 100%; target 70%')
     const likely = kpi('Likely clusters')
-    expect(likely).toHaveTextContent('last analysis · confidence 74%')
+    // The average is on the Confidence tile only: with it this caption was cut off on CI's font ("· confiden…").
+    expect(likely).toHaveTextContent('from the last analysis')
+    expect(likely).not.toHaveTextContent('74%')
     expect(likely).toHaveTextContent('1 P0 · 1 P2 · 1 unscored')
   })
 
@@ -721,7 +724,7 @@ describe('DeepInvestigationPage — only what it really does', () => {
     expect(avg).not.toHaveTextContent(/\d\.\d{2}/)
     expect(declaredInk(within(avg).getByText('—'))).toBe('var(--color-text)')
     expect(within(avg).queryByRole('meter')).toBeNull()
-    expect(kpi('Likely clusters')).toHaveTextContent('last analysis · confidence —')
+    expect(kpi('Likely clusters')).toHaveTextContent('from the last analysis')
     // W14 AGT-07: the Pre-scan facet is the server's error-signature pre-scan, not the clusters relabelled.
     expect(screen.getByRole('region', { name: 'Investigation verdict' })).toHaveTextContent(/Pre-scan3 groupsby signature/)
     vi.mocked(usePreScan).mockReturnValue(idleSwr())
