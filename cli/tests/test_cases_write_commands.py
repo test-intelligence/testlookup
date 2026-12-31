@@ -7,8 +7,10 @@ server's own words.
 """
 from __future__ import annotations
 
+import io
 import json
 import re
+import zipfile
 
 import httpx
 import pytest
@@ -16,6 +18,7 @@ from typer.testing import CliRunner
 
 from testlookup_cli import client
 from testlookup_cli.app import app
+from testlookup_cli.commands import case_writes
 
 P1 = "11111111-1111-4111-8111-111111111111"
 C1 = "1a2b3c4d-0000-4000-8000-000000000001"
@@ -270,6 +273,97 @@ def test_a_row_that_cannot_be_saved_stops_the_import(server, sheet):
     assert "Row 4 (Refund): Priority must be one of critical, high, medium, low." in said
     assert "Row 5 (Pay): The case is at version 4, not 3." in said
     assert "Nothing was imported: 2 rows cannot be saved." in said
+
+
+def test_a_feature_file_is_sent_as_it_is_and_its_scenarios_are_named_by_their_line(server, tmp_path):
+    path = tmp_path / "checkout.feature"
+    path.write_text("Feature: Checkout\n  Scenario:\n    Given a basket\n", encoding="utf-8")
+    nameless = {"row": 2, "outcome": "invalid", "title": "", "reasons": ["The scenario needs a name (3 to 500 characters)."]}
+    server["imports"] = [{**_report(True, [nameless], create=4, invalid=1), "format": "gherkin", "mapping_report": None}]
+    result, said = _run("import", str(path), "-p", P1)
+    assert result.exit_code == 2, said
+    assert b'filename="checkout.feature"' in server["calls"][-1][3] and b"Feature: Checkout" in server["calls"][-1][3]
+    assert "Line 2: The scenario needs a name (3 to 500 characters)." in said and "Row" not in said
+    assert "Nothing was imported: 1 scenario cannot be saved." in said
+
+
+def _sent_zip(server) -> zipfile.ZipFile:
+    body = server["calls"][-1][3]
+    return zipfile.ZipFile(io.BytesIO(body[body.index(b"PK\x03\x04"):body.rindex(b"PK\x05\x06") + 22]))
+
+
+def test_a_folder_is_sent_as_one_zip_of_its_feature_files(server, tmp_path):
+    folder = tmp_path / "features"
+    files = {
+        "login.feature": "Feature: Login\n", "shop/Pay.FEATURE": "Feature: Pay\n", "README.md": "x", "shop/steps.py": "x",
+        "node_modules/pkg/a.feature": "x", ".git/b.feature": "x", "shop/.drafts/c.feature": "x",
+    }
+    for name, content in files.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(content, encoding="utf-8")
+    # What the folder points at is not sent: a link to a file elsewhere, and a link to a folder elsewhere.
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "private.feature").write_text("not for the server", encoding="utf-8")
+    (folder / "linked.feature").symlink_to(tmp_path / "elsewhere" / "private.feature")
+    (folder / "linked").symlink_to(tmp_path / "elsewhere", target_is_directory=True)
+    (folder / ".hidden.feature").write_text("x", encoding="utf-8")
+    unread = {"row": 1, "outcome": "invalid", "title": None, "source_file": "login.feature", "source_line": None,
+              "reasons": ["The feature file could not be read. Line 2: 'x' is not expected here."]}
+    nameless = {"row": 3, "outcome": "invalid", "title": "", "source_file": "shop/Pay.FEATURE", "source_line": 7,
+                "reasons": ["The scenario needs a name (3 to 500 characters)."]}
+    server["imports"] = [{**_report(True, [unread, nameless], create=2, invalid=2), "format": "gherkin", "mapping_report": None}]
+    result, said = _run("import", str(folder), "-p", P1, "--update")
+    assert result.exit_code == 2, said
+    assert b'filename="features.zip"' in server["calls"][-1][3] and _imports(server)[-1]["mode"] == "upsert"
+    with _sent_zip(server) as sent:
+        assert sent.namelist() == ["login.feature", "shop/Pay.FEATURE"]
+        assert sent.read("shop/Pay.FEATURE") == b"Feature: Pay\n"
+    assert "login.feature: The feature file could not be read. Line 2: 'x' is not expected here." in said
+    assert "shop/Pay.FEATURE, line 7: The scenario needs a name (3 to 500 characters)." in said
+    assert "Nothing was imported: 2 rows cannot be saved." in said and "Row 3" not in said
+    assert not list(tmp_path.glob("**/*.zip"))                                 # the zip was never put beside the files
+    assert b"not for the server" not in server["calls"][-1][3]
+
+
+def test_a_folder_with_more_feature_files_than_one_import_takes_sends_nothing(server, tmp_path, monkeypatch):
+    for name in ("a.feature", "b.feature"):
+        (tmp_path / name).write_text("Feature: F\n" + "#" * 600, encoding="utf-8")
+    (tmp_path / "notes.txt").write_text("x" * 5000, encoding="utf-8")           # not a feature file: not counted
+    monkeypatch.setattr(case_writes, "FEATURES_MAX_BYTES", 1300)
+    server["imports"] = [{**_report(True, [], create=0), "format": "gherkin", "mapping_report": None}]
+    assert _run("import", str(tmp_path), "-p", P1, "--dry-run")[0].exit_code == 0 and len(server["calls"]) == 1
+    monkeypatch.setattr(case_writes, "FEATURES_MAX_BYTES", 1200)
+    result, said = _run("import", str(tmp_path), "-p", P1, "--dry-run")
+    assert result.exit_code == 2 and "The feature files come to more than 20 MB together. Import them in parts." in said
+    assert len(server["calls"]) == 1
+    monkeypatch.setattr(case_writes, "FEATURES_MAX_BYTES", 1300)
+    monkeypatch.setattr(case_writes, "FEATURES_MAX_FILES", 1)
+    result, said = _run("import", str(tmp_path), "-p", P1, "--dry-run")
+    assert result.exit_code == 2 and "There are more than 20,000 feature files. Import them in parts." in said
+    assert len(server["calls"]) == 1
+    assert (case_writes.FEATURES_MAX_BYTES, case_writes.FEATURES_MAX_FILES) == (1300, 1)
+
+
+def test_a_folder_without_a_feature_file_sends_nothing(server, tmp_path):
+    (tmp_path / "docs" / "node_modules").mkdir(parents=True)
+    (tmp_path / "docs" / "node_modules" / "a.feature").write_text("Feature: A\n", encoding="utf-8")
+    (tmp_path / "docs" / "notes.txt").write_text("x", encoding="utf-8")
+    result, said = _run("import", str(tmp_path / "docs"), "-p", P1)
+    assert result.exit_code == 2 and "The folder has no .feature file." in said
+    assert server["calls"] == []
+
+
+def test_a_zip_is_sent_as_it_is_and_a_row_of_it_says_its_file(server, tmp_path):
+    path = tmp_path / "features.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("a.feature", "Feature: A\n  Scenario: One\n")
+    update = {"row": 2, "outcome": "update", "title": "One", "source_file": "a.feature", "source_line": 2,
+              "changed_fields": ["steps"], "changes": None}
+    server["imports"] = [{**_report(True, [update], update=1), "format": "gherkin", "mapping_report": None}]
+    result, said = _run("import", str(path), "-p", P1, "--update", "--dry-run")
+    assert result.exit_code == 0, said
+    assert server["calls"][-1][3].count(path.read_bytes()) == 1
+    assert "a.feature, line 2 (One): steps" in said and "features.zip: 0 cases to add, 1 to update, 0 unchanged." in said
 
 
 def test_partial_imports_the_rest_and_still_names_the_rows(server, sheet):

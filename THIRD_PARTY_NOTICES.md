@@ -116,6 +116,7 @@ Apache-2.0, MIT or MPL-2.0 and is used under Apache-2.0.
 | `fastapi` | MIT | backend |
 | `flower` | BSD-3-Clause | backend |
 | `freezegun` | Apache-2.0 | backend |
+| `gherkin-official` | MIT | backend |
 | `gunicorn` | MIT | backend |
 | `httpcore` | BSD-3-Clause | backend |
 | `httpx` | BSD-3-Clause | backend, cli, client, mcp |

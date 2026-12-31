@@ -3,7 +3,7 @@
  * added, one block each, and shared steps (TM-6 L2) put in from a list. Shared
  * steps read as they are; they move and go as one.
  */
-import { useId, useState } from 'react'
+import { useId, useState, type ComponentProps } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2, Unlink } from 'lucide-react'
 import { useSharedStepsList } from '@/hooks/useSharedSteps'
 import { sharedStepsService } from '@/services/sharedStepsService'
@@ -22,6 +22,17 @@ const ICON_BUTTON =
   'disabled:opacity-40 disabled:pointer-events-none'
 const TEXT_BUTTON = 'inline-flex items-center gap-1 text-xs text-[var(--color-text)] hover:text-[var(--color-text-secondary)] disabled:opacity-50'
 const ICON = 'h-3.5 w-3.5'
+
+/** One line to type in. Text that came with several, as an imported step with a table does, keeps them. */
+function StepLine({ onChange, ...box }: Pick<ComponentProps<'input'>, 'aria-label' | 'placeholder'> & {
+  value: string
+  onChange: (event: { target: { value: string } }) => void
+}) {
+  const [several] = useState(() => box.value.includes('\n'))
+  return several
+    ? <textarea {...box} onChange={onChange} className="input h-14 min-w-0 flex-1 resize-y text-xs" />
+    : <input {...box} onChange={onChange} className="input min-w-0 flex-1 text-xs" />
+}
 
 /** Up, down and remove, for a step or for shared steps. */
 function BlockButtons({ what, first, last, onMove, onRemove }: {
@@ -127,7 +138,7 @@ export default function StepsEditor({ projectId, steps, onChange, onButton, colu
                   {block.steps.map((one, offset) => (
                     <li key={one.key} className="flex gap-1 [overflow-wrap:anywhere]">
                       <span className="w-6 shrink-0 text-[var(--color-text-muted)]">#{n + offset}</span>
-                      <span className="min-w-0 whitespace-pre-line text-[var(--color-text-secondary)]">
+                      <span className="min-w-0 whitespace-pre-wrap text-[var(--color-text-secondary)]">
                         {one.action}
                         {one.expected_result && <span className="block text-[var(--color-text-muted)]">Expected: {one.expected_result}</span>}
                       </span>
@@ -145,9 +156,9 @@ export default function StepsEditor({ projectId, steps, onChange, onButton, colu
             return (
               <div key={step.key} data-edit-step={n} className="flex items-center gap-1.5 rounded-lg bg-[var(--color-bg-secondary)] p-2">
                 <span className="w-6 shrink-0 text-xs text-[var(--color-text-muted)]">#{n}</span>
-                <input className="input min-w-0 flex-1 text-xs" aria-label={`Step ${n} action`} placeholder="Action" value={step.action} onChange={type('action')} />
-                <input
-                  className="input min-w-0 flex-1 text-xs" aria-label={`Step ${n} expected result`} placeholder="Expected result"
+                <StepLine aria-label={`Step ${n} action`} placeholder="Action" value={step.action} onChange={type('action')} />
+                <StepLine
+                  aria-label={`Step ${n} expected result`} placeholder="Expected result"
                   value={step.expected_result} onChange={type('expected_result')}
                 />
                 {buttons}
