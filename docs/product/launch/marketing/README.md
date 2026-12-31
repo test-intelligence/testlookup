@@ -15,6 +15,7 @@ Copy and graphics for announcing TestLookup: open-source, self-hosted software t
 | [For a QA engineer](one-pager-qa-engineer.md) | One page for the person who triages failures | Role pages, outreach |
 | [For a QA lead or release manager](one-pager-qa-lead-release-manager.md) | One page for the person who decides on a release | Role pages, outreach |
 | [For a platform administrator](one-pager-platform-administrator.md) | One page for the person who installs and runs it | Role pages, outreach |
+| [Brief for decision makers](brief-decision-makers.md) | One page for the person who decides whether a team should try it: cost, control over AI, security facts, what it asks of you and what it does not do | Outreach to engineering, quality and security leaders |
 | [Comparison notes](comparison-notes.md) | How TestLookup fits beside the kinds of tool a team already has, and when it is not the right choice | An evaluation page, sales conversations |
 | [Graphics](graphics/README.md) | The product overview graphic and five social cards, with their sources | The announcement, link previews, social posts |
 
