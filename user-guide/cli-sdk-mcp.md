@@ -6,7 +6,7 @@ Three programmatic surfaces wrap the same REST API the dashboard uses. Pick by c
 |---|---|---|
 | [`testlookup` CLI](#the-cli) | Terminals and CI shell steps | [cli/README.md](../cli/README.md) |
 | [Reporter SDKs](#the-sdks) | Test frameworks streaming results live (Python, Java, JS/TS, Go) | [client/README.md](../client/README.md) and the per-SDK READMEs below |
-| [MCP server](#the-mcp-server) | AI assistants and agents (Claude Desktop, Claude Code, Cursor, agent frameworks) | [mcp/README.md](../mcp/README.md) |
+| [MCP server](#the-mcp-server) | AI assistants and agents (Claude Desktop, Claude Code, Cursor, VS Code, agent frameworks) | [mcp/README.md](../mcp/README.md) |
 
 None of them is published to a package registry. A TestLookup deployment serves the CLI as a wheel (see [The CLI](#the-cli)) and the SDKs as downloads (`GET /api/v1/sdk/python`, `/java`, `/js` and `/go`, also behind the download button on **Runs → Live**); the MCP server installs from a clone of the repository (`https://github.com/test-intelligence/testlookup`), and so can everything else.
 
@@ -144,7 +144,7 @@ For charts, `get_chart_data` returns the same series the report pages draw: a me
 
 Beyond reads, the server has **write-path tools** so an agent can close the triage loop: propose and release quarantines (approval stays with a QA Lead), bulk-promote recovered tests, preview a deduplicated Jira defect (`create_defect` never files the issue; a signed-in person reviews and submits it in TestLookup), correct AI classifications, reassign failures, and manage the notification transition policy. Sensitive writes do not run unattended: the first call returns a review URL and an `approval_id`, a person opens the URL in a signed-in browser and enters a code from an enrolled MFA authenticator, and the agent then repeats the call with the `approval_id` (see [mcp/README.md](../mcp/README.md)). Stdio writes run under its configured login; network writes run under the presenting client's validated bearer token. Both are audit-logged with that identity.
 
-Typical assistant workflows: "why did last night's run fail?" (runs and analysis tools), "is this build safe to release?" (release tools), "which tests should we quarantine?" (quarantine and flakiness tools). The full tool, resource and prompt reference and the environment variables are in [mcp/README.md](../mcp/README.md); client setup (Claude Code, Claude Desktop, Cursor, SSE) and worked end-to-end recipes are in the **[Agent cookbook](agent-cookbook.md)**.
+Typical assistant workflows: "why did last night's run fail?" (runs and analysis tools), "is this build safe to release?" (release tools), "which tests should we quarantine?" (quarantine and flakiness tools). The full tool, resource and prompt reference and the environment variables are in [mcp/README.md](../mcp/README.md); client setup (Claude Code, Claude Desktop, Cursor, VS Code, SSE) and worked end-to-end recipes are in the **[Agent cookbook](agent-cookbook.md)**.
 
 ## Invoke an agent with inline input
 

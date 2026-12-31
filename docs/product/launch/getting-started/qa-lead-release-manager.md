@@ -10,7 +10,7 @@ TestLookup records two different verdicts. Keep them apart from the start:
 |---|---|---|
 | Covers | One test run | Every run linked to one release |
 | Values | `GO`, `CONDITIONAL_GO`, `NO_GO` | `GO`, `NO_GO`, `NOT_EVALUATED` |
-| Rule | Gate policy, or built-in defaults | One fixed rule, no policy |
+| Rule | Gate policy, or built-in defaults | One fixed rule; two gate policy settings can make it stricter |
 | When | Computed for each run | Recorded when someone presses **Evaluate gate** |
 | Override | Yes, by a QA lead, with a reason | No. Evaluate again |
 | Page | **Release gate** | **Releases** |

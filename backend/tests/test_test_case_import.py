@@ -187,7 +187,7 @@ async def test_duplicates_aliases_kept_severity_and_a_bad_automated_flag():
     assert rows[0]["outcome"] == "duplicate" and rows[0]["reasons"] == [v.IMPORT_DUPLICATE_EXISTING]
     assert rows[0]["duplicate_of"] == {"case_id": existing[0].id, "title": "Already here"}
     assert rows[1]["outcome"] == "create"
-    assert rows[1]["warnings"] == [v.IMPORT_WARN_SEVERITY.format(value="medium")]
+    assert rows[1]["warnings"] == [v.IMPORT_WARN_SEVERITY.format(value="medium", normalized="medium")]
     assert rows[2]["outcome"] == "duplicate" and rows[2]["duplicate_of"] == {"row": 3}
     assert rows[2]["reasons"] == [v.IMPORT_DUPLICATE_ROW.format(row=3)]
     assert rows[3]["outcome"] == "invalid" and rows[3]["reasons"] == [v.IMPORT_ROW_AUTOMATED]

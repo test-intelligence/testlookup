@@ -23,7 +23,7 @@ Source for the TestLookup launch content: getting started guides by role, use-ca
 4. **Say the defaults.** Name the role a step needs, the feature flag and its default, and whether a model or an outside service is needed. Offline mode is on by default and blocks hosted models and outbound integrations.
 5. **Plain English.** Short sentences, second person, the words a reader would find on any software product site. No hype, and no words such as "seamless", "robust" or "leverage".
 6. **Real pictures.** Screenshots come from a running instance of the described commit, with data on every day of a chart, and are recaptured as a set. Diagrams are made with Gemini from the [recorded prompts](diagrams/prompts.md), and every label is checked against the code and names something that exists.
-7. **An independent review.** Each piece is checked against the code by a reviewer who did not write it, and the findings are fixed before merge.
+7. **An independent review.** Each piece is checked against the code by a reviewer who did not write it, and the findings are fixed before merge. [How launch content is reviewed](REVIEW.md) describes the check and the record it leaves. [A demo instance for writing and screenshots](demo-instance.md) says how to start one.
 
 ## Order of work
 

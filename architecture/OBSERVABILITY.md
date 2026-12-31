@@ -29,6 +29,11 @@ The compose sidecar stack (`docker-compose.monitoring.yml` +
 **Grafana dashboards**, and **alert rules** (`prometheus-rules/testlookup-alerts.yml`)
 — alerts are versioned artifacts in the repo, not console-configured state.
 
+The web app's own errors and web vitals are counted too
+(`testlookup_frontend_*`, from `routers/observability.py`) and have their own
+dashboard; the route needs no sign-in, so no alert reads them. See
+[browser telemetry](../docs/operations/browser-telemetry.md).
+
 ### 2a. LLM endpoint circuit breakers
 
 `BudgetedLLM` checks a Redis-backed breaker immediately before provider
