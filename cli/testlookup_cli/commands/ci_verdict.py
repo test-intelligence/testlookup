@@ -36,7 +36,7 @@ from typing import Optional
 
 import typer
 
-from testlookup_cli import client, output
+from testlookup_cli import client, output, release_resolver
 from testlookup_cli.errors import CLIError
 from testlookup_cli.verdict_logic import (
     EXIT_INFRA_ERROR,
@@ -321,6 +321,20 @@ def _render_table(real: list[dict], quarantined: list[dict], strict: bool) -> No
         )
 
 
+def _project_id(project: Optional[str], profile_name: Optional[str]) -> Optional[str]:
+    """``--project`` as an id: an id passes through, a name is looked up (issue 988).
+
+    A name nobody has, or one two projects share, is refused as missing
+    evidence (exit 2, whatever ``--fail-open`` says): a mistyped project must
+    never read as "TestLookup is down, let the build through". A lookup that
+    could not be made at all is an API error like any other.
+    """
+    try:
+        return asyncio.run(release_resolver.project_id_for(project, profile_name=profile_name))
+    except release_resolver.ProjectLookupError as exc:
+        raise EvidenceError(exc.reason, exc.args[0]) from exc
+
+
 def ci_verdict(
     # Positional like every other run command (``runs get <id>``, ``tests list
     # <id>``); ``--run`` stays for the pipelines already written with it (D-124).
@@ -332,7 +346,7 @@ def ci_verdict(
     ),
     project: Optional[str] = typer.Option(
         None, "--project", "-p",
-        help="Assert that the run belongs to this project before using its quarantine manifest",
+        help="Project id or name. Assert that the run belongs to this project before using its quarantine manifest",
     ),
     strict: bool = typer.Option(
         False, "--strict",
@@ -384,6 +398,7 @@ def ci_verdict(
     if not run_id:
         raise typer.BadParameter("give the run as RUN_ID or --run <run-id>.", param_hint="RUN_ID / --run")
     try:
+        project = _project_id(project, profile_name)
         failures, manifest = asyncio.run(
             _gather(run_id, project, timeout_seconds, profile_name, allow_partial)
         )

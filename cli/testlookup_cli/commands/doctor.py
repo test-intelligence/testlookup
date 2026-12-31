@@ -57,7 +57,12 @@ async def _gather_checks(profile_name: str | None) -> list[dict]:
     results: list[dict] = []
 
     # 1. Profile / config resolved.
-    profile = config.get_profile(profile_name)
+    try:
+        profile = config.get_profile(profile_name)
+    except CLIError as exc:
+        # ``--profile`` names a profile nobody made: say so, check nothing else.
+        results.append({"name": "profile", "status": _STATUS_FAIL, "detail": str(exc)})
+        return results
     url = (profile.get("url") or "").strip()
     resolved_name = profile.get("name") or config.get_active_profile_name()
     if not url:
@@ -72,13 +77,30 @@ async def _gather_checks(profile_name: str | None) -> list[dict]:
             }
         )
         return results
-    results.append(
-        {
-            "name": "profile",
-            "status": _STATUS_OK,
-            "detail": f"'{resolved_name}' -> {url}",
-        }
-    )
+    source = profile.get("source")
+    if source == config.SOURCE_DEFAULT:
+        # Not a tick: the user never made this profile, and the URL is the
+        # built-in default (issue 983). A warning, so a local server that
+        # answers still passes.
+        results.append(
+            {
+                "name": "profile",
+                "status": _STATUS_WARN,
+                "detail": (
+                    f"no profile configured; using the default {url}. Set TESTLOOKUP_URL and "
+                    "TESTLOOKUP_API_KEY, or run 'testlookup auth login --url <url>'."
+                ),
+            }
+        )
+    else:
+        from_env = " (no saved profile; from TESTLOOKUP_URL / TESTLOOKUP_API_KEY)" if source == config.SOURCE_ENV else ""
+        results.append(
+            {
+                "name": "profile",
+                "status": _STATUS_OK,
+                "detail": f"'{resolved_name}' -> {url}{from_env}",
+            }
+        )
 
     # 2. Reachability + server build identity (unauthenticated, probe-free).
     reachable = False

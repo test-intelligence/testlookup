@@ -238,13 +238,15 @@ def test_logout_then_whoami_reports_not_authenticated(cfg, server):
     assert _run("logout", "--profile", "work").exit_code == 0
     result = _run("whoami", "--profile", "work", "-o", "json")
 
-    assert result.exit_code == 0, result.output
+    # Issue 983: not signed in is a non-zero exit (3); the document is unchanged.
+    assert result.exit_code == 3, result.output
     assert json.loads(result.stdout) == {
         "profile": "work",
         "url": SERVER,
         "auth_type": "jwt",
         "authenticated": False,
     }
+    assert "Not signed in" in _plain(result.stderr)
 
 
 @pytest.mark.parametrize("fmt", ["table", "json", "yaml"])

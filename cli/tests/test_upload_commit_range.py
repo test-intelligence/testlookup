@@ -18,6 +18,7 @@ from testlookup_cli.commands import upload
 from testlookup_cli.commit_range import collect_commit_range
 
 runner = CliRunner()
+PROJECT = "33333333-3333-4333-8333-333333333333"  # an id: a project NAME is looked up first (issue 988)
 
 _FAKE_RANGE = [
     {
@@ -81,7 +82,7 @@ def test_collection_runs_by_default(monkeypatch, result_file, captured):
         return _FAKE_RANGE
 
     monkeypatch.setattr(upload, "resolve_commit_range", _spy)
-    res = runner.invoke(app, ["upload", "file", str(result_file), "-p", "proj", "-b", "42"])
+    res = runner.invoke(app, ["upload", "file", str(result_file), "-p", PROJECT, "-b", "42"])
 
     assert res.exit_code == 0, res.output
     assert seen == [{"explicit_base": None, "enabled": None}]
@@ -95,7 +96,7 @@ def test_no_commit_range_flag_disables_collection(monkeypatch, result_file, capt
         lambda **kw: (seen.append(kw), None)[1],
     )
     res = runner.invoke(
-        app, ["upload", "file", str(result_file), "-p", "proj", "-b", "42", "--no-commit-range"],
+        app, ["upload", "file", str(result_file), "-p", PROJECT, "-b", "42", "--no-commit-range"],
     )
 
     assert res.exit_code == 0, res.output
@@ -111,7 +112,7 @@ def test_commit_range_base_flag_is_passed_through(monkeypatch, result_file, capt
     )
     res = runner.invoke(
         app,
-        ["upload", "file", str(result_file), "-p", "proj", "-b", "42",
+        ["upload", "file", str(result_file), "-p", PROJECT, "-b", "42",
          "--commit-range-base", "origin/main"],
     )
 
@@ -130,7 +131,7 @@ def test_upload_dir_collects_the_range_once(monkeypatch, tmp_path, captured):
         upload, "resolve_commit_range",
         lambda **kw: (calls.append(kw), _FAKE_RANGE)[1],
     )
-    res = runner.invoke(app, ["upload", "dir", str(directory), "-p", "proj", "-b", "42"])
+    res = runner.invoke(app, ["upload", "dir", str(directory), "-p", PROJECT, "-b", "42"])
 
     assert res.exit_code == 0, res.output
     assert len(calls) == 1, "one checkout → one git walk, not one per file"
@@ -145,7 +146,7 @@ def test_output_json_stdout_is_a_single_json_document(monkeypatch, result_file, 
     recipes — commit collection must not print a byte to stdout."""
     monkeypatch.setattr(upload, "resolve_commit_range", lambda **kw: _FAKE_RANGE)
     res = runner.invoke(
-        app, ["upload", "file", str(result_file), "-p", "proj", "-b", "42", "-o", "json"],
+        app, ["upload", "file", str(result_file), "-p", PROJECT, "-b", "42", "-o", "json"],
     )
 
     assert res.exit_code == 0, res.output

@@ -3,7 +3,7 @@ import asyncio
 
 import typer
 
-from testlookup_cli import client, output
+from testlookup_cli import client, output, release_resolver
 from testlookup_cli.errors import exit_code_for
 
 search_app = typer.Typer(name="search", help="Search across TestLookup", invoke_without_command=True)
@@ -13,7 +13,7 @@ search_app = typer.Typer(name="search", help="Search across TestLookup", invoke_
 def search(
     query: str = typer.Argument(..., help="Search query"),
     entity_types: str = typer.Option(None, "--types", help="Comma-separated entity types"),
-    project: str = typer.Option(None, "--project", "-p"),
+    project: str = typer.Option(None, "--project", "-p", help="Project id or name"),
     page: int = typer.Option(1, "--page"),
     size: int = typer.Option(20, "--size"),
     profile_name: str = typer.Option(None, "--profile"),
@@ -23,10 +23,10 @@ def search(
     params: dict = {"q": query, "page": page, "size": size}
     if entity_types:
         params["entity_types"] = entity_types
-    if project:
-        params["project_id"] = project
 
     try:
+        if project:
+            params["project_id"] = asyncio.run(release_resolver.project_id_for(project, profile_name=profile_name))
         data = asyncio.run(client.request("GET", "/api/v1/search/global", params=params, profile_name=profile_name))
         items = data.get("items", [])
         exact = data.get("counts_are_exact", True)

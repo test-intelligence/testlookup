@@ -23,7 +23,7 @@ import uuid
 from typing import Any, Optional
 
 from testlookup_cli import client
-from testlookup_cli.errors import EXIT_PERMISSION, CLIError
+from testlookup_cli.errors import EXIT_NOT_FOUND, EXIT_PERMISSION, CLIError
 
 UNATTRIBUTED = "unattributed"
 #: The exit code for "this release cannot be used": unreadable (403), unknown or ambiguous.
@@ -69,21 +69,72 @@ def match_release(name: str, releases: list[dict]) -> dict:
     raise CLIError(f"No release named '{name}'.{hint}", EXIT_RELEASE_UNUSABLE)
 
 
+async def _named_projects(value: str, profile_name: Optional[str]) -> tuple[list[dict], str]:
+    """The projects called ``value`` (exact, case-insensitive) and the hint naming the closest ones."""
+    projects = _items(await client.request("GET", "/api/v1/projects", profile_name=profile_name))
+    wanted = value.strip().casefold()
+    hits = [p for p in projects if str(p.get("name") or "").strip().casefold() == wanted]
+    close = difflib.get_close_matches(value.strip(), [str(p.get("name")) for p in projects if p.get("name")], n=5, cutoff=0.4)
+    return hits, (f" Closest: {', '.join(close)}." if close else "")
+
+
+def _ambiguous(value: str, hits: list[dict]) -> str:
+    ids = ", ".join(str(p.get("id")) for p in hits)
+    return f"{len(hits)} projects are called '{value}': {ids}. Pass the id."
+
+
 async def resolve_project(value: Optional[str], *, profile_name: Optional[str] = None) -> Optional[str]:
     """A project id from an id or an exact (case-insensitive) project name."""
     if not value or is_uuid(value):
         return value
-    projects = _items(await client.request("GET", "/api/v1/projects", profile_name=profile_name))
-    wanted = value.strip().casefold()
-    hits = [p for p in projects if str(p.get("name") or "").strip().casefold() == wanted]
+    hits, hint = await _named_projects(value, profile_name)
     if len(hits) == 1:
         return str(hits[0]["id"])
     if hits:
-        ids = ", ".join(str(p.get("id")) for p in hits)
-        raise CLIError(f"{len(hits)} projects are called '{value}': {ids}. Pass the id.", EXIT_RELEASE_UNUSABLE)
-    close = difflib.get_close_matches(value, [str(p.get("name")) for p in projects if p.get("name")], n=5, cutoff=0.4)
-    hint = f" Closest: {', '.join(close)}." if close else ""
+        raise CLIError(_ambiguous(value, hits), EXIT_RELEASE_UNUSABLE)
     raise CLIError(f"No project named '{value}'.{hint}", EXIT_RELEASE_UNUSABLE)
+
+
+class ProjectLookupError(CLIError):
+    """A project NAME that cannot be turned into one id. ``reason``: ``project_not_found`` or ``project_ambiguous``."""
+
+    def __init__(self, message: str, exit_code: int, reason: str):
+        super().__init__(message, exit_code)
+        self.reason = reason
+
+
+async def project_id_for(value: Optional[str], *, profile_name: Optional[str] = None) -> Optional[str]:
+    """``resolve_project`` for the commands that took only an id before issue 988.
+
+    The same lookup (an id passes through with no request; else the exact
+    name, case-insensitive). The miss reads as a missing thing and exits 5,
+    like a wrong id on these commands always did:
+    ``Project 'X' not found. Run 'testlookup projects list'.`` The older
+    groups keep ``resolve_project`` and its exit 4, which scripts know.
+
+    A key that may not list projects (403) cannot use a name: the refusal says
+    to pass the id.
+    """
+    if not value or is_uuid(value):
+        return value
+    try:
+        hits, hint = await _named_projects(value, profile_name)
+    except CLIError as exc:
+        if exc.status_code == 403:
+            raise CLIError(
+                f"Cannot look up the project named '{value.strip()}'. {exc.args[0]} "
+                "Pass the project id instead of its name.",
+                exc.exit_code, 403, request_id=exc.request_id,
+            ) from exc
+        raise
+    if len(hits) == 1:
+        return str(hits[0]["id"])
+    if hits:
+        raise ProjectLookupError(_ambiguous(value.strip(), hits), EXIT_RELEASE_UNUSABLE, "project_ambiguous")
+    raise ProjectLookupError(
+        f"Project '{value.strip()}' not found. Run 'testlookup projects list'.{hint}",
+        EXIT_NOT_FOUND, "project_not_found",
+    )
 
 
 async def resolve_release(

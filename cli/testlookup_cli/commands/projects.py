@@ -9,7 +9,7 @@ from typing import Any, Optional
 
 import typer
 
-from testlookup_cli import client, output
+from testlookup_cli import client, output, release_resolver
 from testlookup_cli.errors import EXIT_ERROR, EXIT_NOT_FOUND, EXIT_TIMEOUT, CLIError, exit_code_for
 
 projects_app = typer.Typer(name="projects", help="Manage projects")
@@ -258,12 +258,13 @@ def list_projects(
 
 @projects_app.command("get")
 def get_project(
-    project_id: str = typer.Argument(..., help="Project ID"),
+    project_id: str = typer.Argument(..., help="Project id or name"),
     profile_name: str = typer.Option(None, "--profile"),
     output_format: str = typer.Option("table", "--output", "-o"),
 ):
     """Get project details."""
     try:
+        project_id = asyncio.run(release_resolver.project_id_for(project_id, profile_name=profile_name))
         data = asyncio.run(client.request("GET", f"/api/v1/projects/{project_id}", profile_name=profile_name))
         output.render(data, output_format)
     except Exception as e:

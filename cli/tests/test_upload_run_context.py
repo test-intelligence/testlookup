@@ -25,6 +25,7 @@ from testlookup_cli.app import app
 from testlookup_cli.commands import upload
 
 runner = CliRunner()
+PROJECT = "33333333-3333-4333-8333-333333333333"  # an id: a project NAME is looked up first (issue 988)
 
 _VECTORS = json.loads(
     (Path(__file__).resolve().parents[2] / "sdk-vectors" / "run_context.json").read_text(encoding="utf-8")
@@ -253,7 +254,7 @@ def test_the_six_flags_reach_the_upload(clean_env, report, captured):
     root.mkdir()
     (root / "poetry.lock").write_bytes(_LOCK)
     result = runner.invoke(app, [
-        "upload", "file", str(report), "-p", "proj", "-b", "b1", "--run-context-root", str(root),
+        "upload", "file", str(report), "-p", PROJECT, "-b", "b1", "--run-context-root", str(root),
         "--runtime", "java=21.0.2", "--runtime", "node=20.11.1", "--image-digest", f"app={_DIGEST}",
         "--environment", "staging", "--no-ai", "-o", "json",
     ])
@@ -277,14 +278,14 @@ def test_the_no_ai_help_names_everything_it_skips():
 
 
 def test_no_run_context_sends_none_and_the_defaults_keep_ai_on(clean_env, report, captured):
-    result = runner.invoke(app, ["upload", "file", str(report), "-p", "proj", "-b", "b1", "--no-run-context"])
+    result = runner.invoke(app, ["upload", "file", str(report), "-p", PROJECT, "-b", "b1", "--no-run-context"])
     assert result.exit_code == 0, result.output
     assert captured[0]["run_context"] is None
     assert captured[0]["run_ai"] is True and captured[0]["environment"] is None
 
 
 def test_a_bad_runtime_flag_is_named_and_left_out(clean_env, report, captured):
-    result = runner.invoke(app, ["upload", "file", str(report), "-p", "proj", "-b", "b1",
+    result = runner.invoke(app, ["upload", "file", str(report), "-p", PROJECT, "-b", "b1",
                                  "--runtime", "Java 21", "--image-digest", "app=latest"])
     assert result.exit_code == 0, result.output
     assert "--runtime 'Java 21' ignored" in result.output
@@ -304,7 +305,7 @@ def test_upload_dir_collects_once_and_stamps_every_file(clean_env, captured, mon
         return real(**kwargs)
 
     monkeypatch.setattr(upload, "collect_run_context", _spy)
-    result = runner.invoke(app, ["upload", "dir", str(clean_env), "-p", "proj", "-b", "b1",
+    result = runner.invoke(app, ["upload", "dir", str(clean_env), "-p", PROJECT, "-b", "b1",
                                  "--runtime", "java=21.0.2", "--environment", "prod", "--no-ai"])
     assert result.exit_code == 0, result.output
     assert len(seen) == 1 and len(captured) == 2

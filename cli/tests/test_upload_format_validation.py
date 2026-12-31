@@ -20,6 +20,7 @@ from testlookup_cli.app import app
 from testlookup_cli.commands import upload
 
 runner = CliRunner()
+PROJECT = "33333333-3333-4333-8333-333333333333"  # an id: a project NAME is looked up first (issue 988)
 
 
 @pytest.fixture(autouse=True)
@@ -62,7 +63,7 @@ def test_upload_file_rejects_unknown_format_without_network(monkeypatch, tmp_pat
 
     monkeypatch.setattr(upload, "_upload_file", _should_not_run)
     res = runner.invoke(
-        app, ["upload", "file", str(f), "-p", "proj", "-b", "42", "--format", "juint"]
+        app, ["upload", "file", str(f), "-p", PROJECT, "-b", "42", "--format", "juint"]
     )
 
     assert res.exit_code != 0, res.output
@@ -82,7 +83,7 @@ def test_upload_dir_rejects_unknown_format_without_network(monkeypatch, tmp_path
 
     monkeypatch.setattr(upload, "_upload_file", _should_not_run)
     res = runner.invoke(
-        app, ["upload", "dir", str(directory), "-p", "proj", "-b", "42", "-f", "nope"]
+        app, ["upload", "dir", str(directory), "-p", PROJECT, "-b", "42", "-f", "nope"]
     )
 
     assert res.exit_code != 0, res.output
@@ -102,7 +103,7 @@ def test_upload_file_accepts_every_supported_format(monkeypatch, tmp_path, fmt):
 
     monkeypatch.setattr(upload, "_upload_file", _capture)
     res = runner.invoke(
-        app, ["upload", "file", str(f), "-p", "proj", "-b", "42", "--format", fmt]
+        app, ["upload", "file", str(f), "-p", PROJECT, "-b", "42", "--format", fmt]
     )
 
     assert res.exit_code == 0, res.output

@@ -3,6 +3,7 @@ import asyncio
 import json
 import re
 import time
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -11,12 +12,12 @@ from uuid import UUID, uuid4
 
 import typer
 
-from testlookup_cli import client, output
+from testlookup_cli import client, output, release_resolver, upload_output
 from testlookup_cli.ci_context import resolve_ci_context
 from testlookup_cli.commit_range import resolve_commit_range
-from testlookup_cli.config import get_profile
+from testlookup_cli.config import SOURCE_DEFAULT, get_profile
 from testlookup_cli.run_context import collect_run_context, locates_run_context, rejected_entries
-from testlookup_cli.errors import CLIError, diagnostic_message, exit_code_for, map_connection_error, map_http_error, response_request_id, validated_request_id
+from testlookup_cli.errors import SETUP_HINT, CLIError, diagnostic_message, exit_code_for, map_connection_error, map_http_error, response_request_id, validated_request_id
 
 upload_app = typer.Typer(name="upload", help="Upload test result files")
 
@@ -74,6 +75,23 @@ class UploadNotFinished(CLIError):
 # Seams, so tests can run the retry and wait loops on a fake clock.
 _sleep = asyncio.sleep
 _clock = time.monotonic
+
+#: Called after each status poll with (state, seconds waited) while a command
+#: shows wait progress; None otherwise. A module value, not an argument of
+#: ``_wait_for_upload``: the progress line is the command's, not the loop's.
+_on_wait_poll = None
+
+
+@contextmanager
+def _reporting_wait(name: str):
+    """Show ``name``'s wait progress on a terminal for the polls made inside the block."""
+    global _on_wait_poll
+    with upload_output.wait_progress(name) as report:
+        _on_wait_poll = report
+        try:
+            yield
+        finally:
+            _on_wait_poll = None
 
 
 def parse_retry_after(value: Optional[str]) -> Optional[float]:
@@ -282,7 +300,7 @@ def _print_commit_range_outcome(data: dict, *, name: str | None = None, quiet_wh
 
 @upload_app.command("change")
 def upload_change(
-    project: str = typer.Option(..., "--project", "-p", help="Project UUID"),
+    project: str = typer.Option(..., "--project", "-p", help="Project id or name"),
     repo: str | None = typer.Option(None, "--repo", help="Repository path, for example org/repo"),
     pr: int | None = typer.Option(None, "--pr", help="Pull or merge request number"),
     base: str | None = typer.Option(None, "--base", help="Base revision available locally"),
@@ -296,9 +314,14 @@ def upload_change(
     from testlookup_cli.build_change import CannotCollect, collect
 
     try:
-        pid = UUID(project)
         if get_profile(profile).get("auth_type") != "api_key":
             raise CannotCollect("Configure a project API key for this build.")
+        try:
+            # An id passes through with no request; a name is looked up (issue 988).
+            pid = UUID(asyncio.run(release_resolver.project_id_for(project, profile_name=profile)))
+        except release_resolver.ProjectLookupError as exc:
+            # Only what the user typed and project names: safe to print, unlike the errors below.
+            raise CannotCollect(exc.args[0]) from None
         payload = collect(root, repository=repo, number=pr, base=base, head=head, title=title,
                           excludes=tuple(exclude or ()))
         result = asyncio.run(client.request(
@@ -318,7 +341,7 @@ def upload_change(
 @upload_app.command("file")
 def upload_file(
     path: Path = typer.Argument(..., exists=True, readable=True, help="Path to test result file"),
-    project: str = typer.Option(..., "--project", "-p", help="Project ID (UUID)"),
+    project: str = typer.Option(..., "--project", "-p", help="Project id or name"),
     build: str = typer.Option(..., "--build", "-b", help="Build number / identifier"),
     branch: Optional[str] = typer.Option(None, "--branch", help="Git branch"),
     commit: Optional[str] = typer.Option(None, "--commit", help="Git commit SHA"),
@@ -414,6 +437,7 @@ def upload_file(
 
     Examples:
         testlookup upload file results.xml -p <project-id> -b build-42
+        testlookup upload file results.xml -p "Payment Service" -b build-42 --wait
         testlookup upload file allure.json -p <project-id> -b v2.5.0 --format allure
         testlookup upload file results.xml -p <project-id> -b build-42 --pr-number 421
         testlookup upload file results.xml -p <project-id> -b build-42 --commit-range-base origin/main
@@ -421,6 +445,9 @@ def upload_file(
         testlookup upload file results.xml -p <project-id> -b build-41 --executed-at 2026-11-20T23:10:00Z
     """
     try:
+        # First, before git is walked or a byte is sent: a name the server does
+        # not know is "Project 'X' not found", not a 422 after the upload (issue 988).
+        project = asyncio.run(release_resolver.project_id_for(project, profile_name=profile_name))
         commit_range = resolve_commit_range(
             explicit_base=commit_range_base,
             enabled=False if no_commit_range else None,
@@ -440,20 +467,36 @@ def upload_file(
             idempotency_key=idempotency_key,
             confirmation_timeout=min(wait_timeout, MAX_RETRY_TOTAL_SECONDS) if wait else MAX_RETRY_TOTAL_SECONDS,
         ))
+        structured = output_format in ("json", "yaml")
         if wait and data.get("state") not in TERMINAL_UPLOAD_STATES:
-            data = _outcome(data, asyncio.run(_wait_for_upload(
-                data["task_id"], profile_name=profile_name, timeout=wait_timeout,
-            )))
-        output.render(data, output_format)
-        _raise_if_refused(data)
+            # Stderr, once: a CI log shows the job is waiting, not hung.
+            upload_output.note(
+                f"Waiting for the server to read {path.name} (up to {wait_timeout:g}s).", err=True,
+            )
+            with _reporting_wait(path.name):
+                data = _outcome(data, asyncio.run(_wait_for_upload(
+                    data["task_id"], profile_name=profile_name, timeout=wait_timeout,
+                )))
         # Keep structured stdout parseable (`upload ... --output json | jq -r
-        # '.run_id'` feeds ci-verdict in CI recipes) — the run_id is already
-        # in the rendered JSON/YAML document.
-        if output_format not in ("json", "yaml"):
+        # '.run_id'` feeds ci-verdict in CI recipes): one document, and
+        # everything said to the person goes to stderr.
+        data = upload_output.with_run_url(data)
+        output.render(upload_output.file_fields(data) if output_format == "table" else data, output_format)
+        _raise_if_refused(data)
+        sentence = upload_output.tests_sentence(data.get("result"))
+        if not structured:
             run_id = data.get("run_id", "?")
             verb = "Ingested" if data.get("state") == "succeeded" else "Ingestion queued"
             output.print_success(f"{verb} — run_id={run_id}")
+            if sentence:
+                upload_output.note(f"{sentence}.")
             _print_commit_range_outcome(data)
+            if step := upload_output.next_step(data.get("run_id")):
+                upload_output.note(step)
+        elif sentence:
+            upload_output.note(f"{path.name}: {sentence}.", err=True)
+        if data.get("state") not in TERMINAL_UPLOAD_STATES:
+            upload_output.note(upload_output.queued_notice(path.name), err=True)
     except UploadNotFinished as e:
         if e.receipt:
             output.render({**e.receipt, "state": e.state}, output_format)
@@ -467,7 +510,7 @@ def upload_file(
 @upload_app.command("dir")
 def upload_dir(
     directory: Path = typer.Argument(..., exists=True, file_okay=False, help="Directory of result files"),
-    project: str = typer.Option(..., "--project", "-p", help="Project ID (UUID)"),
+    project: str = typer.Option(..., "--project", "-p", help="Project id or name"),
     build: str = typer.Option(..., "--build", "-b", help="Build number / identifier"),
     branch: Optional[str] = typer.Option(None, "--branch"),
     commit: Optional[str] = typer.Option(None, "--commit"),
@@ -540,6 +583,13 @@ def upload_dir(
         output.print_error(f"No .xml, .json or .trx files found in {directory}")
         raise typer.Exit(1)
 
+    # Once for every file, and before any is sent (issue 988).
+    try:
+        project = asyncio.run(release_resolver.project_id_for(project, profile_name=profile_name))
+    except Exception as e:
+        output.print_error(str(e))
+        raise typer.Exit(exit_code_for(e))
+
     # Collected once: every file here came from the same checkout, and N git
     # walks for one range would be pure waste.
     commit_range = resolve_commit_range(
@@ -551,6 +601,7 @@ def upload_dir(
         root=run_context_root, disabled=no_run_context, runtime=runtime, images=image_digest,
     )
 
+    structured = output_format in ("json", "yaml")
     results = []
     names: list[str] = []
     reconciled: set[str] = set()
@@ -592,6 +643,11 @@ def upload_dir(
         # 3 h 20 min. A file reached after the deadline still gets one status
         # check, so one that has finished is reported as it is.
         deadline = _clock() + wait_timeout
+        if len(reconciled) < len(names):
+            upload_output.note(
+                f"Waiting for the server to read {len(names) - len(reconciled)} of {len(files)} files "
+                f"(up to {wait_timeout:g}s in total).", err=True,
+            )
         waited = []
         unfinished: list[str] = []
         for name, data in zip(names, results):
@@ -601,12 +657,13 @@ def upload_dir(
                 waited.append(data)
                 continue
             try:
-                data = _outcome(data, asyncio.run(_wait_for_upload(
-                    data["task_id"], profile_name=profile_name, timeout=wait_timeout,
-                    deadline=deadline,
-                )))
+                with _reporting_wait(name):
+                    data = _outcome(data, asyncio.run(_wait_for_upload(
+                        data["task_id"], profile_name=profile_name, timeout=wait_timeout,
+                        deadline=deadline,
+                    )))
                 _raise_if_refused(data)
-                if output_format not in ("json", "yaml"):
+                if not structured:
                     _print_commit_range_outcome(data, name=name, quiet_when_stored=True)
             except UploadNotFinished as e:
                 output.print_error(f"Not finished: {name} — {e}")
@@ -624,11 +681,22 @@ def upload_dir(
                 + ", ".join(unfinished)
             )
 
-    if results:
-        output.render(results, output_format)
+    # Each entry names its file: N reports of one build are told apart by it.
+    entries = [upload_output.with_run_url({"file": name, **data}) for name, data in zip(names, results)]
+    if output_format == "table":
+        accepted = dict(zip(names, results))
+        upload_output.print_dir_table(
+            [upload_output.dir_row(f.name, accepted.get(f.name), waited=wait) for f in files],
+        )
+    elif structured or entries:
+        # json / yaml: ONE document on stdout, `[]` when no file was accepted,
+        # so `upload dir -o json | jq` never meets an empty or mixed stream.
+        output.render(entries, output_format)
 
     verb = "Ingested" if wait else "Uploaded"
     summary = f"{verb} {len(files) - errors}/{len(files)} files ({errors} errors)"
+    if not wait and any(data.get("state") not in TERMINAL_UPLOAD_STATES for data in results):
+        upload_output.note(upload_output.queued_notice("the files", several=True), err=True)
     if errors:
         # Any failed upload fails the command. A CI ingest step reads the exit
         # code, and returning 0 here let reports silently never land while the
@@ -637,7 +705,8 @@ def upload_dir(
         # single failure.
         output.print_error(summary)
         raise typer.Exit(1)
-    output.print_success(summary)
+    # The summary is said to the person: stderr when stdout is a document.
+    output.print_success(summary, err=structured)
 
 
 def _build_form_data(
@@ -806,16 +875,19 @@ async def _upload_file(
                     continue
 
                 if resp.status_code >= 400:
-                    try:
-                        detail = resp.json().get("detail", resp.text)
-                    except Exception:
-                        detail = resp.text
+                    # The one reader every command uses: a 422 list becomes
+                    # "project_id: Input should be a valid UUID", never a
+                    # Python list (issue 983).
+                    detail = client.read_detail(resp)[0]
                     gave_up = (
                         f" (gave up after {attempt} attempts)"
                         if resp.status_code in RETRYABLE_STATUSES and attempt > 1
                         else ""
                     )
-                    raise map_http_error(resp.status_code, f"{detail}{gave_up}", request_id=response_request_id(resp))
+                    raise map_http_error(
+                        resp.status_code, f"{detail}{gave_up}", request_id=response_request_id(resp),
+                        credential=client.sent_credential(profile, headers),
+                    )
 
                 return client._json_body(resp)
     except httpx.RequestError as exc:
@@ -823,9 +895,12 @@ async def _upload_file(
         # (the first thing a new self-hoster runs) — give an actionable hint
         # rather than a raw transport traceback.
         error = map_connection_error(exc, base_url)
+        if isinstance(exc, httpx.UnsupportedProtocol):
+            raise error from exc  # a URL with no scheme: nothing was sent, nothing is uncertain
+        hint = SETUP_HINT if profile.get("source") == SOURCE_DEFAULT else ""
         raise type(error)(
             f"{error} Upload outcome may be uncertain. On a receipt-aware server, "
-            f"retry identical input with --idempotency-key {key}.", error.exit_code,
+            f"retry identical input with --idempotency-key {key}.{hint}", error.exit_code,
         ) from exc
 
 
@@ -900,12 +975,10 @@ async def _wait_for_upload(
                     if retry_after is not None:
                         delay = max(retry_after, WAIT_MIN_RETRY_SECONDS)
                 elif code >= 400:
-                    try:
-                        detail = resp.json().get("detail", resp.text)
-                    except Exception:
-                        detail = resp.text
+                    detail = client.read_detail(resp)[0]
                     raise map_http_error(
                         code, f"while waiting for upload {task_id}: {detail}", request_id=last_request_id,
+                        credential=client.sent_credential(profile, headers),
                     )
                 else:
                     status = client._json_body(resp)
@@ -921,6 +994,8 @@ async def _wait_for_upload(
                                 status["request_id"] = last_request_id
                         return status
                     state, problem = status.get("state", "pending"), None
+            if _on_wait_poll is not None:
+                _on_wait_poll(state, _clock() - started)
             remaining = deadline - _clock()
             if remaining <= 0:
                 if problem is None:

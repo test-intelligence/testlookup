@@ -8,8 +8,11 @@ import httpx
 from typing import Any, Optional
 
 from testlookup_cli import output
-from testlookup_cli.config import get_profile, save_profile
-from testlookup_cli.errors import CLIError, map_http_error, map_connection_error, response_request_id, EXIT_AUTH
+from testlookup_cli.config import SOURCE_DEFAULT, get_profile, save_profile
+from testlookup_cli.errors import (
+    CLIError, SentCredential, map_http_error, map_connection_error, response_request_id, url_scheme_error,
+    EXIT_AUTH, EXIT_ERROR,
+)
 
 
 _MAX_BODY_SNIPPET = 160
@@ -66,19 +69,15 @@ def _error_body_snippet(resp: httpx.Response) -> str:
     return body
 
 
-def _raise_for_status(resp: httpx.Response) -> None:
-    """Map a >=400 response to a ``CLIError``, surfacing the server's ``detail``.
+def read_detail(resp: httpx.Response) -> tuple[str, Any, str]:
+    """An error answer's reason as ``(text, raw detail, sentence)``; never raises.
 
-    Both ``request`` and ``download`` route their status-error path through this
-    one helper so they cannot drift. The ``detail`` is what turns a bare
-    ``Not found.`` into an actionable message — a wrong run id, a project the key
-    can't reach, a report asked for before its run completed — at exactly the
-    moment a self-hoster needs to know *why* the call failed. A non-JSON or
-    non-object error body falls back to a trimmed snippet of the raw body
-    (:func:`_error_body_snippet`) — see there for why that matters.
+    ``text`` is what to print: a structured refusal's own sentence, else a 422
+    list worded field by field (:func:`_field_errors`), else the ``detail`` as
+    text, else a snippet of a non-JSON body. ``sentence`` is set only for the
+    first of those. One reader for every command (``upload`` printed the raw
+    Python list of a 422; issue 983).
     """
-    if resp.status_code < 400:
-        return
     detail = ""
     raw_detail: Any = None
     sentence = ""
@@ -97,7 +96,27 @@ def _raise_for_status(resp: httpx.Response) -> None:
         pass
     if not detail:
         detail = _error_body_snippet(resp)
-    mapped = map_http_error(resp.status_code, str(detail))
+    return str(detail), raw_detail, sentence
+
+
+def _raise_for_status(resp: httpx.Response, credential: Optional[SentCredential] = None) -> None:
+    """Map a >=400 response to a ``CLIError``, surfacing the server's ``detail``.
+
+    ``credential`` (:func:`sent_credential`) lets a 401 say which credential
+    was refused instead of one sentence for every case.
+
+    Both ``request`` and ``download`` route their status-error path through this
+    one helper so they cannot drift. The ``detail`` is what turns a bare
+    ``Not found.`` into an actionable message — a wrong run id, a project the key
+    can't reach, a report asked for before its run completed — at exactly the
+    moment a self-hoster needs to know *why* the call failed. A non-JSON or
+    non-object error body falls back to a trimmed snippet of the raw body
+    (:func:`_error_body_snippet`) — see there for why that matters.
+    """
+    if resp.status_code < 400:
+        return
+    detail, raw_detail, sentence = read_detail(resp)
+    mapped = map_http_error(resp.status_code, str(detail), credential=credential)
     raise APIError(sentence or str(mapped), mapped.exit_code, resp.status_code, detail=raw_detail, request_id=response_request_id(resp))
 
 
@@ -190,6 +209,34 @@ def _build_headers(profile: dict) -> dict[str, str]:
     return headers
 
 
+def _connection_error(exc: Exception, base_url: str, profile: dict) -> CLIError:
+    """``map_connection_error``, with the setup hint when ``profile`` is the unconfigured default."""
+    return map_connection_error(exc, base_url, unconfigured=profile.get("source") == SOURCE_DEFAULT)
+
+
+#: An API key shorter than this is never echoed, not even its last four characters.
+_MIN_KEY_LENGTH_FOR_TAIL = 12
+
+
+def sent_credential(profile: dict, headers: dict[str, str]) -> SentCredential:
+    """What ``headers`` carried, read from the headers themselves, and where it came from.
+
+    The headers are the truth about what was sent: ``_build_headers`` sends an
+    API key only for an ``api_key`` profile that has one, else the access token
+    ``auth login`` saved, else nothing. A profile that is not saved (``source``
+    is set by ``config.get_profile``) took its key from ``TESTLOOKUP_API_KEY``.
+    """
+    names = {str(name).lower() for name in headers}
+    saved_name = "" if profile.get("source") else str(profile.get("name") or "")
+    if "x-api-key" in names:
+        key = str(profile.get("api_key") or "")
+        tail = key[-4:] if len(key) >= _MIN_KEY_LENGTH_FOR_TAIL else ""
+        return SentCredential("api_key", "TESTLOOKUP_API_KEY" if profile.get("source") else saved_name, tail)
+    if "authorization" in names:
+        return SentCredential("session", saved_name)
+    return SentCredential("none", saved_name)
+
+
 async def request(
     method: str,
     path: str,
@@ -229,7 +276,7 @@ async def request(
                     resp = await client.request(method, url, headers=headers, params=params, json=json_body)
 
             if raise_for_status:
-                _raise_for_status(resp)
+                _raise_for_status(resp, sent_credential(profile, headers))
             elif resp.status_code >= 400:
                 # Keep an expected error body (a 503 /health/ready naming the
                 # down dependency) instead of raising, but a non-JSON error body
@@ -237,7 +284,7 @@ async def request(
                 try:
                     return resp.json()
                 except Exception:
-                    _raise_for_status(resp)
+                    _raise_for_status(resp, sent_credential(profile, headers))
                     raise
 
             if resp.status_code == 204:
@@ -247,7 +294,7 @@ async def request(
         # Server unreachable / DNS failure / client-side timeout — no HTTP
         # response ever arrived, so map_http_error can't classify it. Surface an
         # actionable hint instead of a raw transport traceback.
-        raise map_connection_error(exc, base_url) from exc
+        raise _connection_error(exc, base_url, profile) from exc
 
 
 async def download(
@@ -266,10 +313,10 @@ async def download(
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
             resp = await client.get(url, headers=headers, params=params)
-            _raise_for_status(resp)
+            _raise_for_status(resp, sent_credential(profile, headers))
             return resp.content
     except httpx.RequestError as exc:
-        raise map_connection_error(exc, base_url) from exc
+        raise _connection_error(exc, base_url, profile) from exc
 
 
 _STREAM_CHUNK = 1024 * 1024
@@ -302,14 +349,14 @@ async def download_to_file(
             async with http.stream("GET", url, headers=headers) as resp:
                 if resp.status_code >= 400:
                     await resp.aread()
-                    _raise_for_status(resp)
+                    _raise_for_status(resp, sent_credential(profile, headers))
                 with open(partial, "wb") as fh:
                     async for chunk in resp.aiter_bytes(_STREAM_CHUNK):
                         fh.write(chunk)
                         written += len(chunk)
         os.replace(partial, dest)
     except httpx.RequestError as exc:
-        raise map_connection_error(exc, base_url) from exc
+        raise _connection_error(exc, base_url, profile) from exc
     finally:
         if partial.exists():
             partial.unlink()
@@ -350,10 +397,10 @@ async def upload_file(
                     headers = _build_headers(profile)
                     continue
                 break
-            _raise_for_status(resp)
+            _raise_for_status(resp, sent_credential(profile, headers))
             return _json_body(resp)
     except httpx.RequestError as exc:
-        raise map_connection_error(exc, base_url) from exc
+        raise _connection_error(exc, base_url, profile) from exc
 
 
 # ── W30 ADM-05 phase 2: the parted import upload (files over 50 MB, up to 2 GB) ──
@@ -398,10 +445,10 @@ async def upload_part(
                 ):
                     continue
                 break
-            _raise_for_status(resp)
+            _raise_for_status(resp, sent_credential(profile, headers))
             return _json_body(resp)
     except httpx.RequestError as exc:
-        raise map_connection_error(exc, base_url) from exc
+        raise _connection_error(exc, base_url, profile) from exc
 
 
 async def complete_upload(job_id: str, *, profile_name: Optional[str] = None) -> Any:
@@ -469,18 +516,82 @@ async def logout(base_url: str, access_token: Optional[str], refresh_token: Opti
         raise map_connection_error(exc, base) from exc
 
 
-async def login(base_url: str, username: str, password: str) -> dict:
-    """Authenticate and return tokens."""
-    warn_if_plain_http(base_url)
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        # The endpoint is OAuth2PasswordRequestForm — form-encoded only.
-        # Posting json= returns 422, which this function then reported as
-        # "check username and password", blaming the user for a protocol
-        # mismatch.
-        resp = await client.post(
-            f"{base_url.rstrip('/')}/api/v1/auth/login",
-            data={"username": username, "password": password},
+def _retry_wait(resp: httpx.Response) -> str:
+    """``Wait 30 seconds`` from a ``Retry-After`` in seconds; a general wait when the server gave none."""
+    headers = getattr(resp, "headers", None) or {}
+    try:
+        seconds = int(float(str(headers.get("Retry-After", "")).strip()))
+    except (ValueError, AttributeError, OverflowError):
+        seconds = 0
+    if seconds > 0:
+        return f"Wait {seconds} second{'' if seconds == 1 else 's'}"
+    return "Wait a few minutes"
+
+
+def _login_error(resp: httpx.Response, base_url: str) -> CLIError:
+    """Why ``auth login`` was refused: a wrong password, a limit and a server fault read differently (issue 983)."""
+    status = resp.status_code
+    reason = read_detail(resp)[0].strip()
+    said = f" The server said: {reason}" + ("" if reason.endswith((".", "!", "?")) else ".") if reason else ""
+    request_id = response_request_id(resp)
+    if status == 401:
+        return CLIError(
+            "Login failed: the username or password is wrong. Check them and run 'testlookup auth login' again.",
+            EXIT_AUTH, status, request_id=request_id,
         )
-        if resp.status_code != 200:
-            raise CLIError("Login failed — check username and password", EXIT_AUTH, request_id=response_request_id(resp))
-        return _json_body(resp)
+    if status == 429:
+        return CLIError(
+            f"Login failed: too many login attempts.{said} {_retry_wait(resp)}, then run "
+            "'testlookup auth login' again. Your username and password were not checked.",
+            EXIT_ERROR, status, request_id=request_id,
+        )
+    if status >= 500:
+        return CLIError(
+            f"Login failed: the TestLookup server at {base_url} had an error (HTTP {status}).{said} "
+            "Your username and password were not checked. Try again in a moment; if it keeps failing, "
+            "run 'testlookup health' or ask whoever runs the server.",
+            EXIT_ERROR, status, request_id=request_id,
+        )
+    if status == 403:
+        return CLIError(
+            f"Login failed: the server refused this account.{said} Ask a TestLookup administrator.",
+            EXIT_AUTH, status, request_id=request_id,
+        )
+    return CLIError(
+        f"Login failed: {base_url} did not accept the login request (HTTP {status}).{said} "
+        "Check that the URL is the TestLookup API and not the web app or another service.",
+        EXIT_AUTH, status, request_id=request_id,
+    )
+
+
+async def login(base_url: str, username: str, password: str, *, unconfigured: bool = False) -> dict:
+    """Authenticate and return tokens.
+
+    Raises ``CLIError``: the connection message every command uses when the
+    server cannot be reached (``unconfigured`` adds the setup hint), a URL with
+    no scheme before anything is sent, else :func:`_login_error`.
+    """
+    base = (base_url or "").strip().rstrip("/")
+    try:
+        parts = urlsplit(base)
+        full = parts.scheme.lower() in ("http", "https") and bool(parts.hostname)
+    except ValueError:
+        full = False
+    if not full:
+        raise url_scheme_error(base)
+    warn_if_plain_http(base)
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            # The endpoint is OAuth2PasswordRequestForm — form-encoded only.
+            # Posting json= returns 422, which this function then reported as
+            # "check username and password", blaming the user for a protocol
+            # mismatch.
+            resp = await client.post(
+                f"{base}/api/v1/auth/login",
+                data={"username": username, "password": password},
+            )
+    except httpx.RequestError as exc:
+        raise map_connection_error(exc, base, unconfigured=unconfigured) from exc
+    if resp.status_code != 200:
+        raise _login_error(resp, base)
+    return _json_body(resp)

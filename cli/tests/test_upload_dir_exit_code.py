@@ -17,6 +17,7 @@ from testlookup_cli.app import app
 from testlookup_cli.commands import upload
 
 runner = CliRunner()
+PROJECT = "33333333-3333-4333-8333-333333333333"  # an id: a project NAME is looked up first (issue 988)
 
 
 @pytest.fixture(autouse=True)
@@ -40,7 +41,7 @@ def test_upload_dir_exits_nonzero_when_every_file_fails(monkeypatch, tmp_path):
         raise Exception("HTTP 401: bad token")
 
     monkeypatch.setattr(upload, "_upload_file", _boom)
-    res = runner.invoke(app, ["upload", "dir", str(directory), "-p", "proj", "-b", "42"])
+    res = runner.invoke(app, ["upload", "dir", str(directory), "-p", PROJECT, "-b", "42"])
 
     assert res.exit_code == 1, res.output
 
@@ -56,7 +57,7 @@ def test_upload_dir_exits_nonzero_on_partial_failure(monkeypatch, tmp_path):
         return {"status": "accepted", "run_id": f"run-{seen['n']}"}
 
     monkeypatch.setattr(upload, "_upload_file", _sometimes)
-    res = runner.invoke(app, ["upload", "dir", str(directory), "-p", "proj", "-b", "42"])
+    res = runner.invoke(app, ["upload", "dir", str(directory), "-p", PROJECT, "-b", "42"])
 
     # Two files landed, one failed — the command still fails so CI notices.
     assert res.exit_code == 1, res.output
@@ -69,6 +70,6 @@ def test_upload_dir_exits_zero_when_all_succeed(monkeypatch, tmp_path):
         return {"status": "accepted", "run_id": "run-1"}
 
     monkeypatch.setattr(upload, "_upload_file", _ok)
-    res = runner.invoke(app, ["upload", "dir", str(directory), "-p", "proj", "-b", "42"])
+    res = runner.invoke(app, ["upload", "dir", str(directory), "-p", PROJECT, "-b", "42"])
 
     assert res.exit_code == 0, res.output

@@ -34,6 +34,7 @@ from testlookup_cli.errors import (
 from typer.testing import CliRunner
 
 runner = CliRunner()
+PROJECT = "33333333-3333-4333-8333-333333333333"  # an id: a project NAME is looked up first (issue 988)
 
 
 class _Resp:
@@ -229,7 +230,7 @@ def test_transport_ambiguity_keeps_explicit_key_without_automatic_repost(fake, t
 @pytest.mark.parametrize("value", ["", " leading", "newline\n", "a" * 129, "non-ascii-é", "/path"])
 def test_idempotency_option_rejects_invalid_keys_before_sending(fake, tmp_path, value):
     fake.install()
-    result = runner.invoke(app, ["upload", "file", str(_report(tmp_path)), "-p", "p", "-b", "1", "--idempotency-key", value])
+    result = runner.invoke(app, ["upload", "file", str(_report(tmp_path)), "-p", PROJECT, "-b", "1", "--idempotency-key", value])
     assert result.exit_code == 2
     assert fake.client.calls == []
 
@@ -247,7 +248,7 @@ def test_jenkins_upload_passes_explicit_build_metadata_and_disables_ai(fake, tmp
     )
 
     result = runner.invoke(app, [
-        "upload", "file", str(_report(tmp_path)), "--project", "p", "--build", "42",
+        "upload", "file", str(_report(tmp_path)), "--project", PROJECT, "--build", "42",
         "--commit", "a" * 40, "--environment", "pilot", "--format", "junit",
         "--idempotency-key", "checkout:42", "--wait", "--no-ai", "--no-run-context",
         "--no-commit-range", "--output", "json",
@@ -271,7 +272,7 @@ def test_jenkins_upload_passes_explicit_build_metadata_and_disables_ai(fake, tmp
 
 def test_ambiguous_timeout_preserves_receipt_in_machine_output(fake, tmp_path):
     fake.install(_unconfirmed(), *[_Resp(200, {"task_id": TASK, "run_id": RUN, "state": "pending"}) for _ in range(4)])
-    result = runner.invoke(app, ["upload", "file", str(_report(tmp_path)), "-p", "p", "-b", "1", "--wait", "--wait-timeout", "3", "--no-commit-range", "--no-run-context", "--output", "json"])
+    result = runner.invoke(app, ["upload", "file", str(_report(tmp_path)), "-p", PROJECT, "-b", "1", "--wait", "--wait-timeout", "3", "--no-commit-range", "--no-run-context", "--output", "json"])
     assert result.exit_code == 1
     body = json.loads(result.stdout)
     assert (body["task_id"], body["run_id"], body["state"], body["publication_confirmed"]) == (TASK, RUN, "pending", False)
@@ -281,7 +282,7 @@ def test_ambiguous_timeout_preserves_receipt_in_machine_output(fake, tmp_path):
 
 def test_ambiguous_terminal_failure_is_nonzero_and_keeps_receipt(fake, tmp_path):
     fake.install(_unconfirmed(), _Resp(200, {"task_id": TASK, "run_id": RUN, "state": "failed", "error": {"code": "parse_error", "message": "Invalid report"}}))
-    result = runner.invoke(app, ["upload", "file", str(_report(tmp_path)), "-p", "p", "-b", "1", "--no-commit-range", "--no-run-context", "--output", "json"])
+    result = runner.invoke(app, ["upload", "file", str(_report(tmp_path)), "-p", PROJECT, "-b", "1", "--no-commit-range", "--no-run-context", "--output", "json"])
     assert result.exit_code == 1
     body = json.loads(result.stdout)
     assert (body["task_id"], body["run_id"], body["state"]) == (TASK, RUN, "failed")
@@ -293,9 +294,10 @@ def test_directory_pending_receipt_stays_in_json_and_is_counted_once(fake, tmp_p
     directory.mkdir()
     _report(directory)
     fake.install(_unconfirmed(), *[_Resp(200, {"task_id": TASK, "run_id": RUN, "state": "pending"}) for _ in range(3)])
-    result = runner.invoke(app, ["upload", "dir", str(directory), "-p", "p", "-b", "1", "--wait", "--wait-timeout", "3", "--no-commit-range", "--no-run-context", "--output", "json"])
+    result = runner.invoke(app, ["upload", "dir", str(directory), "-p", PROJECT, "-b", "1", "--wait", "--wait-timeout", "3", "--no-commit-range", "--no-run-context", "--output", "json"])
     assert result.exit_code == 1
-    assert json.loads(result.stdout) == [{"task_id": TASK, "run_id": RUN, "total_results": 0, "publication_confirmed": False, "state": "pending"}]
+    # Issue 985: each entry also names its file; the receipt's own fields are unchanged.
+    assert json.loads(result.stdout) == [{"file": "r.xml", "task_id": TASK, "run_id": RUN, "total_results": 0, "publication_confirmed": False, "state": "pending"}]
     assert "Ingested 0/1 files (1 errors)" in result.stderr
     assert [method for method, _, _ in fake.client.calls].count("POST") == 1
     assert sum(fake.sleeps) == 3
@@ -306,7 +308,7 @@ def test_directory_terminal_receipt_failure_stays_in_json_without_second_wait(fa
     directory.mkdir()
     _report(directory)
     fake.install(_unconfirmed(), _Resp(200, {"task_id": TASK, "run_id": RUN, "state": "failed", "error": {"message": "Invalid report"}}))
-    result = runner.invoke(app, ["upload", "dir", str(directory), "-p", "p", "-b", "1", "--wait", "--no-commit-range", "--no-run-context", "--output", "json"])
+    result = runner.invoke(app, ["upload", "dir", str(directory), "-p", PROJECT, "-b", "1", "--wait", "--no-commit-range", "--no-run-context", "--output", "json"])
     assert result.exit_code == 1
     body = json.loads(result.stdout)[0]
     assert (body["task_id"], body["run_id"], body["state"]) == (TASK, RUN, "failed")
@@ -361,7 +363,7 @@ def test_upload_file_command_preserves_http_exit_codes(
 
     monkeypatch.setattr(upload, "_upload_file", fail)
     result = runner.invoke(
-        app, ["upload", "file", str(_report(tmp_path)), "-p", "p", "-b", "1"]
+        app, ["upload", "file", str(_report(tmp_path)), "-p", PROJECT, "-b", "1"]
     )
     assert result.exit_code == exit_code, result.output
 
@@ -528,7 +530,7 @@ def test_upload_file_with_wait_survives_a_rollout(fake, monkeypatch, tmp_path):
         _Resp(502), _dropped(), _Resp(503, {}, {"Retry-After": "3"}), _Resp(200, _SUCCEEDED)
     )
     res = runner.invoke(
-        app, ["upload", "file", str(_report(tmp_path)), "-p", "p", "-b", "1", "--wait"]
+        app, ["upload", "file", str(_report(tmp_path)), "-p", PROJECT, "-b", "1", "--wait"]
     )
     assert res.exit_code == 0, res.output
     assert "Ingested" in res.output
@@ -563,13 +565,13 @@ _REFUSED = {
 
 def test_upload_file_with_wait_fails_when_the_report_is_refused(cli, tmp_path):
     cli["t1"] = _REFUSED
-    res = runner.invoke(app, ["upload", "file", str(_report(tmp_path)), "-p", "p", "-b", "1", "--wait"])
+    res = runner.invoke(app, ["upload", "file", str(_report(tmp_path)), "-p", PROJECT, "-b", "1", "--wait"])
     assert res.exit_code == 1, res.output
     assert "too_many_results" in res.output
 
 
 def test_upload_file_with_wait_reports_the_ingest(cli, tmp_path):
-    res = runner.invoke(app, ["upload", "file", str(_report(tmp_path)), "-p", "p", "-b", "1", "--wait"])
+    res = runner.invoke(app, ["upload", "file", str(_report(tmp_path)), "-p", PROJECT, "-b", "1", "--wait"])
     assert res.exit_code == 0, res.output
     assert "Ingested" in res.output
 
@@ -579,7 +581,7 @@ def test_upload_file_without_wait_does_not_poll(cli, monkeypatch, tmp_path):
         raise AssertionError("polled without --wait")
 
     monkeypatch.setattr(upload, "_wait_for_upload", _never)
-    res = runner.invoke(app, ["upload", "file", str(_report(tmp_path)), "-p", "p", "-b", "1"])
+    res = runner.invoke(app, ["upload", "file", str(_report(tmp_path)), "-p", PROJECT, "-b", "1"])
     assert res.exit_code == 0, res.output
 
 
@@ -589,7 +591,7 @@ def test_upload_dir_with_wait_fails_when_any_report_is_refused(cli, tmp_path):
     for index in range(2):
         (directory / f"r{index}.xml").write_text("<testsuite/>", encoding="utf-8")
     cli["t1"] = _REFUSED
-    res = runner.invoke(app, ["upload", "dir", str(directory), "-p", "p", "-b", "1", "--wait"])
+    res = runner.invoke(app, ["upload", "dir", str(directory), "-p", PROJECT, "-b", "1", "--wait"])
     assert res.exit_code == 1, res.output
     assert "too_many_results" in res.output
 
@@ -634,7 +636,7 @@ def dir_upload(fake, monkeypatch, tmp_path):
 def _wait_dir(directory: Path):
     return runner.invoke(
         app,
-        ["upload", "dir", str(directory), "-p", "p", "-b", "1", "--wait", "--wait-timeout", "30"],
+        ["upload", "dir", str(directory), "-p", PROJECT, "-b", "1", "--wait", "--wait-timeout", "30"],
     )
 
 

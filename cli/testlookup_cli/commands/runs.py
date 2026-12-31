@@ -5,7 +5,7 @@ import sys
 import typer
 from rich.console import Console
 
-from testlookup_cli import client, output, timing_render
+from testlookup_cli import client, output, release_resolver, timing_render
 from testlookup_cli.errors import EXIT_REGRESSION, EXIT_VALIDATION, exit_code_for
 
 runs_app = typer.Typer(name="runs", help="Inspect test runs")
@@ -19,7 +19,7 @@ MAX_SLOWEST = 100
 
 @runs_app.command("list")
 def list_runs(
-    project: str = typer.Option(None, "--project", "-p", help="Project ID"),
+    project: str = typer.Option(None, "--project", "-p", help="Project id or name"),
     status: str = typer.Option(None, "--status", "-s", help="Filter by status"),
     days: int = typer.Option(
         30, "--days", min=0, max=365, help="Runs from the last N days; 0 = all time (the API's default is 30)",
@@ -33,12 +33,12 @@ def list_runs(
     # D-121: the window used to be the API's unstated 30 days, with no way to
     # ask for all time; it is sent, and the table title names it.
     params: dict = {"page": page, "size": size, "days": days}
-    if project:
-        params["project_id"] = project
     if status:
         params["status"] = status
 
     try:
+        if project:
+            params["project_id"] = asyncio.run(release_resolver.project_id_for(project, profile_name=profile_name))
         data = asyncio.run(client.request("GET", "/api/v1/runs", params=params, profile_name=profile_name))
         items = data.get("items", []) if isinstance(data, dict) else data
         total = data.get("total") if isinstance(data, dict) else None

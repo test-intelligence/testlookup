@@ -48,7 +48,7 @@ refreshes the access token once with the refresh token and saves the new one.
 
 ```bash
 testlookup auth login --url http://localhost:8000      # prompts for username and password
-testlookup auth whoami                                 # active profile, URL, auth type
+testlookup auth whoami                                 # active profile, URL, auth type; exit 3 when not signed in
 testlookup doctor                                      # profile, reachability, auth in one verdict
 ```
 
@@ -66,7 +66,7 @@ the network path can read them. Use an `https://` URL.
 
 **API key (CI).** Set `TESTLOOKUP_URL` and `TESTLOOKUP_API_KEY` and do not run
 `auth login` on the runner. The key is sent as the `X-API-Key` header. Create a
-key in the web UI under **Settings → API Keys**, or with
+key in the web UI under **Settings, Account, My API keys**, or with
 `testlookup keys create --name ci` while logged in (the raw key is shown once).
 
 ```bash
@@ -77,6 +77,35 @@ testlookup doctor
 
 Accepting or rejecting an AI report review needs a signed-in user: `reviews
 accept` and `reviews reject` refuse to run with an API key.
+
+**When sign-in fails.** Every message starts with `Authentication failed.` and
+exits 3, then says which of three things happened:
+
+| What the server refused | What the message says |
+|---|---|
+| An API key | The key was rejected, its last four characters (never more), whether it came from `TESTLOOKUP_API_KEY` or a saved profile, and where to create a new one |
+| A saved login that has expired | The saved session has expired; run `testlookup auth login` again |
+| Nothing was sent | No credentials are configured; set `TESTLOOKUP_API_KEY` or run `testlookup auth login` |
+
+`auth login` separates its own failures the same way: a wrong username or
+password (exit 3), too many attempts with the time to wait (exit 1), a server
+error, where the credentials were not checked (exit 1), a server that cannot be
+reached (exit 1, the same `Cannot reach the TestLookup server at ...` line every
+other command prints) and a URL without `http://` or `https://` (exit 2, before
+anything is sent). The server's request id is printed when it sent one.
+
+`auth whoami` exits 3 and says `Not signed in` on stderr when the selected
+profile holds no credentials, so a script can test for a login with it.
+
+**When nothing is configured.** With no saved profile and no `TESTLOOKUP_URL`,
+the CLI uses `http://localhost:8000`. A connection failure then adds two lines
+saying that no server is configured and how to set one, and `doctor` reports
+`no profile configured; using the default http://localhost:8000` as a warning.
+A `--profile` name that is neither saved nor backed by `TESTLOOKUP_URL` or
+`TESTLOOKUP_API_KEY` is an error (exit 2) that lists the saved profiles:
+`Profile 'x' does not exist. Known profiles: ...`. `auth login --profile x`
+still creates it, and an unsaved name still selects the environment variables
+when one of them is set.
 
 `doctor` checks, in order, that a server URL is resolved, that the server
 answers `GET /health/version` (and reports its version and build), and that the
@@ -153,8 +182,9 @@ Every group has `--help`, for example `testlookup upload file --help`.
 ## Common tasks
 
 ```bash
-# Upload results after a test run (--project is the project UUID)
+# Upload results after a test run (--project takes the project id or its name)
 testlookup upload file results.xml --project "$PROJECT_ID" --build "$BUILD_ID" --wait
+testlookup upload file results.xml --project "Payment Service" --build "$BUILD_ID" --wait
 
 # Gate the job on real failures only
 testlookup ci-verdict --run "$RUN_ID" --project "$PROJECT_ID"
@@ -180,7 +210,7 @@ testlookup reports share "$RUN_ID" --expires 14
 
 ## Report a pull request from CI
 
-Use `testlookup upload change --project "$TESTLOOKUP_PROJECT_ID"` with a project key and local PR history. The command sends a build report and leaves the pipeline running if collection or delivery fails. See [CI setup and examples](../user-guide/build-reported-changes.md) for exclusions, limits and supported CI variables.
+Use `testlookup upload change --project "$TESTLOOKUP_PROJECT_ID"` (the project id or its name) with a project key and local PR history. The command sends a build report and leaves the pipeline running if collection or delivery fails. See [CI setup and examples](../user-guide/build-reported-changes.md) for exclusions, limits and supported CI variables.
 
 ## Uploading results
 
@@ -191,7 +221,7 @@ file, and exits 1 if any file fails.
 
 | Option | Meaning |
 |---|---|
-| `-p`, `--project` | Project UUID (required) |
+| `-p`, `--project` | Project id or name (required). A name is looked up first; a name no project has stops the command before any file is sent |
 | `-b`, `--build` | Build number or identifier (required) |
 | `--branch`, `--commit`, `--release` | Git branch, commit SHA, release name |
 | `-f`, `--format` | `auto` (default, detected from content), `junit`, `testng`, `allure`, `cypress`, `playwright`, `pytest`, `robot`, `cucumber`, `nunit`, `trx`, `xunit`. An unknown value is rejected before any request. |
@@ -233,6 +263,49 @@ accepted upload's JSON carries `run_id` and `task_id`:
 RUN_ID=$(testlookup upload file results.xml -p "$PROJECT_ID" -b "$BUILD_ID" --wait -o json | jq -r '.run_id')
 ```
 
+### What an upload prints
+
+With `-o json` or `-o yaml`, stdout is exactly one document and every other
+line goes to stderr, for `upload file` and for `upload dir`:
+
+- `upload file` prints one object: the server's answer (`status`, `run_id`,
+  `task_id`, `total_results`; with `--wait` also `state` and `result`).
+- `upload dir` prints one list with an object for each accepted file. Each
+  object carries the same fields plus `file`, the file's name. The list is `[]`
+  when no file was accepted. The summary line (`Uploaded 3/3 files (0 errors)`)
+  is on stderr in these modes.
+
+```bash
+testlookup upload dir reports/ -p "$PROJECT_ID" -b "$BUILD_ID" --wait -o json \
+  | jq -r '.[] | "\(.file) \(.run_id)"'
+```
+
+In table mode `upload dir` draws one table with a row for each file: file, run
+id, status and tests. A file that was not accepted is a row too.
+
+**Where to look next.** Set `TESTLOOKUP_WEB_URL` to the address people open
+TestLookup at (for example `https://testlookup.example.com`) and each upload
+prints `Open the run: <address>/runs/<run id>`; JSON and YAML carry it as
+`run_url`. Without it the CLI prints the next command instead:
+`Next: testlookup runs get <run id>`. The API address is not used for this,
+because the web address is often a different one.
+
+**Without `--wait`** the command returns as soon as the server has accepted the
+file. Nothing has been read at that point, so a report the server cannot parse
+still exits 0. The CLI says so on stderr and names `--wait` as the option that
+fails the job on a bad file. The default stays `--no-wait`.
+
+**With `--wait`** one line on stderr says what is being waited for and for how
+long. On a terminal a progress line shows the state and the seconds waited; in
+a CI log, where stderr is not a terminal, nothing more is printed until the
+end. The command then ends with a sentence such as `3 tests: 2 passed, 1
+failed.` (on stderr in JSON and YAML modes, where the counts are also in
+`result`).
+
+**A refused upload** (400, 409, 413, 422 and the rest) prints the server's
+reason as a sentence, one line for each rejected field, and the request id,
+the same way every other command does.
+
 ## Gating CI with ci-verdict
 
 `testlookup ci-verdict <run-id>` (or `--run <run-id>`, the older spelling,
@@ -255,7 +328,7 @@ blockers, or "Pending" when the window has no executions); given a
 | Option | Meaning |
 |---|---|
 | `--run <run-id>` | Run to judge (required) |
-| `-p`, `--project <project-id>` | Assert the stored run belongs to this project |
+| `-p`, `--project <id or name>` | Assert the stored run belongs to this project. A name no project has is exit 2 (`project_not_found`), with or without `--fail-open` |
 | `--strict` | Exit 1 on any failure, quarantined ones included |
 | `--fail-open` | On an API or network error, exit 0 with a warning instead of 2. It does not apply to a run that is still in progress or empty |
 | `--timeout-seconds N` | Wait up to N seconds for execution and durable result projection, polling up to every 5 s. Default 0 does not wait: a run that is still in progress exits 2 |
@@ -769,13 +842,25 @@ Apart from `ci-verdict`, `release gate`, `compliance-pack verify` and `audit` (a
 |---|---|
 | `0` | Success |
 | `1` | General error, server error (including 429), unreachable server, or a failed check (`doctor`, `health`, `upload dir`) |
-| `2` | Validation error (HTTP 400/422) or a command-line usage error |
-| `3` | Authentication failed (HTTP 401) |
+| `2` | Validation error (HTTP 400/422), a command-line usage error, a server URL without `http://` or `https://`, or a `--profile` that does not exist |
+| `3` | Authentication failed (HTTP 401), or `auth whoami` when not signed in |
 | `4` | Permission denied (HTTP 403) |
-| `5` | Not found (HTTP 404) |
+| `5` | Not found (HTTP 404), or a project name no project has on `upload file`, `upload dir`, `runs list`, `search`, `projects get` and `reviews list` |
 | `6` | Timed out (HTTP 408/504, or a client-side timeout) |
 | `7` | `runs timing --fail-on-regression` only: the run has duration regressions |
 | `8` | `compare-ai --fail-on-verdict-regression` only: the AI verdict got worse than the baseline's |
+
+**Projects by name.** Every `--project` option, and the project argument of
+`projects get` and `reviews list`, takes the project id or its exact name
+(letter case and surrounding spaces do not matter). An id is used as it is; a
+name costs one extra `GET /api/v1/projects`. A name no project has ends the
+command with `Project 'X' not found. Run 'testlookup projects list'.` before
+anything else is sent. When two projects share the name, the message lists
+their ids and asks for one. An API key that may not list projects has to pass
+the id. The `release`, `cases`, `plans`, `results`, `activity`, `analytics`,
+`compliance-pack`, `quarantine`, `defects` and `investigations` commands keep
+exit 4 for an unknown name, as before; `ci-verdict` exits 2, and `upload
+change` prints the reason and exits 0, because it never fails a build.
 
 ## CI context and commit ranges
 

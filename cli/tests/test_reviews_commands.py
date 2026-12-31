@@ -19,6 +19,7 @@ from testlookup_cli.app import app
 from testlookup_cli.commands import reviews as reviews_cmd
 
 DISCLAIMER = "AI-generated content. Verify before acting."
+PROJECT = "33333333-3333-4333-8333-333333333333"  # an id: a project NAME is looked up first (issue 988)
 
 
 @pytest.fixture
@@ -54,10 +55,10 @@ def _flat(text):
 def test_list_reads_the_open_queue_by_default(api):
     calls, state = api
     state["response"] = [{"id": "r1", "kind": "run_report", "state": "pending_review"}]
-    result = _run("reviews", "list", "proj-1", "--output", "json")
+    result = _run("reviews", "list", PROJECT, "--output", "json")
     assert result.exit_code == 0, result.output
     assert calls == [{
-        "method": "GET", "path": "/api/v1/projects/proj-1/reviews",
+        "method": "GET", "path": f"/api/v1/projects/{PROJECT}/reviews",
         "params": {"limit": 50, "state": "pending_review"}, "json": None,
     }]
     assert json.loads(result.stdout)[0]["id"] == "r1"
@@ -65,13 +66,13 @@ def test_list_reads_the_open_queue_by_default(api):
 
 def test_list_all_sends_no_state_filter(api):
     calls, _ = api
-    assert _run("reviews", "list", "proj-1", "--state", "all").exit_code == 0
+    assert _run("reviews", "list", PROJECT, "--state", "all").exit_code == 0
     assert calls[0]["params"] == {"limit": 50}
 
 
 def test_list_rejects_an_unknown_state_without_calling_the_api(api):
     calls, _ = api
-    result = _run("reviews", "list", "proj-1", "--state", "approved")
+    result = _run("reviews", "list", PROJECT, "--state", "approved")
     assert result.exit_code == 1 and calls == []
 
 

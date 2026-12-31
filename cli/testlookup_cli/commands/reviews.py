@@ -10,7 +10,7 @@ from typing import Optional
 
 import typer
 
-from testlookup_cli import client, output
+from testlookup_cli import client, output, release_resolver
 from testlookup_cli.config import get_profile
 from testlookup_cli.errors import exit_code_for
 
@@ -38,7 +38,7 @@ def _require_user_login(profile_name: Optional[str]) -> None:
 
 @reviews_app.command("list")
 def list_reviews(
-    project_id: str = typer.Argument(..., help="Project ID"),
+    project_id: str = typer.Argument(..., help="Project id or name"),
     state: str = typer.Option("pending_review", "--state", help="pending_review|accepted|rejected|superseded|all"),
     limit: int = typer.Option(50, "--limit", min=1, max=200),
     profile_name: str = typer.Option(None, "--profile"),
@@ -52,6 +52,7 @@ def list_reviews(
     if state != "all":
         params["state"] = state
     try:
+        project_id = asyncio.run(release_resolver.project_id_for(project_id, profile_name=profile_name))
         rows = asyncio.run(client.request(
             "GET", f"/api/v1/projects/{project_id}/reviews", params=params, profile_name=profile_name,
         ))

@@ -7,7 +7,17 @@ from typing import Optional
 
 from platformdirs import user_config_dir
 
+from testlookup_cli.errors import EXIT_VALIDATION, CLIError
+
 APP_NAME = "testlookup"
+#: The server a CLI nobody configured talks to. Local development relies on it.
+DEFAULT_URL = "http://localhost:8000"
+#: The profile name used when none is selected. It need not be saved.
+DEFAULT_PROFILE = "default"
+#: ``source`` of a profile that is not saved: built from the environment
+#: variables, or (neither is set) from the default URL alone.
+SOURCE_ENV = "env"
+SOURCE_DEFAULT = "default"
 CONFIG_DIR = Path(user_config_dir(APP_NAME))
 PROFILES_FILE = CONFIG_DIR / "profiles.json"
 ACTIVE_FILE = CONFIG_DIR / "active_profile"
@@ -72,7 +82,7 @@ def get_active_profile_name() -> str:
         return env
     if ACTIVE_FILE.exists():
         return ACTIVE_FILE.read_text().strip()
-    return "default"
+    return DEFAULT_PROFILE
 
 
 def set_active_profile(name: str) -> None:
@@ -108,8 +118,34 @@ def _warn_env_ignored(name: str) -> None:
     )
 
 
+class UnknownProfileError(CLIError):
+    """``--profile NAME`` names a profile that is not saved, and the environment supplies none either."""
+
+    def __init__(self, name: str, known: list[str]):
+        listed = f"Known profiles: {', '.join(sorted(known))}." if known else "No profiles are saved."
+        super().__init__(
+            f"Profile '{name}' does not exist. {listed} "
+            f"Run 'testlookup auth login --profile {name} --url <url>' to create it, or set TESTLOOKUP_URL "
+            "and TESTLOOKUP_API_KEY to use the environment under that name.",
+            EXIT_VALIDATION,
+        )
+
+
 def get_profile(name: Optional[str] = None) -> dict:
-    """Load a profile by name. Falls back to env vars if no profile found."""
+    """Load a profile by name. Falls back to env vars if no profile found.
+
+    A profile that is not saved carries ``source``: ``env`` when
+    ``TESTLOOKUP_URL`` or ``TESTLOOKUP_API_KEY`` is set, else ``default`` (nothing
+    is configured and the URL is ``DEFAULT_URL``). A saved profile has no
+    ``source`` key; nothing writes the key to disk.
+
+    A name given explicitly (``--profile NAME``) that is neither saved nor
+    backed by the environment raises :class:`UnknownProfileError`: it used to
+    mean ``http://localhost:8000`` without a word (issue 983). An unsaved name
+    WITH the variables set is the documented way to select the environment and
+    still works, as does the built-in ``default``.
+    """
+    explicit = name
     name = name or get_active_profile_name()
     profiles = _load_profiles()
 
@@ -118,13 +154,16 @@ def get_profile(name: Optional[str] = None) -> dict:
         return profiles[name]
 
     # Fallback to env vars
-    url = os.environ.get("TESTLOOKUP_URL", "http://localhost:8000")
+    url = os.environ.get("TESTLOOKUP_URL")
     api_key = os.environ.get("TESTLOOKUP_API_KEY")
+    if explicit and explicit != DEFAULT_PROFILE and not (url or api_key):
+        raise UnknownProfileError(explicit, list(profiles))
     return {
         "name": name,
-        "url": url,
+        "url": url or DEFAULT_URL,
         "auth_type": "api_key" if api_key else "jwt",
         "api_key": api_key,
+        "source": SOURCE_ENV if (url or api_key) else SOURCE_DEFAULT,
     }
 
 

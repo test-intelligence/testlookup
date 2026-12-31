@@ -7,6 +7,7 @@ import typer
 from rich.prompt import Prompt
 
 from testlookup_cli import client, config, output
+from testlookup_cli.errors import EXIT_AUTH, CLIError, exit_code_for
 
 auth_app = typer.Typer(name="auth", help="Authenticate with TestLookup")
 
@@ -56,13 +57,27 @@ def login(
     # Resolve like every other command does. Hardcoding localhost here meant
     # TESTLOOKUP_URL was honoured everywhere except the one command that
     # establishes the session.
-    url = url or config.get_profile(profile_name).get("url")
+    unconfigured = False
+    if not url:
+        try:
+            resolved = config.get_profile(profile_name)
+        except config.UnknownProfileError:
+            # This is the command that creates the profile: a name that is not
+            # saved yet is the normal case, and it starts from the default URL.
+            resolved = {"url": config.DEFAULT_URL, "source": config.SOURCE_DEFAULT}
+        url = resolved.get("url")
+        unconfigured = resolved.get("source") == config.SOURCE_DEFAULT
 
     try:
-        data = asyncio.run(client.login(url, username, password))
+        data = asyncio.run(client.login(url, username, password, unconfigured=unconfigured))
+    except CLIError as e:
+        # The code says what failed: 3 a refused login, 1 an unreachable or
+        # failing server, 6 a timeout, 2 a URL that is not one (issue 983).
+        output.print_error(str(e))
+        raise typer.Exit(exit_code_for(e))
     except Exception as e:
         output.print_error(str(e))
-        raise typer.Exit(3)
+        raise typer.Exit(EXIT_AUTH)
 
     profile = {
         "url": url,
@@ -133,9 +148,17 @@ def whoami(
     profile_name: str = typer.Option(None, "--profile", help="Profile to inspect"),
     output_format: str = typer.Option("table", "--output", "-o", help="Output format: table|json"),
 ):
-    """Show the currently active profile and authentication state."""
+    """Show the currently active profile and authentication state.
+
+    Exits 3 when the profile holds no credentials, so a script can ask
+    "am I signed in?" by the exit code; the profile is still printed.
+    """
     name = profile_name or config.get_active_profile_name()
-    profile = config.get_profile(name)
+    try:
+        profile = config.get_profile(profile_name)
+    except CLIError as e:
+        output.print_error(str(e))
+        raise typer.Exit(exit_code_for(e))
 
     info = {
         "profile": name,
@@ -144,3 +167,11 @@ def whoami(
         "authenticated": bool(profile.get("access_token") or profile.get("api_key")),
     }
     output.render(info, output_format)
+    if not info["authenticated"]:
+        # A saved profile hides TESTLOOKUP_API_KEY, so only an unsaved one is told to set it.
+        step = (
+            "Set TESTLOOKUP_API_KEY to an API key, or run 'testlookup auth login'."
+            if profile.get("source") else f"Run 'testlookup auth login --profile {name}'."
+        )
+        output.print_error(f"Not signed in: profile '{name}' holds no credentials. {step}")
+        raise typer.Exit(EXIT_AUTH)
