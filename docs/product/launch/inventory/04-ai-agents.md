@@ -607,7 +607,7 @@ and the automatic Investigator run.
   (`mcp/server.py:45-46,403-416`).
 - Environment variables: `TESTLOOKUP_API_URL` (default `http://localhost:8000`), `TESTLOOKUP_USERNAME`,
   `TESTLOOKUP_PASSWORD` (stdio only), `TESTLOOKUP_REQUEST_TIMEOUT` (default `120.0`) —
-  `user-guide/agent-cookbook.md:68-72`, `mcp/config.py:46-54`.
+  `user-guide/agent-cookbook.md` (the table under "Networked / CI agents"), `mcp/config.py:46-54`.
 - Result size: no tool result or resource is longer than `TESTLOOKUP_MCP_MAX_RESULT_CHARS`, 50,000 characters by
   default; a longer one is cut and says so (`mcp/config.py:22,67-69`, `mcp/result_size.py`).
 - Authentication: a JWT access token, an API key (`TESTLOOKUP_API_KEY` on stdio; over the network only when
@@ -618,14 +618,14 @@ and the automatic Investigator run.
   `frontend/src/App.tsx:257`; `backend/app/routers/oauth.py:389,462-477`). On the network every
   request must carry `Authorization: Bearer <credential>` and it is checked on each request — `mcp/README.md`
   (Authentication).
-- Client configuration example (Claude Code `.mcp.json`, Claude Desktop `claude_desktop_config.json`, Cursor
-  `.cursor/mcp.json`): `user-guide/agent-cookbook.md:25-49`.
+- Client configuration example (Claude Code and VS Code `.mcp.json`, Claude Desktop `claude_desktop_config.json`,
+  Cursor `.cursor/mcp.json`): `user-guide/agent-cookbook.md`, "Connecting your agent".
 - AI-related tools by file: `mcp/tools/analysis.py` (2), `agents.py` (4: catalog and invocation), `deep.py` (4),
   `intelligence.py` (6, includes `get_run_intelligence`, `get_run_summary`), `investigations.py` (3:
   `start_investigation`, `get_investigation`, `list_investigations`), `feedback.py` (2: `correct_classification`,
   `record_fix_outcome`), `decision_trail.py` (1), `reviews.py` (1), `agent_actions.py` (1), `billing.py` (3).
 - Packaged prompt named in the docs: `fix_this_flaky_test` (`mcp/prompts/templates.py:404`;
-  `user-guide/agent-cookbook.md:177-179`).
+  `user-guide/agent-cookbook.md`).
 
 ### 5.3 Write approval for MCP
 
