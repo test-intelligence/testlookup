@@ -22,10 +22,19 @@
  *   - a value is written only on a page that applies it (`config/routeScope`):
  *     a settings page's address stays as it is.
  *
+ * Two addresses take `?project=` as a one-time request of their own: the chat
+ * page and the Pull requests tab of Test cases select the project a link names
+ * and then remove the name (`consumesProjectParam`). The project is neither
+ * read nor written there. Writing it back was undone by the page each time,
+ * and the page's removal, made from the address it had rendered with, could
+ * land after the reader's next click and put the previous address back (pull
+ * request 1003, pr-review.spec on CI: "Later attempt" returned to the earlier
+ * attempt).
+ *
  * It never loops. A write happens only when the stored value and the address
- * differ, and if something else keeps removing what was written (two pages
- * consume `?project=` and delete it), it stops after `MAX_REWRITES` tries for
- * that page and that value, until the next navigation.
+ * differ, and if something else keeps removing what was written (a page not
+ * named above), it stops after `MAX_REWRITES` tries for that page and that
+ * value, until the next navigation.
  *
  * Which is which: the address speaks only when a NAVIGATION brought it (the
  * first load, a link, Back, Forward, a redirect to another page). An address
@@ -92,6 +101,14 @@ function projectParam(): string | null {
 function windowParam(): string | null {
   const days = useTimeWindowStore.getState().days
   return days === DEFAULT_TIME_WINDOW_DAYS ? null : String(days)
+}
+
+/**
+ * Addresses whose page takes `?project=` as a request, selects that project itself and removes the name
+ * (`ChatPage`, `PullRequestsTab`). `scopeAddress.consumers.test.ts` fails when a page does that and is not listed.
+ */
+export function consumesProjectParam(pathname: string, params: URLSearchParams): boolean {
+  return pathname === '/chat' || (pathname === '/test-management' && params.get('tab') === 'pull-requests')
 }
 
 export function useScopeAddress(dims: RouteDimensions | null): void {
@@ -197,7 +214,7 @@ export function useScopeAddress(dims: RouteDimensions | null): void {
     sync(
       'project',
       PROJECT_PARAM,
-      projectApplies,
+      projectApplies && !consumesProjectParam(location.pathname, params),
       projectParam,
       (raw) => {
         const store = useProjectStore.getState()

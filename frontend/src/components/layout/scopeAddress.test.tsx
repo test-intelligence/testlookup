@@ -377,7 +377,7 @@ describe('a page gets only the values it applies', () => {
 })
 
 describe('it never loops', () => {
-  /** A page that reads `?project=` and removes it, as the chat page does. */
+  /** A page that removes `?project=` from its address and is not one of the two the hook knows about. */
   function Consumer() {
     const [params, setParams] = useSearchParams()
     useEffect(() => {
@@ -392,14 +392,14 @@ describe('it never loops', () => {
   it('gives way to a page that keeps removing the project from its address', () => {
     stored({ projectId: A })
     render(
-      <MemoryRouter initialEntries={[`/chat?prompt=why&${PROJECT_PARAM}=${B}`]}>
+      <MemoryRouter initialEntries={[`/releases?prompt=why&${PROJECT_PARAM}=${B}`]}>
         <Harness />
         <Consumer />
       </MemoryRouter>,
     )
     // The link's project is selected, the page has its way with the address, and it stops.
     expect(selected()).toBe(B)
-    expect(address()).toBe('/chat?prompt=why')
+    expect(address()).toBe('/releases?prompt=why')
     // Opened, then three writes and four removals.
     expect(moves).toBeLessThanOrEqual(8)
     const settled = moves
@@ -408,8 +408,87 @@ describe('it never loops', () => {
     // A change of scope is still the reader's to make, and it settles again.
     act(() => useProjectStore.getState().setActiveProject(STOREFRONT))
     expect(selected()).toBe(A)
-    expect(address()).toBe('/chat?prompt=why')
+    expect(address()).toBe('/releases?prompt=why')
     expect(moves).toBeLessThanOrEqual(settled + 6)
+  })
+
+  // Pull request 1003, pr-review.spec on CI. The Pull requests tab removes `?project=` once it is the selected
+  // project; the hook wrote it back, three times a page. The tab's removal is made from the address it rendered
+  // with, so one that landed after the reader's next click put the previous attempt back in the address.
+  describe('the two pages that take ?project= as their own request', () => {
+    /** As `PullRequestsTab` and `ChatPage` do: select the linked project, then remove its name. */
+    function Consumer() {
+      const [params, setParams] = useSearchParams()
+      const linked = params.get(PROJECT_PARAM)
+      const active = useProjectStore((s) => s.activeProjectId)
+      useEffect(() => {
+        if (!linked) return
+        const target = useProjectStore.getState().projects.find((p) => p.id === linked)
+        if (target && active !== linked) {
+          useProjectStore.getState().setActiveProject(target)
+          return
+        }
+        const next = new URLSearchParams(params)
+        next.delete(PROJECT_PARAM)
+        setParams(next, { replace: true })
+      }, [linked, active, params, setParams])
+      return (
+        <>
+          <Link to="/test-management?tab=pull-requests&prBatch=earlier">earlier attempt</Link>
+          <Link to="/test-management?tab=pull-requests&prBatch=later">later attempt</Link>
+        </>
+      )
+    }
+
+    it.each([
+      ['/test-management?tab=pull-requests&prBatch=later', 'the Pull requests tab'],
+      ['/chat?prompt=why', 'the chat page'],
+    ])('%s: the project is not written into the address of %s', (path) => {
+      stored({ projectId: A })
+      render(
+        <MemoryRouter initialEntries={[path]}>
+          <Harness />
+          <Consumer />
+        </MemoryRouter>,
+      )
+      expect(address()).toBe(path)
+      // Opened, and nothing else: no write for the page to undo.
+      expect(moves).toBe(1)
+    })
+
+    it('a link that names a project there is answered by the page alone, in two moves', () => {
+      stored({ projectId: A })
+      render(
+        <MemoryRouter initialEntries={[`/test-management?tab=pull-requests&prBatch=later&${PROJECT_PARAM}=${B}`]}>
+          <Harness />
+          <Consumer />
+        </MemoryRouter>,
+      )
+      expect(selected()).toBe(B)
+      expect(address()).toBe('/test-management?tab=pull-requests&prBatch=later')
+      expect(moves).toBe(2)
+    })
+
+    it('moving between attempts is one move each, and each lands where it was sent', () => {
+      stored({ projectId: A })
+      render(
+        <MemoryRouter initialEntries={['/test-management?tab=pull-requests&prBatch=later']}>
+          <Harness />
+          <Consumer />
+        </MemoryRouter>,
+      )
+      click('earlier attempt')
+      expect(address()).toBe('/test-management?tab=pull-requests&prBatch=earlier')
+      click('later attempt')
+      expect(address()).toBe('/test-management?tab=pull-requests&prBatch=later')
+      expect(moves).toBe(3)
+    })
+
+    it('another tab of Test cases still carries the project', () => {
+      stored({ projectId: A })
+      open('/test-management?tab=plans')
+      expect(address()).toBe(`/test-management?tab=plans&project=${A}`)
+    })
   })
 
   it('an address replaced in place is not a request: a page that rewrites its own parameters cannot undo a project switch', () => {
