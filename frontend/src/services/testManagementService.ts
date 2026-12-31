@@ -310,7 +310,7 @@ export const testManagementService = {
     postData(`/api/v1/test-management/plans/${planId}/items`, data),
 
   removePlanItem: (planId: string, itemId: string): Promise<void> =>
-    deleteData(`/api/v1/test-management/plans/${planId}/items/${itemId}`),
+    deleteData(`/api/v1/test-management/plans/${planId}/items/${itemId}`, { suppressToast: true }),
 
   // TM-3 V1: up to 500 cases in one request, which is one plan version.
   addPlanItems: (planId: string, testCaseIds: string[]): Promise<TestPlanItemsBulkResult> =>

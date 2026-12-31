@@ -2546,6 +2546,24 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false, r
     }
   }
 
+  // Issue 964: which row asks whether to take its case out of the plan.
+  const [removeFor, setRemoveFor] = useState<string | null>(null)
+  const [removing, setRemoving] = useState(false)
+  const removeItem = async (item: TestPlanItem) => {
+    setRemoving(true)
+    try {
+      await testManagementService.removePlanItem(planId, item.id)
+      setRemoveFor(null)
+      await mutate()
+      onMutate()
+      toast.success('Removed from the plan')
+    } catch (err) {
+      toast.error(errorSentence(err, 'The test case could not be removed'))
+    } finally {
+      setRemoving(false)
+    }
+  }
+
   // Issue 981: which row's "Record result" choice is open (one at a time).
   const [recordFor, setRecordFor] = useState<string | null>(null)
 
@@ -2700,8 +2718,30 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false, r
                     Record result
                   </button>
                 )}
+                {canWrite && (
+                  <button
+                    type="button"
+                    className="ml-2 whitespace-nowrap text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                    aria-label={`Remove ${item.test_case_title || 'this test case'} from the plan`}
+                    onClick={() => setRemoveFor((open) => (open === item.id ? null : item.id))}
+                  >
+                    Remove
+                  </button>
+                )}
               </td>
             </tr>
+            {removeFor === item.id && canWrite && (
+              <InlineRowSection colSpan={6}>
+                <InlineConfirm
+                  message={<>Remove <strong>{item.test_case_title || 'this test case'}</strong> from the plan? The test case itself stays, and so do the results of earlier runs. <strong>History</strong> can bring the plan back.</>}
+                  confirmLabel="Remove"
+                  busy={removing}
+                  onConfirm={() => void removeItem(item)}
+                  onCancel={() => setRemoveFor(null)}
+                  testId="plan-item-remove-confirm"
+                />
+              </InlineRowSection>
+            )}
             {recordFor === item.id && canRecord && !item.record_refusal && (
               <InlineRowSection colSpan={6} dataAttributes={{ 'data-plan-item-record-row': item.id }}>
                 <div role="group" aria-label={`Record a result for ${item.test_case_title || 'this test case'}`} className="flex flex-wrap items-center gap-2 text-sm">

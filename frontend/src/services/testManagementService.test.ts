@@ -163,7 +163,7 @@ describe('testManagementService request contracts', () => {
       test_case_id: 'case-1',
       order_index: 2,
     })
-    expect(deleteData).toHaveBeenCalledWith('/api/v1/test-management/plans/plan-1/items/item-1')
+    expect(deleteData).toHaveBeenCalledWith('/api/v1/test-management/plans/plan-1/items/item-1', { suppressToast: true })
     // The backend registers only PATCH on /execute; a POST is a 405.
     expect(patchData).toHaveBeenNthCalledWith(2, '/api/v1/test-management/plans/plan-1/items/item-1/execute', {
       execution_status: 'passed',
