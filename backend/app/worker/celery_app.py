@@ -1098,10 +1098,16 @@ def _start_metrics_server(**_kwargs: object) -> None:
     if not multiproc_dir:
         return
     try:
-        from prometheus_client import CollectorRegistry, multiprocess, start_http_server
+        from prometheus_client import CollectorRegistry, start_http_server
+
+        # Creates the zero-valued series that the telemetry contract calls
+        # present. Tasks import this too, but a worker without work has run
+        # none, and the missing series read as lost telemetry (issue 1026).
+        import app.core.metrics  # noqa: F401
+        from app.worker.metric_files import WorkerCollector
 
         registry = CollectorRegistry()
-        multiprocess.MultiProcessCollector(registry)
+        WorkerCollector(registry, multiproc_dir)
         port = int(os.environ.get("WORKER_METRICS_PORT", "9100"))
         start_http_server(port, registry=registry)
         _start_metrics_file_guard()
@@ -1164,16 +1170,19 @@ def _reap_dead_child_metric_gauges(metric_dir: Path) -> None:
 
 
 def _start_metrics_file_guard() -> None:
-    """Recycle the worker before dead-child metric files become unbounded.
+    """Keep the metric files of ended children few, and recycle the worker if they are not.
 
     Counter and histogram files cannot be deleted when a prefork child exits:
-    doing so would lose completed task observations. The orchestrator already
-    restarts workers, so a bounded container lifecycle preserves observations
-    until the final scrape and lets Prometheus handle the subsequent reset.
+    doing so would lose completed task observations. They are folded into one
+    file per kind instead (``metric_files``), so an ordinary worker never
+    reaches the limit. It stays as the backstop: files that cannot be folded
+    end in a graceful restart after a final scrape.
     """
     import os
     import signal
     import threading
+
+    from app.worker.metric_files import fold_ended_children
 
     metric_dir = Path(os.environ["PROMETHEUS_MULTIPROC_DIR"])
     max_files = int(os.environ.get("WORKER_METRICS_MAX_FILES", "256"))
@@ -1188,6 +1197,7 @@ def _start_metrics_file_guard() -> None:
         logger = structlog.get_logger(__name__)
         while True:
             _reap_dead_child_metric_gauges(metric_dir)
+            fold_ended_children(metric_dir)
             if len(list(metric_dir.glob("*.db"))) > max_files:
                 logger.warning(
                     "worker_metrics_file_limit_reached",
@@ -1218,7 +1228,7 @@ def _clear_dead_child_metrics(**_kwargs: object) -> None:
     dead PID for the life of the pod.
 
     ``mark_process_dead`` clears the *gauge* files for the PID; counter and
-    histogram files are deliberately left, because their observations already
+    histogram files are left for the parent to fold into one, because their observations already
     happened and dropping them would rewrite history — a task that ran is a task
     that ran, whether or not the worker that ran it still exists.
     """
