@@ -265,6 +265,7 @@ lock-python: ## Re-lock every hashed requirements lock (backend, mcp, e2e-runner
 	cd backend && $(LOCK_PYTHON)
 	cd backend && $(UV_LOCK) --python-version 3.14 requirements-ragas.txt -o requirements-ragas-lock.txt
 	cd backend && $(UV_LOCK) --python-version 3.14 requirements-profiling.txt -o requirements-profiling-lock.txt
+	cd backend && $(UV_LOCK) --python-version 3.14 requirements-error-tracking.txt -c requirements-lock.txt -o requirements-error-tracking-lock.txt
 	cd backend && $(UV_LOCK) --python-version 3.14 ../cli/pyproject.toml -c requirements-lock.txt -o requirements-cli-test.txt
 	cd backend && $(UV_LOCK) --python-version 3.14 ../mcp/requirements.txt -c requirements-lock.txt -o requirements-mcp-test.txt
 	cd mcp && $(LOCK_PYTHON)

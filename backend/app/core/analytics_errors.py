@@ -255,6 +255,11 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> Respo
         status_code=500,
         exc_info=exc,
     )
+    # Opt-in error tracking: the same id the caller is told to quote, so the
+    # grouped error can be found from a user's report. Does nothing when off.
+    from app.core.error_tracking import capture_error
+
+    capture_error(exc, request_id=request_id_of(request), route=telemetry_path(request), method=request.method)
     if not analytics:
         return PlainTextResponse(
             "Internal Server Error", status_code=500,

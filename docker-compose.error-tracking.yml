@@ -1,0 +1,127 @@
+# Opt-in: error tracking for unhandled API errors and failed tasks, with a
+# GlitchTip server to group and read them. Needs a backend image built with
+# INSTALL_ERROR_TRACKING=1. See docs/operations/error-tracking.md.
+#
+# Two starts: the first brings GlitchTip up so a project can be made in its
+# web page; the second, with ERROR_TRACKING_DSN set, starts reporting. Until
+# then each process logs `error_tracking_not_started` (reason `no_dsn`) and
+# runs as before.
+x-error-tracking-client: &error-tracking-client
+  ERROR_TRACKING_ENABLED: "true"
+  ERROR_TRACKING_DSN: ${ERROR_TRACKING_DSN:-}
+  ERROR_TRACKING_SAMPLE_RATE: ${ERROR_TRACKING_SAMPLE_RATE:-1.0}
+  ERROR_TRACKING_SEND_MESSAGES: ${ERROR_TRACKING_SEND_MESSAGES:-true}
+
+x-error-tracking-confined: &error-tracking-confined
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  glitchtip:
+    <<: *error-tracking-confined
+    image: glitchtip/glitchtip:7.0.3@sha256:c25e1eb4cfdab78e58a9a32e6a91e2ba883151c3424ae82673b275318436150a
+    environment:
+      DATABASE_URL: postgres://glitchtip:${GLITCHTIP_DB_PASSWORD:?GLITCHTIP_DB_PASSWORD must be set - see docs/operations/error-tracking.md}@glitchtip-postgres:5432/glitchtip
+      SECRET_KEY: ${GLITCHTIP_SECRET_KEY:?GLITCHTIP_SECRET_KEY must be set - see docs/operations/error-tracking.md}
+      # The address a browser uses. It is written into the links and the DSN
+      # the web page shows; the application itself reports to glitchtip:8000.
+      GLITCHTIP_DOMAIN: ${GLITCHTIP_DOMAIN:-http://localhost:8003}
+      # Postgres is the task queue, cache and session store: one less service.
+      VALKEY_URL: ""
+      # Mail is printed to the container log. Nothing is sent anywhere until an
+      # operator replaces this with a mail server of their own.
+      EMAIL_URL: ${GLITCHTIP_EMAIL_URL:-consolemail://}
+      DEFAULT_FROM_EMAIL: ${GLITCHTIP_FROM_EMAIL:-errors@localhost}
+      # After the first account, nobody can sign themselves up, and only that
+      # account can make an organisation.
+      ENABLE_USER_REGISTRATION: "False"
+      ENABLE_ORGANIZATION_CREATION: "False"
+      # Errors only: the parts that reach out to other hosts, take logs or
+      # expose more of the server stay off.
+      GLITCHTIP_ENABLE_UPTIME: "False"
+      GLITCHTIP_ENABLE_LOGS: "False"
+      GLITCHTIP_ENABLE_MCP: "False"
+      ENABLE_ADMIN: "False"
+      ENABLE_OPENAPI: "False"
+      GLITCHTIP_RETENTION_DAYS: ${ERROR_TRACKING_RETENTION_DAYS:-30}
+    volumes:
+      - glitchtip-uploads:/code/uploads
+    tmpfs:
+      - /tmp
+    ports:
+      # Loopback only, like every other operator page of this stack.
+      - "${MONITORING_PUBLISH_ADDR:-127.0.0.1}:8003:8000"
+    depends_on:
+      glitchtip-postgres:
+        condition: service_healthy
+    healthcheck:
+      # The image's own check: GET /_health/ on port 8000.
+      test: ["CMD", "python", "/code/healthcheck.py"]
+      interval: 20s
+      timeout: 6s
+      retries: 5
+      start_period: 60s
+    networks: [error_tracking_ingress, error_tracking_storage, error_tracking_web]
+    mem_limit: 768m
+    cpus: 1.0
+
+  glitchtip-postgres:
+    <<: *error-tracking-confined
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    # GlitchTip keeps events in daily partitions and locks many at once.
+    command: ["postgres", "-c", "max_locks_per_transaction=512"]
+    # The image's postgres user. A new named volume takes that owner, so the
+    # server needs no capability to initialise it.
+    user: "70:70"
+    environment:
+      POSTGRES_DB: glitchtip
+      POSTGRES_USER: glitchtip
+      POSTGRES_PASSWORD: ${GLITCHTIP_DB_PASSWORD:?GLITCHTIP_DB_PASSWORD must be set - see docs/operations/error-tracking.md}
+    volumes:
+      - glitchtip-postgres-data:/var/lib/postgresql/data
+    tmpfs:
+      - /tmp
+      - /run/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U glitchtip -d glitchtip"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # Reachable by GlitchTip alone: no host port and no other network.
+    networks: [error_tracking_storage]
+    mem_limit: 512m
+    cpus: 1.0
+
+  backend:
+    environment: *error-tracking-client
+    networks: [error_tracking_ingress]
+
+  worker:
+    environment: *error-tracking-client
+    networks: [error_tracking_ingress]
+
+  worker-children:
+    environment: *error-tracking-client
+    networks: [error_tracking_ingress]
+
+networks:
+  # The application's processes to GlitchTip.
+  error_tracking_ingress:
+    internal: true
+  # GlitchTip to its own database.
+  error_tracking_storage:
+    internal: true
+  # Carries the published loopback port; an internal network cannot.
+  error_tracking_web:
+    driver: bridge
+
+volumes:
+  glitchtip-postgres-data:
+  glitchtip-uploads:
