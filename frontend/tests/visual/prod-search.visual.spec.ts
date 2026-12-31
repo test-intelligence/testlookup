@@ -40,6 +40,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { assertHermetic, cardAround, openProductionPage, PINNED, PINNED_TALL, THEMES_WITH_PAPER, visualRegion, type ApiHandlers, type Theme } from '../lib/production-pages'
+import { cutOffTexts } from '../lib/inPageGeometry'
 import { networkQuiet } from '../lib/rollout'
 import { AUDIT_PROTECTION_API, protectionLifted, protectionOn } from '../../src/test/auditProtectionMocks'
 import { upgradeWithDifferences } from '../../src/test/dataUpgradeMocks'
@@ -107,6 +108,10 @@ for (const theme of THEMES_WITH_PAPER) {
     await expect(list.getByRole('listbox', { name: 'Matches' }).getByRole('option')).toHaveCount(6)
     await expect(list.locator('[data-typeahead-count]')).toHaveText('· 3 runs')
     await networkQuiet(page, api)
+    // The list is as wide as the box, and the box keeps its width at 1280: with the top bar's Project and Release
+    // labels shown at this width it lost ~100 px and a second line lost its end ("Checkout total skips tax · Op…").
+    expect(await cutOffTexts(list), 'no match is cut off at the pinned width').toEqual([])
+    expect((await list.boundingBox())?.width ?? 0, 'the list, and the box above it, is 400 px wide at least').toBeGreaterThanOrEqual(400)
     // No blur here: a blur closes the list (150 ms later) by design.
     await visualRegion(page, 'search-typeahead', theme, list)
     assertHermetic(api, errors)

@@ -248,3 +248,25 @@ test('no match reads its own line; a failed read reads "Could not load matches."
   expect(api.unhandled).toEqual([])
   expect(errors).toEqual([])
 })
+
+test('at 1280 the box keeps its width: the Project and Release labels beside it show from 1440', async ({ page }) => {
+  // Issue 993 gave the two scope selects visible labels. At 1280 they took ~100 px from this box (the list under it
+  // is never wider than the box, so a match lost its end) and left its placeholder a few px to spare on CI's font.
+  const header = page.locator('header').first()
+  const labels = [header.getByText('Project', { exact: true }), header.getByText('Release', { exact: true })]
+
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const { api, errors } = await open(page)
+  for (const label of labels) await expect(label, 'no label at 1280').toBeHidden()
+  const narrow = await input(page).locator('xpath=..').boundingBox()
+  expect(narrow?.width ?? 0, 'the box at 1280').toBeGreaterThanOrEqual(400)
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  for (const label of labels) await expect(label, 'a visible label from 1440').toBeVisible()
+  expect(await labels[0].evaluate((el) => el.tagName), 'a real label').toBe('LABEL')
+  const wide = await input(page).locator('xpath=..').boundingBox()
+  expect(wide?.width ?? 0, 'the box is no narrower with the labels shown').toBeGreaterThanOrEqual(narrow?.width ?? Infinity)
+  await networkQuiet(page, api)
+  expect(api.unhandled).toEqual([])
+  expect(errors).toEqual([])
+})

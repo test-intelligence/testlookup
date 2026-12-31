@@ -247,8 +247,8 @@ export function ReleasePicker() {
 
   return (
     <>
-    {/* Issue 993: the visible label (the class is TopBar's `SCOPE_LABEL`, repeated here: TopBar imports this file). */}
-    <label htmlFor="scope-release" className="-mr-2 flex-shrink-0 text-xs text-[var(--color-text-muted)] max-lg:hidden">Release</label>
+    {/* Issue 993: the visible label, from 1440 px (the class is TopBar's `SCOPE_LABEL`, repeated here: TopBar imports this file). */}
+    <label htmlFor="scope-release" className="-mr-2 flex-shrink-0 text-xs text-[var(--color-text-muted)] max-[1439px]:hidden">Release</label>
     <select
       id="scope-release"
       aria-label="Filter by release"

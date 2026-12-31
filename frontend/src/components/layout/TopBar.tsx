@@ -172,8 +172,13 @@ export interface TopBarNavToggle {
 const HEADER_NARROW =
   'max-lg:h-auto max-lg:min-h-14 max-lg:flex-wrap max-lg:px-4 max-lg:py-2 max-lg:gap-x-3 max-lg:gap-y-2 max-lg:[&>select]:min-w-0 max-lg:[&>select]:max-w-full'
 const SEARCH_NARROW = 'max-lg:order-last max-lg:basis-full max-lg:max-w-none'
-/** The visible label before a scope select; `-mr-2` keeps it nearer its select than the bar's gap. Desktop bar only. */
-const SCOPE_LABEL = '-mr-2 flex-shrink-0 text-xs text-[var(--color-text-muted)] max-lg:hidden'
+/**
+ * The visible label before a scope select; `-mr-2` keeps it nearer its select than the bar's gap. From 1440 px only:
+ * at 1280 the two labels took ~100 px from the search box (408 → 304 on CI's font), its placeholder had 5 px to
+ * spare and the list of matches under it, which is never wider than the box, cut a line short. The scope line under
+ * the bar names the project and the release at every width.
+ */
+const SCOPE_LABEL = '-mr-2 flex-shrink-0 text-xs text-[var(--color-text-muted)] max-[1439px]:hidden'
 
 export default function TopBar({ navToggle = null }: { navToggle?: TopBarNavToggle | null } = {}) {
   const navigate = useNavigate()
