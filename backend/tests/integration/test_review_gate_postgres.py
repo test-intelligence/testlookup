@@ -18,6 +18,7 @@ it again. Requires ``TESTLOOKUP_POSTGRES_TEST_DSN`` at head; skips otherwise.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import uuid
@@ -129,12 +130,19 @@ async def test_unavailable_audit_summary_leaves_request_transaction_usable(monke
                     # A real PostgreSQL operation, not a mocked TimeoutError:
                     # cancellation invalidates asyncpg's connection, while a
                     # SQL error leaves the transaction aborted.
-                    statement = text("SELECT pg_sleep(1)" if failure == "timeout" else "SELECT 1 / 0")
+                    if failure == "timeout":
+                        return await asyncio.wait_for(
+                            super().execute(text("SELECT pg_sleep(10)")), timeout=0.1,
+                        )
+                    statement = text("SELECT 1 / 0")
             return await super().execute(statement, *args, **kwargs)
 
     factory = async_sessionmaker(engine, class_=FailingAuditSession, expire_on_commit=False)
     monkeypatch.setattr(app_postgres, "get_session_factory", lambda: factory)
-    monkeypatch.setattr(rgs, "WOULD_REFUSE_TIMEOUT_SECONDS", 0.1)
+    # Apply the short deadline only to the selected query above. A busy CI
+    # database must not time out the totals query in the channels test.
+    # Unit tests separately exercise the service's overall read deadline.
+    monkeypatch.setattr(rgs, "WOULD_REFUSE_TIMEOUT_SECONDS", 60)
     app = FastAPI()
     app.add_middleware(CommitBeforeResponseMiddleware)
     app.include_router(app_settings.router)
