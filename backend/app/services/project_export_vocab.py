@@ -119,7 +119,7 @@ ERROR_SENTENCES = {   # detail = {"code": <key>, "message": <sentence>} on every
     "schema_unknown": "This export's schema version is not one this deployment can read.",
     "tampered": "The archive does not match its manifest ({reason}); nothing was imported.",
     "signature_invalid": "The archive's signature is not valid; nothing was imported.",
-    "unsafe_archive": "The archive was refused before reading: {message}",              # safe-scan codes: unsafe_path, nested_zip, zip_bomb, zip_too_large, too_many_entries
+    "unsafe_archive": "The archive was refused before reading: {message}",              # safe-scan codes: unsafe_path, nested_zip, zip_bomb, zip_too_large, too_many_entries, unsupported_compression
     "invalid_row": "{entity} row {line} in {file} is not valid ({field}); nothing was imported.",
     "unknown_entity": "The archive contains {entity}, which this deployment does not import; nothing was imported.",
     "unknown_column": "This export has {entity}.{column}, which this deployment does not know — it was written by a newer TestLookup. Upgrade, then import again.",

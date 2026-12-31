@@ -173,7 +173,7 @@ The score (0 to 100) weighs four components; each shows both of its numbers on t
 Choosing a file runs a check first and writes nothing: a summary (`20 rows: 17 to create · 0 duplicates · 3 invalid`), then every row with what would happen to it. **Import 17 cases** then creates the valid rows, each as a **Draft** at version 1, owned by you, with its own version and audit entry; one entry in the project's activity log records the import (`Imported 17 test cases from cases.csv`). A row that fails while saving is reported and the others are still created.
 
 - **Priority**: critical, high, medium or low, or P0 to P3 (P0 is critical). Blank is medium.
-- **Severity**: blocker, critical, major, minor or trivial; any other value is kept as written, with a warning. Blank is major.
+- **Severity**: blocker, critical, major, minor or trivial; any other value of up to 20 characters is stored in lowercase, with a warning showing the stored value. Blank is major.
 - **Type**: up to 50 letters, digits, spaces, `-` or `_` (blank is functional). **Automated**: Yes or No. **Automation Status**: not_automated, in_progress, automated or broken.
 - **Tags**: separated by commas or semicolons, at most 20, each up to 100 characters.
 - **Steps**: the export's own form (`Step 1: open the basket; Step 2: pay`), or one step per line.
