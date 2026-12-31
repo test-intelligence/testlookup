@@ -33,7 +33,7 @@ from tests.test_project_import_service import (
 
 import_world = base.import_world          # the fixture of that module, under its own name
 
-V4 = {"schema_version": 4}
+V5 = {"schema_version": 5}
 WHEN = "2026-12-01T09:30:00+00:00"
 
 
@@ -106,7 +106,7 @@ async def _imported(blob: bytes) -> tuple[Any, Any]:
         session, job=job, storage=FakeStorage(blob), actor=_actor(),
         now=dt.datetime.now(dt.timezone.utc), on_table=on_table,
     )
-    assert session.job_row.options == {"schema_version": 4}
+    assert session.job_row.options == {"schema_version": 5}
     return report, session
 
 
@@ -127,25 +127,26 @@ def inserted(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[dict[str, Any]]]
 # ── which archive carries them ──────────────────────────────────────────────
 
 @pytest.mark.parametrize(("schema_version", "entities", "expected"), [
-    (4, ["projects", "test_plan_runs"], True), (4, ["test_plan_run_step_results"], True),
+    (5, ["projects", "test_plan_runs"], True), (5, ["test_plan_run_step_results"], True),
     (5, ["test_plan_run_items"], True),
-    (4, ["projects", "test_plans", "test_environments"], False), (4, [], False),
+    (5, ["projects", "test_plans", "test_environments"], False), (5, [], False),
+    (4, ["test_plan_runs"], False), (4, list(PLAN_RUN_TABLES), False),       # 0.2.0 wrote 4, and never a run
     (3, ["test_plan_runs"], False), (1, list(PLAN_RUN_TABLES), False),
 ])
 def test_an_archive_has_plan_runs_when_its_format_knows_them_and_it_lists_one(schema_version, entities, expected):
     assert svc.archive_has_plan_runs(schema_version, entities) is expected
-    assert vocab.PLAN_RUNS_SCHEMA_VERSION == 4 <= vocab.SCHEMA_VERSION
+    assert vocab.PLAN_RUNS_SCHEMA_VERSION == 5 == vocab.SCHEMA_VERSION
 
 
 def test_the_preflight_reads_the_choice_from_the_manifest():
     rows, _ids = _world()
-    pre = _preflight(build_archive(rows, manifest_patch=V4))
+    pre = _preflight(build_archive(rows, manifest_patch=V5))
     assert pre.has_plan_runs and not pre.has_history and not pre.has_reviews
     assert {table: pre.rows[table] for table in PLAN_RUN_TABLES} == {
         "test_plan_runs": 3, "test_plan_run_items": 4, "test_plan_run_results": 3, "test_plan_run_step_results": 2}
     plain = {table: found for table, found in rows.items() if table not in PLAN_RUN_TABLES}
     plain["test_plan_items"] = [{k: v for k, v in plain["test_plan_items"][0].items() if not k.startswith("exec")}]
-    assert not _preflight(build_archive(plain, manifest_patch=V4)).has_plan_runs
+    assert not _preflight(build_archive(plain, manifest_patch=V5)).has_plan_runs
 
 
 def _world_with(table: str, **extra: Any) -> dict[str, list[dict[str, Any]]]:
@@ -161,36 +162,36 @@ def _run_row(**extra: Any) -> dict[str, Any]:
 
 
 _REFUSALS = [
-    ("runs-in-an-older-format", lambda: build_archive({"test_plan_runs": [_run_row()]}, manifest_patch={"schema_version": 3}),
+    ("runs-in-the-format-of-0.2.0", lambda: build_archive({"test_plan_runs": [_run_row()]}, manifest_patch={"schema_version": 4}),
      "unknown_entity", "contains test_plan_runs"),
     ("runs-in-format-1", lambda: build_archive({"test_plan_run_items": [{"id": _id(), "run_id": _id()}]}),
      "unknown_entity", "contains test_plan_run_items"),
     ("a-plan-result-without-the-runs", lambda: build_archive(
         {"test_plan_items": [{"id": _id(), "plan_id": _id(), "test_case_id": _id(), "execution_status": "passed"}]},
-        manifest_patch=V4), "unknown_column", "test_plan_items.execution_status"),
+        manifest_patch=V5), "unknown_column", "test_plan_items.execution_status"),
     ("a-pointer-into-the-run-history", lambda: build_archive(
         {"test_plan_runs": [_run_row()],
          "test_plan_items": [{"id": _id(), "plan_id": _id(), "test_case_id": _id(), "test_case_result_id": _id()}]},
-        manifest_patch=V4), "unknown_column", "test_plan_items.test_case_result_id"),
+        manifest_patch=V5), "unknown_column", "test_plan_items.test_case_result_id"),
     ("who-assigned-a-case", lambda: build_archive(_world_with("test_plan_run_items", assigned_by_id=_id()),
-                                                  manifest_patch=V4),
+                                                  manifest_patch=V5),
      "unknown_column", "test_plan_run_items.assigned_by_id"),
     ("an-audit-row-of-the-source", lambda: build_archive(_world_with("test_plan_run_results", audit_log_id=_id()),
-                                                         manifest_patch=V4),
+                                                         manifest_patch=V5),
      "unknown_column", "test_plan_run_results.audit_log_id"),
     # the files of a result travel only in an archive made with the attached files, which says so in its manifest
     ("the-files-of-a-result", lambda: build_archive(
         {"test_plan_runs": [_run_row()], "test_plan_run_evidence": [{"id": _id(), "result_id": _id()}]},
-        manifest_patch=V4), "tampered", "the attached files block is missing"),
+        manifest_patch=V5), "tampered", "the attached files block is missing"),
     ("the-files-of-a-result-without-the-runs", lambda: build_archive(
         {"test_plan_run_evidence": [{"id": _id(), "result_id": _id()}]},
-        manifest_patch={**V4, "attached_files": {"count": 0, "bytes": 0, "skipped": []}}),
+        manifest_patch={**V5, "attached_files": {"count": 0, "bytes": 0, "skipped": []}}),
      "unknown_entity", "contains test_plan_run_evidence"),
     ("the-defects-of-a-result", lambda: build_archive(
         {"test_plan_runs": [_run_row()], "test_plan_run_result_defects": [{"result_id": _id(), "defect_id": _id()}]},
-        manifest_patch=V4), "unknown_entity", "contains test_plan_run_result_defects"),
+        manifest_patch=V5), "unknown_entity", "contains test_plan_run_result_defects"),
     ("a-status-that-is-no-status", lambda: build_archive(
-        {"test_plan_runs": [_run_row(number="one")]}, manifest_patch=V4), "invalid_row", "test_plan_runs row 1"),
+        {"test_plan_runs": [_run_row(number="one")]}, manifest_patch=V5), "invalid_row", "test_plan_runs row 1"),
 ]
 
 
@@ -206,7 +207,7 @@ async def test_what_a_run_archive_may_not_carry_is_refused_before_any_write(buil
 async def test_the_runs_arrive_under_ids_of_the_copy_with_every_reference_followed(import_world, inserted):
     rows, ids = _world()
     left_out = {"test_signatures": 1, "test_plan_run_evidence": 2, "test_plan_run_result_defects": 1}
-    report, session = await _imported(build_archive(rows, manifest_patch={**V4, "left_out": left_out}))
+    report, session = await _imported(build_archive(rows, manifest_patch={**V5, "left_out": left_out}))
 
     assert {table: report.inserted[table] for table in PLAN_RUN_TABLES} == {
         "test_plan_runs": 3, "test_plan_run_items": 4, "test_plan_run_results": 3, "test_plan_run_step_results": 2}
@@ -276,7 +277,7 @@ async def test_an_archive_without_the_runs_keeps_the_plan_as_never_run(import_wo
     rows, _ids = _world()
     plain = {table: found for table, found in rows.items() if table not in PLAN_RUN_TABLES}
     plain["test_plan_items"] = [{k: v for k, v in plain["test_plan_items"][0].items() if not k.startswith("exec")}]
-    report, session = await _imported(build_archive(plain, manifest_patch=V4))
+    report, session = await _imported(build_archive(plain, manifest_patch=V5))
 
     assert not set(PLAN_RUN_TABLES) & set(inserted) and report.inserted["test_environments"] == 1
     assert all(report.inserted.get(table, 0) == 0 for table in PLAN_RUN_TABLES)

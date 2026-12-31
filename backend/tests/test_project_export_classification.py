@@ -348,12 +348,13 @@ def _added(schema_version: int, *, history: bool | None = None, base: int = 1) -
 def test_6_the_columns_of_each_schema_differ_exactly_where_pinned():
     # (6') W37 D-1: schema 1 is phase 1's columns; schema 2 (W30, read only) adds C-1's canonical run pointers;
     # schema 3 adds the version-gated columns (F-W30-3's plan execution result) — no other spec differs;
-    # schema 4 (TM-9 M5) names what the exports of a release after 0.1.1 already carry, so it adds nothing here
+    # schema 4 (TM-9 M5) names what the exports of a release after 0.1.1 already carry, so it adds nothing here;
+    # schema 5 adds tables and columns of its own that travel in every archive, so nothing here either
     canonical = {"first_seen_run_id", "last_seen_run_id", "deleted_at_run_id"}
     for spec in e.EXPORTED:
         assert e.exported_columns(spec) == e.exported_columns(spec, schema_version=1), spec.table
-        v1, v2, v3, v4 = (set(e.exported_columns(spec, schema_version=v)) for v in (1, 2, 3, 4))
-        assert v1 <= v2 <= v3 == v4, f"{spec.table}: a newer schema never loses a column"
+        v1, v2, v3, v4, v5 = (set(e.exported_columns(spec, schema_version=v)) for v in (1, 2, 3, 4, 5))
+        assert v1 <= v2 <= v3 == v4 == v5, f"{spec.table}: a newer schema never loses a column"
     assert _added(2) == {"canonical_test_cases": canonical}
     assert _added(3, base=2) == {"test_plan_items": _PLAN_EXECUTION}
     assert _added(3) == {"canonical_test_cases": canonical, "test_plan_items": _PLAN_EXECUTION}
@@ -361,13 +362,13 @@ def test_6_the_columns_of_each_schema_differ_exactly_where_pinned():
     # ONLY with history, so such an archive writes exactly schema 1's columns (no pointer, no plan results)
     assert _added(3, history=False) == {}
     for spec in e.EXPORTED:
-        for version in (3, 4):
+        for version in (3, 4, 5):
             assert e.exported_columns(spec, schema_version=version, history=False) == e.exported_columns(spec), spec.table
     # Project archives: with the runs of the test plans the plan items show the newest run, so their results
     # travel without history too — all but the pointer into the run history, which has nothing to point to
     items = e.spec_for("test_plan_items")
     shown = _PLAN_EXECUTION - {"test_case_result_id"}
-    for version in (3, 4):
+    for version in (3, 4, 5):
         with_runs = set(e.exported_columns(items, schema_version=version, history=False, plan_runs=True))
         assert with_runs - set(e.exported_columns(items)) == shown
         assert e.hidden_columns(items, schema_version=version, history=False, plan_runs=True) == {"test_case_result_id"}
@@ -376,14 +377,14 @@ def test_6_the_columns_of_each_schema_differ_exactly_where_pinned():
     for spec in e.EXPORTED:                      # and no other entity changes with the runs
         if spec.table != "test_plan_items":
             for history in (False, True):
-                assert e.exported_columns(spec, schema_version=4, history=history, plan_runs=True) == (
-                    e.exported_columns(spec, schema_version=4, history=history)
+                assert e.exported_columns(spec, schema_version=5, history=history, plan_runs=True) == (
+                    e.exported_columns(spec, schema_version=5, history=history)
                 ), spec.table
     # the gating is the spec's: schema3_columns are only ever F-W30-3's, on a catalog entity
     gated = {spec.table: set(spec.schema3_columns) for spec in e.EXPORTED if spec.schema3_columns}
     assert gated == {"test_plan_items": _PLAN_EXECUTION}
     assert not any(spec.history for spec in e.EXPORTED if spec.schema3_columns)
-    for unsupported in (0, 5):
+    for unsupported in (0, 6):
         try:
             e.exported_columns(e.spec_for("canonical_test_cases"), schema_version=unsupported)
         except ValueError:
@@ -406,14 +407,15 @@ def test_6_schema_3_columns_are_never_dropped_and_their_pointers_are_second_pass
 def test_6_the_has_history_rule():
     # W37 D-1: schema 2 always; from schema 3 on only with a manifest history block; schema 1 never
     assert e.archive_has_history(2, history_block=True) and e.archive_has_history(2, history_block=False)
-    for version in (3, 4):
+    for version in (3, 4, 5):
         assert e.archive_has_history(version, history_block=True)
         assert not e.archive_has_history(version, history_block=False)
     assert not e.archive_has_history(1, history_block=True) and not e.archive_has_history(1, history_block=False)
 
 
-#: What an export of each schema carries, as a digest of its tables and columns.
-_WRITTEN = {4: "34bb9b5a01544695"}
+#: What an export of each schema carries, as a digest of its tables and columns. 4 is what 0.2.0 wrote, kept
+#: for the record: no code here writes it any more, so only the newest one is compared.
+_WRITTEN = {4: "d7ad7f68ee6271fe", 5: "34bb9b5a01544695"}
 
 
 def test_6_a_table_or_column_more_needs_a_new_schema_version():

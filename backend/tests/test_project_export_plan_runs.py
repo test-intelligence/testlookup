@@ -124,7 +124,7 @@ def test_the_option_writes_every_run_item_result_and_step_after_the_catalog(sign
     order = [names.index(name) for name in (*parts, "directory/users.jsonl")]
     assert order == sorted(order)                           # parents first, the runs after the catalog
     manifest = json.loads(archive.read("manifest.json"))
-    assert manifest["schema_version"] == vocab.SCHEMA_VERSION == 4 and "history" not in manifest
+    assert manifest["schema_version"] == vocab.SCHEMA_VERSION == 5 and "history" not in manifest
     assert set(manifest["entities"]) == set(CATALOG_TABLES) | set(PLAN_RUN_TABLES)
     assert {table: manifest["entities"][table]["rows"] for table in PLAN_RUN_TABLES} == {
         "test_plan_runs": 1, "test_plan_run_items": 1, "test_plan_run_results": 1, "test_plan_run_step_results": 2,
@@ -211,7 +211,7 @@ def test_names_statuses_and_build_labels_travel_as_typed_and_free_text_is_scrubb
     run = scrub_row(spec_for("test_plan_runs"), {"build": COMMIT, "name": "Nightly " + COMMIT, "release_name": "2026.11"})
     assert run == {"build": COMMIT, "name": "Nightly " + COMMIT, "release_name": "2026.11"}
     for table in ("test_environments", *PLAN_RUN_TABLES):
-        columns = set(exported_columns(spec_for(table), schema_version=4))
+        columns = set(exported_columns(spec_for(table), schema_version=5))
         assert TEXT_PASS_EXEMPT[table] <= columns, table
     # the free text a person types into a result is never exempt
     assert "notes" not in TEXT_PASS_EXEMPT["test_plan_run_results"]

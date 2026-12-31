@@ -177,10 +177,10 @@ def test_the_plan_of_each_choice() -> None:
     for table in ("managed_test_cases", "test_case_versions"):
         spec = spec_for(table)
         assert spec.files_columns == ("file_ids",) and "file_ids" not in spec.drop
-        assert "file_ids" not in exported_columns(spec, schema_version=4)
-        assert "file_ids" in exported_columns(spec, schema_version=4, files=True)
+        assert "file_ids" not in exported_columns(spec, schema_version=5)
+        assert "file_ids" in exported_columns(spec, schema_version=5, files=True)
     for table in FILE_TABLES:
-        columns = exported_columns(spec_for(table), schema_version=4, files=True)
+        columns = exported_columns(spec_for(table), schema_version=5, files=True)
         assert {"id", "file_name", "size_bytes", "sha256"} <= set(columns)
         assert not {"storage_key", "scan_status"} & set(columns)               # the deployment's own, never an archive's
         assert TEXT_PASS_EXEMPT[table] == {"file_name", "media_type", "sha256"}
@@ -205,7 +205,7 @@ def test_the_rows_of_files_are_read_with_their_keys_and_written_without_them() -
     project_id = uuid.uuid4()
     for table in FILE_TABLES:
         spec = spec_for(table)
-        columns = exported_columns(spec, schema_version=4, files=True)
+        columns = exported_columns(spec, schema_version=5, files=True)
         statement = svc.file_rows_statement(spec, project_id, columns)
         assert [c.name for c in statement.selected_columns] == [*columns, "storage_key"]
         sql = str(statement.compile(dialect=postgresql.dialect()))

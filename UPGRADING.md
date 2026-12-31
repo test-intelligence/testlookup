@@ -38,7 +38,24 @@ backup taken in step 2 together with the previous version's images.
 
 ## Unreleased
 
-Nothing yet.
+### Project archives have format 5
+
+A project archive written by this version says `schema_version: 5`. Beside what format 4 held, it carries the saved versions of test plans and strategies, baselines and test environments, and, when the export asks for them, the runs of test plans and the files attached to test cases and results. Archives of the formats 1 to 4, which 0.2.0 and earlier versions write, import as before: a project from one of them starts with no saved versions, no baselines, no test environments and no runs of its plans.
+
+0.2.0 and older versions refuse an archive of format 5 and say which formats they read. To move a project to an install that has not been upgraded, upgrade that install first.
+
+The notes for 0.2.0 below say that an archive does not carry plan versions, strategy versions or baselines. From this version on it does.
+
+Migration `0321` adds the empty column `test_baselines.source_content_digest`. No row is rewritten, and the downgrade drops the column.
+
+- **Saved versions arrive as they were written.** A plan or strategy keeps its version number and its history. Each version names the test cases of the new project. A case that was deleted in the source is still listed, with no title, as it is there.
+- **A baseline's digest is written again.** The digest is taken over the ids of the test cases, and a copy has new ids. The import checks the digest against the archive first. When it matches, the baseline gets the digest of the new ids, and the page shows the digest it had before as **Digest in the source project**. When it does not match, the baseline keeps the digest it came with and the page says that its test cases no longer match, as it did in the source. The import report counts these baselines.
+- **Signatures stay behind.** A signature belongs to the project it was made in. The archive says how many there were (`left_out` in `manifest.json`), and the import report has a line for them.
+- **Test plan runs travel when you ask for them.** **Include test plan runs and their results** on the export card (`include_plan_runs` in the API, `--include-plan-runs` in the CLI) adds every run of the project's test plans with its test cases, results and step results. It is off by default, so an export made without it is the same as before, and a plan in the copy then reads as never run. With it, a closed run arrives closed and an open run arrives open, results keep their dates and their authors (matched by username), nobody is assigned, and each plan shows the result of its newest run. An archive without run history is limited to 50 MB; a project with very many runs can be exported with **Include run history** as well, up to 2 GB.
+- **A broken archive with runs fails as a whole.** The test cases of a run, the results and the step results get their new ids computed from the ids in the archive, so the import keeps no list of them in memory. A result that names a test case of a run which the archive does not hold is refused by the database, and the import leaves nothing behind. An export never writes such an archive.
+- **Attached files travel when you ask for them.** **Include files attached to test cases and results** on the export card (`include_files` in the API, `--include-files` in the CLI) adds the files attached to test cases and to their saved versions and, together with test plan runs, the files attached to results. It is off by default. The archive holds each file as it is stored, under `files/`. It may be up to 2 GB and runs with the time limits of an export with run history; the worker needs temporary disk for it as for that one. The export compares each file with the size and the SHA-256 of its row and leaves out one that cannot be read or does not match; `attached_files` in `manifest.json` says how many.
+- **An import checks every attached file again.** What the archive says about a file's type is not relied on, and its scan result is not in the archive. Each file must have a type that can be attached, content that matches the type, and a size within this install's `EVIDENCE_MAX_FILE_BYTES`. When `MALWARE_SCAN_ADDRESS` is set, the scanner checks it too; when it is not, the file is stored as not scanned, like an upload. A file that fails is left out and listed in the import report, and its test case or result arrives without it. When the scanner is set and does not answer, the import stops before it writes anything. The files are written to the object store under `test-case-files/<project>/` and `test-evidence/<project>/` after all rows are in; when an import fails after that, they are removed again.
+- **Still not in an archive:** the links from a result to a defect, and the files attached to results when the export has the test plan runs without the attached files. The archive says how many there were (`left_out` in `manifest.json`), and the import report has a line for each.
 
 ## 0.2.0
 
@@ -167,7 +184,7 @@ curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" "$TESTLOOKUP_URL/api/v1/adm
 
 That is a dry run (the default): it answers how many plans have no history and queues nothing. Add `?dry_run=false` to queue the task `app.worker.tasks.backfill_test_plan_baselines` on the `default` queue. It writes one `baseline` version per plan in batches of 500, skips a plan someone is changing at that moment, and can be stopped and run again: a plan with a version is never selected twice. The counter `testlookup_test_plan_baselines_backfilled_total` counts the versions written, and the trigger is recorded in the settings audit log. The backfill does not pin existing items.
 
-A project archive (export and import of a project) carries each item's pinned version and the plan's saved versions; see [Project archives have format 4](#project-archives-have-format-4). A plan from an archive of an older format starts at version 1 with no history, like a plan from before the upgrade.
+A project archive (export and import of a project) carries each item's pinned version. It does not carry plan versions: an imported plan starts at version 1 with no history, like a plan from before the upgrade.
 
 ### Test strategies keep a history, and case versions record their requirement links
 
@@ -190,7 +207,7 @@ To give every existing strategy its first version now, an instance administrator
 curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" "$TESTLOOKUP_URL/api/v1/admin/maintenance/backfill-test-strategy-baselines"
 ```
 
-A project archive carries a strategy's saved versions, and which version was approved. A strategy from an archive of an older format starts at version 1 with no history; who approved it and when are carried, as before, and which version was approved is not.
+A project archive does not carry strategy versions: an imported strategy starts at version 1 with no history. Who approved it and when are carried, as before; which version was approved is not. Archives written before the upgrade import as before.
 
 ### Baselines of test cases are off until you turn them on
 
@@ -198,7 +215,7 @@ Migration `0286` adds the tables `test_baselines` and `test_baseline_items` and 
 
 - **The flag is off on an upgraded install.** Turn it on in **Settings › Feature flags**, for every project or for chosen ones. A new install has it on. While it is off, the page does not offer **Baselines** and the routes answer `404`; baselines made before it was turned off are kept.
 - **A test case from before version history gets its first version when a baseline first freezes it.** That version has the change type `baseline` and holds the case as it stands. It is written once per case, and the case itself does not change.
-- **Resetting a project deletes its baselines.** The full reset names `test_baselines` in its list. A project archive carries baselines; a project imported from an archive of an older format starts with none.
+- **Resetting a project deletes its baselines.** The full reset names `test_baselines` in its list. A project archive does not carry baselines: an imported project starts with none.
 
 ### Test plan runs are off until you turn them on, and older results are kept
 
@@ -369,20 +386,9 @@ An install that has test plans, strategies or requirement links from before this
 
 ### Project archives have format 4
 
-A project archive written by this version says `schema_version: 4`. It carries what test management added: requirements, folders, custom fields, templates and shared steps, the saved versions of test plans and strategies, baselines and test environments, and, when the export asks for them, the runs of test plans and the files attached to test cases and results. Archives of the formats 1 to 3, which 0.1.1 and earlier versions write, import as before.
+A project archive written by this version says `schema_version: 4`. It carries what test management added: requirements, folders, custom fields, templates and shared steps. Archives of the formats 1 to 3, which 0.1.1 and earlier versions write, import as before.
 
 An older version refuses an archive of format 4 and says which formats it reads. To move a project to an install that has not been upgraded, upgrade that install first.
-
-Migration `0321` adds the empty column `test_baselines.source_content_digest`. No row is rewritten, and the downgrade drops the column.
-
-- **Saved versions arrive as they were written.** A plan or strategy keeps its version number and its history. Each version names the test cases of the new project. A case that was deleted in the source is still listed, with no title, as it is there.
-- **A baseline's digest is written again.** The digest is taken over the ids of the test cases, and a copy has new ids. The import checks the digest against the archive first. When it matches, the baseline gets the digest of the new ids, and the page shows the digest it had before as **Digest in the source project**. When it does not match, the baseline keeps the digest it came with and the page says that its test cases no longer match, as it did in the source. The import report counts these baselines.
-- **Signatures stay behind.** A signature belongs to the project it was made in. The archive says how many there were (`left_out` in `manifest.json`), and the import report has a line for them.
-- **Test plan runs travel when you ask for them.** **Include test plan runs and their results** on the export card (`include_plan_runs` in the API, `--include-plan-runs` in the CLI) adds every run of the project's test plans with its test cases, results and step results. It is off by default, so an export made without it is the same as before, and a plan in the copy then reads as never run. With it, a closed run arrives closed and an open run arrives open, results keep their dates and their authors (matched by username), nobody is assigned, and each plan shows the result of its newest run. An archive without run history is limited to 50 MB; a project with very many runs can be exported with **Include run history** as well, up to 2 GB.
-- **A broken archive with runs fails as a whole.** The test cases of a run, the results and the step results get their new ids computed from the ids in the archive, so the import keeps no list of them in memory. A result that names a test case of a run which the archive does not hold is refused by the database, and the import leaves nothing behind. An export never writes such an archive.
-- **Attached files travel when you ask for them.** **Include files attached to test cases and results** on the export card (`include_files` in the API, `--include-files` in the CLI) adds the files attached to test cases and to their saved versions and, together with test plan runs, the files attached to results. It is off by default. The archive holds each file as it is stored, under `files/`. It may be up to 2 GB and runs with the time limits of an export with run history; the worker needs temporary disk for it as for that one. The export compares each file with the size and the SHA-256 of its row and leaves out one that cannot be read or does not match; `attached_files` in `manifest.json` says how many.
-- **An import checks every attached file again.** What the archive says about a file's type is not relied on, and its scan result is not in the archive. Each file must have a type that can be attached, content that matches the type, and a size within this install's `EVIDENCE_MAX_FILE_BYTES`. When `MALWARE_SCAN_ADDRESS` is set, the scanner checks it too; when it is not, the file is stored as not scanned, like an upload. A file that fails is left out and listed in the import report, and its test case or result arrives without it. When the scanner is set and does not answer, the import stops before it writes anything. The files are written to the object store under `test-case-files/<project>/` and `test-evidence/<project>/` after all rows are in; when an import fails after that, they are removed again.
-- **Still not in an archive:** the links from a result to a defect, and the files attached to results when the export has the test plan runs without the attached files. The archive says how many there were (`left_out` in `manifest.json`), and the import report has a line for each.
 
 ### The database can protect the audit records, once you turn it on
 

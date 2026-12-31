@@ -595,7 +595,7 @@ def archive_has_reviews(schema_version: int, entities: Iterable[str]) -> bool:
 
 
 def archive_has_plan_runs(schema_version: int, entities: Iterable[str]) -> bool:
-    """TM-5: the archive carries the runs of the test plans — the format that first wrote them (4) and its
+    """TM-5: the archive carries the runs of the test plans — the format that first wrote them (5) and its
     manifest lists one of their tables (an older manifest listing one stays ``unknown_entity``)."""
     return schema_version >= vocab.PLAN_RUNS_SCHEMA_VERSION and bool(set(entities) & set(PLAN_RUN_TABLES))
 

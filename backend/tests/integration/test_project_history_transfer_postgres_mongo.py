@@ -785,7 +785,7 @@ async def test_the_copys_purge_is_paused_and_the_report_says_what_was_written(en
     assert await _ledger_is_sql_null(env, imported.job.id) and imported.job.storage_key is None
     # The parted upload's state is cleared at completion to SQL NULL (none_as_null), not to a JSON null.
     assert await _scalar(env, "SELECT upload IS NULL FROM project_data_jobs WHERE id = :j", j=uuid.UUID(str(imported.job.id)))
-    assert imported.job.options.get("schema_version") == 4
+    assert imported.job.options.get("schema_version") == 5
     from app.services.compliance_pack_service import COMPLIANCE_BUCKET
 
     assert await env.storage.list_objects(f"project-imports/parts/{imported.job.id}/", bucket=COMPLIANCE_BUCKET) == []
@@ -938,6 +938,27 @@ async def test_an_archive_with_history_written_by_0_1_1_imports_whole(env):
     assert lost == {}
     assert job.report["inserted"]["test_runs"] == manifest["entities"]["test_runs"]["rows"] > 0
     assert job.report["history"] is not None and job.options["schema_version"] == 3
+
+
+async def test_an_archive_with_history_written_by_0_2_0_imports_whole(env):
+    """Written by the exporter of 0.2.0 (``main`` at the release, b799cb1a) with 30 days of history, members and
+    reviews: format 4, which this version no longer writes and still reads."""
+    archive = (Path(__file__).resolve().parents[1] / "fixtures" / "project_export_0_2_0_history.zip").read_bytes()
+    manifest = json.loads(_members(archive)["manifest.json"])
+    assert (manifest["source"]["app_version"], manifest["schema_version"]) == ("0.2.0", 4) and "history" in manifest
+    assert not {"test_plan_versions", "test_baselines", "test_plan_runs", "test_case_files"} & set(manifest["entities"])
+    job = await _import_parted(env, archive)
+    assert job.status == "succeeded", (job.error_code, job.error)
+    lost = {
+        entity: (entry["rows"], job.report["inserted"].get(entity, 0))
+        for entity, entry in manifest["entities"].items()
+        if entry["rows"] != job.report["inserted"].get(entity, 0)
+        + sum(skip["count"] for skip in job.report["skipped"] if skip["entity"] == entity and skip["column"] is None)
+    }
+    assert lost == {}
+    assert job.report["inserted"]["test_runs"] == manifest["entities"]["test_runs"]["rows"] > 0
+    assert job.report["inserted"]["requirements"] == manifest["entities"]["requirements"]["rows"] > 0
+    assert job.report["history"] is not None and job.options["schema_version"] == 4
 
 
 # ── W37 F-W30-3: plan execution results travel with history (schema 3) ───────
@@ -1280,7 +1301,7 @@ async def test_a_release_scoped_export_holds_exactly_the_releases_linked_termina
     assert str(release_scoped.stray) not in lines and str(seed.ids["run"]) not in lines         # cross-project / unlinked
     manifest = json.loads(_members(release_scoped.archive)["manifest.json"])
     block = manifest["history"]
-    assert manifest["schema_version"] == 4 and block["window_days"] is None
+    assert manifest["schema_version"] == 5 and block["window_days"] is None
     assert block["release"] == {"id": release, "name": "2026.11"}
     assert (block["runs"], block["runs_in_progress_skipped"], block["runs_over_cap"]) == (2, 1, 0)
     assert release_scoped.export.options == {"include_history": True, "history_days": None, "max_runs": 2000,
@@ -1547,8 +1568,8 @@ _CRAFTED: list[tuple[str, Callable[[bytes], bytes], str, str]] = [
     ("ratio-bomb", lambda a: _rezip({**_members(a), "bomb.bin": b"\x00" * (4 * 1024 * 1024)}), "unsafe_archive",
      "compression ratio"),
     ("forty-thousand-and-one-members", _too_many, "unsafe_archive", "the limit is 40000"),
-    ("schema-5", lambda a: _rezip(_members(a), manifest=lambda m: m.update(schema_version=5)), "schema_newer",
-     "(schema 5); this deployment reads schema 1, 2, 3, 4"),
+    ("schema-6", lambda a: _rezip(_members(a), manifest=lambda m: m.update(schema_version=6)), "schema_newer",
+     "(schema 6); this deployment reads schema 1, 2, 3, 4, 5"),
     ("unknown-collection", _unknown_collection, "unknown_entity", "contains secret_stash"),
     ("operator-key", lambda a: _with_document(a, {"test_run_id": _run_key(a), _OPERATOR: "SENTINELquokka"}),
      "invalid_document", "documents/run_summaries/part-0001.jsonl"),

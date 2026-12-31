@@ -30,7 +30,7 @@ the ASGI route (``POST /api/v1/projects/import`` as an ADMIN) and the REAL runne
 7. W30 (ADM-05 phase 2) — a body-less export has no ``history`` block, no documents / objects counts and
    no retention pause; a phase-1 importer (``SUPPORTED_SCHEMA_VERSIONS`` patched to ``(1,)``) meeting a
    small schema-2 archive reads ``schema_newer`` naming "2" and "1"; a schema-5 archive reads
-   ``schema_newer`` naming "1, 2, 3, 4".
+   ``schema_newer`` naming "1, 2, 3, 4, 5".
    W37 D-1: its 2-vs-3 twin — a W30 importer (``(1, 2)``) meeting a schema-3 history archive reads
    ``schema_newer`` naming "3" and "1, 2".
    The run-history round trip is ``test_project_history_transfer_postgres_mongo.py``.
@@ -381,7 +381,7 @@ async def test_the_round_trip_copies_every_entity_into_a_new_project_and_nothing
     assert report["inserted"] == source_counts == job.counts
     assert env.root.exists() and job.storage_key is None                  # the upload was removed
     # W30: a body-less export has no history block, no documents / objects counts and no retention pause
-    assert json.loads(_members(env.archive)["manifest.json"])["schema_version"] == job.options["schema_version"] == 4
+    assert json.loads(_members(env.archive)["manifest.json"])["schema_version"] == job.options["schema_version"] == 5
     assert report.get("history") is None and set(job.counts) == {spec.table for spec in plan()}
     assert await _scalar(env, (
         "SELECT count(*) FROM project_retention_policies WHERE project_id = :p AND purge_paused_until IS NOT NULL"
@@ -701,7 +701,7 @@ async def test_an_archive_with_the_plan_runs_copies_every_run_result_and_step(en
     assert manifest["left_out"] == {
         "test_signatures": 1, "test_plan_run_evidence": 1, "test_plan_run_result_defects": 1,
     }
-    assert "history" not in manifest and manifest["schema_version"] == 4
+    assert "history" not in manifest and manifest["schema_version"] == 5
 
     job = await _import(env, archive, name=f"Runs copy {env.tag}")
     assert job.status == "succeeded", (job.error_code, job.error)
@@ -887,7 +887,7 @@ async def test_an_archive_with_the_files_copies_each_file_and_its_bytes_under_th
     assert manifest["entities"]["test_case_files"]["rows"] == 2
     assert manifest["entities"]["test_plan_run_evidence"]["rows"] == 1
     assert manifest["left_out"] == {"test_signatures": 1, "test_plan_run_result_defects": 1}
-    assert manifest["schema_version"] == 4 and "history" not in manifest
+    assert manifest["schema_version"] == 5 and "history" not in manifest
     for held in files.values():
         assert held.storage_key.encode() not in archive
     assert str(orphan.id).encode() not in archive and b"scan_status" not in archive
@@ -1240,8 +1240,8 @@ _REFUSED: list[tuple[str, Callable[[bytes], bytes], str, str]] = [
     ("zip-slip", lambda a: _rewrap(a, replace={"../evil": b"x"}), "unsafe_archive", "unsafe path"),
     ("ratio-bomb", lambda a: _rewrap(a, replace={"bomb.bin": b"\x00" * (4 * 1024 * 1024)}),
      "unsafe_archive", "compression ratio"),
-    ("schema-5", lambda a: _rewrap(a, manifest=lambda m: m.update(schema_version=5)), "schema_newer",
-     "(schema 5); this deployment reads schema 1, 2, 3, 4"),
+    ("schema-6", lambda a: _rewrap(a, manifest=lambda m: m.update(schema_version=6)), "schema_newer",
+     "(schema 6); this deployment reads schema 1, 2, 3, 4, 5"),
     ("unknown-entity", _unknown_entity, "unknown_entity", "contains test_runs"),
     ("unknown-column", _unknown_column, "unknown_column", "test_suites.added_later"),
     ("wrong-type", _wrong_type, "invalid_row",
@@ -1391,13 +1391,15 @@ async def test_the_import_runs_inside_a_two_connection_worker_pool(env):
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 FIXTURE = FIXTURES / "project_export_w24_schema1.zip"
-#: TM-7, TM-6: what the catalog gained after 0.1.1 — requirement records (0310), folders (0311), custom fields and
-#: templates (0312) and shared steps (0313), then the saved versions of plans and strategies and the baselines
-#: (in the product since 0284 to 0286, in an archive only now) and the environments of the test plan runs (0306).
+#: What an archive gained after 0.2.0 (format 5): the saved versions of plans and strategies and the baselines (in
+#: the product since 0284 to 0286) and the environments of the test plan runs (0306). 0.2.0 lists none of them.
+AFTER_0_2_0 = ("test_plan_versions", "test_strategy_versions", "test_baselines", "test_baseline_items",
+               "test_environments")
+#: TM-7, TM-6: what the catalog gained after 0.1.1 (format 4, written by 0.2.0) — requirement records (0310),
+#: folders (0311), custom fields and templates (0312) and shared steps (0313) — and what came after 0.2.0.
 #: An archive from before lists none of them.
 AFTER_0_1_1 = ("requirements", "test_case_folders", "test_case_field_definitions", "test_case_templates",
-               "shared_step_blocks", "shared_step_versions", "test_plan_versions", "test_strategy_versions",
-               "test_baselines", "test_baseline_items", "test_environments")
+               "shared_step_blocks", "shared_step_versions", *AFTER_0_2_0)
 
 
 async def test_a_pre_w25d_archive_imports_with_quality_gates_skipped_and_nothing_else_lost(env):
@@ -1468,3 +1470,35 @@ async def test_an_archive_written_by_0_1_1_imports_whole(env):
     assert set(await _column_values(env, "test_plans", "version", job.project_id)) == {1}
     assert set(await _column_values(env, "test_strategies", "version", job.project_id)) == {1}
     assert set(await _column_values(env, "test_strategies", "approved_version", job.project_id)) == {None}
+
+
+# ── 9. An archive written by 0.2.0 (format 4) ──
+
+
+async def test_an_archive_written_by_0_2_0_imports_whole(env):
+    """Written by the exporter of 0.2.0 (``main`` at the release, b799cb1a) on a database at its revision (0320).
+    Format 4: the catalog with what test management added, and nothing of what format 5 carries."""
+    from app.services.project_export_entities import CATALOG_TABLES
+    from tests.integration.project_transfer_seed import exported_counts
+
+    archive = (FIXTURES / "project_export_0_2_0_catalog.zip").read_bytes()
+    manifest = json.loads(_members(archive)["manifest.json"])
+    listed = {table: entry["rows"] for table, entry in manifest["entities"].items()}
+    assert (manifest["source"]["app_version"], manifest["schema_version"]) == ("0.2.0", 4)
+    assert set(listed) == set(CATALOG_TABLES) - set(AFTER_0_2_0) and all(listed.values()), listed
+    assert not {"left_out", "attached_files", "history"} & set(manifest)
+
+    job = await _import(env, archive)
+
+    assert job.status == "succeeded", (job.error_code, job.error)
+    assert job.report["skipped"] == [] and job.options["schema_version"] == 4
+    expected = {**listed, **dict.fromkeys(AFTER_0_2_0, 0)}
+    assert job.report["inserted"] == expected
+    async with env.sessions() as db:
+        assert await exported_counts(db, job.project_id) == expected
+    # 0.2.0 wrote no version number and no saved version: each plan and strategy starts at 1, as from 0.1.1.
+    assert set(await _column_values(env, "test_plans", "version", job.project_id)) == {1}
+    assert set(await _column_values(env, "test_strategies", "version", job.project_id)) == {1}
+    assert set(await _column_values(env, "test_strategies", "approved_version", job.project_id)) == {None}
+    # What 0.2.0 already carried arrives: the plan items keep the case version they were pinned to.
+    assert listed["requirements"] and listed["test_case_folders"] and listed["shared_step_versions"]

@@ -42,7 +42,7 @@ from tests.test_project_import_service import (
 
 import_world = base.import_world          # the fixture of that module, under its own name
 
-V4 = {"schema_version": 4}
+V5 = {"schema_version": 5}
 WHEN = "2026-12-01T09:30:00+00:00"
 UPLOAD = "project-imports/x.zip"
 PNG = b"\x89PNG\r\n\x1a\n" + b"a screenshot " * 6
@@ -91,7 +91,7 @@ def _archive(
             if content is not None:
                 members[f"files/{table}/{row['id']}.bin"] = content
                 count, size = count + 1, size + len(content)
-    manifest = {**V4, **(patch or {})}
+    manifest = {**V5, **(patch or {})}
     if block == "counted":
         block = {"count": count, "bytes": size, "skipped": []}
     if block is not None:
@@ -156,13 +156,14 @@ def _skip(report: Any, entity: str, reason: str) -> int:
 # ── which archive carries them ──────────────────────────────────────────────
 
 @pytest.mark.parametrize(("schema_version", "entities", "expected"), [
-    (4, ["projects", "test_case_files"], True), (4, ["test_plan_run_evidence"], True), (5, ["test_case_files"], True),
-    (4, ["projects", "managed_test_cases", "test_plan_runs"], False), (4, [], False),
+    (5, ["projects", "test_case_files"], True), (5, ["test_plan_run_evidence"], True),
+    (5, ["projects", "managed_test_cases", "test_plan_runs"], False), (5, [], False),
+    (4, ["test_case_files"], False), (4, list(FILE_TABLES), False),          # 0.2.0 wrote 4, and never a file
     (3, ["test_case_files"], False), (1, list(FILE_TABLES), False),
 ])
 def test_an_archive_has_files_when_its_format_knows_them_and_it_lists_one(schema_version, entities, expected):
     assert svc.archive_has_files(schema_version, entities) is expected
-    assert vocab.FILES_SCHEMA_VERSION == 4 and FILE_TABLES == ("test_case_files", "test_plan_run_evidence")
+    assert vocab.FILES_SCHEMA_VERSION == 5 == vocab.SCHEMA_VERSION and FILE_TABLES == ("test_case_files", "test_plan_run_evidence")
 
 
 # ── refused before any write ────────────────────────────────────────────────
@@ -203,18 +204,18 @@ _REFUSALS = [
         "count": 1, "bytes": len(PNG), "skipped": [{"entity": "Robert'); --", "reason": "file_unreadable", "count": 1}]}),
      "tampered", "the attached files block is not valid"),
     ("word-of-files-without-any", lambda: build_archive(
-        {"test_suites": [_suite()]}, manifest_patch={**V4, "attached_files": {"count": 0, "bytes": 0}}),
+        {"test_suites": [_suite()]}, manifest_patch={**V5, "attached_files": {"count": 0, "bytes": 0}}),
      "tampered", "an unexpected attached files block"),
     ("a-file-in-an-archive-made-without-them", lambda: build_archive(
-        {"test_suites": [_suite()]}, manifest_patch=V4, extra_members={f"files/test_case_files/{_id()}.bin": PNG}),
+        {"test_suites": [_suite()]}, manifest_patch=V5, extra_members={f"files/test_case_files/{_id()}.bin": PNG}),
      "tampered", "an unexpected member"),
-    ("files-in-an-older-format", lambda: _archive([_one()], patch={"schema_version": 3}),
+    ("files-in-the-format-of-0.2.0", lambda: _archive([_one()], patch={"schema_version": 4}),
      "tampered", "an unexpected member"),
-    ("the-table-of-files-in-an-older-format", lambda: _archive([], patch={"schema_version": 3}, block=None),
+    ("the-table-of-files-in-the-format-of-0.2.0", lambda: _archive([], patch={"schema_version": 4}, block=None),
      "unknown_entity", "contains test_case_files"),
     ("a-case-that-names-files-in-an-archive-without-them", lambda: build_archive(
         {"test_suites": [_suite()], "managed_test_cases": [{"id": _id(), "title": "Pays", "file_ids": [_id()]}]},
-        manifest_patch=V4), "unknown_column", "managed_test_cases.file_ids"),
+        manifest_patch=V5), "unknown_column", "managed_test_cases.file_ids"),
     ("where-the-source-kept-a-file", lambda: _archive([_one(storage_key="test-case-files/p/f")]),
      "unknown_column", "test_case_files.storage_key"),
     ("what-the-source's-scanner-said", lambda: _archive([_one(scan_status="clean")]),
@@ -223,7 +224,7 @@ _REFUSALS = [
     ("an-archive-beside-the-files", lambda: _archive([_one()], extra={"files/somewhere/else.bin": ARCHIVE}),
      "unsafe_archive", "nested archive"),
     ("an-archive-under-a-files-name-without-the-files", lambda: build_archive(
-        {"test_suites": [_suite()]}, manifest_patch=V4, extra_members={f"files/test_case_files/{_id()}.bin": ARCHIVE}),
+        {"test_suites": [_suite()]}, manifest_patch=V5, extra_members={f"files/test_case_files/{_id()}.bin": ARCHIVE}),
      "unsafe_archive", "nested archive"),
 ]
 

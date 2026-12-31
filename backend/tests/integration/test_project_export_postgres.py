@@ -301,7 +301,7 @@ async def test_a_body_less_export_of_a_history_seed_is_phase_1(exported: Any) ->
     assert empty == [], f"declared but not emitted: {empty}"
     assert counts == exported.source_counts
     manifest = json.loads(_members(exported.archive)["manifest.json"])
-    assert set(manifest) == _W24_MANIFEST_KEYS and manifest["schema_version"] == 4
+    assert set(manifest) == _W24_MANIFEST_KEYS and manifest["schema_version"] == 5
     assert {t: entry["rows"] for t, entry in manifest["entities"].items()} == counts
     assert manifest["scope"] == "project" and manifest["project"]["slug"] == exported.seed.project_slug
     names = list(_members(exported.archive))
@@ -396,7 +396,7 @@ async def test_a_history_export_carries_every_history_entity_of_its_window(histo
     assert history_export.status == "succeeded", (job.error_code, job.error)
     members = _members(history_export.archive)
     manifest = json.loads(members["manifest.json"])
-    assert manifest["schema_version"] == 4 and set(manifest) == _W24_MANIFEST_KEYS | {"history"}
+    assert manifest["schema_version"] == 5 and set(manifest) == _W24_MANIFEST_KEYS | {"history"}
     assert job.options == {"include_history": True, "history_days": 30, "max_runs": 2000}
     expected = expected_history_counts(seed, history_days=30)
     thin = sorted(t for t in HISTORY_TABLES if job.counts.get(t, 0) <= 0)

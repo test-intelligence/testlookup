@@ -10,13 +10,15 @@ job's ``error`` carries the same sentence. The frontend mirrors these values in
 are also the CHECK literal lists of migrations ``0247`` / ``0252`` (pinned by
 ``tests/test_migration_0247.py`` / ``tests/test_migration_0252.py``).
 
-One format, four schema versions. Every export is written as ``SCHEMA_VERSION``
-(4, TM-9 M5): the catalog of a release after 0.1.1 has tables and columns that
-0.1.1 does not know (folders, custom fields, shared steps, requirements), so an
-older deployment refuses it as ``schema_newer`` and says to upgrade. Still
-read: 1 (settings + catalog, written by 0.1.1), 2 (W30: with history) and 3
-(W37: history, members or reviews, written by 0.1.1). "Has history" = schema 2,
-or schema >= 3 with a manifest ``history`` block
+One format, five schema versions. Every export is written as ``SCHEMA_VERSION``
+(5): an archive now carries the saved versions of test plans and strategies,
+the baselines and the test environments, and, when asked for, the runs of the
+test plans and the attached files. 0.2.0 knows none of these in an archive, so
+it refuses one as ``schema_newer`` and says to upgrade. Still read: 1 (settings
++ catalog, written by 0.1.1), 2 (W30: with history), 3 (W37: history, members
+or reviews, written by 0.1.1) and 4 (TM-9 M5: + folders, custom fields, shared
+steps and requirements, written by 0.2.0). "Has history" = schema 2, or schema
+>= 3 with a manifest ``history`` block
 (``project_export_entities.archive_has_history``). Raise ``SCHEMA_VERSION`` when
 an export gains a table or a column that the last release cannot import.
 
@@ -26,13 +28,14 @@ Constants only: no ``app.*`` import, no session, no I/O
 from __future__ import annotations
 
 ARCHIVE_FORMAT = "testlookup.project-export"   # manifest["format"]; anything else → refused "not_a_project_export"
-SCHEMA_VERSION = 4                             # TM-9 M5: what every export writes; > max(SUPPORTED) → "schema_newer"; < 1 / not int → "schema_unknown"
-PLAN_RUNS_SCHEMA_VERSION = 4                   # the first that may carry the runs of the test plans (Include test plan runs)
-FILES_SCHEMA_VERSION = 4                       # the first that may carry the files attached to test cases and to results (Include attached files)
+SCHEMA_VERSION = 5                             # what every export writes; > max(SUPPORTED) → "schema_newer"; < 1 / not int → "schema_unknown"
+PLAN_RUNS_SCHEMA_VERSION = 5                   # the first that may carry the runs of the test plans (Include test plan runs)
+FILES_SCHEMA_VERSION = 5                       # the first that may carry the files attached to test cases and to results (Include attached files)
+TEST_MANAGEMENT_SCHEMA_VERSION = 4             # TM-9 M5: written by 0.2.0 (folders, custom fields, shared steps, requirements); no longer written, still read
 PEOPLE_SCHEMA_VERSION = 3                      # W37: the first with members, reviews and plan execution results; no longer written, still read
 HISTORY_SCHEMA_VERSION = 2                     # W30's history archive: no longer written, still read (always carries history)
 CATALOG_SCHEMA_VERSION = 1                     # phase 1's settings + catalog archive: no longer written, still read
-SUPPORTED_SCHEMA_VERSIONS = (1, 2, 3, 4)        # the import accepts exactly these
+SUPPORTED_SCHEMA_VERSIONS = (1, 2, 3, 4, 5)     # the import accepts exactly these
 JOB_KINDS = ("export", "import")               # CHECK in 0247 uses the same literals
 JOB_STATUSES = ("uploading", "queued", "running", "succeeded", "failed", "expired")   # CHECK in 0252 (0247 + "uploading" = a parted import upload); "expired" = export object removed by the janitor
 TERMINAL_STATUSES = ("succeeded", "failed", "expired")

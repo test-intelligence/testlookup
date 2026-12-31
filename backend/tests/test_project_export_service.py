@@ -237,7 +237,7 @@ def test_the_archive_holds_parts_directory_readme_manifest_and_signature(signing
     manifest = json.loads(archive.read("manifest.json"))
     assert manifest["scope"] == "project" and manifest["format"] == vocab.ARCHIVE_FORMAT
     # TM-9 M5: every export says 4, the first number 0.1.1 answers "upgrade, then import again" to
-    assert manifest["schema_version"] == vocab.SCHEMA_VERSION == 4
+    assert manifest["schema_version"] == vocab.SCHEMA_VERSION == 5
     assert "history" not in manifest
     assert manifest["project"] == {"name": "Payment Service", "slug": "payment-service"}
     assert manifest["project_id"] == str(project.id)

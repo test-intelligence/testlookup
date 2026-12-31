@@ -251,7 +251,7 @@ _REFUSALS: list[tuple[str, Callable[[], bytes], str, str]] = [
     ("zip-slip-member", lambda: build_archive(extra_members={"../evil": b"x"}), "unsafe_archive", "unsafe path"),
     ("ratio-bomb", lambda: build_archive(extra_members={"bomb.bin": b"\x00" * (2 * 1024 * 1024)}),
      "unsafe_archive", "compression ratio"),
-    ("schema-newer", lambda: build_archive(manifest_patch={"schema_version": 5}), "schema_newer", "(schema 5)"),
+    ("schema-newer", lambda: build_archive(manifest_patch={"schema_version": 6}), "schema_newer", "(schema 6)"),
     ("schema-not-an-int", lambda: build_archive(manifest_patch={"schema_version": "1"}), "schema_unknown", "schema"),
     ("retention-archive", lambda: build_archive(manifest_patch={"scope": "runs", "format": None}),
      "not_a_project_export", "not a TestLookup project export"),
@@ -306,7 +306,7 @@ async def test_a_wrong_type_names_entity_line_file_and_field_never_the_value():
 
 async def test_schema_newer_names_both_versions():
     failure, _session, _calls = await _refused(build_archive(manifest_patch={"schema_version": 7}))
-    assert failure.message == vocab.ERROR_SENTENCES["schema_newer"].format(found=7, supported="1, 2, 3, 4")
+    assert failure.message == vocab.ERROR_SENTENCES["schema_newer"].format(found=7, supported="1, 2, 3, 4, 5")
 
 
 async def test_a_supplied_name_already_taken_is_refused_by_selects_only():
@@ -938,10 +938,10 @@ async def test_a_central_directory_past_its_cap_is_refused_before_it_is_read(mon
 
 async def test_the_schema_version_is_read_before_the_safe_scan():
     """A newer archive carrying a member the scan would refuse still reads schema_newer: (b) before (c)."""
-    blob = build_archive(manifest_patch={"schema_version": 5}, extra_members={"bomb.bin": b"\x00" * (2 * 1024 * 1024)})
+    blob = build_archive(manifest_patch={"schema_version": 6}, extra_members={"bomb.bin": b"\x00" * (2 * 1024 * 1024)})
     failure, session, calls = await _refused(blob)
     assert failure.code == "schema_newer"
-    assert failure.message == vocab.ERROR_SENTENCES["schema_newer"].format(found=5, supported="1, 2, 3, 4")
+    assert failure.message == vocab.ERROR_SENTENCES["schema_newer"].format(found=6, supported="1, 2, 3, 4, 5")
     _assert_nothing_written(session, calls)
 
 
