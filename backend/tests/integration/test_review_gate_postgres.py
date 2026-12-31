@@ -18,6 +18,7 @@ it again. Requires ``TESTLOOKUP_POSTGRES_TEST_DSN`` at head; skips otherwise.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import uuid
@@ -27,7 +28,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 pytest.importorskip("asyncpg")
 pytest.importorskip("httpx")
@@ -102,6 +103,69 @@ def _client(connection, user) -> AsyncClient:
     app.dependency_overrides[get_db] = _db
     app.dependency_overrides[get_current_active_user] = _current
     return AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver")
+
+
+@pytest.mark.parametrize("failed_query", [1, 2], ids=["totals", "channels"])
+@pytest.mark.parametrize("failure", ["timeout", "database-error"])
+async def test_unavailable_audit_summary_leaves_request_transaction_usable(monkeypatch, failed_query, failure):
+    """Exercise asyncpg's real failed transaction and get_db's exit commit.
+
+    No outer fixture transaction: cancellation invalidates the physical
+    connection, so the request must roll back its own transaction to recover.
+    """
+    from app.core.deps import CREDENTIAL_KIND_JWT, _bind_credential_kind, get_current_active_user
+    from app.db import postgres as app_postgres
+    from app.middleware.commit_before_response import CommitBeforeResponseMiddleware
+    from app.routers import app_settings
+    from app.services import review_gate_setting as rgs
+
+    engine = create_async_engine(_dsn())
+    attempted = []
+
+    class FailingAuditSession(AsyncSession):
+        async def execute(self, statement, *args, **kwargs):
+            if "access_audit_logs" in str(statement):
+                attempted.append(statement)
+                if len(attempted) == failed_query:
+                    # A real PostgreSQL operation, not a mocked TimeoutError:
+                    # cancellation invalidates asyncpg's connection, while a
+                    # SQL error leaves the transaction aborted.
+                    if failure == "timeout":
+                        return await asyncio.wait_for(
+                            super().execute(text("SELECT pg_sleep(10)")), timeout=0.1,
+                        )
+                    statement = text("SELECT 1 / 0")
+            return await super().execute(statement, *args, **kwargs)
+
+    factory = async_sessionmaker(engine, class_=FailingAuditSession, expire_on_commit=False)
+    monkeypatch.setattr(app_postgres, "get_session_factory", lambda: factory)
+    # Apply the short deadline only to the selected query above. A busy CI
+    # database must not time out the totals query in the channels test.
+    # Unit tests separately exercise the service's overall read deadline.
+    monkeypatch.setattr(rgs, "WOULD_REFUSE_TIMEOUT_SECONDS", 60)
+    app = FastAPI()
+    app.add_middleware(CommitBeforeResponseMiddleware)
+    app.include_router(app_settings.router)
+
+    async def _current():
+        return _bind_credential_kind(
+            SimpleNamespace(id=uuid.uuid4(), role="ADMIN", is_active=True), CREDENTIAL_KIND_JWT,
+        )
+
+    app.dependency_overrides[get_current_active_user] = _current
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+            response = await client.get(_PATH)
+        assert response.status_code == 200, response.text
+        assert response.json()["would_refuse"] == {
+            "measured": False, "window_days": 30, "since": None,
+            "decisions": None, "runs": None, "by_channel": None,
+        }
+        assert len(attempted) == failed_query
+        async with factory() as db:
+            assert (await db.execute(text("SELECT 1"))).scalar_one() == 1
+    finally:
+        await engine.dispose()
 
 
 async def _admin(db: AsyncSession, tag: str):
