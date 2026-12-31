@@ -1,6 +1,7 @@
 /**
  * Role names and one-line descriptions shown wherever a role is picked or shown (enterprise roles E00-S05).
- * Wording follows docs/enterprise-roles-2026-11-26/03-role-model.md §4.
+ * A job role's line says what its permissions open TODAY, not what the role is for: most routes still ask for a rank.
+ * `test_job_role_descriptions_match_the_routes.py` fails when a route starts to check another of their permissions.
  */
 import { ASSIGNABLE_ROLES, JOB_ROLES, RANK_ROLES, type JobRole, type Role } from '@/types/permissions'
 
@@ -17,19 +18,19 @@ export const ROLE_INFO: Record<Role, RoleInfo> = {
   VIEWER: { label: 'Viewer', description: 'Reads everything in their projects; changes nothing.' },
   RELEASE_MANAGER: {
     label: 'Release Manager',
-    description: 'Owns each release end to end: readiness, sign-offs, the go / no-go call.',
+    description: 'Assigns test plan runs, manages test environments and generates run comparison reports. Otherwise a Viewer; release changes need QA Lead.',
   },
   PROJECT_MANAGER: {
     label: 'Project Manager',
-    description: 'Owns the schedule: phase dates, plan assignees, risks, status reports.',
+    description: 'Assigns and reopens test plan runs and manages test environments. Otherwise a Viewer.',
   },
   PRODUCT_MANAGER: {
     label: 'Product Manager',
-    description: 'Owns requirements and acceptance: acceptance criteria, UAT, acceptance sign-off.',
+    description: 'Writes requirements, assigns and runs test plan runs, and raises defects from failed results. Otherwise a Viewer.',
   },
   DEVELOPER: {
     label: 'Developer',
-    description: 'Fixes what breaks: triages their own failures, proposes quarantine, links fixes.',
+    description: 'Generates run comparison reports. Otherwise a Viewer; sending results and triage need QA Engineer.',
   },
   AGENT: { label: 'AI Agent', description: 'A registered AI agent: reads, analyses and files proposals a person approves.' },
 }

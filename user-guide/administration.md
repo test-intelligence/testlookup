@@ -14,13 +14,13 @@ Each person has a **role** for the whole instance and, in every project they bel
 
 | Role | For |
 |---|---|
-| `RELEASE_MANAGER` | Owns each release end to end: readiness, sign-offs, the go / no-go call |
-| `PROJECT_MANAGER` | Owns the schedule: phase dates, plan assignees, risks, status reports |
-| `PRODUCT_MANAGER` | Owns requirements and acceptance: acceptance criteria, UAT, acceptance sign-off |
-| `DEVELOPER` | Fixes what breaks: triages their own failures, proposes quarantine, links fixes |
+| `RELEASE_MANAGER` | Assigns test plan runs, manages test environments and generates run comparison reports. Otherwise a Viewer; release changes need QA Lead |
+| `PROJECT_MANAGER` | Assigns and reopens test plan runs and manages test environments. Otherwise a Viewer |
+| `PRODUCT_MANAGER` | Writes requirements, assigns and runs test plan runs, and raises defects from failed results. Otherwise a Viewer |
+| `DEVELOPER` | Generates run comparison reports. Otherwise a Viewer; sending results and triage need QA Engineer |
 | `AGENT` | A registered AI agent. Never given to a person |
 
-A job role ranks as `VIEWER`: wherever a page or action asks for a rank, a job role gets what a viewer gets. Where an action names a permission, the job roles that hold it are admitted too. Today that is **Generate comparison report** on **Run compare** (release managers and developers hold `analysis.trigger`), and the report email sections each role receives (see [Email report sections](#email-report-sections)). The pages built for each job (a release cockpit, a delivery plan, feature readiness, a developer inbox) are not there yet, so someone whose only role is a job role otherwise reads what a viewer reads. Someone who also needs, say, the **Releases** page or **My API keys** today should hold a rank as their role and the job role as an extra role.
+A job role ranks as `VIEWER`: wherever a page or action asks for a rank, a job role gets what a viewer gets. Where an action names a permission, the job roles that hold it are admitted too. Today those are: **Generate comparison report** on **Run compare** (release managers and developers), assigning and reopening test plan runs and editing test environments (the three manager roles), recording results in a test plan run, raising a defect from a failed one and writing requirements (product managers), and the report email sections each role receives (see [Email report sections](#email-report-sections)). The pages built for each job (a release cockpit, a delivery plan, feature readiness, a developer inbox) are not there yet, so someone whose only role is a job role otherwise reads what a viewer reads. Someone who also needs, say, the **Releases** page or **My API keys** today should hold a rank as their role and the job role as an extra role.
 
 **Extra roles.** A person can hold job roles on top of their role: a QA engineer who is also the release manager, a developer who is also a product manager. The role alone sets the rank; extra roles only add what those jobs may do. Administrators set them under **Users** (Edit, Add User, Invite User) for the whole instance, and under **Members & access** (**Extra roles** under a member) for one project.
 
