@@ -80,7 +80,7 @@ Click a test on **Detected** for the detail. It opens under the test's row (the 
 
 ## Quarantine on the Flaky tests page
 
-> **On by default.** Quarantine is switched by the `flaky_auto_quarantine` feature flag. It is **on** for a new install and, since migration 0219, for every install where nobody had ever changed the flag; where an administrator had set it, it keeps that setting. Turning it on quarantines nothing by itself: a test is quarantined only after a QA lead approves a proposal. Where the flag is off for the project (switched off, or limited to other projects under **Settings → System → Feature flags**), the Detected tab says "Quarantine is off for this project, so no test can be proposed for it." and names the flag, and **Mute** on the Failures page is disabled with the same reason. The flag reference is in the repository docs (`docs/operations/feature-flags.md`).
+> **On by default.** Quarantine is switched by the `flaky_auto_quarantine` feature flag. It is **on** for a new install and, since migration 0219, for every install where nobody had ever changed the flag; where an administrator had set it, it keeps that setting. Turning it on quarantines nothing by itself: a test is quarantined only after a QA lead approves a proposal. Where the flag is off for the project (switched off, or limited to other projects under **Admin → System → Feature flags**), the Detected tab says "Quarantine is off for this project, so no test can be proposed for it." and names the flag, and **Mute** on the Failures page is disabled with the same reason. The flag reference is in the repository docs (`docs/operations/feature-flags.md`).
 
 With the flag on, quarantine is a reviewed, audited holding state:
 

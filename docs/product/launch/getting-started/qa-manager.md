@@ -29,7 +29,7 @@ What you can do yourself, and what you ask an administrator for:
 
 ## 1. See who can do what
 
-1. Open **Admin** at the foot of the sidebar, then **Users**. The page needs QA Lead. Its **Users** tab lists accounts and its **Project access** tab lists the members of each project.
+1. Open **Admin → Security & access → Users**. The page needs QA Lead. Its **Users** tab lists accounts and its **Project access** tab lists the members of each project.
 2. Read the roles. There are five ranks, lowest first: **Viewer**, **Tester**, **QA Engineer**, **QA Lead**, **Admin**. Each rank includes everything below it.
 3. Note the four job roles: **Release Manager**, **Project Manager**, **Product Manager**, **Developer**. A job role is not a rank. On every page or action that asks for a rank, it counts as Viewer. A person can hold job roles as **Extra roles** on top of a rank, and they add permissions only.
 4. Check both levels for each person. A person has a role on the instance and a role in each project. To change something in a project, both must allow it, so the lower of the two decides. A QA Lead on the instance who is a Viewer in one project can only read there. An instance Admin is not lowered.
@@ -61,7 +61,7 @@ What to know about each:
 - **Agent actions.** A decision needs QA Lead and a signed-in session. An action cannot be approved until the run report that proposed it is accepted, so accept the run report first.
 - **Defects.** Approving makes the defect count. A Jira issue is filed only when a Jira project was named at promotion, and outbound Jira calls are blocked while offline mode is on. Rejecting closes the defect as Invalid.
 
-**Review does not block sharing unless an administrator says so.** By default the review gate is **Audit only**: an unreviewed run report can still be exported or shared, and each case that would have been held back is recorded in the access audit log. An Admin turns enforcement on in **Admin**, **AI**, **Review gate** by setting a date, or on the server with `REVIEW_GATE_ENFORCED=true`. The default is `false`. Once enforced, an unreviewed report is withheld from the channels that page lists, which include the run report PDF and shared report links. That page is for Admins only. It shows how many reports would have been withheld in the last 30 days, so ask for that number before you ask for enforcement.
+**Review does not block sharing unless an administrator says so.** By default the review gate is **Audit only**: an unreviewed run report can still be exported or shared, and each case that would have been held back is recorded in the access audit log. An Admin turns enforcement on in **Admin → AI → Review gate** by setting a date, or on the server with `REVIEW_GATE_ENFORCED=true`. The default is `false`. Once enforced, an unreviewed report is withheld from the channels that page lists, which include the run report PDF and shared report links. That page is for Admins only. It shows how many reports would have been withheld in the last 30 days, so ask for that number before you ask for enforcement.
 
 ## 3. Read the gate policies
 
@@ -95,17 +95,17 @@ Things to build into your own process:
 
 - **Summary report.** Open **Reports**. The **Summary Report** covers one project. Its **⋯** menu has **Export PDF** and **Export Excel**, and a background version of each for large reports. Any project member can open and export it.
 - **Shared report links.** On the **Release gate** page for a run, **Share report** creates a link that opens that run's report without sign-in. Choose **Executive** or **Engineering** and an expiry of 1, 7, 14 or 30 days. Creating a link needs QA Lead, because the report leaves the product. A link can be revoked.
-- **Digests.** Open **Admin**, then **Digests & views** (QA Lead). A digest subscription has a schedule (**Weekly**, **Daily**, **Per Run**, **Per Release** or **Per Suite**, and **Weekly Retro** where that feature is on) and a channel (**Email**, **Slack** or **Teams**). A digest for a release quotes the recorded verdict and reads "not evaluated yet" for a release nobody has evaluated. Email needs a mail server, and `SMTP_ENABLED` is off by default.
+- **Digests.** Open **Admin → Integrations → Digests & views** (QA Lead). A digest subscription has a schedule (**Weekly**, **Daily**, **Per Run**, **Per Release** or **Per Suite**, and **Weekly Retro** where that feature is on) and a channel (**Email**, **Slack** or **Teams**). A digest for a release quotes the recorded verdict and reads "not evaluated yet" for a release nobody has evaluated. Email needs a mail server, and `SMTP_ENABLED` is off by default.
 - **Compliance pack.** On a release, **Generate pack** (QA Lead) stores a ZIP of the evidence behind the decision on that one release: the release, the run, the run decision, the release verdict, the policy in force, the decision trail, failure clusters, defects, audit events, agent activity and analysis history. The ZIP holds a manifest with a SHA-256 digest of every other file, and a signature over that manifest made with your deployment's own key. **Verify** checks a stored pack, and **ZIP** downloads it. Generating needs the `release_compliance_pack` flag, which follows the same new-install rule as the phase flag above.
 
 A compliance pack is a signed bundle of the evidence behind one release decision. It does not make you, or the release, compliant with any standard. The signing key is stored encrypted in the same database as the data, so the signature does not protect against someone who holds both the database and the application secret.
 
 ## 6. Check the audit trail
 
-1. Open **Admin**, then **Audit dashboard** under **Security & access**. The page is titled **Audit Dashboard** and needs QA Lead.
+1. Open **Admin → Security & access → Audit dashboard**. The page is titled **Audit Dashboard** and needs QA Lead.
 2. On the **Audit Events** tab, filter by category and by the last 7, 14, 30 or 90 days. The categories are access, settings, test management, identity, notification, release and report.
 3. **Export CSV** needs Admin. One file holds up to 50,000 events.
-4. Open **Admin**, then **Activity log**. This is the activity ledger of one project: the events in order. Any project member can read a project's activity through the API, the page is in the Admin area, and **Export CSV** there needs QA Lead in that project.
+4. Open **Admin → Security & access → Activity log**. This is the activity ledger of one project: the events in order. Any project member can read a project's activity through the API, the page is in the Admin area, and **Export CSV** there needs QA Lead in that project.
 5. For changes to test cases, open **Test cases**, then **More**, then **Audit log**.
 
 Three protections are optional, and all three are off until someone turns them on:
@@ -120,7 +120,7 @@ The first two cards are shown to an Admin only. Database protection stops mistak
 
 ## 7. Set retention and holds
 
-Retention is set for each project in **Admin**, **Retention & purge**. Only an Admin can open that page, change a policy or run a purge. Scheduled purging is off until an Admin enables it, so by default nothing is removed.
+Retention is set for each project in **Admin → Project → Retention & purge**. Only an Admin can open that page, change a policy or run a purge. Scheduled purging is off until an Admin enables it, so by default nothing is removed.
 
 | Clock | Covers | Default |
 |---|---|---|

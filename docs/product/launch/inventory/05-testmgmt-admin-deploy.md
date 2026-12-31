@@ -170,7 +170,7 @@ Verified by reading the models and routers:
 Each is behind its own feature flag, **on for a new install and off for an upgraded install**. Off: the routes answer 404 and the page shows nothing of it.
 
 - **Folders** (flag `test_case_folders`, migration 0311). A folder tree beside the case list, up to six levels deep and 2,000 folders per project. A case keeps its suite. Create, rename and move a folder: `TESTER`. **Create from suites** (first folders from suites or feature areas) and delete a folder: `QA_ENGINEER`. API `/api/v1/test-management/folders`. Evidence: `backend/app/routers/test_management_folders.py:43-117`; `backend/app/services/test_case_folder_vocab.py:7,13,17`.
-- **Custom fields and templates** (flag `test_case_custom_fields`, migration 0312). A project's own fields on its test cases: `text`, `number`, `date`, `single_choice`, `multi_choice`, `user`; optional or required; at most 30 in use. Templates give a new test case its starting content; at most 50. Manage fields: `QA_LEAD`, on **Settings -> Test case fields** (`/settings/test-case-fields`). Manage templates: `QA_ENGINEER`. API `/api/v1/test-management/case-fields`, `/case-templates`. Evidence: `backend/app/routers/test_management_fields.py:53-193`; `backend/app/services/test_case_field_vocab.py:24,31,35,48`; `frontend/src/App.tsx:217`.
+- **Custom fields and templates** (flag `test_case_custom_fields`, migration 0312). A project's own fields on its test cases: `text`, `number`, `date`, `single_choice`, `multi_choice`, `user`; optional or required; at most 30 in use. Templates give a new test case its starting content; at most 50. Manage fields: `QA_LEAD`, on **Admin → Project → Test case fields** (`/settings/test-case-fields`). Manage templates: `QA_ENGINEER`. API `/api/v1/test-management/case-fields`, `/case-templates`. Evidence: `backend/app/routers/test_management_fields.py:53-193`; `backend/app/services/test_case_field_vocab.py:24,31,35,48`; `frontend/src/App.tsx:217`.
 - **Shared steps** (flag `test_case_shared_steps`, migration 0313). Steps written once and used in many cases, with versions; at most 50 steps in a block and 500 blocks per project. Changing a block makes a new version; the cases that use an older one are updated by choice, each with a new version of its own (bulk action `update_shared_steps`). Create, change, delete: `QA_ENGINEER`. **Test cases -> More -> Shared steps**; API `/api/v1/test-management/shared-steps`. Evidence: `backend/app/routers/test_management_shared_steps.py:46-121`; `backend/app/services/shared_step_vocab.py:18,26,28`.
 - **Files on test cases** (flag `test_case_files`, migration 0313). Up to 10 files on a case, kept with each saved version; the same types and size limit as files on a result (1.9). Upload: `TESTER`. API `/api/v1/test-management/case-files`. Evidence: `backend/app/routers/test_management_case_files.py:50-90`; `backend/app/services/test_case_file_vocab.py:12,15`.
 - **Baselines** (flag `test_baselines`, migration 0286). A named set of test cases frozen at the version each has now, taken from the case list's filters, one suite or a test plan; at most 20,000 cases. A baseline cannot be edited. It shows which cases changed or were retired since, two baselines can be compared, and it exports as CSV, Excel or JSON with a SHA-256 digest of the frozen versions. Create: `QA_ENGINEER`. Delete, with a reason: `QA_LEAD`. **Test cases -> More -> Baselines**; API `/api/v1/test-management/baselines`. Evidence: `backend/app/routers/test_management_baselines.py:59-177`; `backend/app/services/test_baseline_vocab.py:4,7-8,20`; `backend/app/services/test_baseline_service.py:69-72`; `backend/app/routers/test_management_data_exports.py:250`.
@@ -208,7 +208,7 @@ Each is behind its own feature flag, **on for a new install and off for an upgra
 ### 2.5 Automatic defect promotion (`defect_commander`)
 
 - **What it does.** A deep-pipeline stage that can create defects from high-confidence clusters. Its defects always wait for QA-lead approval.
-- **Flag.** `defect_commander`: **off on every install**; it additionally needs the agent enabled in Act mode under **Settings -> AI agents** (it starts disabled, in Shadow mode), Jira configured and offline mode off for any ticket.
+- **Flag.** `defect_commander`: **off on every install**; it additionally needs the agent enabled in Act mode under **Admin → AI → AI agents** (it starts disabled, in Shadow mode), Jira configured and offline mode off for any ticket.
 - **Do not describe as on by default.**
 - **Evidence.** `backend/app/agents/defect_commander.py` (file exists); `backend/migrations/versions/0208_seed_agent_stage_flags.py:82-87` (seeded off); `user-guide/defects.md:129-131` (doc).
 
@@ -299,7 +299,7 @@ Evidence for the table: `backend/app/core/config.py:584,609-615,718-764`; `backe
 ### 4.4 AI agent identities
 
 - **What it does.** An administrator registers an agent for a sponsor, in named projects, with chosen permissions and an expiry. The agent uses project-bound scoped keys; it never holds more than its sponsor and never a "never" permission (sign, decide, approve, administer, delete, create keys).
-- **Where.** **Settings -> AI agents -> Agent identities** (`/settings/ai-agents?tab=identities`); API `/api/v1/agent-principals`.
+- **Where.** **Admin → AI → AI agents → Agent identities** (`/settings/ai-agents?tab=identities`); API `/api/v1/agent-principals`.
 - **Flag.** `agent_principals`, on for every install (migration 0267); turning it off makes every agent key answer 401.
 - **MCP.** An agent's key works with the MCP server on stdio, and over the network when `TESTLOOKUP_MCP_API_KEY_AUTH=true` (doc: `user-guide/roles-and-permissions.md`, "AI agents").
 - **Evidence.** `backend/app/core/agent_principals.py:13,47`; `backend/app/routers/agent_principals.py:54,139-215`; `backend/migrations/versions/0267_agent_principals.py:67-73`; `mcp/token_verifier.py:8-10`; `backend/app/core/permissions.py:249,417-430`.
@@ -311,7 +311,7 @@ Evidence for the table: `backend/app/core/config.py:584,609-615,718-764`; `backe
 ### 5.1 Single sign-on: SAML 2.0 and OpenID Connect
 
 - **What it does.** Users sign in through an identity provider. Group-to-role mapping, a default role, just-in-time user creation, and an enforcement mode (`OPTIONAL` or `SSO_REQUIRED`, with an admin password fallback while `SSO_ADMIN_FALLBACK_ENABLED=true`).
-- **Where.** **Settings -> SSO & identity** (`/settings/sso`), administrators; API `/api/v1/sso/…` (`/metadata`, `/login-url`, `/acs`, `/slo`, `/oidc/login`, `/oidc/callback`, `/exchange`, `/configs`).
+- **Where.** **Admin → Security & access → SSO & identity** (`/settings/sso`), administrators; API `/api/v1/sso/…` (`/metadata`, `/login-url`, `/acs`, `/slo`, `/oidc/login`, `/oidc/callback`, `/exchange`, `/configs`).
 - **Defaults.** `SSO_ENABLED=false` (both SAML and OIDC routes answer 404 until it is true). `SAML_ALLOW_IDP_INITIATED=false`. `SSO_MAX_PROVISIONED_ROLE=ADMIN`.
 - **Limits.** SP-initiated sign-in; AuthnRequests are not signed; single logout is IdP-initiated only; no LDAP. OIDC uses state, nonce and PKCE S256 (code comment).
 - **Evidence.** `backend/app/routers/sso.py:102,172-1040` (OIDC at `:365-386`, `SSO_ENABLED` check at `:368`); `backend/app/core/config.py:906-945`; `frontend/src/pages/settings/SSOSettingsPage.tsx:2-6,84-101`; `frontend/src/App.tsx:241`.
@@ -319,13 +319,13 @@ Evidence for the table: `backend/app/core/config.py:584,609-615,718-764`; `backe
 ### 5.2 SCIM 2.0 provisioning
 
 - **What it does.** The identity provider creates, updates and deactivates users, and pushes groups that an administrator maps to project grants. A setting decides whether a SCIM delete deactivates (default) or erases the person.
-- **Where.** Base URL `/api/v1/scim/v2`; tokens under **Settings -> SSO -> SCIM Tokens** (shown once).
+- **Where.** Base URL `/api/v1/scim/v2`; tokens under **Admin → Security & access → SSO & identity → SCIM Tokens** (shown once).
 - **Default.** `SCIM_ENABLED=false`.
 - **Evidence.** `backend/app/routers/scim.py:84-92,287,336-1201`; `backend/app/core/config.py:907`; `backend/app/services/scim_delete_setting.py`, `scim_group_service.py` (exist).
 
 ### 5.3 MFA (TOTP) and account lockout
 
-- **MFA.** Any user can enrol a TOTP authenticator (six digits, 30-second period) under their profile; 10 single-use recovery codes are shown once. Workspace policy (**Settings -> MFA & lockout**, `/settings/mfa-policy`, administrators) can require MFA for a rank and above or everyone, plus named job roles. **Requirement is off by default.** SSO sign-ins are exempt; API keys are never challenged. Lost-device recovery is a deployment-level script (`mfa_breakglass.py`, gated by `MFA_BREAKGLASS_ENABLED=false`), not an admin button.
+- **MFA.** Any user can enrol a TOTP authenticator (six digits, 30-second period) under their profile; 10 single-use recovery codes are shown once. Workspace policy (**Admin → Security & access → MFA & lockout**, `/settings/mfa-policy`, administrators) can require MFA for a rank and above or everyone, plus named job roles. **Requirement is off by default.** SSO sign-ins are exempt; API keys are never challenged. Lost-device recovery is a deployment-level script (`mfa_breakglass.py`, gated by `MFA_BREAKGLASS_ENABLED=false`), not an admin button.
 - **Lockout.** **On by default**: 10 consecutive failures lock the account for 15 minutes (threshold 3-100, configurable duration).
 - **Evidence.** `backend/app/routers/mfa.py:64`; `backend/app/services/mfa_service.py:164,202,230,407-409,457-459`; `backend/app/core/config.py:889-903`; `frontend/src/App.tsx:256`.
 
@@ -352,7 +352,7 @@ Evidence for the table: `backend/app/core/config.py:584,609-615,718-764`; `backe
 - **Activity log** (`/activity`): per-project event ledger with before/after diffs, optional live tail.
 - **Test-management audit log**: **Test cases -> More -> Audit log** (`GET /api/v1/test-management/audit`).
 - **Sealed checkpoints (optional).** With `AUDIT_SEAL_ENABLED=true` (default `false`) the hourly maintenance task writes signed, chained checkpoints over audit rows so a change made directly in the database shows on verification. `AUDIT_STREAM_URL` (default empty) can copy audit rows out.
-- **Protection in the database (optional).** Migration 0314 adds triggers on the audit tables and the saved versions (`settings_audit_log`, `access_audit_logs`, `test_case_audit_logs`, `identity_events`, `test_signatures`, `audit_checkpoints`, `audit_prunings`, and the test case, plan and strategy versions). **They are created switched off.** An administrator switches them on under **Settings -> Audit** (`GET/PUT /api/v1/settings/audit-protection`). Switched on, a table refuses TRUNCATE, UPDATE and DELETE, except the application's own removals (retention purge, project reset). It stops mistakes and faults, not a person who holds the database's own credentials.
+- **Protection in the database (optional).** Migration 0314 adds triggers on the audit tables and the saved versions (`settings_audit_log`, `access_audit_logs`, `test_case_audit_logs`, `identity_events`, `test_signatures`, `audit_checkpoints`, `audit_prunings`, and the test case, plan and strategy versions). **They are created switched off.** An administrator switches them on under **Admin → Security & access → Audit dashboard** (`GET/PUT /api/v1/settings/audit-protection`). Switched on, a table refuses TRUNCATE, UPDATE and DELETE, except the application's own removals (retention purge, project reset). It stops mistakes and faults, not a person who holds the database's own credentials.
 - **Limit.** Audit tables are append-only in the application; the database enforces it only when the protection above is switched on (off by default); no SIEM forwarder beyond the optional stream; no alerting on audit events.
 - **Evidence.** `backend/app/routers/audit_dashboard.py:20,31-102`; `backend/app/routers/activity.py` (exists); `backend/app/routers/test_management_audit.py:54,124`; `backend/app/services/audit_seal.py:1-25`; `backend/app/worker/tasks.py:8272-8283`; `backend/app/core/config.py:1281-1290`; `backend/migrations/versions/0314_audit_protection.py:1-26,47`; `backend/app/routers/app_settings.py:2024-2036`; `frontend/src/pages/settings/AuditDashboardPage.tsx:110`; `frontend/src/App.tsx:229,244`.
 
@@ -361,7 +361,7 @@ Evidence for the table: `backend/app/core/config.py:584,609-615,718-764`; `backe
 - **What it does.** Per-project retention with four clocks. **Off by default**: nothing is purged until a policy is enabled.
 - **Exact defaults (days) and bounds.** Raw events 90 (7-3650); Runs 365 (30-3650); Artifacts 180 (7-3650); Audit 2555 (365-3650).
 - **Also.** Keep-last floor: the newest `keep_last_runs` runs are kept (default 10, 0-1000). Purge window default 02:00 UTC, checked hourly. Pause 1-90 days (default 7). **Retention holds** on a project, release, run or compliance pack stop every purge and deletion until an administrator releases them. **Export before delete**: tiers `summary`, `evidence`, `full`; targets `collect`, `retain`; 512 MiB cap; 72-hour collection window. Preview before purge.
-- **Where.** **Settings -> Retention & purge** (`/settings/retention`); API `/api/v1/projects/{id}/retention-policy` (+ `/preview`, `/purge`), `/retention-holds`, `/api/v1/settings/retention-defaults`.
+- **Where.** **Admin → Project → Retention & purge** (`/settings/retention`); API `/api/v1/projects/{id}/retention-policy` (+ `/preview`, `/purge`), `/retention-holds`, `/api/v1/settings/retention-defaults`.
 - **Who.** Policy changes and purge: `ADMIN`. Place a hold: `QA_LEAD`; release a hold: `ADMIN`.
 - **Evidence.** `backend/app/services/retention_service.py:175-188`, `:35` (the audit clock covers `access_audit_logs`, `test_case_audit_logs`, `test_signatures`); `backend/app/services/retention_vocab.py:19-20,39,59-64,105-106`; `backend/app/routers/retention.py:79,130-947` (hold place `:880` `QA_LEAD`, release `:947` `ADMIN`); `backend/app/worker/celery_app.py:196`; `frontend/src/App.tsx:255`.
 
@@ -386,7 +386,7 @@ Evidence for the table: `backend/app/core/config.py:584,609-615,718-764`; `backe
 ### 5.11 Feature-flag page
 
 - **What it does.** Lists every flag row with a global switch, rollout percentage and optional project and role allow-lists. Changes are audited and cached for 30 seconds.
-- **Where.** **Settings -> Feature flags** (`/settings/feature-flags`); API `/api/v1/feature-flags` (list, create, get, patch, delete) and `GET /api/v1/feature-flags/{key}/status` (any signed-in user).
+- **Where.** **Admin → System → Feature flags** (`/settings/feature-flags`); API `/api/v1/feature-flags` (list, create, get, patch, delete) and `GET /api/v1/feature-flags/{key}/status` (any signed-in user).
 - **Who.** `ADMIN` only.
 - **Rules worth quoting.** `enabled_global` false = off whatever else is set; an allow-list only narrows a flag that is on; a flag with no row is off (except five keys with an environment fallback: `knowledge_rag`, `contract_validation`, `change_ownership`, `async_decision_report_supersession`, `aiq_gap_refinement`).
 - **Flags in this domain and their defaults.** `test_case_lifecycle_v2` on; `test_case_rich_detail` on; `test_case_requirement_traceability`, `test_plan_runs`, `test_baselines`, `test_case_folders`, `test_case_custom_fields`, `test_case_shared_steps`, `test_case_files` on for new installs only; `case_gap_review` has no seeded row, so it is off; `outbound_webhooks`, `github_checks`, `gitlab` on for new installs only; `knowledge_rag` off unless `KNOWLEDGE_RAG_ENABLED` was true at migration time; `weekly_retro_digest` off; `defect_commander` off; `agent_principals` on; `drop_folder_watcher` off.

@@ -4,7 +4,7 @@ Every page in the settings index, who can open it, and what it changes. Settings
 
 ## Who can open what
 
-- **Your own pages** — **Profile** and **My notifications** — are open to every role, from the account menu. **My API keys** is for `QA_ENGINEER` and above.
+- **Your own pages** — **Profile** and **My notifications** — are open to every role, from the account menu. **My assistants** is open to every role too, in the side navigation of those pages. **My API keys** is for `QA_ENGINEER` and above.
 - **Job roles** — release manager, project manager, product manager and developer — open what a viewer opens, unless the person's role is a rank that opens more. What each role may do is in [Roles and permissions](/docs/roles).
 - **Admin** in the sidebar, the settings index (`/settings`), and every other settings page need **`QA_LEAD` or `ADMIN`**. Anyone else who opens one is sent to Home.
 - On several of those pages a QA lead can **look** but only an **administrator** can **change** things: AI configuration, Jira and the other integrations, email (SMTP), data and storage, gate policies, LLM cost budgets, and the audit export. A few pages are **administrator only** altogether: **SSO & identity**, **Feature flags**, **MFA & lockout**, **Retention & purge**, **System health**, the import and reset of **Project data** (a QA lead can export) and creating streaming API keys.
@@ -49,12 +49,33 @@ These are your defaults for every project. **View notification history** lists r
 
 ### API keys
 
-There are two kinds, each with its own page:
+This section is the main source for API keys. Other pages give one line and link here.
 
-- **My API keys** (`/settings/my-api-keys`, `QA_ENGINEER` and above): keys you own, for your own scripts and pipelines. **Generate key**: a name, an optional expiry (1–365 days; blank never expires) and optional scopes (`project:read` for reads only, `stream:write`, `project:write`, `project:admin`, `ai`, `testcase:write`, `testplan:execute`; none means full access). The form says what each scope you choose allows. For a pipeline that only writes test cases, choose `testcase:write` and `project:read`; for one that only starts test plan runs and records results, `testplan:execute` and `project:read`. Neither key can approve a test case, delete anything or change a plan.
-- **Streaming API keys** (**Project → Streaming API keys**, one project selected): keys bound to the project for CI result streaming, limited to `stream:write`, expiring after 90 days by default. Only an **administrator** can generate them; an administrator sees every key bound to the project, anyone else sees their own.
+Every key starts with `qai_`, is sent in the `X-API-Key` header and is shown **once**, when it is created. The reporters use the prefix to tell a key from a sign-in token. There are two kinds, each with its own page:
 
-A key carries the permissions of the user who created it, narrowed by its scopes, and is shown **once**. Revoke it immediately on suspicion of exposure: you can revoke the keys you own. API keys are never asked for a second factor, so treat issuing one as a sensitive grant.
+- **Personal key.** Created under **Admin → Account → My API keys** (`/settings/my-api-keys`, `QA_ENGINEER` and above). If you do not see **Admin** in the sidebar (it is shown to QA leads and administrators), open **My profile** from the account menu and choose **My API keys** in the side navigation. The key acts as you: your role and your projects, narrowed by its scopes. **Generate key** asks for a name, an optional expiry (1–365 days; blank never expires) and optional scopes (`project:read` for reads only, `stream:write`, `project:write`, `project:admin`, `ai`, `testcase:write`, `testplan:execute`; none means full access). The form says what each scope you choose allows. For a pipeline that only writes test cases, choose `testcase:write` and `project:read`; for one that only starts test plan runs and records results, `testplan:execute` and `project:read`. Neither key can approve a test case, delete anything or change a plan.
+- **Project key** (also called a streaming key). Created under **Admin → Project → Streaming API keys** (`/settings/api-keys`), with one project selected. Only an **administrator** can generate one. The key is bound to that project, has the one scope `stream:write` (it sends results and reads nothing) and expires after 90 days by default. An administrator sees every key bound to the project, anyone else sees their own.
+
+Which key for which client:
+
+| Client | Key | Why |
+|---|---|---|
+| CLI (`testlookup`) | Personal key with the scopes `project:read` and `project:write` | The CLI reads as well as writes: `upload` sends results and `ci-verdict` reads the answer. A project key can run `upload` but no command that reads |
+| Reporters (pytest, TestNG and JUnit 5, Jest and Mocha, Go) | Project key | Streaming accepts only a key bound to a project. A personal key is refused with `Streaming requires a project-scoped API key. Re-issue the key with a project binding.` |
+| MCP server and assistants | Personal key with the scope `project:read`; add `project:write` or `ai` only for what the assistant should do | The assistant then acts as you and cannot change anything. An assistant that signs in with OAuth needs no key, and a registered agent gets its own key under **Admin → AI → AI agents → Agent identities** |
+
+A key carries the permissions of the user who created it, narrowed by its scopes. Revoke it immediately on suspicion of exposure: you can revoke the keys you own. API keys are never asked for a second factor, so treat issuing one as a sensitive grant.
+
+### My assistants
+
+**My assistants** (`/settings/my-assistants`, every role) connects ChatGPT, Claude or another assistant to TestLookup as you. If you do not see **Admin** in the sidebar, open **My profile** from the account menu and choose **My assistants** in the side navigation.
+
+1. **Copy the server address** — the address of this TestLookup's MCP server, with **Copy**. It is the address the person who runs the server set, so it is the one to paste into the assistant. If the page says that signing in from an assistant is turned off, there is no address to paste: it is a server setting (`MCP_OAUTH_ENABLED`), and the person who runs the server turns it on.
+2. **Add it in your assistant** — the steps for **ChatGPT**, **Claude**, **Claude Desktop** and **Claude Code and Codex**. ChatGPT and Claude sign in: the assistant opens TestLookup, where you choose one project and what the assistant may do, then **Allow**. Claude Desktop uses an extension on your computer and a personal key from **My API keys** with the `project:read` scope; the page gives the value for the extension's **TestLookup address**. A key from **Streaming API keys** does not work, because it sends results and reads nothing.
+
+**What the assistant can do** says what a connection gets here: it works as you in one project and never does more than your role allows, which permissions you can tick besides reading, and when a connection ends by itself. A change that waits for you (a decision that belongs to a QA lead, a new or edited test case, a recorded result) comes as a link to a page that says in one sentence what will change, shows each field now and after approval, who asked, and counts down. You have 5 minutes to approve; after that the assistant has to ask again. Once you approve, the assistant has 10 minutes to make the change.
+
+**Connected assistants**, the last card, lists every assistant connected as you, with its project and permissions. **Disconnect** stops its next request. The same card is on **Profile**. An assistant that uses an API key is not listed: revoke the key under **My API keys**.
 
 ## Project
 
@@ -334,7 +355,7 @@ Saving a policy needs `QA_LEAD`.
 **Review gate** (`/settings/review-gate`, administrators only) decides when AI reports nobody has accepted stop leaving TestLookup: PDF exports, shared links, AI summary e-mails and digests, webhooks, and the AI labels in PR / MR comments.
 
 - **Current state** says **Audit only** or **Enforced**, and why. Until a date is set nothing is withheld; the page counts what *would* have been withheld in the last 30 days: how many runs' AI reports, and how many distribution attempts, by channel. If the audit log cannot be read it says **Not measured** instead of a number.
-- **Enforcement date**: **Enforce from** takes a date and time in your time zone (stored as UTC). A future date schedules enforcement; a date in the past enforces at once, so the page asks you to confirm first (**Enforce now**). **Clear date** goes back to audit only. A change takes effect on every server within 30 seconds and is recorded on **Settings › Audit**.
+- **Enforcement date**: **Enforce from** takes a date and time in your time zone (stored as UTC). A future date schedules enforcement; a date in the past enforces at once, so the page asks you to confirm first (**Enforce now**). **Clear date** goes back to audit only. A change takes effect on every server within 30 seconds and is recorded on **Admin → Security & access → Audit dashboard**.
 - **Gated channels** lists every place the gate applies. Enforcement also turns the release value CI reads into `PENDING_REVIEW` for an unreviewed decision.
 
 The server setting `REVIEW_GATE_ENFORCED=true` enforces the gate whatever the date; the page says so while it is on. When a QA lead accepts a run's AI report, TestLookup also updates the run's existing comment on its pull or merge request with the reviewed labels and a *Reviewed by a person* line (never the reviewer's name); the run's activity records each update or the reason it was skipped. More in the administrator guide's AI configuration page.
@@ -389,7 +410,7 @@ SSO also has to be enabled in the deployment's configuration; the operator guide
 - **Assistants** — the ones that have asked to connect, and how many connections each has. **Disable** ends all of an assistant's connections and stops new ones. **Enable** lets people connect it again; ended connections stay ended.
 - **Register an assistant** — only for one that asks for a client ID. Give its name and the return address it shows, then type the client ID into it. If a line under the assistant says that a sign-in cannot return to an address, the server's settings do not list that address yet.
 
-Everyone sees and ends their own connections under **Profile › Connected assistants**. To end everything one person has open, deactivate the account under **Users**. The page says so when signing in from an assistant is turned off, which is the default; the operator guide covers turning it on.
+Everyone connects an assistant, and sees and ends their own connections, under **Admin → Account → My assistants**; the list is also on **Profile**. To end everything one person has open, deactivate the account under **Users**. The page says so when signing in from an assistant is turned off, which is the default; the operator guide covers turning it on.
 
 ### Audit
 

@@ -1,7 +1,10 @@
 # Roles and permissions
 
 Who can do what: the ten roles, how your access in a project is worked out, what each role can do today, and the
-full list of permissions. Which settings page each role may open is in
+full list of permissions. This page is the main source for those four. Giving roles and registering AI agent
+identities are an administrator's work: their main source is the operator guide in the repository
+([user-guide/roles-and-permissions.md](https://github.com/test-intelligence/testlookup/blob/main/user-guide/roles-and-permissions.md)),
+and this page only sums them up. Which settings page each role may open is in
 [Settings and administration](/docs/administration#who-can-open-what).
 
 ## The ten roles
@@ -39,31 +42,48 @@ A job role is not a rank: wherever a page or action asks for a rank, a job role 
 - **The lower of the two decides changes.** In a project you may change only what both your instance roles and your
   project roles allow. A QA lead who is a viewer in one project only reads there. What you may read follows your
   project role: a part kept for QA leads or QA engineers asks for that role in the project too.
-- **Pages and actions ask for a rank or a permission.** Most ask for a rank, as they always did. One that names a
-  **permission** admits every role holding it; the five ranks hold exactly what their rank always gave them.
+- **Pages and actions ask for a rank or a permission.** Most ask for a rank, as they always did (for example,
+  sending results needs `QA_ENGINEER`). One that names a **permission** admits every role holding it; the five
+  ranks hold exactly what their rank always gave them. The [permission reference](#permission-reference) lists
+  every permission.
 
 When something is refused, the message names what was missing: a rank (`Requires at least QA_LEAD role`), or a
-permission and the roles that hold it.
+permission and the roles that hold it (`Requires the 'analysis.trigger' permission in this project (held by: …)`).
+A viewer made QA lead in one project still cannot change anything there, because the instance role is the lower
+of the two.
 
 ## What each role can do today
 
 **The five ranks** do what they always did; [Who can open what](/docs/administration#who-can-open-what) lists the
 pages.
 
-**Job roles** read what a viewer reads, with a viewer's sidebar, and also:
+**Job roles** read what a viewer reads, with a viewer's sidebar. A permission only counts where an action asks for
+it. Today that is:
 
 - **Run compare › Generate comparison report**: release managers and developers hold `analysis.trigger`, so they
-  see the button.
+  see the button and the server accepts the request.
+- **Test plan runs**: the three manager roles hold `testplan.schedule`, so they can assign test cases in a run,
+  reopen a closed run and add or edit test environments. The product manager also holds `testplan.execute`, so
+  they can record results on cases that are unassigned or assigned to them, and raise a defect from a failed
+  result. That defect does not wait for a QA lead, because they also hold `defect.create`. Starting, editing and
+  closing a run need `testplan.write`, which no job role holds.
+- **Requirement records**: the product manager holds `requirement.write`, so they can add, edit, retire and
+  restore requirement records and change the tracker look-up setting.
 - **Report emails by role**: a project's QA lead chooses which sections each role receives (a developer gets AI
   analysis; the three managers get the release and quality gate sections by default), and each person can narrow
   their own under **My notifications** (see [Email (SMTP) and channels](/docs/administration#email-smtp-and-channels)).
+- **Your own pages**: **Profile** and **My notifications**, like every role.
 
 The pages built for each job (a release cockpit, a delivery plan, feature readiness, a developer inbox) are not
 there yet, so **Releases**, **My API keys** and sending results still need **QA Engineer**. Someone who needs those
-now should have a rank as their role and the job role as an extra role.
+now should have a rank as their role and the job role as an extra role: a QA engineer who is also the release
+manager reaches the Releases page as a QA engineer, and gets the release manager's sections in their report emails.
 
-**Conditional permissions** (◐ below) hold only for some things, such as a developer's own failures. Each
-condition is checked by the page that uses it; until that page exists, the permission counts as not held.
+**Conditional permissions** (◐ below) hold only for some things: a developer triages failures in tests they own,
+a project manager signs a release only where they are a required signer. Each condition is checked by the page
+that uses it; until that page exists, the permission counts as not held.
+
+**AI agents** read what their grants and their sponsor allow; see [AI agents](#ai-agents) below.
 
 ## Permission reference
 
@@ -133,30 +153,30 @@ far an agent may ever hold it: ✓ comes with the agent role, **if granted** an 
 ¹ only for failures in tests they own. ² only for proposals in their own area. ³ only where they are a required signer.
 <!-- permission-table:end -->
 
+The table is generated from the code (`backend/app/core/permissions.py`), and a test fails when the two differ.
+
 ## Giving roles
 
-- **Users** (administrators): **Edit**, **Add User** and **Invite User** set the role and the **Extra roles**. An
-  invitation's extra roles, for the instance and for each project, apply when it is accepted.
-- **Members & access**: a member's project role, and **Extra roles** under the member.
+Main source: the operator guide,
+[Giving roles](https://github.com/test-intelligence/testlookup/blob/main/user-guide/roles-and-permissions.md#giving-roles).
+In short:
+
+- **Users** (administrators) sets a person's role and **Extra roles**; **Members & access** sets a member's
+  project role and extra roles.
 - Only administrators change instance roles, and only administrators give the release manager, project manager and
-  product manager roles. A QA lead may give a project role or extra role only when they hold every permission it
-  carries in that project, and **Members & access** offers them only those. Nobody changes their own role.
-- **SSO and SCIM**: a group mapped to a job role adds it as an extra role; the highest mapped rank still sets the
-  role (see [SSO and identity](/docs/administration#sso-and-identity)).
-- **MFA**: a policy from QA lead up also covers release and product managers; **Also require it from** adds job
-  roles whatever their rank (see [MFA and lockout](/docs/administration#mfa-and-lockout)).
+  product manager roles. A QA lead may give a project role only when they hold every permission it carries in that
+  project. Nobody changes their own role.
+- Single sign-on groups and the MFA policy can name job roles too (see
+  [SSO and identity](/docs/administration#sso-and-identity) and [MFA and lockout](/docs/administration#mfa-and-lockout)).
 
 ## AI agents
 
-An AI agent that calls TestLookup gets its own identity instead of a borrowed person's account. An administrator
-registers it under **Settings › AI agents › Agent identities**: a name, its purpose, its **sponsor** (the person
-accountable for it), its projects, its permissions and when it stops working.
-
-- It never holds more than its sponsor, checked on every request, and never a **never** permission above.
-- It never signs in. Its keys are bound to one of its projects, have scopes (`project:read`, `project:write`,
-  `stream:write`; never `project:admin`) and expire within 30 days. The key is shown once.
-- Deactivating or erasing the sponsor revokes the agent and its keys. **Revoke all agents** stops every agent at
-  once, and the `agent_principals` feature flag turns the feature off.
+Main source: the operator guide,
+[AI agents](https://github.com/test-intelligence/testlookup/blob/main/user-guide/roles-and-permissions.md#ai-agents).
+In short: an AI agent that calls TestLookup gets its own identity instead of a borrowed person's account. An
+administrator registers it under **Admin → AI → AI agents → Agent identities**, with a **sponsor** (the person
+accountable for it), its projects, its permissions and an expiry. It never holds more than its sponsor and never a
+**never** permission above, it never signs in, and its keys are bound to one project and expire within 30 days.
 
 More in [AI agents and agent activity](/docs/administration#ai-agents-and-agent-activity). The Investigator and the
 Fixer are built-in agents governed by the **Policies** tab; see [AI agents](/docs/ai-agents).

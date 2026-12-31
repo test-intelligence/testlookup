@@ -20,21 +20,27 @@ The list shows the failed and broken tests assigned to you that are still **Pend
 
 Each row shows the test (with its error, the step it failed at, and why it was assigned to you when a CODEOWNERS or path rule did it), the suite, the run, how many times it failed, and how long it has waited. Click a row to open the test result. Empty, the tab says **You're caught up**.
 
+The **search** box keeps the failures whose test, suite or error contains what you type. Click the **Test Suite** or **Age** header to sort by it; a third click returns to the list's own order. **Show** switches between **Pending review** and **Triaged**, the failures that already have a status (most recently triaged first, each with its status, its notes and when it was set). The number on the tab always counts what is still pending.
+
 **QA leads and administrators** also get a **Scope** filter: **mine** (assigned to you) or **team** (every unresolved failure of the projects they lead). A QA lead needs that role in the project too: in a project where they are, say, a viewer, they see their own failures only. For them **team** is the default and the tab reads **Team failures**, because most automatic assignments land on QA-lead accounts and an individual "mine" list can look empty.
 
 ### Resolving a failure
 
-**Update status** sets what you found. Anything other than pending review removes the row from the inbox:
+**Update status** sets what you found. Anything other than pending review removes the row from the pending list:
 
 | Status | Use it when |
 |---|---|
-| **Reviewed & approved** | You looked; the failure is understood or expected. No further action |
-| **Defect created** | It is a real product bug and a defect has been filed (see [Investigating failures](/docs/failure-analysis#promoting-to-a-defect)) |
+| **No action needed** | You looked; the failure is understood or expected. No further action |
+| **Defect created** | It is a real product bug. **Open defect form** opens the New defect form under the row with the test, the suite and the error filled in; creating the defect sets the status, and the note names the defect. **Set status only** is for a defect already logged elsewhere: put its link in the notes (see [Investigating failures](/docs/failure-analysis#promoting-to-a-defect)) |
 | **Automation script issue** | The test is broken, not the product |
 | **Flaky test** | It flips without a code change. It shows as **Flagged** on the Failures page; see [Flaky tests](/docs/flaky) |
 | **Won't fix** | Real, but deliberately not being fixed |
 
 Notes are optional (up to 2,000 characters). The assignee, or a QA lead or administrator in the project, can update a failure's status.
+
+After a change, a line above the table says what was set and offers **Undo**, which puts each failure back to the status and notes it had (a defect created on the way stays on the Defects page). **Show triaged** opens the Triaged list, where **Update status** changes a failure's status again or puts it back to **Pending review**.
+
+To set one status on several failures, tick their rows (the box in the header ticks the whole page), choose the status next to **Set status to** and press **Apply**. The page asks first with the number of failures, then reports how many were changed and how many were refused; the refused ones stay ticked. **Defect created** is not offered there, because it opens the defect form for one failure.
 
 **Reassign** (QA leads and administrators) moves a failure to the suite owner or to a QA engineer in the project. If neither exists, add a QA engineer to the project first (**Admin → Project → Members & access**). Each reassignment is recorded in the project's [Activity log](/docs/administration#activity-log) (`Failure <test> reassigned from <A> to <B>`); choosing the person it is already assigned to changes nothing and records nothing.
 
@@ -56,7 +62,7 @@ Anyone in the project can see the first three queues; the decision buttons depen
 
 ### Run reports
 
-Every report the analysis pipeline produces enters this queue as **Awaiting review**. A state filter shows **Pending** (the default), **Accepted**, **Rejected**, **Superseded** or **All**. **Open report** opens the run's **Analysis** tab so you can read the report and its evidence first.
+Every report the analysis pipeline produces enters this queue as **Awaiting review**. A state filter shows **Pending** (the default), **Accepted**, **Rejected**, **Superseded** or **All**. Each row says what the report is about: the run's **suite**, its **build**, its **verdict** (Go, Conditional or No-Go; a dash while the run has none), how many tests **failed** in it, and how long the report has waited. **Open report** opens the run's **Analysis** tab so you can read the report and its evidence first.
 
 To decide (QA leads and administrators):
 

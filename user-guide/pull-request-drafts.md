@@ -13,7 +13,7 @@ Use a project token, a permitted local model and the project opt-in below. GitHu
 For isolated installations, [report a snapshot from the build](build-reported-changes.md) without a GitHub connection.
 
 1. Ask an administrator to enable `pr_test_drafts` for your project in **Feature Flags**. Public GitHub requires outbound access and `AI_OFFLINE_MODE=false`. Configure a permitted model, credentials where needed and a project budget. A paid model requires verified prices for its input and output. Make sure the scheduler and workers for the default and AI analysis queues are running.
-2. Select the project. As its QA lead or an administrator, open **Settings → GitHub** (`/settings/github`). Connect the repository with the installed GitHub App or a project token, enable the integration, save and test access. Allow reading pull requests and file contents in that repository. For an enterprise host, check the configured API base and the installation's outbound policy.
+2. Select the project. As its QA lead or an administrator, open **Admin → Integrations → GitHub** (`/settings/github`). Connect the repository with the installed GitHub App or a project token, enable the integration, save and test access. Allow reading pull requests and file contents in that repository. For an enterprise host, check the configured API base and the installation's outbound policy.
 3. In the draft settings check the repository, provider, model and any blockers. Confirm the provider is authorized to receive this project's source excerpts. Set a limit of one to eight drafts per attempt. Add repository-relative exclusion patterns, one per line, such as `private/*`, and any bot logins to ignore. Exclude sensitive material at the source, even when using redaction.
 4. Enable drafts and choose **Save draft settings**. The person enabling the project sponsors its dedicated draft author. If their access changes, ask an active QA lead to check the settings. A change of GitHub connection can require a fresh opt-in.
 5. For faster updates, configure pull request events with JSON payloads. Use the URL shown in **GitHub webhook**. For a project webhook, choose **Create webhook secret**, copy the value directly to GitHub's secret field, then hide it. For an App, use its configured webhook and secret. Update both ends when rotating a secret. Never include it in a ticket. GitHub needs a reachable HTTPS endpoint. The local signed test checks the configuration. Verify an actual delivery in GitHub separately.
@@ -23,7 +23,7 @@ For isolated installations, [report a snapshot from the build](build-reported-ch
 ## Set up a GitLab project
 
 1. Enable `gitlab` and `pr_test_drafts` for this project. Check the model, budget and worker prerequisites above. One Git host can sponsor drafting per project. Turn off drafting on the previous host before switching. Other integration features can coexist.
-2. In **Settings → GitLab**, save and test the HTTPS base URL, full project path or numeric ID, and a credential that can read merge requests, diffs and files through the API. Include any installation path in the base URL. Allow that destination in the outbound policy. A repository change requires new consent.
+2. In **Admin → Integrations → GitLab**, save and test the HTTPS base URL, full project path or numeric ID, and a credential that can read merge requests, diffs and files through the API. Include any installation path in the base URL. Allow that destination in the outbound policy. A repository change requires new consent.
 3. Check the exclusions and model destination, enable drafting and save. Polling starts with open merge requests. Later polls include closed and merged requests. A title edit with unchanged commits does not start a new attempt.
 4. For faster delivery, create a webhook secret and configure merge request events at the displayed HTTPS URL. Use a signing token with the Standard Webhooks headers `webhook-id`, `webhook-timestamp` and `webhook-signature`. Keep both clocks within five minutes. On older installations that support only `X-Gitlab-Token`, explicitly select the plain token option and generate a separate secret. A failed signature cannot fall back to the plain token. Verify an actual delivery on your GitLab version. The test button checks local configuration only.
 5. In **Test Management → More → Pull requests**, find the merge request by its `!` number and check the cited commit. For a single updating note, set `PUBLIC_BASE_URL`, permit the credential to read its own identity and write notes, and select **Update one merge request note for this project**. An incomplete listing or a matching note owned by another account stops the write. Drafting continues.
@@ -32,7 +32,7 @@ For isolated installations, [report a snapshot from the build](build-reported-ch
 
 Both adapters are in preview. The minimum supported Data Center release, Atlassian support dates and Cloud token compatibility still need confirmation against current documentation and live hosts. Keep the feature off for production repositories during that validation.
 
-1. Ask an administrator to enable `pr_test_drafts` for your project. As a project QA lead or administrator, select that project and open **Settings → Integrations → Bitbucket pull request drafts**.
+1. Ask an administrator to enable `pr_test_drafts` for your project. As a project QA lead or administrator, select that project and open **Admin → Integrations → Integrations → Bitbucket pull request drafts**.
 2. Select the edition. For Data Center, enter the HTTPS base including any context path, `PROJECT/repo-slug` and a dedicated user's personal access token. The adapter uses REST 1.0. For Cloud, enter `workspace/repo-slug` and a repository access token. The adapter uses the fixed `https://api.bitbucket.org/2.0` API. Both adapters send bearer tokens. Grant repository and pull request read access. Keep comments off for the first test.
 3. Save the connection. This stores the encrypted credential. Review the destination model, exclusions and limits. Only one host per project can have drafting enabled. Switch off any previous host, select **Enable drafts** and **Save draft settings**. A change to the connection requires a new opt-in and webhook secret.
 4. For faster updates, create a webhook secret, copy it once and configure a JSON webhook at the URL shown. Both adapters require a SHA-256 HMAC of the raw body in `X-Hub-Signature` and an event name in `X-Event-Key`. **Check signature locally** tests the saved secret. Confirm actual delivery at the provider.
@@ -152,7 +152,7 @@ PR evidence is advisory by default. To enforce it, an administrator adds **PR te
 
 As a project QA lead or administrator select **Review measures**. The initial period is 30 days. Choose 7, 30, 90 or 365 days.
 
-- **Acceptance** is the number accepted divided by all accept and reject decisions in that period. Pending and automatically retired drafts do not count. A warning appears below the project's target. Change **Warn below acceptance (%)** in **Settings → GitHub**. The default is 50%. A warning does not pause generation.
+- **Acceptance** is the number accepted divided by all accept and reject decisions in that period. Pending and automatically retired drafts do not count. A warning appears below the project's target. Change **Warn below acceptance (%)** in **Admin → Integrations → GitHub**. The default is 50%. A warning does not pause generation.
 - **Median time to decision** starts when the batch finishes and ends with the first decision for each case. Half of the measured decisions took that long or less. Time spent waiting for subsequent approval is separate.
 - **PRs awaiting review** counts distinct tracked requests with at least one still-pending draft generated in the period.
 - **Generation cost** uses metered attempts that finished in the period, including failures. Estimated tokens are labelled. If usage is incomplete or no model calls were recorded, the panel shows **No data**. A zero cost can be a measured result, such as a local model with no token charge.
@@ -180,6 +180,8 @@ The two later-outcome rows can overlap. A restored case keeps its earlier histor
 Activity history supplies measured checks and bug decisions. Checks predating this instrumentation have no sample. The post-merge measure needs the original PR metadata. After the 60-day snapshot retention period it cannot include that PR. Older or partially retained periods can understate these counts. Prefer recent periods for comparisons and check sample sizes. No result changes the requirement for human review.
 
 ## Troubleshooting
+
+This section is listed in the one index of symptoms, [Troubleshooting](../frontend/src/content/guide/troubleshooting.md#index-by-symptom) in the in-app guide; look there for a symptom that is not below.
 
 | Symptom | Check |
 | --- | --- |

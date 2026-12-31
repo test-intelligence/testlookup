@@ -35,9 +35,11 @@ The collapsed **Connect a test runner** section at the bottom of the page is a q
 2. Pick your language tab (**Python**, **Java**, **JavaScript**, **Go**) and follow the steps. The snippets already contain this server's URL and the selected project's id.
 3. Run your tests. The run appears in **Sessions** as soon as the first event arrives.
 
-The reporter needs an API key from a user with the `QA_ENGINEER` role or above; see [Getting results in](/docs/ingestion#api-keys). Full SDK setup, including the configuration file and CI usage, is in the repository's CLI, SDKs and MCP guide (`user-guide/cli-sdk-mcp.md`).
+The reporter needs an API key from a user with the `QA_ENGINEER` role or above; see [API keys](/docs/administration#api-keys). Full SDK setup, including the configuration file and CI usage, is in the repository's CLI, SDKs and MCP guide (`user-guide/cli-sdk-mcp.md`).
 
 ## When a live run looks wrong
+
+Every other symptom is in [Troubleshooting](/docs/troubleshooting#index-by-symptom), the index of symptoms.
 
 | Symptom | Likely cause |
 |---|---|

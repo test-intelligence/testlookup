@@ -73,7 +73,7 @@ Follow [the supported path](../../UPGRADING.md#the-supported-path) for your inst
 
 ## 4. Bring in the older data
 
-An administrator opens **Settings › Data & storage**. The card **Data from earlier versions** has a row for each kind of data:
+An administrator opens **Admin → System → Data & storage**. The card **Data from earlier versions** has a row for each kind of data:
 
 | Row | What it does | Until then |
 |---|---|---|
@@ -107,7 +107,7 @@ If something differs, do not turn on the feature it belongs to. Everything the o
 
 ## 6. Turn the features on, one project first
 
-In **Settings › Feature flags**, turn a flag on for one project, let the team use it, then turn it on for the rest.
+In **Admin → System → Feature flags**, turn a flag on for one project, let the team use it, then turn it on for the rest.
 
 | Flag | Adds | Bring in first |
 |---|---|---|

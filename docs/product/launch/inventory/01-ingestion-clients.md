@@ -400,8 +400,8 @@ Jenkins support is: CI-context detection (`JENKINS_URL`, `CHANGE_ID`, `BUILD_URL
 
 | Kind | UI location | Who can create | Bound to |
 |---|---|---|---|
-| Personal ("My API keys") | **Settings → Account → My API keys**, `/settings/my-api-keys` | `QA_ENGINEER` and above | The owner; carries the owner's role and project memberships |
-| Project streaming key ("Streaming API keys") | **Settings → Project → Streaming API keys**, `/settings/api-keys` | `ADMIN` only (project-scoped keys) | One project; required by `POST /api/v1/stream/ingest` |
+| Personal ("My API keys") | **Admin → Account → My API keys**, `/settings/my-api-keys` | `QA_ENGINEER` and above | The owner; carries the owner's role and project memberships |
+| Project streaming key ("Streaming API keys") | **Admin → Project → Streaming API keys**, `/settings/api-keys` | `ADMIN` only (project-scoped keys) | One project; required by `POST /api/v1/stream/ingest` |
 
 **Key endpoints.** `POST /api/v1/keys`, `GET /api/v1/keys`, `DELETE /api/v1/keys/{key_id}` (all `QA_ENGINEER`+). CLI: `testlookup keys create|list|revoke`.
 

@@ -1,5 +1,7 @@
 # Test catalog governance and ownership
 
+Main source for using the **Suites** and **Test cases** pages: the in-app guide, [Test management](../frontend/src/content/guide/test-management.md). This page is the main source for what a QA lead or administrator decides and for the rules behind those pages: the lifecycle, the feature flags, the import and export formats, the API routes and ownership.
+
 The decisions a QA lead or administrator makes about the test catalogue: the authored test-case lifecycle and its flag, ownership rules, the automatic assignment of failures, and the default QA lead. Day-to-day use of **Suites** and **Test cases** (moving tests, promoting an observed test, reviewing a case, plans, strategy, duplicates) is in the in-app guide: **Test management** (`/docs/test-management`, source [test-management.md](../frontend/src/content/guide/test-management.md)).
 
 ## Authored test-case lifecycle
@@ -44,7 +46,7 @@ The lifecycle is controlled by the **`test_case_lifecycle_v2`** feature flag, wh
 See [Draft tests from GitHub](pull-request-drafts.md) for setup, review decisions, updates to cited lines and project measures.
 
 Choose a project and open **Test Management → More → Pull requests**. A QA lead or
-administrator can connect GitHub and enable PR drafting in **Settings → GitHub**.
+administrator can connect GitHub and enable PR drafting in **Admin → Integrations → GitHub**.
 After the first successful refresh, search by PR number, title, author or
 repository. Filter by PR state or drafting status. **First seen** measures time
 since TestLookup first recorded the PR. An unavailable author appears as a dash.
@@ -116,7 +118,7 @@ With the flag off every folder route answers `404`, files have no **Folder path*
 
 ## Custom fields and templates
 
-A project can define its own test case fields and templates for new test cases (migration `0312`, one flag for both: `test_case_custom_fields`, per project). The page is **Settings › Test case fields**; what a tester does with the fields is in the in-app guide.
+A project can define its own test case fields and templates for new test cases (migration `0312`, one flag for both: `test_case_custom_fields`, per project). The page is **Admin → Project → Test case fields**; what a tester does with the fields is in the in-app guide.
 
 - A field has a `name`, a `type` (`text`, `number`, `date`, `single_choice`, `multi_choice` or `user`), `options` for the two choice types, `required`, `help_text` and a `position`. A project has at most 30 in use. Its `key` is made from the name when the field is added and never changes, so a renamed field keeps its values. The type cannot be changed.
 - `GET /api/v1/test-management/case-fields?project_id=` (any member) lists them, removed ones too (`removed: true`); `usage=true` adds how many cases have a value. `POST /case-fields`, `PATCH /case-fields/{id}`, `DELETE /case-fields/{id}` and `PUT /case-fields/order` need `QA_LEAD`.
@@ -371,7 +373,7 @@ On the page, **Audit log** (under **More**) shows the entries, each with the nam
 
 **A file you received.** `testlookup audit verify-export audit.json --public-key key.pem` checks a JSON export on your own computer; it needs no server. It counts the entries, computes their digest again and checks the signature with the deployment's public key, the one that verifies a compliance pack (**Public key** on a pack, or `GET /api/v1/compliance-packs/signing-keys`). Without `--public-key` it says whether the file is complete, not who wrote it. Exit `0`: it matches; `1`: something was changed, removed or added; `2`: the file cannot be read.
 
-**The records in the database.** With `AUDIT_SEAL_ENABLED=true` on the API and the worker, TestLookup signs a checkpoint over the new audit records every hour ([Configuration](../docs/operations/configuration.md)). It is off by default. An administrator can compare all records with their checkpoints under **Settings › Audit › Check of the audit records**, or with `testlookup audit verify`. The check runs on a worker and names each period in which a record was changed, removed or added since. It also covers settings, access, sign-in records and signatures. The API is `GET /api/v1/admin/maintenance/audit-integrity` and `POST …/audit-integrity/check` (`ADMIN`).
+**The records in the database.** With `AUDIT_SEAL_ENABLED=true` on the API and the worker, TestLookup signs a checkpoint over the new audit records every hour ([Configuration](../docs/operations/configuration.md)). It is off by default. An administrator can compare all records with their checkpoints under **Admin → Security & access → Audit dashboard → Check of the audit records**, or with `testlookup audit verify`. The check runs on a worker and names each period in which a record was changed, removed or added since. It also covers settings, access, sign-in records and signatures. The API is `GET /api/v1/admin/maintenance/audit-integrity` and `POST …/audit-integrity/check` (`ADMIN`).
 
 ## Test case versions: requirement links, labels and comparing two of them
 
@@ -450,7 +452,7 @@ It records `test_plan.restored` in the activity log and a `restored` entry in th
 
 **From a pipeline.** `testlookup cases create`, `cases update` and `cases import` write test cases, `testlookup plans run create` starts a run of a plan, and `testlookup results record` records a result in it ([CLI](../cli/README.md#writing-test-cases)). They use the routes of the page, so the same rules hold, and a refusal ends the command with the server's reason and a code other than 0.
 
-Give the pipeline's key only what it needs, under **Settings › Account › My API keys**:
+Give the pipeline's key only what it needs, under **Admin → Account → My API keys**:
 
 | Scopes | What the key can do |
 | --- | --- |
@@ -665,7 +667,7 @@ Recording a result does not change the test case: its version and its "updated" 
 
 ## Requirements
 
-A requirement has a key, and if somebody gave it one a title, a description and a link. Test cases link to it, and the results of closed test plan runs say whether it is verified. All of it is behind the **`test_case_requirement_traceability`** flag (migrations `0229` and `0310`): **on for a new installation, off for an upgraded one**. Turn it on with `PATCH /api/v1/feature-flags/test_case_requirement_traceability` or in **Settings → Feature flags**; while it is off every route below answers `404 Requirement traceability is off for this project.` and the page shows nothing of it. The page is described in the in-app guide under **Test management › Requirements**.
+A requirement has a key, and if somebody gave it one a title, a description and a link. Test cases link to it, and the results of closed test plan runs say whether it is verified. All of it is behind the **`test_case_requirement_traceability`** flag (migrations `0229` and `0310`): **on for a new installation, off for an upgraded one**. Turn it on with `PATCH /api/v1/feature-flags/test_case_requirement_traceability` or in **Admin → System → Feature flags**; while it is off every route below answers `404 Requirement traceability is off for this project.` and the page shows nothing of it. The page is described in the in-app guide under **Test management › Requirements**.
 
 ### Links
 
@@ -707,7 +709,7 @@ The known keys of a project are its records, its links' keys, its generation bat
 Two layers decide the owner of anything that fails:
 
 1. **Suite owners** — set per suite on **Test cases → Suites** (`QA_LEAD`). A suite with no owner falls back to the project's default QA lead.
-2. **Ownership rules** (**Settings → Project → Ownership**, `/ownership`, `QA_LEAD`) — pattern rules mapping tests to a service and team by **Suite Name**, **Component / Class**, **Package**, **Full Path** or **Feature / Epic Label**, with glob patterns and a priority (higher first). **Import CODEOWNERS** (paste it, or fetch it from GitHub) creates path rules and replaces the previously imported ones.
+2. **Ownership rules** (**Admin → Project → Ownership**, `/ownership`, `QA_LEAD`) — pattern rules mapping tests to a service and team by **Suite Name**, **Component / Class**, **Package**, **Full Path** or **Feature / Epic Label**, with glob patterns and a priority (higher first). **Import CODEOWNERS** (paste it, or fetch it from GitHub) creates path rules and replaces the previously imported ones.
 
 Team names on ownership rules are also what **Team channels** route alerts by.
 

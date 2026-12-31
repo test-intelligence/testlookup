@@ -52,7 +52,7 @@ A check that cannot measure says so under the list, with its reason, for example
 
 Without a configured expectation, TestLookup does not guess a schedule. On **Trends**, a stretch without runs reads **Run gap in this window** with its silent days, and **No expected cadence configured — Configure**. On **Coverage**, the score's cadence dimension is **Days with runs**.
 
-Once a QA lead sets an expected cadence in [Settings › Expected runs](/docs/administration#expected-runs):
+Once a QA lead sets an expected cadence in [Admin → Project → Expected runs](/docs/administration#expected-runs):
 
 - The Trends callout reads **Expected runs missed** with the exact count and the days. For example: `nightly-regression: 2 expected runs missed (Tue, Wed)`.
 - A paused cadence reads **Expected runs paused**, with the end date, the reason and who set it.

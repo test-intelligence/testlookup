@@ -4,7 +4,20 @@ TestLookup collects the results your test suites already produce, keeps their hi
 
 It does not run your tests. Your CI system, your framework and your test code stay exactly as they are. TestLookup reads what they emit.
 
-> **Start here.** If you have never used TestLookup, follow [Getting started](/docs/getting-started) — sign in, create a project, send one run, confirm it arrived. It takes about ten minutes and every other page assumes you have done it.
+## Start here
+
+Find your role. Each row names one page to read first.
+
+| Start here as | Read first | It takes you through |
+|---|---|---|
+| A **QA engineer** | [Step-by-step workflows](/docs/workflows#as-a-qa-engineer) | Sending a run, investigating a failed test, correcting a classification, handling a flaky test, filing a defect |
+| A **QA lead** | [Step-by-step workflows](/docs/workflows#as-a-qa-lead) | Reviewing a run report, deciding a quarantine, creating and evaluating a release, sharing a summary report |
+| An **administrator** | [Step-by-step workflows](/docs/workflows#as-an-administrator) | The first run of a new instance, configuring a model provider, reindexing search, diagnosing a failed upload |
+| A **viewer** | [Finding your way around](/docs/navigation) | The sidebar, the top bar and the pages you can read |
+
+Never used TestLookup, whatever your role? Follow [Getting started](/docs/getting-started) first: sign in, create a project, send one run, confirm it arrived. It takes about ten minutes and every other page assumes you have done it.
+
+Longer tutorials with screenshots are in the repository: [getting started by role](https://github.com/test-intelligence/testlookup/blob/main/docs/product/launch/getting-started/README.md) and [guides by task](https://github.com/test-intelligence/testlookup/blob/main/docs/product/launch/guides/README.md).
 
 ## The problems it is built for
 

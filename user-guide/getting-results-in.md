@@ -48,11 +48,11 @@ Besides each test's duration, TestLookup keeps what the report says about **when
 
 **Runs → Upload report** (or the deep link `/runs?upload=1`) opens the upload form under the page header: pick the project, the report file and a build number. It works in the **All Projects** view too, because the form asks for the project itself.
 
-The button is controlled by the `manual_upload` feature flag. On a new install it is **on**. An administrator can turn it off under **Settings → System → Feature flags**, for example to force every result through CI; the button then disappears for everyone. Installs upgraded from a version before the flag defaulted on keep whatever value they had, so if the button is missing on an older instance, check that flag.
+The button is controlled by the `manual_upload` feature flag. On a new install it is **on**. An administrator can turn it off under **Admin → System → Feature flags**, for example to force every result through CI; the button then disappears for everyone. Installs upgraded from a version before the flag defaulted on keep whatever value they had, so if the button is missing on an older instance, check that flag.
 
 ## 2. REST API
 
-Create an API key first: **Settings → Project → Streaming API keys** for a CI key bound to one project, or **Settings → Account → My API keys** for your own. Send it in the `X-API-Key` header. The key is shown once; store it in your CI secret store.
+Create an API key first: a personal key or a project key ([which key for which client](../frontend/src/content/guide/administration.md#api-keys)). Send it in the `X-API-Key` header. The key is shown once; store it in your CI secret store.
 
 **File ingest**: `POST /api/v1/ingest/file` (multipart form). `file`, `project_id` and `build_number` are required.
 
@@ -108,6 +108,8 @@ The full request schema is in the live API reference at `/api-docs` on your inst
 
 ## 3. CLI
 
+Main source: [cli/README.md](../cli/README.md). This section covers only the upload step of a pipeline.
+
 The `testlookup` CLI wraps the same API for terminals and CI scripts. It is not published to PyPI: install the wheel your deployment serves (`GET /api/v1/sdk/cli/info` names the file, then `pip install <server>/api/v1/sdk/cli/<filename>`; see [CLI, SDKs & MCP](cli-sdk-mcp.md#the-cli)), or from a clone of the repository (`pip install ./cli`). Point it at your instance with `TESTLOOKUP_URL` and `TESTLOOKUP_API_KEY`, or sign in once with `testlookup auth login`.
 
 ```bash
@@ -127,6 +129,8 @@ testlookup upload file results.xml --project "$PROJECT_ID" --build "$BUILD_ID"
 To fail the build only on real (non-quarantined) failures after uploading, see [Gating CI on real failures only](flaky-tests.md#gating-ci-on-real-failures-only-testlookup-ci-verdict). A GitLab CI recipe covering both the report upload and the live-streaming path is in [reference/testlookup-gitlab-ci.yml](reference/testlookup-gitlab-ci.yml).
 
 ## 4. Live-streaming SDKs
+
+Main source: [client/README.md](../client/README.md).
 
 For test-by-test streaming while the suite is still running, so the run shows up on **Runs → Live** as it happens. SDKs live under `client/` in the repository: **Python** (a pytest plugin, a Robot Framework listener and a `LiveStream` reporter), **Java** (a TestNG listener and a JUnit 5 extension), **JavaScript/TypeScript** (Jest and Mocha reporters, plus Playwright, Vitest, Cypress and Cucumber JS adapters; Cypress results arrive per spec, not per test) and **Go**.
 
@@ -283,11 +287,8 @@ Collecting the context **cannot fail your test run**: an unreadable file or any 
 
 ## Troubleshooting
 
-- **`401`**: the key is missing, revoked or expired, or it was sent as `Authorization: Bearer` instead of `X-API-Key`. A bearer token must be a signed-in session token, not an API key.
-- **`403` "Requires at least QA_ENGINEER role"**: the key's owner is a viewer or tester, on the instance or in this project. Use a key owned by a QA engineer or above.
-- **`403` on a project**: the key's owner is not a member of that project, or the key is bound to a different project.
-- **`422`**: the payload did not validate; the response `detail` names the field. A common one is a lower-case `status` in a JSON batch.
-- **`429`** with `Retry-After`: the project's ingest budget for the minute is spent. **`503`** while the cache is under memory pressure, for a Cypress/Playwright report whose flag is off, while another upload is being prepared (`Retry-After: 1`), or when the project already has 100 uploads unresolved or waiting for cleanup (`Retry-After: 60`). A `503` with `X-Upload-Task-ID` is different: the upload was recorded, so poll it and do not upload again ([REST API](#2-rest-api)). See [Sizing & capacity](sizing.md) for the limits.
-- **`409`** on an upload: the `Idempotency-Key` was already used for different content or metadata. Use a new key for a different upload.
+Main source: the index of symptoms in the in-app guide, [Troubleshooting](../frontend/src/content/guide/troubleshooting.md#index-by-symptom): `401`, `403`, `400`, `409`, `413`, `422`, `429`, `202` with no run, and a missing Upload button are answered there. Two answers are for operators and live in this guide:
+
+- **`503`** while the cache is under memory pressure, for a Cypress/Playwright report whose flag is off, while another upload is being prepared (`Retry-After: 1`), or when the project already has 100 uploads unresolved or waiting for cleanup (`Retry-After: 60`). A `503` with `X-Upload-Task-ID` is different: the upload was recorded, so poll it and do not upload again ([REST API](#2-rest-api)). See [Sizing & capacity](sizing.md) for the limits.
 - **The run appears but has no per-test rows**: processing is still running; give it a few seconds. If it persists, check that the workers subscribe to every ingestion shard queue ([Troubleshooting](troubleshooting.md#a-run-shows-totals-but-no-per-test-rows)).
-- **No Upload button on Runs**: the `manual_upload` flag is off on this instance.
+

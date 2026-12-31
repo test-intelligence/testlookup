@@ -76,7 +76,7 @@ OK: Smoke check passed -- the stack is up.
 
 A project is the boundary for data and access: it has its own runs, members, policies and API keys.
 
-1. Open **Admin** in the sidebar, then **Projects**, and select **New Project**.
+1. Open **Admin → Project → Projects**, and select **New Project**.
 2. Fill in **Project Name** and **Slug**. The slug is suggested from the name, is used in links and API calls, and cannot be changed later.
 3. Select **Create Project**. You become a member, and TestLookup creates a shared account named `qalead-<slug>` as the project's **Default QA Lead**, so failures that nobody owns still reach an inbox. Nobody can sign in to that account until an administrator sets its password with **Reset QA Lead password**.
 
@@ -111,7 +111,7 @@ Keys are sent in the `X-API-Key` header and are shown once, when they are create
 
 | Key | Where | Who can create it | Use it for |
 |---|---|---|---|
-| Streaming key, bound to one project | **Admin**, then **Streaming API keys** (`/settings/api-keys`) | `ADMIN` only | CI pipelines that send results into that project. Carries the `stream:write` scope. |
+| Streaming key, bound to one project | **Admin → Project → Streaming API keys** (`/settings/api-keys`) | `ADMIN` only | CI pipelines that send results into that project. Carries the `stream:write` scope. |
 | Personal key | **My API keys** (`/settings/my-api-keys`) | `QA_ENGINEER` or higher | A person's own scripts. The key acts as that person, narrowed by its scopes. |
 
 To create a CI key, choose the project, select **Generate streaming key**, give it a **Name** such as `ci-main-pipeline`, and keep or change **Expires (days)**. The form starts at 90 days; leave it blank for no expiry. Select **Generate**, then copy the key into your CI secret store. The page also shows a ready `testlookup.properties` file and a `curl` example with the key filled in.
@@ -131,7 +131,7 @@ HTTP 202 with a `run_id` and a `task_id` means the upload is accepted and queued
 
 ## 6. Review the feature flags
 
-Open **Admin**, then **Feature flags** (`/settings/feature-flags`). Each row has a **Global** switch, a **Rollout %** and a **Scope** that you change with **Edit**. Changes are audited, and you can type a reason first. A change takes up to 30 seconds to reach every process.
+Open **Admin → System → Feature flags** (`/settings/feature-flags`). Each row has a **Global** switch, a **Rollout %** and a **Scope** that you change with **Edit**. Changes are audited, and you can type a reason first. A change takes up to 30 seconds to reach every process.
 
 ![The feature flags table with the columns Key, Description, Global, Rollout %, Scope and Last changed, showing the agent stage flags, with defect_commander and async_decision_report_supersession off and the others on](images/platform-administrator-feature-flags.png)
 
@@ -146,7 +146,7 @@ Flags worth knowing on day one, with their state on a new install:
 | `outbound_webhooks`, `github_checks`, `gitlab` | On | Outbound webhooks, GitHub check runs and pull-request comments, GitLab notes and commit statuses. They send nothing while offline mode is on. |
 | `llm_cost_budget` | On | Per-project metering and caps for model spend. |
 | `test_case_folders` | On | Folders for authored test cases, on **Test Management**, **Cases**. |
-| `test_case_custom_fields` | On | A project's own test case fields and its templates, on **Settings**, **Test case fields**. |
+| `test_case_custom_fields` | On | A project's own test case fields and its templates, on **Admin → Project → Test case fields**. |
 | `test_case_shared_steps` | On | Steps written once and used in many test cases, on **Test Management**, **More**, **Shared steps**. |
 | `test_case_files` | On | Files on authored test cases. |
 | `test_case_requirement_traceability` | On | Requirements: keys on authored test cases, and **Test Management**, **More**, **Requirements**. |
@@ -158,7 +158,7 @@ An install that was upgraded from an older version keeps its stored values, so `
 
 ## 7. Decide how AI runs
 
-Open **Admin**, then **AI configuration** (`/settings/ai`). QA leads can read this page; only administrators can save it. The **Analysis Engine** card offers **Auto**, **LLM (AI Agent)**, **Machine Learning** and **Rules-Based**. **Auto** uses the first engine that is available for each run, and rules are always available, so analysis never stops when a model is missing. The **Model Availability & Fallback Chain** card shows which engine is active right now.
+Open **Admin → AI → AI configuration** (`/settings/ai`). QA leads can read this page; only administrators can save it. The **Analysis Engine** card offers **Auto**, **LLM (AI Agent)**, **Machine Learning** and **Rules-Based**. **Auto** uses the first engine that is available for each run, and rules are always available, so analysis never stops when a model is missing. The **Model Availability & Fallback Chain** card shows which engine is active right now.
 
 | Option | What you do | What works |
 |---|---|---|
@@ -176,7 +176,7 @@ The provider list is exactly these eight values: `ollama`, `lmstudio`, `localai`
 
 ## 8. Plan retention, backups and sizing
 
-**Retention.** Nothing is purged until you turn on a policy. Open **Admin**, then **Retention & purge**, and choose a project. A new project shows **Retention is off**, with the default windows ready: raw events 90 days, runs and analysis 365 days, artifacts 180 days, audit trail 2555 days, and the last 10 runs always kept. Select **Review what would be deleted** before you enable scheduled purging. Changing a policy needs `ADMIN`. A retention hold on a project, release or run keeps that data out of every purge until the hold expires or an administrator releases it.
+**Retention.** Nothing is purged until you turn on a policy. Open **Admin → Project → Retention & purge**, and choose a project. A new project shows **Retention is off**, with the default windows ready: raw events 90 days, runs and analysis 365 days, artifacts 180 days, audit trail 2555 days, and the last 10 runs always kept. Select **Review what would be deleted** before you enable scheduled purging. Changing a policy needs `ADMIN`. A retention hold on a project, release or run keeps that data out of every purge until the hold expires or an administrator releases it.
 
 **Backups.** From a clone, `make backup` writes one archive under `backups/` with a PostgreSQL dump, a MongoDB dump, the object-store data and a manifest. `make restore FILE=backups/<name>.tar.gz` restores it. Nothing schedules backups for you on Compose, so add a cron job and copy the archives off the host. The archive is not encrypted and holds password hashes, so encrypt the copy that leaves the host. Valkey and ChromaDB are not in the archive. A release install has no `make`: the [Compose guide](../../../operations/deploy-compose.md#backups-restore-and-upgrades) shows how to run the same backup against it. Before an upgrade, take a backup. A clone builds its images from source: run `make backup`, check out the tag of the new version, then run `make preflight` and `make upgrade`. Add `TAG=vX.Y.Z` to those two only on a stack that selects release images by tag. For a release install, rerun the installer for the new version ([Upgrading a release install](../../../operations/deploy-compose.md#upgrading-a-release-install)). An upgrade does not roll back automatically; the backup is the way back. On Kubernetes, use the [backup component](../../../../k8s/components/backup/README.md). Keep `APP_SECRET_KEY` in your secrets store: without it, saved integration tokens cannot be read after a restore.
 

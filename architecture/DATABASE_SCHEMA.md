@@ -4210,7 +4210,7 @@ id, a keyed hash, a fixed 30-day window. Its two indexes are plain builds on the
 - **`feature_flags` row `suite_membership_legacy_writes` (migration 0251, HYG-04 phase 2):** seeded ON on every install.
   ON = the legacy `suite_memberships` / `suite_membership_events` tables are still written (ingestion, finalize, the W24
   import's mirror) and read (the suite routes, the coverage map's needs-review count). OFF (the cutover, a guarded admin
-  action on Settings › Storage after 7 clean parity days) = they stop being written and the reads come from
+  action on **Admin → System → Data & storage** after 7 clean parity days) = they stop being written and the reads come from
   `canonical_test_cases`. The legacy tables are dropped one release after the cutover (F-W25-2).
 - **Rollback:** `downgrade()` of 0251 deletes the flag row only while untouched; of 0250 recreates the four tables empty.
 

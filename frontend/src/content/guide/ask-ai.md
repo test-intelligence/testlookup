@@ -9,7 +9,7 @@
 Ask AI needs a language model. It appears in the sidebar (under **ASSIST**) only when both of these hold:
 
 - the `ask_ai_chat` feature flag is on (it is on by default), and
-- analysis runs in **Auto** or **LLM (AI Agent)** mode (**Settings → AI → AI configuration**).
+- analysis runs in **Auto** or **LLM (AI Agent)** mode (**Admin → AI → AI configuration**).
 
 In **Rules** or **Machine Learning** mode the entry is hidden; if you open `/chat` directly, the page says chat is unavailable in that mode instead of offering the question box. An administrator changes the mode. The model itself must also be reachable: a local model, or a hosted provider when offline mode is off.
 

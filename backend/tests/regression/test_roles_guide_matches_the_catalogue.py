@@ -1,14 +1,18 @@
 """The roles guides show the permission catalogue exactly as the code defines it (enterprise roles).
 
-``user-guide/roles-and-permissions.md`` and the in-app guide page
-``frontend/src/content/guide/roles.md`` each carry a generated table between
+The in-app guide page ``frontend/src/content/guide/roles.md`` is the main source for
+what each role can do. It carries a generated table between
 ``<!-- permission-table:start -->`` and ``<!-- permission-table:end -->``: every
 permission in ``app.core.permissions``, grouped by area, with what each of the ten
 roles holds (outright, or only under a condition) and how far an AI agent may ever
 hold it. A permission added, removed or moved to another role fails here until the
-guides are regenerated, so the docs cannot drift from the code:
+guide is regenerated, so the docs cannot drift from the code:
 
     python -m tests.regression.test_roles_guide_matches_the_catalogue   (from backend/)
+
+The operator guide ``user-guide/roles-and-permissions.md`` no longer holds a second copy
+of the table (one home per subject): it links to the in-app page's reference, and
+``test_the_operator_guide_links_to_the_one_table`` keeps it that way.
 """
 from __future__ import annotations
 
@@ -31,9 +35,11 @@ pytestmark = pytest.mark.regression
 
 ROOT = Path(__file__).resolve().parents[3]
 GUIDES = (
-    ROOT / "user-guide" / "roles-and-permissions.md",
     ROOT / "frontend" / "src" / "content" / "guide" / "roles.md",
 )
+#: The operator guide: no table of its own, a link to the one above.
+OPERATOR_GUIDE = ROOT / "user-guide" / "roles-and-permissions.md"
+OPERATOR_LINK = "../frontend/src/content/guide/roles.md#permission-reference"
 START, END = "<!-- permission-table:start -->", "<!-- permission-table:end -->"
 
 #: Every permission's area, in the order the table shows them. A new permission must be placed here.
@@ -161,6 +167,15 @@ def test_the_guide_table_is_the_catalogue(guide):
         f"{guide.relative_to(ROOT)} is out of date with app/core/permissions.py; regenerate it: "
         "python -m tests.regression.test_roles_guide_matches_the_catalogue (from backend/)"
     )
+
+
+def test_the_operator_guide_links_to_the_one_table():
+    text = OPERATOR_GUIDE.read_text(encoding="utf-8")
+    assert _block(text) is None and "| `project.read` |" not in text, (
+        f"{OPERATOR_GUIDE.relative_to(ROOT)} holds a second copy of the permission table; "
+        "keep the table in the in-app guide and link to it"
+    )
+    assert OPERATOR_LINK in text, f"{OPERATOR_GUIDE.relative_to(ROOT)} must link to {OPERATOR_LINK}"
 
 
 def main() -> None:

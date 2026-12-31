@@ -48,13 +48,13 @@ When the job finishes, the runs list refreshes once. A queued pipeline that neve
 
 **Re-trigger all matching (N)** re-runs the standard pipeline for every run the current filters match — the project, the global release, the window, status, suite, search, branch and verdict — exactly the runs the table lists, newest first. N is the list's total, and a confirmation names the count before anything is queued.
 
-**Bulk deep** and **Deep all failed** are refused as a whole, with the reason shown in the panel's place, while deep investigation is off under **Settings › AI**: nothing is queued.
+**Bulk deep** and **Deep all failed** are refused as a whole, with the reason shown in the panel's place, while deep investigation is off under **Admin → AI → AI configuration**: nothing is queued.
 
 Only the person who started a job, or an administrator, can open or cancel it. Starting and cancelling a job are recorded in the project's activity.
 
 ## One run's page
 
-Click a build to open `/runs/<run id>`, titled with its build label (as in the **Build** column). Under the title: the run's status, suite and release, and its timing: **Wall clock** (or **not reported** when the report carried no timestamps), **Test time (summed)** and, when both are known, **Parallelism**. See [Concepts](/docs/concepts#definitions) for the three terms. A run that no release claims reads **Unattributed** where the release would be: the [attribution ladder](/docs/releases#getting-runs-into-a-release) did not link it (hover for why). Click **Unattributed** to give the run a release by name, creating the release if it does not exist yet; the pencil next to an existing release (**Change release**) moves the run to another. Both need the `QA_LEAD` role.
+Click a build to open `/runs/<run id>`, titled with its build label (as in the **Build** column). Under the title: the run's status, suite and release, and its timing: **Wall clock** (or **not reported** when the report carried no timestamps), **Test time (summed)** and, when both are known, **Parallelism**. See [Concepts](/docs/concepts#glossary) for the three terms. A run that no release claims reads **Unattributed** where the release would be: the [attribution ladder](/docs/releases#getting-runs-into-a-release) did not link it (hover for why). Click **Unattributed** to give the run a release by name, creating the release if it does not exist yet; the pencil next to an existing release (**Change release**) moves the run to another. Both need the `QA_LEAD` role.
 
 A run that does not exist, or that is in a project you are not a member of, opens as **Run not found**, with no tabs and no actions; the two cases look the same on purpose. While the run is still loading, the ⋯ menu's actions are disabled.
 
@@ -112,7 +112,7 @@ Every time the pipeline analyses a run (**Trigger pipeline**, or the analysis th
 
 Each new failure has **Narrow**: it opens, under that test, the build it last passed in and the build it first failed in (see [Narrowing a failure](#narrowing-a-failure)). One is open at a time, and the address keeps it (`?bisect=<test fingerprint>`). A **Configuration drift** card under the main one lists what else changed against the same baseline: lockfiles, runtime versions, images, the environment, allowlisted environment variables, the branch (see [Configuration drift](#configuration-drift)).
 
-**The commits** are the project's own: the range fetched through the project's GitHub or GitHub Enterprise integration (**Settings › GitHub**), the same commits the **Suspects** panel shows, or the commits your CI sent with the run (`Commits supplied with the run (no GitHub call).`). The heading names the build the range starts after, `Commits since build #238 (3)`, and each commit's short hash links to it on GitHub. That build is usually the last green run of the branch; when the branch has none, the range starts at the last completed run and a line says so: `Counted from the last completed run, not the last green one: some of these may predate the failure.` The range is fetched when the tab is first opened, at most once every 6 hours per run, and never while offline mode is on.
+**The commits** are the project's own: the range fetched through the project's GitHub or GitHub Enterprise integration (**Admin → Integrations → GitHub**), the same commits the **Suspects** panel shows, or the commits your CI sent with the run (`Commits supplied with the run (no GitHub call).`). The heading names the build the range starts after, `Commits since build #238 (3)`, and each commit's short hash links to it on GitHub. That build is usually the last green run of the branch; when the branch has none, the range starts at the last completed run and a line says so: `Counted from the last completed run, not the last green one: some of these may predate the failure.` The range is fetched when the tab is first opened, at most once every 6 hours per run, and never while offline mode is on.
 
 When no commits can be listed, one line says why:
 
@@ -120,10 +120,10 @@ When no commits can be listed, one line says why:
 |---|---|
 | `Commit list unavailable: offline mode (AI_OFFLINE_MODE=true).` | Nothing: offline mode blocks GitHub. CI can still send the commits with the run |
 | `Commit list unavailable: GitHub checks are turned off for this project.` | An administrator turns on `github_checks` (**Feature flags**) |
-| `Commit list unavailable: this project has no GitHub integration.` | **Connect GitHub in Settings › GitHub** |
-| `Commit list unavailable: this project's GitHub integration is turned off.` | Turn it on in **Settings › GitHub** |
-| `Commit list unavailable: this run's repository is not the project's GitHub repository.` | The run came from another repository; check the repository in **Settings › GitHub** |
-| `Commit list unavailable: no GitHub token is stored for this project.` | Save a token in **Settings › GitHub** |
+| `Commit list unavailable: this project has no GitHub integration.` | **`Connect GitHub in Settings › GitHub`**, which opens **Admin → Integrations → GitHub** |
+| `Commit list unavailable: this project's GitHub integration is turned off.` | Turn it on in **Admin → Integrations → GitHub** |
+| `Commit list unavailable: this run's repository is not the project's GitHub repository.` | The run came from another repository; check the repository in **Admin → Integrations → GitHub** |
+| `Commit list unavailable: no GitHub token is stored for this project.` | Save a token in **Admin → Integrations → GitHub** |
 | `Commit list unavailable: this run carries no commit hash.` | Send the commit with the run (the SDKs and CLI read it from CI) |
 | `Commit list unavailable: no earlier run of this branch carries a commit hash to compare with.` | Nothing yet: the next run has this one to compare with |
 | `Commit list not resolved yet.` | Open the tab again shortly |

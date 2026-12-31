@@ -40,7 +40,7 @@ A running TestLookup server can also hand out the SDK at `GET /api/v1/sdk/java`:
 
 ## Credentials
 
-The Java reporter takes either an **API key** (sent as `X-API-Key`) or a **JWT access token** (sent as `Authorization: Bearer`); a value that starts with `qai_` is sent as an API key even when given as the token. The two resolve as a pair: one set on the `Builder` (or as a TestNG suite parameter) wins; otherwise the first source holding either one wins, in the order JVM properties, environment variables, configuration files; within one source the API key wins. Use a key whose owner has the QA_ENGINEER role or higher on the project; a project-scoped streaming key from **Settings → Streaming API keys** works, and that page's dialog offers a ready-made `testlookup.properties` block. Keep keys out of committed files: pass them as environment variables or JVM properties in CI.
+The Java reporter takes either an **API key** (sent as `X-API-Key`) or a **JWT access token** (sent as `Authorization: Bearer`); a value that starts with `qai_` is sent as an API key even when given as the token. The two resolve as a pair: one set on the `Builder` (or as a TestNG suite parameter) wins; otherwise the first source holding either one wins, in the order JVM properties, environment variables, configuration files; within one source the API key wins. Use a key whose owner has the QA_ENGINEER role or higher on the project; a project-scoped streaming key from **Admin → Project → Streaming API keys** works, and that page's dialog offers a ready-made `testlookup.properties` block. Keep keys out of committed files: pass them as environment variables or JVM properties in CI.
 
 ## TestNG
 

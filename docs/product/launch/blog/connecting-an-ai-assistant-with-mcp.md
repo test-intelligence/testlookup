@@ -4,6 +4,8 @@
 
 An assistant that can approve a quarantine or record a release verdict reads error messages and log lines that anyone with upload rights can write, and a single sentence in a stack trace can try to steer it. Before you connect one, you want to know whose permissions it runs with and what stands between a model's decision and a write.
 
+Main source for the server's settings and tools: [mcp/README.md](../../../../mcp/README.md). This article explains the design.
+
 TestLookup is an open-source software test intelligence product. Its MCP server, in `mcp/`, is the part that lets an assistant or coding agent call it. This article covers its identity model, its tools, the approval protocol and its limits.
 
 ![How a person approves an AI assistant's change, in four steps. The assistant calls a tool and TestLookup saves the exact action, which expires in 5 minutes. A person reviews it in a separate signed-in session with a fresh MFA code. The assistant calls the tool again with the approval ID, and the same arguments are checked and used once. The API then checks everything again inside the same write. Expired, used, changed or unconfirmed approvals are refused and nothing changes.](../diagrams/blog-connecting-an-ai-assistant-with-mcp.webp)
@@ -138,7 +140,7 @@ These measures lower the risk of prompt injection. They do not remove it. The ga
 ## What gets recorded
 
 - **The write itself** goes to the project activity ledger like any other change, for example a `quarantine.approved` event. The actor is the assistant's account, with the type `user` for an ordinary account. Nothing marks it as made through MCP.
-- **The approval** leaves a row in the settings audit log for each transition, keyed `mcp_approval:<approval_id>`: `proposed`, `approved` or `rejected`, `consumed`, `executed` or `failed`, and `replayed`. The `approved` row names the reviewer. An Admin sees the rows in **Settings**, **Audit dashboard** (`/settings/audit`) and its CSV export, with the event, the actor and the credential kind. The action and argument digest are in the row's `after` value, which `GET /api/v1/settings/audit-log?setting_key=mcp_approval:<approval_id>` returns to an Admin. A QA Lead gets the rows from that route without values. They are not in the project activity ledger.
+- **The approval** leaves a row in the settings audit log for each transition, keyed `mcp_approval:<approval_id>`: `proposed`, `approved` or `rejected`, `consumed`, `executed` or `failed`, and `replayed`. The `approved` row names the reviewer. An Admin sees the rows in **Admin → Security & access → Audit dashboard** (`/settings/audit`) and its CSV export, with the event, the actor and the credential kind. The action and argument digest are in the row's `after` value, which `GET /api/v1/settings/audit-log?setting_key=mcp_approval:<approval_id>` returns to an Admin. A QA Lead gets the rows from that route without values. They are not in the project activity ledger.
 - **The MCP server** writes one `mcp_tool_execution` event per call to stderr: tool name, outcome, transport and duration, with no arguments.
 
 ## Switches for operators

@@ -76,6 +76,16 @@ export const DOC_PAGES: DocPage[] = [
     keywords: ['overview', 'intro', 'roles', 'capabilities', 'ai', 'deterministic'],
   },
   {
+    // The task-based page: second, straight after the page `/docs` opens on, whose
+    // "Start here" table sends each role to it. It was 23rd of 28, under Reference.
+    id: 'workflows',
+    label: 'Step-by-step workflows',
+    group: 'Start here',
+    icon: Route,
+    summary: 'Task recipes by role, each with its prerequisites, required role and expected result.',
+    keywords: ['how to', 'workflow', 'recipe', 'steps', 'guide', 'start here', 'qa engineer', 'qa lead', 'administrator', 'viewer', 'tasks'],
+  },
+  {
     id: 'getting-started',
     label: 'Getting started',
     group: 'Start here',
@@ -99,8 +109,8 @@ export const DOC_PAGES: DocPage[] = [
     group: 'Start here',
     icon: Boxes,
     summary:
-      'Project, run, test case, fingerprint, suite, defect, release — and how they relate.',
-    keywords: ['glossary', 'terminology', 'fingerprint', 'suite', 'definitions'],
+      'One alphabetical glossary: project, run, fingerprint, verdict, policy, signature and the rest, and how they relate.',
+    keywords: ['glossary', 'terminology', 'fingerprint', 'suite', 'definitions', 'verdict', 'signature', 'cadence', 'policy', 'also called', 'meaning'],
   },
   {
     id: 'roles',
@@ -264,14 +274,6 @@ export const DOC_PAGES: DocPage[] = [
     icon: Network,
     summary: 'Services, stores, queues and how a request travels through them.',
     keywords: ['architecture', 'components', 'deployment', 'diagram', 'workers'],
-  },
-  {
-    id: 'workflows',
-    label: 'Step-by-step workflows',
-    group: 'Reference',
-    icon: Route,
-    summary: 'Task recipes with prerequisites, required role, and expected result.',
-    keywords: ['how to', 'workflow', 'recipe', 'steps', 'guide'],
   },
   {
     id: 'integrations',

@@ -2,6 +2,36 @@
 
 Task recipes. Each names the role it needs and what success looks like.
 
+## Start here by role
+
+### As a QA engineer
+
+1. [Ingest and inspect a run](#ingest-and-inspect-a-run)
+2. [Investigate a failed test](#investigate-a-failed-test)
+3. [Review and correct an AI classification](#review-and-correct-an-ai-classification)
+4. [Identify and manage a flaky test](#identify-and-manage-a-flaky-test)
+5. [Promote a failure to a defect](#promote-a-failure-to-a-defect)
+
+### As a QA lead
+
+1. [Review a run report](#review-a-run-report)
+2. [Identify and manage a flaky test](#identify-and-manage-a-flaky-test) (a QA lead proposes and approves the quarantine)
+3. [Create and evaluate a release](#create-and-evaluate-a-release)
+4. [Generate and share a summary report](#generate-and-share-a-summary-report)
+
+### As an administrator
+
+1. [Getting started](/docs/getting-started), for the first project and the first run of a new instance
+2. [Configure an AI provider](#configure-an-ai-provider)
+3. [Reindex search](#reindex-search)
+4. [Diagnose ingestion or analysis failure](#diagnose-ingestion-or-analysis-failure)
+
+### As a viewer
+
+1. [Finding your way around](/docs/navigation), for the pages you can read
+2. [Find a failure you have seen before](#find-a-failure-you-have-seen-before)
+3. [Generate and share a summary report](#generate-and-share-a-summary-report)
+
 ## Ingest and inspect a run
 
 **Role:** `QA_ENGINEER` or higher to send results; anyone with project access to read them · **Prerequisite:** a project, and an API key for CI
@@ -140,7 +170,7 @@ Without `project_id` it reindexes every project, which needs an administrator si
 
 1. Did the run appear at all? No → ingestion. Yes → analysis.
 2. Ingestion: check format support, the file is non-empty, the response was 202, and your role is `QA_ENGINEER` or higher.
-3. Analysis: open the run's **Evidence** tab. No pipeline yet? **⋯ → Trigger pipeline**. Is the pipeline marked **DEGRADED**? It finished, but at least one step failed.
+3. Analysis: open the run's **Evidence** tab. No pipeline yet? **⋯ → Trigger pipeline**. Does the pipeline say **Done with gaps**? It finished, but at least one step failed; the reason is beside the status.
 4. Open **Agent stages** to see which stage failed or fell back and why.
 
 See [Troubleshooting](/docs/troubleshooting).

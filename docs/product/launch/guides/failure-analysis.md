@@ -25,7 +25,7 @@ When a run finishes uploading, a pipeline runs in the background. Its `root_caus
 
 1. **A saved correction.** If a person corrected this test before in the same project, that category is reused with confidence 95.
 2. **A classification hint.** If a hint written by a QA lead matches, its category is used with confidence 90.
-3. **One engine.** The engine depends on the analysis mode set under **Admin**, then **AI configuration**, in the **Analysis Engine** card (Admin role):
+3. **One engine.** The engine depends on the analysis mode set under **Admin → AI → AI configuration**, in the **Analysis Engine** card (Admin role):
 
 | Mode | What answers | Needs a language model |
 |---|---|---|
@@ -64,9 +64,9 @@ In Auto mode the engine is chosen once, when the analysis of a run starts, and u
 
 The order decides close calls. A message that reads "504 gateway timeout" matches Timeout (row 6) before HTTP 5xx. A message that reads "expected 200 but was 403" matches Assertion failure (row 19) before the authentication rule.
 
-**The ML classifier** is a gradient-boosting model trained on this instance's own data. Its labels are your confirmations and corrections, plus stored results with confidence 80 or more that nobody reviewed. Those unreviewed results count for less (weight 0.3) and are capped at 30% of the training set, except while there are fewer than 200 human labels: until then they fill the set up to 200. Training needs at least 200 samples, and a category needs at least 10 labels to be learned. Training runs each night at 03:10 UTC, or when an Admin clicks **Train now** under **Admin**, then **AI configuration**. A new model goes into service only if it scores at least 0.80 on held-out data. If it does not, the previous model stays.
+**The ML classifier** is a gradient-boosting model trained on this instance's own data. Its labels are your confirmations and corrections, plus stored results with confidence 80 or more that nobody reviewed. Those unreviewed results count for less (weight 0.3) and are capped at 30% of the training set, except while there are fewer than 200 human labels: until then they fill the set up to 200. Training needs at least 200 samples, and a category needs at least 10 labels to be learned. Training runs each night at 03:10 UTC, or when an Admin clicks **Train now** under **Admin → AI → AI configuration**. A new model goes into service only if it scores at least 0.80 on held-out data. If it does not, the previous model stays.
 
-**The confidence gate** compares each result's confidence with a threshold. The default is 80, and an Admin changes it under **Admin**, then **AI configuration**, in the **Pipeline Settings** card (**Confidence Threshold**). A result below the threshold is marked **Pending Human Review**. The highest keyword rule scores 75, so with the default threshold every keyword result is marked for review. That is by design: a rule match is a suggestion. An install with no reachable model and no trained classifier answers with the rules engine, so expect most results to carry the marker at first.
+**The confidence gate** compares each result's confidence with a threshold. The default is 80, and an Admin changes it under **Admin → AI → AI configuration**, in the **Pipeline Settings** card (**Confidence Threshold**). A result below the threshold is marked **Pending Human Review**. The highest keyword rule scores 75, so with the default threshold every keyword result is marked for review. That is by design: a rule match is a suggestion. An install with no reachable model and no trained classifier answers with the rules engine, so expect most results to carry the marker at first.
 
 ## 1. Read the Failures page
 
@@ -181,7 +181,7 @@ After it finishes, **What failed** lists each cluster with the number of tests i
 
 The **Root cause** page (`/deep-investigate`, linked from the Failures sub-navigation) does the same per run with more control. Pick a run, check the **Pre-scan** (failures grouped by signature) and the cost estimate, optionally limit the run to some groups under **Run configuration**, then click **Run Deep Analysis**. The **Agent Investigation** section on that page (labelled *hypothesis loop*) also runs with no language model: it tests five explanations with fixed rules. With a model it adds one re-weighing call per explanation and a written narrative.
 
-Deep analysis is on by default. An Admin can turn it off under **Admin**, then **AI configuration**. A request is then refused with a message that says so.
+Deep analysis is on by default. An Admin can turn it off under **Admin → AI → AI configuration**. A request is then refused with a message that says so.
 
 ## 7. Assign failures and track them in the Inbox
 

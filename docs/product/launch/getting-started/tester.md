@@ -164,7 +164,7 @@ With the flag off:
 
 - **Inbox** has no **My executions** tab.
 - An open plan on **Test cases**, **Plans** has two views, **Test cases** and **History**. There is no **Runs** view and no **Start a run**.
-- Opening a link to a run shows "Test plan runs are off for this project" and "An admin can turn them on in Settings › Feature flags."
+- Opening a link to a run shows "Test plan runs are off for this project" and `An admin can turn them on in Settings › Feature flags.` (that is **Admin → System → Feature flags**)
 - In the plan's **Test cases** list, each row still has three buttons for a Tester: **passed**, **failed** and **blocked**. One click records a result for the whole case. There are no steps, no note, no skipped status, no files and no defect form there. The plan shows one result for each case, the latest.
 
 Only an Admin can change a feature flag. Ask yours to turn on `test_plan_runs`. The [feature flags reference](../../../operations/feature-flags.md) has the details.

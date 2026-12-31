@@ -2,7 +2,7 @@
 
 Connect an AI assistant to TestLookup so people can ask it about test runs, failures, flaky tests and release readiness, and have it carry out triage steps you allow. Every assistant connects through the [MCP server](../mcp/README.md), which acts as one TestLookup user, API key or approved connection, so the assistant sees and changes only what that identity may.
 
-The design, the interfaces and the list of what is not built are in [Assistant connectors](../docs/architecture/assistant-connectors.md). Worked triage recipes are in the [agent cookbook](agent-cookbook.md).
+This page is the main source for connecting an assistant. The main source for the MCP server itself (transports, settings, every tool) is [mcp/README.md](../mcp/README.md). The design, the interfaces and the list of what is not built are in [Assistant connectors](../docs/architecture/assistant-connectors.md). Worked triage recipes are in the [agent cookbook](agent-cookbook.md).
 
 The steps for a Claude custom connector and for ChatGPT on the web follow Anthropic's and OpenAI's help pages as read on 30 December 2026, the day both were connected this way. The steps inside Claude Desktop, Claude Code and Codex follow the vendors' documentation as read on 24 December 2026. Their menus and names change; the TestLookup side of each step is described from the code.
 
@@ -33,8 +33,8 @@ An assistant that starts the server itself (Claude Desktop, or the stdio entries
 
 Use an API key that can only read, is limited to one project, and expires.
 
-- **A shared assistant or a bot:** register an [AI agent identity](roles-and-permissions.md#ai-agents) under **Settings › AI agents › Agent identities** and create a key for it there. Its actions are recorded under its own name, and its key lasts at most 30 days.
-- **Your own assistant:** create a key under **Settings › Account › My API keys** and choose the `project:read` scope. Add `project:write` only if the assistant should change things, and `ai` if it should start AI analysis.
+- **A shared assistant or a bot:** register an [AI agent identity](roles-and-permissions.md#ai-agents) under **Admin → AI → AI agents → Agent identities** and create a key for it there. Its actions are recorded under its own name, and its key lasts at most 30 days.
+- **Your own assistant:** create a key under **Admin → Account → My API keys** and choose the `project:read` scope. Add `project:write` only if the assistant should change things, and `ai` if it should start AI analysis.
 - **ChatGPT, or a Claude connector that several people use:** no key. Each person [signs in with OAuth](#sign-in-with-oauth).
 
 A key with no scopes has its owner's full access. Do not give one to an assistant.
@@ -54,7 +54,7 @@ export TESTLOOKUP_MCP_TOKEN="qai_your_api_key_here"
 | Questions only | Give it a `project:read` key. The API refuses every write |
 | A second lock | Start the MCP server with `TESTLOOKUP_MCP_READ_ONLY=true` |
 | Some tools gone | List them in `TESTLOOKUP_MCP_DISABLED_TOOLS`, for example `invoke_agent,create_share_link` |
-| Writes with a person in the loop | Give it `project:write`. Clients ask before a tool marked as a write, and decisions that belong to a QA lead, new and edited test cases and recorded results wait for approval in the TestLookup web app |
+| Writes with a person in the loop | Give it `project:write`. Clients ask before a tool marked as a write, and decisions that belong to a QA lead, new and edited test cases and recorded results wait for approval in the TestLookup web app. The person has 5 minutes to approve, and the assistant then has 10 minutes to make the change |
 
 ### 4. Check the server answers
 
@@ -113,9 +113,11 @@ A connection can only read until you add to `MCP_OAUTH_SCOPES`: `project:read,pr
 
 **Command-line tools** such as Claude Code can sign in this way too. They receive the answer on the person's own computer, which any program there could imitate, so that is a separate switch: `MCP_OAUTH_ALLOW_LOOPBACK_REDIRECTS=true`. A key works for them without it.
 
-**An assistant that publishes no description of itself**, or a TestLookup that cannot reach the vendor's site: an administrator registers the assistant under **Settings › Connected assistants › Register an assistant** (a name and its callback addresses, which must also be in `MCP_OAUTH_REDIRECT_URIS`) and types the client ID it shows into the assistant. The same through the API is `POST /api/v1/oauth/clients`.
+**An assistant that publishes no description of itself**, or a TestLookup that cannot reach the vendor's site: an administrator registers the assistant under **Admin → Security & access → Connected assistants → Register an assistant** (a name and its callback addresses, which must also be in `MCP_OAUTH_REDIRECT_URIS`) and types the client ID it shows into the assistant. The same through the API is `POST /api/v1/oauth/clients`.
 
 ### Connect
+
+Each person does this for themselves. The same steps are in the product, under **Admin → Account → My assistants**: the page shows this TestLookup's MCP server address (every address in `MCP_OAUTH_RESOURCES`) with **Copy**, and the steps inside ChatGPT, Claude and Claude Desktop. While `MCP_OAUTH_ENABLED` is off the page says that signing in from an assistant is turned off and that the person who runs the server turns it on.
 
 1. In the assistant, add the MCP server's address. It opens TestLookup in your browser.
 2. Sign in if you are not signed in already.
@@ -127,11 +129,11 @@ The assistant can never do more than you can, and it works for that project only
 
 ### Disconnect
 
-**Settings › Profile › Connected assistants** lists every assistant connected as you, with its project, its permissions and when it was last used. **Disconnect** stops its next request.
+**Admin → Account → My assistants** lists every assistant connected as you, with its project, its permissions and when it was last used; the same list is under **Admin → Account → Profile → Connected assistants**. **Disconnect** stops its next request.
 
 A connection also ends by itself after 90 days (`MCP_OAUTH_GRANT_MAX_DAYS`), after 30 days without use, when you change or reset your password, when you leave the project, and when an administrator deactivates your account or ends your sessions.
 
-Administrators see everybody's connections under **Settings › Connected assistants**, can end any of them, and can disable one assistant for everybody, which ends all of its connections. A connection that the settings above no longer allow is marked there as not working. The same through the API: `GET /api/v1/oauth/connections`, `DELETE /api/v1/oauth/grants/{id}` and `DELETE /api/v1/oauth/clients/{id}`. `MCP_OAUTH_ENABLED=false` stops all of them at once.
+Administrators see everybody's connections under **Admin → Security & access → Connected assistants**, can end any of them, and can disable one assistant for everybody, which ends all of its connections. A connection that the settings above no longer allow is marked there as not working. The same through the API: `GET /api/v1/oauth/connections`, `DELETE /api/v1/oauth/grants/{id}` and `DELETE /api/v1/oauth/clients/{id}`. `MCP_OAUTH_ENABLED=false` stops all of them at once.
 
 ## Claude Code
 
@@ -176,7 +178,7 @@ codex plugin add testlookup@testlookup
 
 ## Claude Desktop
 
-Claude Desktop starts the MCP server on your machine, so there is no server to run or publish. It only needs to reach the address you open TestLookup at.
+Claude Desktop starts the MCP server on your machine, so there is no server to run or publish. It only needs to reach the TestLookup API from your computer.
 
 ### Install the extension
 
@@ -186,8 +188,8 @@ Claude Desktop starts the MCP server on your machine, so there is no server to r
 
    | Setting | What to enter |
    |---|---|
-   | TestLookup address | The address you open TestLookup at, such as `https://testlookup.example.com`. For the Docker Compose stack on the same computer, `http://localhost:8000` |
-   | TestLookup API key | A key made for this, as in [step 2](#2-create-a-credential-for-the-assistant). Claude Desktop keeps it in the system's secure storage |
+   | TestLookup address | The address of the TestLookup API. **Admin → Account → My assistants** shows it under **Claude Desktop**, with **Copy**. Where the web server passes `/api` and `/health` on to the API, as the Docker Compose stack does, it is the address you open TestLookup at, such as `https://testlookup.example.com`; for Docker Compose on the same computer that is `http://localhost:3000`, and `http://localhost:8000` reaches the API directly. Where the API has its own host name, enter that one |
+   | TestLookup API key | A personal key made for this under **Admin → Account → My API keys**, as in [step 2](#2-create-a-credential-for-the-assistant). A key from **Admin → Project → Streaming API keys** does not work: it sends results and reads nothing. Claude Desktop keeps the key in the system's secure storage |
    | Read only | On: every request that would change something is refused. Turn it off to allow the writes the key permits |
 
 4. Turn the extension on, and ask: "Which projects can you see in TestLookup?"
@@ -261,6 +263,8 @@ TestLookup sends nothing to an assistant by itself, and offline mode keeps TestL
 
 ## Troubleshooting
 
+This section is listed in the one index of symptoms, [Troubleshooting](../frontend/src/content/guide/troubleshooting.md#index-by-symptom) in the in-app guide; look there for a symptom that is not below.
+
 | What you see | Cause | Fix |
 |---|---|---|
 | `401` with an API key | API-key sign-in is off, or the key is revoked, expired or has no `project:read` scope | Set `TESTLOOKUP_MCP_API_KEY_AUTH=true` and restart; check the key under **My API keys** |
@@ -273,7 +277,8 @@ TestLookup sends nothing to an assistant by itself, and offline mode keeps TestL
 | A tool answers `HTTP 403` | The key's scope or project does not cover the request | Expected for a write with a read-only key. Otherwise check the key's project and scopes |
 | A tool answers that the server is read-only (`code: read_only`) | `TESTLOOKUP_MCP_READ_ONLY=true`, or **Read only** is on in the Claude Desktop extension | Turn it off if the assistant should write |
 | The Claude Desktop extension does not start | The first start could not download Python or the packages, or your organization blocks it | Open **Settings › Developer** and read the server's log. Behind a proxy that blocks PyPI or GitHub, use [the config entry](#or-use-a-config-entry) |
-| A tool answers with a review URL | The action belongs to a QA lead | Open the URL, approve in TestLookup, then let the assistant repeat the call |
+| A tool answers with a review URL | The action belongs to a QA lead, or it creates or edits a test case or records a result | Open the URL. The page says in one sentence what will change and counts down: you have 5 minutes to approve. Then let the assistant repeat the call; it has 10 minutes from your approval. After either limit the assistant has to ask again |
+| The approval page says "This request expired" | The 5 minutes to approve passed. Nothing was changed | Ask the assistant to send the request again |
 | The client asks before every tool | It does not read the server's read-only hints, or its approval mode asks always | Change the client's approval setting; in Codex, `default_tools_approval_mode = "writes"` |
 | The assistant says a result was cut to fit | The result was longer than `TESTLOOKUP_MCP_MAX_RESULT_CHARS` (50,000 characters by default) | Ask for fewer days, fewer rows or one suite. If your assistant takes more, raise the setting; see [Result size](../mcp/README.md#result-size) |
 | ChatGPT finds TestLookup results but does not cite them | The results have no link, because the MCP server does not know the web address | Set `PUBLIC_BASE_URL` (Compose, Kubernetes) or `TESTLOOKUP_WEB_URL` to the address people open, with `https://`, and restart the MCP server |

@@ -91,7 +91,7 @@ curl -X POST "$TESTLOOKUP_URL/api/v1/ingest/file" \
 
 ### Getting an API key
 
-**My API keys** (open **My profile** from the account menu, then **My API keys** in the side navigation), or `POST /api/v1/keys`; any `QA_ENGINEER` or higher can create one. An administrator can also issue a project-bound key for CI under **Admin → Project → Streaming API keys**. The key is shown **once** — store it in your CI secret store immediately. Ingestion endpoints accept either an `X-API-Key` header or a normal signed-in session, so you can experiment from the browser before wiring CI. See [Getting results in](/docs/ingestion#api-keys).
+For the upload above, create a personal key under **Admin → Account → My API keys** (any `QA_ENGINEER` or higher can; without **Admin** in your sidebar, open **My profile** from the account menu, then **My API keys**). The key is shown **once** — store it in your CI secret store immediately. Ingestion endpoints accept either an `X-API-Key` header or a normal signed-in session, so you can experiment from the browser before wiring CI. [API keys](/docs/administration#api-keys) says which key each client needs: the reporters need a project key.
 
 > **Warning.** Never commit an API key, paste it into a ticket, or put it in a build log. Treat it like a password. See [Security and privacy](/docs/security).
 
@@ -126,15 +126,13 @@ With one run in, the useful next stops are:
 
 ## Common first-run problems
 
-| Symptom | Most likely cause | What to do |
-|---|---|---|
-| `202` but no run appears | Still queued, or the report held no test cases (`empty_report`) | Wait a few seconds, refresh Runs; confirm the report has test entries and the format is supported |
-| Upload rejected as empty | Zero-byte file (a wrong path in `-F file=@…`) | Check the file has content locally |
-| Page is blank, no error | Project selector on **All Projects**, or a time window with no data | Pick a project; widen the window |
-| `401` from the API | Missing/expired key or session | Re-issue the key; confirm the header is `X-API-Key` |
-| Suite names look wrong | Suite absent from the report and inferred | See [Getting results in](/docs/ingestion#suite-name-resolution) |
+Main source: [Troubleshooting](/docs/troubleshooting#index-by-symptom), the index of symptoms. The ones most often met on a first run:
 
-More in [Troubleshooting](/docs/troubleshooting).
+- [Upload answers 202, but no run appears](/docs/troubleshooting#upload-answers-202-but-no-run-appears)
+- [The upload is rejected as empty (400)](/docs/troubleshooting#upload-answers-400-409-413-422-or-429)
+- [A page is blank, with no error](/docs/troubleshooting#a-page-is-empty-check-these-first)
+- [401 from the API](/docs/troubleshooting#401-or-invalid-api-key)
+- [Suite names look wrong](/docs/troubleshooting#suite-names-look-wrong); how a suite name is chosen is in [Suite-name resolution](/docs/ingestion#suite-name-resolution)
 
 ## The minimal end-to-end loop
 

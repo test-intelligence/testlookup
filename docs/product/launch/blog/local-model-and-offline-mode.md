@@ -175,7 +175,7 @@ Everything above was checked by reading the source, not by packet capture. The c
 
 ## Try it
 
-1. From a clone, run `make quickstart`. On **Admin**, **AI configuration**, **Offline** shows **Pinned by environment** and the fallback chain ends at Rules-Based.
+1. From a clone, run `make quickstart`. On **Admin → AI → AI configuration → Offline** shows **Pinned by environment** and the fallback chain ends at Rules-Based.
 2. Upload a failing run and open a failed test. The category comes from the rules engine.
 3. Run `make dev-llm`, select **Re-check**, and upload another run. In Auto the model classifies it unless an ML classifier has been trained. See the [AI and LLM setup guide](../guides/ai-and-llm-setup.md).
 4. Stop the `ollama` container and select **Re-analyse** on a test. The result falls back to rules and records why.

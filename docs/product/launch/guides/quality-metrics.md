@@ -12,7 +12,7 @@ TestLookup is an open-source software test intelligence product. It stores every
 |---|---|---|
 | Read Home, Runs, Suites, Trends, Coverage, Explorer, Search and Value | Any project member | At least one uploaded run. Charts over time need runs on several days |
 | Pin a note on the Trends cadence strip | QA Engineer or higher | One project selected |
-| Email the Trends report | QA Lead or higher | A mail relay saved and enabled in **Settings › Notifications**, and outbound delivery allowed |
+| Email the Trends report | QA Lead or higher | A mail relay saved and enabled in **Admin → Integrations → Email (SMTP) & channels**, and outbound delivery allowed |
 | Change the Value assumptions | QA Lead or higher | One project selected |
 | Read the same figures from the API, the CLI or an agent | An API key with the `project:read` scope | The CLI or the MCP server, set up as in [Getting started for developers and SDETs](../getting-started/developer-sdet.md) |
 
@@ -111,7 +111,7 @@ The banner is a signal for the project in the window. It is separate from the re
    - **By suite** draws **Pass rate by suite** and a **Suite pass rates** table. **Compare** puts suites side by side.
    - **Execution time** shows **Wall clock**, **Test time (summed)**, **Parallelism** and **Runs**, then wall clock against test time per day, time by suite with p50 and p95, **Biggest regressions**, the **20 slowest tests (p95)**, a duration distribution and **Export CSV**. A suite is a regression when the median of its last 5 runs is at least 1.5 times the median of the 20 before, on the same branch.
    - **Heatmap** colours each suite's pass rate for each day. Sort the rows by **Worst first**, **Name** or **Most executions**.
-7. Open the **⋯** menu for **Export PDF**, **Email report…** and **Compare runs**. **Export PDF** works for every role and uses the page's window, suite and release. **Email report…** is for QA leads. Project members you select receive the report. An address you type that is not a member receives only a notice that a report was sent. You can type up to 5 addresses and send to 10 recipients in all. It needs the mail relay in **Settings › Notifications**. Without one, the dialog reads "Email is not configured". While `AI_OFFLINE_MODE=true`, outbound mail is blocked unless your administrator has allowed the relay.
+7. Open the **⋯** menu for **Export PDF**, **Email report…** and **Compare runs**. **Export PDF** works for every role and uses the page's window, suite and release. **Email report…** is for QA leads. Project members you select receive the report. An address you type that is not a member receives only a notice that a report was sent. You can type up to 5 addresses and send to 10 recipients in all. It needs the mail relay in **Admin → Integrations → Email (SMTP) & channels**. Without one, the dialog reads "Email is not configured". While `AI_OFFLINE_MODE=true`, outbound mail is blocked unless your administrator has allowed the relay.
 
 ## 3. Compare builds on the Runs page
 

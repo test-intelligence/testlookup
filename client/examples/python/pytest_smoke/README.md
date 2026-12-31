@@ -14,8 +14,8 @@ pytest_smoke/
 
 ## Run it
 
-1. **Generate an API key.** As an ADMIN, TestLookup → *Settings → Streaming
-   API keys*. Copy the `testlookup.properties` content from the dialog that
+1. **Generate an API key.** As an ADMIN, open
+   **Admin → Project → Streaming API keys** in TestLookup. Copy the `testlookup.properties` content from the dialog that
    shows the new key and paste it over the placeholder file in this directory
    (it pre-fills `testlookup.endpoint`, `testlookup.api.key`,
    `testlookup.project`).

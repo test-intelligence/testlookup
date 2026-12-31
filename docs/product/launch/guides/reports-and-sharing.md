@@ -203,13 +203,13 @@ What a pack is not: it records what was decided and on what evidence. It does no
 
 ## 6. Send reports by email and on a schedule
 
-Email is off until an administrator configures a mail server on **Admin**, **Email (SMTP) & channels**: **Enable SMTP email delivery**, host, port, from address, and STARTTLS or implicit TLS. Plain SMTP is not supported. A QA lead can read the page and use **Send test email** but cannot save it. Until a server is set, every email feature below answers "Email is not configured — Settings › Notifications."
+Email is off until an administrator configures a mail server on **Admin → Integrations → Email (SMTP) & channels**: **Enable SMTP email delivery**, host, port, from address, and STARTTLS or implicit TLS. Plain SMTP is not supported. A QA lead can read the page and use **Send test email** but cannot save it. Until a server is set, every email feature below answers `Email is not configured — Settings › Notifications.`
 
 **Email report… (Trends).** Open **Trends**, **⋯**, **Email report…** (QA Lead). Tick project members and add up to 5 other addresses, 10 recipients at most, then press **Send**. The mail is an HTML summary of the Trends page for its window, releases and suites. It is not a PDF and has no attachment. Each recipient gets a separate message that contains only the sections their role may see. An address that does not belong to a project member gets a short notice without the data. The activity log records the number of recipients, not the addresses.
 
 **Consolidated email report.** On **My notifications**, any member can send themselves one email that covers 2 to 10 of their projects over 1 to 90 days. It goes only to your own account address.
 
-**Digests.** Open **Admin**, **Digests & views**. The page is in the Admin area, which QA leads and administrators see. The API behind it, `/api/v1/digests/subscriptions`, accepts any signed-in member. A digest subscription belongs to the person who creates it and is delivered to that person, so you cannot subscribe someone else.
+**Digests.** Open **Admin → Integrations → Digests & views**. The page is in the Admin area, which QA leads and administrators see. The API behind it, `/api/v1/digests/subscriptions`, accepts any signed-in member. A digest subscription belongs to the person who creates it and is delivered to that person, so you cannot subscribe someone else.
 
 | Field | Choices |
 |---|---|
@@ -230,10 +230,10 @@ These carry notifications about events. They do not carry report files.
 | Channel | Where it is set | Who |
 |---|---|---|
 | Your own email, Slack or Teams webhook, and which events you get | **My notifications** | Any member |
-| The instance's shared Slack and Teams channels | **Admin**, **Integrations** | Administrator. A QA lead can read the page |
-| A team's own channel for its tests | **Admin**, **Team channels**. Teams come from ownership rules | QA Lead |
-| Which notifications a project sends | **Admin**, **Email (SMTP) & channels**, **Project notification policy** | QA Lead |
-| Outbound webhooks to any HTTP endpoint | **Admin**, **Outbound webhooks** | QA Lead |
+| The instance's shared Slack and Teams channels | **Admin → Integrations → Integrations** | Administrator. A QA lead can read the page |
+| A team's own channel for its tests | **Admin → Project → Team channels**. Teams come from ownership rules | QA Lead |
+| Which notifications a project sends | **Admin → Integrations → Email (SMTP) & channels → Project notification policy** | QA Lead |
+| Outbound webhooks to any HTTP endpoint | **Admin → Integrations → Outbound webhooks** | QA Lead |
 
 - **Project policy defaults.** State changes are on: test newly failing, recovered, newly flaky, quarantined, released from quarantine, quarantine past its SLA, ready to release. **Notify on every run** (run failed, run passed, high failure rate) is off.
 - **Run report email.** A run notification by email carries the counts, up to 15 suites, up to 25 failing tests with their error text, whether each failure is new, the analysis summary and the release impact. A project can remove sections for a role, and you can remove sections from your own mail under **My email report sections**.

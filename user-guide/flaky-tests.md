@@ -14,7 +14,7 @@ With the flag off for a project:
 - **Existing quarantines are not enforced**: the release gate counts their failures again, and the quarantine manifest that `testlookup ci-verdict` reads is **empty**, so every failure counts as real.
 - Proposals do not expire.
 
-To turn it off, or limit it, use **Settings → System → Feature flags** (administrators): switch `enabled_global` off for the whole instance, or keep it on and list the projects that may use it (`enabled_projects`, an allow-list; a project left out reads off). See the [feature-flag reference](../docs/operations/feature-flags.md) for how project lists and rollout combine; the change applies within 30 seconds. Migration 0219's downgrade turns the flag back off only where 0219 itself turned it on and nobody has edited it since.
+To turn it off, or limit it, use **Admin → System → Feature flags** (administrators): switch `enabled_global` off for the whole instance, or keep it on and list the projects that may use it (`enabled_projects`, an allow-list; a project left out reads off). See the [feature-flag reference](../docs/operations/feature-flags.md) for how project lists and rollout combine; the change applies within 30 seconds. Migration 0219's downgrade turns the flag back off only where 0219 itself turned it on and nobody has edited it since.
 
 ## The quarantine workflow
 

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { BookOpen, ChartLine, CircleHelp, LifeBuoy, PanelRightOpen, Rocket } from 'lucide-react'
+import { BookOpen, ChartLine, CircleHelp, LifeBuoy, ListChecks, PanelRightOpen, Rocket } from 'lucide-react'
 import { HeaderPopover } from '@/components/ui/HeaderPopover'
 import { openHelp } from '@/store/helpStore'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
@@ -14,6 +14,8 @@ const ITEM =
 
 const LINKS = [
   { to: '/getting-started', label: 'Getting started', icon: Rocket },
+  // The task recipes by role: the one task-based page of the guide (issue 997).
+  { to: '/docs/workflows', label: 'Step-by-step workflows', icon: ListChecks },
   { to: '/docs', label: 'Documentation', icon: BookOpen },
   { to: '/docs/charts', label: 'Chart guide', icon: ChartLine },
   { to: '/docs/troubleshooting', label: 'Troubleshooting', icon: LifeBuoy },

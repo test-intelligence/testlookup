@@ -30,7 +30,7 @@ At this commit, these are the extra actions that a page or an API route checks:
 | Raise a defect from a failed result of a test plan run | No | Yes | `test_plan_runs` |
 | Assign the cases of a test plan run, reopen a closed run, manage test environments | Yes | Yes | `test_plan_runs` |
 
-Both flags are on for a new install and off for an upgraded install. "New" means the database had no user and no project when the migration ran. An upgraded install keeps the flag off until an Admin turns it on under **Admin**, **Feature flags**.
+Both flags are on for a new install and off for an upgraded install. "New" means the database had no user and no project when the migration ran. An upgraded install keeps the flag off until an Admin turns it on under **Admin → System → Feature flags**.
 
 Four limits to know:
 
@@ -118,7 +118,7 @@ Every member of a project can export its Summary report. There is no separate ex
 
 Needs: an Admin to configure a mail server first. Email is an outside service.
 
-**Who sets up delivery.** Mail is off by default (`SMTP_ENABLED=false`). An Admin saves the mail server under **Admin**, **Email (SMTP) & channels**. A QA Lead can open that page but cannot save it.
+**Who sets up delivery.** Mail is off by default (`SMTP_ENABLED=false`). An Admin saves the mail server under **Admin → Integrations → Email (SMTP) & channels**. A QA Lead can open that page but cannot save it.
 
 **What offline mode changes.** While `AI_OFFLINE_MODE=true`, which is the default:
 
@@ -136,7 +136,7 @@ A refused send is recorded as failed, not dropped silently.
 **What a QA Lead sets up.**
 
 - On **Trends**, the **⋯** menu has **Email report…**. A QA Lead ticks project members and can add up to 5 typed addresses, with 10 recipients at most. Ask your QA Lead to tick you.
-- Scheduled digests are under **Admin**, **Digests & views**. The schedules are **Weekly**, **Daily**, **Per Run**, **Per Release** and **Per Suite**, and the channels are **Email**, **Slack** and **Teams**. The Weekly and Daily digests are sent by a job that runs once a day at 07:00 UTC. Per Run, Per Release and Per Suite digests are sent when a run arrives.
+- Scheduled digests are under **Admin → Integrations → Digests & views**. The schedules are **Weekly**, **Daily**, **Per Run**, **Per Release** and **Per Suite**, and the channels are **Email**, **Slack** and **Teams**. The Weekly and Daily digests are sent by a job that runs once a day at 07:00 UTC. Per Run, Per Release and Per Suite digests are sent when a run arrives.
 
 An email digest goes to the account email of the person who created it. The digest page needs the QA Lead rank, so with the Viewer rank you have no page for a digest of your own. The digest API is per user (`/api/v1/digests/subscriptions`). In practice, ask a QA Lead to send a digest to a Slack or Teams channel you read, or use the options on **My notifications**.
 

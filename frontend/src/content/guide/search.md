@@ -30,7 +30,7 @@ A semantic or hybrid search never leaves you with an empty page because the inde
 
 The mode code in the Results header shows the mode that actually answered. A semantic or hybrid search samples the most relevant matches, so its counts are lower bounds (*at least*).
 
-Semantic search compares the embeddings of your words with those of each test result, made by the embedding model in use (**Settings → AI → Embedding**; the bundled MiniLM model unless an administrator chose another). Semantic matching is also used elsewhere: grouping similar failures into clusters, recalling earlier analyses of similar failures for the analysis pipeline and for [Ask AI](/docs/ask-ai), and [generating test cases from your documents](/docs/test-management). Without the vector store those features fall back to keyword matching and say so rather than failing.
+Semantic search compares the embeddings of your words with those of each test result, made by the embedding model in use (**Admin → AI → AI configuration → Embedding**; the bundled MiniLM model unless an administrator chose another). Semantic matching is also used elsewhere: grouping similar failures into clusters, recalling earlier analyses of similar failures for the analysis pipeline and for [Ask AI](/docs/ask-ai), and [generating test cases from your documents](/docs/test-management). Without the vector store those features fall back to keyword matching and say so rather than failing.
 
 ## Filters
 
@@ -47,7 +47,7 @@ Type a filter into the query as `key:value`, beside or instead of words. A value
 | `since:` | `since:7d`, `since:24h`, `since:2026-10-01` | Every kind (within the last 365 days) |
 | `type:` | `type:defect` | Narrows the kinds searched: `test`, `run`, `suite`, `defect`, `flaky`, `release` |
 
-After a search, each filter that was applied shows as a chip under the query box; its **×** removes it and runs the search again. **Syntax**, at the end of the chips row, lists the keys. Keys are not case-sensitive. Repeating a key matches any of its values (`status:failed status:error`); a repeated `since:` keeps the last one. Up to 10 filters apply, each value up to 200 characters, and the whole query up to 500 characters.
+The keys are listed under the query box before you search: **Filter keys**, then **Syntax**, which opens the table above. Selecting a key puts it in the box, and a word that begins a key (`sta`) is offered that key while you type. After a search, each filter that was applied shows as a chip under the query box; its **×** removes it and runs the search again. Keys are not case-sensitive. Repeating a key matches any of its values (`status:failed status:error`); a repeated `since:` keeps the last one. Up to 10 filters apply, each value up to 200 characters, and the whole query up to 500 characters.
 
 Nothing is dropped silently. A line under the chips says what happened to each token that did not apply:
 

@@ -2,6 +2,8 @@
 
 Working with tests as durable objects rather than rows in one run: suites, the observed tests your runs report, the test cases your team writes and reviews, and who owns what.
 
+This page is the main source for using **Suites** and **Test cases**. The rules a QA lead or administrator sets, the import and export file formats and the API are in the operator guide in the repository ([user-guide/test-management.md](https://github.com/test-intelligence/testlookup/blob/main/user-guide/test-management.md)).
+
 TestLookup keeps two related catalogues:
 
 - **Observed tests** (on **Suites**): every test your runs have reported, identified by its [fingerprint](/docs/concepts) across runs. You do not create these; ingestion does.
@@ -102,14 +104,14 @@ The **Views** row under the list's title applies a set of filters in one click, 
 
 ### Your project's own fields
 
-A project can have fields of its own on its test cases, for example **Browser** or **Release date**. A QA lead adds them in **Settings › Test case fields** (see [Administration](/docs/administration#test-case-fields)).
+A project can have fields of its own on its test cases, for example **Browser** or **Release date**. A QA lead adds them in **Admin → Project → Test case fields** (see [Administration](/docs/administration#test-case-fields)).
 
 - **Fill them in** when you create or edit a test case. A field marked `*` needs a value in every new test case. The values are saved with each version, so **History** shows what they were and what changed.
 - **Filter by them** with **Fields**, above the list. Choose a field, give a value and choose **Add filter**. For a number or a date you can give a range, and **No value** finds the test cases without one. Two values of the same field find test cases with either; different fields must all match. The filter is kept in the address and in saved views, and exports use it. **New baseline** has the same filter.
 - **Set one for many test cases** with **Set a field** in the bulk bar.
 - **In files**, the exports with all fields have a column for each field, for example **Field: Browser**, and the import reads it back. Several choices are separated by semicolons, and a person is a username or an email address.
 
-An option that was taken out of a field stays on the test cases that have it until you edit that field. If you do not see **Fields**, the project has none yet, or an administrator still has to turn on `test_case_custom_fields` in **Settings › Feature flags**.
+An option that was taken out of a field stays on the test cases that have it until you edit that field. If you do not see **Fields**, the project has none yet, or an administrator still has to turn on `test_case_custom_fields` in **Admin → System → Feature flags**.
 
 ### Shared steps
 
@@ -120,13 +122,13 @@ Steps that many test cases need, such as logging in, can be written once. **More
 - **Change them** on their page with **Edit**. Other steps are a new version. No test case changes by itself: the page lists the test cases that have an older version. Tick the ones to take the new steps and choose **Update** (`TESTER` or higher). Each gets a new version of its own, with an entry in its history. In a test case's form, **Update to version …** does the same for that one.
 - **Delete** takes them off the list. The test cases that have them keep the steps.
 
-If you do not see **Shared steps** under **More**, an administrator can turn on `test_case_shared_steps` in **Settings › Feature flags**.
+If you do not see **Shared steps** under **More**, an administrator can turn on `test_case_shared_steps` in **Admin → System → Feature flags**.
 
 ### Files on test cases
 
 A test case can hold up to **10** files: a screenshot of what to expect, a data file, a document. Choose **Attach files** in its form (`TESTER` or higher), or drop them there, and save. These files are taken: images, videos, PDF, ZIP and text files, up to 25 MB each unless your administrator set another limit.
 
-Files belong to the version you save, so **History** says which were added or taken off, and an older version still opens the ones it had. Whoever runs the test case in a test plan sees them under its steps. Every download is recorded in the settings audit log. Exports and project archives do not contain them. If the form has no **Files**, an administrator can turn on `test_case_files` in **Settings › Feature flags**.
+Files belong to the version you save, so **History** says which were added or taken off, and an older version still opens the ones it had. Whoever runs the test case in a test plan sees them under its steps. Every download is recorded in the settings audit log. Exports and project archives do not contain them. If the form has no **Files**, an administrator can turn on `test_case_files` in **Admin → System → Feature flags**.
 
 ### Folders
 
@@ -138,7 +140,7 @@ Files belong to the version you save, so **History** says which were added or ta
 - **Delete a folder** (`QA_ENGINEER` or higher) deletes the folders in it too. No test case is deleted: they move to the folder above, or to **No folder**.
 - **Create from suites** (`QA_ENGINEER` or higher) makes the first folders for you, one for each suite or each feature area your test cases have. A name with slashes, such as `api/payments`, becomes a folder in a folder. The form shows every folder and how many test cases go into it before anything is saved. Only test cases that are in no folder are moved.
 
-If you do not see **Folders**, an administrator can turn on `test_case_folders` in **Settings › Feature flags**. A viewer sees it once the project has folders.
+If you do not see **Folders**, an administrator can turn on `test_case_folders` in **Admin → System → Feature flags**. A viewer sees it once the project has folders.
 
 ### Library health
 
@@ -347,9 +349,9 @@ The lifecycle is controlled by the `test_case_lifecycle_v2` feature flag, which 
 - **Environments of a run** — tick where you test when you start a run: one run is started for each environment. **Environments**, above the list of plans, opens the project's list, which a QA lead edits.
 - **Assigning test cases** — in an open run, a QA lead chooses **Assign**, ticks some test cases or takes a suite or the whole run, and picks a person. The person gets a notification and finds the test cases under [**Inbox › My executions**](/docs/inbox#my-executions). A tester cannot record the result of a test case that is assigned to someone else; a QA engineer or a QA lead can.
 - **Run report** — **Report**, beside **Test cases** on a run: how many test cases were left to run over time, the failed and blocked ones with their notes, and the results by suite, by tester and by environment. **Export results** downloads the run as Excel or CSV. A run that names a release also shows on that release's [gate](/docs/releases#evaluating-the-release-gate).
-- **Turning runs on** — if an open plan has no **Runs**, an administrator can turn on `test_plan_runs` in **Settings › Feature flags**.
+- **Turning runs on** — if an open plan has no **Runs**, an administrator can turn on `test_plan_runs` in **Admin → System → Feature flags**.
 - **Strategy** — **Generate Strategy** drafts a test strategy with AI: objective, scope, test types, risk assessment, entry and exit criteria, environments and automation approach. The header shows its version, its label, and who approved which version and when; it says so when the text has changed since the approval. **History** lists every version: who saved it, what changed (for a list such as the exit criteria, the entries added and removed) and, with **Show the text**, the whole document as it was. **Restore this version** brings an old text back as a new version; the status, the label and the approval stay as they are. Export to Word or PDF; both print the version and the approval.
-- **Baselines** — a named set of test cases kept exactly as they are now, for example the ones a release is tested with. Editing a case later does not change the baseline. **New baseline** (`QA_ENGINEER` or higher, one project selected) asks for a name and, if you like, a release, and what to freeze: the test cases some filters select, one suite, or a test plan. The filters include a folder and the project's own fields. It starts with Approved and Active cases and says how many test cases will be frozen before you create it. A plan is frozen at the versions it is pinned to. Open a baseline to see each test case with its frozen version and what happened to it since: unchanged, changed (**Show changes** lists the difference), deprecated or archived, or no longer in the project. **Compare** shows which test cases were added, removed or changed between two baselines. A baseline cannot be edited. To correct one, choose **Replace**: it makes a new baseline and marks the old one as replaced. A QA lead can **Delete** one with a reason. **Export** downloads the test cases as **Excel**, **CSV** or **JSON**. If the section is not under **More**, an administrator can turn on `test_baselines` in **Settings › Feature flags**.
+- **Baselines** — a named set of test cases kept exactly as they are now, for example the ones a release is tested with. Editing a case later does not change the baseline. **New baseline** (`QA_ENGINEER` or higher, one project selected) asks for a name and, if you like, a release, and what to freeze: the test cases some filters select, one suite, or a test plan. The filters include a folder and the project's own fields. It starts with Approved and Active cases and says how many test cases will be frozen before you create it. A plan is frozen at the versions it is pinned to. Open a baseline to see each test case with its frozen version and what happened to it since: unchanged, changed (**Show changes** lists the difference), deprecated or archived, or no longer in the project. **Compare** shows which test cases were added, removed or changed between two baselines. A baseline cannot be edited. To correct one, choose **Replace**: it makes a new baseline and marks the old one as replaced. A QA lead can **Delete** one with a reason. **Export** downloads the test cases as **Excel**, **CSV** or **JSON**. If the section is not under **More**, an administrator can turn on `test_baselines` in **Admin → System → Feature flags**.
 - **Electronic signatures** — a project can ask people to sign their decisions with their password or authenticator code and to say what the signature means: Reviewed, Approved or Verified. A QA lead turns it on with **Require an electronic signature on test management decisions**, in the project's **Edit** on **Projects**; it is off by default. Then approving or rejecting a test case, approving a strategy, creating a baseline and closing a test plan run each ask for a signature. If what you are signing changed since you opened the form, nothing is saved and you sign again. The signatures are listed in the **History** tab of a test case, on the strategy, the baseline and the run, and in their exports, with a warning if the signed content was changed afterwards. Turn on **Require review before a test case becomes Active** too, or a Draft can still be made Active without an approval.
 - **Duplicates** — likely duplicate test cases, banded **Exact**, **Strong** or **Possible**, which you merge or dismiss. Needs one project. A pair whose case was deprecated or archived leaves the list and its count, and comes back if the case is reinstated.
 - **Suites** — the case count of a suite leaves out its deprecated and archived manual cases; the suite's own list still shows them.
@@ -357,7 +359,7 @@ The lifecycle is controlled by the `test_case_lifecycle_v2` feature flag, which 
 
 ### Generating from documents
 
-Choose a project and open **Knowledge** or **AI Generate → From documents**. A QA engineer can select registered project sources, add a prompt and choose **Preview Evidence**. The form shows when no source excerpts can be used. If a selected source was withdrawn or belongs to another project, reselect the sources before trying again. Grounded generation requires **Knowledge RAG** for the project and a reachable language model. An administrator can pause it for one project under **Settings → Feature flags** (`knowledge_rag`). The tab then shows "Knowledge RAG is not enabled" and a new request is refused. A request that was already running still saves its drafts, and saved drafts stay reviewable. If document retrieval is disabled, **AI Generate → From a description** remains available for drafting from pasted requirements when its model is available.
+Choose a project and open **Knowledge** or **AI Generate → From documents**. A QA engineer can select registered project sources, add a prompt and choose **Preview Evidence**. The form shows when no source excerpts can be used. If a selected source was withdrawn or belongs to another project, reselect the sources before trying again. Grounded generation requires **Knowledge RAG** for the project and a reachable language model. An administrator can pause it for one project under **Admin → System → Feature flags** (`knowledge_rag`). The tab then shows "Knowledge RAG is not enabled" and a new request is refused. A request that was already running still saves its drafts, and saved drafts stay reviewable. If document retrieval is disabled, **AI Generate → From a description** remains available for drafting from pasted requirements when its model is available.
 
 **Generate Test Cases** saves generated cases as Draft. Expand **Steps and expected results** and check **Citations** before choosing **Accept draft** or **Reject draft**. A case with no verified citations needs a manual evidence check. **Reject draft** moves the case to the rejected status. Accepting a generation result leaves the case in Draft. Open it through **Open draft** and use the existing review and activation actions. **Saved citations** in the case details reloads excerpts saved at generation time and flags citations the service has marked stale. Check the current source before relying on a saved excerpt. Use the operator guide in the repository (`user-guide/knowledge-base.md`) to register and refresh sources.
 

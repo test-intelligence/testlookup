@@ -15,10 +15,12 @@ They do not authenticate the same way:
 | Surface | Credential |
 |---|---|
 | CLI | A username/password login (`testlookup auth login`, stores a JWT profile) or an API key in `TESTLOOKUP_API_KEY` (sent as `X-API-Key`) |
-| SDKs | An API key from **Settings → API Keys** or a JWT access token, depending on the SDK (see the [table below](#configuration-discovery-per-sdk)) |
+| SDKs | A project key from **Admin → Project → Streaming API keys** or a JWT access token, depending on the SDK (see the [table below](#configuration-discovery-per-sdk)) |
 | MCP server | On stdio, `TESTLOOKUP_API_KEY` or `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD`. On the network, each client's own bearer credential: an access token, an API key when `TESTLOOKUP_MCP_API_KEY_AUTH=true`, or an OAuth token when [OAuth sign-in](assistant-connectors.md#sign-in-with-oauth) is on |
 
 ## The CLI
+
+Main source: [cli/README.md](../cli/README.md), with every command and option. This section is a summary.
 
 The CLI needs Python 3.11 or newer. Install the wheel your deployment serves (no login needed; the file name carries the version):
 
@@ -74,6 +76,8 @@ The bread-and-butter CI pattern is in [Getting results in](getting-results-in.md
 
 ## The SDKs
 
+Main source: [client/README.md](../client/README.md) and the README of each SDK. This section is a summary.
+
 The `client/` directory has reporters for **Python** (a pytest plugin, a Robot Framework listener, `LiveStream` and `TestLookupReporter`), **Java** (a TestNG listener and a JUnit 5 extension), **JavaScript/TypeScript** (Jest and Mocha reporters, plus Playwright, Vitest, Cypress and Cucumber JS adapters; Cypress results arrive per spec, not per test) and **Go** (a reporter with a helper for Go's `testing` package). They stream results to the live-stream API, so a run appears on **Runs → Live** (`/live`) while it is still executing.
 
 Per-SDK installation and usage:
@@ -117,6 +121,8 @@ The CLI honours the options and environment variables only.
 - Working examples for Python and Java live in [client/examples/](../client/examples/README.md).
 
 ## The MCP server
+
+Main source: [mcp/README.md](../mcp/README.md), with the transports, the settings and every tool. Connecting each assistant is in [Connecting AI assistants](assistant-connectors.md). This section is a summary.
 
 The `mcp/` directory runs a Model Context Protocol server that offers tools, resources and prompts over your TestLookup data, so an AI assistant can query runs, failures, flakiness, release readiness, compliance packs and more, with the same role and project checks as the API.
 

@@ -63,10 +63,10 @@ run is much shorter — `ingestion`, `anomaly_detection`, `root_cause_analysis`,
 `summary`, `triage` — so a run's **Evidence → Agent stages** list will show five stages, not
 twenty, unless it was a deep run.
 
-Not every deep stage runs on every install. Each optional stage has a feature flag, listed under **Settings › Feature flags** in the group **Agent stages (deep pipeline)**. The planner skips a stage whose flag is off for the project, and records why ("feature flag is off for this project"):
+Not every deep stage runs on every install. Each optional stage has a feature flag, listed under **Admin → System → Feature flags** in the group **Agent stages (deep pipeline)**. The planner skips a stage whose flag is off for the project, and records why ("feature flag is off for this project"):
 
 - `contract_validation`, `log_intelligence`, `regression_watchman` and `change_ownership` are read-only specialists, each with a flag of the same name. They are **on** for a new install. An install upgraded from an earlier version gets them **off** until an administrator switches them on (for `contract_validation` and `change_ownership`, a server environment setting that was already on keeps them on).
-- `defect_commander` is marked **MUTATING**: it creates defects from high-confidence failure clusters, so its flag is **off** until an administrator turns it on. The agent must also be enabled in **Act** mode on **Settings › AI agents**; with only the flag on, the run says the agent is disabled.
+- `defect_commander` is marked **MUTATING**: it creates defects from high-confidence failure clusters, so its flag is **off** until an administrator turns it on. The agent must also be enabled in **Act** mode on **Admin → AI → AI agents**; with only the flag on, the run says the agent is disabled.
 - `gap_detection` and `report_refinement` run when the flag `aiq_gap_refinement` is on. Both are deterministic (no LLM, no network), and the flag is **on** for every install unless the server setting `AIQ_GAP_REFINEMENT_ENABLED` says otherwise. With them, the decision report carries an **Analysis coverage** line.
 - `async_decision_report_supersession` is listed in the same group and is **off** unless its server setting is on.
 
@@ -82,7 +82,7 @@ The capability registry gives every stage a permission, and it is enforced as a 
 
 - **`read_only`** — the overwhelming majority. Reads run data, writes only its own stage record and findings.
 - **`propose_action`** — `triage`. Records an internal open defect for a failure that passes the confidence gate and is not flaky; creating the Jira ticket waits for a person's approval.
-- **`mutating`** — `defect_commander` alone. It writes a `Defect` row and, when Jira is configured, files a ticket. **It is off unless a project feature flag is explicitly enabled and the agent is enabled in Act mode** (Settings › AI agents; it starts disabled, in Shadow mode), and a missing flag evaluates to off.
+- **`mutating`** — `defect_commander` alone. It writes a `Defect` row and, when Jira is configured, files a ticket. **It is off unless a project feature flag is explicitly enabled and the agent is enabled in Act mode** (**Admin → AI → AI agents**; it starts disabled, in Shadow mode), and a missing flag evaluates to off.
 
 > **Warning.** Turning on `defect_commander` means deep runs start creating defect records. Ticket filing additionally requires Jira to be enabled. See [Administration](/docs/administration).
 
@@ -130,7 +130,7 @@ Each stage writes:
 
 The pipeline is then **verified** against the plan it was given. The verifier checks, among other things, that every planned stage completed, that no unplanned stage ran, that routing rationales were persisted, and that any agent producing output also produced a contract. If that verification fails, the decision report is not published, and the run's **Analysis** tab says that the latest attempt was rejected and which checks failed.
 
-> **Note.** A pipeline can also be **Completed** and tagged **DEGRADED**. That means at least one step failed and the run went on without it. Hover the tag to see which steps and why.
+> **Note.** A finished pipeline can also read **Done with gaps**. That means at least one step failed or used its fallback and the run went on without it. The reason is beside the status; hover it to see every step and why.
 
 ## Budgets and configuration
 
@@ -152,17 +152,17 @@ A trigger that does not choose a workflow runs the project's default for that ki
 
 If a pipeline is already queued or running for that run, a new request is not started twice: a bulk request counts such runs as already running instead of queuing them.
 
-The deep-investigation buttons are offered only while **Deep Investigation** is ticked under **Settings › AI**, in every analysis mode (in **Rules** mode, rules classify the failures; other stages, such as the summary, still use a language model when one is configured and answers). Otherwise the run's page, its **Analysis** tab and the **Deep Investigation** page show a note saying why instead, and the deep actions on **Runs** are turned off with the same reason. When a run's last deep investigation failed, the **Deep Investigation** page and the run's **Analysis** tab offer **Retry from last successful stage**: it resumes that investigation, keeping the stages it completed, or starts a new one when the analysis configuration changed since it ran.
+The deep-investigation buttons are offered only while **Deep Investigation** is ticked under **Admin → AI → AI configuration**, in every analysis mode (in **Rules** mode, rules classify the failures; other stages, such as the summary, still use a language model when one is configured and answers). Otherwise the run's page, its **Analysis** tab and the **Deep Investigation** page show a note saying why instead, and the deep actions on **Runs** are turned off with the same reason. When a run's last deep investigation failed, the **Deep Investigation** page and the run's **Analysis** tab offer **Retry from last successful stage**: it resumes that investigation, keeping the stages it completed, or starts a new one when the analysis configuration changed since it ran.
 
 ## Pipeline runs
 
 **Pipeline runs** (`/agents`, listed under **AI** in the settings index) lists every analysis pipeline run in the projects you can see, newest first. Pick a run under **Test suite & build** to see only its pipelines and to enable **Trigger pipeline**. The badge next to it shows the analysis mode in use (**LLM Mode**, **ML Mode**, **Rules Mode** or **Auto Mode**).
 
-Each pipeline shows its type, run, suite, start time, duration and status (**IN PROGRESS**, **COMPLETED**, **FAILED** or **PASSED**), plus **DEGRADED** when a stage fell back, **awaiting review** when its report is waiting for a human decision, and **retrying** while it retries. Select one to read its **AI Report** (**View AI report**), its **Agent stages** (each stage, its timing, the compute graph and the raw stage records) and its **Workflow Progress**.
+Each pipeline shows its type, run, suite, start time, duration and status: **In progress**, **Done, needs review** (its report is waiting for a human decision), **Done** (the report was accepted), **Failed**, or **Done with gaps** when a stage failed or fell back, with the reason beside it. A row also says **retrying** while it retries. Select one to read its **AI Report** (**View AI report**), its **Agent stages** (each stage, its timing, the compute graph and the raw stage records) and its **Workflow Progress**.
 
 With the `QA_ENGINEER` role or above you can act on a pipeline from its row:
 
-- **Retry** is offered on a **FAILED** pipeline and on a **COMPLETED** one marked **DEGRADED**. The server decides what happens. If the analysis configuration is the same as when the pipeline started, the pipeline **resumes** and keeps the stages it already completed (the row reads "Resumed (attempt 2/5)"). If the configuration changed since then (for example the confidence threshold or the timeout under **Settings › AI**), it **starts a new run** instead. A pipeline that was rejected in review, finished successfully, or reached its attempt limit is not retried: the row says why and offers **Start a new run**.
+- **Retry** is offered on a **Failed** pipeline and on one that is **Done with gaps**. The server decides what happens. If the analysis configuration is the same as when the pipeline started, the pipeline **resumes** and keeps the stages it already completed (the row reads "Resumed (attempt 2/5)"). If the configuration changed since then (for example the confidence threshold or the timeout under **Admin → AI → AI configuration**), it **starts a new run** instead. A pipeline that was rejected in review, finished successfully, or reached its attempt limit is not retried: the row says why and offers **Start a new run**.
 - **Stop** is offered while a pipeline is in progress, and asks you to confirm. A queued pipeline stops at once. A running one shows **stopping** and ends at its next stage boundary. A stopped pipeline ends **FAILED** and is not resumed: its row offers **Start a new run** instead of **Retry**.
 
 Both actions are recorded in the project's activity ("Analysis for … was retried", "… was cancelled").
@@ -227,7 +227,7 @@ Decision-report items in the same queue are acknowledged rather than executed: a
 
 ## Outside agents have their own identity
 
-The agents on this page run inside TestLookup, under the policies on **Settings › AI agents › Policies**. An AI agent that calls TestLookup from outside — a CI bot, a scheduled triage job, an assistant — is registered under **Settings › AI agents › Agent identities** with the AI Agent role, a human sponsor, chosen permissions in named projects, and keys that are bound to one project and expire. It can never do more than its sponsor, and never sign, decide, approve, administer, delete or create keys. See [AI agents and agent activity](/docs/administration#ai-agents-and-agent-activity) and [Roles and permissions](/docs/roles#ai-agents).
+The agents on this page run inside TestLookup, under the policies on **Admin → AI → AI agents → Policies**. An AI agent that calls TestLookup from outside — a CI bot, a scheduled triage job, an assistant — is registered under **Admin → AI → AI agents → Agent identities** with the AI Agent role, a human sponsor, chosen permissions in named projects, and keys that are bound to one project and expire. It can never do more than its sponsor, and never sign, decide, approve, administer, delete or create keys. See [AI agents and agent activity](/docs/administration#ai-agents-and-agent-activity) and [Roles and permissions](/docs/roles#ai-agents).
 
 ## Related
 

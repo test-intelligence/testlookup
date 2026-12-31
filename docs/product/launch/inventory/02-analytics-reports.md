@@ -366,7 +366,7 @@ Do not claim: shareable links for dashboards or charts (a saved view or a URL wi
 ### 15.5 Report approval / review gate
 AI-generated run reports carry a review state and enter Inbox > Approvals > "Run reports" as awaiting review; QA_LEAD/ADMIN accept or reject (reject reasons per guide: Wrong category, Unsupported claim, Missing evidence, Contradiction, Stale data, Other).
 Distribution policy (`backend/app/services/report_distribution_policy.py:1-31`): when the gate is enforced, an unreviewed report leaving the system (PDF, evidence bundle, share link, CI gate value, email) is refused or watermarked "DRAFT - AI-generated, not human-reviewed"; rejected or superseded reports are never distributed as drafts.
-Default: `REVIEW_GATE_ENFORCED = False` (`backend/app/core/config.py:597`), i.e. audit-only: it records `ai_report.distribution_would_refuse` and lets the report through. An admin sets an enforcement date at Admin > AI > Review gate (`/settings/review-gate`, admin only). A project can set `allow_unreviewed_distribution`.
+Default: `REVIEW_GATE_ENFORCED = False` (`backend/app/core/config.py:597`), i.e. audit-only: it records `ai_report.distribution_would_refuse` and lets the report through. An admin sets an enforcement date at **Admin → AI → Review gate** (`/settings/review-gate`, admin only). A project can set `allow_unreviewed_distribution`.
 Do not claim: "reports cannot leave without human approval" as default behaviour. It is opt-in.
 
 ### 15.6 Trends PDF and Trends email

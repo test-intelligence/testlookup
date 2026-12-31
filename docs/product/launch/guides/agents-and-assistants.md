@@ -1,5 +1,7 @@
 # Automate analysis with agent workflows and AI assistants
 
+Main source: for the MCP server's settings and tools, [mcp/README.md](../../../../mcp/README.md); for the CLI's commands, [cli/README.md](../../../../cli/README.md); for connecting one assistant, [assistant-connectors.md](../../../../user-guide/assistant-connectors.md). This guide is the tutorial.
+
 TestLookup is an open-source software test intelligence product. This guide shows what it analyses on its own after each upload, which workflows you can start yourself, how a person reviews the output, and how to drive all of it from an AI assistant, a CI job or a script. Most of it works with no language model. Each section says where a model is needed and what you get without one.
 
 ![Three ways to automate TestLookup, compared by how they sign in, read, write and get approval: the MCP server for AI assistants, where 16 tools wait for a person; the testlookup CLI for CI jobs; and the REST API for your own integration. All three end at the TestLookup API, which checks role, project and key scope on every call and records changes in the activity log.](../diagrams/agents-and-assistants.webp)
@@ -40,7 +42,7 @@ When an upload is ingested, TestLookup queues the standard pipeline for the run.
 
 With no model, the summary ends with "This summary was built from the stored results; no language model is in use."
 
-The analysis mode decides which engine the stages use. In **Auto** mode the server picks the best engine that is available and records the reason on the pipeline. An Admin sets the mode under **Admin**, then **AI configuration**.
+The analysis mode decides which engine the stages use. In **Auto** mode the server picks the best engine that is available and records the reason on the pipeline. An Admin sets the mode under **Admin → AI → AI configuration**.
 
 One more thing can follow the pipeline without anyone asking:
 
@@ -63,7 +65,7 @@ Each workflow below is a button in the app. The role is the minimum.
 | Root cause of one failure | A failure's panel, **Analyse Root Cause** or **Re-analyse**. | QA Engineer | Rules or the trained classifier answer. |
 | Draft release phases from a PRD | **Releases**, a release, **Draft from a PRD…** | QA Lead | The heading parser drafts the phases. |
 | Generate test cases | **Test cases**, **AI Generate**. | Tester | Needs a model. |
-| The Fixer | **Admin**, **AI agents**, Fixer card, **Run now**. | QA Lead in the app. The API route `POST /api/v1/projects/<project-id>/fixer/run` accepts a project QA Engineer. | Does nothing. |
+| The Fixer | **Admin → AI → AI agents**, Fixer card, **Run now**. | QA Lead in the app. The API route `POST /api/v1/projects/<project-id>/fixer/run` accepts a project QA Engineer. | Does nothing. |
 
 Notes on each:
 
@@ -92,13 +94,13 @@ A QA Engineer gets two actions on a pipeline row. **Retry** resumes a failed run
 
 Each pipeline has limits that are fixed when it starts. The defaults are 30 model calls, 60,000 tokens, $5.00 and 300 seconds of model time per run, a 25-minute deadline, and 5 attempts.
 
-The Investigator and the Fixer have their own ledger. A QA Lead opens **Admin**, then **Agent activity**. Each row shows the agent, its mode, what triggered it, its status, a summary, tokens, cost and duration.
+The Investigator and the Fixer have their own ledger. A QA Lead opens **Admin → AI → Agent activity**. Each row shows the agent, its mode, what triggered it, its status, a summary, tokens, cost and duration.
 
 ![The Agent Activity page listing four Investigator runs in Shadow mode. Triggers are auto:gate_no_go and auto:newly_failing. All are Completed with a primary cause and confidence in the summary, 0 tokens and $0.00 cost.](images/agents-and-assistants-agent-activity.png)
 
 *Investigator runs that started on their own. With no model configured they used 0 tokens.*
 
-A QA Lead sets each built-in agent's policy under **Admin**, then **AI agents**, on the **Policies** tab: enabled or not, the autonomy mode (**Shadow**, **Suggest** or, for the Investigator, **Act**), and budgets for runs per day, model calls, tokens and seconds per run. The Investigator starts in **Shadow**, which records its findings and changes nothing.
+A QA Lead sets each built-in agent's policy under **Admin → AI → AI agents**, on the **Policies** tab: enabled or not, the autonomy mode (**Shadow**, **Suggest** or, for the Investigator, **Act**), and budgets for runs per day, model calls, tokens and seconds per run. The Investigator starts in **Shadow**, which records its findings and changes nothing.
 
 ## 4. Review what the AI produced
 
@@ -113,7 +115,7 @@ Open **Inbox**, then the **Approvals** tab. It collects everything that waits fo
 - An Investigator report is always queued, even when rules alone produced it, and it carries the same "AI-generated" notice.
 - A QA Engineer can **Confirm** or **Correct** the category of a single failure. See [Find out why tests failed](failure-analysis.md).
 
-By default the review is a record, and nothing is held back. An unreviewed report can still be exported, shared and sent. An Admin can change that on **Admin**, then **Review gate**: set a date under **Enforce from**, and from that date unreviewed AI reports stop leaving TestLookup through the 13 channels the page lists. The page also shows how many reports would have been withheld in the last 30 days. The environment setting `REVIEW_GATE_ENFORCED=true` forces enforcement on. Its default is `false`.
+By default the review is a record, and nothing is held back. An unreviewed report can still be exported, shared and sent. An Admin can change that on **Admin → AI → Review gate**: set a date under **Enforce from**, and from that date unreviewed AI reports stop leaving TestLookup through the 13 channels the page lists. The page also shows how many reports would have been withheld in the last 30 days. The environment setting `REVIEW_GATE_ENFORCED=true` forces enforcement on. Its default is `false`.
 
 ## 5. Ask AI about a project
 
@@ -227,7 +229,7 @@ Both accounts need the role of the action in that project: the assistant's accou
 
 An agent identity is an account for a program. It has a person who answers for it, and it expires.
 
-An Admin opens **Admin**, then **AI agents**, then the **Agent identities** tab, and clicks **Register an agent**. The form asks for a **Name**, a **Sponsor**, a **Purpose**, the **Projects** and the **Permissions in those projects**. Then **New key** creates a key for one project with chosen scopes. The key is shown once. A QA Lead can open the tab too. It lists the agents that person sponsors, and the sponsor can create and revoke their keys.
+An Admin opens **Admin → AI → AI agents**, then the **Agent identities** tab, and clicks **Register an agent**. The form asks for a **Name**, a **Sponsor**, a **Purpose**, the **Projects** and the **Permissions in those projects**. Then **New key** creates a key for one project with chosen scopes. The key is shown once. A QA Lead can open the tab too. It lists the agents that person sponsors, and the sponsor can create and revoke their keys.
 
 ![The Agent identities tab with one registered agent named Nightly triage bot. It is Active and shows its sponsor, an expiry date 90 days ahead, one active key, its purpose, and its permission in the Mobile Banking App project. Buttons are Register an agent, Revoke all agents, New key and Revoke.](images/agents-and-assistants-agent-identities.png)
 
@@ -315,7 +317,7 @@ To see what your automation did, run `testlookup activity list --project <projec
 - **Text from test reports is treated as data.** The root-cause, summary, release-risk and Fixer stages and inline agent input wrap test names, error text and logs in data markers, remove secrets and personal data, and neutralise the marker characters before the text reaches a model. The Investigator and Ask AI redact their inputs without the markers. Output from tools is cut to a length limit, and listed instruction phrases such as "ignore previous instructions" are replaced with `[SANITIZED_INPUT]`. The MCP server wraps report text in `<test-output>` tags with a note that it is data. These measures lower the risk. They do not remove it, so keep the approval step and low-privilege accounts for assistants.
 - **Rate limits.** Defaults per user per hour: 120 Ask AI questions, 60 model generations, 120 agent invocations. Ingest allows 200 batches per project per minute. A refused request answers 429 with a `Retry-After` header. The MCP server sets no limit of its own.
 - **The approval step is an MCP feature.** A plain REST or CLI call is governed by role and key scope. One optional setting adds to that: `GOVERNANCE_REQUIRES_INTERACTIVE_SESSION=true` makes approving a quarantine, overriding a run's verdict and changing a gate policy refuse API keys. It is off by default. Give automation keys the narrowest scopes that work.
-- **Audit.** Changes are recorded in the project activity log with the actor: a person, an API key, a built-in agent or the system. An agent identity's calls are listed as API key actions under the agent's name. Pipeline stages keep input and output checksums. A QA Lead or Admin reads the log under **Admin**, **Activity log**. The Inbox also has an **Activity** tab.
+- **Audit.** Changes are recorded in the project activity log with the actor: a person, an API key, a built-in agent or the system. An agent identity's calls are listed as API key actions under the agent's name. Pipeline stages keep input and output checksums. A QA Lead or Admin reads the log under **Admin → Security & access → Activity log**. The Inbox also has an **Activity** tab.
 - **An upload can join the active release.** A run that names no release lands in the project's active release when no other rule matches. That marks the release's stored verdict as stale until someone evaluates the gate again. Pass `--release` to choose the release yourself.
 - **Nothing here is installed from a package registry.** The CLI and the MCP server are run from a clone of the repository or from the Compose stack.
 

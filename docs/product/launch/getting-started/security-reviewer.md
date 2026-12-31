@@ -49,7 +49,7 @@ The threat model says when it was last reviewed against the code. Compare that d
 | Single sign-on (SAML, OIDC) | **Off** | `SSO_ENABLED=false` |
 | SCIM provisioning | **Off** | `SCIM_ENABLED=false` |
 | Self-service registration | **Off** | `REGISTRATION_ENABLED=false` |
-| Requiring MFA | **Off**. Any signed-in user can enrol in TOTP for their own account | `require_mfa` in the MFA policy (**Settings**, `/settings/mfa-policy`) |
+| Requiring MFA | **Off**. Any signed-in user can enrol in TOTP for their own account | `require_mfa` in the MFA policy (**Admin → Security & access → MFA & lockout**, `/settings/mfa-policy`) |
 | Account lockout | **On**: 10 wrong passwords, locked for 15 minutes | `lockout_enabled`, `lockout_threshold`, `lockout_duration_minutes` in the same policy |
 | Password hashing | Argon2id for every password set now. An older account can still hold a bcrypt hash until its password is changed | Not a setting. Minimum length 8, `PASSWORD_MIN_LENGTH` |
 | Access token lifetime | 30 minutes, refresh token 7 days | `JWT_ACCESS_TOKEN_EXPIRE_MINUTES`, `JWT_REFRESH_TOKEN_EXPIRE_DAYS` |
@@ -64,7 +64,7 @@ The threat model says when it was last reviewed against the code. Compare that d
 | Signed-in person required to change users, memberships, SSO and SCIM tokens | **Off** | `IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION=false` |
 | MCP server, API key from a network caller | **Off** | `TESTLOOKUP_MCP_API_KEY_AUTH` (MCP server) |
 | MCP server, OAuth sign-in for assistants | **Off**: every OAuth route answers 404 | `MCP_OAUTH_ENABLED=false` (API), `TESTLOOKUP_MCP_OAUTH` (MCP server) |
-| Database protection of audit tables | **Off** | **Settings**, **Audit dashboard**, **Protection in the database** (administrators) |
+| Database protection of audit tables | **Off** | **Admin → Security & access → Audit dashboard → Protection in the database** (administrators) |
 | Signed checkpoints over audit tables | **Off** | `AUDIT_SEAL_ENABLED=false` |
 | Sending audit rows to your collector | **Off** | `AUDIT_STREAM_URL` (empty) |
 | Secret store (Vault) | **Off**. Stored credentials are encrypted with a key derived from `APP_SECRET_KEY` | `SECRET_PROVIDER_VAULT_ADDR` (empty) |

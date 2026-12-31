@@ -2,6 +2,8 @@
 
 This walkthrough takes you from nothing to your own test results in TestLookup on one machine, with demo projects so the first dashboard is not empty. It uses the same two options as the README and the website's [quick start](https://testlookup.app/docs/next/quickstart/). To run TestLookup for a team afterwards, pick a mode in the [deployment guide](docs/operations/deployment.md).
 
+This is the document for **evaluating** TestLookup. Installing it for a team, or joining an instance that already runs as a QA engineer, QA lead or administrator? The README's [Start here](README.md#start-here) table names the one document for each situation.
+
 ## 1. Check the prerequisites
 
 - Docker Engine or Docker Desktop with Compose v2 (`docker compose version`), and Bash. On Windows, run every command from Git Bash or WSL.
@@ -65,7 +67,7 @@ The in-app guide at [localhost:3000/docs](http://localhost:3000/docs) explains e
 
 Any of these formats work: JUnit XML, TestNG, NUnit, xUnit.net, TRX, pytest, Robot Framework, Cucumber, Allure, Cypress and Playwright. `format=auto` detects the format from the content. Limits and format details: [ingestion guide](docs/pipelines/ingestion.md).
 
-**From the UI.** On **Runs**, choose **Upload**, pick the project, the file and a build label. If there is no Upload button, an admin can turn on the `manual_upload` feature flag under **Settings → Feature flags**.
+**From the UI.** On **Runs**, choose **Upload**, pick the project, the file and a build label. If there is no Upload button, an admin can turn on the `manual_upload` feature flag under **Admin → System → Feature flags**.
 
 **From the CLI.** The CLI is not on PyPI. A deployment serves its wheel: the Overview's getting-started guide shows
 the exact command, and `GET /api/v1/sdk/cli/info` returns the file name and its `download_url`. Or install it from a clone of this repository:
@@ -75,7 +77,7 @@ pip install "http://<your-deployment>/api/v1/sdk/cli/<filename from /api/v1/sdk/
 # or, from a clone:
 pip install -e cli/
 export TESTLOOKUP_URL=http://localhost:8000
-export TESTLOOKUP_API_KEY=qai_your_api_key_here   # Settings › Account › My API keys
+export TESTLOOKUP_API_KEY=qai_your_api_key_here   # Admin → Account → My API keys
 testlookup projects list
 testlookup upload file results.xml -p <project-id> -b <build>
 ```

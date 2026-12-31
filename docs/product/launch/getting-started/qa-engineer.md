@@ -195,7 +195,7 @@ After **Create defect**, you see "Defect … created" and the defect is in the t
 
 **Ask AI** answers questions about one project in plain language, such as "What failed in the latest build, and why?". It answers from read-only lookups of runs, failures, test history, flaky tests, quarantine and release-gate data, and each answer shows how it was looked up and links the builds and tests it names.
 
-It needs a reachable language model, the analysis mode set to **Auto** or **LLM**, and the `ask_ai_chat` flag (on by default). With no reachable model the page opens but a question returns an error instead of an answer. Your administrator sets the model under **Admin**, **AI configuration**. See the [platform administrator guide](platform-administrator.md).
+It needs a reachable language model, the analysis mode set to **Auto** or **LLM**, and the `ask_ai_chat` flag (on by default). With no reachable model the page opens but a question returns an error instead of an answer. Your administrator sets the model under **Admin → AI → AI configuration**. See the [platform administrator guide](platform-administrator.md).
 
 ## What you have now
 

@@ -7,7 +7,7 @@ narrative doc and I did not open the code behind it, the line says **(doc only)*
 Conventions used here:
 - "Standard pipeline" = workflow type `offline`. "Deep pipeline" = workflow type `deep`.
 - Roles are the ranked ladder `VIEWER < TESTER < QA_ENGINEER < QA_LEAD < ADMIN`.
-- "Model" or "language model" = the LLM configured under Settings › AI.
+- "Model" or "language model" = the LLM configured under **Admin → AI → AI configuration**.
 
 ---
 
@@ -29,7 +29,7 @@ knowledge-grounded test generation and an MCP server for external assistants sit
 
 ### 1.1 The four modes
 
-| Mode value | UI label (Settings › AI › Analysis Engine) | What runs |
+| Mode value | UI label (Admin → AI → AI configuration → Analysis Engine) | What runs |
 |---|---|---|
 | `auto` (default) | **Auto** | Trained ML model if one is available, else the language model if a provider is configured and not known to be unavailable, else rules |
 | `llm` | **LLM (AI Agent)** | The language-model path (fast single-call classifier, then the ReAct agent) |
@@ -84,7 +84,7 @@ that has never trained an ML model (fewer than 200 labelled samples) uses the LL
   - `ML_HUMAN_LABEL_FLOOR = 50` (below this many human labels the model reports "bootstrap" maturity)
   - `ML_MODEL_SYNC_ENABLED = True` (model shared through object storage), `ML_MODEL_ALLOW_UNSIGNED = False`
 - Nightly schedule: 03:10 UTC — `backend/app/worker/celery_app.py:242-253`.
-- Where a user finds it: **Settings › AI › AI configuration** (`/settings/ai`), the **ML classifier** card with
+- Where a user finds it: **Admin → AI → AI configuration** (`/settings/ai`), the **ML classifier** card with
   **Train now**. Endpoints `GET /api/v1/settings/ai/ml/status` (QA lead and above) and
   `POST /api/v1/settings/ai/ml/retrain` (ADMIN; a project-bound API key is refused) —
   `backend/app/routers/ml_training.py:3-6`.
@@ -103,7 +103,7 @@ Three steps, in this order (`backend/app/services/agent.py:248-455`):
    `config.py:999`) the answer is returned with `execution_path: "fast_classifier"` and an empty `tools_used`
    (`agent.py:347-395`).
 3. **ReAct agent.** A LangChain ReAct agent with up to 6 tools and a hard cap of 6 iterations
-   (`_REACT_MAX_ITERATIONS = 6`, `agent.py:907`), bounded in time by the Settings › AI timeout (`agent.py:423-438`).
+   (`_REACT_MAX_ITERATIONS = 6`, `agent.py:907`), bounded in time by the **Admin → AI → AI configuration** timeout (`agent.py:423-438`).
 
 The six ReAct tools (`agent.py:226-245`):
 
@@ -163,8 +163,8 @@ agent's prompt, answer and steps are written to a MongoDB audit trail (`agent.py
 
 - What it does: marks an AI result as needing human review when its confidence is below a threshold, and stops
   automation acting on it.
-- Default `AI_CONFIDENCE_THRESHOLD = 80` — `config.py:635`. Changed under **Settings › AI › Pipeline Settings ›
-  Confidence Threshold (0-100)**.
+- Default `AI_CONFIDENCE_THRESHOLD = 80` — `config.py:635`. Changed under
+  **Admin → AI → AI configuration → Pipeline Settings → Confidence Threshold (0-100)**.
 - Rule: `confidence >= threshold` passes; a missing confidence never passes —
   `backend/app/services/confidence_gate.py:83`.
 - Each check is recorded as `{threshold, observed_confidence, passed, source}` where `source` is `ai_config` or
@@ -254,7 +254,7 @@ human correction, through `routing_metadata.mode_used` and `execution_path`. The
 
 ### 2.3 Where it is configured
 
-- UI: **Settings › AI › AI configuration**, route `/settings/ai` (`frontend/src/App.tsx:235`, page
+- UI: **Admin → AI → AI configuration**, route `/settings/ai` (`frontend/src/App.tsx:235`, page
   `frontend/src/pages/settings/AIConfigPage.tsx`). Cards, as named in the user guide: **Analysis Engine**,
   **Model Availability & Fallback Chain**, **LLM Provider**, **Embedding**, **Pipeline Settings**,
   **Knowledge-Grounded Generation**, **Cloud API Keys** (`user-guide/ai-features.md:16-24`).
@@ -299,7 +299,7 @@ Prometheus counters `llm_requests_total` and `llm_request_duration_seconds` (`ll
 ### 2.6 Per-project LLM cost budget
 
 - What it does: meters model spend per project per month and applies a cap.
-- Where: **Settings › AI › LLM cost budget**, route `/settings/billing` (`frontend/src/App.tsx:249`).
+- Where: **Admin → AI → LLM cost budget**, route `/settings/billing` (`frontend/src/App.tsx:249`).
   API `GET/PUT /api/v1/projects/{project_id}/llm-quota` (PUT is ADMIN), `GET /api/v1/projects/{project_id}/llm-usage`,
   `GET /api/v1/billing/overview` — `backend/app/routers/llm_cost_budget.py:53-140`.
 - Feature flag `llm_cost_budget`: **on for a new install** (migration `0207_llm_cost_budget_on_for_new_installs.py`);
@@ -429,7 +429,7 @@ A skipped stage records the reason, for example `Contract Agent feature flag is 
 | Pipeline attempts | `AGENT_PIPELINE_MAX_ATTEMPTS = 5` (ceiling `AGENT_MAX_ATTEMPTS_CEILING = 10`) | `config.py:697-698` |
 | Retry back-off | base `AGENT_RETRY_BASE_SECONDS = 30`, cap `AGENT_RETRY_CAP_SECONDS = 600` | `config.py:701-702` |
 | Per-agent timeout ceiling | `AGENT_MAX_TIMEOUT_CEILING = 600` | `config.py:700` |
-| Model call timeout | `AI_TIMEOUT_SECONDS = 300` (Settings › AI › Timeout) | `config.py:649` |
+| Model call timeout | `AI_TIMEOUT_SECONDS = 300` (**Admin → AI → AI configuration → Timeout**) | `config.py:649` |
 | ReAct iterations | 6 | `services/agent.py:907` |
 | Per-stage timeouts | 30–300 s, declared per capability (default 60) | `agent_capability_registry.py:33,58-89` |
 | Stuck-pipeline reaper | pipelines stale for 30 minutes | `worker/tasks.py:6436` |
@@ -448,7 +448,7 @@ model (`agent_planner.py:827-834`, `backend/app/services/pipeline_budget_service
 | Run page **Evidence** tab (same report and stages for one run) | run detail | project members | `backend/app/routers/agents.py:1568-1645` |
 | **Graph**, **Audit** and **Compare** tabs on a pipeline's stages | `/agents`, `?ptab=audit` | project members | `routers/agents.py:370,1330,1481` (compare, agentic-runtime, replay) |
 | Trigger a standard pipeline | Run ⋯ → **Trigger pipeline**; `POST /api/v1/agents/pipelines/trigger`; bulk `POST /api/v1/agents/pipelines/bulk-trigger` | `QA_ENGINEER`+ | `routers/agents.py:416,881` |
-| **Deep Investigation** page ("Root cause (AI)") | `/deep-investigate`; `POST /api/v1/deep-investigate/{run_id}` | `QA_ENGINEER`+; needs **Deep Investigation** ticked in Settings › AI (`DEEP_INVESTIGATION_ENABLED = True` by default) | `App.tsx:188`; `backend/app/routers/deep_investigation.py:124-130`; `config.py:1003` |
+| **Deep Investigation** page ("Root cause (AI)") | `/deep-investigate`; `POST /api/v1/deep-investigate/{run_id}` | `QA_ENGINEER`+; needs **Deep Investigation** ticked in **Admin → AI → AI configuration** (`DEEP_INVESTIGATION_ENABLED = True` by default) | `App.tsx:188`; `backend/app/routers/deep_investigation.py:124-130`; `config.py:1003` |
 | **Workflow editor**: fork a built-in workflow (`offline`, `deep`, `live`), edit the definition JSON, validate, evaluate, publish, set as project default | `/agents/workflows`; `/api/v1/workflows…` | read and validate: project members; create, edit, evaluate, publish, fork, set default: `QA_LEAD` in the project | `App.tsx:187`; `backend/app/routers/workflows.py:93-424` (roles at `:97,107-108`) |
 | Workflow evaluation sizes | 20 replayed runs by default, 100 on publish | | `backend/app/services/workflow_evaluation_service.py:32-33` |
 | Agent catalog and single-agent invocation | `GET /api/v1/agents/catalog`, `POST /api/v1/agents/{agent_id}/invoke` (async `202`, or sync for cheap deterministic agents), `GET /api/v1/agents/invocations/{id}`; MCP `list_agents`, `get_agent`, `invoke_agent`, `get_invocation` | invoke: `QA_ENGINEER`+ | `routers/agents.py:284-297`; `backend/app/routers/agent_invoke.py:761-1127` |
@@ -497,7 +497,7 @@ and the automatic Investigator run.
 | Decision report | The deep pipeline's final report (verdict, claims, proposed actions, evidence hash), built deterministically and checked by the critic stage | Run **Evidence** tab; `GET /api/v1/runs/{run_id}/decision-reports` | `backend/app/routers/run_intelligence.py:282`; `agents/decision_report_agent.py`; design in `architecture/AGENT_DECISION_REPORT.md` |
 | Report-producing stages | A pipeline that ran `summary`, `root_cause_analysis`, `decision_report` or `report_refinement` produced a report and needs a human review to become `passed` | | `agent_capability_registry.py:106-131` |
 | Human review of AI reports | Each report is a review request: accept, or reject with a reason (`wrong_category`, `unsupported_claim`, `missing_evidence`, `contradiction`, `stale_data`, `other`) | **Inbox › Approvals** (`/my-failures?tab=approvals`); `POST /api/v1/reviews/{review_id}/accept` / `reject` | `backend/app/routers/reviews.py:260-339` (`QA_LEAD`); `backend/app/models/postgres.py:7813-7816` |
-| Review gate enforcement | Off by default (`REVIEW_GATE_ENFORCED = False`): nothing is withheld and every would-be refusal is written to the access audit log. When enforced, an unreviewed AI report is refused on export, share links and notifications, and the release value reads `PENDING_REVIEW` | **Settings › AI › Review gate** (`/settings/review-gate`, ADMIN); `GET/PUT /api/v1/settings/review-gate` | `config.py:589-597`; `frontend/src/App.tsx:238`; `backend/app/routers/app_settings.py:1905-1917` |
+| Review gate enforcement | Off by default (`REVIEW_GATE_ENFORCED = False`): nothing is withheld and every would-be refusal is written to the access audit log. When enforced, an unreviewed AI report is refused on export, share links and notifications, and the release value reads `PENDING_REVIEW` | **Admin → AI → Review gate** (`/settings/review-gate`, ADMIN); `GET/PUT /api/v1/settings/review-gate` | `config.py:589-597`; `frontend/src/App.tsx:238`; `backend/app/routers/app_settings.py:1905-1917` |
 | Decision trail | Why each verdict was reached, per engine | `GET /api/v1/runs/{run_id}/decision-trail`; MCP `get_decision_trail` | `backend/app/routers/decision_trail.py:28-40` |
 | Stage audit | Each stage writes a stage row, timeline events, a decision log, input and output checksums and checkpoints; the pipeline is verified against its plan | `/agents` → **Agent stages** → **Audit**; `GET /api/v1/agents/pipelines/{id}/stages`, `/timeline`, `/agentic-runtime`, `/replay` | `routers/agents.py:1171-1481`; `workflow.py:142-251,1564` |
 | Agent memory | Earlier analyses the agent can recall, kept `AGENT_MEMORY_RETENTION_DAYS = 365` | `GET /api/v1/memory/projects/{project_id}` | `config.py:634`; `backend/app/routers/agent_memory.py:29` |
@@ -560,7 +560,7 @@ and the automatic Investigator run.
 
 - What it does: gives an external AI agent (a CI bot, a scheduled job, an assistant) its own accountable identity
   instead of a person's account.
-- Where: **Settings › AI agents › Agent identities** (`/settings/ai-agents?tab=identities`). API
+- Where: **Admin → AI → AI agents → Agent identities** (`/settings/ai-agents?tab=identities`). API
   `/api/v1/agent-principals` (`backend/app/routers/agent_principals.py:54,139-257`).
 - How it works (`backend/app/core/agent_principals.py:1-21`):
   - An agent is a user row with `principal_type='agent'`, the role `AGENT` and a human **sponsor**.
@@ -614,7 +614,7 @@ and the automatic Investigator run.
   `TESTLOOKUP_MCP_API_KEY_AUTH=true`), or an OAuth token. OAuth sign-in is off by default; it needs
   `TESTLOOKUP_MCP_OAUTH=true` on the MCP server and `MCP_OAUTH_ENABLED=true` on the API
   (`mcp/config.py:76-88`; `backend/app/core/config.py:855`). A person approves each connection in the browser, and
-  an administrator sees and ends connections under **Settings › Connected assistants** (`/settings/assistants`,
+  an administrator sees and ends connections under **Admin → Security & access → Connected assistants** (`/settings/assistants`,
   `frontend/src/App.tsx:257`; `backend/app/routers/oauth.py:389,462-477`). On the network every
   request must carry `Authorization: Bearer <credential>` and it is checked on each request — `mcp/README.md`
   (Authentication).
@@ -707,7 +707,7 @@ from `backend/requirements-ragas.txt` when the image is built with `INSTALL_RAGA
 
 ## 7. AI evaluation and quality
 
-- Where: **Settings › AI › AI evaluation**, route `/settings/ai-eval` (`frontend/src/App.tsx:245`). API prefix
+- Where: **Admin → AI → AI evaluation**, route `/settings/ai-eval` (`frontend/src/App.tsx:245`). API prefix
   `/api/v1/ai-eval` (`backend/app/routers/ai_evaluation.py:53`).
 - Six tabs per the user guide: `overview`, `datasets`, `gate`, `stack`, `tiers`, `reviewer`
   (`user-guide/ai-features.md:123`).

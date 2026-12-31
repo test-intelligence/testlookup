@@ -1,6 +1,6 @@
 # Frequently asked questions
 
-Short answers to common questions. The first half covers features; the second half, from [Problems: sending results](#problems-sending-results) on, covers what to do when something goes wrong. Many answers link to the page with the full details.
+Short answers to common questions. The first half covers features; the second half, from [Problems: sending results](#problems-sending-results) on, covers what to do when something goes wrong. Many answers link to the page with the full details. The one index of symptoms is [Troubleshooting](/docs/troubleshooting#index-by-symptom): a problem answered there has only a link here.
 
 Defaults are those of a new install, and your administrator may have changed them. **Admin** in the sidebar is visible to QA leads and administrators only, and some pages under it are for administrators alone.
 
@@ -50,10 +50,7 @@ curl -X POST "$TESTLOOKUP_URL/api/v1/ingest/file" \
 
 ### Which API key should my pipeline use?
 
-- **A personal key** needs the QA engineer role. Open **My profile** from the account menu, then **My API keys**. Give it the scopes `project:read` and `project:write` to upload results and read the verdict.
-- **A streaming key** is tied to one project, and only an administrator can create it, under **Admin → Project → Streaming API keys**. It can stream and upload results, but it cannot run `testlookup ci-verdict`.
-
-A key is shown once, so store it as a secret in CI straight away. See [API keys](/docs/administration#api-keys).
+A pipeline that uses the CLI needs a **personal key** with the scopes `project:read` and `project:write`. A pipeline that streams results from a reporter needs a **project key**. [API keys](/docs/administration#api-keys) defines both, says where to create each and has the table of which key each client uses.
 
 ### How do I watch tests while they run?
 
@@ -165,7 +162,7 @@ It is the engine's own estimate from 0 to 100, not a measured chance of being ri
 
 ### Can Claude or another AI assistant use TestLookup?
 
-Yes, through the TestLookup MCP server. The assistant acts as you or as an API key, so it can never do more than that account can. Most tools only read. Most of those that change something wait until a person approves them in the browser. Setup steps for each assistant are in the operator guide in the repository (`user-guide/assistant-connectors.md`). See [MCP server](/docs/integrations#mcp-server).
+Yes, through the TestLookup MCP server. The assistant acts as you or as an API key, so it can never do more than that account can. Most tools only read. Most of those that change something wait until a person approves them in the browser. **Admin → Account → My assistants** gives the server address to paste and the steps for ChatGPT, Claude and Claude Desktop; see [My assistants](/docs/administration#my-assistants). What the person who runs the server sets up is in the operator guide in the repository (`user-guide/assistant-connectors.md`). See also [MCP server](/docs/integrations#mcp-server).
 
 ### Will the Fixer change my code?
 
@@ -199,47 +196,23 @@ For good, until an administrator turns on scheduled purging under **Admin → Pr
 
 ### I got a 202, but no run appears
 
-`202` means the upload is queued. Ask what happened to it, using the `task_id` from the answer:
-
-```bash
-curl -s -H "X-API-Key: $TESTLOOKUP_API_KEY" \
-  "$TESTLOOKUP_URL/api/v1/ingest/uploads/<task_id>"
-```
-
-- **`failed`**: `error` gives the reason. A report with no test cases in it fails with `empty_report` and creates no run.
-- **`succeeded`**: the run exists. Check the project selector and the time window on **Runs**.
-- **Any other state**: it is still being processed.
+Answered in [Troubleshooting](/docs/troubleshooting#upload-answers-202-but-no-run-appears).
 
 ### I get a 401 or "Invalid API key"
 
-- **Authentication required**: no key arrived. Send it in the `X-API-Key` header, not as `Authorization: Bearer`.
-- **Invalid API key**: the key is wrong or was cut short.
-- **API key is inactive** or **has expired**: create a new one.
-
-If the CLI ignores `TESTLOOKUP_API_KEY`, a sign-in saved with `testlookup auth login` is being used instead. Set `TESTLOOKUP_PROFILE=env` to use the variable.
+Answered in [Troubleshooting](/docs/troubleshooting#401-or-invalid-api-key).
 
 ### I get a 403 when I upload
 
-The message names the cause:
-
-- **Requires at least QA_ENGINEER role**: you need that role both on the instance and in the project. A key has its owner's role.
-- **You do not have access to this project**: ask a QA lead to add you.
-- **This API key is restricted to a different project**: use a key for the right project.
-- **This API key cannot submit test results**: its scopes only allow reading. Create one with `project:write` or `stream:write`.
-- **Streaming requires a project-scoped API key**: a personal key cannot stream results. Ask an administrator for a streaming key.
+Answered in [Troubleshooting](/docs/troubleshooting#403-when-i-upload).
 
 ### What do 400, 413, 422 and 429 mean?
 
-| Code | Cause | What to do |
-|---|---|---|
-| `400` | The file is empty, or `project_id` or `format` is not valid | Check the path after `file=@` first |
-| `413` | The file is over 50 MB | Split the report |
-| `422` | A field is not valid | The answer names it. In a JSON batch, `status` must be `PASSED`, `FAILED`, `SKIPPED` or `BROKEN`, in capitals |
-| `429` | Too many uploads in a minute for the project | Wait for the time in the `Retry-After` header |
+Answered in [Troubleshooting](/docs/troubleshooting#upload-answers-400-409-413-422-or-429).
 
 ### I get a 503. Should I upload again?
 
-Look for an `X-Upload-Task-ID` header in the answer. If it is there, the upload was saved, so check that task instead of sending the file again. If it is not there, nothing was saved: wait a few seconds and retry. The CLI does this for you.
+Answered in [Troubleshooting](/docs/troubleshooting#upload-answers-503).
 
 ### Why does my run say Stopped?
 
@@ -251,7 +224,7 @@ TestLookup could not call it passed or failed. Either no test was executed, for 
 
 ### Why are my suite names wrong?
 
-The suite name comes from the report. Results without one go to **Default Suite**, followed by the project name. Set the name in your test framework or reporter: renaming a suite only in TestLookup does not change what the next report sends. See [Suite-name resolution](/docs/ingestion#suite-name-resolution).
+Answered in [Troubleshooting](/docs/troubleshooting#suite-names-look-wrong).
 
 ### Why is the Live page empty?
 
@@ -270,11 +243,7 @@ It could not read a complete result, so it does not report a pass. Usual causes:
 
 ### A page is empty. What should I check first?
 
-1. **Project**: is the right one selected? Some pages work on one project only and ask you to pick it.
-2. **Time window**: most pages start at 30 days. Choose a longer one.
-3. **Filters**: clear them.
-
-If your old runs are gone from every page, ask an administrator whether the project was archived. See [Troubleshooting](/docs/troubleshooting).
+Answered in [Troubleshooting](/docs/troubleshooting#a-page-is-empty-check-these-first).
 
 ### Why do two pages show different numbers?
 
@@ -282,15 +251,15 @@ Usually because their time windows differ, so compare those first. After that, l
 
 ### Why does a chart show a dash instead of zero?
 
-There was nothing to measure, for example on a day when every test was skipped. It does not mean zero. **Waiting to retry** means too many charts were requested at once; they load again by themselves.
+Answered in [Troubleshooting](/docs/troubleshooting#a-chart-shows-a-dash-or-not-measured).
 
 ### Tests are failing, but my Inbox is empty
 
-The Inbox lists failures that are assigned to you and still waiting for review. The suites may have another owner, or the failures may be in another project. QA leads and administrators can switch **Scope** to **team** to see everyone's.
+Answered in [Troubleshooting](/docs/troubleshooting#the-inbox-is-empty).
 
 ### Search does not find a failure I know exists
 
-**Keyword** search looks for your exact words in the test name, suite, error message and tags. It does not look in stack traces. Try a shorter, distinctive part of the error message. To search by meaning, choose **Semantic** or **Hybrid**; new results can take up to an hour to appear there. See [Search and discovery](/docs/search).
+Answered in [Troubleshooting](/docs/troubleshooting#search-does-not-find-a-failure-i-know-exists).
 
 ### I renamed a test and lost its history
 
@@ -304,18 +273,15 @@ Several pages were merged, and their old addresses still work. Quarantine and th
 
 ### A flaky test is not flagged
 
-It needs at least 3 results in the last 30 days to be listed, and 5 to get a score. The list is stored, so a QA engineer can press **Refresh** to update it. If your framework retries a test and reports only the final result, TestLookup never sees the failed attempts.
+Answered in [Troubleshooting](/docs/troubleshooting#a-known-flaky-test-is-not-flagged).
 
 ### A test is flagged as flaky, but it is really broken
 
-Look at its history. If it fails every time, treat it as a regression and fix it instead of quarantining it. A **low** confidence label means there are fewer than 10 results, so the evidence is weak.
+Answered in [Troubleshooting](/docs/troubleshooting#a-test-is-flagged-that-is-not-flaky).
 
 ### Quarantine is not working
 
-- **It is only proposed**: it starts when a QA lead approves it. A proposal expires after 7 days.
-- **Earlier failures still count**: only results that arrive after the approval are left out.
-- **It ended**: a check before the end date releases a test that has become stable.
-- **"Quarantine is off for this project"**: an administrator must turn on the `flaky_auto_quarantine` feature flag.
+Answered in [Troubleshooting](/docs/troubleshooting#quarantine-is-not-working).
 
 ### The release says Not evaluated, or did not change after a new run
 
@@ -323,11 +289,11 @@ A release verdict is not updated when new runs arrive. A QA lead must choose **E
 
 ### There is no decision report for my run
 
-**Quick-look decision** means nobody has run a deep investigation yet: choose **Run deep investigation**. If the page says that no verified report is available, the last attempt did not pass its checks, and the panel lists which ones failed.
+Answered in [Troubleshooting](/docs/troubleshooting#there-is-no-decision-report).
 
 ### An export or shared link is refused as pending review
 
-An administrator has made human review of AI reports mandatory. A QA lead accepts the report under **Inbox → Approvals**, then you can try again. See [Review gate](/docs/administration#review-gate).
+Answered in [Troubleshooting](/docs/troubleshooting#an-export-or-shared-link-is-refused-as-pending-review).
 
 ## Problems: AI features
 
@@ -337,11 +303,11 @@ You are probably using rules only. Keyword rules score between 55 and 75, which 
 
 ### The explanations are generic
 
-The built-in rules probably wrote them, because no model was available. Check **Produced by** on the analysis. Once the model works again, run the analysis again.
+Answered in [Troubleshooting](/docs/troubleshooting#the-explanations-are-generic).
 
 ### Ask AI is missing from the sidebar
 
-It appears only in **Auto** or **LLM (AI Agent)** mode, with the `ask_ai_chat` feature flag on. An administrator changes the mode under **Admin → AI → AI configuration**. See [When Ask AI is available](/docs/ask-ai#when-ask-ai-is-available).
+Answered in [Troubleshooting](/docs/troubleshooting#ask-ai-is-missing-from-the-sidebar).
 
 ### The model shows Unreachable or Model Missing
 
@@ -384,7 +350,7 @@ This is a server problem, not a password problem. The message says which part fa
 
 ### I have the right role but still get a 403
 
-Check that you are a member of that project. When you change something, the lower of your instance role and your project role decides. Job roles, such as release manager or developer, open what a viewer opens. With an API key, check its scopes too. See [How your access is worked out](/docs/roles#how-your-access-is-worked-out).
+Answered in [Troubleshooting](/docs/troubleshooting#403-on-something-you-expect-to-see).
 
 ## Problems: integrations and settings
 
@@ -402,7 +368,7 @@ If the open defect already has a Jira issue, TestLookup adds a comment to that i
 
 ### I turned on a feature flag and nothing changed
 
-**Global** must be on: a list of projects alone does not turn a flag on. **Rollout %** must be above 0, and your project must be in the list if there is one. Then wait about 30 seconds. See [Feature flags](/docs/administration#feature-flags).
+Answered in [Troubleshooting](/docs/troubleshooting#a-feature-flag-seems-to-do-nothing).
 
 ## Problems: installation and upgrades
 
@@ -434,7 +400,7 @@ MongoDB is not in the offline bundle, so copy that image to your own registry fi
 
 ## Still stuck?
 
-Read [Troubleshooting](/docs/troubleshooting) for more symptoms, or [Step-by-step workflows](/docs/workflows) for how to do a task from start to finish. When you report a problem, include the build shown in the **?** menu and the exact error message. Leave out passwords and API keys.
+Read [Troubleshooting](/docs/troubleshooting#index-by-symptom) for the index of every symptom, or [Step-by-step workflows](/docs/workflows) for how to do a task from start to finish. When you report a problem, include the build shown in the **?** menu and the exact error message. Leave out passwords and API keys.
 
 ## Related
 

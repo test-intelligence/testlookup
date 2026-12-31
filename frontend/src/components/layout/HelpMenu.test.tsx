@@ -35,7 +35,9 @@ describe('HelpMenu (UX redesign P1)', () => {
     expect(screen.queryByText('v9.9.9')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Help' }))
     const hrefs = screen.getAllByRole('menuitem').map((el) => el.getAttribute('href')).filter(Boolean)
-    expect(hrefs).toEqual(['/getting-started', '/docs', '/docs/charts', '/docs/troubleshooting'])
+    expect(hrefs).toEqual(['/getting-started', '/docs/workflows', '/docs', '/docs/charts', '/docs/troubleshooting'])
+    // The task recipes are the guide's one task-based page: reachable from every page, by name.
+    expect(screen.getByRole('menuitem', { name: 'Step-by-step workflows' })).toHaveAttribute('href', '/docs/workflows')
     expect(await screen.findByText('v9.9.9')).toBeInTheDocument()
   })
 })

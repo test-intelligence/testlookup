@@ -45,6 +45,20 @@ TestLookup is a test intelligence application that you run on your own servers. 
 
 Further down: the [project goals](#project-goals), each [feature area](#features) in detail, and the [benefits for each role](#why-testlookup).
 
+## Start here
+
+Find your situation. Each row names the one document to read first.
+
+| Your situation | Read first | It takes you through |
+|---|---|---|
+| Evaluating TestLookup | [GETTING_STARTED.md](GETTING_STARTED.md) | Running it on one machine with demo projects, looking around, and importing your own report |
+| Installing it for a team | [Deployment guide](docs/operations/deployment.md) | Choosing a deployment mode, then secrets, TLS, backups, upgrades and health checks |
+| A QA engineer on an instance that already runs | [Getting started for QA engineers](docs/product/launch/getting-started/qa-engineer.md) | Triaging a failed run, reading and correcting the analysis, and reviewing flaky tests |
+| A QA lead or release manager | [Getting started for QA leads and release managers](docs/product/launch/getting-started/qa-lead-release-manager.md) | Creating a release, following its test evidence and recording a Go or No-Go decision |
+| An administrator | [Getting started for platform administrators](docs/product/launch/getting-started/platform-administrator.md) | Signing in for the first time, health, projects and people, API keys for CI, feature flags, how AI runs, retention and backups |
+
+Another role (tester, developer, viewer, project or product manager)? The [getting started index](docs/product/launch/getting-started/README.md) has a guide for each. Which page is the main source for each subject is in the [operator guide](user-guide/README.md#one-main-page-per-subject).
+
 ## Quick start
 
 | Way to try it | You need | Wait |
@@ -91,7 +105,7 @@ Both local options serve the dashboard at [localhost:3000](http://localhost:3000
 
 ## Send your first results
 
-From CI, or any machine that can reach the API, upload a report with a project API key (create it under **Settings › Account › My API keys**):
+From CI, or any machine that can reach the API, upload a report with a personal API key (create it under **Admin → Account → My API keys**; [which key for which client](frontend/src/content/guide/administration.md#api-keys)):
 
 ```bash
 curl --fail-with-body http://localhost:8000/api/v1/ingest/file \

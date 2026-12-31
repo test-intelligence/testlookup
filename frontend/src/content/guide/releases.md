@@ -36,7 +36,7 @@ A release can have an **owner**: a person who can work on its project. A release
 
 A project's **active** release (marked **ACTIVE**) is where a run lands when nothing else names its release. A QA lead makes another release active with **Release actions** (**⋯** on the release) → **Set as active release**, then **Make active** in the question that appears under the release; a released or cancelled release cannot be made active. **Delete** (a release) and **Remove phase** ask the same way, in place, and change nothing until you confirm.
 
-**Sync releases** (QA lead, one project selected) pulls releases in from **GitHub milestones** or **Jira fix versions** (optionally with a **Jira project key**; empty uses the configured default). It brings names and links only; phases, gate policy and run attribution stay in TestLookup. A synced release links to its milestone or fix version. While the deployment runs offline (`AI_OFFLINE_MODE`), or the integration has no credential, the sync says why and changes nothing; **Open Settings › Integrations** goes to the integration settings.
+**Sync releases** (QA lead, one project selected) pulls releases in from **GitHub milestones** or **Jira fix versions** (optionally with a **Jira project key**; empty uses the configured default). It brings names and links only; phases, gate policy and run attribution stay in TestLookup. A synced release links to its milestone or fix version. While the deployment runs offline (`AI_OFFLINE_MODE`), or the integration has no credential, the sync says why and changes nothing; **`Open Settings › Integrations`** goes to **Admin → Integrations → Integrations**.
 
 ### Getting runs into a release
 
@@ -116,20 +116,20 @@ Two captions sum up the 12 weeks, each a count over its own denominator: **Ready
 
 **Releases → Gate policies** (`/policies`) holds the rules the gate applies. Each project uses one active policy, or the system default.
 
-A policy has **thresholds** (**GO Threshold**, **NO_GO Threshold**, **Pass Rate Minimum**, **Hard Floor Factor**), **pass-rate bands** (orange, yellow and green lower bounds), **rules**, and optional hard caps and weights.
+A policy has **thresholds** (**Go below risk score**, **No-Go from risk score**, **Pass rate needed for Go (%)**, **No-Go pass-rate factor**), **pass-rate bands** (**Conditional starts at**, **Go starts at**, **Green starts at**), **rules**, and optional hard caps and weights. Each field has a one-line meaning under it.
 
 Use **+ Add Rule** to choose from five rules in any policy. Project policies offer a sixth rule for pull requests.
 
-- **Flaky Recurrence Limit**, **Open Defect Limit** and **Performance regression** take an action of **BLOCK**, **WARN** or **INFO**. **Performance regression** is off until you add it. It checks for slower tests and suites and never triggers on a run with no measured durations.
-- **Dimension Ceiling** takes **BLOCK** or **WARN**.
-- **Override Restrictions** has no action and sets whether a NO_GO may be overridden to GO and how long the override reason must be.
+- **Flaky test limit**, **Open defect limit** and **Performance regression** say what happens **When it fails**: **Block** (the verdict is No-Go), **Warn** (a Go becomes Conditional) or **Note only**. **Performance regression** is off until you add it. It checks for slower tests and suites and never triggers on a run with no measured durations.
+- **Risk dimension limit** takes **Block** or **Warn**.
+- **Override restrictions** has no action and sets whether a No-Go may be overridden to Go and how long the override reason must be.
 - **PR test review (release only)** makes pull request evidence mandatory when an administrator publishes the project policy with this rule enabled. Pending draft decisions, unapproved cases, failed tests and unresolved possible bugs block the release. Missing evidence, including a pull request without an approved passing test, prevents a Go. The rule leaves phase gates and run simulations unchanged.
 
 **Policy Simulator** shows what a policy would decide for a run before you publish it. Choose a run from the policy's project or use **Paste run ID**. For the system default, the list shows runs from the project selected in the top bar.
 
 Policies are versioned: **New Policy** or editing creates a draft, **Save Draft** keeps it, and **Publish** makes it active and deactivates the previous version. Published versions are read-only, and past verdicts keep the policy version they were decided with. The list shows active policies and drafts first; older versions sit under **Past versions**, and when nothing is active it says `No active policy: the built-in rule applies.` A draft that was never published can be removed with **Delete**, which asks in place; a version that was ever published, or that a verdict names, is kept (deactivate it instead). Creating, publishing, deleting drafts and simulating policies needs an **administrator**; QA leads can read them. Writing good policies is covered in the operator guide in the repository (`user-guide/release-gates.md`).
 
-**Versions**, a closed section under a policy's header, lists every version of that policy's scope, newest first (`v4 · Active`, `v3 · Published`, `v5 · Draft`), with its name, who created it and when, and when it was activated. **Open** goes to a version; the one you are on reads **This version**. Tick **Compare** on two versions and **Compare v3 → v4** lists each setting that differs (`GO threshold 20 → 25`, `Pass-rate band yellow_min 95 → 97`, `Hard cap max_flaky_count 10 → 5`, `Rule "Block on P0" added`), or `No settings differ.` Versions and Compare are read-only, for everyone who can open the policy. On a published version an administrator also has **New version from this**: after **Create draft** in the question that appears, it creates a draft with the same scope, name, description and settings, as the next version number, and opens it, so a change starts from what is in force (`Draft v5 created from v4.`).
+**Versions**, a closed section under a policy's header, lists every version of that policy's scope, newest first (`v4 · Active`, `v3 · Published`, `v5 · Draft`), with its name, who created it and when, and when it was activated. **Open** goes to a version; the one you are on reads **This version**. Tick **Compare** on two versions and **Compare v3 → v4** lists each setting that differs (`Go below risk score: 20 → 25`, `Go starts at: 95% → 97%`, `Flaky tests allowed: 10 → 5`, `Rule "Block on P0" added`), or `No settings differ.` Versions and Compare are read-only, for everyone who can open the policy. On a published version an administrator also has **New version from this**: after **Create draft** in the question that appears, it creates a draft with the same scope, name, description and settings, as the next version number, and opens it, so a change starts from what is in force (`Draft v5 created from v4.`).
 
 ### Which line is the target
 
@@ -205,7 +205,7 @@ Two floors then hold the result down, whatever the score says:
 - An open **Critical** or **High** defect anywhere in the project makes it **NO-GO**.
 - A failed test that is not quarantined, and not classed as flaky or infrastructure, allows at most **CONDITIONAL GO**.
 
-Policy rules then apply on top: a **BLOCK** rule that fires forces NO-GO, and a **WARN** rule turns a GO into a CONDITIONAL GO. Rules only ever make the verdict stricter.
+Policy rules then apply on top: a **Block** rule that fires forces No-Go, and a **Warn** rule turns a Go into a Conditional. Rules only ever make the verdict stricter.
 
 ## Pass-rate bands can only make it stricter
 

@@ -6,7 +6,7 @@ Everything here is **local-first**: the MCP server talks to *your* TestLookup ba
 
 ## Connecting your agent
 
-The server lives in the repo's `mcp/` directory and supports three transports. [Connecting AI assistants](assistant-connectors.md) has the steps for each assistant product.
+Main source: [mcp/README.md](../mcp/README.md) for the server and its settings, and [Connecting AI assistants](assistant-connectors.md) for the steps for each assistant product. In short: the server lives in the repo's `mcp/` directory and supports three transports.
 
 - **stdio** — the client launches `python mcp/server.py` as a subprocess. Use for desktop clients and IDEs on the same machine.
 - **Streamable HTTP** — `python mcp/server.py --transport http` listens on port **8002** (`https://your-host/mcp` behind the ingress). Use for networked agents, CI and hosted assistants. Each client must attach its own TestLookup credential.
@@ -15,7 +15,7 @@ The server lives in the repo's `mcp/` directory and supports three transports. [
 Stdio authenticates to the backend with the API key in `TESTLOOKUP_API_KEY`, or as the user in `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD` (JWT auto-login, transparent re-auth on expiry). The network transports have no configured service identity: each client supplies its own access token, or an API key when the server runs with `TESTLOOKUP_MCP_API_KEY_AUTH=true`. **Create a dedicated user for each agent** and give it exactly the role its job needs — see [Security model](#security-model-rbac-and-audit) below.
 
 > **Agent identities.** TestLookup can also register an agent as its own principal, with the AI Agent role, a human
-> sponsor, chosen permissions and project-bound expiring keys (**Settings › AI agents › Agent identities**; see
+> sponsor, chosen permissions and project-bound expiring keys (**Admin → AI → AI agents → Agent identities**; see
 > [Roles and permissions](roles-and-permissions.md#ai-agents)). Those keys work with the REST API (`X-API-Key`)
 > and with the MCP server: as `TESTLOOKUP_API_KEY` on stdio, or as the client's bearer credential on the network
 > once `TESTLOOKUP_MCP_API_KEY_AUTH=true` is set. A dedicated user, as above, is the alternative.
@@ -105,7 +105,7 @@ The credential is configured per client and sent with every request: an access t
 The MCP server holds **no privileges of its own** — every tool call becomes a REST call authenticated as the stdio user or the network caller's bearer token, and the backend enforces role and project membership server-side exactly as it does for the web UI:
 
 - Quarantine writes (propose / approve / reject / release / promote) require **QA_LEAD+**; direct defect submission in TestLookup requires **QA_ENGINEER+**; reassignment requires **QA_LEAD/ADMIN on the failure's project**. An agent logged in as a VIEWER simply gets a 403 — the tools surface the backend's verdict rather than working around it.
-- Every write lands in the audit trail under the agent's user id (quarantine transitions write settings-audit entries; corrections write `ai_feedback` rows; defects record their creator), so "what did the agent do last night?" is answerable from **Settings → Audit**.
+- Every write lands in the audit trail under the agent's user id (quarantine transitions write settings-audit entries; corrections write `ai_feedback` rows; defects record their creator), so "what did the agent do last night?" is answerable from **Admin → Security & access → Audit dashboard**.
 - Humans stay in the loop by design: `propose_quarantine` files a *proposal* for QA Lead review (it cannot quarantine directly), `create_defect` is always read-only and hands off to the authenticated TestLookup creation form, and `promote_ready_quarantines` defaults to a dry-run.
 - Sensitive writes need a browser approval first: `approve_quarantine`, `reject_quarantine`, `release_quarantine`, `promote_ready_quarantines` (when not a dry run), `correct_classification`, `assign_failure`, `set_transition_policy`, `record_fix_outcome`, `invoke_agent`, `generate_compliance_pack`, `get_release_gate` (with `evaluate=true`), `create_share_link` and `request_pr_drafts`. The first call changes nothing and returns a review URL and an `approval_id`. A person opens the URL in a signed-in browser session and approves with a fresh MFA code; the agent then repeats the call with the same arguments and the `approval_id`. In the recipes below, each of these steps includes that approval. See [mcp/README.md](../mcp/README.md).
 

@@ -228,6 +228,8 @@ changes.
 
 ## Troubleshooting
 
+This section is listed in the one index of symptoms, [Troubleshooting](../../frontend/src/content/guide/troubleshooting.md#index-by-symptom) in the in-app guide; look there for a symptom that is not below.
+
 | Symptom | Fix |
 |---|---|
 | The deploy stops in Step 0 naming the Traefik label | No `kube-system` pod carries `app.kubernetes.io/name=traefik`. Check `kubectl -n kube-system get pods --show-labels`; with another ingress controller add a site patch for `allow-traefik-ingress` and set `SKIP_TRAEFIK_LABEL_CHECK=true` |

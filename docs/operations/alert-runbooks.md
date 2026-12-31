@@ -10,7 +10,7 @@ These are the same for most alerts.
 
 - **Health:** `GET /health/ready` answers for the critical dependencies and `GET /health/details` lists every dependency with its own status.
 - **Metrics:** the Grafana dashboard **TestLookup — Overview** has a row per area named below. **TestLookup — Alert signals** graphs every other signal an alert reads; each of its panels names the alert it explains.
-- **In the application:** an administrator can open [Settings → System health](system-health.md) for the dependency checks, the alerts Prometheus holds now and links to the tools below.
+- **In the application:** an administrator can open [Admin → System → System health](system-health.md) for the dependency checks, the alerts Prometheus holds now and links to the tools below.
 - **Logs:** application logs are JSON and carry `request_id`. [Persistent application logs and trace correlation](log-storage.md) explains the labels and safe queries.
 - **One request:** a server-error message in the app ends with a Reference ID. That is the request's `X-Request-ID`, and it is the `request_id` in the logs.
 - **Traces:** see [Persistent Jaeger reference](persistent-jaeger.md).
@@ -273,7 +273,7 @@ For any of them, check first whether several fire together. Several at once mean
 
 More than 5% of outbound webhook delivery attempts ended in failure over 15 minutes. A receiver that fails and then succeeds on retry does not count.
 
-1. Open **Settings → Webhooks** and read the delivery history for the failing subscription and its last error.
+1. Open **Admin → Integrations → Outbound webhooks** and read the delivery history for the failing subscription and its last error.
 2. A steady 4xx means the receiver rejects the request: its address, secret or expected format changed.
 3. Pause the subscription until the receiver is fixed, then replay the failed deliveries. Details: [integrations.md](integrations.md).
 
