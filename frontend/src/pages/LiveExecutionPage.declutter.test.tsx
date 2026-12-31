@@ -49,7 +49,7 @@ describe('LiveExecutionPage — no decorative workflow', () => {
   it('renders no workflow panel, stage strip, confidence pill or always-empty Cost tile', () => {
     render(<MemoryRouter><LiveExecutionPage /></MemoryRouter>)
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Live Execution' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Live' })).toBeInTheDocument()
     expect(screen.queryByText('Live execution workflow')).toBeNull()
     expect(screen.queryByText(/Connection health → run monitoring/)).toBeNull()
     expect(screen.queryByText(/selected stage/i)).toBeNull()

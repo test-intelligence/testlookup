@@ -58,16 +58,18 @@ describe('FirstRunGuide', () => {
       })
     })
 
-    it('warns that Flaky coach needs a project before the click', () => {
+    it('warns that Flaky tests needs a project before the click', () => {
       renderGuide()
       expect(screen.getByText(/pick a project/)).toBeTruthy()
     })
 
-    it('warns about API Keys in the title, not mid-sentence', () => {
+    it('warns about Streaming API keys in the title, not mid-sentence', () => {
       // The visible qualifier would land inside "Generate a project key under
-      // Settings -> API Keys and pass it as X-API-Key".
+      // Admin → Project → Streaming API keys and pass it as X-API-Key".
+      // Issue 991: only an administrator is sent to the project's keys now.
+      signInAs('ADMIN')
       renderGuide()
-      const link = screen.getByRole('link', { name: /API Keys/ })
+      const link = screen.getByRole('link', { name: /Streaming API keys/ })
       expect(link.getAttribute('title')).toMatch(/one project at a time/)
     })
 
@@ -78,11 +80,12 @@ describe('FirstRunGuide', () => {
         activeProjectId: 'p-1',
         activeProject: { id: 'p-1', name: 'Checkout' } as never,
       })
+      signInAs('ADMIN')
       renderGuide()
 
       expect(screen.queryByText(/pick a project/)).toBeNull()
       expect(
-        screen.getByRole('link', { name: /API Keys/ }).getAttribute('title'),
+        screen.getByRole('link', { name: /Streaming API keys/ }).getAttribute('title'),
       ).toBeNull()
     })
   })
@@ -95,7 +98,7 @@ describe('FirstRunGuide', () => {
     expect(
       screen.getByText('testlookup upload file results.xml -p <project-id> -b <build>'),
     ).toBeInTheDocument()
-    expect(screen.getByText(/explore the intelligence/i)).toBeInTheDocument()
+    expect(screen.getByText(/read what it found/i)).toBeInTheDocument()
   })
 
   // D-09: the release install has no Makefile, so step 1 cannot offer only `make quickstart`.
@@ -127,17 +130,20 @@ describe('FirstRunGuide', () => {
 
   it('links to the key first-insight destinations', () => {
     renderGuide()
-    expect(screen.getByRole('link', { name: /failure analysis/i })).toHaveAttribute('href', '/failures')
-    expect(screen.getByRole('link', { name: /flaky coach/i })).toHaveAttribute('href', '/flaky')
-    // The "Release gate" button is the release-risk gate feature (the Sidebar's
-    // "Release Gate" → /release-gate, a role-open route), NOT the management-only
+    // Issue 991: the links say the sidebar's names ("Failure analysis" and "Flaky coach" are retired).
+    expect(screen.getByRole('link', { name: 'Failures' })).toHaveAttribute('href', '/failures')
+    expect(screen.getByRole('link', { name: 'Flaky tests' })).toHaveAttribute('href', '/flaky')
+    expect(screen.queryByText(/flaky coach/i)).toBeNull()
+    expect(screen.queryByText(/failure analysis/i)).toBeNull()
+    // The "Run gate" button (the sidebar's name for it since issue 991; it read "Release gate")
+    // is the gate of one run (/release-gate, a role-open route), NOT the management-only
     // Releases-workflow CRUD page at /releases. Regression: it linked to
     // /releases — a different feature, AND a route gated to QA_LEAD/ADMIN, so a
     // fresh ENGINEER/viewer self-hoster clicking it during first-run was
     // silently bounced to /overview. The other two buttons already match their
     // feature routes (/failures, /flaky-coach); this brings the third in line.
-    expect(screen.getByRole('link', { name: /release gate/i })).toHaveAttribute('href', '/release-gate')
-    expect(screen.getByRole('link', { name: /release gate/i })).not.toHaveAttribute('href', '/releases')
+    expect(screen.getByRole('link', { name: 'Run gate' })).toHaveAttribute('href', '/release-gate')
+    expect(screen.getByRole('link', { name: 'Run gate' })).not.toHaveAttribute('href', '/releases')
   })
 
   it('offers an in-app path to the guided setup checklist', () => {
@@ -145,7 +151,8 @@ describe('FirstRunGuide', () => {
     // /getting-started onboarding flow — an internal, offline-safe route,
     // not only the external GETTING_STARTED.md docs link.
     renderGuide()
-    expect(screen.getByRole('link', { name: /setup checklist/i })).toHaveAttribute(
+    // Issue 991: named as the Help menu names it ("Setup checklist" was a third name for the page).
+    expect(screen.getByRole('link', { name: 'Getting started' })).toHaveAttribute(
       'href',
       '/getting-started',
     )
@@ -302,12 +309,14 @@ describe('FirstRunGuide', () => {
     }
   })
 
-  it('points to the API Keys settings page for the credential the CI curl needs', () => {
+  it('points to the Streaming API keys page for the credential the CI curl needs', () => {
     // The ingest curl sends X-API-Key; a new self-hoster has no key yet. The
     // guide must hand off to /settings/api-keys — the in-app, project-scoped
     // key generator — so the copied command is actually runnable.
+    // Issue 991: the self-hoster is the administrator, the one role that can generate there.
+    signInAs('ADMIN')
     renderGuide()
-    expect(screen.getByRole('link', { name: /Settings → API Keys/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Admin → Project → Streaming API keys' })).toHaveAttribute(
       'href',
       '/settings/api-keys',
     )
@@ -534,17 +543,35 @@ describe('FirstRunGuide', () => {
  * own (`/settings/my-api-keys`); a viewer or a tester can own none.
  */
 describe('FirstRunGuide key hint by role (D-68)', () => {
-  it('a QA lead keeps the project keys page', () => {
-    signInAs('QA_LEAD')
+  it('an administrator is sent to the project keys page, by its name on screen', () => {
+    signInAs('ADMIN')
     renderGuide()
-    expect(screen.getByRole('link', { name: /Settings → API Keys/ })).toHaveAttribute('href', '/settings/api-keys')
+    expect(screen.getByRole('link', { name: 'Admin → Project → Streaming API keys' })).toHaveAttribute('href', '/settings/api-keys')
+    expect(screen.getByText(/Generate a project key under/)).toBeInTheDocument()
   })
 
-  it('a QA engineer is sent to their own keys', () => {
+  it('a QA lead is sent to their own keys: only an administrator can generate a project key', () => {
+    signInAs('QA_LEAD')
+    renderGuide()
+    expect(screen.getByRole('link', { name: 'Admin → Account → My API keys' })).toHaveAttribute('href', '/settings/my-api-keys')
+    expect(screen.getByText(/Generate a key of your own under/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Streaming API keys/ })).toBeNull()
+  })
+
+  it('a QA engineer is sent to their own keys, through My profile (their sidebar has no Admin)', () => {
     signInAs('QA_ENGINEER')
     renderGuide()
-    expect(screen.getByRole('link', { name: /Settings → My API keys/ })).toHaveAttribute('href', '/settings/my-api-keys')
-    expect(screen.queryByRole('link', { name: /Settings → API Keys/ })).toBeNull()
+    expect(screen.getByRole('link', { name: 'My profile → My API keys' })).toHaveAttribute('href', '/settings/my-api-keys')
+    expect(screen.queryByRole('link', { name: /Streaming API keys/ })).toBeNull()
+  })
+
+  it('no role is shown the retired name "Settings"', () => {
+    for (const role of ['ADMIN', 'QA_LEAD', 'QA_ENGINEER']) {
+      signInAs(role)
+      const { unmount } = renderGuide()
+      expect(screen.queryByText(/Settings →/)).toBeNull()
+      unmount()
+    }
   })
 
   it.each(['VIEWER', 'TESTER'])('a %s gets no key link, and is told who can upload', (role) => {
@@ -552,5 +579,18 @@ describe('FirstRunGuide key hint by role (D-68)', () => {
     renderGuide()
     expect(screen.queryByRole('link', { name: /API Keys/i })).toBeNull()
     expect(screen.getByText(/Ask a QA engineer or a QA lead to upload the first report/)).toBeInTheDocument()
+  })
+})
+
+/**
+ * Issue 987: the card's CLI command needs a CLI that already knows the server
+ * and holds a key. The whole path is Getting started's "Upload from the CLI".
+ */
+describe('FirstRunGuide link to Upload from the CLI (issue 987)', () => {
+  it('points step 2 at the panel on Getting started', () => {
+    renderGuide({ projectId: 'p1', projectName: 'Payments' })
+    const line = screen.getByTestId('first-run-cli-panel')
+    expect(line).toHaveTextContent('First time with the CLI? Upload from the CLI has the commands for this server, from install to a first run.')
+    expect(screen.getByRole('link', { name: 'Upload from the CLI' })).toHaveAttribute('href', '/getting-started#upload-from-the-cli')
   })
 })

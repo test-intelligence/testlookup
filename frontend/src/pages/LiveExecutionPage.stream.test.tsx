@@ -81,7 +81,7 @@ const show = () => render(
     <MemoryRouter><LiveExecutionPage /></MemoryRouter>
   </SWRConfig>,
 )
-const loaded = () => screen.findByRole('heading', { level: 1, name: 'Live Execution' })
+const loaded = () => screen.findByRole('heading', { level: 1, name: 'Live' })
 const feed = () => screen.getByRole('complementary', { name: 'Pipeline events' })
 
 describe('the connection', () => {
@@ -91,7 +91,7 @@ describe('the connection', () => {
     expect(socket().url).toMatch(/\/ws\/live\/p1$/)
     expect(screen.getByText('Connecting…')).toBeInTheDocument()
     open()
-    expect(screen.getByText('Live')).toBeInTheDocument()
+    expect(screen.getByText('Connected')).toBeInTheDocument()
     expect(socket().sent).toEqual([{ type: 'auth', token: 'zz-first', last_event_id: null, protocol: 2 }])
     deliver(started('main-10', '1730460000100-0'))
 
@@ -107,7 +107,7 @@ describe('the connection', () => {
     expect(FakeSocket.all).toHaveLength(2)
     open()
     expect(socket().sent).toEqual([{ type: 'auth', token: 'zz-second', last_event_id: '1730460000100-0', protocol: 2 }])
-    expect(screen.getByText('Live')).toBeInTheDocument()
+    expect(screen.getByText('Connected')).toBeInTheDocument()
   })
 
   it('answers the heartbeat; control and broken frames add no event, and the next good one does', async () => {
@@ -285,7 +285,7 @@ describe('what the page is about', () => {
     await act(async () => answer({ sessions: stored.p1, count: 1 } as never))
     act(() => left.onclose?.())
     expect(screen.queryAllByText('main-9')).toEqual([])
-    expect(screen.getByText('Live')).toBeInTheDocument()
+    expect(screen.getByText('Connected')).toBeInTheDocument()
     await pass(6000)
     expect(FakeSocket.all).toHaveLength(2)
   })

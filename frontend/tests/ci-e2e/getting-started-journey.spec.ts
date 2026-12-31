@@ -10,6 +10,10 @@
  *    skipped (Restore replaces Set Up) and the line adds "· 1 skipped", with no reload and no toast; Restore sends
  *    exactly one `POST …/restore` with the same key, and the step is pending again (Set Up is back).
  *
+ *  - Issue 987: the page says whose steps these are ("Setup steps for Checkout"), and "Upload from the CLI" below the
+ *    steps holds this server's wheel, `testlookup init` with this address and the project's name, and the upload;
+ *    no key is in it. A viewer and a tester, who cannot send results, get one sentence instead of commands.
+ *
  * The fixture answers as `onboarding_service` does since D-127: a skipped step is not counted done, and the
  * percentage is over the steps not skipped.
  *
@@ -32,7 +36,7 @@ const STEPS: { key: string; label: string; description: string; status: StepStat
   { key: 'upload_run', label: 'Upload a test run', description: 'Send results from CI or the CLI.', status: 'completed', completed_at: '2026-09-11T09:00:00Z' },
   { key: 'connect_jira', label: 'Connect Jira', description: 'Link defects to issues.', status: 'pending', completed_at: null },
   { key: 'connect_telemetry', label: 'Stream live results', description: 'Watch runs as they happen.', status: 'pending', completed_at: null },
-  { key: 'view_intelligence', label: 'Open Run Intelligence', description: 'Read the AI report of a run.', status: 'pending', completed_at: null },
+  { key: 'view_intelligence', label: "Open a Run's Analysis", description: 'Open the Analysis tab of a test run', status: 'pending', completed_at: null },
 ]
 
 /** The server's status for a set of step states (D-127: skipped is not done; the share is over the open steps). */
@@ -65,12 +69,15 @@ function onboardingWorld() {
     [`${BASE}/detect`, () => statusOf(states), 'POST'],
     [`${BASE}/skip`, write('skipped'), 'POST'],
     [`${BASE}/restore`, write('pending'), 'POST'],
+    // Issue 987: the "Upload from the CLI" panel asks which CLI install this server offers.
+    ['/api/v1/sdk/cli/info', () => ({ available: true, version: '1.4.0', filename: 'testlookup_cli-1.4.0-py3-none-any.whl', download_url: '/api/v1/sdk/cli/download', sha256: 'a'.repeat(64) })],
     ...LAYOUT,
   ]
   return { handlers, writes }
 }
 
-const ready = (p: Page) => p.getByRole('heading', { level: 1, name: 'Getting Started', exact: true })
+// Issue 991: the page is titled as the Help menu names it, "Getting started" (it read "Getting Started").
+const ready = (p: Page) => p.getByRole('heading', { level: 1, name: 'Getting started', exact: true })
 const toasts = (page: Page) => page.locator('div[style*="z-index: 9999"] [role="status"]')
 /** A step's card, by its label. */
 const card = (page: Page, label: string): Locator =>
@@ -92,6 +99,11 @@ for (const user of [VIEWER, TESTER]) {
       await expect(integration.getByRole('button', { name: /^View/ })).toHaveCount(0)
       await expect(integration.getByText('A QA Lead or Administrator must configure this integration. Ask your project lead to complete this step.')).toBeVisible()
     }
+    // Issue 987: the panel is there for every role; a role that cannot send results gets a sentence, not commands.
+    const panel = page.getByTestId('cli-upload-panel')
+    await expect(panel.getByRole('heading', { level: 2, name: 'Upload from the CLI', exact: true })).toBeVisible()
+    await expect(panel.getByTestId('cli-upload-role')).toBeVisible()
+    await expect(panel.getByText('testlookup init', { exact: false })).toHaveCount(0)
     // S-D-7: skip and restore change the whole team's checklist, so they are a QA lead's.
     await expect(page.getByTitle('Skip this step')).toHaveCount(0)
     await expect(page.getByTitle('Restore this skipped step')).toHaveCount(0)
@@ -107,6 +119,19 @@ test('/getting-started as a QA lead: Skip and Restore each send one write and re
   const { api, errors } = await openRollout(page, '/getting-started', { handlers: world.handlers, ready, user: QA_LEAD })
   await expect(labels(page)).toHaveText(STEPS.map((s) => s.label))
   await expect(page.getByText(/^2 of 5\s+steps completed$/)).toBeVisible()
+
+  // Issue 987: whose steps these are, and the commands for a first upload with this deployment's own values.
+  await expect(page.getByTestId('onboarding-project-line')).toContainText('Setup steps for Checkout')
+  const panel = page.getByTestId('cli-upload-panel')
+  const origin = new URL(page.url()).origin
+  await expect(panel.locator('ol code')).toHaveText([
+    `pip install ${origin}/api/v1/sdk/cli/download`,
+    `testlookup init --url ${origin} --project Checkout`,
+    'testlookup upload results.xml',
+  ])
+  await expect(panel.getByTestId('cli-upload-key').getByRole('link')).toHaveAttribute('href', '/settings/my-api-keys')
+  await expect(panel.getByTestId('cli-upload-runner').getByRole('link', { name: 'Connect a test runner' })).toHaveAttribute('href', '/live#connect-a-test-runner')
+  await expect(panel).not.toContainText('qai_')
 
   const jira = card(page, 'Connect Jira')
   await expect(jira.getByRole('button', { name: 'Set Up' })).toBeVisible()

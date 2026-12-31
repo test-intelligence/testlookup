@@ -137,8 +137,8 @@ export const DEMO_INSTALL_COMMAND =
  * endpoint accepts either (see `get_api_key_context` in `backend/app/core/deps.py`),
  * but a CI runner needs a long-lived, project-scoped credential — exactly what a
  * project API key is — not the short-lived login-session bearer token from the
- * quickstart. The self-host generates one under Settings → API Keys, and the UI
- * links there right below this command.
+ * quickstart. An administrator generates one under Admin → Project → Streaming
+ * API keys; the UI links the page for the reader's role right below this command.
  *
  * `ingestUrl` is the absolute endpoint the running UI already reaches its
  * backend at (see {@link backendUrl} in `services/api.ts`). Passing it makes the
@@ -238,8 +238,8 @@ export function buildSteps(
     },
     {
       n: 3,
-      title: 'Then explore the intelligence',
-      body: 'Once a run lands, dig into clustered failures, the flaky coach, and the release-risk gate.',
+      title: 'Then read what it found',
+      body: "Once a run lands, open its Analysis tab, then Failures, Flaky tests and the Release gate.",
     },
   ]
 }

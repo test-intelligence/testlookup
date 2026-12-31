@@ -95,7 +95,7 @@ const MANY = [
 const overview = (source: Run[]): ApiHandlers => [['/api/v1/runs', serverRuns(source)], ...OVERVIEW_ON]
 const runsPage = (source: Run[]): ApiHandlers => [['/api/v1/runs', serverRuns(source)], ...RUNS_PAGE]
 
-const dashboard = (page: Page) => page.getByRole('heading', { level: 1, name: 'Dashboard' })
+const dashboard = (page: Page) => page.getByRole('heading', { level: 1, name: 'Home' })
 const subtitle = (page: Page) => page.getByText(/latest suite /)
 
 test('GPT-6\'s three runs: the Dashboard names the suite of the run received last, and Runs lists that run first', async ({ page }) => {

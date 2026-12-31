@@ -28,7 +28,7 @@ for (const theme of THEMES_WITH_PAPER) {
     const { api, errors } = await openRollout(page, '/overview', {
       theme,
       handlers: OVERVIEW_ON,
-      ready: (p) => p.getByRole('heading', { level: 1, name: 'Dashboard' }),
+      ready: (p) => p.getByRole('heading', { level: 1, name: 'Home' }),
     })
 
     const kpis = ancestorWithClass(page.getByText('Total executions', { exact: true }), 'grid')

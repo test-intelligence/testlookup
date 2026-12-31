@@ -45,7 +45,7 @@ import { OVERVIEW_ON, PROJECT_ID, TOP_FAILING_PATH } from '../visual/production/
 import { expectNoBlockingViolations } from '../lib/axe-gate'
 
 const P = PROJECT_ID
-const ready = (p: Page) => p.getByRole('heading', { level: 1, name: 'Dashboard' })
+const ready = (p: Page) => p.getByRole('heading', { level: 1, name: 'Home' })
 
 /** The four sections, by `data-catalogue-section`, with their frame titles. */
 const SECTIONS: [string, string][] = [

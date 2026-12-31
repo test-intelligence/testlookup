@@ -9,6 +9,10 @@ import { KPI_STRIP_COLUMNS } from '@/components/ui/KpiStrip'
 
 // W17 DEV-02: the first-run guide asks for the deployment's CLI wheel; none here.
 vi.mock('@/hooks/useCliWheel', () => ({ useCliWheel: () => ({ data: undefined }) }))
+// Issue 987: the first-sign-in card has its own tests; here only where it is mounted.
+vi.mock('@/components/onboarding/RoleOrientationCard', () => ({
+  default: () => <div data-testid="role-orientation-mount" />,
+}))
 
 /** The router's current query string, for the `?tab=` tests. */
 function LocationProbe() {
@@ -419,7 +423,7 @@ describe('OverviewPage', () => {
     )
 
     const banner = await findBanner()
-    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument()
     // The ribbon's four invented stages (and the heading that named it) are
     // gone, and the verdict no longer shares a row with anything.
     expect(screen.queryByText(/Quality workflow/i)).toBeNull()
@@ -1174,7 +1178,7 @@ describe('OverviewPage — first-run guide dismissal is scoped to the project', 
     expect(await screen.findByText(/Welcome to TestLookup/i)).toBeInTheDocument()
     // UX redesign P3 (spec §5, Home): an empty project shows ONLY the guide,
     // under the title — no verdict, no five zero tiles, no empty charts.
-    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Release readiness' })).toBeNull()
     expect(document.querySelector('[data-kpi-strip]')).toBeNull()
     expect(document.querySelector('[data-primary]')).toBeNull()
@@ -1587,7 +1591,7 @@ describe('OverviewPage — the catalogue row (VIZ-408)', () => {
     useTimeWindowStore.getState().setDays(30)
     // The suite filter sits beside it, and the help topic is the dashboards page.
     expect(within(header).getByTitle('Filter dashboard metrics by test suite')).toBeInTheDocument()
-    expect(within(header).getByRole('button', { name: 'Help: Dashboard' })).toHaveAttribute('data-help-topic', 'dashboards')
+    expect(within(header).getByRole('button', { name: 'Help: Home' })).toHaveAttribute('data-help-topic', 'dashboards')
   })
 
   it('opens and closes "How this verdict is decided" below the charts', async () => {
@@ -1897,5 +1901,70 @@ describe("OverviewPage — the latest suite is the newest run's (D-0022)", () =>
     runsState.windowed = [...buildOrdered()].reverse()
     renderPage()
     expect(await screen.findByText(/latest suite GPT6 W3 synthetic/)).toBeInTheDocument()
+  })
+})
+
+/**
+ * Issue 987: a person who joins a deployment that already has data gets the
+ * first-sign-in card on Home. An empty project already shows the first-run
+ * guide in place of the page, so the two never appear together.
+ */
+describe('OverviewPage — the first-sign-in card and the first-run guide never appear together', () => {
+  beforeEach(() => {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i)
+      if (k && k.startsWith(FIRST_RUN_DISMISS_KEY)) localStorage.removeItem(k)
+    }
+  })
+
+  function renderHome() {
+    render(
+      <MemoryRouter initialEntries={['/overview']}>
+        <Routes>
+          <Route path="/overview" element={<OverviewPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+  }
+
+  it('a project with runs mounts the card under the page header', async () => {
+    const { useDashboardSummary, useTrendData } = await import('@/hooks/useMetrics')
+    mockDashboardData(useDashboardSummary, useTrendData)
+    runsState.windowed = [{ id: 'r1', created_at: new Date().toISOString() }]
+    runsState.newest = [{ id: 'r1', created_at: new Date().toISOString() }]
+    runsState.everHad = undefined
+
+    renderHome()
+
+    const mount = await screen.findByTestId('role-orientation-mount')
+    const header = document.querySelector('[data-page-header]') as HTMLElement
+    expect(header.compareDocumentPosition(mount) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByText(/Welcome to TestLookup/i)).toBeNull()
+  })
+
+  it('a project with no runs shows the first-run guide and does not mount the card', async () => {
+    const { useDashboardSummary, useTrendData } = await import('@/hooks/useMetrics')
+    mockDashboardData(useDashboardSummary, useTrendData)
+    ;(useDashboardSummary as ReturnType<typeof vi.fn>).mockReturnValue({
+      data: {
+        release_readiness: 'GREEN',
+        total_executions_7d: { value: 0 },
+        avg_pass_rate_7d: { value: 0 },
+        active_defects: { value: 0 },
+        flaky_test_count: { value: 0 },
+        new_failures_24h: { value: 0 },
+        avg_duration_ms: { value: 0 },
+      },
+      isLoading: false,
+    })
+    ;(useTrendData as ReturnType<typeof vi.fn>).mockReturnValue({ data: { data: [] }, isLoading: false })
+    runsState.windowed = []
+    runsState.newest = []
+    runsState.everHad = undefined
+
+    renderHome()
+
+    expect(await screen.findByText(/Welcome to TestLookup/i)).toBeInTheDocument()
+    expect(screen.queryByTestId('role-orientation-mount')).toBeNull()
   })
 })

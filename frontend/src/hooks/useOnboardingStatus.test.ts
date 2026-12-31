@@ -62,6 +62,7 @@ describe('useOnboardingStatus', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false))
     expect(result.current.status).toBeNull()
+    expect(result.current.error).toBeUndefined()
     expect(onboardingService.detectProgress).not.toHaveBeenCalled()
   })
 
@@ -76,5 +77,7 @@ describe('useOnboardingStatus', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not load onboarding status'))
     expect(result.current.status).toBeNull()
     expect(result.current.isLoading).toBe(false)
+    // Issue 987: the page tells a failed load from "no project yet" by this, and offers Retry.
+    expect(result.current.error).toBeInstanceOf(Error)
   })
 })

@@ -117,6 +117,10 @@ export async function seedSession(page: Page, seed: SessionSeed) {
       localStorage.setItem('testlookup-active-project', JSON.stringify({ state: { activeProjectId: projectId }, version: 0 }))
       localStorage.setItem('testlookup-time-window', JSON.stringify({ state: { days }, version: 3 }))
       localStorage.setItem('testlookup-theme', JSON.stringify({ state: { theme }, version: 0 }))
+      // Issue 987: this user closed Home's first-sign-in card on this browser, so Home draws the page the
+      // specs were written for and asks nothing for the card (`orientationSeenKey`, roleOrientation.ts).
+      // A spec about the card removes the key and answers `GET /api/v1/auth/me/dismissals` itself.
+      if (typeof user.id === 'string') localStorage.setItem(`tl_first_sign_in_orientation_dismissed:${user.id}`, '1')
     },
     { user: seed.user, projectId: seed.projectId, days: seed.days ?? 30, theme: seed.theme },
   )
@@ -225,6 +229,9 @@ const whitelist = (flags: FlagMap): ApiHandlers => [
   // The sidebar's Runs live dot (UX redesign P1), on every page: no run live.
   // A page that reads live sessions itself (Live) answers it in its handlers.
   ['/api/v1/stream/active', () => ({ sessions: [], count: 0 })],
+  // Issue 987: Home's first-sign-in card, for a spec that signs in through the form (no seeded session):
+  // already dismissed by this user. A spec about the card, or about the retention prompt, answers it itself.
+  ['/api/v1/auth/me/dismissals', () => ({ dismissed: ['first_sign_in_orientation'] })],
 ]
 
 const API_PATH = /^\/(api|ws|webhooks)(\/|$)/

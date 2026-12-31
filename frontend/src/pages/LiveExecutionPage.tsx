@@ -29,8 +29,8 @@
  * - SWR polling GET /api/v1/stream/active (5 s interval, 10 s when WS open)
  * - WebSocket   /ws/live/{projectId} (push updates, merges into local state)
  */
-import { useState, useMemo, useCallback } from 'react'
-import { Link } from 'react-router-dom'
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import {
   Activity,
   AlertTriangle,
@@ -71,6 +71,7 @@ import { runBuildLabel } from '@/utils/runOption'
 import { LIVE_FRAME_INTERVAL_MS } from '@/types/liveFrames'
 import { useSuiteOptions } from '@/hooks/useSuiteOptions'
 import type { LiveSessionState } from '@/types/live-stream'
+import { CONNECT_RUNNER_ID } from '@/components/onboarding/cliUploadCommands'
 import DataUnavailable from '@/components/ui/DataUnavailable'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import PageShell from '@/components/layout/PageShell'
@@ -158,7 +159,8 @@ function relativeTime(ts: number): string {
 
 function WsStatusBadge({ status }: { status: string }) {
   const configs = {
-    open:       { icon: Wifi,    label: 'Live',        cls: 'text-[var(--status-passed-ink)]' },
+    // "Connected", not "Live": the page is titled Live (issue 991), and one word has one meaning on a screen.
+    open:       { icon: Wifi,    label: 'Connected',   cls: 'text-[var(--status-passed-ink)]' },
     connecting: { icon: Radio,   label: 'Connecting…', cls: 'text-[var(--status-broken-ink)] animate-pulse' },
     error:      { icon: WifiOff, label: 'Error',       cls: 'text-[var(--status-failed-ink)]' },
     closed:     { icon: WifiOff, label: 'Reconnecting…', cls: 'text-[var(--color-text-muted)]' },
@@ -446,6 +448,23 @@ export default function LiveExecutionPage() {
   const [showRawSessions, setShowRawSessions] = useState(false)
   const { options: suiteOptions } = useSuiteOptions(7)
 
+  // Issue 987: the "Connect a test runner" guide sat collapsed at the bottom
+  // while the empty table said only "Start a test run with the client SDK."
+  // The empty table now has a button that opens the guide and scrolls to it,
+  // and `/live#connect-a-test-runner` (Getting started links there) opens it too.
+  const { hash } = useLocation()
+  const arrivedForGuide = hash === `#${CONNECT_RUNNER_ID}`
+  const [guideOpen, setGuideOpen] = useState(arrivedForGuide)
+  const guideRef = useRef<HTMLElement>(null)
+  const showGuide = useCallback(() => {
+    setGuideOpen(true)
+    // After the section has opened, so its steps are on screen and not only its header.
+    window.requestAnimationFrame(() => guideRef.current?.scrollIntoView?.({ block: 'start' }))
+  }, [])
+  useEffect(() => {
+    if (arrivedForGuide) guideRef.current?.scrollIntoView?.({ block: 'start' })
+  }, [arrivedForGuide])
+
   const recentEvents = useMemo(() => {
     if (suiteNames.length === 0) return rawRecentEvents
     const matchesAny = (value: string | null | undefined) =>
@@ -705,7 +724,7 @@ export default function LiveExecutionPage() {
       <PageShell className="space-y-4">
         <PageHeader
           compact
-          title="Live Execution"
+          title="Live"
           subtitle={subtitle}
           helpTopic={HELP_TOPIC}
           actions={<div data-page-toolbar="" className="flex flex-wrap items-center gap-3 text-xs">{scopeControls}</div>}
@@ -720,7 +739,7 @@ export default function LiveExecutionPage() {
       {/* ════ Header ════ */}
       <PageHeader
         compact
-        title="Live Execution"
+        title="Live"
         subtitle={subtitle}
         helpTopic={HELP_TOPIC}
         actions={
@@ -887,10 +906,19 @@ export default function LiveExecutionPage() {
               {(showRawSessions ? visibleSessions : dedupedSessions).length === 0 && (
                 <tr>
                   <td colSpan={9} className="px-5 py-10 text-center text-[var(--color-text-muted)]">
-                    {suiteScopedSessions.length === 0
+                    {suiteScopedSessions.length === 0 ? (
                       // D-94: the table lists finished sessions too, so "no active" was wrong.
-                      ? `No sessions in ${windowPhrase(days)}. Start a test run with the client SDK.`
-                      : 'No sessions match the current filter.'}
+                      // Issue 987: the way to a first session is the guide below, so the empty table opens it.
+                      <div className="flex flex-col items-center gap-2" data-testid="live-empty">
+                        <span>{`No sessions in ${windowPhrase(days)}. A run appears here while a test runner sends it.`}</span>
+                        <button type="button" onClick={showGuide} className="btn-secondary btn-sm inline-flex items-center gap-1.5">
+                          <Terminal className="h-3.5 w-3.5" /> Connect a test runner
+                        </button>
+                        <span className="text-2xs">
+                          The runner's reporter needs a project key. An administrator creates one under Admin → Project → Streaming API keys.
+                        </span>
+                      </div>
+                    ) : 'No sessions match the current filter.'}
                   </td>
                 </tr>
               )}
@@ -1126,8 +1154,12 @@ export default function LiveExecutionPage() {
       </aside>
 
       {/* ════ Connect a runner (collapsed) ════ */}
-      <section className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)]">
-        <details>
+      <section
+        id={CONNECT_RUNNER_ID}
+        ref={guideRef}
+        className="scroll-mt-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)]"
+      >
+        <details open={guideOpen} onToggle={(event) => setGuideOpen(event.currentTarget.open)}>
           <summary className="cursor-pointer px-5 py-4 flex items-center gap-3 list-none [&::-webkit-details-marker]:hidden">
             <div className="w-9 h-9 rounded-lg bg-[var(--color-bg-hover)] flex items-center justify-center">
               <Terminal className="w-4 h-4 text-[var(--color-text-muted)]" />
@@ -1142,6 +1174,10 @@ export default function LiveExecutionPage() {
             <ChevronDown className="w-4 h-4 text-[var(--color-text-muted)] transition-transform [details[open]_&]:rotate-180" />
           </summary>
           <div className="px-5 py-4 border-t border-[var(--color-border)]">
+            <p className="mb-4 text-xs text-[var(--color-text-muted)]" data-testid="live-guide-key">
+              The reporter needs a project key, not a personal key. An administrator creates one under Admin → Project →
+              Streaming API keys, with the project selected.
+            </p>
             <ClientSDKGuide projectId={selectedProject?.id} />
           </div>
         </details>

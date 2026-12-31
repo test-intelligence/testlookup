@@ -38,7 +38,7 @@ test.use({ timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
 const INSIGHTS = `/api/v1/projects/${PROJECT_ID}/insights`
 const HOSTILE = '<script>window.__xss=1</script> sentinel'
-const ready = (p: Page) => p.getByRole('heading', { level: 1, name: 'Dashboard' })
+const ready = (p: Page) => p.getByRole('heading', { level: 1, name: 'Home' })
 const card = (p: Page) => p.locator('[data-insights-card]')
 const rows = (p: Page) => card(p).locator('[data-insight-row]')
 const insightQueries = (api: Parameters<typeof requestsTo>[0]) =>

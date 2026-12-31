@@ -66,3 +66,16 @@ def test_the_upload_step_names_the_upload_form():
     upload = next(s for s in svc.ONBOARDING_STEPS if s["key"] == "upload_run")
     assert upload["description"] == "Upload a report, or send results from CI"
     assert "SDK" not in upload["description"]
+
+
+def test_the_analysis_step_says_the_name_on_screen_and_keeps_its_key():
+    """Issue 991: the step read "View Run Intelligence", a page that is now a run's Analysis tab."""
+    keys = [s["key"] for s in svc.ONBOARDING_STEPS]
+    # Stored per project (onboarding_progress.step_key): a renamed key would orphan every saved step.
+    assert keys == ["create_project", "upload_run", "connect_jira", "connect_telemetry", "view_intelligence"]
+
+    step = next(s for s in svc.ONBOARDING_STEPS if s["key"] == "view_intelligence")
+    assert step["label"] == "Open a Run's Analysis"
+    assert step["description"] == "Open the Analysis tab of a test run"
+    for s in svc.ONBOARDING_STEPS:
+        assert "Run Intelligence" not in s["label"] + s["description"]

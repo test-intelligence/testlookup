@@ -2,6 +2,8 @@ import { getData, postData } from './http'
 
 /** Prompts a user can dismiss. Mirrors `services/ui_dismissal_service.KNOWN_DISMISSAL_KEYS`. */
 export const RETENTION_ACTIVATION_NUDGE = 'retention_activation_nudge'
+/** The first-sign-in card on Home (issue 987). */
+export const FIRST_SIGN_IN_ORIENTATION = 'first_sign_in_orientation'
 
 export interface UIDismissalList {
   dismissed: string[]

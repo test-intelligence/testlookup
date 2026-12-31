@@ -199,3 +199,60 @@ describe('Connect a test runner', () => {
     expect(toast.error).toHaveBeenCalledWith('Clipboard access denied — copy manually')
   })
 })
+
+/**
+ * Issue 987: the empty table said "Start a test run with the client SDK." while
+ * the guide that tells how sat collapsed at the bottom of the same page.
+ */
+describe('the empty table opens Connect a test runner', () => {
+  const guide = () => document.getElementById('connect-a-test-runner') as HTMLElement
+  const details = () => guide().querySelector('details') as HTMLDetailsElement
+
+  function watchScroll() {
+    const scrolled: string[] = []
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function scrollIntoView(this: Element) { scrolled.push(this.id) }
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => { run(0); return 0 })
+    return { scrolled, restore: () => { Element.prototype.scrollIntoView = original; frame.mockRestore() } }
+  }
+
+  it('with no session: a button that opens the guide and scrolls to it, and the key the reporter needs', () => {
+    const scroll = watchScroll()
+    try {
+      show([])
+      const empty = screen.getByTestId('live-empty')
+      expect(empty).toHaveTextContent(/^No sessions in the last \d+ (days|hours)\. A run appears here while a test runner sends it\./)
+      expect(empty).toHaveTextContent(
+        "The runner's reporter needs a project key. An administrator creates one under Admin → Project → Streaming API keys.",
+      )
+      expect(screen.queryByText(/Start a test run with the client SDK/)).toBeNull()
+      expect(details().open).toBe(false)
+
+      fireEvent.click(within(empty).getByRole('button', { name: 'Connect a test runner' }))
+
+      expect(details().open).toBe(true)
+      expect(scroll.scrolled).toEqual(['connect-a-test-runner'])
+      expect(within(guide()).getByTestId('live-guide-key')).toHaveTextContent('The reporter needs a project key, not a personal key.')
+    } finally {
+      scroll.restore()
+    }
+  })
+
+  it('/live#connect-a-test-runner arrives with the guide open and in view (Getting started links there)', () => {
+    const scroll = watchScroll()
+    try {
+      vi.mocked(useLiveExecution).mockReturnValue({ sessions: [], recentEvents: [], wsStatus: 'open', isLoading: false } as never)
+      render(<MemoryRouter initialEntries={['/live#connect-a-test-runner']}><LiveExecutionPage /></MemoryRouter>)
+      expect(details().open).toBe(true)
+      expect(scroll.scrolled).toEqual(['connect-a-test-runner'])
+    } finally {
+      scroll.restore()
+    }
+  })
+
+  it('with sessions the table has no empty line, and the guide stays closed until opened', () => {
+    show([session('main-9')])
+    expect(screen.queryByTestId('live-empty')).toBeNull()
+    expect(details().open).toBe(false)
+  })
+})

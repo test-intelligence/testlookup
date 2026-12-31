@@ -1,12 +1,12 @@
 # Watching runs live
 
-**Runs → Live** (`/live`, titled **Live Execution**) shows test runs while they are still executing, test by test, as a reporter SDK streams them. Use it to watch a long suite without waiting for the report file at the end.
+**Runs → Live** (`/live`) shows test runs while they are still executing, test by test, as a reporter SDK streams them. Use it to watch a long suite without waiting for the report file at the end.
 
 A run only appears here if it is **streamed**. A report file uploaded after the suite finishes shows up on **Runs → History** instead, already complete. See [Getting results in](/docs/ingestion#streaming-while-tests-run) for the difference.
 
 ## What the page shows
 
-**The toolbar**: a window picker for completed sessions (24h, 7d, 14d or 30d; runs that are still active always show), a suite filter, a **LIVE** badge that pulses while a run is streaming, the time of the last update, and the connection status: **Live**, **Connecting…**, **Reconnecting…** or **Error**.
+**The toolbar**: a window picker for completed sessions (24h, 7d, 14d or 30d; runs that are still active always show), a suite filter, a **LIVE** badge that pulses while a run is streaming, the time of the last update, and the connection status: **Connected**, **Connecting…**, **Reconnecting…** or **Error**.
 
 **The status strip** replaces the usual KPI tiles:
 
@@ -29,13 +29,13 @@ When a run completes, its session closes, the run is finalised, and the analysis
 
 ## Connect a test runner
 
-The collapsed **Connect a test runner** section at the bottom of the page is a quick start for streaming:
+The collapsed **Connect a test runner** section at the bottom of the page is a quick start for streaming. When the sessions table is empty, its **Connect a test runner** button opens the section and scrolls to it:
 
 1. **All client SDKs** downloads a reporter: **Python (.zip)**, **Java (.jar)**, **JavaScript/TS (.zip)** or **Go (.zip)**.
 2. Pick your language tab (**Python**, **Java**, **JavaScript**, **Go**) and follow the steps. The snippets already contain this server's URL and the selected project's id.
 3. Run your tests. The run appears in **Sessions** as soon as the first event arrives.
 
-The reporter needs an API key from a user with the `QA_ENGINEER` role or above; see [API keys](/docs/administration#api-keys). Full SDK setup, including the configuration file and CI usage, is in the repository's CLI, SDKs and MCP guide (`user-guide/cli-sdk-mcp.md`).
+The reporter needs a project key, which an administrator creates under **Admin → Project → Streaming API keys**; a personal key is refused. See [API keys](/docs/administration#api-keys). Full SDK setup, including the configuration file and CI usage, is in the repository's CLI, SDKs and MCP guide (`user-guide/cli-sdk-mcp.md`).
 
 ## When a live run looks wrong
 

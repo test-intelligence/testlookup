@@ -6,7 +6,7 @@ The shortest path from an empty account to a run you can explore. About ten minu
 
 ## 1. Sign in
 
-Open your TestLookup URL and sign in with the username and password you were given. On success you land on **Home** (the page is titled **Dashboard**).
+Open your TestLookup URL and sign in with the username and password you were given. On success you land on **Home**.
 
 - **First sign-in with a temporary password.** An account an administrator created for you (or a self-registered one, where registration is enabled) must set its own password first: the **Set your password** page asks for a new password (at least 8 characters), then sends you back to sign in with it.
 - **Two-factor authentication.** If your account uses it, a second step (**One more step**) asks for the code from your authenticator app, or **Use a recovery code instead**. If your organisation requires two-factor sign-in and you have not set it up, you are asked to **Set up two-factor authentication** before you can continue. You can turn it on yourself any time under **My profile**.
@@ -25,11 +25,21 @@ After 10 failed attempts in a row (the default), an account is locked for 15 min
 | **Upload Test Results** | The project has at least one run |
 | **Connect Jira** | The Jira integration is enabled |
 | **Connect Telemetry** | Splunk, OpenShift or Slack is enabled |
-| **View Run Intelligence** | You have opened a run's **Analysis** tab (the step keeps the page's old name) |
+| **Open a Run's Analysis** | You have opened a run's **Analysis** tab |
 
 Steps you do not need can be skipped (**Skip this step**, undone with **Restore**); skipped steps count as done. The checklist stays available from the Help menu after it is complete.
 
+The checklist belongs to one project, and the page says which: **Setup steps for** and the project's name.
+
+- With **All Projects** selected and several projects, the page asks you to **Choose a project to see its setup steps** and lists your projects as buttons. Choosing one selects that project for the whole app. **Choose another project** brings the list back.
+- With one project, the page shows that project's steps.
+- With no project, the first step is **Create a project**: a button for a QA lead or an administrator, and for any other role a sentence saying that one of them has to create it.
+
+Below the steps, **Upload from the CLI** gives the commands for a first upload from a terminal, each with a **Copy** button and one button for all of them: install the CLI from this server (or from a clone of the repository when the server was built without the CLI package, which the panel says), `testlookup init` with this server's address and the project's name, and `testlookup upload results.xml`. The commands hold no key. `testlookup init` asks for one: create it under **My API keys** (the panel links the page) and paste it at the prompt. **From a test runner**, in the same panel, links to **Connect a test runner** on **Live**; the reporters need a project key, which an administrator creates under **Admin → Project → Streaming API keys**.
+
 A project with no runs at all also shows a **Welcome to TestLookup** guide on **Home**, with the same first steps and copy-paste upload commands. Dismissing it hides it for that project only.
+
+A project that already has runs shows a **Where to start** card on **Home** the first time you sign in: three pages for your role, a link to **Getting started** and a link to the guide page for your role. Close it with **×**; it stays closed for your account.
 
 ## 2. Create or pick a project
 

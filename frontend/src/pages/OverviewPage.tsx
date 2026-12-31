@@ -29,6 +29,7 @@ import { useReleaseScope } from '@/hooks/useReleaseScope'
 import { scopeArg } from '@/lib/scopeParams'
 import { suiteSelectOptions } from '@/lib/scopeControls'
 import FirstRunGuide from '@/components/onboarding/FirstRunGuide'
+import RoleOrientationCard from '@/components/onboarding/RoleOrientationCard'
 import RecentActivityPanel from '@/components/activity/RecentActivityPanel'
 import InsightsCard from '@/components/insights/InsightsCard'
 import { LOAD_ERROR as INSIGHTS_LOAD_ERROR } from '@/components/insights/insightsModel'
@@ -643,7 +644,7 @@ export default function OverviewPage() {
   if (showFirstRunGuide) {
     return (
       <div className="space-y-4">
-        <PageHeader compact title="Dashboard" subtitle={scopeLabel} helpTopic={HELP_TOPIC} />
+        <PageHeader compact title="Home" subtitle={scopeLabel} helpTopic={HELP_TOPIC} />
         <FirstRunGuide
           projectName={project?.name}
           projectId={project?.id}
@@ -680,7 +681,7 @@ export default function OverviewPage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="Dashboard"
+        title="Home"
         subtitle={subtitle}
         helpTopic={HELP_TOPIC}
         actions={
@@ -708,6 +709,10 @@ export default function OverviewPage() {
           </>
         }
       />
+
+      {/* Issue 987: where to start, per role, until the person closes it. Only
+          on this branch: an empty project returned the first-run guide above. */}
+      <RoleOrientationCard />
 
       {/* Why the dashboard is empty. Rendered ONLY when the window really is
           empty: a zeroed KPI row with no explanation is indistinguishable

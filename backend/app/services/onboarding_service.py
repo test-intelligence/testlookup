@@ -6,7 +6,7 @@ Onboarding steps:
   2. upload_run        — at least one test run ingested
   3. connect_jira      — Jira integration configured
   4. connect_telemetry — at least one telemetry integration (Splunk, OCP, Slack)
-  5. view_intelligence — user has opened Run Intelligence for a run
+  5. view_intelligence — user has opened a run's Analysis tab (the key keeps the page's old name)
 """
 from __future__ import annotations
 
@@ -31,7 +31,9 @@ ONBOARDING_STEPS = [
     {"key": "upload_run", "label": "Upload Test Results", "description": "Upload a report, or send results from CI"},
     {"key": "connect_jira", "label": "Connect Jira", "description": "Link Jira for defect promotion"},
     {"key": "connect_telemetry", "label": "Connect Telemetry", "description": "Add Splunk, OCP, or Slack integration"},
-    {"key": "view_intelligence", "label": "View Run Intelligence", "description": "Open the AI analysis for a test run"},
+    # Issue 991: the label says the name on screen (a run's Analysis tab). The key is
+    # stored per project and keeps the page's old name.
+    {"key": "view_intelligence", "label": "Open a Run's Analysis", "description": "Open the Analysis tab of a test run"},
 ]
 
 

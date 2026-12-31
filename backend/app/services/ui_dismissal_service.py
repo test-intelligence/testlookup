@@ -25,10 +25,13 @@ logger = structlog.get_logger(__name__)
 #: The retention-activation prompt (S1).
 RETENTION_ACTIVATION_NUDGE = "retention_activation_nudge"
 
+#: The first-sign-in card on Home: three pages for the person's role (issue 987).
+FIRST_SIGN_IN_ORIENTATION = "first_sign_in_orientation"
+
 #: Closed vocabulary. An allowlist keeps this table from becoming a junk drawer
 #: of typo'd keys that silently never match on read — a dismissal that does not
 #: suppress anything looks identical to one that was never recorded.
-KNOWN_DISMISSAL_KEYS: frozenset[str] = frozenset({RETENTION_ACTIVATION_NUDGE})
+KNOWN_DISMISSAL_KEYS: frozenset[str] = frozenset({RETENTION_ACTIVATION_NUDGE, FIRST_SIGN_IN_ORIENTATION})
 
 
 async def list_dismissal_keys(db: AsyncSession, user_id: uuid.UUID) -> list[str]:
