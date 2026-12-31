@@ -40,12 +40,12 @@ describe('SettingsLayout', () => {
     expect(screen.getByTestId('page')).toBeInTheDocument()
   })
 
-  it('a viewer: their own pages and the AI pipeline pages; no index link, nothing that would redirect them', () => {
+  it('a viewer: their own pages and the Workflow editor; no index link, nothing that would redirect them', () => {
     perms.value = { canAccessManagement: false, isAdmin: false, canGenerateApiKeys: false }
     const nav = renderAt('/settings/profile')
     expect(within(nav).queryByRole('link', { name: 'Admin' })).toBeNull()
     expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual([
-      'Profile', 'My notifications', 'My assistants', 'Workflow editor', 'Pipeline runs',
+      'Profile', 'My notifications', 'My assistants', 'Workflow editor',
     ])
     expect(current(nav)).toEqual(['Profile'])
   })

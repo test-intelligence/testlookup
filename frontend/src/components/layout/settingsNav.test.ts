@@ -150,11 +150,12 @@ describe('settings sub-nav: who sees what', () => {
     expect(activeSettingsItem('/settings/review-gate', '')?.id).toBe('review-gate')
   })
 
-  it('a viewer sees their own pages and the AI pipeline pages anyone can open, nothing that would redirect them', () => {
+  it('a viewer sees their own pages and the Workflow editor anyone can open, nothing that would redirect them', () => {
     const groups = settingsGroupsFor({ canAccessManagement: false, isAdmin: false, canOwnApiKeys: false, isDev: false })
     expect(groups.map((g) => [g.label, g.items.map((i) => i.id)])).toEqual([
       ['Account', ['profile', 'my-notifications', 'my-assistants']],
-      ['AI', ['workflows', 'pipeline-runs']],
+      // Pipeline runs is in the sidebar's own entry for using the AI features (issue 991), not here.
+      ['AI', ['workflows']],
     ])
   })
 
@@ -175,7 +176,8 @@ describe('settings sub-nav: which item a page is', () => {
 
   it('the page itself, the longest route first', () => {
     expect(active('/settings/profile')).toBe('profile')
-    expect(active('/agents')).toBe('pipeline-runs')
+    // Not an Admin page any more (issue 991): the sidebar's entry for the AI features owns it.
+    expect(active('/agents')).toBeNull()
     expect(active('/agents/workflows')).toBe('workflows')
     expect(active('/projects')).toBe('projects')
   })
@@ -197,10 +199,11 @@ describe('settings sub-nav: which item a page is', () => {
 
 describe('isSettingsAreaPath', () => {
   it('settings and the Admin item’s pages; not /policies (its home is Releases), not a lookalike prefix', () => {
-    for (const path of ['/settings', '/settings/profile', '/projects', '/users', '/ownership', '/activity', '/agents', '/agents/workflows']) {
+    for (const path of ['/settings', '/settings/profile', '/projects', '/users', '/ownership', '/activity', '/agents/workflows']) {
       expect(isSettingsAreaPath(path), path).toBe(true)
     }
-    for (const path of ['/policies', '/settingsfoo', '/runs', '/releases', '/agentsx']) {
+    // /agents (Pipeline runs) is used, not configured: it left the Admin area with issue 991.
+    for (const path of ['/policies', '/settingsfoo', '/runs', '/releases', '/agentsx', '/agents', '/agents/run/r1', '/chat']) {
       expect(isSettingsAreaPath(path), path).toBe(false)
     }
   })

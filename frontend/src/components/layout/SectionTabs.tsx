@@ -2,6 +2,7 @@ import { useLocation } from 'react-router-dom'
 import RouteTabs from '@/components/ui/RouteTabs'
 import { usePermissions } from '@/hooks/usePermissions'
 import { owningNavItem } from './navConfig'
+import { useChatEnabled } from './useChatEnabled'
 
 /**
  * The section's pages as tabs, above every page of a multi-page section (UX
@@ -14,7 +15,7 @@ import { owningNavItem } from './navConfig'
 export default function SectionTabs() {
   const { pathname } = useLocation()
   const { canAccessManagement } = usePermissions()
-  const item = owningNavItem(pathname)
+  const item = owningNavItem(pathname, useChatEnabled())
   // Below QA lead, a section with a role floor has no tabs: Admin is not shown,
   // and a QA engineer reads Releases but not Gate policies (D-118), which
   // leaves one tab, and one tab is no set of tabs.
