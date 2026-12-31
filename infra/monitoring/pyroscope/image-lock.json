@@ -1,0 +1,11 @@
+{
+  "image": "grafana/pyroscope:2.5.1@sha256:ffa320ec820b7d0b3c4f043d50c322172a7efad3c66a2eb3e2b3d18b9f58ecbd",
+  "upstream_source": "https://github.com/grafana/pyroscope/tree/v2.5.1",
+  "upstream_release": "https://github.com/grafana/pyroscope/releases/tag/v2.5.1",
+  "digest_source": "https://registry-1.docker.io/v2/grafana/pyroscope/manifests/2.5.1",
+  "digest_kind": "multi-platform manifest index",
+  "verified_at": "2026-12-31",
+  "license": "AGPL-3.0-only",
+  "bundle": "excluded",
+  "reason": "Opt-in monitoring sidecar under AGPLv3, like Grafana and Loki; external to TestLookup's distributed archives and excluded from the application image manifest's bundles under the existing image-drift policy."
+}

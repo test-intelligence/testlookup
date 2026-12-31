@@ -64,6 +64,14 @@ ARG INSTALL_RAGAS=0
 COPY requirements-ragas.txt requirements-ragas-lock.txt ./
 RUN if [ "$INSTALL_RAGAS" = "1" ]; then pip install --no-cache-dir --require-hashes -r requirements-ragas-lock.txt; fi
 
+# Optional: the continuous-profiling client (docs/operations/continuous-profiling.md).
+# Off by default: one compiled package (about 5 MB, no Python dependencies)
+# that only does anything with PROFILING_ENABLED=true. --build-arg
+# INSTALL_PROFILING=1 adds it from its own hashed lock.
+ARG INSTALL_PROFILING=0
+COPY requirements-profiling.txt requirements-profiling-lock.txt ./
+RUN if [ "$INSTALL_PROFILING" = "1" ]; then pip install --no-cache-dir --require-hashes -r requirements-profiling-lock.txt; fi
+
 # ── Development stage ────────────────────────────────────────
 FROM base AS development
 
