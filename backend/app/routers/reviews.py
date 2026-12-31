@@ -352,7 +352,7 @@ async def list_reviews(
         total = (await db.execute(select(func.count()).select_from(stmt.order_by(None).subquery()))).scalar()
         response.headers["X-Total-Count"] = str(max(total if isinstance(total, int) else 0, len(rows)))
     runs = await _run_facts(db, project_id, list(rows))
-    return [_to_response(row, runs.get(row.test_run_id)) for row in rows]
+    return [_to_response(row, runs.get(row.test_run_id) if row.test_run_id else None) for row in rows]
 
 
 @router.get("/reviews/{review_id}", response_model=ReviewResponse)
