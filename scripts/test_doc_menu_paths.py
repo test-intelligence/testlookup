@@ -252,7 +252,7 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(code, 0, output)
 
     def test_the_tracked_docs_include_every_place_a_reader_meets_a_path(self):
-        names = {str(p.relative_to(checker.ROOT)) for p in checker.tracked_docs()}
+        names = {p.relative_to(checker.ROOT).as_posix() for p in checker.tracked_docs()}
         for name in (
             "README.md",
             "GETTING_STARTED.md",
