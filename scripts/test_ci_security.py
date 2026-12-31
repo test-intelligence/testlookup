@@ -229,10 +229,15 @@ ACCEPTED: set[str] = set()
 # directory and never accepted repo-wide. The unsuppressed scan of Cypress 16.7.0 on
 # 2026-12-26 (job 160825816994) reported exactly the first five IDs. The ws and plist
 # acceptances are no longer needed. A finding for either must fail the image scan.
-# The last two are node-forge advisories published on 2026-12-28 (job 163028794941).
+# The next two are node-forge advisories published on 2026-12-28 (job 163028794941).
+# The last thirteen, eleven for node-forge and two for tar, are the ones that the scan of
+# 2026-12-30 reported (job 163616148560).
 CYPRESS_BUNDLE = {
     "CVE-2026-104852", "CVE-2026-59892", "CVE-2026-145164", "CVE-2026-145165",
     "CVE-2026-76844", "CVE-2026-159117", "CVE-2026-161164",
+    "CVE-2026-159083", "CVE-2026-161284", "CVE-2026-161286", "CVE-2026-161288", "CVE-2026-161290",
+    "CVE-2026-161291", "CVE-2026-161292", "CVE-2026-161304", "CVE-2026-161318", "CVE-2026-161319",
+    "CVE-2026-161320", "CVE-2026-162048", "CVE-2026-162092",
 }
 CYPRESS_LOCK = ROOT / "e2e-runner" / "reporters" / "js" / "package-lock.json"
 

@@ -1275,6 +1275,10 @@ fsspec==2026.9.0 \
     #   -r requirements-ragas.txt
     #   datasets
     #   huggingface-hub
+gherkin-official==43.1.2 \
+    --hash=sha256:841888ee2177e8582792e449b413d2fad9bf4dbf1764d8207e67f283e1f5c5c2 \
+    --hash=sha256:be0281f8e393bdfe705a55df2200d91486a2d618f1a250192770f1d03c7a3edd
+    # via -r requirements.txt
 google-auth==2.63.7 \
     --hash=sha256:98b2b03bdd951e643512e34d3da528c1a7af85d4d2fead61512c3f5a89a3b944 \
     --hash=sha256:f16b9bebc3ce358cbc1196d2ce052c8aad0742a0ab869ec07f85de586abb6058
@@ -5012,6 +5016,7 @@ typing-extensions==4.16.0 \
     #   chromadb
     #   click-repl
     #   fastapi
+    #   gherkin-official
     #   google-genai
     #   grpcio
     #   huggingface-hub

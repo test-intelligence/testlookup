@@ -84,17 +84,17 @@ export default function TestCaseDetailSummary({ detail }: { detail: NormalizedTe
         <div className="border-t border-[var(--color-border)] pt-2">
           <SectionTitle>Definition</SectionTitle>
           <div className="space-y-1 text-xs text-[var(--color-text-secondary)]">
-            {definition?.description && <p><strong>Description:</strong> {definition.description}</p>}
-            {definition?.objective && <p><strong>Objective:</strong> {definition.objective}</p>}
-            {definition?.preconditions && <p><strong>Preconditions:</strong> {definition.preconditions}</p>}
-            {definition?.expected_result && <p><strong>Expected result:</strong> {definition.expected_result}</p>}
-            {definition?.test_data && <p><strong>Test data:</strong> {definition.test_data}</p>}
+            {definition?.description && <p className="whitespace-pre-line"><strong>Description:</strong> {definition.description}</p>}
+            {definition?.objective && <p className="whitespace-pre-line"><strong>Objective:</strong> {definition.objective}</p>}
+            {definition?.preconditions && <p className="whitespace-pre-line"><strong>Preconditions:</strong> {definition.preconditions}</p>}
+            {definition?.expected_result && <p className="whitespace-pre-line"><strong>Expected result:</strong> {definition.expected_result}</p>}
+            {definition?.test_data && <p className="whitespace-pre-line"><strong>Test data:</strong> {definition.test_data}</p>}
             {(definition?.steps?.length ?? 0) > 0 && (
               <div>
                 <strong>Authored steps:</strong>
                 <ol className="ml-5 list-decimal">
                   {definition?.steps?.map(step => (
-                    <li key={`${step.step_number}-${step.action}`}>{step.action}{step.expected_result ? ` — ${step.expected_result}` : ''}</li>
+                    <li key={`${step.step_number}-${step.action}`} className="whitespace-pre-line">{step.action}{step.expected_result ? ` — ${step.expected_result}` : ''}</li>
                   ))}
                 </ol>
               </div>
