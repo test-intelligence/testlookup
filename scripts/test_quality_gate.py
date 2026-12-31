@@ -5165,16 +5165,27 @@ def test_status_hue_semantics_counts_failed_and_broken_outside_the_kit_and_vocab
     assert [v.relpath for v in guard.check()] == ["frontend/src/pages/New.tsx"]
 
 
+# Count guards whose list is empty: every line they counted has been fixed. The
+# guard stays (a new line fails it), and its JSON stays, with no file in it.
+# Issue 986 emptied status-text-on-tint: no file paints status text on its own tint.
+_W29A_PAID_OFF = frozenset({"frontend.status-text-on-tint"})
+
+
 def test_committed_baselines_of_the_w29a_count_guards_are_count_json() -> None:
     """Runs against the REAL baselines: each count guard has its JSON (the A0
-    tree's counts), and none of them is a *.txt fingerprint file."""
+    tree's counts, less what has been fixed since), and none of them is a
+    *.txt fingerprint file."""
     for name in _W29A_COUNT_GUARDS:
         guard = qg.GUARD_BY_NAME[name]
         assert guard.update is not None, name
         assert guard.baseline_path.suffixes[-2:] == [".counts", ".json"], name
         assert guard.baseline_path.exists(), name
         data = _ui_counts(name)
-        assert data["counts"] and all(n > 0 for n in data["counts"].values()), name
+        if name in _W29A_PAID_OFF:
+            # Paid off stays paid off: a count that comes back has to be fixed, not listed.
+            assert data["counts"] == {}, name
+        else:
+            assert data["counts"] and all(n > 0 for n in data["counts"].values()), name
         assert list(data["counts"]) == sorted(data["counts"]), name
     for name in ("frontend.button-primitives", "frontend.load-error-wording"):
         guard = qg.GUARD_BY_NAME[name]
