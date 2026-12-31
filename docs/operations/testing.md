@@ -134,6 +134,28 @@ the same results.
 
 ## CI and deployment evidence
 
+### Test-case import regressions
+
+The December exploratory import findings have controls at the parsing and persisted-data layers:
+
+| Finding | Regression obligation |
+| --- | --- |
+| C1: numbered multiline steps | LF/CRLF boundaries, ordinary semicolons and continuation text, step ordering, and Steps JSON precedence |
+| C2: requirement link boundaries | Odd/even trailing backslashes, embedded semicolons, legacy file spelling, all link types, CSV/Excel export and committed link-set equality |
+| C3: severity warning | Preview names the lowercased value, standard values need no warning, and export agrees with committed data |
+| C4: literal apostrophe edit | Preview identifies the change, exactly one saved version, unchanged exports remain unchanged, and undo restores the original text |
+
+From `backend/`, run the focused controls:
+
+```sh
+python -m pytest tests/test_test_case_import_exploratory.py tests/test_test_case_file_columns.py tests/test_test_case_import.py tests/test_test_case_import_upsert.py tests/test_test_case_export_v2.py
+python -m pytest tests/integration/test_test_case_import_exploratory_postgres.py
+```
+
+The second command needs the disposable PostgreSQL lane described above, migrated to head, with `TESTLOOKUP_POSTGRES_TEST_DSN` and the application's `DATABASE_URL` pointing to that same test database. Configure the lane's disposable cache and MongoDB services too. It runs 16 combinations of CSV/Excel and direct/worker imports. Each database assertion uses a fresh session. The object store and task dispatch are deterministic substitutes; the routes, worker, export, versioning and undo are real. It does not claim deployed-browser or real-broker coverage. CI includes this module in both the PostgreSQL integration inventory and the PostgreSQL coverage lane.
+
+The protected PostgreSQL suite retains `integration-results.xml` in the `postgres-integration-results` artifact for 14 days, including failed runs. Use its test names and tracebacks to diagnose failures without downloading the full SQL log.
+
 [CI workflow](../../.github/workflows/ci.yml) runs multiple jobs including quality ratchets, image pin/drift checks, package tests/builds and docs validation. Release and deployment workflows have separate credentials, image/provenance and environment requirements. Some expensive queue/large-ingestion proofs are manually selectable workflow inputs; their existence does not imply they run on every commit.
 
 ### Which jobs a pull request runs

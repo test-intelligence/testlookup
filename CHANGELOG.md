@@ -133,6 +133,8 @@ The largest additions are in test management (test plan runs with a result for e
 
 ### Fixed
 
+- The review-gate settings endpoint now rolls back a failed or timed-out audit-summary read before request cleanup, returning “Not measured” instead of HTTP 500. Regression tests cover both aggregate queries and real PostgreSQL cancellation and statement errors.
+
 - MCP run/test lists retain matching totals and page guidance on exhausted pages.
 - Corrected production PostgreSQL headroom to 74 connections after the singleton migration allowance.
 - Browser CI owns Vite in-process with a strict port and awaited shutdown, avoiding shell process-tree teardown hangs.
