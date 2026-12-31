@@ -14,7 +14,7 @@
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "test:e2e:ci": "playwright test --config playwright.ci.config.ts",
+    "test:e2e:ci": "node --test scripts/test-playwright-server.mjs && playwright test --config playwright.ci.config.ts",
     "test:e2e:regression": "playwright test --config playwright.regression.config.ts && node scripts/verify-exploratory-results.mjs",
     "test:visual": "playwright test --config playwright.visual.config.ts",
     "test:visual:update": "playwright test --config playwright.visual.config.ts --update-snapshots",

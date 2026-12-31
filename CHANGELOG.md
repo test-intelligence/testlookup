@@ -119,6 +119,9 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ### Fixed
 
+- MCP run/test lists retain matching totals and page guidance on exhausted pages.
+- Corrected production PostgreSQL headroom to 74 connections after the singleton migration allowance.
+- Browser CI owns Vite in-process with a strict port and awaited shutdown, avoiding shell process-tree teardown hangs.
 - Test-case imports preserve numbered multiline steps, round-trip requirement keys containing backslashes, disclose lowercase custom severity values, and detect removal of literal leading apostrophes. CSV/XLSX requirement cells needing backslash escaping use a versioned marker; see UPGRADING.md. Direct and background import regressions include committed readback and undo.
 
 - Corrected exploratory QA defects in dashboard date windows and empty states, metric scope labels, review and audit presentation, test-management validation and navigation, role-aware setup, retention dates, project scope and phone detail layouts. See the December 29 remediation ledger and regression loop.
