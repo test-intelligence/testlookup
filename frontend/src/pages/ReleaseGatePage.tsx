@@ -207,7 +207,8 @@ export default function ReleaseGatePage() {
   const [tab, setTab] = useTabParam<GateTab>(GATE_TABS, 'why')
   // Overriding the decision is QA lead on the API
   // (`POST /release-readiness/{run}/override`); every role was offered it.
-  const { isQaLead: canOverride } = usePermissions()
+  const { isQaLead } = usePermissions()
+  const canOverride = isQaLead
   const [overrideMode, setOverrideMode] = useState(false)
   // D-0007: an override needs a STORED decision (the API answers 404 without one); a quick-look
   // (synthesized) view has none, so the control is withheld and says why, as on the Analysis tab.
@@ -488,6 +489,9 @@ export default function ReleaseGatePage() {
             label: 'Share report',
             icon: <Share2 className="h-3.5 w-3.5" />,
             onClick: () => setShareOpen(true),
+            // The link is public, so the server asks for a QA lead.
+            disabled: !isQaLead,
+            title: isQaLead ? undefined : 'QA Lead role required',
           },
         ]}
       />

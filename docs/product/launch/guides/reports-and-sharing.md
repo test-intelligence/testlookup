@@ -130,7 +130,7 @@ A QA engineer sees the queue without the **Accept** and **Reject** buttons. The 
 The share link is on the **Run gate** page, and only there.
 
 1. Open **Run gate** for the run. From a run page, use **⋯**, **Release gate**.
-2. Open **⋯** and choose **Share report**. A form opens under the page header. The menu shows this item to every role, but **Create link** needs QA Lead and shows the server's refusal otherwise. The same menu has **Export PDF**, which downloads the Executive layout.
+2. Open **⋯** and choose **Share report**. A form opens under the page header. The item is disabled below QA Lead. The same menu has **Export PDF**, which downloads the Executive layout.
 3. Choose the **Layout**: **Executive** or **Engineering**.
 4. Choose **Link expires after**: **1 day**, **7 days**, **14 days** or **30 days**.
 5. Press **Create link**, then **Copy**. Check that the link starts with an address the viewer can reach. The link is shown once. TestLookup stores only a hash of its token, so it cannot show the link again. If you lose it, revoke it and create another.

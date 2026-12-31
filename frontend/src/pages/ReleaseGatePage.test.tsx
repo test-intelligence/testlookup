@@ -1016,6 +1016,19 @@ describe('ReleaseGatePage — verdict first (P4 item 6)', () => {
     expect(within(within(primary()).getByRole('list', { name: 'Conditions for Go' })).getByText('Approve smoke run')).toBeInTheDocument()
   })
 
+  it.each([['VIEWER', false], ['QA_ENGINEER', false], ['QA_LEAD', true]])('Share report for a %s: enabled is %s (issue 961)', async (role, enabled) => {
+    useAuthStore.setState({ user: { id: 'u', role } as never })
+    await renderAt('/release-gate/run-1', flooredDecision(), vi.fn())
+    fireEvent.click(screen.getByRole('button', { name: /more/i }))
+    const item = screen.getByRole('menuitem', { name: 'Share report' })
+    if (enabled) {
+      expect(item).toBeEnabled()
+    } else {
+      expect(item).toBeDisabled()
+      expect(item).toHaveAttribute('title', 'QA Lead role required')
+    }
+  })
+
   it('Override opens in the card and applies through the service', async () => {
     // QA lead on the API (POST /release-readiness/{run}/override).
     useAuthStore.setState({ user: { id: 'lead', role: 'QA_LEAD' } as never })
@@ -1154,6 +1167,7 @@ describe('ReleaseGatePage — verdict first (P4 item 6)', () => {
   // copy it); it now opens the form that chooses both and lists the links —
   // in the page, right under the header (W27 PAN-02), not over it.
   it('Share report opens the share dialog and creates nothing by itself', async () => {
+    useAuthStore.setState({ user: { id: 'lead', role: 'QA_LEAD' } as never })
     await renderAt('/release-gate/run-1', flooredDecision())
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /Share report/ }))
