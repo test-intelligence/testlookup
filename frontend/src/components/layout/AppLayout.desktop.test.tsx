@@ -37,7 +37,8 @@
  * the top bar and the page (`[data-scope-strip]`, with Project, Release,
  * Window and Suite on a report page and one sentence on a settings page), and
  * a visible "Project" label before the project select, which gains the `id`
- * the label points at. The strip's words are a lazy chunk, so every case
+ * the label points at (the label shows from 1440 px: its `max-[1439px]:hidden`
+ * applies above 1024 px too, so it stays in the shape). The strip's words are a lazy chunk, so every case
  * waits for them. Any other change at desktop width fails here. The drawer's own
  * styling lives ONLY in `max-lg:` utilities, which apply below 1024 px, so
  * they are removed before the comparison. `AppLayout.drawer.test.tsx` covers

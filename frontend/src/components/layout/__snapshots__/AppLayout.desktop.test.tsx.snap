@@ -147,7 +147,7 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /overvi
         <input class="input pl-9 pr-9 h-9 text-sm" placeholder="Search tests, runs, defects… (Enter)" type="text" value="">
         <kbd aria-hidden="true" class="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none hidden sm:inline-flex items-center justify-center h-5 min-w-[1.25rem] px-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] text-2xs font-mono text-[var(--color-text-muted)]">
           "/"
-      <label class="-mr-2 flex-shrink-0 text-xs text-[var(--color-text-muted)]" for="scope-project">
+      <label class="-mr-2 flex-shrink-0 text-xs text-[var(--color-text-muted)] max-[1439px]:hidden" for="scope-project">
         "Project"
       <select aria-label="Select project" class="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] text-[var(--color-text-secondary)] text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-[var(--color-ring)]" id="scope-project">
         <option value="">
@@ -369,7 +369,7 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /settin
         <input class="input pl-9 pr-9 h-9 text-sm" placeholder="Search tests, runs, defects… (Enter)" type="text" value="">
         <kbd aria-hidden="true" class="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none hidden sm:inline-flex items-center justify-center h-5 min-w-[1.25rem] px-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] text-2xs font-mono text-[var(--color-text-muted)]">
           "/"
-      <label class="-mr-2 flex-shrink-0 text-xs text-[var(--color-text-muted)]" for="scope-project">
+      <label class="-mr-2 flex-shrink-0 text-xs text-[var(--color-text-muted)] max-[1439px]:hidden" for="scope-project">
         "Project"
       <select aria-label="Select project" class="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] text-[var(--color-text-secondary)] text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-[var(--color-ring)]" id="scope-project">
         <option value="">
@@ -717,7 +717,7 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /trends
         <input class="input pl-9 pr-9 h-9 text-sm" placeholder="Search tests, runs, defects… (Enter)" type="text" value="">
         <kbd aria-hidden="true" class="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none hidden sm:inline-flex items-center justify-center h-5 min-w-[1.25rem] px-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] text-2xs font-mono text-[var(--color-text-muted)]">
           "/"
-      <label class="-mr-2 flex-shrink-0 text-xs text-[var(--color-text-muted)]" for="scope-project">
+      <label class="-mr-2 flex-shrink-0 text-xs text-[var(--color-text-muted)] max-[1439px]:hidden" for="scope-project">
         "Project"
       <select aria-label="Select project" class="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] text-[var(--color-text-secondary)] text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-[var(--color-ring)]" id="scope-project">
         <option value="">
