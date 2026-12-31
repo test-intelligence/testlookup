@@ -47,9 +47,10 @@ describe('RecentSearchesCard (W12 SRCH-03)', () => {
     const { onPick } = renderCard()
     const rows = Array.from(document.querySelectorAll('[data-recent-search]')) as HTMLElement[]
     expect(rows).toHaveLength(3)
-    expect(rows[0]).toHaveTextContent('12+ results · 0s ago · hybrid · tests')
+    // Issue 998: the mode and the scope by their labels, never the stored `hybrid` / `tests`.
+    expect(rows[0]).toHaveTextContent('12+ results · 0s ago · Hybrid · Tests')
     expect(rows[0]).not.toHaveTextContent('Payments')
-    expect(rows[1]).toHaveTextContent('1 result · 0s ago · keyword · all · Checkout')
+    expect(rows[1]).toHaveTextContent('1 result · 0s ago · Keyword · All · Checkout')
     expect(rows[2]).toHaveTextContent('All Projects')
     fireEvent.click(within(rows[1]).getByRole('button', { name: /login/ }))
     expect(onPick).toHaveBeenCalledWith(RECENTS.items[1])

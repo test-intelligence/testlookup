@@ -15,6 +15,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
+import AISuggestion from '@/components/ai/AISuggestion'
+import { categoryLabel as chartCategoryLabel } from '@/components/charts/failureGroups/failureGroups.model'
 import ActivityDrawer from '@/components/activity/ActivityDrawer'
 import ActivityRow from '@/components/activity/ActivityRow'
 import DeepRunConfigurationCard from '@/components/deep/DeepRunConfigurationCard'
@@ -34,11 +36,19 @@ import {
   ORDINARY_WORDS, STORED_VALUES, STORED_VOCABULARIES, expectNoStoredValues, findStoredValues,
 } from '@/test/storedValues'
 import type { PublicPipelineStatus } from '@/types/agent'
+import { DEFAULT_GATES, SHADOW_AGENT_LABELS } from '@/types/aiEval'
 import {
   ACTIVITY_CATEGORY_LABEL, ACTOR_TYPE_LABEL, ANALYSIS_ENGINE_INFO, EVIDENCE_SOURCE_LABEL, MODEL_TIER_INFO,
   POLICY_FIELD_LABELS, ROLE_INFO, RULE_ACTION_INFO, RULE_TYPE_LABEL, STAGE_STATUS_LABEL, activityCategoryLabel,
   activityEventLabel, actorTypeLabel, decisionLabel, dimensionLabel, evidenceSourceLabel, modelTierLabel,
   modelTierOption, pipelineStatusLabel, plainLabel, policyWordsIn, roleLabel, stageStatusLabel, storedValueLabel,
+} from './labels'
+import {
+  ENGINE_NAME, EVAL_METRIC_INFO, EVAL_REASON_LABEL, EVAL_RULE_LABEL, EVAL_SOURCE_LABEL, EVAL_STATE_LABEL,
+  FAILURE_CATEGORY_LABEL, MODEL_TRACK_LABEL, SEARCH_SCOPE_LABEL, agentNameLabel, engineKey, engineName, engineWordsIn,
+  evalMetricHint, evalMetricLabel, evalReasonLabel, evalRuleDetail, evalRuleLabel, evalSourceLabel, evalStateLabel,
+  evalTaskHint, evalTaskLabel, evalVerdictLabel, failureCategoryLabel, modelTrackLabel, searchKindLabel,
+  searchModeLabel, searchScopeLabel, searchSubtitle, statusLabel, storedWordsIn,
 } from './labels'
 
 const activityEvent = vi.hoisted(() => ({ current: null as unknown }))
@@ -65,6 +75,38 @@ describe('the stored-value check (positive controls)', () => {
     expect(STORED_VOCABULARIES.actorTypes).toContain('service_account')
     expect(STORED_VOCABULARIES.policyFields).toEqual(expect.arrayContaining(['go_threshold', 'yellow_min', 'max_flaky_count', 'hist_recurrence']))
     expect(STORED_VALUES.length).toBeGreaterThan(50)
+  })
+
+  it('reads the three places PR 1003 left from the real types too: search, engines, the evaluation page', () => {
+    expect(STORED_VOCABULARIES.searchKinds).toEqual(expect.arrayContaining(['test_case', 'test_run', 'suite', 'defect', 'flaky_test', 'release']))
+    expect(STORED_VOCABULARIES.searchModes).toEqual(expect.arrayContaining(['keyword', 'semantic', 'hybrid']))
+    expect(STORED_VOCABULARIES.resultStatuses).toEqual(expect.arrayContaining(['PASSED', 'FAILED', 'BROKEN', 'SKIPPED', 'IN_PROGRESS', 'STOPPED']))
+    expect(STORED_VOCABULARIES.failureCategories).toEqual(expect.arrayContaining(['PRODUCT_BUG', 'INFRASTRUCTURE', 'FLAKY', 'UNKNOWN']))
+    expect(STORED_VOCABULARIES.analysisEngines).toEqual(expect.arrayContaining(['rules', 'ml', 'llm', 'auto', 'slm', 'mixed', 'react_agent', 'human_corrected']))
+    expect(STORED_VOCABULARIES.evalTasks).toEqual(expect.arrayContaining(['classification', 'root_cause', 'duplicate_detection', 'release_decision']))
+    expect(STORED_VOCABULARIES.evalAgents).toEqual(expect.arrayContaining(['AnalysisAgent', 'DefectPromotionAgent', 'ReleaseRiskAgent']))
+    expect(STORED_VOCABULARIES.evalVerdicts).toEqual(expect.arrayContaining(['pass', 'fail', 'insufficient_samples']))
+    expect(STORED_VOCABULARIES.evalStates).toEqual(expect.arrayContaining(['queued', 'partial', 'unscored', 'human_labelled', 'label_agreement']))
+  })
+
+  it.each([
+    ['a result status in a search subtitle', '<div>Checkout · FAILED · 3 runs</div>', 'FAILED'],
+    ['a failure category of one word', '<td>INFRASTRUCTURE</td>', 'INFRASTRUCTURE'],
+    ['a search kind', '<div>test_case · Checkout</div>', 'test_case'],
+    ['an engine of two letters', '<code-like>ml</code-like>', 'ml'],
+    ['an engine that is an ordinary word, as the whole text of its element', '<td>rules</td>', 'rules'],
+    ['an agent\'s class name', '<td>DefectPromotionAgent</td>', 'DefectPromotionAgent'],
+    ['a metric key', '<td>paired_accuracy_delta</td>', 'paired_accuracy_delta'],
+    ['an evaluation state that is the whole text of its element', '<span>unscored</span>', 'unscored'],
+  ])('finds %s (search, engines, evaluation)', (_what, markup, stored) => {
+    expect(values(html(markup))).toContain(stored)
+  })
+
+  it('leaves the labels of the same values alone', () => {
+    expect(values(html(
+      '<p>Test · Suite Checkout · Failed · 3 runs</p><td>Infrastructure</td><td>Rules-Based</td><td>Machine Learning</td>' +
+      '<td>Defect promotion agent</td><td>Paired accuracy Δ</td><span>Unscored</span><p>3 unscored, 1 error; the rules answered.</p>',
+    ))).toEqual([])
   })
 
   it.each([
@@ -211,6 +253,164 @@ describe('every stored value has words in the one label map', () => {
     // A tool the map does not know yet still reads in words.
     expect(evidenceSourceLabel('fetch_new_thing')).toBe('Fetch new thing')
   })
+
+  // ── The three places PR 1003 listed as not done ────────────────────────────────────────────────────────────
+
+  it('search: every kind, mode and scope has a label, and every stored status reads in words', () => {
+    for (const kind of STORED_VOCABULARIES.searchKinds) {
+      readable(kind, searchKindLabel(kind))
+      readable(kind, searchKindLabel(kind, true))
+    }
+    for (const mode of STORED_VOCABULARIES.searchModes) readable(mode, searchModeLabel(mode))
+    for (const [scope, label] of Object.entries(SEARCH_SCOPE_LABEL)) {
+      readable(scope, label)
+      expect(searchScopeLabel(scope)).toBe(label)
+    }
+    for (const status of STORED_VOCABULARIES.resultStatuses) readable(status, statusLabel(status))
+    expect([searchKindLabel('test_case'), searchKindLabel('flaky_test'), searchKindLabel('flaky_test', true)])
+      .toEqual(['Test', 'Flaky test', 'Flaky tests'])
+  })
+
+  it('search: the second line of every kind of result, as the server writes it', () => {
+    const line = (entity_type: string, subtitle: string, metadata: Record<string, unknown> = {}) =>
+      searchSubtitle({ entity_type, subtitle, metadata })
+    // A name a person recognises is kept and given its noun; a status or a category gets its label.
+    expect(line('test_case', 'Checkout · FAILED · 3 runs', { status: 'FAILED' })).toBe('Suite Checkout · Failed · 3 runs')
+    expect(line('test_case', 'No suite · PASSED', { status: 'PASSED' })).toBe('No suite · Passed')
+    expect(line('test_case', 'E2E Suite · BROKEN')).toBe('E2E Suite · Broken')
+    expect(line('test_run', 'main · IN_PROGRESS · no pass rate yet', { status: 'IN_PROGRESS' })).toBe('Branch main · In progress · No pass rate yet')
+    expect(line('test_run', 'no branch · PASSED · 98% pass rate')).toBe('No branch · Passed · 98% pass rate')
+    expect(line('defect', 'PRODUCT_BUG · OPEN')).toBe('Product bug · Open')
+    expect(line('defect', 'Unknown · Open')).toBe('Unknown · Open')
+    expect(line('release', '2.4.0 · active', { status: 'active' })).toBe('Version 2.4.0 · Active')
+    expect(line('release', 'no version · IN_PROGRESS')).toBe('No version · In progress')
+    // A sentence is left as it is.
+    expect(line('suite', '12 test executions')).toBe('12 test executions')
+    expect(line('flaky_test', '45% failure rate over 20 runs')).toBe('45% failure rate over 20 runs')
+    // A name that looks like nothing stored keeps its spelling, in every position it can take.
+    expect(line('test_case', 'com.example.SmokeTests · SKIPPED')).toBe('Suite com.example.SmokeTests · Skipped')
+    expect(line('test_run', 'release/2.4 · STOPPED · 12% pass rate')).toBe('Branch release/2.4 · Stopped · 12% pass rate')
+    // A name or a sentence in a place a stored value can take (the shapes the browser fixtures use) is left alone.
+    expect(line('test_run', 'main · checkout-ci')).toBe('Branch main · checkout-ci')
+    expect(line('defect', 'Login loops after MFA · Open')).toBe('Login loops after MFA · Open')
+    expect(line('release', 'Active')).toBe('Active')
+    expect(line('flaky_test', 'Checkout · 20% failure rate')).toBe('Checkout · 20% failure rate')
+    // Never throws; a kind it does not know still loses its stored words.
+    expect(line('brand_new_kind', 'Payments · NEEDS_REVIEW · in_review')).toBe('Payments · Needs review · In review')
+    expect(searchSubtitle({ entity_type: 'test_case', subtitle: null })).toBe('')
+    expect(searchSubtitle({ entity_type: 'defect', subtitle: '', metadata: null })).toBe('')
+    expect(storedWordsIn('Open · CRITICAL')).toBe('Open · Critical')
+    expect(storedWordsIn('3 failures in 7 days')).toBe('3 failures in 7 days')
+    expect(storedWordsIn('Open · P0')).toBe('Open · P0')
+    expect(storedWordsIn(null)).toBe('')
+    // Every status the types declare, in the place a result line carries it.
+    for (const status of STORED_VOCABULARIES.resultStatuses) {
+      for (const kind of ['test_case', 'test_run', 'release']) {
+        expect(values(html(`<p>${line(kind, `Checkout · ${status}`)}</p>`)), `${kind} ${status}`).toEqual([])
+      }
+    }
+    for (const category of STORED_VOCABULARIES.failureCategories) {
+      expect(values(html(`<p>${line('defect', `${category} · OPEN`)}</p>`)), category).toEqual([])
+    }
+  })
+
+  it('failure categories: the same words as the charts, and words for a category no map names', () => {
+    for (const category of STORED_VOCABULARIES.failureCategories) {
+      readable(category, failureCategoryLabel(category))
+      expect(failureCategoryLabel(category), category).toBe(chartCategoryLabel(category))
+    }
+    for (const key of Object.keys(FAILURE_CATEGORY_LABEL)) expect(failureCategoryLabel(key), key).toBe(chartCategoryLabel(key))
+    expect(failureCategoryLabel('PRODUCT_BUG')).toBe('Product bug')
+    expect(failureCategoryLabel('ENVIRONMENT_DRIFT')).toBe('Environment drift')
+    expect(failureCategoryLabel(null)).toBe('Unknown')
+  })
+
+  it('engines: ONE name per engine, the configuration page\'s names, and words for an engine no map names', () => {
+    for (const engine of STORED_VOCABULARIES.analysisEngines) readable(engine, engineName(engine))
+    // The four an administrator chooses read exactly as the configuration page names them.
+    for (const [mode, info] of Object.entries(ANALYSIS_ENGINE_INFO)) expect(engineName(mode), mode).toBe(info.label)
+    expect(engineName('slm')).toBe(MODEL_TIER_INFO.slm.label)
+    // Every spelling the server has used for one engine shares its name.
+    expect(['rules', 'rule', 'rules_engine', 'heuristic', 'RULES', ' Rules '].map(engineName)).toEqual(Array(6).fill('Rules-Based'))
+    expect(['ml', 'ml_classifier', 'classifier'].map(engineName)).toEqual(Array(3).fill('Machine Learning'))
+    expect(['llm', 'local_llm'].map(engineName)).toEqual(Array(2).fill('LLM (AI Agent)'))
+    expect(['react_agent', 'react'].map(engineName)).toEqual(Array(2).fill('Full investigation'))
+    expect(engineKey('heuristic')).toBe('rules')
+    // No two engines share a name (a name would then say nothing).
+    expect(new Set(Object.values(ENGINE_NAME)).size).toBe(Object.keys(ENGINE_NAME).length)
+    // Unknown, empty, and a caller's own phrase: never throws, never the stored key.
+    expect(engineName('quantum_annealer')).toBe('Quantum annealer')
+    expect(engineName(null)).toBe('Unknown engine')
+    expect(engineName(undefined)).toBe('Unknown engine')
+    expect(engineName('')).toBe('Unknown engine')
+    expect(engineName('the deep-analysis pipeline')).toBe('the deep-analysis pipeline')
+    // The two sentences the server writes around a stored pair (`ai_history_core._diff_provenance`).
+    expect(engineWordsIn('The analysis engine changed between these versions (rules -> llm).', 'rules', 'llm'))
+      .toBe('The analysis engine changed between these versions (Rules-Based → LLM (AI Agent)).')
+    expect(engineWordsIn('Baseline analysed by ml; current by rules. Category changes may reflect the engine, not the product.', 'ml', 'rules'))
+      .toBe('Baseline analysed by Machine Learning; current by Rules-Based. Category changes may reflect the engine, not the product.')
+    expect(engineWordsIn('The analysis engine changed between these versions (none -> rules).', null, 'rules'))
+      .toBe('The analysis engine changed between these versions (no engine → Rules-Based).')
+    // Another sentence, or no sentence: as it came, never thrown.
+    expect(engineWordsIn('The model changed between these versions.', 'rules', 'llm')).toBe('The model changed between these versions.')
+    expect(engineWordsIn(null, 'rules', 'llm')).toBe('')
+  })
+
+  it('evaluation: tasks, agents, verdicts and states have labels; an unknown one reads in words', () => {
+    for (const task of STORED_VOCABULARIES.evalTasks) {
+      // `classification` is its own word: the label is the gate's name, the meaning is its hover text.
+      expect(evalTaskLabel(task), task).toBe(DEFAULT_GATES.find((gate) => gate.task_type === task)?.label)
+      expect(values(html(`<p>${evalTaskLabel(task)}</p>`)), task).toEqual([])
+      expect(evalTaskHint(task)?.length ?? 0, task).toBeGreaterThan(20)
+    }
+    for (const agent of STORED_VOCABULARIES.evalAgents) readable(agent, agentNameLabel(agent))
+    for (const agent of Object.keys(SHADOW_AGENT_LABELS)) readable(agent, agentNameLabel(agent))
+    expect([agentNameLabel('AnalysisAgent'), agentNameLabel('DefectPromotionAgent'), agentNameLabel('agent.root_cause_analysis.v1')])
+      .toEqual(['Analysis agent', 'Defect promotion agent', 'Root cause analysis'])
+    for (const verdict of [...STORED_VOCABULARIES.evalVerdicts, 'warn']) readable(verdict, evalVerdictLabel(verdict))
+    expect([evalVerdictLabel('pass'), evalVerdictLabel('fail'), evalVerdictLabel('insufficient_samples')])
+      .toEqual(['Pass', 'Fail', 'Not enough evidence'])
+    for (const state of STORED_VOCABULARIES.evalStates.filter((value) => value !== 'label_agreement' && value !== 'replay')) {
+      readable(state, evalStateLabel(state))
+    }
+    for (const [key, label] of Object.entries({ ...EVAL_STATE_LABEL, ...MODEL_TRACK_LABEL, ...EVAL_SOURCE_LABEL })) readable(key, label)
+    expect([modelTrackLabel('classifier'), evalSourceLabel('database_gate'), evalSourceLabel('observation_batch')])
+      .toEqual(['Classifier', 'Recorded gate run', 'Batch'])
+    // Unknown and empty: readable, never thrown, never the key.
+    expect([evalTaskLabel('log_triage'), evalVerdictLabel('needs_review'), evalStateLabel('timed_out'), evalSourceLabel('ad_hoc'), modelTrackLabel('re_ranker')])
+      .toEqual(['Log triage', 'Needs review', 'Timed out', 'Ad hoc', 'Re ranker'])
+    expect([evalTaskLabel(null), evalVerdictLabel(undefined), evalStateLabel(''), agentNameLabel(null)]).toEqual(['—', '—', '—', '—'])
+  })
+
+  it('evaluation: every metric has a name and a short meaning; rules and readiness reasons read in words', () => {
+    for (const [metric, info] of Object.entries(EVAL_METRIC_INFO)) {
+      expect(evalMetricLabel(metric)).toBe(info.label)
+      expect(values(html(`<p>${info.label}: ${info.hint}</p>`)), metric).toEqual([])
+      expect(info.hint.length, metric).toBeGreaterThan(20)
+      expect(evalMetricHint(metric)).toBe(info.hint)
+    }
+    expect(evalMetricLabel('semantic_overlap_at_5')).toBe('Semantic overlap at 5')
+    expect(evalMetricHint('semantic_overlap_at_5')).toBeUndefined()
+    for (const [rule, label] of Object.entries(EVAL_RULE_LABEL)) readable(rule, label)
+    expect([evalRuleLabel('min_accuracy'), evalRuleLabel('agent_coherence'), evalRuleLabel('agent_ece'), evalRuleLabel('max_latency_p95')])
+      .toEqual(['Lowest accuracy', 'Coherence', 'Calibration error', 'Max latency p95'])
+    for (const [reason, label] of Object.entries(EVAL_REASON_LABEL)) readable(reason, label)
+    expect(evalReasonLabel('corpus_changed')).toBe('corpus changed')
+  })
+
+  it('evaluation: a rule\'s figures carry a unit (a share out of 1 reads as a percentage, a score as "out of 1")', () => {
+    expect(evalRuleDetail('Accuracy 0.8182 >= 0.80 threshold')).toBe('Accuracy 81.8%, at or above the 80% threshold')
+    expect(evalRuleDetail('F1 0.6000 below 0.75 threshold')).toBe('F1 60% below the 75% threshold')
+    expect(evalRuleDetail('Accuracy 0.6500 (no baseline — using 0.70 default)')).toBe('Accuracy 65% (no baseline — using 70% default)')
+    expect(evalRuleDetail('Accuracy 1.0000 >= 0.90 threshold')).toBe('Accuracy 100%, at or above the 90% threshold')
+    expect(evalRuleDetail('coherence=0.8 (pass)')).toBe('0.8 out of 1')
+    expect(evalRuleDetail('brier=None (fail)')).toBe('Not measured')
+    expect(evalRuleDetail('agent report passed on 5 sample(s)')).toBe('Agent report passed on 5 sample(s)')
+    // Already in words, with its own units: left as it is.
+    expect(evalRuleDetail('Accuracy dropped 12.0% (max allowed: 5.0%)')).toBe('Accuracy dropped 12.0% (max allowed: 5.0%)')
+    expect(evalRuleDetail('Dataset has 12 items')).toBe('Dataset has 12 items')
+    expect(evalRuleDetail(null)).toBe('')
+  })
 })
 
 describe('components rendered with every value print none of them', () => {
@@ -331,6 +531,37 @@ describe('components rendered with every value print none of them', () => {
     expect(list).toHaveTextContent('Go starts at: 95% → 97%')
     expect(list).toHaveTextContent('Conditional starts at: 90% → 92%')
     expectNoStoredValues(list)
+  })
+
+  it('the suggestion header names every engine in words: the badge, "Produced by", and the fallback sentence', () => {
+    const engines = [...STORED_VOCABULARIES.analysisEngines, 'heuristic', 'ml_classifier', 'local_llm', 'react', 'brand_new_engine']
+    render(
+      <div data-testid="suggestions">
+        {engines.map((engine, index) => (
+          <AISuggestion
+            key={engine}
+            provenance={{
+              modeUsed: engine, llmProvider: 'ollama', llmModel: 'llama3.1',
+              // Each engine also takes its turn as the one that did not answer.
+              fallbackFrom: engines[(index + 1) % engines.length], fallbackReason: 'llm_timeout',
+            }}
+          />
+        ))}
+      </div>,
+    )
+    const host = screen.getByTestId('suggestions')
+    // Positive controls: the lines are there, in the one name per engine.
+    const produced = within(host).getAllByTestId('ai-provenance').map((line) => line.textContent)
+    expect(produced).toHaveLength(engines.length)
+    expect(produced).toEqual(expect.arrayContaining([
+      'Produced by Rules-Based · Ollama · llama3.1', 'Produced by LLM (AI Agent) · Ollama · llama3.1',
+      'Produced by Machine Learning · Ollama · llama3.1', 'Produced by Brand new engine · Ollama · llama3.1',
+    ]))
+    expect(within(host).getAllByTestId('ai-fallback-notice')).toHaveLength(engines.length)
+    expect(host).toHaveTextContent('The Small model did not answer in time')
+    // `llama3.1` is the model's own name (data); `ollama` is never printed as stored.
+    expect(host).not.toHaveTextContent(/\bollama\b/)
+    expectNoStoredValues(host)
   })
 
   it('the status pill and the verdict chip print words for every stored value', () => {

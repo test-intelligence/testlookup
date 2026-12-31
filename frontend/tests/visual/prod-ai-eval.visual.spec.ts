@@ -61,7 +61,7 @@ for (const theme of THEMES_WITH_PAPER) {
   test(`the six tabs and the Recent runs' metric-kind chips — ${theme}`, async ({ page }) => {
     const world = replayWorld()
     const { api, errors } = await open(page, '/settings/ai-eval', world, theme)
-    await expect(page.locator('[data-eval-run-row] [data-metric-kind="replay"]').first()).toHaveText('Replay · Rules')
+    await expect(page.locator('[data-eval-run-row] [data-metric-kind="replay"]').first()).toHaveText('Replay · Rules-Based')
     await expect(page.locator('[data-eval-run-row] [data-metric-kind="label_agreement"]').first()).toHaveText('Legacy label agreement')
     await blur(page)
     await visualRegion(page, 'ai-eval-tabs', theme, tabBar(page).locator('xpath=..'))
@@ -117,7 +117,7 @@ for (const theme of THEMES_WITH_PAPER) {
     await gateTab.locator('#gate-candidate-classification').selectOption(BAD_RUN)
     await gateTab.getByRole('button', { name: 'Gate: Classification' }).click()
     const card = gateTab.getByTestId('gate-result')
-    await expect(card.locator('[data-verdict]')).toHaveText('FAIL')
+    await expect(card.locator('[data-verdict]')).toHaveText('Fail')
     await expect(card.locator('[data-rule="no_regression"]')).toHaveAttribute('data-passed', 'false')
     await blur(page)
     await visualRegion(page, 'ai-eval-gate-result', theme, gateTab)

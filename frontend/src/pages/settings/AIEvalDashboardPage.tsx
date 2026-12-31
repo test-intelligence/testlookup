@@ -29,6 +29,7 @@ import {
 } from '../../services/aiEvalService';
 import { helpTopicParam } from '@/components/help/helpTopics';
 import { formatDay } from '@/utils/formatters';
+import { evalMetricHint, evalModelLabel, evalReasonLabel, evalStateLabel, evalTaskHint, evalTaskLabel, evalVerdictLabel, modelTrackLabel } from '@/content/labels';
 
 const HELP_TOPIC = helpTopicParam('/settings/ai-eval');
 
@@ -131,7 +132,7 @@ export default function AIEvalDashboardPage() {
                         ? 'bg-[var(--status-failed-bg)]/40 text-[var(--ui-danger-ink)]'
                         : 'bg-[var(--status-passed-bg)]/40 text-[var(--ui-success-ink)]',
                     )}>
-                      {dashboard.eval_provenance.has_unresolvable_checksums ? 'UNRESOLVED' : 'RESOLVED'}
+                      {dashboard.eval_provenance.has_unresolvable_checksums ? 'Unresolved' : 'Resolved'}
                     </span>
                   </div>
                   <p className={clsx(
@@ -177,7 +178,7 @@ export default function AIEvalDashboardPage() {
                       <div className="text-2xl font-bold text-[var(--status-passed-ink)]">
                         {dashboard.agreement.agreement_rate != null ? `${(dashboard.agreement.agreement_rate * 100).toFixed(1)}%` : 'N/A'}
                       </div>
-                      <div className="text-2xs text-[var(--color-text-muted)]">Agreement Rate</div>
+                      <div className="text-2xs text-[var(--color-text-muted)]" title={evalMetricHint('agreement_rate')}>Agreement Rate</div>
                     </div>
                     <div className="bg-[var(--color-bg)]/50 rounded-lg p-3 text-center">
                       <div className="text-xl font-bold text-[var(--color-text)]">{dashboard.agreement.total_feedback}</div>
@@ -271,12 +272,12 @@ export default function AIEvalDashboardPage() {
                     <p className="text-xs text-[var(--color-text-muted)]">Durable corpus-cycle evidence for pilot gates</p>
                   </div>
                   {reportCycles[0] && (
-                    <span className={clsx('px-2 py-1 rounded text-xs font-medium', {
+                    <span data-report-cycle-status="" title={reportCycles[0].status} className={clsx('px-2 py-1 rounded text-xs font-medium', {
                       'bg-[var(--status-passed-bg)]/40 text-[var(--ui-success-ink)]': reportCycles[0].status === 'pass',
                       'bg-[var(--status-broken-bg)]/40 text-[var(--ui-warning-ink)]': reportCycles[0].status === 'warn',
                       'bg-[var(--status-failed-bg)]/40 text-[var(--ui-danger-ink)]': reportCycles[0].status === 'fail',
                     })}>
-                      {reportCycles[0].status.toUpperCase()}
+                      {evalVerdictLabel(reportCycles[0].status)}
                     </span>
                   )}
                 </div>
@@ -321,7 +322,7 @@ export default function AIEvalDashboardPage() {
                       : 'border-[var(--status-broken-bd)]/50 bg-[var(--status-broken-bg)]/20 text-[var(--ui-warning-ink)]',
                   )}>
                     <div className="font-semibold">
-                      Pilot readiness: {reportReadiness.status === 'ready' ? 'READY' : 'NOT READY'}
+                      Pilot readiness: {reportReadiness.status === 'ready' ? 'Ready' : 'Not ready'}
                     </div>
                     <div className="mt-1">
                       Same-corpus passes: {reportReadiness.consecutive_passes}/{reportReadiness.required_consecutive_passes}
@@ -329,7 +330,9 @@ export default function AIEvalDashboardPage() {
                       Qualified-user utility: {reportReadiness.utility_rate == null ? 'not evaluated' : `${(reportReadiness.utility_rate * 100).toFixed(0)}%`}
                     </div>
                     {reportReadiness.reasons.length > 0 && (
-                      <div className="mt-1">Reasons: {reportReadiness.reasons.join(', ')}</div>
+                      <div className="mt-1" data-readiness-reasons="" title={reportReadiness.reasons.join(', ')}>
+                        Reasons: {reportReadiness.reasons.map((reason) => evalReasonLabel(reason)).join(', ')}
+                      </div>
                     )}
                   </div>
                 )}
@@ -371,15 +374,16 @@ export default function AIEvalDashboardPage() {
                       return (
                       <div key={run.id} data-eval-run-row={run.id} className="bg-[var(--color-bg)]/50 rounded px-3 py-2 flex justify-between items-center text-sm">
                         <div className="flex items-center gap-3">
-                          <span className="text-[var(--color-text-secondary)] font-mono text-xs">{run.model_name}</span>
-                          <span className="text-[var(--color-text-muted)] text-xs">{run.task_type}</span>
+                          {/* Issue 998: an agent or an engine in words (the stored name is the title); a model's own name as it is. */}
+                          <span data-eval-run-model="" title={run.model_name} className={clsx('text-[var(--color-text-secondary)] text-xs', evalModelLabel(run.model_name) === run.model_name && 'font-mono')}>{evalModelLabel(run.model_name)}</span>
+                          <span className="text-[var(--color-text-muted)] text-xs" title={evalTaskHint(run.task_type) ?? run.task_type}>{evalTaskLabel(run.task_type)}</span>
                           <span data-metric-kind={run.metric_kind ?? 'label_agreement'} title={chip.title} className={clsx(CHIP_CLASS, TONE_CLASS[chip.tone])}>
                             {chip.label}
                           </span>
                         </div>
                         <div className="flex items-center gap-4 text-xs">
-                          {run.accuracy != null && <span className="text-[var(--status-passed-ink)]">Acc: {(run.accuracy * 100).toFixed(1)}%</span>}
-                          {run.f1_score != null && <span className="text-[var(--color-text)]">F1: {(run.f1_score * 100).toFixed(1)}%</span>}
+                          {run.accuracy != null && <span className="text-[var(--status-passed-ink)]" title={evalMetricHint('accuracy')}>Accuracy: {(run.accuracy * 100).toFixed(1)}%</span>}
+                          {run.f1_score != null && <span className="text-[var(--color-text)]" title={evalMetricHint('f1_score')}>F1 score: {(run.f1_score * 100).toFixed(1)}%</span>}
                           <span className="text-[var(--color-text-muted)]">{run.total_items} items</span>
                           <span className="text-[var(--color-text-muted)]">{formatDay(run.evaluated_at)}</span>
                         </div>
@@ -399,16 +403,16 @@ export default function AIEvalDashboardPage() {
                       <div key={v.id} className="bg-[var(--color-bg)]/50 rounded px-3 py-2 flex justify-between items-center text-sm">
                         <div className="flex items-center gap-2">
                           <span className="text-[var(--color-text-secondary)]">{v.model_name}</span>
-                          <span className="text-xs text-[var(--color-text-muted)]">{v.track}</span>
+                          <span className="text-xs text-[var(--color-text-muted)]" title={v.track}>{modelTrackLabel(v.track)}</span>
                           <span className={clsx('px-2 py-0.5 rounded text-2xs', {
                             'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed-ink)]': v.status === 'active',
                             'bg-[var(--status-skipped-bg)]/40 text-[var(--status-skipped-ink)]': v.status === 'training' || v.status === 'evaluating',
                             'bg-[var(--color-bg-card)] text-[var(--color-text-muted)]': v.status === 'retired',
                             'bg-[var(--status-failed-bg)]/40 text-[var(--status-failed-ink)]': v.status === 'failed',
-                          })}>{v.status}</span>
+                          })} title={v.status}>{evalStateLabel(v.status)}</span>
                         </div>
                         <span className="text-xs text-[var(--color-text-muted)]">
-                          {v.eval_accuracy != null ? `Acc: ${(v.eval_accuracy * 100).toFixed(1)}%` : '—'}
+                          {v.eval_accuracy != null ? `Accuracy: ${(v.eval_accuracy * 100).toFixed(1)}%` : '—'}
                         </span>
                       </div>
                     ))}

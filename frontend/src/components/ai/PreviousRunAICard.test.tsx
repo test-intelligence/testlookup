@@ -70,7 +70,7 @@ describe('PreviousRunAICard — expanded', () => {
     expect(card).toHaveAttribute('data-previous-run-state', 'expanded')
     expect(card.querySelector('[data-previous-baseline]')).toHaveTextContent('Compared with #58 (Auth, main, 3 hours earlier)')
     // Provenance first: an engine change explains the category churn.
-    expect(card.querySelector('[data-previous-provenance]')).toHaveTextContent(/^Baseline analysed by rules; current by llm\./)
+    expect(card.querySelector('[data-previous-provenance]')).toHaveTextContent(/^Baseline analysed by Rules-Based; current by LLM \(AI Agent\)\./)
     expect(card.querySelector('[data-previous-verdict]')).toHaveTextContent('Verdict Go -> No-Go')
     expect(card.querySelector('[data-previous-new-causes]')).toHaveTextContent('Timeout in checkout(4 tests)')
     expect(card.querySelector('[data-previous-resolved]')).toHaveTextContent(HOSTILE)

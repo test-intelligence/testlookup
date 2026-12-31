@@ -29,7 +29,7 @@ describe('AIDigestDiff', () => {
     expect(sectionIds(root)).toEqual(['provenance', 'verdict', 'categories', 'clusters', 'tests', 'actions'])
     const banner = root.querySelector('[data-ai-diff-section="provenance"]') as HTMLElement
     expect(banner).toHaveAttribute('role', 'note')
-    expect(banner).toHaveTextContent('The analysis engine changed between these versions (rules -> llm).')
+    expect(banner).toHaveTextContent('The analysis engine changed between these versions (Rules-Based → LLM (AI Agent)).')
     expect(within(root).getByText('Verdict Conditional -> No-Go')).toBeInTheDocument()
     expect(root.querySelector('[data-ai-diff-category="PRODUCT_BUG"]')).toHaveTextContent('PRODUCT_BUG +3')
     expect(within(root).getByText('v1 · rules')).toBeInTheDocument()

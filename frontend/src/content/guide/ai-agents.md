@@ -156,7 +156,7 @@ The deep-investigation buttons are offered only while **Deep Investigation** is 
 
 ## Pipeline runs
 
-**Pipeline runs** (`/agents`, listed under **AI** in the settings index) lists every [analysis pipeline](/docs/concepts#a) run in the projects you can see, newest first. Pick a run under **Test suite & build** to see only its pipelines and to enable **Analyse**. The badge next to it shows the analysis mode in use (**LLM Mode**, **ML Mode**, **Rules Mode** or **Auto Mode**).
+**Pipeline runs** (`/agents`) lists every [analysis pipeline](/docs/concepts#a) run in the projects you can see, newest first. Pick a run under **Test suite & build** to see only its pipelines and to enable **Analyse**. The badge next to it shows the analysis engine in use (**Engine: Auto**, **Engine: Rules-Based**, **Engine: Machine Learning** or **Engine: LLM (AI Agent)**).
 
 Each pipeline shows its type, run, suite, start time, duration and status: **In progress**, **Done, needs review** (its report is waiting for a human decision), **Done** (the report was accepted), **Failed**, or **Done with gaps** when a stage failed or fell back, with the reason beside it. A row also says **retrying** while it retries. Select one to read its **AI Report** (**View AI report**), its **Agent stages** (each stage, its timing, the compute graph and the raw stage records) and its **Workflow Progress**.
 

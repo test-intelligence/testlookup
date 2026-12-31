@@ -22,6 +22,7 @@ import type {
 import { formatDistanceStrict } from 'date-fns'
 import { fromNow } from '@/utils/formatters'
 import { decisionLabel } from '@/components/ui/statusVocabulary'
+import { engineName, engineWordsIn } from '@/content/labels'
 
 export type DiffSectionId = 'provenance' | 'verdict' | 'categories' | 'clusters' | 'tests' | 'actions'
 
@@ -124,29 +125,15 @@ export function signed(delta: number): string {
   return delta > 0 ? `+${delta}` : String(delta)
 }
 
-/** How an analysis engine reads in the UI: `rules`, `ML`, `LLM`, `mixed`, ... */
+/**
+ * How an analysis engine reads in the UI: the one name per engine of `content/labels.ts` (issue 998), the
+ * same on every page: `Rules-Based`, `Machine Learning`, `LLM (AI Agent)`, `Mixed engines`, `Unknown engine`.
+ */
 export function engineWord(mode: string | null | undefined): string {
-  switch ((mode ?? '').toLowerCase()) {
-    case 'llm':
-      return 'LLM'
-    case 'ml':
-      return 'ML'
-    case 'rules':
-      return 'rules'
-    case 'mixed':
-      return 'mixed'
-    case 'auto':
-      return 'auto'
-    case 'deterministic':
-      return 'deterministic'
-    case '':
-      return 'unknown engine'
-    default:
-      return mode as string
-  }
+  return engineName(mode)
 }
 
-/** `LLM llama3.1`, `rules`, `LLM`: the engine and, when known, the model. */
+/** `LLM (AI Agent) llama3.1`, `Rules-Based`: the engine and, when known, the model. */
 export function engineLabel(version: Pick<AIVersionSummary, 'analysis_mode' | 'llm_model'>): string {
   const model = version.llm_model && version.llm_model.toLowerCase() !== 'none' ? version.llm_model : ''
   return [engineWord(version.analysis_mode), model].filter(Boolean).join(' ')
@@ -261,8 +248,9 @@ function provenanceModel(diff: AIDigestDiff): DiffProvenanceModel | null {
   if (p.fallback_used) changes.push(`fallback ${yesNo(p.fallback_used.from)} -> ${yesNo(p.fallback_used.to)}`)
   if (p.deterministic) changes.push(`deterministic ${yesNo(p.deterministic.from)} -> ${yesNo(p.deterministic.to)}`)
   // The server names an engine or model change in `note`; without one, say only what is known.
+  // Issue 998: the server's sentence names the two engines as stored (`rules -> llm`); they read by name.
   const note =
-    p.note ||
+    (p.note && p.engine ? engineWordsIn(p.note, p.engine.from, p.engine.to) : p.note) ||
     'How these analyses were produced changed (see below): category changes may reflect that, not the product.'
   return { note, changes, engineOnly: !!p.engine_only }
 }

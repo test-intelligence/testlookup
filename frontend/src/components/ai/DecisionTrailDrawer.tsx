@@ -19,6 +19,7 @@ import type { InlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import { useDecisionTrail } from '@/hooks/useDecisionTrail'
 import { formatNumber } from '@/utils/formatters'
 import { describeLoadError } from '@/utils/loadError'
+import { engineName } from '@/content/labels'
 import type {
   DecisionLogEntry,
   PerTestRouting,
@@ -345,10 +346,10 @@ function TrailHeader({
             <span
               key={mode}
               className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)]"
-              title={`${count} tests routed via ${mode}`}
+              title={`${count} ${count === 1 ? 'test' : 'tests'} answered by ${engineName(mode)} (${mode})`}
             >
               <Cpu className="h-3 w-3 text-[var(--color-text-muted)]" />
-              {mode}
+              {engineName(mode)}
               <span className="text-[var(--color-text-faint)]">×{count}</span>
             </span>
           ))}
@@ -414,12 +415,12 @@ function WorkflowEventsSection({ events }: { events: WorkflowDecisionEvent[] }) 
             <div className="flex items-center gap-1.5 text-[var(--color-text)]">
               <span className="font-mono font-semibold">{ev.decision_point}</span>
               <ArrowRight className="h-3 w-3 text-[var(--color-text-muted)]" />
-              <span className="font-semibold text-[var(--color-accent)]">{ev.chosen}</span>
+              <span className="font-semibold text-[var(--color-accent)]" title={ev.chosen}>{engineName(ev.chosen)}</span>
             </div>
             <p className="text-[var(--color-text-muted)]">{ev.rationale}</p>
             {ev.alternatives && ev.alternatives.length > 0 && (
               <p className="text-[var(--color-text-faint)]">
-                Rejected: {ev.alternatives.join(', ')}
+                Rejected: {ev.alternatives.map((alt) => engineName(alt)).join(', ')}
               </p>
             )}
           </li>
@@ -487,7 +488,8 @@ function StageCard({ stage }: { stage: StageDecisionSummary }) {
 
       {/* Subheader — mode, fallback, cost */}
       <div className="flex flex-wrap items-center gap-1.5 text-2xs text-[var(--color-text-muted)]">
-        {stage.analysis_mode && <BadgePill label={`mode: ${stage.analysis_mode}`} />}
+        {/* Issue 998: the engine by its one name; the stored mode stays in the pill's title. */}
+        {stage.analysis_mode && <BadgePill label={`Engine: ${engineName(stage.analysis_mode)}`} title={stage.analysis_mode} />}
         {stage.fallback_used && (
           <BadgePill
             label={`fallback: ${stage.fallback_reason || 'unspecified'}`}
@@ -497,7 +499,7 @@ function StageCard({ stage }: { stage: StageDecisionSummary }) {
         {stage.error_category && (
           <BadgePill label={`error: ${stage.error_category}`} tone="error" />
         )}
-        {stage.execution_path && <BadgePill label={stage.execution_path} />}
+        {stage.execution_path && <BadgePill label={`Path: ${engineName(stage.execution_path)}`} title={stage.execution_path} />}
         {stage.cost_usd != null && stage.cost_usd > 0 && (
           <BadgePill label={`$${stage.cost_usd.toFixed(4)}`} />
         )}
@@ -543,9 +545,12 @@ function StageIcon({ status }: { status: string }) {
 function BadgePill({
   label,
   tone = 'neutral',
+  title,
 }: {
   label: string
   tone?: 'neutral' | 'warn' | 'error'
+  /** The stored value behind the label, for whoever needs it. */
+  title?: string
 }) {
   const toneClass =
     tone === 'warn'
@@ -555,6 +560,7 @@ function BadgePill({
       : 'border-[var(--color-border)] text-[var(--color-text-muted)]'
   return (
     <span
+      title={title}
       className={`inline-flex items-center text-2xs px-1.5 py-0.5 rounded border bg-[var(--color-bg-card)] ${toneClass}`}
     >
       {label}
@@ -568,7 +574,7 @@ function DecisionLogRow({ entry }: { entry: DecisionLogEntry }) {
       <div className="flex items-center gap-1 text-[var(--color-text)]">
         <span className="font-mono font-semibold">{entry.decision_point}</span>
         <ChevronRight className="h-3 w-3 text-[var(--color-text-muted)]" />
-        <span className="font-semibold text-[var(--color-accent)]">{entry.chosen}</span>
+        <span className="font-semibold text-[var(--color-accent)]" title={entry.chosen}>{engineName(entry.chosen)}</span>
         {entry.test_case_id && (
           <span className="ml-auto text-2xs font-mono text-[var(--color-text-faint)]">
             {entry.test_case_id.slice(0, 8)}
@@ -578,7 +584,7 @@ function DecisionLogRow({ entry }: { entry: DecisionLogEntry }) {
       <p className="text-[var(--color-text-muted)]">{entry.rationale}</p>
       {entry.alternatives && entry.alternatives.length > 0 && (
         <p className="text-[var(--color-text-faint)]">
-          Rejected: {entry.alternatives.join(', ')}
+          Rejected: {entry.alternatives.map((alt) => engineName(alt)).join(', ')}
         </p>
       )}
     </li>
@@ -634,13 +640,13 @@ function PerTestSection({
                 <td className="px-2 py-1.5 text-[var(--color-text)] truncate max-w-[180px]">
                   {row.test_name || row.test_case_id.slice(0, 8)}
                 </td>
-                <td className="px-2 py-1.5 text-[var(--color-text-muted)]">
-                  {row.analysis_mode || '—'}
+                <td className="px-2 py-1.5 text-[var(--color-text-muted)]" title={row.analysis_mode || undefined}>
+                  {row.analysis_mode ? engineName(row.analysis_mode) : '—'}
                 </td>
                 <td className="px-2 py-1.5 text-[var(--color-text-muted)]">
                   {row.fallback_from ? (
                     <span className="text-[var(--status-broken-ink)]">
-                      {row.fallback_from} → {row.analysis_mode}
+                      {engineName(row.fallback_from)} → {engineName(row.analysis_mode)}
                     </span>
                   ) : (
                     '—'

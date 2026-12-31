@@ -15,6 +15,7 @@ import { Table, Td, Th, Tr } from '@/components/ui/Table'
 import { useReviewerQualityRuns } from '@/hooks/useAiEval'
 import type { ReviewerQualityRun } from '@/types/aiEval'
 import { formatDay } from '@/utils/formatters'
+import { evalMetricHint, evalSourceLabel } from '@/content/labels'
 import { CHIP_CLASS, COPY, REVIEWER_CARDS, TONE_CLASS, percent, pointsText, verdictChip } from './aiEvalModel'
 
 const SOURCE_LABEL: Record<string, { label: string; title: string }> = {
@@ -31,6 +32,9 @@ function semanticTotal(row: ReviewerQualityRun): number {
   return Object.values(counts).reduce<number>((sum, n) => sum + (num(n) ?? 0), 0)
 }
 
+/** A count with its noun: `1 sample`, `12 samples` (it read `n 12`). */
+const samples = (n: number): string => `${n} ${n === 1 ? 'sample' : 'samples'}`
+
 /** The newest row's metric with its 95 % Wilson bounds (the row's direct field when the list has none). */
 function Card({ row, spec }: { row: ReviewerQualityRun; spec: (typeof REVIEWER_CARDS)[number] }) {
   const metrics = Array.isArray(row.metrics) ? row.metrics : []
@@ -43,9 +47,15 @@ function Card({ row, spec }: { row: ReviewerQualityRun; spec: (typeof REVIEWER_C
     value === null
       ? COPY.notMeasured
       : low !== null && high !== null
-        ? `95%: ${percent(low)}–${percent(high)}${n !== null ? ` · n ${n}` : ''}`
-        : n !== null ? `n ${n}` : undefined
-  return <MetricCard size="sm" title={spec.title} metric={{ value: percent(value) }} caption={caption} data-reviewer-metric={spec.name} />
+        ? `95%: ${percent(low)}–${percent(high)}${n !== null ? ` · ${samples(n)}` : ''}`
+        : n !== null ? samples(n) : undefined
+  // Issue 998: what the metric measures is the title's hover text.
+  return (
+    <MetricCard
+      size="sm" title={spec.title} hint={evalMetricHint(spec.name)} metric={{ value: percent(value) }} caption={caption}
+      data-reviewer-metric={spec.name}
+    />
+  )
 }
 
 function HistoryTable({ rows }: { rows: ReviewerQualityRun[] }) {
@@ -74,7 +84,7 @@ function HistoryTable({ rows }: { rows: ReviewerQualityRun[] }) {
         </thead>
         <tbody>
           {rows.map((row) => {
-            const source = SOURCE_LABEL[row.source] ?? { label: row.source, title: row.source }
+            const source = SOURCE_LABEL[row.source] ?? { label: evalSourceLabel(row.source), title: row.source }
             const verdict = verdictChip(row.status)
             const semantic = semanticTotal(row)
             return (

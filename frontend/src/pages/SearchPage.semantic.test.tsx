@@ -191,9 +191,15 @@ describe('SearchPage — a semantic search', () => {
   it('rows are the result rows: name, suite · status, and a link to /runs/r/tests/t; the counts are lower bounds', async () => {
     renderAt('/search?q=payment%20timeout&scope=tests&mode=hybrid')
     const row = await screen.findByRole('button', { name: /payment times out at checkout/ })
-    expect(row).toHaveTextContent('Payments · FAILED')
+    // Issue 998: the second line in words (the kind, the suite with its noun, the status's label); what the
+    // server sent stays in the line's title.
+    expect(row).toHaveTextContent('Test · Suite Payments · Failed')
+    expect(row).not.toHaveTextContent('FAILED')
+    expect(row.querySelector('[data-search-result-line]')).toHaveAttribute('title', 'Payments · FAILED')
     expect(row).toHaveTextContent('rel 0.82')
-    expect(screen.getByText('semantic', { exact: true }).tagName).toBe('CODE')
+    // The header names what answered, in words; the stored mode is its title.
+    expect(document.querySelector('[data-search-answered-by]')).toHaveTextContent(/^Semantic search$/)
+    expect(document.querySelector('[data-search-answered-by]')).toHaveAttribute('title', 'semantic')
     expect(screen.getByText(/Search sampled the most relevant matches\. Counts shown are lower bounds\./)).toBeInTheDocument()
     expect(screen.getByText('1+')).toBeInTheDocument()
     expect(mockSearch).toHaveBeenCalledWith(expect.objectContaining({ search_type: 'hybrid' }))
@@ -218,8 +224,9 @@ describe('SearchPage — a semantic search', () => {
     expect(banner).toHaveAttribute('data-search-fallback', reason)
     expect(banner.className).toContain(`--${ink}-ink`)
     expect(screen.getByRole('button', { name: /keyword row/ })).toBeInTheDocument()
-    // The header names what answered.
-    expect(screen.getByText('keyword', { exact: true }).tagName).toBe('CODE')
+    // The header names what answered (issue 998: in words, the stored mode in its title).
+    expect(document.querySelector('[data-search-answered-by]')).toHaveTextContent(/^Keyword search$/)
+    expect(document.querySelector('[data-search-answered-by]')).toHaveAttribute('title', 'keyword')
   })
 
   it('no fallback_reason, no banner — whatever the count', async () => {

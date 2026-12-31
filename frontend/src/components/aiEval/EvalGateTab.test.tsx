@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useEvalRuns, useSetBaseline } from '@/hooks/useAiEval'
 import { type EvalBaseline, type EvalGateResult, runPreReleaseGate } from '@/services/aiEvalService'
 import { REPLAY_RUN_FIXTURE, REPLAY_RUN_ID } from '@/test/aiEvalMocks'
+import { expectNoStoredValues } from '@/test/storedValues'
 import EvalGateTab from './EvalGateTab'
 
 vi.mock('@/hooks/useAiEval', async () => (await import('@/test/aiEvalMocks')).aiEvalHookMocks())
@@ -73,8 +74,8 @@ describe('the four gates come from DEFAULT_GATES', () => {
 
 describe('the result card reads the server verdict', () => {
   it.each([
-    ['pass', 'PASS', 'ui-success'],
-    ['fail', 'FAIL', 'ui-danger'],
+    ['pass', 'Pass', 'ui-success'],
+    ['fail', 'Fail', 'ui-danger'],
     ['insufficient_samples', 'Not enough evidence', 'ui-warning'],
   ])('%s → %s, coloured', async (status, label, token) => {
     runGate.mockResolvedValue(gateResult({ status }))
@@ -99,6 +100,8 @@ describe('the result card reads the server verdict', () => {
     const rule = (await screen.findByTestId('gate-result')).querySelector('[data-rule="no_regression"]') as HTMLElement
     expect(rule).toHaveAttribute('data-passed', 'false')
     expect(within(rule).getByText('Accuracy dropped 12.0% (max allowed: 5.0%)')).toBeInTheDocument()
+    // Issue 998: the whole card (verdict, agent · task, metrics, rules) prints no stored key.
+    expectNoStoredValues(screen.getByTestId('gate-result'))
   })
 
   it("shows a refused gate's sentence in place", async () => {
@@ -114,11 +117,11 @@ describe('Set as baseline sets a baseline of the result’s own metric kind', ()
     render(<Harness initial={gateResult({ metric_kind: 'replay', candidate_run_id: REPLAY_RUN_ID })} />)
     fireEvent.click(screen.getByRole('button', { name: 'Set as baseline' }))
     const confirm = screen.getByTestId('gate-baseline-confirm')
-    expect(confirm).toHaveTextContent(/^Make this run the Classification baseline for AnalysisAgent\?/)
+    expect(confirm).toHaveTextContent(/^Make this run the Classification baseline for Analysis agent\?/)
     fireEvent.click(within(confirm).getByRole('button', { name: 'Set as baseline' }))
     const save = vi.mocked(useSetBaseline).mock.results[0].value
     await waitFor(() => expect(save).toHaveBeenCalledWith({ task_type: 'classification', agent_name: 'AnalysisAgent', eval_run_id: REPLAY_RUN_ID }))
-    expect(await screen.findByRole('status')).toHaveTextContent('Baseline set for AnalysisAgent.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Baseline set for Analysis agent.')
   })
 
   it("a legacy result sends today's body (a legacy baseline)", async () => {
@@ -160,5 +163,9 @@ describe('active baselines', () => {
     const replay = document.querySelector('[data-baseline="blB2c3D4e5"]') as HTMLElement
     expect(within(legacy).getByText('Legacy label agreement')).toBeInTheDocument()
     expect(within(replay).getByText('Replay')).toBeInTheDocument()
+    // Issue 998: the baseline's thresholds by their labels (they read `min acc`, `min F1`, `max reg`).
+    expect(legacy).toHaveTextContent('Accuracy: 90.0%Lowest accuracy: 80%Largest drop: 5.0%')
+    expectNoStoredValues(legacy)
+    expectNoStoredValues(replay)
   })
 })

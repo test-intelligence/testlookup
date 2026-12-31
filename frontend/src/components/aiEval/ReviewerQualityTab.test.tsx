@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useReviewerQualityRuns } from '@/hooks/useAiEval'
 import { PROJECT_FIXTURE_ID, idleAiEvalSwr } from '@/test/aiEvalMocks'
+import { expectNoStoredValues } from '@/test/storedValues'
 import type { ReviewerQualityRun } from '@/types/aiEval'
 import ReviewerQualityTab from './ReviewerQualityTab'
 import { pointsText } from './aiEvalModel'
@@ -68,20 +69,25 @@ describe('the G3 history, read-only', () => {
     renderTab(PROJECT_FIXTURE_ID)
     const det = document.querySelector('[data-reviewer-metric="deterministic_semantic_recall"]') as HTMLElement
     expect(det).toHaveTextContent('70.0%')
-    expect(det).toHaveTextContent('95%: 55.0%–82.0% · n 40')
+    // Issue 998: a count with its noun (it read "n 40"); what the metric measures is the title's hover text.
+    expect(det).toHaveTextContent('95%: 55.0%–82.0% · 40 samples')
+    expect(det.querySelector('[title]')).toHaveAttribute('title', expect.stringContaining('Higher is better'))
     const omission = document.querySelector('[data-reviewer-metric="human_false_omission_rate"]') as HTMLElement
     expect(omission).toHaveTextContent('—')
     expect(omission).toHaveTextContent('Not measured')
 
     const first = document.querySelector('[data-reviewer-row="rqA1b2C3d4"]') as HTMLElement
     expect(within(first).getByText('Nightly')).toBeInTheDocument()
-    expect(within(first).getByText('PASS')).toBeInTheDocument()
+    expect(within(first).getByText('Pass')).toBeInTheDocument()
     expect(within(first).getByText('+4.0 pp')).toBeInTheDocument()
     expect(within(first).getByText('Kept')).toBeInTheDocument()
     const second = document.querySelector('[data-reviewer-row="rqB2c3D4e5"]') as HTMLElement
     expect(within(second).getByText('Batch')).toBeInTheDocument()
     expect(within(second).getByText('Not enough evidence')).toBeInTheDocument()
     expect(within(second).getByText('Retired')).toBeInTheDocument()
+    // Issue 998: every metric by its name, every source and status in words; no metric key on the page.
+    expect(det).toHaveTextContent('Deterministic recall')
+    expectNoStoredValues(document.body)
   })
 
   it('says it never changes the reviewer and offers no control that could post a batch', () => {

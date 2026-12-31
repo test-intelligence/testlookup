@@ -42,7 +42,8 @@ describe('AISuggestion', () => {
     render(
       <AISuggestion provenance={{ modeUsed: 'llm', llmProvider: 'ollama', llmModel: 'qwen2.5:7b' }} />,
     )
-    expect(screen.getByTestId('ai-provenance')).toHaveTextContent('ollama · qwen2.5:7b')
+    // Issue 998: the engine by its one name, the provider by its product name; no stored `llm` / `ollama`.
+    expect(screen.getByTestId('ai-provenance')).toHaveTextContent('Produced by LLM (AI Agent) · Ollama · qwen2.5:7b')
   })
 
   it('renders no provenance line when nothing is known', () => {
@@ -57,8 +58,8 @@ describe('AISuggestion', () => {
       />,
     )
     const notice = screen.getByTestId('ai-fallback-notice')
-    expect(notice).toHaveTextContent('The LLM was unavailable')
-    expect(notice).toHaveTextContent('rules engine')
+    expect(notice).toHaveTextContent('The LLM (AI Agent) engine was unavailable')
+    expect(notice).toHaveTextContent('the Rules-Based engine')
     // D-160: a reason that is not a known code is kept in the tooltip, not printed in the sentence
     // (this assertion used to pin the reason inside the visible text).
     expect(notice).not.toHaveTextContent('Ollama timed out.')
@@ -69,14 +70,14 @@ describe('AISuggestion', () => {
   it('D-149: renders no fallback notice when the engine "fell back" to itself', () => {
     render(<AISuggestion provenance={{ modeUsed: 'llm', fallbackFrom: 'llm', fallbackReason: 'react_timeout' }} />)
     expect(screen.queryByTestId('ai-fallback-notice')).not.toBeInTheDocument()
-    expect(screen.queryByText(/came from the LLM instead/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/came from the LLM \(AI Agent\) engine instead/)).not.toBeInTheDocument()
   })
 
   it('D-149: a ReAct timeout answered by the fast classifier reads as the full investigation running out of time', () => {
     const reason = 'react_timeout: full investigation timed out after 120 s'
     render(<AISuggestion provenance={{ modeUsed: 'llm', fallbackFrom: 'react_agent', fallbackReason: reason }} />)
     const notice = screen.getByTestId('ai-fallback-notice')
-    expect(notice).toHaveTextContent('The full investigation ran out of time, so this came from the LLM instead.')
+    expect(notice).toHaveTextContent('The Full investigation ran out of time, so this came from the LLM (AI Agent) engine instead.')
     expect(notice.textContent).not.toMatch(/_|120 s/)
     // The full raw "<code>: <detail>" string is kept in the tooltip only.
     expect(notice).toHaveAttribute('title', `Reason recorded: ${reason}`)
@@ -86,7 +87,7 @@ describe('AISuggestion', () => {
     render(<AISuggestion provenance={{ modeUsed: null, fallbackFrom: 'llm', fallbackReason: 'llm_timeout: LLM timed out after 120 s' }} />)
     expect(screen.getByTestId('ai-provenance')).toHaveTextContent('No engine answered')
     const notice = screen.getByTestId('ai-fallback-notice')
-    expect(notice).toHaveTextContent('The LLM did not answer in time, and no other engine answered.')
+    expect(notice).toHaveTextContent('The LLM (AI Agent) engine did not answer in time, and no other engine answered.')
     expect(notice.textContent).not.toMatch(/_|timed out after/)
     expect(notice).toHaveAttribute('title', 'Reason recorded: llm_timeout: LLM timed out after 120 s')
   })
@@ -94,7 +95,7 @@ describe('AISuggestion', () => {
   it('D-160: the small-model fallback has no "slm" and no underscore in the sentence', () => {
     render(<AISuggestion provenance={{ modeUsed: 'rules', fallbackFrom: 'slm', fallbackReason: 'slm_call_failed' }} />)
     const notice = screen.getByTestId('ai-fallback-notice')
-    expect(notice).toHaveTextContent('The small model did not answer, so this came from the rules engine instead.')
+    expect(notice).toHaveTextContent('The Small model did not answer, so this came from the Rules-Based engine instead.')
     expect(notice.textContent).not.toMatch(/slm/i)
     expect(notice.textContent).not.toMatch(/_/)
   })
@@ -109,7 +110,7 @@ describe('AISuggestion', () => {
   ])('D-160: the reason code %s reads in plain words', (reason, words) => {
     render(<AISuggestion provenance={{ modeUsed: 'rules', fallbackFrom: 'llm', fallbackReason: reason }} />)
     const notice = screen.getByTestId('ai-fallback-notice')
-    expect(notice).toHaveTextContent(`The LLM ${words}, so this came from the rules engine instead.`)
+    expect(notice).toHaveTextContent(`The LLM (AI Agent) engine ${words}, so this came from the Rules-Based engine instead.`)
     expect(notice.textContent).not.toMatch(/_|LLMPolicyViolation/)
     expect(notice).toHaveAttribute('title', `Reason recorded: ${reason}`)
   })
@@ -137,13 +138,13 @@ describe('AISuggestion', () => {
     render(<AISuggestion provenance={{ modeUsed: null, fallbackFrom: 'llm', fallbackReason: 'llm_unavailable' }} />)
     expect(screen.getByTestId('ai-provenance')).toHaveTextContent('No engine answered')
     const notice = screen.getByTestId('ai-fallback-notice')
-    expect(notice).toHaveTextContent('The LLM could not be reached, and no other engine answered.')
-    expect(notice).not.toHaveTextContent('rules engine')
+    expect(notice).toHaveTextContent('The LLM (AI Agent) engine could not be reached, and no other engine answered.')
+    expect(notice).not.toHaveTextContent(/rules engine|Rules-Based/)
   })
 
-  it('D-06: a human correction reads "Produced by human review"', () => {
+  it('D-06: a human correction reads "Produced by Human review"', () => {
     render(<AISuggestion provenance={{ modeUsed: 'human_corrected' }} />)
-    expect(screen.getByTestId('ai-provenance')).toHaveTextContent('Produced by human review')
+    expect(screen.getByTestId('ai-provenance')).toHaveTextContent('Produced by Human review')
   })
 
   it('renders the low-confidence state only when flagged', () => {
@@ -267,21 +268,24 @@ describe('normalizeProvenance', () => {
 
 describe('engineLabel', () => {
   it('humanises known engines and echoes unknown ones', () => {
-    expect(engineLabel('rules')).toBe('rules engine')
-    expect(engineLabel('llm')).toBe('LLM')
-    expect(engineLabel('some_new_engine')).toBe('some new engine')
-    expect(engineLabel(null)).toBe('unknown engine')
+    // Issue 998: one name per engine, the configuration page's; an unknown id reads in words (sentence case).
+    expect(engineLabel('rules')).toBe('Rules-Based')
+    expect(engineLabel('heuristic')).toBe('Rules-Based')
+    expect(engineLabel('ml_classifier')).toBe('Machine Learning')
+    expect(engineLabel('llm')).toBe('LLM (AI Agent)')
+    expect(engineLabel('some_new_engine')).toBe('Some new engine')
+    expect(engineLabel(null)).toBe('Unknown engine')
   })
 
   it('D-149 / D-160 / D-06: names the small model, the full investigation and a human review', () => {
-    expect(engineLabel('slm')).toBe('small model')
-    expect(engineLabel('react_agent')).toBe('full investigation')
-    expect(engineLabel('human_corrected')).toBe('human review')
+    expect(engineLabel('slm')).toBe('Small model')
+    expect(engineLabel('react_agent')).toBe('Full investigation')
+    expect(engineLabel('human_corrected')).toBe('Human review')
   })
 
   it('FAIL-10: the hint engine (`mode_used: hint`) reads "project hint"', () => {
-    expect(engineLabel('hint')).toBe('project hint')
-    expect(engineLabel('HINT')).toBe('project hint')
+    expect(engineLabel('hint')).toBe('Project hint')
+    expect(engineLabel('HINT')).toBe('Project hint')
   })
 })
 

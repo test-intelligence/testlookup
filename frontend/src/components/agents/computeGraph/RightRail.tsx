@@ -13,6 +13,7 @@
 import { useState } from 'react'
 import { clsx } from 'clsx'
 import { CheckCircle2, Loader2, XCircle, ChevronRight, Sparkles } from 'lucide-react'
+import { engineKey, engineName } from '@/content/labels'
 import type { AnySelectedId, ComputeStage, ComputeDecision, ComputeEdgeEvent, GenericComputeStage } from './types'
 
 /** W14 AGT-06: either canvas's stages (the generic graph's ids are any string). */
@@ -202,7 +203,7 @@ function DecisionBody({ decision }: { decision: ComputeDecision }) {
       <dl className="m-0 mb-3">
         <KV
           k="chosen"
-          v={decision.chosen ?? <span className="text-[var(--color-text-muted)]">pending…</span>}
+          v={decision.chosen ? <span title={decision.chosen}>{engineName(decision.chosen)}</span> : <span className="text-[var(--color-text-muted)]">pending…</span>}
           tone={decision.chosen ? 'ok' : undefined}
         />
         {decision.at && <KV k="at" v={decision.at} />}
@@ -220,11 +221,12 @@ function DecisionBody({ decision }: { decision: ComputeDecision }) {
             }}
           >
             <span>taken</span>
-            <span>{decision.chosen}</span>
+            <span title={decision.chosen}>{engineName(decision.chosen)}</span>
           </div>
         )}
+        {/* Issue 998: one row per engine, by its one name (`heuristic` and `rules` are one engine). */}
         {decision.alternatives
-          .filter(a => a !== decision.chosen)
+          .filter((a, i, all) => engineKey(a) !== engineKey(decision.chosen) && all.findIndex(b => engineKey(b) === engineKey(a)) === i)
           .map(alt => (
             <div
               key={alt}
@@ -236,7 +238,7 @@ function DecisionBody({ decision }: { decision: ComputeDecision }) {
               }}
             >
               <span>not taken</span>
-              <span>{alt}</span>
+              <span title={alt}>{engineName(alt)}</span>
             </div>
           ))}
       </div>

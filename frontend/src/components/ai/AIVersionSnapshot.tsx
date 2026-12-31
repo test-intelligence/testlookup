@@ -19,6 +19,7 @@ import { useAIHistory, useAIVersion } from '@/hooks/useAIHistory'
 import type { AIDigest, AIRunSummaryPayload } from '@/types/aiHistory'
 import FailureCategoryMark from '@/components/charts/FailureCategoryMark'
 import { confidenceColor } from '@/utils/formatters'
+import { llmProviderLabel } from '@/content/labels'
 import { engineLabel, engineWord, verdictWord, whenLabel } from './aiDigestDiff.model'
 import { applyAiVersion, evidenceHref, runTestHref } from './aiHistoryUrl'
 
@@ -244,7 +245,7 @@ export default function AIVersionSnapshot({ runId, version }: { runId: string; v
           <dt className="text-[var(--color-text-muted)]">Engine</dt>
           <dd className="m-0 text-[var(--color-text)]">{engineWord(provenance?.engine ?? summary.analysis_mode)}{summary.deterministic ? ' (deterministic)' : ''}</dd>
           <dt className="text-[var(--color-text-muted)]">Model</dt>
-          <dd className="m-0 text-[var(--color-text)]">{[provenance?.llm_provider, provenance?.llm_model].filter(Boolean).join(' / ') || 'no model'}</dd>
+          <dd className="m-0 text-[var(--color-text)]">{[provenance?.llm_provider ? llmProviderLabel(provenance.llm_provider) : null, provenance?.llm_model].filter(Boolean).join(' / ') || 'no model'}</dd>
           <dt className="text-[var(--color-text-muted)]">Fallback</dt>
           <dd className="m-0 text-[var(--color-text)]">
             {provenance?.fallback_used ? `used for ${provenance.fallback_count} test${provenance.fallback_count === 1 ? '' : 's'}` : 'not used'}

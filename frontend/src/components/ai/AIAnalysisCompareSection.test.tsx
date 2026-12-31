@@ -61,12 +61,13 @@ describe('AIAnalysisCompareSection', () => {
     expect(baseline).toHaveTextContent('Build #238')
     // Issue 992: the one verdict vocabulary, never the stored value.
     expect(baseline.querySelector('[data-ai-compare-verdict]')).toHaveTextContent(/^Go$/)
-    expect(baseline).toHaveTextContent('rules')
+    // Issue 998: one name per engine.
+    expect(baseline).toHaveTextContent('Rules-Based')
     expect(baseline).toHaveTextContent('deterministic')
     expect(baseline).toHaveTextContent('INFRASTRUCTURE 6')
     expect(current).toHaveTextContent('Target')
     expect(current.querySelector('[data-ai-compare-verdict]')).toHaveTextContent(/^No-Go$/)
-    expect(current).toHaveTextContent('LLM llama3.1')
+    expect(current).toHaveTextContent('LLM (AI Agent) llama3.1')
     expect(current).toHaveTextContent('risk 72/100')
     expect(within(current).getByText('Timeout in checkout')).toBeInTheDocument()
     const diff = section.querySelector('[data-ai-diff]') as HTMLElement

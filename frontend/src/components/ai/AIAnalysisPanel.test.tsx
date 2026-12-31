@@ -354,9 +354,9 @@ describe('AIAnalysisPanel', () => {
       expect(screen.getAllByText('3 evidence items')).toHaveLength(3)
     })
 
-    it('shows Standard ReAct investigation label for standard depth', async () => {
+    it('shows Standard investigation label for standard depth', async () => {
       await renderOpened()
-      expect(screen.getByText('Standard ReAct investigation')).toBeInTheDocument()
+      expect(screen.getByText('Standard investigation')).toBeInTheDocument()
     })
 
     it('shows Fast-path classifier label when investigation_depth is fast_path', async () => {
@@ -367,11 +367,11 @@ describe('AIAnalysisPanel', () => {
       expect(screen.getAllByText('Fast-path classifier').length).toBeGreaterThan(0)
     })
 
-    it('shows Deep ReAct investigation label for deep depth', async () => {
+    it('shows Deep investigation label for deep depth', async () => {
       await renderOpened({
         confidence_why: { ...MOCK_ANALYSIS.confidence_why, investigation_depth: 'deep' },
       })
-      expect(screen.getByText('Deep ReAct investigation')).toBeInTheDocument()
+      expect(screen.getByText('Deep investigation')).toBeInTheDocument()
     })
 
     it('shows LLM inference label when is_llm_inference is true', async () => {
@@ -471,7 +471,8 @@ describe('AIAnalysisPanel', () => {
 
     it('renders the routing provenance from llm_provider / llm_model', async () => {
       await renderResolvedResult()
-      expect(screen.getByTestId('ai-provenance')).toHaveTextContent('ollama · qwen2.5:7b')
+      // Issue 998: the provider by its product name.
+      expect(screen.getByTestId('ai-provenance')).toHaveTextContent('Ollama · qwen2.5:7b')
     })
 
     it('shows the fallback notice when the backend reports one', async () => {
@@ -484,7 +485,7 @@ describe('AIAnalysisPanel', () => {
         },
       })
       expect(screen.getByTestId('ai-fallback-notice')).toHaveTextContent(
-        /The LLM was unavailable.*rules engine/i,
+        /The LLM \(AI Agent\) engine was unavailable.*the Rules-Based engine/,
       )
     })
 
@@ -556,7 +557,7 @@ describe('AIAnalysisPanel', () => {
       expect(await screen.findByText('PRODUCT BUG')).toBeInTheDocument()
       expect(screen.queryByText(/High Flakiness/)).not.toBeInTheDocument()
       expect(screen.queryByText('Quarantine test until fixed')).not.toBeInTheDocument()
-      expect(screen.getByTestId('ai-provenance')).toHaveTextContent('Produced by human review')
+      expect(screen.getByTestId('ai-provenance')).toHaveTextContent('Produced by Human review')
       expect(screen.getByTestId('ai-basis-chip')).toHaveTextContent('human-corrected')
       expect(getAnalysis).toHaveBeenCalledTimes(2)
       expect(screen.queryByRole('region', { name: /Correct classification/i })).not.toBeInTheDocument()
@@ -588,13 +589,13 @@ describe('AIAnalysisPanel', () => {
       expect(screen.getByTestId('ai-suggested-badge')).not.toHaveTextContent(/\bAI\b/)
       expect(screen.getByRole('region', { name: 'Rule-based suggestion' })).toBeInTheDocument()
       // The subtitle under the title names the engine; no provider / model for a rules answer.
-      expect(screen.getByText('Triage result').nextElementSibling).toHaveTextContent(/^Produced by rules engine$/)
+      expect(screen.getByText('Triage result').nextElementSibling).toHaveTextContent(/^Produced by Rules-Based$/)
     })
 
     it('D-13: an LLM result names the engine and the model under the title and keeps "AI-suggested"', async () => {
       await renderResolvedResult({ provenance: { mode_used: 'llm' } })
       expect(screen.getByText('Triage result')).toBeInTheDocument()
-      expect(screen.getByText('Triage result').nextElementSibling).toHaveTextContent(/^Produced by LLM · ollama · qwen2\.5:7b$/)
+      expect(screen.getByText('Triage result').nextElementSibling).toHaveTextContent(/^Produced by LLM \(AI Agent\) · Ollama · qwen2\.5:7b$/)
       expect(screen.getByTestId('ai-suggested-badge')).toHaveTextContent('AI-suggested')
     })
 
@@ -714,7 +715,7 @@ describe('AIAnalysisPanel', () => {
       expect(section()).toHaveAttribute('aria-expanded', 'true')
       const inside = within(screen.getByTestId('how-worked-out'))
       expect(inside.getByText('Confidence + Why')).toBeInTheDocument()
-      expect(inside.getByText('Standard ReAct investigation')).toBeInTheDocument()
+      expect(inside.getByText('Standard investigation')).toBeInTheDocument()
       expect(inside.getByText('Investigation Trail')).toBeInTheDocument()
       expect(inside.getByText('Cross-run step flakiness')).toBeInTheDocument()
       expect(inside.getByText('step 3 flips')).toBeInTheDocument()

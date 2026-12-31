@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAgentStackGateRuns, useEvalManifest } from '@/hooks/useAiEval'
 import { runAgentStackGate } from '@/services/aiEvalService'
 import { GATE_RUNS_FIXTURE, idleAiEvalSwr } from '@/test/aiEvalMocks'
+import { expectNoStoredValues } from '@/test/storedValues'
 import type { AgentStackGateResult } from '@/types/aiEval'
 import AgentStackTab from './AgentStackTab'
 import { defaultChangeId } from './aiEvalModel'
@@ -58,10 +59,14 @@ describe('an admin runs the agent-stack gate', () => {
     expect(result).toHaveTextContent('Blocking: Root Cause, Duplicate Detection')
     const rows = result.querySelectorAll('[data-gate-row]')
     expect(rows).toHaveLength(3)
-    expect(within(rows[0] as HTMLElement).getByText('PASS')).toBeInTheDocument()
+    // Issue 998: the verdict in sentence case, the agent in words with its stored name in the title.
+    expect(within(rows[0] as HTMLElement).getByText('Pass')).toBeInTheDocument()
     expect(within(rows[0] as HTMLElement).getByText('90.0%')).toBeInTheDocument()
     expect(within(rows[1] as HTMLElement).getByText('Not enough evidence')).toBeInTheDocument()
-    expect(within(rows[2] as HTMLElement).getByText('DefectPromotionAgent')).toBeInTheDocument()
+    expect(within(rows[2] as HTMLElement).getByText('Defect promotion agent')).toHaveAttribute('title', 'DefectPromotionAgent')
+    expect(within(rows[2] as HTMLElement).queryByText('DefectPromotionAgent')).toBeNull()
+    // No task, agent or verdict is printed as stored, in the result or in the history under it.
+    expectNoStoredValues(result)
     expect(historyMutate).toHaveBeenCalled()
   })
 
@@ -86,15 +91,20 @@ describe('the history', () => {
     render(<AgentStackTab isAdmin={false} />)
     const row = document.querySelector('[data-history-row="grA1b2C3d4"]') as HTMLElement
     expect(row).toHaveTextContent('manual-2026-10-25')
-    expect(within(row).getByText('FAIL')).toBeInTheDocument()
+    expect(within(row).getByText('Fail')).toBeInTheDocument()
     expect(screen.queryByText('database_gate')).toBeNull()
 
     fireEvent.click(within(row).getByRole('button', { name: CHECKSUM.slice(0, 12) }))
     expect(vi.mocked(useEvalManifest)).toHaveBeenCalledWith(CHECKSUM)
     const manifest = document.querySelector(`[data-manifest="${CHECKSUM}"]`) as HTMLElement
-    expect(manifest).toHaveTextContent('database_gate')
+    // Issue 998: where the manifest came from, in words; the stored source is the cell's title.
+    expect(within(manifest).getByText('Recorded gate run')).toHaveAttribute('title', 'database_gate')
+    expect(manifest).not.toHaveTextContent('database_gate')
     expect(manifest).toHaveTextContent('AnalysisAgent: react_triage@v3')
-    expect(manifest).toHaveTextContent('Duplicate Detection · DefectPromotionAgent')
+    expect(manifest).toHaveTextContent('Duplicate Detection · Defect promotion agent')
+    // The version maps are the manifest's own record (set in code type); everything else reads in words.
+    expectNoStoredValues(row)
+    expectNoStoredValues(manifest)
   })
 
   it('a QA lead reads it, with Run disabled and the reason', () => {

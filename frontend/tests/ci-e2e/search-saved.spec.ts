@@ -93,7 +93,7 @@ test('the saved list is the server\'s: ⌘1-⌘3 on the first three, Shared badg
     else await expect(row).not.toContainText('⌘')
   }
   // `scope · mode · q`, and Shared on the shared rows.
-  await expect(rowOf(card, 'Checkout timeouts')).toContainText('tests · keyword')
+  await expect(rowOf(card, 'Checkout timeouts')).toContainText('Tests · Keyword')
   await expect(rowOf(card, 'Checkout timeouts')).toContainText('checkout timeout')
   await expect(rowOf(card, 'Failed payments').getByText('Shared', { exact: true })).toHaveCount(1)
   await expect(rowOf(card, 'Checkout timeouts').getByText('Shared', { exact: true })).toHaveCount(0)
@@ -297,7 +297,7 @@ test('recents are the server\'s; a search the page runs is prepended at once wit
   const { api, errors } = await open(page, '/search', w)
   const card = recentCard(page)
   for (const recent of RECENTS) await expect(card.getByText(recent.q, { exact: true })).toBeVisible()
-  await expect(rowOf(card, RECENTS[0].q)).toContainText('hybrid · tests')
+  await expect(rowOf(card, RECENTS[0].q)).toContainText('Hybrid · Tests')
   await expect(rowOf(card, RECENTS[1].q)).toContainText('3 results')
   await networkQuiet(page, api)
   expect(requestsTo(api, RECENT_API), 'one recents read').toHaveLength(1)
@@ -337,7 +337,7 @@ test('Suggested (one project, box empty): three groups; the release row runs rel
   await expect(card.getByText('checkout total includes tax', { exact: true })).toBeVisible()
   await expect(card).toContainText('12 failures')
   await expect(card.getByText('PAY-412', { exact: true })).toBeVisible()
-  await expect(card).toContainText('Open · HIGH')
+  await expect(card).toContainText('Open · High')
   await expect(card.getByText('Failures in 2026.11', { exact: true })).toBeVisible()
   // Top to bottom: Suggested, Recent searches.
   const [s, r] = [await boxOf(card), await boxOf(recentCard(page))]

@@ -14,6 +14,7 @@ import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { Panel } from '@/components/ui/PanelHeader'
 import { useLabelShadowPair, useShadowPairs } from '@/hooks/useAiEval'
 import { SHADOW_VERDICTS, SHADOW_VERDICT_LABELS, type ShadowPair } from '@/types/aiEval'
+import { failureCategoryLabel, modelTierLabel } from '@/content/labels'
 import {
   COPY,
   FAILURE_CATEGORIES,
@@ -100,8 +101,9 @@ function PairCard({ pair, now, onLabel }: CardProps) {
         )}
       </div>
       <div className="grid grid-cols-2 gap-4">
-        <OutputColumn title={`Incumbent · ${pair.incumbent_tier}`} output={pair.incumbent_output} />
-        <OutputColumn title={`Candidate · ${pair.candidate_tier}`} output={pair.candidate_output} />
+        {/* Issue 998: the tier by its label ("Large model"), never the stored `llm` / `slm`. */}
+        <OutputColumn title={`Incumbent · ${modelTierLabel(pair.incumbent_tier)}`} output={pair.incumbent_output} />
+        <OutputColumn title={`Candidate · ${modelTierLabel(pair.candidate_tier)}`} output={pair.candidate_output} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {rootCause && (
@@ -113,7 +115,7 @@ function PairCard({ pair, now, onLabel }: CardProps) {
             onChange={(e) => setCategory(e.target.value)}
           >
             <option value="">Failure category (optional)</option>
-            {FAILURE_CATEGORIES.map((value) => <option key={value} value={value}>{value}</option>)}
+            {FAILURE_CATEGORIES.map((value) => <option key={value} value={value}>{failureCategoryLabel(value)}</option>)}
           </select>
         )}
         <input

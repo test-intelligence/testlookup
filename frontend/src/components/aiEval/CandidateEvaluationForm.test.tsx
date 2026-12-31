@@ -59,10 +59,11 @@ beforeEach(() => {
 describe('the tiers come from the candidate options', () => {
   it('offers the task type’s tiers, an unavailable one disabled with the server’s sentence, the local model named', () => {
     renderForm()
-    expect(screen.getByRole('radio', { name: 'Rules' })).toBeChecked()
-    expect(screen.getByRole('radio', { name: /^ML/ })).toBeDisabled()
+    // Issue 998: one name per engine, the provider by its product name.
+    expect(screen.getByRole('radio', { name: 'Rules-Based' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /^Machine Learning/ })).toBeDisabled()
     expect(screen.getByText(ML_REASON)).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'Local model · ollama · llama3.1:8b-instruct' })).toBeEnabled()
+    expect(screen.getByRole('radio', { name: 'Local model · Ollama · llama3.1:8b-instruct' })).toBeEnabled()
   })
 
   it('offers only the rules tier for duplicate detection', () => {
@@ -110,7 +111,7 @@ describe('the POST body is the candidate shown', () => {
 
   it('a local-model replay asserts the model and the prompt version it showed', async () => {
     renderForm()
-    fireEvent.click(screen.getByRole('radio', { name: 'Local model · ollama · llama3.1:8b-instruct' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Local model · Ollama · llama3.1:8b-instruct' }))
     fireEvent.click(screen.getByRole('button', { name: 'Start' }))
     await waitFor(() => expect(evaluate()).toHaveBeenCalledWith(DATASET_FIXTURE_ID, {
       candidate: { tier: 'llm', model: 'llama3.1:8b-instruct', prompt_version: PROMPT_TAG },

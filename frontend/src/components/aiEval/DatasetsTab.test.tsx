@@ -17,6 +17,7 @@ import {
   RUNNING_RUN_FIXTURE,
   idleAiEvalSwr,
 } from '@/test/aiEvalMocks'
+import { expectNoStoredValues } from '@/test/storedValues'
 import DatasetsTab from './DatasetsTab'
 import { NOT_COMPLETE_TITLE } from './EvalRunsList'
 
@@ -66,12 +67,18 @@ describe('runs open lazily under their dataset', () => {
     expect(vi.mocked(useEvalRuns)).toHaveBeenCalledWith({ dataset_id: DATASET_FIXTURE_ID, limit: 20 }, true)
 
     const replay = runRow(REPLAY_RUN_ID)
-    expect(within(replay).getByText('Replay · Rules')).toBeInTheDocument()
+    expect(within(replay).getByText('Replay · Rules-Based')).toBeInTheDocument()
     expect(within(replay).getByText('Completed')).toBeInTheDocument()
-    expect(replay).toHaveTextContent('Acc 81.8%')
+    // Issue 998: the metric's name in full (it read "Acc"), what it measures in its title.
+    expect(replay).toHaveTextContent('Accuracy 81.8%')
+    expect(within(replay).getByText(/^Accuracy 81\.8%$/)).toHaveAttribute('title', expect.stringContaining('Higher is better'))
     expect(replay).toHaveTextContent('11 scored · 1 unscored · 0 errors')
     expect(within(runRow(LEGACY_RUN.id)).getByText('Legacy label-agreement metric')).toBeInTheDocument()
     expect(within(runRow(LEGACY_RUN.id)).queryByRole('button', { name: 'Gate' })).toBeNull()
+    // Issue 998: no task, state, engine or metric key in the dataset's row or in its runs.
+    expectNoStoredValues(row(DATASET_FIXTURE_ID))
+    expectNoStoredValues(replay)
+    expectNoStoredValues(runRow(LEGACY_RUN.id))
   })
 
   it('shows a running replay’s progress and no actions until it ends', () => {
@@ -89,7 +96,7 @@ describe('runs open lazily under their dataset', () => {
     renderTab()
     fireEvent.click(within(row(DATASET_FIXTURE_ID)).getByRole('button', { name: 'Runs' }))
     const replay = runRow(REPLAY_RUN_ID)
-    expect(replay).toHaveTextContent('Acc —')
+    expect(replay).toHaveTextContent('Accuracy —')
     expect(replay).toHaveTextContent('Not measured')
     expect(replay).not.toHaveTextContent('0.0%')
   })
@@ -129,8 +136,12 @@ describe('an admin acts on a completed replay', () => {
     fireEvent.click(within(runRow(REPLAY_RUN_ID)).getByRole('button', { name: 'Gate' }))
     await waitFor(() => expect(runPreReleaseGate).toHaveBeenCalledWith('classification', 'AnalysisAgent', undefined, REPLAY_RUN_ID))
     const card = await within(runRow(REPLAY_RUN_ID)).findByTestId('gate-result')
-    expect(card.querySelector('[data-verdict]')).toHaveTextContent('FAIL')
+    expect(card.querySelector('[data-verdict]')).toHaveTextContent(/^Fail$/)
     expect(card.querySelector('[data-rule="no_regression"]')).toHaveAttribute('data-passed', 'false')
+    // Issue 998: the rule by its label (`no_regression` is the row's title), the agent and task in words.
+    expect(card.querySelector('[data-rule-name]')).toHaveTextContent(/^No drop from the baseline$/)
+    expect(card.querySelector('[data-rule-name]')).toHaveAttribute('title', 'no_regression')
+    expectNoStoredValues(card)
   })
 
   it('sets it as the baseline after an inline confirm', async () => {
@@ -138,7 +149,7 @@ describe('an admin acts on a completed replay', () => {
     fireEvent.click(within(row(DATASET_FIXTURE_ID)).getByRole('button', { name: 'Runs' }))
     fireEvent.click(within(runRow(REPLAY_RUN_ID)).getByRole('button', { name: 'Set as baseline' }))
     const confirm = screen.getByTestId('run-baseline-confirm')
-    expect(confirm).toHaveTextContent('Make this run the Classification baseline for AnalysisAgent? The gate compares later candidates against its accuracy and F1.')
+    expect(confirm).toHaveTextContent('Make this run the Classification baseline for Analysis agent? The gate compares later candidates against its accuracy and F1.')
     fireEvent.click(within(confirm).getByRole('button', { name: 'Set as baseline' }))
     const save = vi.mocked(useSetBaseline).mock.results[0].value
     await waitFor(() => expect(save).toHaveBeenCalledWith({ task_type: 'classification', agent_name: 'AnalysisAgent', eval_run_id: REPLAY_RUN_ID }))
