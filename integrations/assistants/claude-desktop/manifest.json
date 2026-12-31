@@ -27,6 +27,7 @@
         "TESTLOOKUP_API_URL": "${user_config.address}",
         "TESTLOOKUP_API_KEY": "${user_config.api_key}",
         "TESTLOOKUP_MCP_READ_ONLY": "${user_config.read_only}",
+        "TESTLOOKUP_MCP_TOOLSETS": "${user_config.toolsets}",
         "TESTLOOKUP_MCP_DISABLED_TOOLS": "login,search,fetch"
       }
     }
@@ -43,7 +44,7 @@
     "address": {
       "type": "string",
       "title": "TestLookup address",
-      "description": "The address of the TestLookup API. TestLookup shows it under Admin > Account > My assistants > Claude Desktop. It is usually the address you open TestLookup at, for example https://testlookup.example.com. For the Docker Compose stack on this computer, http://localhost:8000.",
+      "description": "The address you open TestLookup at, for example https://testlookup.example.com. Where that page is served apart from the API, the extension finds the API from it. The address of the API itself works too; TestLookup shows it under Admin > Account > My assistants > Claude Desktop. For the Docker Compose stack on this computer, http://localhost:3000 or http://localhost:8000.",
       "default": "http://localhost:8000",
       "required": true
     },
@@ -59,6 +60,12 @@
       "title": "Read only",
       "description": "Refuse every request that would change something in TestLookup. Turn it off to allow the changes the API key permits.",
       "default": true
+    },
+    "toolsets": {
+      "type": "string",
+      "title": "Tool sets",
+      "description": "Which sets of tools Claude is given, separated by commas. core is always loaded: the read-only tools for projects, runs, failures, flaky tests, trends and release readiness (22 in this extension). Add triage (more about one run, AI analysis, investigations, defect previews, quarantine, assignment), test-management (test cases, test plans, test drafts for pull requests) or admin (release gates, LLM cost, compliance packs, agents, the activity log), for example core,triage. all loads every set. A tool that changes something also needs Read only turned off.",
+      "default": "core"
     }
   }
 }

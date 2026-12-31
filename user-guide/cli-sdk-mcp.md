@@ -132,9 +132,22 @@ python mcp/server.py                    # stdio: for a local client that launche
 python mcp/server.py --transport http   # port 8002: Streamable HTTP at /mcp, and SSE at /sse
 ```
 
-Authentication: on stdio the server sends `TESTLOOKUP_API_KEY`, or logs in as `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD` and holds the JWT. On the network every request must carry the client's own `Authorization: Bearer <credential>`, validated against the API on each request: an access token, an API key once `TESTLOOKUP_MCP_API_KEY_AUTH=true` is set, or an OAuth token once [OAuth sign-in](assistant-connectors.md#sign-in-with-oauth) is on. `TESTLOOKUP_API_URL` (default `http://localhost:8000`) points it at the API.
+Authentication: on stdio the server sends `TESTLOOKUP_API_KEY`, or logs in as `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD` and holds the JWT. On the network every request must carry the client's own `Authorization: Bearer <credential>`, validated against the API on each request: an access token, an API key once `TESTLOOKUP_MCP_API_KEY_AUTH=true` is set, or an OAuth token once [OAuth sign-in](assistant-connectors.md#sign-in-with-oauth) is on. `TESTLOOKUP_API_URL` (default `http://localhost:8000`) points it at the API; the address you open TestLookup at works too. Create the key under **Admin → Account → My API keys**. A password is never written into a client's file: set it in the environment the client starts from.
 
 To connect Claude, Codex or another assistant product, see [Connecting AI assistants](assistant-connectors.md).
+
+### Tool sets
+
+The server has 92 tools (69 read-only, 23 that write); 24 read-only tools are loaded by default. The setting `TESTLOOKUP_MCP_TOOLSETS` on the server chooses the sets: names separated by commas, for example `core,triage`, or `all`. `core` is always loaded. For the Docker Compose stack, put the line in `.env` and run `docker compose up -d mcp`.
+
+| Set | Tools | What it is for |
+|---|---|---|
+| `core` (the default) | 24, all read-only | Projects, releases, runs, test results, failures, flaky tests, trends, search and release readiness |
+| `triage` | 37 | More about one run (timing, execution metrics, coverage), AI analysis and its history, investigations, defect previews, quarantine, assignment, classification feedback, notification policy, share links |
+| `test-management` | 10 | Authored test cases, test plans and their runs, and test drafts for pull requests |
+| `admin` | 21 | Sign-in, project creation, release gates and other governance, LLM cost, compliance packs, agents and the activity log |
+
+A tool of a set that is not loaded is not listed to the assistant. A call to it is answered with the set it is in and the setting that loads it, and the `whoami` tool says which sets are loaded. [Toolsets](../mcp/README.md#toolsets) in the MCP server guide names the tools of each set. The paragraphs below describe tools of every set.
 
 Tool coverage mirrors the app's domains, one module each under `mcp/tools/`: `activity`, `agent_actions`, `agents`, `analysis`, `analytics`, `assignments`, `auth`, `billing`, `compliance_pack`, `decision_trail`, `deep`, `defects`, `feedback`, `governance`, `intelligence`, `investigations`, `metrics`, `notifications`, `projects`, `quarantine`, `release`, `reports`, `reviews`, `runs` (including `get_test_step_flips` for step-level flakiness), `search`, `search_fetch` (for ChatGPT's deep research and company knowledge), `test_management`, `test_management_writes` and `test_plan_runs`. `health_check` reports the API's per-dependency health.
 
@@ -148,7 +161,7 @@ For compliance packs, `list_compliance_packs` and `generate_compliance_pack` lis
 
 For charts, `get_chart_data` returns the same series the report pages draw: a metric (executions by default), up to two grouping dimensions, and optional project, releases, suites and window. A point with no data comes back as `y: null` with `measured: false`, never 0, and a rate-limited call returns `retry_after` (chart reads allow 120 requests a minute per user).
 
-Beyond reads, the server has **write-path tools** so an agent can close the triage loop: propose and release quarantines (approval stays with a QA Lead), bulk-promote recovered tests, preview a deduplicated Jira defect (`create_defect` never files the issue; a signed-in person reviews and submits it in TestLookup), correct AI classifications, reassign failures, and manage the notification transition policy. Sensitive writes do not run unattended: the first call returns a review URL and an `approval_id`, a person opens the URL in a signed-in browser and enters a code from an enrolled MFA authenticator, and the agent then repeats the call with the `approval_id` (see [mcp/README.md](../mcp/README.md)). Stdio writes run under its configured login; network writes run under the presenting client's validated bearer token. Both are audit-logged with that identity.
+Beyond reads, the server has **write-path tools** so an agent can close the triage loop: propose and release quarantines (approval stays with a QA Lead), bulk-promote recovered tests, preview a deduplicated Jira defect (`preview_defect` files nothing; it returns the preview and the address of the TestLookup page where a signed-in person reviews and submits it), correct AI classifications, reassign failures, and manage the notification transition policy. Sensitive writes do not run unattended: the first call returns a review URL and an `approval_id`, a person opens the URL in a signed-in browser and enters a code from an enrolled MFA authenticator, and the agent then repeats the call with the `approval_id` (see [mcp/README.md](../mcp/README.md)). Stdio writes run under its configured login; network writes run under the presenting client's validated bearer token. Both are audit-logged with that identity.
 
 Typical assistant workflows: "why did last night's run fail?" (runs and analysis tools), "is this build safe to release?" (release tools), "which tests should we quarantine?" (quarantine and flakiness tools). The full tool, resource and prompt reference and the environment variables are in [mcp/README.md](../mcp/README.md); client setup (Claude Code, Claude Desktop, Cursor, VS Code, SSE) and worked end-to-end recipes are in the **[Agent cookbook](agent-cookbook.md)**.
 

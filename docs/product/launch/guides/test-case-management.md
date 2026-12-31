@@ -86,7 +86,7 @@ Three more rules:
 
 ## 1. Read the Test cases page
 
-Open **Test cases** in the sidebar. The page title is **Test Case Management**. It has four tabs and a **More** menu.
+Open **Test cases** in the sidebar. It has four tabs and a **More** menu.
 
 | Tab | What it holds |
 |---|---|
@@ -347,7 +347,7 @@ The API accepts more than the page offers: `skipped` as a result, notes and a du
 testlookup cases list --project "Checkout Service" --status review_requested --status under_review
 testlookup cases get TC-1A2B3C --project "Checkout Service"
 testlookup cases history TC-1A2B3C --project "Checkout Service"
-testlookup cases export --project "Checkout Service" --priority P0 -o p0-cases.xlsx
+testlookup cases export --project "Checkout Service" --priority P0 --out-file p0-cases.xlsx
 ```
 
 Write them, start a run of a plan and record a result:

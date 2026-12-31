@@ -444,7 +444,7 @@ public class TestLookupReporter {
     }
 
     /**
-     * Every key minted by Settings → API Keys starts with this. The server
+     * Every key minted by Admin → Project → Streaming API keys starts with this. The server
      * reads API keys only from X-API-Key; sent as a Bearer token a key is
      * decoded as a JWT and refused with 401.
      */

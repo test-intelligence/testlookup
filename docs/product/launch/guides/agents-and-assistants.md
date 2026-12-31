@@ -58,11 +58,11 @@ Each workflow below is a button in the app. The role is the minimum.
 
 | Workflow | Where | Role | Without a model |
 |---|---|---|---|
-| Re-run the pipeline | Run page, **⋯** menu, **Trigger pipeline**. Or **Pipeline runs** (`/agents`), **Trigger pipeline**. | QA Engineer | Same result as section 1. |
-| Deep investigation | Run page, **⋯** menu, **Deep investigation**, or **Analyze failures** on the run's **Analysis** tab. Or the **Root cause** page, **Run Deep Analysis**. | QA Engineer | Completes. Every stage has a rule-based fallback. |
+| Re-run the pipeline | Run page, **Analyse** menu, **Trigger pipeline**. Or **Pipeline runs** (`/agents`), **Analyse**. | QA Engineer | Same result as section 1. |
+| Deep investigation | Run page, **Analyse** menu, **Deep investigation**, or **Deep analyse** on the run's **Analysis** tab. Or the **Root cause** page, **Deep analyse**. | QA Engineer | Completes. Every stage has a rule-based fallback. |
 | Investigator | **Root cause** page, **Investigate this run**. | QA Engineer | Completes with a rule-based verdict. |
 | One agent on one run | **Pipeline runs**, **Try an agent**. | QA Engineer | Depends on the agent. |
-| Root cause of one failure | A failure's panel, **Analyse Root Cause** or **Re-analyse**. | QA Engineer | Rules or the trained classifier answer. |
+| Root cause of one failure | A failure's panel, **Analyse Root Cause** or **Analyse again**. | QA Engineer | Rules or the trained classifier answer. |
 | Draft release phases from a PRD | **Releases**, a release, **Draft from a PRD…** | QA Lead | The heading parser drafts the phases. |
 | Generate test cases | **Test cases**, **AI Generate**. | Tester | Needs a model. |
 | The Fixer | **Admin → AI → AI agents**, Fixer card, **Run now**. | QA Lead in the app. The API route `POST /api/v1/projects/<project-id>/fixer/run` accepts a project QA Engineer. | Does nothing. |
@@ -132,7 +132,7 @@ With no model the page opens with its example prompts and a list of recent runs.
 
 ## 6. Connect an AI assistant with the MCP server
 
-The MCP server lets an assistant or coding agent call TestLookup. It offers 90 tools, 11 resources and 7 prompts. Every tool call becomes a REST call as a TestLookup user, so the assistant sees and changes only what that user may.
+The MCP server lets an assistant or coding agent call TestLookup. It has 92 tools (69 read-only, 23 that write), 11 resources and 7 prompts; 24 read-only tools are loaded by default, and a setting loads the rest (**Tool sets**, below). Every tool call becomes a REST call as a TestLookup user, so the assistant sees and changes only what that user may.
 
 **Start it.** From a clone:
 
@@ -146,7 +146,7 @@ The Compose stack also runs it as the `mcp` service, published on `127.0.0.1:800
 
 **Sign in.** The server acts as the caller: a TestLookup user, or an API key.
 
-- stdio: set `TESTLOOKUP_API_KEY`, or `TESTLOOKUP_USERNAME` and `TESTLOOKUP_PASSWORD`. With a username and password the server signs in on the first call and keeps the session token in memory.
+- stdio: set `TESTLOOKUP_API_KEY` to a key created under **Admin → Account → My API keys**. A key can be limited to reading, bound to one project and given an expiry. `TESTLOOKUP_USERNAME` and `TESTLOOKUP_PASSWORD` work in its place for a server on your own machine: the server signs in on the first call and keeps the session token in memory. Set them in the environment the client starts from. A password is never written into a client's file.
 - Network: send `Authorization: Bearer <credential>` on every request. The server checks it with the API each time. Access tokens last 30 minutes. An API key, an agent identity's key included, is accepted once the server runs with `TESTLOOKUP_MCP_API_KEY_AUTH=true`.
 - Give each assistant its own user or key with the least access that does its job: a key with the `project:read` scope to answer questions, QA Lead if it must propose quarantines.
 
@@ -160,13 +160,15 @@ The Compose stack also runs it as the `mcp` service, published on `127.0.0.1:800
       "args": ["/absolute/path/to/testlookup/mcp/server.py"],
       "env": {
         "TESTLOOKUP_API_URL": "https://testlookup.example.com",
-        "TESTLOOKUP_USERNAME": "agent-bot",
-        "TESTLOOKUP_PASSWORD": "${TESTLOOKUP_PASSWORD}"
+        "TESTLOOKUP_API_KEY": "qai_your_api_key_here",
+        "TESTLOOKUP_MCP_READ_ONLY": "true"
       }
     }
   }
 }
 ```
+
+The block starts read-only; remove `TESTLOOKUP_MCP_READ_ONLY` to allow the writes the key permits. To keep the key out of the file, leave `TESTLOOKUP_API_KEY` out of `env` and set it in the environment the client starts from.
 
 **Configure a coding agent over the network** (Streamable HTTP):
 
@@ -176,26 +178,39 @@ The Compose stack also runs it as the `mcp` service, published on `127.0.0.1:800
     "testlookup": {
       "type": "http",
       "url": "https://testlookup-mcp.example.com/mcp",
-      "headers": { "Authorization": "Bearer ${TESTLOOKUP_ACCESS_TOKEN}" }
+      "headers": { "Authorization": "Bearer ${TESTLOOKUP_MCP_TOKEN}" }
     }
   }
 }
 ```
 
+Set `TESTLOOKUP_MCP_TOKEN` in your shell to the key, or to an access token where the server does not accept keys. The file names the variable, and the credential stays out of it. `TESTLOOKUP_ACCESS_TOKEN`, the name this guide used before, still works: the server reads only the header.
+
 The file that holds the block depends on the client, and some clients name the top-level key `servers`. `mcp/README.md` lists the common ones. For a network transport, set `TESTLOOKUP_MCP_ALLOWED_HOSTS` to your public host name. The default allows loopback only.
+
+**Tool sets.** `TESTLOOKUP_MCP_TOOLSETS` chooses which tools the server loads. Left unset, it loads `core` only. Name more sets separated by commas, for example `core,triage`, or `all`. `core` is always loaded. A call to a tool of a set that is not loaded is answered with the set it is in and the setting that loads it.
+
+| Set | Tools | For |
+|---|---|---|
+| `core` | 24, all read-only | Projects, releases, runs, test results, failures, flaky tests, trends, search and release readiness |
+| `triage` | 37 | More about one run, AI analysis and its history, investigations, defect previews, quarantine, assignment, classification feedback, notification policy, share links |
+| `test-management` | 10 | Test cases, test plans and their runs, and test drafts for pull requests |
+| `admin` | 21 | Sign-in, project creation, release gates and other governance, LLM cost, compliance packs, agents and the activity log |
+
+The lists below cover every set.
 
 **Read tools.** These answer directly:
 
 | Area | Tools |
 |---|---|
-| Session | `login`, `health_check` |
-| Projects and runs | `list_projects`, `get_project`, `list_test_runs`, `get_run_details`, `list_test_cases`, `get_test_case`, `get_test_step_flips`, `get_run_timing` |
+| Session | `whoami`, `health_check` |
+| Projects and runs | `list_projects`, `get_project`, `list_releases`, `list_test_runs`, `get_run_details`, `list_test_cases`, `get_test_case`, `get_test_step_flips`, `get_run_timing` |
 | Metrics | `get_dashboard_metrics`, `get_test_trends`, `get_flaky_tests`, `get_failure_categories`, `get_top_failing_tests`, `get_coverage_report`, `get_chart_data`, `get_execution_metrics` |
 | Analysis | `get_ai_analysis_summary`, `get_run_intelligence`, `get_run_summary`, `get_ai_history`, `diff_ai_versions`, `compare_ai_with_previous`, `get_pipeline_status`, `get_failure_clusters`, `get_deep_findings`, `get_investigation`, `list_investigations` |
 | Agents and reviews | `list_agents`, `get_agent`, `get_agent_invocation`, `list_agent_actions`, `list_pending_reviews` |
 | Search | `search_tests`, `search_test_cases`, `global_search`; `search` and `fetch` for ChatGPT's deep research and company knowledge |
 | Release | `get_release_gate`, `check_release_readiness`, `check_run_release_readiness`, `get_decision_trail`, `list_release_gate_policies` |
-| Quarantine and defects | `list_quarantine_requests`, `get_quarantine_stats`, `get_defects`, `list_defects` |
+| Quarantine and defects | `list_quarantine_requests`, `get_quarantine_stats`, `get_defects`, `list_defects`, `preview_defect` |
 | Activity and settings | `list_project_activity`, `get_activity_event`, `list_saved_views`, `list_digest_subscriptions`, `list_ownership_rules`, `list_feature_flags`, `check_feature_flag`, `get_assignment_options`, `get_transition_policy` |
 | Test management | `list_managed_test_cases`, `get_managed_test_case`, `list_test_plans`, `get_test_plan_run` |
 | Pull request drafts | `list_pull_requests`, `get_pr_draft_status` |
@@ -203,6 +218,8 @@ The file that holds the block depends on the client, and some clients name the t
 | Usage | `get_billing_overview`, `get_project_llm_usage`, `get_project_llm_quota` |
 
 `get_coverage_report` reports which tests ran in each suite. It is not code coverage.
+
+`whoami` says which account the connection uses, what it may do and which tool sets are loaded. `login` signs a stdio session in when no key or account is configured; the server counts it with the tools that write, although it changes nothing in TestLookup.
 
 **Tools that write directly (6).** `create_project`, `trigger_ai_analysis`, `trigger_deep_analysis`, `refresh_intelligence`, `start_investigation` and `propose_quarantine`. They start analysis or create a proposal. `create_project` and `propose_quarantine` need an account with the QA Lead role. `trigger_ai_analysis`, `trigger_deep_analysis` and `start_investigation` need QA Engineer. `refresh_intelligence` needs only read access to the run, so any project member can call it. A quarantine proposal still waits for a QA Lead's approval.
 
@@ -221,7 +238,7 @@ The approval works like this:
 
 Both accounts need the role of the action in that project: the assistant's account to propose and to repeat the call, and the person's account to approve. That is QA Engineer for `invoke_agent`, `correct_classification`, `record_fix_outcome`, `request_pr_drafts`, `create_draft_test_case`, `propose_test_case_edit` and `record_test_result`, and QA Lead for the other nine. The person who runs the assistant may also be the approver, as long as the approval comes from a separate browser session with MFA.
 
-**`create_defect` only previews.** It returns the defect that would be filed, a link into TestLookup and the status `pending_human_review`. A signed-in person files it in the app. No MCP tool creates a Jira issue.
+**`preview_defect` only previews.** It returns the defect that would be filed, the status `pending_human_review` and `file_defect_url`, the address of the TestLookup page where a signed-in person files it. No MCP tool creates a Jira issue. The tool was named `create_defect` before and took a `dry_run` argument; a call to the old name is answered with the new one.
 
 **Read-only mode.** Set `TESTLOOKUP_MCP_READ_ONLY=true` and the server refuses every call that would change data and says so. Structured results carry the code `read_only`. `TESTLOOKUP_MCP_DISABLED_TOOLS` removes named tools.
 

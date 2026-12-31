@@ -150,6 +150,14 @@ def prepare(directory, manifest, project, engine="podman", *, host_runner=False,
     }
     allowed_mcp_hosts = "mcp:8002,127.0.0.1:*" if host_runner else "mcp:8002"
     services["mcp"]["environment"].append(f"TESTLOOKUP_MCP_ALLOWED_HOSTS={allowed_mcp_hosts}")
+    # The server offers only its `core` tools unless told otherwise, and the
+    # release-decision specs call `get_release_gate`, which is in `admin`. The
+    # release file's own entry (default: empty, which means core) is replaced,
+    # so the value does not depend on which of two entries an engine keeps.
+    services["mcp"]["environment"] = [
+        entry for entry in services["mcp"]["environment"]
+        if not str(entry).startswith("TESTLOOKUP_MCP_TOOLSETS=")
+    ] + ["TESTLOOKUP_MCP_TOOLSETS=all"]
     if with_fixtures:
         configure_fixtures(config, directory, engine, images["backend"]["source_ref"])
     if host_runner and with_fixtures:

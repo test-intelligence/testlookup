@@ -10,11 +10,23 @@ Ask an assistant about the test runs, failures, flaky tests and release decision
 
 The server publishes its own tools and prompts as well; the [MCP server guide](../../../mcp/README.md) lists them.
 
+## Tool sets the skills need
+
+The MCP server loads only its `core` tool set by default: 24 tools that read. The skills also use tools of the `triage` and `admin` sets, so start the server with `TESTLOOKUP_MCP_TOOLSETS=core,triage,admin` to use all three skills in full (for the Docker Compose stack, put the line in `.env` and run `docker compose up -d mcp`). A skill whose sets are not loaded still works as far as its `core` tools go; the assistant is told which set a missing tool is in.
+
+| Skill | `TESTLOOKUP_MCP_TOOLSETS` | Tools it uses outside `core` |
+|---|---|---|
+| `testlookup-triage-run` | `core,triage`; add `admin` for the two agent tools | `triage`: `get_deep_findings`, `compare_ai_with_previous`, `get_run_timing`, `get_decision_trail`, `get_pipeline_status`, `get_investigation`, `trigger_ai_analysis`, `trigger_deep_analysis`, `start_investigation`, `refresh_intelligence`. `admin`: `invoke_agent`, `get_agent_invocation` |
+| `testlookup-release-readiness` | `core,triage,admin` | `admin`: `get_release_gate`, `list_release_gate_policies`, `list_compliance_packs`, `verify_compliance_pack`. `triage`: `list_quarantine_requests`, `get_ai_analysis_summary` |
+| `testlookup-flaky-tests` | `core,triage` | `triage`: `get_test_step_flips`, `get_execution_metrics`, `list_quarantine_requests`, `get_quarantine_stats`, `propose_quarantine`, `approve_quarantine`, `reject_quarantine`, `release_quarantine`, `promote_ready_quarantines`, `record_fix_outcome`, `correct_classification` |
+
+Each skill's own file lists every tool it uses, by set. [Toolsets](../../../mcp/README.md#toolsets) in the MCP server guide describes the sets.
+
 ## Before you install
 
 1. Run TestLookup and its MCP server with the Streamable HTTP transport. The Docker Compose stack does this on `http://localhost:8002/mcp`; from source it is `python mcp/server.py --transport http`.
 2. Choose the credential the assistant signs in with:
-   - **An API key (recommended).** Set `TESTLOOKUP_MCP_API_KEY_AUTH=true` on the MCP server, then create a key under **Settings › API Keys** with the `project:read` scope, bound to one project and with an expiry. Add `project:write` only if the assistant should change things.
+   - **An API key (recommended).** Set `TESTLOOKUP_MCP_API_KEY_AUTH=true` on the MCP server, then create a key under **Admin → Account → My API keys** with the `project:read` scope, bound to one project and with an expiry. Add `project:write` only if the assistant should change things.
    - **An access token.** Works without the setting, and lasts 30 minutes.
 
 ## Install in Claude Code

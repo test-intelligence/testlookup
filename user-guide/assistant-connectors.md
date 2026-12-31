@@ -54,6 +54,7 @@ export TESTLOOKUP_MCP_TOKEN="qai_your_api_key_here"
 | Questions only | Give it a `project:read` key. The API refuses every write |
 | A second lock | Start the MCP server with `TESTLOOKUP_MCP_READ_ONLY=true` |
 | Some tools gone | List them in `TESTLOOKUP_MCP_DISABLED_TOOLS`, for example `invoke_agent,create_share_link` |
+| More than the 24 read-only tools the server loads by default | Set `TESTLOOKUP_MCP_TOOLSETS` on the MCP server, for example `core,triage`, or `all`. See [Tool sets](cli-sdk-mcp.md#tool-sets) |
 | Writes with a person in the loop | Give it `project:write`. Clients ask before a tool marked as a write, and decisions that belong to a QA lead, new and edited test cases and recorded results wait for approval in the TestLookup web app. The person has 5 minutes to approve, and the assistant then has 10 minutes to make the change |
 
 ### 4. Check the server answers
@@ -188,7 +189,8 @@ Claude Desktop starts the MCP server on your machine, so there is no server to r
 
    | Setting | What to enter |
    |---|---|
-   | TestLookup address | The address of the TestLookup API. **Admin → Account → My assistants** shows it under **Claude Desktop**, with **Copy**. Where the web server passes `/api` and `/health` on to the API, as the Docker Compose stack does, it is the address you open TestLookup at, such as `https://testlookup.example.com`; for Docker Compose on the same computer that is `http://localhost:3000`, and `http://localhost:8000` reaches the API directly. Where the API has its own host name, enter that one |
+   | TestLookup address | The address you open TestLookup at, such as `https://testlookup.example.com`; for Docker Compose on the same computer that is `http://localhost:3000`. The address of the API works too (`http://localhost:8000` for Docker Compose); **Admin → Account → My assistants** shows it under **Claude Desktop**, with **Copy**. The web server of the production image (`docker-compose.release.yml`, Kubernetes) passes `/api/` and `/health/` on to the API, so there the two are one address. The development server that `docker-compose.yml` runs passes `/api` on and not `/health`. Port 3000 works in both: when a web page answers where the API was expected, the extension finds the API that page belongs to and uses it. Where the API has its own host name, either address works |
+   | Tool sets | `core`: the read-only tools for projects, runs, failures, flaky tests, trends and release readiness, 22 of them in the extension. Add `triage`, `test-management` or `admin`, separated by commas, or enter `all`: see [Tool sets](cli-sdk-mcp.md#tool-sets). A tool that changes something also needs **Read only** turned off |
    | TestLookup API key | A personal key made for this under **Admin → Account → My API keys**, as in [step 2](#2-create-a-credential-for-the-assistant). A key from **Admin → Project → Streaming API keys** does not work: it sends results and reads nothing. Claude Desktop keeps the key in the system's secure storage |
    | Read only | On: every request that would change something is refused. Turn it off to allow the writes the key permits |
 
@@ -274,6 +276,7 @@ This section is listed in the one index of symptoms, [Troubleshooting](../fronte
 | The page says "Connecting assistants is turned off" | `MCP_OAUTH_ENABLED` is off on the API | Turn it on |
 | An assistant that worked must be connected again | The connection ended: see [Disconnect](#disconnect). It also ends when a renewal is sent twice, which protects against a copied token | Connect again |
 | `421` | The request's `Host` is not allowed | Add the public host name to `TESTLOOKUP_MCP_ALLOWED_HOSTS` |
+| A tool this guide, a skill or the [agent cookbook](agent-cookbook.md) names is not in the assistant's list, or a call to it is answered with the name of a toolset | The MCP server loads only the `core` set by default: 24 read-only tools | Set `TESTLOOKUP_MCP_TOOLSETS` on the MCP server to the sets you need, for example `core,triage`, or `all`, and restart it: in `.env` for Docker Compose, in **Tool sets** for the Claude Desktop extension. The `whoami` tool lists the sets and says which are loaded. See [Tool sets](cli-sdk-mcp.md#tool-sets) |
 | A tool answers `HTTP 403` | The key's scope or project does not cover the request | Expected for a write with a read-only key. Otherwise check the key's project and scopes |
 | A tool answers that the server is read-only (`code: read_only`) | `TESTLOOKUP_MCP_READ_ONLY=true`, or **Read only** is on in the Claude Desktop extension | Turn it off if the assistant should write |
 | The Claude Desktop extension does not start | The first start could not download Python or the packages, or your organization blocks it | Open **Settings › Developer** and read the server's log. Behind a proxy that blocks PyPI or GitHub, use [the config entry](#or-use-a-config-entry) |

@@ -24,6 +24,9 @@ tool_timeout_sec = 120
 default_tools_approval_mode = "writes"
 # Hide tools this assistant should never see:
 # disabled_tools = ["invoke_agent", "create_share_link"]
+# Which tools exist to begin with is the server's setting, not this file's: it
+# loads its 24 read-only core tools unless it is started with
+# TESTLOOKUP_MCP_TOOLSETS (core,triage,admin for all three plugin skills).
 
 # --- stdio: Codex starts the server itself ------------------------------------
 # Use this instead of the entry above when no MCP server is running. Give it a
@@ -37,3 +40,4 @@ default_tools_approval_mode = "writes"
 # [mcp_servers.testlookup.env]
 # TESTLOOKUP_API_URL = "http://localhost:8000"
 # TESTLOOKUP_MCP_READ_ONLY = "true"                     # refuse every write, whatever the key allows
+# TESTLOOKUP_MCP_TOOLSETS = "core,triage"               # core alone when unset; also test-management, admin, or all

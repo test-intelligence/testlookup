@@ -118,7 +118,7 @@ READ_TIMEOUT       = 30.0
 # would be falsely closed mid-flight. 30s is well under the reaper threshold
 # so genuinely-dead clients still get reaped promptly.
 HEARTBEAT_INTERVAL = 30.0      # seconds
-# Every key minted by Settings → API Keys starts with this (the server builds
+# Every key minted by Admin → Project → Streaming API keys starts with this (the server builds
 # it as ``qai_`` + a random suffix). The server reads API keys only from the
 # ``X-API-Key`` header — a key sent as ``Authorization: Bearer`` is parsed as
 # a JWT and refused with 401 — so a credential carrying this prefix always
@@ -758,7 +758,8 @@ class TestLookupReporter:
     token       : JWT access token obtained via /api/v1/auth/login. A value
                   with the ``qai_`` API-key prefix is sent as an API key.
     project_id  : UUID or name of the target project
-    api_key     : API key from Settings → API Keys, sent as ``X-API-Key``.
+    api_key     : API key from Admin → Project → Streaming API keys, sent as
+                  ``X-API-Key``.
                   Wins over ``token`` when both are given.
     client_name : Human-readable label for this machine (default: hostname)
     framework   : Test framework name (default: testlookup.framework /
@@ -1462,7 +1463,7 @@ class LiveStream:
             await s.record("test_logout", "FAILED", 340, error="...")
 
     The API key must be **project-scoped** and carry the ``stream:write``
-    scope. Mint one in Settings → API Keys.
+    scope. Mint one in Admin → Project → Streaming API keys.
 
     Parameters
     ----------

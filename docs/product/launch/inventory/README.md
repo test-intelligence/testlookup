@@ -41,14 +41,14 @@ Short version of the "things not to claim" sections. A piece of launch content t
 - The CLI, SDKs and MCP server are not on PyPI, npm, Maven Central or an MCP registry. A deployment serves the CLI wheel and SDK downloads; otherwise install from a clone.
 - There is no general GitHub Action and no Jenkins plugin. Jenkins, GitHub Actions and GitLab pipelines upload results with the CLI or `curl`.
 - GitHub checks, pull request comments, GitLab notes and statuses post nothing while `AI_OFFLINE_MODE=true`, which is the default.
-- The MCP server accepts an API key from a network caller only when the operator turns that on (`TESTLOOKUP_MCP_API_KEY_AUTH`). OAuth sign-in for ChatGPT and Claude connectors is built and off by default (`MCP_OAUTH_ENABLED`). Both products connected from their websites on 2026-12-30, for reading only. Its `create_defect` tool only previews. Sixteen MCP write tools need approval in the browser with a fresh MFA code.
+- The MCP server accepts an API key from a network caller only when the operator turns that on (`TESTLOOKUP_MCP_API_KEY_AUTH`). OAuth sign-in for ChatGPT and Claude connectors is built and off by default (`MCP_OAUTH_ENABLED`). Both products connected from their websites on 2026-12-30, for reading only. Its `preview_defect` tool only previews. By default the server loads 24 read-only tools of its 92 (69 read-only, 23 that write); the operator loads the other sets with `TESTLOOKUP_MCP_TOOLSETS`. Sixteen MCP write tools need approval in the browser with a fresh MFA code.
 
 **Analytics and reports**
 - There is no code coverage. "Coverage" means which tests ran.
 - The requirements matrix counts results of closed test plan runs only, not of automated runs. It is behind a flag that is off on upgraded installs.
 - Failure groups on the Failures page come from the normalised first error line, not from a model.
 - Stored failure categories are six: `PRODUCT_BUG`, `INFRASTRUCTURE`, `TEST_DATA`, `AUTOMATION_DEFECT`, `FLAKY`, `UNKNOWN`.
-- Share links exist only on the Release gate page. Email needs SMTP, which is off by default.
+- Share links exist only on the Run gate page. Email needs SMTP, which is off by default.
 - Value metrics is an estimate from default minutes per task. It is not a measured saving and has no currency figure.
 
 **Flaky tests and releases**
@@ -121,7 +121,7 @@ The eight [use-case guides](../guides/README.md) went through the same walk and 
 
 - **Confirm** records agreement as a label. It does not clear the review marker; only a correction does.
 - The rules engine's bands for duration anomaly, suite-level failure and cross-suite failure are never reached: the pipeline does not pass their inputs.
-- **Re-analyse** in Auto mode does not check that the model is reachable. It tries the model and falls back to rules.
+- **Analyse again** in Auto mode does not check that the model is reachable. It tries the model and falls back to rules.
 - The Investigator (the *hypothesis loop* on the Root cause page, headed **Agent Investigation**) decides each hypothesis without a model. Its model steps are skipped whenever `AI_OFFLINE_MODE=true`.
 - A deep report made in Rules mode with no model call settles as passed with no review request. Investigator reports are always queued for review.
 - After an upload only the newly-failing Investigator trigger can follow. The No-Go trigger and the automatic quarantine proposal come from a deep run.

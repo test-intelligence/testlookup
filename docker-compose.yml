@@ -628,6 +628,10 @@ services:
       - TESTLOOKUP_WEB_URL=${TESTLOOKUP_WEB_URL:-}
       # true refuses every write before it is sent, whatever the caller may do.
       - TESTLOOKUP_MCP_READ_ONLY=${TESTLOOKUP_MCP_READ_ONLY:-false}
+      # Tool sets offered: core, triage, test-management, admin (comma list), or all. Empty = core.
+      - TESTLOOKUP_MCP_TOOLSETS=${TESTLOOKUP_MCP_TOOLSETS:-}
+      # true: when TESTLOOKUP_API_URL answers with a web page, the server finds the API behind it.
+      - TESTLOOKUP_MCP_FIND_API_ADDRESS=${TESTLOOKUP_MCP_FIND_API_ADDRESS:-true}
       # The most characters one tool result holds; a longer one is cut and says so. 0 = no limit.
       - TESTLOOKUP_MCP_MAX_RESULT_CHARS=${TESTLOOKUP_MCP_MAX_RESULT_CHARS:-50000}
       # The Host names the server answers to. Add the public name when a reverse

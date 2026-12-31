@@ -202,7 +202,7 @@ human correction, through `routing_metadata.mode_used` and `execution_path`. The
 - Each analysis of a run or test is kept as a version; the UI lists them, shows an older one read-only and diffs two.
 - Endpoints (`backend/app/routers/ai_history.py:106-253`): `GET /api/v1/runs/{run_id}/ai-history`,
   `…/ai-history/{version_id}`, `…/ai-history/export`, `…/tests/{test_id}/ai-history`, `…/previous`, `…/ai-compare`.
-- Where: a run's **Analysis** tab; a test's **History** tab; **Run Compare**. Run ⋯ menu → **Export AI history**.
+- Where: a run's **Analysis** tab; a test's **History** tab; **Runs → Compare**. Run ⋯ menu → **Export AI history**.
 - Default retention 20 versions per run and kind, 10 per test result **(doc only: `user-guide/ai-features.md:182`)**.
 
 ---
@@ -448,7 +448,7 @@ model (`agent_planner.py:827-834`, `backend/app/services/pipeline_budget_service
 | Run page **Evidence** tab (same report and stages for one run) | run detail | project members | `backend/app/routers/agents.py:1568-1645` |
 | **Graph**, **Audit** and **Compare** tabs on a pipeline's stages | `/agents`, `?ptab=audit` | project members | `routers/agents.py:370,1330,1481` (compare, agentic-runtime, replay) |
 | Trigger a standard pipeline | Run ⋯ → **Trigger pipeline**; `POST /api/v1/agents/pipelines/trigger`; bulk `POST /api/v1/agents/pipelines/bulk-trigger` | `QA_ENGINEER`+ | `routers/agents.py:416,881` |
-| **Deep Investigation** page ("Root cause (AI)") | `/deep-investigate`; `POST /api/v1/deep-investigate/{run_id}` | `QA_ENGINEER`+; needs **Deep Investigation** ticked in **Admin → AI → AI configuration** (`DEEP_INVESTIGATION_ENABLED = True` by default) | `App.tsx:188`; `backend/app/routers/deep_investigation.py:124-130`; `config.py:1003` |
+| **Root cause** page (**Failures → Root cause**) | `/deep-investigate`; `POST /api/v1/deep-investigate/{run_id}` | `QA_ENGINEER`+; needs **Deep Investigation** ticked in **Admin → AI → AI configuration** (`DEEP_INVESTIGATION_ENABLED = True` by default) | `App.tsx:188`; `backend/app/routers/deep_investigation.py:124-130`; `config.py:1003` |
 | **Workflow editor**: fork a built-in workflow (`offline`, `deep`, `live`), edit the definition JSON, validate, evaluate, publish, set as project default | `/agents/workflows`; `/api/v1/workflows…` | read and validate: project members; create, edit, evaluate, publish, fork, set default: `QA_LEAD` in the project | `App.tsx:187`; `backend/app/routers/workflows.py:93-424` (roles at `:97,107-108`) |
 | Workflow evaluation sizes | 20 replayed runs by default, 100 on publish | | `backend/app/services/workflow_evaluation_service.py:32-33` |
 | Agent catalog and single-agent invocation | `GET /api/v1/agents/catalog`, `POST /api/v1/agents/{agent_id}/invoke` (async `202`, or sync for cheap deterministic agents), `GET /api/v1/agents/invocations/{id}`; MCP `list_agents`, `get_agent`, `invoke_agent`, `get_invocation` | invoke: `QA_ENGINEER`+ | `routers/agents.py:284-297`; `backend/app/routers/agent_invoke.py:761-1127` |
@@ -598,10 +598,13 @@ and the automatic Investigator run.
 
 - What it does: exposes TestLookup data and actions to MCP clients such as Claude Code, Claude Desktop, Cursor and
   VS Code. Every tool call becomes a REST call as the caller's TestLookup user or API key, so role and project checks apply.
-- Size: **90 tools, 11 resources, 7 prompts** (counted: 90 `@mcp.tool()` decorators across the 30 modules in
+- Size: **92 tools (69 read-only, 23 that write), 11 resources, 7 prompts; 24 read-only tools are loaded by
+  default** (counted: 92 `@mcp.tool()` decorators across the 30 modules in
   `mcp/tools/*.py`; 11 `@mcp.resource` in `mcp/resources/registry.py`; 7 `@mcp.prompt()` in
-  `mcp/prompts/templates.py`; the README states 11 resources and 7 prompts at `mcp/README.md:500,559` and no
-  tool count). An operator can hide tools with `TESTLOOKUP_MCP_DISABLED_TOOLS`, and `TESTLOOKUP_MCP_READ_ONLY=true`
+  `mcp/prompts/templates.py`; the README states 11 resources and 7 prompts at `mcp/README.md:589,648` and the
+  tools of each toolset under `## Toolsets`). `TESTLOOKUP_MCP_TOOLSETS` chooses the sets that are registered:
+  `core` (24, the default), `triage` (37), `test-management` (10), `admin` (21), or `all` (`mcp/toolsets.py`,
+  `mcp/config.py:71-73`). An operator can hide single tools with `TESTLOOKUP_MCP_DISABLED_TOOLS`, and `TESTLOOKUP_MCP_READ_ONLY=true`
   refuses every request that would change something (`mcp/config.py:62-66`).
 - Transports: stdio (`python mcp/server.py`), Streamable HTTP at `/mcp` (`python mcp/server.py --transport http`, port 8002, which also serves SSE) and SSE alone (`--transport sse`)
   (`mcp/server.py:45-46,403-416`).
@@ -651,9 +654,9 @@ and the automatic Investigator run.
   `record_fix_outcome`, `assign_failure`, `set_transition_policy`, `create_draft_test_case`,
   `propose_test_case_edit`, `record_test_result`, `request_pr_drafts`.
 - `propose_quarantine` does not need browser approval: it only files a proposal for a QA lead.
-- `create_defect` never files a Jira issue or sends a defect webhook. With `dry_run=true` it returns a preview only; with `dry_run=false` it returns `pending_human_review` with the
-  preview and a locator; a person submits **Create Jira issue** in the app — `mcp/README.md:260,273-280`,
-  `mcp/tools/defects.py:239`.
+- `preview_defect` (named `create_defect` before, with a `dry_run` argument it no longer takes) never files a Jira issue or sends a defect webhook. It returns the preview, `pending_human_review` and
+  `file_defect_url`, the address of the page where a person submits **Create Jira issue** in the app — `mcp/README.md:331,344-350`,
+  `mcp/tools/defects.py:169-263`.
 - API roles: creating, consuming and deciding an approval need `QA_ENGINEER` or higher. A caller below that rank,
   such as an agent identity, can create and consume one only when it holds the `testcase.request_drafts`
   permission; it can never decide one (`backend/app/routers/mcp_write_approvals.py:20-21,100-221`;
@@ -756,7 +759,7 @@ from `backend/requirements-ragas.txt` when the image is built with `INSTALL_RAGA
 | Refresh | `POST /api/v1/runs/{run_id}/intelligence/refresh` | | `run_intelligence.py:400` |
 | AI summary email / chat notification | After the pipeline's summary stage, an executive-summary notification is sent for the `AI_ANALYSIS_COMPLETE` event. The text passes the review gate first: when the gate is enforced and the report is unreviewed, the notification says a summary is awaiting review instead of including it | notification settings | `backend/app/services/notification/manager.py:220-290,1660-1755`; `backend/app/services/notification/email_service.py:310-331` |
 | Run-report email sections | Per-test root causes and the run's AI summary are optional sections that go through the same gate | | `backend/app/services/notification/run_report.py:15,101` |
-| Comparison report | A saved two-run comparison written by the model when reachable, else a deterministic summary | **Run Compare**; `POST /api/v1/runs/compare/report` | `backend/app/agents/run_compare_agent.py:1-21`; `user-guide/ai-features.md:178-182` |
+| Comparison report | A saved two-run comparison written by the model when reachable, else a deterministic summary | **Runs → Compare**; `POST /api/v1/runs/compare/report` | `backend/app/agents/run_compare_agent.py:1-21`; `user-guide/ai-features.md:178-182` |
 | PR / MR comment labels | When a QA lead accepts a run's AI report, the existing TestLookup comment on the pull or merge request is edited to show the labels as reviewed | automatic | `user-guide/ai-features.md:161-168` **(doc only)** |
 
 Caveat: the web app's run page does not call the `developer` or `manager` modes. The hook `useRunModeSummary` exists
@@ -881,7 +884,7 @@ because the code facts in them still matter for launch content; each says what c
   (an agent's key included) works through `TESTLOOKUP_API_KEY`. Over the network a key is accepted only when the
   operator sets `TESTLOOKUP_MCP_API_KEY_AUTH=true`, which is off by default (`mcp/config.py:76-79`,
   `mcp/client.py:341-360`). OAuth sign-in for assistants is also off by default (section 5.2).
-- **Do not say MCP can file Jira tickets.** `create_defect` is a hand-off to a person.
+- **Do not say MCP can file Jira tickets.** `preview_defect` is a hand-off to a person.
 - **Do not say knowledge sources can be added or uploaded in the UI.** Registration is API only and there is no
   upload route.
 - **Do not present knowledge-grounded generation, the faithfulness gate, per-cluster child investigations,
