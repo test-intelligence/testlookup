@@ -15,7 +15,7 @@ import { APP_SWR_CONFIG } from './config/swrConfig'
 import { SwrMutateBridge } from './components/SwrMutateBridge'
 
 function SessionCacheBoundary() {
-  const generation = useAuthStore((state) => state.sessionGeneration)
+  const generation = useAuthStore((state) => state.cacheGeneration)
   return (
     <SWRConfig key={generation} value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
       <SwrMutateBridge />
