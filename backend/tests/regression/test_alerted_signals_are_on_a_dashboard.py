@@ -39,7 +39,7 @@ GENERATED_RECORDS = {"testlookup:infrastructure_expected_target"}
 #: values (``job="testlookup-backend"``: a hyphen is not part of a name) do
 #: not match.
 _METRIC = re.compile(
-    r"\b((?:testlookup[:_]|sqlalchemy_pool_|redis_memory_|celery_|alertmanager_|otelcol_|node_|pg_|kube_|http_)"
+    r"\b((?:testlookup[:_]|sqlalchemy_pool_|redis_memory_|celery_|alertmanager_|otelcol_|node_|pg_|kube_|http_|probe_)"
     r"[a-zA-Z0-9_:]+)\b"
 )
 

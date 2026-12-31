@@ -1314,6 +1314,150 @@
       ],
       "title": "PostgreSQL connection limit",
       "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 94
+      },
+      "id": 35,
+      "title": "Outside-in probes (opt-in overlay)",
+      "type": "row"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "1 while the request from outside the process succeeds, 0 while it fails: TestLookupProbeFailing after two minutes at 0. No series at all means the exporter is not being scraped: TestLookupProbeExporterDown.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 95
+      },
+      "id": 36,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "probe_success{job=~\"testlookup-probe.*\"}",
+          "legendFormat": "{{probe}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Probe result",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Where a probe's time goes (resolve, connect, tls, processing, transfer), and the total that TestLookupProbeSlow reads when it averages over two seconds.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 95
+      },
+      "id": 37,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "probe_duration_seconds{job=~\"testlookup-probe.*\"}",
+          "legendFormat": "{{probe}} total",
+          "refId": "A"
+        },
+        {
+          "expr": "probe_http_duration_seconds{job=~\"testlookup-probe.*\"}",
+          "legendFormat": "{{probe}} {{phase}}",
+          "refId": "B"
+        }
+      ],
+      "title": "Probe duration by phase",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "description": "Days left on the earliest-expiring certificate in the chain each HTTPS probe is served: TestLookupProbeCertificateExpiring under 14.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "d",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 95
+      },
+      "id": 38,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "(probe_ssl_earliest_cert_expiry{job=~\"testlookup-probe.*\"} - time()) / 86400",
+          "legendFormat": "{{probe}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Days until the served certificate expires",
+      "type": "timeseries"
     }
   ],
   "refresh": "1m",

@@ -1,0 +1,26 @@
+# TestLookup: what a probe must see to count as a success.
+# Used by docker-compose.probes.yml. See docs/operations/synthetic-probes.md.
+modules:
+  # A service on the compose network. A redirect is a failure: the health
+  # routes and the UI's index answer 200 directly, so a redirect means the
+  # probe reached something else.
+  http_internal_200:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      follow_redirects: false
+      preferred_ip_protocol: ip4
+
+  # The address people use. It must be HTTPS with a certificate that
+  # verifies, and may redirect (for example to a sign-in page).
+  http_public_200:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      follow_redirects: true
+      fail_if_not_ssl: true
+      preferred_ip_protocol: ip4
