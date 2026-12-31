@@ -77,7 +77,7 @@ _SCENARIO_LABELS = {**_COLUMN_LABELS, "steps_json": "Steps", "parameters_json": 
                     "suite_name": "Feature", "objective": "Rule", "preconditions": "Background"}
 _YES = {"yes", "true", "1", "y"}
 _NO = {"no", "false", "0", "n", ""}
-_STEP_SPLIT = re.compile(r";\s*(?=step\s+\d+\s*:)", re.IGNORECASE)
+_STEP_SPLIT = re.compile(r"(?:;|\r?\n)\s*(?=step\s+\d+\s*:)", re.IGNORECASE)
 _STEP_HEAD = re.compile(r"^\s*step\s+\d+\s*:\s*", re.IGNORECASE)
 _SEVERITY_MAX = 20                                         # managed_test_cases.severity is VARCHAR(20)
 
@@ -202,7 +202,7 @@ def check_row(row: int, raw: dict[str, str], custom: Sequence[Field] = (), *,
         if len(severity) > _SEVERITY_MAX:
             check.reasons.append(v.IMPORT_SAVE_FAILED.format(detail="Severity is longer than 20 characters."))
         else:
-            check.warnings.append(v.IMPORT_WARN_SEVERITY.format(value=cells.get("severity", "").strip()))
+            check.warnings.append(v.IMPORT_WARN_SEVERITY.format(value=cells.get("severity", "").strip(), normalized=severity))
     check.fields["severity"] = severity
     test_type = cells.get("test_type", "").strip() or "functional"
     if read_type(test_type) is None:
@@ -384,6 +384,7 @@ class Known:
     cases: dict[Any, Any] = field(default_factory=dict)          # the cases that ID cells name (:func:`_stored_cases`)
     records: dict[Any, dict] = field(default_factory=dict)       # each as the export writes it now
     exported: dict[Any, dict[str, str]] = field(default_factory=dict)   # and those cells, by what they fill
+    protected: dict[Any, set[str]] = field(default_factory=dict)       # cells whose writer added a formula prefix
     folder_keys: dict[Any, str] = field(default_factory=dict)    # the path key of the folder each is in ("" = none)
     columns: CustomColumns = field(default_factory=CustomColumns)
     owners: dict[str, str] = field(default_factory=dict)         # a username or email, lower case -> who can own a case
@@ -550,7 +551,9 @@ async def judge_rows(db: Any, run: Run, parsed: ParsedImport) -> Judged:
         if stored is not None:
             if scenarios:                                  # the file has no Version: it is what the case is to say
                 raw = {**raw, "version": str(stored.version)}
-            raw, columns = import_changes.edited(raw, columns, known.exported[stored.id])
+            raw, columns = import_changes.edited(
+                raw, columns, known.exported[stored.id], protected=known.protected.get(stored.id, set()),
+            )
         title_now = stored.title if stored is not None and "title" not in columns else None
         check = check_row(row, raw, options.custom, title_now=title_now, scenario=scenarios)
         check.warnings += parsed.notes.get(row, [])
@@ -788,9 +791,16 @@ async def _read_stored(db: Any, project_id: Any, parsed: ParsedImport, known: Kn
     targets = targets_of(folders=folders, requirements=requirements)
     for row, record in zip(rows, records):
         known.records[row.id] = record
+        file_cells = export_service.file_cells(record)
         known.exported[row.id] = {
             targets[header_key(header)]: cell_text(value)
-            for header, value in export_service.file_cells(record).items() if header_key(header) in targets
+            for header, value in file_cells.items() if header_key(header) in targets
+        }
+        plain_cells = export_service.cells_of(record)
+        known.protected[row.id] = {
+            targets[header_key(header)]
+            for header, value in file_cells.items()
+            if header_key(header) in targets and value == "'" + cell_text(plain_cells[header])
         }
         known.folder_keys[row.id] = key_of(record.get("folder_path") or "")
     behind = {

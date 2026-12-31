@@ -116,6 +116,8 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ### Fixed
 
+- Test-case imports preserve numbered multiline steps, round-trip requirement keys containing backslashes, disclose lowercase custom severity values, and detect removal of literal leading apostrophes. CSV/XLSX requirement cells needing backslash escaping use a versioned marker; see UPGRADING.md. Direct and background import regressions include committed readback and undo.
+
 - Corrected exploratory QA defects in dashboard date windows and empty states, metric scope labels, review and audit presentation, test-management validation and navigation, role-aware setup, retention dates, project scope and phone detail layouts. See the December 29 remediation ledger and regression loop.
 - **API compatibility:** Summary report's required `flaky_rate_pct` field now returns `null` (unavailable) because its previous numerator and denominator measured different populations. External and generated clients must accept null; see [UPGRADING.md](UPGRADING.md#summary-report-flaky-percentage). No database migration is required.
 
