@@ -11,7 +11,7 @@ This guide is for the person who looks at failed test runs every day and decides
 You need:
 
 - A running TestLookup instance with at least one project that has runs. If nobody has installed TestLookup yet, start with the [platform administrator guide](platform-administrator.md). If the project has no runs yet, the [developer and SDET guide](developer-sdet.md) shows how to send them.
-- An account with the **QA Engineer** role in that project. A Viewer or Tester can open the dashboard, runs, failures, flaky tests and the Inbox, but cannot read a test's stored analysis (step 5), correct a classification, start an analysis, refresh flaky detection or create a defect, and does not see **Releases**.
+- An account with the **QA Engineer** role in that project. A Viewer or Tester can open the dashboard, runs, failures, flaky tests and the Inbox, but cannot read a test's full stored analysis (step 5; the test's **History** tab still shows the category, the confidence and the first 300 characters of the root cause), correct a classification, start an analysis, refresh flaky detection or create a defect, and does not see **Releases**.
 - A few steps need a **QA Lead**: proposing or approving a quarantine, reassigning a failure, and accepting or rejecting a run report. Each step says so.
 
 The examples use **E-Commerce Platform**, a project in the demo data set, which has sample runs, failures and stored example analyses. Step 5 uploads `samples/junit/payment-suite.xml` from the TestLookup repository into that project. Your own numbers and test names will differ.
