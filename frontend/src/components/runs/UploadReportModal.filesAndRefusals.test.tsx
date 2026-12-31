@@ -226,6 +226,19 @@ describe('waiting for the result', () => {
     expect(document.querySelectorAll('.lucide-triangle-alert'), 'a warning, not a tick').toHaveLength(sentence ? 1 : 0)
   })
 
+  it.each([
+    [1, '1 test name held what looks like a credential and is stored with [REDACTED] in its place.'],
+    [5, '5 test names held what looks like a credential and are stored with [REDACTED] in its place.'],
+    [undefined, null],
+  ])('says how many names were not stored as sent: %s (issue 1011)', async (names_changed, sentence) => {
+    service.getStatus.mockResolvedValue({ task_id: 't1', run_id: 'run-1', state: 'succeeded', result: { total: 8, passed: 8, failed: 0, names_changed } })
+    await upload()
+    await pass(1500)
+    expect(screen.getByText('Processed 8 tests')).toBeInTheDocument()
+    expect(screen.queryByText(/REDACTED/)?.textContent ?? null).toBe(sentence)
+    expect(document.querySelectorAll('.lucide-triangle-alert'), 'nothing was lost: a tick, not a warning').toHaveLength(0)
+  })
+
   it('leaving stops the asking', async () => {
     const page = await upload()
     await pass(1500)

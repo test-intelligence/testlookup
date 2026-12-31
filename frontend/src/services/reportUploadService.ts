@@ -24,6 +24,8 @@ export interface UploadResult {
   /** Reports in the archive that nobody could read, and the first of their names; absent when there are none. */
   unreadable?: number
   unreadable_files?: string[]
+  /** Tests stored with [REDACTED] in their name, because it held what looks like a credential; absent when none. */
+  names_changed?: number
 }
 
 export interface UploadStatus {
