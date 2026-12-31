@@ -185,7 +185,7 @@ for (const theme of THEMES) {
 
   test(`an Activity event's detail under its row — ${theme}`, async ({ page }) => {
     const [FLAG] = ACTIVITY_EVENTS
-    const { api, errors } = await openRollout(page, '/activity?category=configuration', { theme, handlers: activityDeepLinkWorld().handlers, ready: h1('Activity') })
+    const { api, errors } = await openRollout(page, '/activity?category=configuration', { theme, handlers: activityDeepLinkWorld().handlers, ready: h1('Activity log') })
     await page.getByRole('feed').getByRole('button', { name: FLAG.summary, exact: true }).click()
     const detail = opened(page, FLAG.summary)
     await expect(detail).toBeVisible()

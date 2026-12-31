@@ -19,7 +19,7 @@ import type { ApiHandlers } from '../lib/production-pages'
 import { RELEASE_GATE, RUN_ID } from '../visual/production/fixtures'
 
 const PATH = `/release-gate/${RUN_ID}`
-const ready = (p: Page) => p.getByRole('meter', { name: 'Risk Score' })
+const ready = (p: Page) => p.getByRole('meter', { name: 'Risk score' })
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 

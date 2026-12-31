@@ -315,7 +315,7 @@ test.describe('the release gate', () => {
         [/^\/api\/v1\/reports\/share-links\/[^/]+$/, () => respond(204), 'DELETE'],
         ...releaseGateOn({ clusters: GATE_CLUSTERS }),
       ],
-      ready: (p) => p.getByRole('meter', { name: 'Risk Score' }),
+      ready: (p) => p.getByRole('meter', { name: 'Risk score' }),
     })
     await page.getByRole('button', { name: 'More actions' }).click()
     await page.getByRole('menuitem', { name: /Share report/ }).click()

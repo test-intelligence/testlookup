@@ -26,7 +26,7 @@ async function openGate(page: Page, theme: Theme, clusters: readonly unknown[]) 
   return openRollout(page, `/release-gate/${RUN_ID}?tab=context`, {
     theme,
     handlers: releaseGateOn({ clusters }),
-    ready: (p) => p.getByRole('meter', { name: 'Risk Score' }),
+    ready: (p) => p.getByRole('meter', { name: 'Risk score' }),
   })
 }
 

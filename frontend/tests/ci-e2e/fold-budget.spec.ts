@@ -220,7 +220,7 @@ const ROUTES: FoldRoute[] = [
     route: '/release-gate',
     path: `/release-gate/${RUN_ID}`,
     handlers: () => withGateBlockers(releaseGateOn({ clusters: GATE_CLUSTERS })),
-    ready: (p) => p.getByRole('meter', { name: 'Risk Score' }),
+    ready: (p) => p.getByRole('meter', { name: 'Risk score' }),
     // 961 / 961.
     budget: 1_000,
     table: false,

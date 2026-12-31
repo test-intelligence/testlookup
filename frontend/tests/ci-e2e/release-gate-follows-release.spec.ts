@@ -30,7 +30,7 @@ import {
 
 test.use({ timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
-const ready = (p: Page) => p.getByRole('meter', { name: 'Risk Score' })
+const ready = (p: Page) => p.getByRole('meter', { name: 'Risk score' })
 const strip = (page: Page) => page.locator('[data-release-verdict-strip]')
 const picker = (page: Page) => page.getByLabel('Filter by release')
 const GATE_READ = `/api/v1/releases/${RELEASE_ACTIVE_ID}/gate`

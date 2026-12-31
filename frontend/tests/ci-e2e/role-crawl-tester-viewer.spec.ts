@@ -138,7 +138,7 @@ const ROUTES: CrawlRoute[] = [
     route: '/release-gate/:id',
     path: `/release-gate/${RUN_ID}`,
     handlers: () => withGateBlockers(releaseGateOn({ clusters: GATE_CLUSTERS })),
-    ready: (p) => p.getByRole('meter', { name: 'Risk Score' }),
+    ready: (p) => p.getByRole('meter', { name: 'Risk score' }),
   },
   {
     route: '/releases/attribution-rules',

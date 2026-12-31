@@ -101,7 +101,7 @@ for (const theme of THEMES) {
     const { api, errors } = await openRollout(page, `/release-gate/${RUN_ID}`, {
       theme,
       handlers: [[`/api/v1/reports/runs/${RUN_ID}/share-links`, () => []], ...releaseGateOn({ clusters: GATE_CLUSTERS })],
-      ready: (p) => p.getByRole('meter', { name: 'Risk Score' }),
+      ready: (p) => p.getByRole('meter', { name: 'Risk score' }),
     })
     await page.getByRole('button', { name: 'More actions' }).click()
     await page.getByRole('menuitem', { name: /Share report/ }).click()

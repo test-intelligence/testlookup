@@ -119,7 +119,7 @@ const PAGES: MeasuredPage[] = [
     path: `/release-gate/${RUN_ID}`,
     // The stored decision (no clusters), plus the gate's live reads.
     handlers: releaseGateOn(),
-    ready: (p) => p.getByRole('meter', { name: 'Risk Score' }),
+    ready: (p) => p.getByRole('meter', { name: 'Risk score' }),
   },
   // Wave 3: the sections' reads (coverage map, heatmaps, failure groups, the
   // ladder's chart-data, the scatter, rows) come from the wire-shaped `_ON`

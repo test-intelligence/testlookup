@@ -220,7 +220,7 @@ const ROUTES: SweepRoute[] = [
     path: `/release-gate/${RUN_ID}`,
     roles: EVERY,
     handlers: () => withGateBlockers(releaseGateOn({ clusters: GATE_CLUSTERS })),
-    ready: (p) => p.getByRole('meter', { name: 'Risk Score' }),
+    ready: (p) => p.getByRole('meter', { name: 'Risk score' }),
   },
   { route: '/releases', path: '/releases', roles: MANAGEMENT, handlers: () => RELEASES_PAGE, ready: h1('Releases') },
   // ── W11 REL-09: the attribution rules page, every role it lets in; its forms and its Delete are a QA lead's ──
@@ -389,7 +389,7 @@ const ROUTES: SweepRoute[] = [
     path: '/activity',
     roles: MANAGEMENT,
     handlers: () => activityDeepLinkWorld().handlers,
-    ready: h1('Activity'),
+    ready: h1('Activity log'),
     actions: [form('an event', (p) => p.getByRole('feed').getByRole('button', { name: ACTIVITY_EVENTS[0].summary, exact: true }), ACTIVITY_EVENTS[0].summary, button('Close activity details'))],
   },
   {
@@ -750,7 +750,7 @@ test.describe('the detail URLs: a reload keeps them open once, Back closes those
 
   test('/activity?event= (push): opened from a row, reloaded, closed by Back', async ({ page }) => {
     watchNativeDialogs(page)
-    const { api, errors } = await openRollout(page, '/activity', { handlers: activityDeepLinkWorld().handlers, ready: h1('Activity') })
+    const { api, errors } = await openRollout(page, '/activity', { handlers: activityDeepLinkWorld().handlers, ready: h1('Activity log') })
     const [FLAG] = ACTIVITY_EVENTS
     await page.getByRole('feed').getByRole('button', { name: FLAG.summary, exact: true }).click()
     const detail = opened(page, FLAG.summary)
@@ -770,7 +770,7 @@ test.describe('the detail URLs: a reload keeps them open once, Back closes those
     watchNativeDialogs(page)
     const GONE = ACTIVITY_EVENTS.find((e) => e.id === 'ev-gone')
     expect(GONE, 'the fixture has a purged event').toBeTruthy()
-    const { api, errors } = await openRollout(page, `/activity?event=${GONE?.id}`, { handlers: activityDeepLinkWorld().handlers, ready: h1('Activity') })
+    const { api, errors } = await openRollout(page, `/activity?event=${GONE?.id}`, { handlers: activityDeepLinkWorld().handlers, ready: h1('Activity log') })
     const notFound = page.getByText('This event no longer exists. It may have been removed by the retention purge.')
     await expect(notFound).toBeVisible()
     // One detail, in the page: the purged event is in the feed, so its detail is the list item right after its row.

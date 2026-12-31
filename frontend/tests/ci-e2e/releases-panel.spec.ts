@@ -147,7 +147,9 @@ test('a planned release with no phases offers no stub controls', async ({ page }
   // W05 REL-08: the real "Release actions" menu (Set as active release); W11 REL-05 / REL-07 (a QA lead): the two
   // working planning controls, Copy phases from… and Draft from a PRD…. Still no stub (no "(planned)", no Clone /
   // Generate / Export placeholder), and no Evaluate (a planned release has nothing to evaluate).
-  await expect(planned.getByRole('button')).toHaveCount(3)
+  // Issue 1000: the release's name is the fourth button; it opens the release, as a click on the card does.
+  await expect(planned.getByRole('button')).toHaveCount(4)
+  await expect(planned.getByRole('button', { name: '2026.12', exact: true })).toBeVisible()
   await expect(planned.getByRole('button', { name: 'Release actions' })).toBeVisible()
   await expect(planned.getByRole('button', { name: 'Copy phases from…', exact: true })).toBeVisible()
   await expect(planned.getByRole('button', { name: 'Draft from a PRD…', exact: true })).toBeVisible()
