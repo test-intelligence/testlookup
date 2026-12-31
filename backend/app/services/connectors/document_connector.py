@@ -15,6 +15,7 @@ from app.services.connectors.base import (
     FetchedContent,
     KnowledgeConnectorBase,
 )
+from app.services.safe_archive import UnsafeZipError, measure_zip
 
 logger = structlog.get_logger(__name__)
 
@@ -197,22 +198,21 @@ def _refuse_oversized_docx(file_bytes: bytes) -> None:
     """Measure a .docx before python-docx opens it.
 
     The file is compressed XML, so a small upload can inflate to gigabytes,
-    and python-docx parses every part it loads. ``zipfile`` never reads past
-    the size an entry declares, so the declared sizes bound what is read.
+    and python-docx reads every part it loads whole. The size an entry
+    declares bounds nothing: ``zipfile`` unpacks all that the entry holds and
+    only then cuts it to that size. So the parts are unpacked once here, in
+    bounded pieces that are dropped (``safe_archive.measure_zip``); after
+    that none holds more than it declares.
     """
-    import zipfile
-
     try:
-        with zipfile.ZipFile(io.BytesIO(file_bytes)) as archive:
-            members = archive.infolist()
-            inflated = sum(max(0, member.file_size) for member in members)
-    except Exception as exc:  # not a ZIP, truncated, encrypted
-        raise ConnectorFetchError("The document is not a valid .docx file") from exc
-    if len(members) > MAX_DOCX_MEMBERS or inflated > MAX_DOCX_INFLATED_BYTES:
+        measure_zip(io.BytesIO(file_bytes), max_total=MAX_DOCX_INFLATED_BYTES, max_entries=MAX_DOCX_MEMBERS)
+    except UnsafeZipError as exc:
+        if exc.code not in ("zip_too_large", "too_many_entries"):  # not a ZIP, truncated, encrypted, crafted
+            raise ConnectorFetchError("The document is not a valid .docx file") from exc
         raise ConnectorFetchError(
             "The .docx expands to more than "
             f"{MAX_DOCX_INFLATED_BYTES // (1024 * 1024)} MB or {MAX_DOCX_MEMBERS} parts and was not read"
-        )
+        ) from None
 
 
 def _extract_text(file_bytes: bytes, ext: str, filename: str) -> str:

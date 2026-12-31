@@ -13,8 +13,11 @@ import base64
 import hashlib
 import io
 import json
+import struct
+import tracemalloc
 import uuid
 import zipfile
+import zlib
 from pathlib import Path
 
 import pytest
@@ -224,6 +227,137 @@ def test_unreadable_inputs_exit_2(tmp_path):
     assert not_pem.exit_code == 2 and "not a PEM public key" in not_pem.output
     rsa_like = _run(pack, "--public-key", str(tmp_path / "absent.pem"))
     assert rsa_like.exit_code == 2
+
+
+# ── a pack whose members state one size and hold another ─────────────────────
+#
+# ``zipfile`` cuts a member to the size the pack states only AFTER it has unpacked all the member holds,
+# and it cannot read a bzip2 or LZMA member in bounded pieces at all. The verifier answers for such a
+# pack either way; what the tests below measure is how much it unpacked first (memory, never time).
+
+MB = 1024 * 1024
+HELD = 32 * MB            # what the crafted member holds: zeros, a few kilobytes once packed
+STATED = 100              # the size the pack states for it
+BOUND = 8 * MB            # the most the verifier may hold at once; it held 2.3 times HELD before
+ZEROS = b"\0" * HELD
+OTHER_METHODS = [
+    method for method in (zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA, getattr(zipfile, "ZIP_ZSTANDARD", None))
+    if method is not None
+]
+HOLDS_MORE = {
+    "the checksum of what is held": None,
+    "the checksum of what is stated": ZEROS[:STATED],
+    "the checksum of one byte more": ZEROS[:STATED + 1],
+}
+
+
+def _crafted(blob: bytes, name: str, payload: bytes, *, method: int = zipfile.ZIP_DEFLATED,
+             stated: int | None = None, checksum_of: bytes | None = None) -> bytes:
+    """The pack with ``name`` holding ``payload``. ``stated`` (and the CRC-32 of ``checksum_of``) are
+    then written over what the member's local header and its directory record say."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(blob)) as source, zipfile.ZipFile(buffer, "w") as target:
+        for info in source.infolist():
+            if info.filename != name:
+                target.writestr(info.filename, source.read(info), compress_type=zipfile.ZIP_DEFLATED)
+        target.writestr(zipfile.ZipInfo(name), payload, compress_type=method)
+    out = bytearray(buffer.getvalue())
+    if stated is None:
+        return bytes(out)
+    with zipfile.ZipFile(io.BytesIO(bytes(out))) as archive:
+        local, record = archive.getinfo(name).header_offset, archive.start_dir
+    while out[record + 46:record + 46 + struct.unpack_from("<H", out, record + 28)[0]] != name.encode():
+        record += 46 + sum(struct.unpack_from("<HHH", out, record + 28))
+    assert out[local:local + 4] == b"PK\x03\x04" and out[record:record + 4] == b"PK\x01\x02"
+    for start, checksum_at, size_at in ((local, 14, 22), (record, 16, 24)):
+        if checksum_of is not None:
+            struct.pack_into("<L", out, start + checksum_at, zlib.crc32(checksum_of))
+        struct.pack_into("<L", out, start + size_at, stated)
+    with zipfile.ZipFile(io.BytesIO(bytes(out))) as archive:
+        assert archive.getinfo(name).file_size == stated
+    return bytes(out)
+
+
+def _verified(blob: bytes) -> dict:
+    """The verification of ``blob``, and never more than ``BOUND`` held to reach it."""
+    tracemalloc.start()
+    try:
+        tracemalloc.reset_peak()
+        before = tracemalloc.get_traced_memory()[0]
+        answer = pack_verify.verify_pack_bytes(blob, recorded_manifest_sha256=None, public_keys={})
+        peak = tracemalloc.get_traced_memory()[1] - before
+    finally:
+        tracemalloc.stop()
+    assert peak < BOUND, f"{peak / MB:.1f} MB were held to verify a pack of {len(blob)} bytes"
+    return answer
+
+
+def test_plain_zipfile_unpacks_all_that_a_crafted_member_holds():
+    """The premise, on this Python: what the verifier must not do."""
+    blob = _crafted(_pack(signed=False)[0], "manifest.json", ZEROS, stated=STATED)
+    assert len(blob) < 100_000
+    tracemalloc.start()
+    try:
+        with zipfile.ZipFile(io.BytesIO(blob)) as archive, pytest.raises(zipfile.BadZipFile):
+            archive.read("manifest.json")
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak >= HELD
+
+
+@pytest.mark.parametrize("how", sorted(HOLDS_MORE))
+def test_a_manifest_that_holds_more_than_it_states_is_not_unpacked(tmp_path, how):
+    blob = _crafted(_pack(signed=False)[0], "manifest.json", ZEROS, stated=STATED, checksum_of=HOLDS_MORE[how])
+    answer = _verified(blob)
+    assert (answer["result"], answer["chain"], answer["reason"]) == (
+        "tampered", "broken", pack_verify.REASON_MANIFEST_UNREADABLE,
+    )
+    shown = _run(str(_write(tmp_path, "pack.zip", blob)))
+    assert shown.exit_code == 1 and "TAMPERED: manifest.json cannot be read" in shown.output
+    assert "OK:" not in shown.output
+
+
+@pytest.mark.parametrize("how", sorted(HOLDS_MORE))
+def test_a_listed_file_that_holds_more_than_it_states_is_a_changed_file(tmp_path, how):
+    """The manifest lists the digest of the 100 bytes the pack states; the member holds 32 MB."""
+    honest = _pack(signed=False, files={**FILES, "decision.json": ZEROS[:STATED]})[0]
+    assert _verified(honest)["result"] == "verified"
+    blob = _crafted(honest, "decision.json", ZEROS, stated=STATED, checksum_of=HOLDS_MORE[how])
+    answer = _verified(blob)
+    assert answer["result"] == "tampered"
+    assert [(f["name"], f["status"], f["actual_sha256"]) for f in answer["files"] if f["status"] != "ok"] == [
+        ("decision.json", "mismatch", None),
+    ]
+    shown = _run(str(_write(tmp_path, "pack.zip", blob)))
+    assert shown.exit_code == 1 and "TAMPERED: decision.json does not match the manifest" in shown.output
+
+
+@pytest.mark.parametrize("method", OTHER_METHODS)
+def test_a_member_packed_with_another_method_is_not_read(method):
+    """One bounded ``read`` of a bzip2 or LZMA member unpacks all of it, so such a member is not opened."""
+    assert {zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA} <= set(OTHER_METHODS)
+    manifest = _crafted(_pack(signed=False)[0], "manifest.json", ZEROS, method=method, stated=STATED)
+    assert _verified(manifest)["reason"] == pack_verify.REASON_MANIFEST_UNREADABLE
+    honest = _pack(signed=False, files={**FILES, "decision.json": ZEROS})[0]
+    listed = _verified(_crafted(honest, "decision.json", ZEROS, method=method))
+    assert listed["result"] == "tampered"
+    assert [(f["name"], f["status"]) for f in listed["files"] if f["status"] != "ok"] == [("decision.json", "mismatch")]
+    unlisted = _verified(_crafted(_pack(signed=False)[0], "notes.bin", ZEROS, method=method))
+    assert [(f["name"], f["status"], f["actual_sha256"]) for f in unlisted["files"] if f["status"] != "ok"] == [
+        ("notes.bin", "unexpected", None),
+    ]
+
+
+def test_a_stored_pack_and_a_large_honest_file_still_verify():
+    blob, _ = _pack(signed=False, files={**FILES, "evidence.bin": ZEROS})
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(blob)) as source, zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_STORED) as target:
+        for info in source.infolist():
+            target.writestr(info.filename, source.read(info))
+    for pack in (blob, buffer.getvalue()):
+        answer = _verified(pack)
+        assert (answer["result"], answer["chain"], answer["files_ok"]) == ("verified", "intact", 4)
 
 
 def test_the_key_id_matches_the_servers_rule():
