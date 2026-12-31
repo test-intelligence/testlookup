@@ -324,11 +324,14 @@ def _strat01_value_change(expected: dict) -> None:
 #: 2026-10-08: each defect's own title, severity and component. W06 (2026-10-15): its project,
 #: the server-derived priority, the owner (team + where it came from), the assignee, the
 #: approval status and the Jira filing outcome (DEF-01 / DEF-02 / DEF-06). TM-5 X7
-#: (2026-12-27): the test plan run a defect was raised in.
+#: (2026-12-27): the test plan run a defect was raised in. Issue 994 (2026-12-31): what a row's
+#: detail traces the defect back to (its test case, run, cluster and failure group).
 _ADDED_DEFECT_FIELDS = (
     "title", "severity", "component",
     "project_id", "priority", "owner_team", "owner_source", "assignee_user_id", "assignee_name",
     "approval_status", "jira_filing_status", "jira_filing_reason", "plan_run_id",
+    "test_case_id", "cluster_id", "run_id", "run_build_number", "error_signature",
+    "cluster_label", "cluster_size",
 )
 
 
