@@ -1,0 +1,33 @@
+name: PR 947 integration log recovery
+on:
+  push:
+    branches: [diag/pr947-log-recovery-20261230]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download the failed integration job log
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api repos/test-intelligence/testlookup/actions/jobs/163711521962/logs > integration.log
+      - name: Print compact pytest failure evidence
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          lines = Path("integration.log").read_text(errors="replace").splitlines()
+          for i, line in enumerate(lines):
+              if "FAILURES " in line or "ERRORS " in line:
+                  print("\n".join(lines[i:i+100])[:24000])
+          summary = [line for line in lines if re.search(r"FAILED |ERROR tests/|AssertionError|failed, .*passed", line)]
+          print("\n".join(summary[-100:])[:24000])
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pr947-failed-integration-log
+          path: integration.log
+          retention-days: 1
