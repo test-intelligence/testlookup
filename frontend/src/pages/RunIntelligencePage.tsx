@@ -997,6 +997,7 @@ export function AIConfidenceCard({
   criticalityScored,
   riskAssessed,
   generatedBy,
+  similarSearchFailed = false,
 }: {
   confidencePct: number
   evidenceCount: number
@@ -1010,6 +1011,8 @@ export function AIConfidenceCard({
   riskAssessed: boolean
   /** provenance.generated_by — which engine produced the recommendation. */
   generatedBy?: string | null
+  /** The search for similar past failures failed, so "none listed" says nothing (#1009). */
+  similarSearchFailed?: boolean
 }) {
   const tone: 'good' | 'warn' | 'bad' =
     confidencePct >= 70 ? 'good' : confidencePct >= 40 ? 'warn' : 'bad'
@@ -1029,6 +1032,7 @@ export function AIConfidenceCard({
     { label: 'No evidence artifacts collected', show: evidenceCount === 0 },
     { label: 'No baseline run for comparison',  show: !hasBaseline },
     { label: '0 tools invoked during analysis', show: toolCount === 0 },
+    { label: 'Similar past failures were not searched: the search index did not answer', show: similarSearchFailed },
   ]
   const passedChecks: string[] = []
   if (llmUsed && !fallbackUsed)  passedChecks.push('LLM reasoning')
@@ -1701,6 +1705,7 @@ export function RunIntelligenceBody({
                   || typeof verdict.decision?.composite_risk === 'number'
                 }
                 generatedBy={provenance?.generated_by}
+                similarSearchFailed={structured_summary?.layer3_evidence?.similar_failures_status === 'unavailable'}
               />
               <FailureCategoryCard breakdown={category_breakdown} />
               <RunStepFlipCard runId={run.id} />

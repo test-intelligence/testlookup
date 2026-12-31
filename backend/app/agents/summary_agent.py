@@ -201,6 +201,12 @@ FALLBACK_PROGRESS = {
     "refused": "Summary built from the stored results; the AI settings allow no language model for this step",
     "budget": "Summary built from the stored results; the language model budget for this run was used up",
 }
+# ``similar_failures_status`` of a stored evidence pack whose search for past
+# failures did not happen. Absent when it did, whatever it found.
+SIMILAR_FAILURES_UNAVAILABLE = "unavailable"
+SIMILAR_FAILURES_UNAVAILABLE_LINE = (
+    "**Similar past failures:** not searched, because the search index did not answer."
+)
 _BUDGET_REASONS = frozenset({"budget", "capability_unbudgeted", "step_llm_budget"})
 
 
@@ -392,11 +398,13 @@ class SummaryAgent(BaseAgent):
 
             # Fetch similar historical failures BEFORE LLM call to enrich context
             current_op = "fetch_similar_failures"
+            lookup: dict[str, str] = {}
             similar_failures = await self._fetch_similar_failures(
                 run_data=run_data,
                 analyses=analyses,
                 state=state,
                 similar_timeout=similar_timeout,
+                lookup=lookup,
             )
             current_op = "build_provenance"
             summary_provenance = self._build_summary_provenance(
@@ -471,6 +479,12 @@ class SummaryAgent(BaseAgent):
                     )
             summary_provenance["fallback_used"] = bool(fallback_reason)
             summary_provenance["fallback_reason_sha256"] = _hash_text(fallback_reason)
+            if lookup.get("status") == SIMILAR_FAILURES_UNAVAILABLE:
+                # An empty list alone reads as "nothing like this happened before" (#1009).
+                summary_provenance["similar_failures_status"] = SIMILAR_FAILURES_UNAVAILABLE
+                evidence_layer = structured.get("layer3_evidence_pack")
+                if isinstance(evidence_layer, dict):
+                    evidence_layer["similar_failures_status"] = SIMILAR_FAILURES_UNAVAILABLE
             # F-OR07-2: one choke point for both paths (model and fallback),
             # before anything is stored, rendered, checked or returned.
             structured = _strip_data_markers(structured)
@@ -1591,8 +1605,15 @@ class SummaryAgent(BaseAgent):
         analyses: dict,
         state: dict,
         similar_timeout: int | None = None,
+        lookup: dict[str, str] | None = None,
     ) -> list[dict]:
-        """Retrieve similar historical failures via semantic search (blocks before LLM)."""
+        """Retrieve similar historical failures via semantic search (blocks before LLM).
+
+        A lookup that failed or timed out never costs the summary: the list is
+        empty, and ``lookup["status"]`` is set to ``SIMILAR_FAILURES_UNAVAILABLE``
+        so the report can say the search did not happen.
+        """
+        lookup = {} if lookup is None else lookup
         # W23c AGT-11: no project-history search keyed on a pasted inline input.
         if is_inline_state(state):
             return []
@@ -1625,10 +1646,15 @@ class SummaryAgent(BaseAgent):
                                 error_signature=top_error,
                                 entity_type="analysis",
                                 limit=5,
+                                raise_on_provider_error=True,
                             ),
                             timeout=similar_timeout,
                         )
-                    except (TypeError, ValueError):
+                    except asyncio.TimeoutError:
+                        raise  # the same store is asked next: do not wait for it twice
+                    except Exception as exc:  # noqa: BLE001 -- the test search below may still answer
+                        logger.warning("similar_failures_memory_unavailable", error_type=type(exc).__name__)
+                        lookup["status"] = SIMILAR_FAILURES_UNAVAILABLE
                         memory_matches = []
                     named = self._format_memory_recall_items(
                         memory_matches, await self._remembered_test_names(db, project_id, memory_matches),
@@ -1644,18 +1670,24 @@ class SummaryAgent(BaseAgent):
                         size=5,
                         project_id=state.get("project_id"),
                         status=TestStatus.FAILED.value,
+                        raise_on_provider_error=True,
                     ),
                     timeout=similar_timeout,
                 )
+            if items:
+                lookup.pop("status", None)
             return items
         except asyncio.TimeoutError:
-            logger.debug(
+            logger.warning(
                 "similar_failures_retrieval_timed_out",
                 timeout_seconds=similar_timeout,
             )
+            lookup["status"] = SIMILAR_FAILURES_UNAVAILABLE
             return []
         except Exception as exc:
-            logger.debug("similar_failures_retrieval_failed_non_blocking", error=exc)
+            # The type only: the error can quote the failure text that was searched for.
+            logger.warning("similar_failures_retrieval_failed_non_blocking", error_type=type(exc).__name__)
+            lookup["status"] = SIMILAR_FAILURES_UNAVAILABLE
             return []
 
     @staticmethod
@@ -1907,6 +1939,8 @@ class SummaryAgent(BaseAgent):
                 "## Evidence Pack\n"
                 f"**Data sources:** {sources or '—'}\n"
                 f"**Flaky tests:** {flaky or 'None'}\n"
+                + (f"{SIMILAR_FAILURES_UNAVAILABLE_LINE}\n"
+                   if layer3.get("similar_failures_status") == SIMILAR_FAILURES_UNAVAILABLE else "")
                 + (f"**Log anomalies:**\n{anomalies_text}" if anomalies_text else "")
             )
 
