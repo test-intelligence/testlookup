@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useState } from 'react'
-import { useNavigate, useParams, Link } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
+import { isRestorableReleaseId } from '@/store/releaseStore'
 import {
   AlertTriangle, CheckCircle, HelpCircle, Shield, XCircle, Zap,
   History, ExternalLink, FileDown, Share2,
@@ -227,10 +228,15 @@ export default function ReleaseGatePage() {
   useReleaseChangeRedirect('/release-gate', Boolean(runId))
   // The top bar's release and its recorded release-level verdict (no read
   // while no release is selected: the key is null).
-  const releaseId = useReleaseScope()
+  // `?release=`: a link to a release, followed by someone who cannot open the Releases page (App's RoleGuard).
+  const [searchParams] = useSearchParams()
+  const linked = searchParams.get('release')
+  const linkedRelease = isRestorableReleaseId(linked) && linked !== 'unattributed' ? linked : null
+  const scopedRelease = useReleaseScope()
+  const releaseId = linkedRelease ?? scopedRelease
   const { data: releaseGate, error: releaseGateError } = useReleaseGate(releaseId)
   const releaseStrip = releaseId ? (
-    <ReleaseVerdictStrip releaseId={releaseId} gate={releaseGate} error={releaseGateError} />
+    <ReleaseVerdictStrip releaseId={releaseId} linked={linkedRelease !== null} gate={releaseGate} error={releaseGateError} />
   ) : null
 
   const { data: recentRunsData } = useRuns({ page: 1, size: 10 })
@@ -262,8 +268,8 @@ export default function ReleaseGatePage() {
     // flight has nothing to grade (browser E2E pass: the gate opened on one at
     // "NO GO, pass rate 0.0%"). All of them running: the newest, which waits.
     const target = recent.find(run => !isRunInProgress(run.status)) ?? recent[0]
-    if (target?.id) navigate(`/release-gate/${target.id}`, { replace: true })
-  }, [runId, isAllProjects, recentRunsData, navigate])
+    if (target?.id) navigate({ pathname: `/release-gate/${target.id}`, search: linkedRelease ? `?release=${linkedRelease}` : '' }, { replace: true })
+  }, [runId, isAllProjects, recentRunsData, navigate, linkedRelease])
 
   // All Projects overview
   if (!runId && isAllProjects) {
@@ -276,6 +282,7 @@ export default function ReleaseGatePage() {
           subtitle="Recent runs across all projects: pick a run to see its gate decision"
           helpTopic={HELP_TOPIC}
         />
+        {releaseStrip}
         {runs.length === 0 ? (
           <EmptyState
             icon={<Shield className="h-10 w-10" />}

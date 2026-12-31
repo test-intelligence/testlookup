@@ -1267,6 +1267,29 @@ describe('ReleaseGatePage — the band policy and the top-bar release (W11)', ()
     expect(screen.getByRole('heading', { name: 'Recommendation' })).toBeInTheDocument()
   })
 
+  it('a link that names a release shows that release and keeps it on the run it opens (issue 953)', async () => {
+    const LINKED = '11111111-1111-4111-8111-111111111111'
+    const { useReleaseCouncil } = await import('@/hooks/useReleaseCouncil')
+    const { useRuns } = await import('@/hooks/useRuns')
+    ;(useReleaseCouncil as ReturnType<typeof vi.fn>).mockReturnValue({ council: flooredDecision(), isLoading: false, isError: false, refresh: vi.fn() })
+    ;(useRuns as ReturnType<typeof vi.fn>).mockReturnValue({ data: { items: [{ id: 'run-1', status: 'PASSED' }] } })
+    releaseScope.releaseId = 'rel-10'
+    releaseGateRead.useReleaseGate.mockImplementation((id: string | null) => ({
+      data: id === LINKED ? { release_id: LINKED, verdict: 'GO', decided_at: HOURS_AGO_2(), blocking_reasons: [] } : undefined,
+      error: undefined,
+    }))
+    render(
+      <MemoryRouter initialEntries={[`/release-gate?release=${LINKED}`]}>
+        <Routes>
+          <Route path="/release-gate" element={<ReleaseGatePage />} />
+          <Route path="/release-gate/:runId" element={<ReleaseGatePage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByRole('heading', { name: 'Recommendation' })).toBeInTheDocument()
+    expect(document.querySelector('[data-release-verdict-strip]')).toHaveTextContent('The linked release · release gate: Go')
+  })
+
   it('a viewer reads the release verdict but gets no "Open release" link (D-118: QA engineer and above)', async () => {
     useAuthStore.setState({ user: { id: 'viewer', role: 'VIEWER' } as never })
     releaseScope.releaseId = 'rel-11'

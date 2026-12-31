@@ -58,7 +58,8 @@ describe('management routes', () => {
     expect(await screen.findByRole('heading', { name: 'Release detail route' })).toBeVisible()
   })
 
-  it.each(['/releases', '/releases/release-1'])('sends a viewer or tester from %s to the overview', async (path) => {
+  // One release's page sends them to the gate page instead (App.notFound.test.tsx, issue 953).
+  it.each(['/releases'])('sends a viewer or tester from %s to the overview', async (path) => {
     perms.canAccessManagement = false
     perms.canReadReleases = false
     render(

@@ -1,5 +1,5 @@
 import { type ComponentType, lazy as reactLazy, Suspense } from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import {
   AgentRunRedirect,
   DeepInvestigationRunRedirect,
@@ -340,11 +340,15 @@ function renderLazyRoute(Component: ComponentType) {
 
 /**
  * Route guard: management pages (Projects, Users, Settings) need QA_LEAD or
- * ADMIN; `releases` (D-118) needs QA_ENGINEER. Anyone else goes to the overview.
+ * ADMIN; `releases` (D-118) needs QA_ENGINEER. Anyone else goes to the overview,
+ * or from one release's page to the gate page, which shows its verdict.
  */
 function RoleGuard({ children, releases }: { children: React.ReactNode; releases?: boolean }) {
   const { canAccessManagement, canReadReleases } = usePermissions()
-  return (releases ? canReadReleases : canAccessManagement) ? <>{children}</> : <Navigate to="/overview" replace />
+  const { releaseId } = useParams()
+  if (releases ? canReadReleases : canAccessManagement) return <>{children}</>
+  // A link to one release (an email, a chat message) opens its verdict, which every member may read.
+  return <Navigate to={releaseId ? `/release-gate?release=${encodeURIComponent(releaseId)}` : '/overview'} replace />
 }
 
 /**

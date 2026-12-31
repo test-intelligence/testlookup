@@ -7,11 +7,11 @@
  */
 import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Outlet, useLocation } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
 
-const permissions = vi.hoisted(() => ({ canAccessManagement: true }))
+const permissions = vi.hoisted(() => ({ canAccessManagement: true, canReadReleases: true }))
 
 vi.mock('@/components/auth/ProtectedRoute', () => ({
   default: () => <Outlet />,
@@ -31,6 +31,8 @@ vi.mock('@/hooks/usePermissions', () => ({
 vi.mock('@/hooks/useWebVitals', () => ({ useWebVitals: () => undefined }))
 vi.mock('@/pages/OverviewPage', () => ({ default: () => <h1>Overview route</h1> }))
 vi.mock('@/pages/ActivityPage', () => ({ default: () => <h1>Activity route</h1> }))
+vi.mock('@/pages/ReleasesPage', () => ({ default: () => <h1>Releases route</h1> }))
+vi.mock('@/pages/ReleaseGatePage', () => ({ default: () => <h1>Gate route</h1> }))
 
 /** The router's location, rendered so a test can read the URL the app ends on. */
 function Location() {
@@ -46,6 +48,23 @@ function renderAt(path: string) {
     </MemoryRouter>,
   )
 }
+
+describe('a link to a release (issue 953)', () => {
+  const ID = '11111111-1111-4111-8111-111111111111'
+  afterEach(() => { permissions.canReadReleases = true })
+
+  it('opens the release for a role that may read Releases', async () => {
+    renderAt(`/releases/${ID}`)
+    expect(await screen.findByRole('heading', { name: 'Releases route' })).toBeInTheDocument()
+  })
+
+  it('opens the gate page on that release for anyone else, never Home', async () => {
+    permissions.canReadReleases = false
+    renderAt(`/releases/${ID}`)
+    expect(await screen.findByRole('heading', { name: 'Gate route' })).toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent(`/release-gate?release=${ID}`)
+  })
+})
 
 describe('the in-shell catch-all (HON-09)', () => {
   beforeEach(() => {
