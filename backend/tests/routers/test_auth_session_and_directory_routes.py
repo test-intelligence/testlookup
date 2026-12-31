@@ -140,7 +140,9 @@ async def test_a_disabled_account_is_named_only_to_someone_who_knows_its_passwor
 
     known, guessed = await _login(client, user), await _login(client, user, "some other phrase 43")
 
-    assert (known.status_code, known.json()["detail"]) == (403, "Account disabled")
+    assert (known.status_code, known.json()["detail"]) == (
+        403, "This account has been deactivated. Ask an administrator to turn it back on.",
+    )
     assert (guessed.status_code, guessed.json()["detail"]) == (401, "Incorrect username or password")
     assert await _all(sessions, RefreshTokenRecord.id) == []
 

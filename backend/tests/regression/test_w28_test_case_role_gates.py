@@ -8,7 +8,7 @@ the AI review through the API, while the page hid those controls (contract
 decorator lines and their activity-coverage baseline keys are unchanged.
 
 For each of the 12 routes (§3.1's ten changed rows + §3.2's two new ones):
-every role below the floor gets 403 ``Requires at least <ROLE> role`` and the
+every role below the floor gets 403 ``This needs the <role> role or higher`` and the
 service the handler would reach is NOT awaited; the floor role reaches it once.
 
 DELETE's floor is QA_ENGINEER, while the lifecycle itself still requires
@@ -24,6 +24,14 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+
+
+def _role_refusal(floor: str, **where) -> str:
+    """The API's sentence for a caller below ``floor`` (issue 983: the role by name, and who can change it)."""
+    from app.core.refusal_wording import role_needed_detail
+    from app.models.postgres import UserRole
+
+    return role_needed_detail(UserRole(floor), **where)
 
 pytestmark = pytest.mark.regression
 
@@ -187,7 +195,7 @@ def test_every_role_below_the_floor_is_refused_before_the_service(app_as, method
         state["user"] = _user(role)
         resp = _send(http, method, path, body)
         assert resp.status_code == 403, (role, path, resp.status_code, resp.text)
-        assert resp.json()["detail"] == f"Requires at least {floor} role", (role, path)
+        assert resp.json()["detail"] == _role_refusal(floor), (role, path)
     services[service].assert_not_awaited()
     db.commit.assert_not_awaited()
 

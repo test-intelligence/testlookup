@@ -24,6 +24,7 @@ from app.core.deps import (
     require_interactive_session,
     require_role,
 )
+from app.core.refusal_wording import ACCOUNT_DEACTIVATED_DETAIL
 from app.core.security import (
     AuthenticationAssurance,
     MFA_CHALLENGE_TOKEN_TYPE,
@@ -611,7 +612,8 @@ async def login(
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Account disabled",
+            # Reached only after the password was checked, so the wording tells a guesser nothing new.
+            detail=ACCOUNT_DEACTIVATED_DETAIL,
         )
 
     # ── SSO enforcement check ────────────────────────────────────

@@ -30,7 +30,14 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.request_path import telemetry_path
+from app.core.refusal_wording import (
+    PLAIN_BY_STATUS,
+    SERVER_ERROR_DETAIL,
+    plain_status_sentence,
+    with_plain_detail,
+)
 from app.core.scim_errors import (
+    _is_scim_request,
     scim_http_exception_handler,
     scim_validation_exception_handler,
 )
@@ -202,8 +209,8 @@ def _validation_fields(exc: RequestValidationError) -> tuple[str, Optional[str],
         code = "missing_parameter"
     else:
         code = _PARAM_RULES.get(param or "", "invalid_parameter")
-    message = f"{param}: {first.get('msg', 'invalid value')}" if param else str(
-        first.get("msg", "invalid request")
+    message = f"{param}: {first.get('msg', 'this value was not accepted')}" if param else str(
+        first.get("msg", PLAIN_BY_STATUS[422])
     )
     return code, param, message, allowed
 
@@ -227,10 +234,15 @@ async def validation_exception_handler(request: Request, exc: Exception) -> Resp
 
 async def http_exception_handler(request: Request, exc: Exception) -> Response:
     assert isinstance(exc, StarletteHTTPException)
+    if not _is_scim_request(request):
+        # Issue 983: "Forbidden", "Not Found" and the like say neither what happened nor what to do. A
+        # refusal raised with only its status phrase (a route that does not exist, ``HTTPException(403)``)
+        # is answered with one plain sentence per status. SCIM keeps its protocol's own wording.
+        exc = with_plain_detail(exc)
     if not uses_analytics_contract(request):
         response: Response = await scim_http_exception_handler(request, exc)
         return response
-    message = exc.detail if isinstance(exc.detail, str) else "Request failed"
+    message = exc.detail if isinstance(exc.detail, str) else plain_status_sentence(exc.status_code)
     code = _STATUS_CODES.get(exc.status_code, "error")
     body = error_body(request, code=code, message=message, status_code=exc.status_code)
     if exc.status_code == 422:
@@ -239,7 +251,7 @@ async def http_exception_handler(request: Request, exc: Exception) -> Response:
 
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> Response:
-    """Correlated diagnostics for all routes, preserving their response bodies."""
+    """One correlated log line for an unexpected error, and a body that says what to do about it."""
     from app.middleware.telemetry import accepted_request_id
 
     request.state.request_id = accepted_request_id(request_id_of(request) or None)
@@ -256,8 +268,18 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> Respo
         exc_info=exc,
     )
     if not analytics:
-        return PlainTextResponse(
-            "Internal Server Error", status_code=500,
+        if _is_scim_request(request):
+            # A provisioning client reads the status, not the body: the body stays as it always was.
+            return PlainTextResponse(
+                "Internal Server Error", status_code=500,
+                headers={"X-Request-ID": request_id_of(request)},
+            )
+        # Issue 983: the body used to be the bare status phrase as plain text, which the web app, the CLI
+        # and the MCP server each had to replace. It is now the same ``{"detail": ...}`` every other
+        # refusal has, with the request id the sentence asks for. Still never a trace.
+        return JSONResponse(
+            {"detail": SERVER_ERROR_DETAIL, "request_id": request_id_of(request)},
+            status_code=500,
             headers={"X-Request-ID": request_id_of(request)},
         )
     body = error_body(

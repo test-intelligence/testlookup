@@ -35,6 +35,7 @@ from app.core.deps import (
     require_role,
     require_run_access,
 )
+from app.core.refusal_wording import role_needed_detail
 from app.core.config import _is_placeholder_secret, settings
 from app.db.postgres import get_db
 from app.db.mongo import get_mongo_db
@@ -391,7 +392,7 @@ async def submit_decision_report_feedback(
         ):
             raise HTTPException(
                 status_code=403,
-                detail="Requires at least QA_ENGINEER role to correct a report claim.",
+                detail=role_needed_detail(UserRole.QA_ENGINEER, in_project=True, to="correct a report claim"),
             )
     result = await feedback_service.submit_decision_report_feedback(
         db,

@@ -60,7 +60,7 @@ async def test_below_qa_lead_is_refused_before_any_read(usage, role):
     get, summary = usage
     response = await get(role, project_id=str(PROJECT))
     assert response.status_code == 403
-    assert response.json()["detail"] == "Requires at least QA_LEAD role"
+    assert response.json()["detail"] == "This needs the QA Lead role or higher. Ask an administrator to change your role."
     summary.assert_not_awaited()
 
 

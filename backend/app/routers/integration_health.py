@@ -21,6 +21,7 @@ from sqlalchemy import func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_accessible_project_ids, require_role, resolve_project_scope
+from app.core.refusal_wording import is_role_refusal
 from app.db.postgres import get_db, release_read_connection
 from app.models.postgres import (
     ChangeRequestSettings,
@@ -393,7 +394,7 @@ async def trigger_probe(
     try:
         await _require_admin(current_user=current_user)
     except HTTPException as exc:
-        if exc.status_code == 403 and str(exc.detail).startswith("Requires at least"):
+        if exc.status_code == 403 and is_role_refusal(exc.detail):
             raise HTTPException(status_code=403, detail=PROBE_NEEDS_ADMIN) from exc
         raise
 

@@ -82,7 +82,7 @@ test('a QA lead reads the table and the editor (read-only) with no request a QA 
   const forbidden: ApiHandlers = [
     [/^\/api\/v1\/projects\/[^/]+\/llm-quota$/, ({ path }) => {
       refused.push(`PUT ${path}`)
-      return respond(403, { detail: 'Requires at least ADMIN role' })
+      return respond(403, { detail: 'This needs the Admin role. Ask an administrator to change your role.' })
     }, 'PUT'],
   ]
   const { handlers } = billingHandlers()
@@ -94,6 +94,6 @@ test('a QA lead reads the table and the editor (read-only) with no request a QA 
   await expect(dialog.getByRole('button', { name: 'Save' })).toHaveCount(0)
   await networkQuiet(page, api)
   expect(refused).toEqual([])
-  await expect(page.getByText(/Requires at least/)).toHaveCount(0)
+  await expect(page.getByText(/This needs the|Requires at least/)).toHaveCount(0)
   assertHermetic(api, errors)
 })

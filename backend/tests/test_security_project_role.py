@@ -109,7 +109,7 @@ async def test_a_viewer_member_is_refused_even_with_a_global_qa_lead_role():
         await _check(UserRole.QA_LEAD, user, {(user.id, PROJECT): UserRole.VIEWER})
 
     assert refused.value.status_code == 403
-    assert refused.value.detail == "Requires at least QA_LEAD role for this project"
+    assert refused.value.detail == "This needs the QA Lead role or higher in this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it."
 
 
 async def test_a_qa_lead_member_reads_even_with_a_global_viewer_role():
@@ -131,7 +131,7 @@ async def test_a_qa_lead_member_with_a_global_viewer_role_does_not_write_as_a_le
         await _check(UserRole.QA_LEAD, user, {(user.id, PROJECT): UserRole.QA_LEAD})
 
     assert refused.value.status_code == 403
-    assert refused.value.detail == "Requires at least QA_LEAD role for this project"
+    assert refused.value.detail == "This needs the QA Lead role or higher in this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it."
 
 
 async def test_an_instance_admin_is_not_held_to_a_membership_role():

@@ -120,7 +120,7 @@ async def test_a_viewer_or_tester_cannot_file_an_epic(calls, role):
     session = _Session()
     async with _client(session, _user(role)) as client:
         response = await client.post(f"{BASE}/{KEY}/epic", json={})
-    assert response.status_code == 403 and response.json()["detail"] == "Requires at least QA_ENGINEER role"
+    assert response.status_code == 403 and response.json()["detail"] == "This needs the QA Engineer role or higher. Ask an administrator to change your role."
     assert calls["create"] == [] and session.commits == 0
 
 

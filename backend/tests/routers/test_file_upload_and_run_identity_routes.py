@@ -163,7 +163,7 @@ async def test_results_are_taken_only_from_people_who_may_submit_them_in_that_pr
 
     for person, reason in (
         (stranger, "You do not have access to this project"),
-        (reader, "Requires at least QA_ENGINEER role in this project to submit test results"),
+        (reader, "This needs the QA Engineer role or higher in this project to submit test results. Your role in this project is lower; ask a project QA lead or an administrator to raise it."),
     ):
         refused = (await client.post(INGEST, json=body, headers=auth(person)) if as_json
                    else await _upload(client, person, project))

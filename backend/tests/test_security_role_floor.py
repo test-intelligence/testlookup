@@ -27,6 +27,7 @@ from pathlib import Path
 import pytest
 from fastapi.routing import APIRoute
 
+from app.core.refusal_wording import role_needed_detail
 from app.models.postgres import UserRole
 
 SNAPSHOT = Path(__file__).with_name("security_role_floor_snapshot.json")
@@ -269,7 +270,7 @@ async def test_a_role_below_the_floor_is_refused_before_the_handler(
         resp = await client.request(method, path)
 
     assert resp.status_code == 403, resp.text
-    assert resp.json()["detail"] == f"Requires at least {floor.value} role"
+    assert resp.json()["detail"] == role_needed_detail(floor)
     assert session.touched == 0
 
 

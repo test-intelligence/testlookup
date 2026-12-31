@@ -47,8 +47,10 @@ A job role is not a rank: wherever a page or action asks for a rank, a job role 
   ranks hold exactly what their rank always gave them. The [permission reference](#permission-reference) lists
   every permission.
 
-When something is refused, the message names what was missing: a rank (`Requires at least QA_LEAD role`), or a
-permission and the roles that hold it (`Requires the 'analysis.trigger' permission in this project (held by: …)`).
+When something is refused, the message names what was missing: a rank (`This needs the QA Lead role or higher.`),
+or a permission, what it allows and the roles that include it (`This needs the 'analysis.trigger' permission in this
+project (trigger AI analysis, investigations and pipelines), which your role does not include. Roles that include
+it: …`).
 A viewer made QA lead in one project still cannot change anything there, because the instance role is the lower
 of the two.
 

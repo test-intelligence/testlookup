@@ -14,6 +14,7 @@ from fastapi.routing import APIRoute
 from sqlalchemy import func, select, update
 
 from app.core.config import settings
+from app.core.refusal_wording import NOT_FOUND_DETAIL
 from app.core.security import hash_token
 from app.models.postgres import (
     ApiKey,
@@ -121,7 +122,7 @@ async def test_no_route_exists_while_the_feature_is_off_or_everyone_shares_one_a
         if "DEMO_MODE" in off and method != "GET" and response.status_code == 403:
             assert response.json()["detail"]["code"] == "demo_read_only", (method, path, response.text)
             continue
-        assert (response.status_code, response.json()["detail"]) == (404, "Not Found"), (method, path, response.text)
+        assert (response.status_code, response.json()["detail"]) == (404, NOT_FOUND_DETAIL), (method, path, response.text)
 
 
 async def test_the_metadata_names_this_server_and_only_what_it_supports(client, monkeypatch):

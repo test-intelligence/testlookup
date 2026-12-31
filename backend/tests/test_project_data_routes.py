@@ -34,6 +34,7 @@ from app.core.deps import (
     _bind_credential_kind,
     get_current_active_user,
 )
+from app.core.refusal_wording import role_needed_detail
 from app.db.postgres import get_db
 from app.models.postgres import (
     Base, Project, ProjectDataJob, ProjectMember, Release, SettingsAuditLog, User, UserRole,
@@ -268,8 +269,8 @@ async def test_export_is_queued_committed_then_dispatched_with_its_real_payload(
 @pytest.mark.parametrize(
     ("who", "detail"),
     [("outsider", "You do not have access to this project"),
-     ("engineer", f"Requires at least {UserRole.QA_LEAD.value} role"),
-     ("viewer", f"Requires at least {UserRole.QA_LEAD.value} role")],
+     ("engineer", role_needed_detail(UserRole.QA_LEAD)),
+     ("viewer", role_needed_detail(UserRole.QA_LEAD))],
 )
 async def test_export_refuses_a_non_member_and_a_role_below_qa_lead(
     factory: Any, world: Any, dispatched: list, who: str, detail: str,
@@ -1098,7 +1099,7 @@ async def test_the_part_and_complete_routes_share_one_404(
         assert storage.objects == {}
     elif expected == 403:
         guard = ("This API key is bound to one project; this endpoint spans every project and needs an instance "
-                 "administrator") if who == "bound" else f"Requires at least {UserRole.ADMIN.value} role"
+                 "administrator") if who == "bound" else role_needed_detail(UserRole.ADMIN)
         assert put.json()["detail"] == complete.json()["detail"] == guard
         assert storage.objects == {}
     else:

@@ -149,7 +149,7 @@ If the CLI ignores `TESTLOOKUP_API_KEY`, a sign-in saved with `testlookup auth l
 
 The message names the cause:
 
-- **Requires at least QA_ENGINEER role**: you need that role both on the instance and in the project. A key has its owner's role.
+- **This needs the QA Engineer role or higher**: you need that role both on the instance and in the project. A key has its owner's role.
 - **You do not have access to this project**: ask a QA lead to add you.
 - **This API key is restricted to a different project**: use a key for the right project.
 - **This API key cannot submit test results**: its scopes only allow reading. Create one with `project:write` or `stream:write`.

@@ -260,7 +260,7 @@ def test_a_viewer_cannot_restore(restore_client):
         f"/api/v1/test-management/cases/{case.id}/restore", json={"version": 2, "expected_version": 4},
     )
     assert resp.status_code == 403
-    assert resp.json()["detail"] == "Requires at least TESTER role"
+    assert resp.json()["detail"] == "This needs the Tester role or higher. Ask an administrator to change your role."
     restore_client.service.assert_not_awaited()
 
 
