@@ -55,7 +55,7 @@ def register(mcp) -> None:  # noqa: ANN001
         (leave it in rotation), or release an active quarantine early.
 
         Args:
-            project_id: Optional — restrict to a single project.
+            project_id: Optional — restrict to a single project (id or exact name).
             status: Optional — filter by status. One of: DETECTED |
                 PROPOSED | APPROVED | QUARANTINED | RECHECK_SCHEDULED |
                 RE_QUARANTINED | RELEASED | REJECTED | EXPIRED.
@@ -110,7 +110,7 @@ def register(mcp) -> None:  # noqa: ANN001
         and similar aggregate questions.
 
         Args:
-            project_id: Optional — scope to a single project.
+            project_id: Optional — scope to a single project (id or exact name).
         """
         params: dict = {}
         if project_id:
@@ -149,6 +149,8 @@ def register(mcp) -> None:  # noqa: ANN001
             notes: Human justification recorded on the audit trail.
             quarantine_duration_days: Override the default 14-day window.
             approval_id: Browser-approved handoff id returned by the first call.
+                The review lasts about 5 minutes from the first call: the person must
+                approve and this call must be repeated within that time.
         """
         body: dict = {}
         if notes is not None:
@@ -199,6 +201,8 @@ def register(mcp) -> None:  # noqa: ANN001
             request_id: The quarantine request UUID to reject.
             notes: Reason for the rejection — lands in the audit trail.
             approval_id: Browser-approved handoff id returned by the first call.
+                The review lasts about 5 minutes from the first call: the person must
+                approve and this call must be repeated within that time.
         """
         body: dict = {}
         if notes is not None:
@@ -254,7 +258,7 @@ def register(mcp) -> None:  # noqa: ANN001
         settings audit log with the acting user's id.
 
         Args:
-            project_id: Project UUID the test belongs to.
+            project_id: Project id or exact project name the test belongs to.
             fingerprint: Test fingerprint (sha256(class::test)[:16] — the
                 same id shown by failure/flaky tools).
             reason: Why this test should be quarantined — recorded in the
@@ -317,6 +321,8 @@ def register(mcp) -> None:  # noqa: ANN001
             reason: Why the quarantine is being released (e.g. "fix for
                 flaky wait merged in #123") — recorded as reviewer notes.
             approval_id: Browser-approved handoff id returned by the first call.
+                The review lasts about 5 minutes from the first call: the person must
+                approve and this call must be repeated within that time.
         """
         try:
             row = await write_approval.approved(
@@ -365,10 +371,12 @@ def register(mcp) -> None:  # noqa: ANN001
         Requires QA_LEAD+; every release is audit-logged server-side.
 
         Args:
-            project_id: Project UUID to scan.
+            project_id: Project id or exact project name to scan.
             dry_run: True = report candidates only; False = release them
                 (capped at 10 per call).
             approval_id: Browser-approved handoff id returned by the first non-dry-run call.
+                The review lasts about 5 minutes from the first call: the person must
+                approve and this call must be repeated within that time.
         """
         try:
             rows, live_total = await api.get_with_total(

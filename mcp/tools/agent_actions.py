@@ -80,7 +80,7 @@ def register(mcp) -> None:  # noqa: ANN001
         tool can do it. Needs a QA lead's access to the project.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             view: "pending" or "decided" (anything else reads as "pending").
             limit: Maximum actions to return (1-200, default 50).
         """

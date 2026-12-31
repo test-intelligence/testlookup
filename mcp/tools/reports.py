@@ -86,6 +86,8 @@ def register(mcp) -> None:  # noqa: ANN001
             layout: "executive" or "engineering".
             confirm: True only after the user approved creating the public link.
             approval_id: Browser-approved handoff id returned by the first confirmed call.
+                The review lasts about 5 minutes from the first call: the person must
+                approve and this call must be repeated within that time.
 
         Returns the token and expiry details.
         """

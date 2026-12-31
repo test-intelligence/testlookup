@@ -4,8 +4,11 @@
 credential used to read it anonymously; the tool then reported "Backend
 unreachable" for a backend that was up. On a 401 the tool now reads the two
 public probes (``/health/version`` and ``/health/ready``) and reports the
-version and the state of the data stores. Any other failure is still
-"unreachable".
+version and the state of the data stores.
+
+"Backend unreachable" is said only when nothing answered (issue 983). A
+backend that answered 403, 404, 422, 429 or 5xx is reported as having
+answered, with the status and its likely cause.
 """
 
 import asyncio
@@ -31,9 +34,9 @@ class _FakeMCP:
         return _register
 
 
-def _status_error(code: int) -> httpx.HTTPStatusError:
+def _status_error(code: int, **answer) -> httpx.HTTPStatusError:
     request = httpx.Request("GET", "http://backend.invalid/health/details")
-    return httpx.HTTPStatusError(f"{code}", request=request, response=httpx.Response(code, request=request))
+    return httpx.HTTPStatusError(f"{code}", request=request, response=httpx.Response(code, request=request, **answer))
 
 
 @pytest.fixture
@@ -83,13 +86,48 @@ def test_without_a_sign_in_the_public_probes_answer(tool):
     assert tool["public_calls"] == 1
 
 
-@pytest.mark.parametrize("code", [403, 500, 503])
-def test_another_failure_is_still_unreachable(tool, code):
+@pytest.mark.parametrize(
+    ("code", "cause"),
+    [
+        (403, "may not read the health details"),
+        (404, "address of the web page"),
+        (422, "API version"),
+        (429, "limiting requests"),
+        (500, "running but failing"),
+        (503, "running but failing"),
+    ],
+)
+def test_a_backend_that_answered_with_a_refusal_is_not_called_unreachable(tool, code, cause):
+    """Was: "Backend unreachable" for every one of these, though the backend had answered."""
     tool["details"] = _status_error(code)
 
     result = asyncio.run(tool["tool"]())
 
-    assert result.startswith("Backend unreachable")
+    assert "unreachable" not in result.lower()
+    assert f"answered, but not with its health: HTTP {code}" in result and cause in result
+    assert tool["public_calls"] == 0
+
+
+def test_the_refusal_carries_the_reason_as_data_the_wait_and_the_request_id(tool):
+    tool["details"] = _status_error(
+        429, json={"detail": "Slow `down`"}, headers={"Retry-After": "30", "X-Request-ID": "req-7"}
+    )
+
+    result = asyncio.run(tool["tool"]())
+
+    assert "Its reason: <test-output>Slow 'down'</test-output>" in result
+    assert "Wait 30 seconds" in result and result.endswith("[request_id=req-7]")
+
+
+@pytest.mark.parametrize("error", [httpx.ConnectError("refused"), httpx.ConnectTimeout(""), httpx.ReadTimeout("")])
+def test_a_backend_that_did_not_answer_is_unreachable(tool, error):
+    tool["details"] = error
+
+    result = asyncio.run(tool["tool"]())
+
+    assert result.startswith("Backend unreachable: The TestLookup API at ")
+    assert "TESTLOOKUP_API_URL" in result and "not the address of the web page" in result
+    assert "run `health_check`" not in result, "the tool does not send the caller back to itself"
     assert tool["public_calls"] == 0
 
 
@@ -98,6 +136,21 @@ def test_a_backend_that_is_down_is_unreachable_after_the_fallback_too(tool):
     tool["public"] = httpx.ConnectError("refused")
 
     assert asyncio.run(tool["tool"]()).startswith("Backend unreachable")
+
+
+def test_the_configured_address_is_shown_without_its_credentials(tool, monkeypatch):
+    import client
+
+    monkeypatch.setattr(client.settings, "api_url", "https://robot:s3cret@testlookup.example:8443/api/?token=abc#frag")
+    tool["details"] = {"status": "healthy", "version": "9.9.9"}
+
+    shown = asyncio.run(tool["tool"]())
+    tool["details"] = httpx.ConnectError("refused")
+    down = asyncio.run(tool["tool"]())
+
+    for result in (shown, down):
+        assert "https://testlookup.example:8443/api" in result
+        assert not any(secret in result for secret in ("robot", "s3cret", "token", "abc", "frag"))
 
 
 def test_the_public_read_takes_a_503_body_and_sends_no_credential(monkeypatch):

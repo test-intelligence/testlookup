@@ -18,6 +18,7 @@ import httpx
 
 import client as api  # type: ignore[import]
 from tools.metrics import DEFAULT_WINDOW_DAYS  # type: ignore[import]
+from tools.runs import FINGERPRINT_USE, fingerprint_text  # type: ignore[import]
 from release_resolver import UnresolvedName, resolve_project, resolve_releases, unresolved_payload  # type: ignore[import]
 import execution_format  # type: ignore[import]
 import untrusted  # type: ignore[import]
@@ -152,7 +153,7 @@ def register(mcp) -> None:  # noqa: ANN001
         High values indicate tests that need stabilisation, not necessarily real bugs.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             days: Analysis window in days (1-365, default 30).
             limit: Maximum number of tests to return (1-100, default 20).
         
@@ -213,7 +214,7 @@ def register(mcp) -> None:  # noqa: ANN001
         Helps distinguish real bugs from automation debt and infra noise.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             days: Analysis window in days (1-365, default 30).
         
         Scope: this answers for the WHOLE PROJECT over the time window. The web
@@ -269,9 +270,11 @@ def register(mcp) -> None:  # noqa: ANN001
         """
         Return tests with the highest raw failure count in a period.
         Unlike flaky tests, these fail consistently — likely real product bugs.
+        Each row has the test's fingerprint: the id `propose_quarantine`,
+        `correct_classification`, `record_fix_outcome` and `create_defect` take.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             days: Analysis window in days (1-365, default 30).
             limit: Maximum tests to return (1-50, default 15).
         
@@ -293,8 +296,8 @@ def register(mcp) -> None:  # noqa: ANN001
 
         lines = [
             f"## Top Failing Tests — Last {days} Days\n",
-            f"| # | Test Name | Suite | Category | Failures | Last Failed |",
-            f"|---|-----------|-------|----------|----------|-------------|",
+            f"| # | Test Name | Suite | Category | Failures | Last Failed | Fingerprint |",
+            f"|---|-----------|-------|----------|----------|-------------|-------------|",
         ]
         for i, t in enumerate(items, 1):
             cat = t.get("failure_category") or "UNKNOWN"
@@ -304,8 +307,10 @@ def register(mcp) -> None:  # noqa: ANN001
                 f"| {untrusted.inline(t.get('suite_name'), limit=40)} "
                 f"| {icon} {untrusted.short(cat)} "
                 f"| {t.get('fail_count', 0)} "
-                f"| {(t.get('last_failed') or 'N/A')[:10]} |"
+                f"| {(t.get('last_failed') or 'N/A')[:10]} "
+                f"| {fingerprint_text(t) or 'not sent'} |"
             )
+        lines += ["", f"*Fingerprint: {FINGERPRINT_USE}.*"]
 
         return "\n".join(untrusted.with_notice(lines))
 
@@ -316,7 +321,7 @@ def register(mcp) -> None:  # noqa: ANN001
         per-suite pass rates, and overall execution statistics.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             days: Analysis window in days (1-365, default 30).
         
         Scope: this answers for the WHOLE PROJECT over the time window. The web
@@ -382,7 +387,7 @@ def register(mcp) -> None:  # noqa: ANN001
         Each defect is linked to a Jira ticket and a specific test case.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             resolution_status: Filter by OPEN, IN_PROGRESS, RESOLVED or INVALID, or
                 ACTIVE for every live defect (OPEN and IN_PROGRESS, the ones
                 that block a release gate).
@@ -438,7 +443,7 @@ def register(mcp) -> None:  # noqa: ANN001
         confidence distribution, and how many require human review.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             days: Analysis window in days (1-365, default 30).
         """
         data = await api.get(
@@ -606,11 +611,11 @@ def register(mcp) -> None:  # noqa: ANN001
         For one run's breakdown use `get_run_timing`.
 
         Args:
-            project_id: Project UUID (required: one project).
+            project_id: Project id or exact project name (required: one project).
             days: Window in days ending now, UTC (1-365, default 30).
             suite_name: Suite names, matched case-insensitively (OR, at most
                 50). Narrows every block to those suites.
-            release_id: Release UUIDs, or "unattributed" (OR, at most 20).
+            release_id: Release ids or exact names / versions, or "unattributed" (OR, at most 20).
             branch: Only runs of this branch (exact). Omit for every branch.
             top: Rows in each regressions list and the slowest tests (1-100,
                 default 20).

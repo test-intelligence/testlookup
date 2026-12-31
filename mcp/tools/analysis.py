@@ -197,7 +197,7 @@ def register(mcp) -> None:  # noqa: ANN001
 
         Args:
             query: Search string (e.g. "NullPointerException", "payment", "LoginTest").
-            project_id: Optionally scope search to a single project.
+            project_id: Optionally scope search to a single project (id or exact name).
             status: Filter by status: PASSED, FAILED, SKIPPED, BROKEN, UNKNOWN.
             days: How far back to search (1-365, default 30).
             page: Page number.

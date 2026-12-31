@@ -5,8 +5,11 @@ from __future__ import annotations
 import json
 
 import client as api  # type: ignore[import]
+import release_resolver  # type: ignore[import]
 import untrusted  # type: ignore[import]
 
+#: ``get_failure_clusters``: member test ids shown for one cluster (a cluster can hold hundreds).
+MEMBER_TESTS_SHOWN = 5
 #: ``get_deep_findings``: characters of a finding's root cause shown (the web UI has the rest).
 DEEP_ROOT_CAUSE_LIMIT = 300
 #: The backend's failed-explanation note (``services.agent._fallback_analysis``).
@@ -70,7 +73,15 @@ def register(mcp) -> None:  # noqa: ANN001
 
     @mcp.tool()
     async def get_failure_clusters(run_id: str) -> str:
-        """Get failure clusters from deep investigation."""
+        """
+        Get failure clusters from deep investigation.
+
+        Each cluster has its cluster id, which `create_defect` takes as
+        `cluster_id`, and the IDs of its member tests. A cluster has no test
+        fingerprint of its own: `get_test_case` with this run and a member
+        test ID shows the fingerprint that `propose_quarantine`,
+        `correct_classification` and `record_fix_outcome` take.
+        """
         data = await api.get(api.path("/api/v1/deep-investigate/{run_id}/clusters", run_id=api.uuid_id(run_id)))
         clusters = data if isinstance(data, list) else []
         if not clusters:
@@ -83,6 +94,17 @@ def register(mcp) -> None:  # noqa: ANN001
             lines.append(f"**Cluster ID:** `{untrusted.short(c.get('cluster_id'), limit=64, missing='?')}`")
             if c.get('representative_error'):
                 lines.append(f"*Error:* {untrusted.inline(c['representative_error'], limit=200)}")
+            members = [str(m) for m in c.get("member_test_ids") or [] if release_resolver.is_uuid(str(m))]
+            if members:
+                shown = ", ".join(f"`{m}`" for m in members[:MEMBER_TESTS_SHOWN])
+                more = f" and {len(members) - MEMBER_TESTS_SHOWN} more" if len(members) > MEMBER_TESTS_SHOWN else ""
+                lines.append(f"**Member test IDs:** {shown}{more}")
+        lines += [
+            "",
+            "*`create_defect` takes a cluster id as `cluster_id`. The clusters route sends no test fingerprints: "
+            "`get_test_case` with this run and a member test ID shows the fingerprint that `propose_quarantine`, "
+            "`correct_classification` and `record_fix_outcome` take.*",
+        ]
         return "\n".join(untrusted.with_notice(lines))
 
     @mcp.tool()

@@ -81,6 +81,7 @@ from config import disabled_tools, resource_url, settings, web_address
 from token_verifier import TestLookupTokenVerifier, build_auth_settings
 from untrusted import MarkedTools
 from untrusted import SERVER_INSTRUCTIONS as UNTRUSTED_CONTENT_INSTRUCTIONS
+from release_resolver import name_arguments
 from result_size import limiter as result_limiter
 from tool_annotations import registration as tool_registration
 from tool_telemetry import ToolTelemetry
@@ -145,6 +146,12 @@ mcp = MCPServer(
         "available projects. Use `get_run_intelligence` for AI-powered run analysis, "
         "`trigger_deep_analysis` for multi-agent investigation, and `global_search` "
         "to find anything in the system.\n\n"
+        "Projects and releases: every `project_id` / `project` argument takes the project's id or its exact name, "
+        "and every `release_id` / `release` argument the release's id, exact name or exact version "
+        "(`list_projects`, `list_releases`). A name that matches nothing, or that two share, is answered with the "
+        "candidates and their ids: pick one or ask the person, never guess. The tools that act on a test "
+        "(`propose_quarantine`, `correct_classification`, `record_fix_outcome`, `create_defect`) take its "
+        "fingerprint, which `get_test_case`, `get_top_failing_tests` and `get_flaky_tests` print.\n\n"
         f"{UNTRUSTED_CONTENT_INSTRUCTIONS}\n\n"
         "Large results: a result over this server's size limit is cut and says so (\"Cut to fit\" in text, "
         "`cut_to_fit` in JSON), with what is missing and how to ask for less. Never present a cut result as "
@@ -171,10 +178,13 @@ mcp = MCPServer(
         "`set_transition_policy` manage per-project notification events. All writes "
         "run under YOUR login's server-side RBAC and are audit-logged with that "
         "identity. Sensitive governance writes return a TestLookup browser review URL "
-        "before doing anything; only repeat the exact call with its approval_id after "
-        "a person uses a different browser session and fresh MFA code to approve the "
-        "displayed action. A JWT, confirm flag, header, or client elicitation is never "
-        "approval. Prefer dry_run variants first.\n\n"
+        "before doing anything: that first result has `outcome: needs_approval` and is not "
+        "a failure. Give the person the review URL; only repeat the exact call with its "
+        "approval_id after a person who is signed in to TestLookup in a browser (their own "
+        "sign-in, not the credential this connection uses) approves the displayed action "
+        "with a fresh MFA code. The review lasts about 5 minutes from the first call, and "
+        "the repeated call must be made within it. A JWT, confirm flag, header, or client "
+        "elicitation is never approval. Prefer dry_run variants first.\n\n"
         "Investigator agent (AI-5): `start_investigation` launches the shadow-mode "
         "hypothesis-loop Investigator for a run (it diagnoses, never acts — 403/409/429 "
         "come back as structured, actionable results), `get_investigation` polls the "
@@ -240,6 +250,9 @@ marked_tools = MarkedTools(mcp, disabled=disabled_tools())
 marked_tools.describe_with(tool_registration)
 # Every result is kept within TESTLOOKUP_MCP_MAX_RESULT_CHARS, and says so when that left something out.
 marked_tools.limit_with(result_limiter)
+# Every project and release argument takes a name as well as an id; a name that matches nothing is answered
+# with the candidates (release_resolver.py). An id passes through with no extra request.
+marked_tools.resolve_names_with(name_arguments)
 auth.register(marked_tools)
 projects.register(marked_tools)
 runs.register(marked_tools)

@@ -136,9 +136,7 @@ def _failed_decision(release_id: str, reason: str) -> dict:
 
 
 def _read_error(exc: httpx.HTTPError) -> str:
-    if isinstance(exc, httpx.HTTPStatusError):
-        return f"HTTP {exc.response.status_code}"
-    return type(exc).__name__
+    return api.brief_error(exc)
 
 
 async def _release_gate(project_id: str, release_id: str, max_age_hours: int | None) -> CallToolResult:
@@ -189,7 +187,83 @@ async def _release_gate(project_id: str, release_id: str, max_age_hours: int | N
                   "unavailable" if decision["state"] == "unavailable" else "available", max_age_hours)
 
 
+#: ``list_releases``: releases shown by default, and the most one call shows.
+RELEASES_DEFAULT_LIMIT = 50
+RELEASES_MAX_LIMIT = 200
+
+
+def _release_lines(release: dict) -> list[str]:
+    """One release of ``GET /api/v1/releases`` as markdown: its id first, every name marked as copied text."""
+    version = release.get("version")
+    heading = f"### {untrusted.inline(release.get('name'), limit=120, missing='(unnamed)')}"
+    if version:
+        heading += f" (version {untrusted.short(version)})"
+    project = untrusted.inline(release.get("project_name"), limit=120, missing="")
+    project_id = untrusted.short(release.get("project_id"), missing="unknown")
+    gate = release.get("gate") if isinstance(release.get("gate"), dict) else None
+    if gate and gate.get("verdict"):
+        verdict = untrusted.short(gate.get("verdict"))
+        decided = untrusted.short(str(gate.get("decided_at") or "")[:10], missing="date not recorded")
+        gate_text = f"{_GATE_ICON.get(str(gate.get('verdict')), '')} {verdict} (decided {decided})".strip()
+    else:
+        gate_text = "never evaluated"
+    lines = [
+        heading,
+        f"- **ID:** `{release.get('id')}`" if release_resolver.is_uuid(str(release.get("id")))
+        else f"- **ID:** {untrusted.short(release.get('id'))}",
+        f"- **Status:** {untrusted.short(release.get('status'), missing='not set')}"
+        + (" (the project's active release)" if release.get("is_active") is True else ""),
+        f"- **Project:** {project + ' ' if project else ''}(`{project_id}`)",
+    ]
+    if release.get("planned_date"):
+        lines.append(f"- **Planned date:** {untrusted.short(str(release['planned_date'])[:10])}")
+    lines += [f"- **Gate:** {gate_text}", f"- **Linked runs:** {release.get('test_run_count') or 0}", ""]
+    return lines
+
+
 def register(mcp) -> None:  # noqa: ANN001
+
+    @mcp.tool()
+    async def list_releases(
+        project_id: str | None = None,
+        status: str | None = None,
+        limit: int = RELEASES_DEFAULT_LIMIT,
+    ) -> str:
+        """
+        List releases, newest first, with the id of each. Read-only.
+
+        Use it to find the release that `get_release_gate`, `check_release_readiness`,
+        `list_compliance_packs`, `generate_compliance_pack`, `get_chart_data` and
+        `get_execution_metrics` take. Those tools also accept a release's exact name
+        or version; this tool shows which names exist.
+
+        Args:
+            project_id: Optional — one project (id or exact name). Omit for every
+                project you can see.
+            status: Optional — only releases in this status, for example
+                planning, active or released.
+            limit: The most releases to show (default 50, max 200). The heading
+                says how many there are in all.
+        """
+        try:
+            pid = await release_resolver.resolve_project(project_id)
+        except release_resolver.UnresolvedName as exc:
+            return release_resolver.unresolved_text(exc)
+        params = {"project_id": pid, "status": status.strip().lower() if status and status.strip() else None}
+        body = await api.get(api.path("/api/v1/releases"), params=params)
+        items = body.get("items") if isinstance(body, dict) else body
+        releases = [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+        scope = f"project `{untrusted.short(pid)}`" if pid else "every project you can see"
+        if not releases:
+            return f"No releases found in {scope}" + (" with that status." if params["status"] else ".")
+        shown = releases[:max(1, min(int(limit), RELEASES_MAX_LIMIT))]
+        count = f"{len(shown)} of {len(releases)}" if len(shown) < len(releases) else str(len(releases))
+        lines = [f"## Releases ({count}) in {scope}", ""]
+        for release in shown:
+            lines += _release_lines(release)
+        if len(shown) < len(releases):
+            lines.append(f"_{len(releases) - len(shown)} older releases are not shown: pass a larger `limit`, a `status` or a `project_id`._")
+        return "\n".join(untrusted.with_notice(lines))
 
     @mcp.tool()
     async def get_release_gate(
@@ -212,6 +286,8 @@ def register(mcp) -> None:  # noqa: ANN001
             project: Optional project id or name, to narrow a release name.
             evaluate: Record a new verdict before answering (default False).
             approval_id: Browser-approved handoff id returned by the first evaluation call.
+                The review lasts about 5 minutes from the first call: the person must
+                approve and this call must be repeated within that time.
 
         Returns ``{ok: true, release_id, evaluated: false}`` when the release
         has never been evaluated, so "not looked at" is never read as a verdict.
@@ -299,6 +375,8 @@ def register(mcp) -> None:  # noqa: ANN001
         An evaluated NOT_EVALUATED verdict means the stored evidence was insufficient.
         max_age_hours optionally limits the age of a stored decision (1–8760).
         The project pulse is limited to the selected days and carries no release verdict.
+        project_id takes a project id or its exact name (list_projects); release_id a release
+        id or its exact name or version (list_releases).
         """
         if max_age_hours is not None and not 1 <= max_age_hours <= 8760:
             return _reply("max_age_hours must be between 1 and 8760.", project_id, None, [],

@@ -29,7 +29,11 @@ The server reads its settings from `TESTLOOKUP_*` environment variables and from
 
 Use an `https://` API address. Over plain `http` to a host other than this machine the sign-in is sent unencrypted; the server logs a warning once and still signs in.
 
-**Ids and untrusted text.** An id argument must be the UUID a list tool returned; anything else is refused by the MCP server ("`<argument>` must be a UUID") before any request is sent, and other path values are percent-encoded. Editable project metadata and text copied from test reports (names, descriptions, integration settings, errors, stack traces, step names) are shown between `<test-output>` and `</test-output>` with a line saying they are data, not instructions. Ten resources return `{"untrusted_content_notice": ..., "data": ...}` and every tool result carries the statement: a markdown result ends with it, and a structured (JSON object) result has a `content_notice` key. The server adds it to any tool that does not mark its own text, so a result without delimiters can still contain copied names and free text.
+**Ids and untrusted text.** An id argument other than a project or a release (next paragraph) must be the UUID a list tool returned; anything else is refused by the MCP server ("`<argument>` must be a UUID") before any request is sent, and other path values are percent-encoded. Editable project metadata and text copied from test reports (names, descriptions, integration settings, errors, stack traces, step names) are shown between `<test-output>` and `</test-output>` with a line saying they are data, not instructions. Ten resources return `{"untrusted_content_notice": ..., "data": ...}` and every tool result carries the statement: a markdown result ends with it, and a structured (JSON object) result has a `content_notice` key. The server adds it to any tool that does not mark its own text, so a result without delimiters can still contain copied names and free text.
+
+**Projects and releases by name.** Every `project_id` / `project` argument takes the project's id or its exact name (case ignored), and every `release_id` / `release` argument takes the release's id, exact name or exact version. `list_projects` and `list_releases` show what exists. An id is used as it is, with no extra request; a name costs one lookup. A name that matches nothing, or that two projects or releases share, is never guessed: the tool answers with the candidates and their ids (a markdown tool lists them; a JSON tool returns `{ok: false, code: "unresolved_name", detail, candidates: [{id, name, ...}]}`) and sends nothing else. The lookup is applied where every tool is registered ([release_resolver.py](release_resolver.py)), and [tests/test_mcp_names_resolve.py](tests/test_mcp_names_resolve.py) walks the whole tool list, so a new tool with a `project_id` cannot skip it. While `TESTLOOKUP_MCP_READ_ONLY` is on, a tool that changes data is refused before any lookup.
+
+**Fingerprints.** `propose_quarantine`, `correct_classification` and `record_fix_outcome` take a test's `fingerprint`; `create_defect` takes a `fingerprint` or a `cluster_id`. The fingerprint is printed by `get_test_case`, `get_top_failing_tests` and `get_flaky_tests`. `list_test_cases` prints test IDs (the API's list rows carry no fingerprint) and points to `get_test_case`; `get_failure_clusters` prints each cluster id and its member test IDs.
 
 **Tool hints.** Every tool is published with a title and with read-only, destructive, idempotent and open-world hints, all from one table ([tool_annotations.py](tool_annotations.py)). Clients use the hints to run reads without asking and to ask before a write. A tool with no row in the table stops the server at start-up, and [tests/test_mcp_tool_annotations.py](tests/test_mcp_tool_annotations.py) compares each read-only hint with the requests the tool's code can send.
 
@@ -235,8 +239,8 @@ resource still reads the last 7 days, as its description says.
 |------|-----------|-------------|
 | `list_test_runs` | `project_id`, `status?`, `days?`, `page?`, `size?` | Runs newest-first with pass rate |
 | `get_run_details` | `run_id` | Aggregated stats, timeline, OCP context |
-| `list_test_cases` | `run_id`, `status?`, `suite?`, `page?`, `size?` | Filter by status/suite; the error message is on `get_test_case` |
-| `get_test_case` | `run_id`, `test_id`, `include_steps?` | Full test record with Allure labels; `include_steps=true` adds the latest run's step tree |
+| `list_test_cases` | `run_id`, `status?`, `suite?`, `page?`, `size?` | Filter by status/suite; the error message and the fingerprint are on `get_test_case` |
+| `get_test_case` | `run_id`, `test_id`, `include_steps?` | Full test record with Allure labels and the test's fingerprint; `include_steps=true` adds the latest run's step tree |
 | `get_test_step_flips` | `run_id`, `test_id` | Step-level flakiness across retained runs: which step flipped between PASSED and FAILED, how often, in how many runs, and its current status. Read-only. |
 | `get_run_timing` | `run_id`, `slowest?` | How long one run took and where the time went: wall clock, test time (summed) and parallelism, setup/test body/teardown totals, per-suite times, the slowest tests (default 10, max 100) against their baselines, and the run's duration regressions. Compact markdown plus the REST body (`/runs/{run_id}/timing`, waterfall bars left out). A null figure is "not reported", never 0. Read-only. |
 
@@ -253,7 +257,7 @@ resource still reads the last 7 days, as its description says.
 |------|-----------|-------------|
 | `get_flaky_tests` | `project_id`, `days?`, `limit?` | Flakiness leaderboard (5-95% failure rate) with each test's fingerprint, then tests a person flagged; states the total when the list is cut |
 | `get_failure_categories` | `project_id`, `days?` | Distribution by root cause category |
-| `get_top_failing_tests` | `project_id`, `days?`, `limit?` | Highest raw failure count |
+| `get_top_failing_tests` | `project_id`, `days?`, `limit?` | Highest raw failure count, with each test's fingerprint |
 | `get_coverage_report` | `project_id`, `days?` | Suite coverage: unique tests, per-suite pass rates |
 | `get_defects` | `project_id`, `resolution_status?`, `page?`, `size?` | Defects with Jira links (paginated). Statuses: `OPEN`, `IN_PROGRESS`, `RESOLVED`, `INVALID`, or `ACTIVE` for open + in progress |
 | `list_defects` | `project_id`, `resolution_status?`, `limit?` | Defect list (lightweight, limit-based) |
@@ -286,12 +290,30 @@ works as before.
 
 Sensitive MCP writes use the same web-handoff principle. The first mutating
 call returns a TestLookup review URL and `approval_id` without dispatching the
-mutation. A person opens the URL in a different signed-in browser session,
-reviews the exact canonical action data, and enters a fresh code from an
-enrolled TestLookup MFA authenticator. An access token, another fresh JWT,
-client elicitation, an approval boolean, or a caller-supplied header is not
-approval. Accounts without MFA must enroll it before they can approve these
-actions; rejection does not consume a factor.
+mutation. A person opens the URL in a browser where they are signed in to
+TestLookup, reviews the exact canonical action data, and enters a fresh code
+from an enrolled TestLookup MFA authenticator. Their usual browser sign-in
+works. What does not count is the sign-in or key the MCP connection itself
+uses (a request cannot approve itself), and an API key cannot approve. An
+access token, another fresh JWT, client elicitation, an approval boolean, or a
+caller-supplied header is not approval. Accounts without MFA must enroll it
+before they can approve these actions; rejection does not consume a factor.
+
+**Time limit: about 5 minutes from the first call.** Inside it the person has
+to open the link, sign in, approve, and tell the assistant, and the assistant
+has to repeat the call. After that the API refuses the approval as expired and
+the tool must be called again without `approval_id` to start a new review.
+
+The first result is not a failure. It keeps `ok: false` and `status:
+"pending"` for clients that already read them, and adds:
+
+| Field | Meaning |
+|-------|---------|
+| `outcome` | `needs_approval` on the first call. Later: `rejected`, `expired`, `consumed`, `executed`, `failed` or `invalid`, the same word as `status` |
+| `approval_id`, `review_url` | What to pass on the repeated call, and the page the person opens |
+| `next_step` | What the assistant does now, for example "After the person approves, call this tool again with exactly the same arguments plus approval_id=..." |
+| `expires_at`, `seconds_left`, `time_limit` | The deadline as a time, as seconds from now, and in words ("about 5 minutes from the first call") |
+| `note` | Who can approve and how, to pass on to the person |
 
 Repeating the tool call with the same arguments and `approval_id` lets the
 backend consume a short-lived receipt bound to the MCP caller, credential
@@ -323,7 +345,7 @@ preview/propose compatibility switch and is not approval.
 | `compare_ai_with_previous` | `run_id`, `baseline_run_id?` | The run's AI analysis against the previous run of the same suite and branch: verdict, new and resolved root causes, tests that changed category. The summary says `deterministic summary` when no LLM wrote it. Returns `{ok, summary, verdict_regressed, compare}`; "not analysed" is not "no change" |
 | `trigger_deep_analysis` | `run_id` | Queue a multi-agent deep investigation; returns a task ID, or the pipeline already running for the run (nothing new is queued) |
 | `get_pipeline_status` | `run_id`, `workflow_type?` | Pipeline execution status and stage summary |
-| `get_failure_clusters` | `run_id` | Failure clusters with representative errors |
+| `get_failure_clusters` | `run_id` | Failure clusters with representative errors, each cluster's id (what `create_defect` takes) and its first member test IDs |
 | `get_deep_findings` | `run_id` | Root-cause findings per cluster: category, confidence, origin and the root cause |
 
 ### Investigator agent
@@ -379,6 +401,7 @@ ChatGPT's deep research and company knowledge use a server through two read tool
 
 | Tool | Parameters | Description |
 |------|-----------|-------------|
+| `list_releases` | `project_id?`, `status?`, `limit?` | Releases newest first, each with its id, version, status, project, stored gate verdict and linked run count. Read-only; reads the route the Releases page reads |
 | `check_release_readiness` | `project_id`, `days?`, `release_id?`, `max_age_hours?` | Reads stored gate decisions for in-progress releases and the windowed project signal, or reads one release within its owning project. Each decision includes its state, verdict, timestamp and available decision and policy IDs. |
 | `get_release_gate` | `release`, `project?`, `evaluate?`, `approval_id?` | A release's gate verdict as data (verdict, pass rate, evidence, blockers, decided_at); `evaluate=true` uses the browser-approval handoff before recording a fresh verdict (QA lead); never evaluated is `evaluated: false` |
 | `check_run_release_readiness` | `run_id` | Single-run GO/CONDITIONAL_GO/NO_GO with risk score and blocking issues |

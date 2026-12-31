@@ -152,6 +152,24 @@ def finalize(result: Any) -> Any:
     return result
 
 
+def _deliberate_error(exc: Exception) -> Exception:
+    """``exc``, or the tool error that says the API did not answer when that is what ``exc`` means.
+
+    The SDK shows the caller the text of a tool error and replaces any other
+    exception with "Error executing tool <name>". The backend client already
+    raises a tool error when nothing answers; this catches a connection failure
+    that reached a tool some other way, so no tool can answer a wrong address
+    with that bare sentence.
+    """
+    import httpx
+
+    if not isinstance(exc, httpx.TransportError):
+        return exc
+    import client  # type: ignore[import]  # here, not at the top: client imports this module
+
+    return client.no_answer(exc)
+
+
 class MarkedTools:
     """A stand-in for the server object that tool modules register on.
 
@@ -172,6 +190,17 @@ class MarkedTools:
         self._describe: Any = None
         #: ``(function, annotations) -> (result -> result)`` that keeps a result within the size limit.
         self._limit: Any = None
+        #: ``(function, annotations) -> resolver or None`` that turns project and release names into ids.
+        self._names: Any = None
+
+    def resolve_names_with(self, resolver: Any) -> None:
+        """Pass every tool's project and release arguments through ``resolver(function, annotations)``.
+
+        The real server passes ``release_resolver.name_arguments``. Like marking, a tool module
+        cannot forget it: a tool that takes ``project_id`` accepts a project's name, and a name
+        that matches nothing is answered with the candidates before the tool runs.
+        """
+        self._names = resolver
 
     def limit_with(self, limiter: Any) -> None:
         """Pass every tool's finished result through ``limiter(function, annotations)``.
@@ -206,10 +235,20 @@ class MarkedTools:
             register = self._server.tool(*args, **described)
             self.registered.append(name)
             fit = self._limit(function, described.get("annotations")) if self._limit is not None else None
+            names = self._names(function, described.get("annotations")) if self._names is not None else None
 
             @functools.wraps(function)
             async def marked(*call_args: Any, **call_kwargs: Any) -> Any:
-                result = finalize(await function(*call_args, **call_kwargs))
+                try:
+                    missed = None
+                    if names is not None:
+                        call_args, call_kwargs, missed = await names(call_args, call_kwargs)
+                    result = finalize(missed if missed is not None else await function(*call_args, **call_kwargs))
+                except Exception as exc:  # noqa: BLE001 - re-raised below, as it was or as a deliberate error
+                    deliberate = _deliberate_error(exc)
+                    if deliberate is exc:
+                        raise
+                    raise deliberate from exc
                 return fit(result) if fit is not None else result
 
             register(marked)

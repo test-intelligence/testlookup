@@ -44,7 +44,7 @@ def register(mcp) -> None:  # noqa: ANN001
         Get full details for a specific project including all integration configuration.
 
         Args:
-            project_id: The project UUID (from list_projects).
+            project_id: The project id, or its exact name (from list_projects).
         """
         data = await api.get(api.path("/api/v1/projects/{project_id}", project_id=api.uuid_id(project_id)))
 

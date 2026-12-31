@@ -42,7 +42,7 @@ def register(mcp) -> None:  # noqa: ANN001
         defaults apply (transitions ON, per-run spam OFF).
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
         """
         try:
             data = await api.get(
@@ -74,7 +74,7 @@ def register(mcp) -> None:  # noqa: ANN001
         values.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             transitions_enabled: Master switch for transition events
                 (default True).
             per_run_events_enabled: Legacy per-run event fan-out — noisy;
@@ -86,6 +86,8 @@ def register(mcp) -> None:  # noqa: ANN001
             consecutive_failure_threshold: Runs a test must fail in a row
                 before "newly failing" fires (1-20, default 2).
             approval_id: Browser-approved handoff id returned by the first call.
+                The review lasts about 5 minutes from the first call: the person must
+                approve and this call must be repeated within that time.
         """
         body: dict = {
             "transitions_enabled": transitions_enabled,

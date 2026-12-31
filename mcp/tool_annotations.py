@@ -133,6 +133,7 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "get_agent_invocation": _read("Get agent invocation"),
     "list_agent_actions": _read("List agent actions"),
     # ── Release readiness and reports ─────────────────────────────────────────
+    "list_releases": _read("List releases"),
     "check_release_readiness": _read("Check release readiness"),
     "check_run_release_readiness": _read("Check run release readiness"),
     # Reads the stored verdict; with ``evaluate=true`` it records a fresh evaluation.

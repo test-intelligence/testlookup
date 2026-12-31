@@ -75,7 +75,7 @@ def register(mcp) -> None:  # noqa: ANN001
         List defects for a project.
 
         Args:
-            project_id: The project UUID to scope the listing.
+            project_id: The project id or exact project name to scope the listing.
             resolution_status: Optional filter — one of OPEN, IN_PROGRESS,
                 RESOLVED, INVALID, or ACTIVE (OPEN and IN_PROGRESS together).
                 Default returns all statuses.
@@ -173,7 +173,7 @@ def register(mcp) -> None:  # noqa: ANN001
         unknown-outcome confirmation controls when the person submits.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             fingerprint: Test fingerprint identifying the failure. Provide
                 exactly one of `fingerprint` / `cluster_id`.
             cluster_id: Failure-cluster id (from get_failure_clusters).

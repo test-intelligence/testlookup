@@ -122,13 +122,15 @@ def register(mcp) -> None:  # noqa: ANN001
         under the MCP login identity for the fine-tuning export.
 
         Args:
-            project_id: Project UUID the test belongs to.
+            project_id: Project id or exact project name the test belongs to.
             fingerprint: Test fingerprint (sha256(class::test)[:16]).
             corrected_category: The right category — one of PRODUCT_BUG,
                 INFRASTRUCTURE, TEST_DATA, AUTOMATION_DEFECT, FLAKY, UNKNOWN.
             comment: Optional explanation of why the AI was wrong.
             corrected_root_cause: Optional corrected root-cause summary.
             approval_id: Browser-approved handoff id returned by the first call.
+                The review lasts about 5 minutes from the first call: the person must
+                approve and this call must be repeated within that time.
         """
         try:
             body = _correction_body(corrected_category, comment, corrected_root_cause)
@@ -222,7 +224,7 @@ def register(mcp) -> None:  # noqa: ANN001
         analysed in this project (nothing to grade).
 
         Args:
-            project_id: Project UUID the test belongs to.
+            project_id: Project id or exact project name the test belongs to.
             fingerprint: Test fingerprint (sha256(class::test)[:16]).
             outcome: One of "fixed", "not_fixed", "reverted".
             reference: Optional PR/commit/ticket reference (e.g.
@@ -230,6 +232,8 @@ def register(mcp) -> None:  # noqa: ANN001
             comment: Optional context (what the fix changed, how it was
                 verified).
             approval_id: Browser-approved handoff id returned by the first call.
+                The review lasts about 5 minutes from the first call: the person must
+                approve and this call must be repeated within that time.
         """
         try:
             body = _fix_outcome_body(fingerprint, outcome, reference, comment)

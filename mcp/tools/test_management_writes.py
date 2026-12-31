@@ -86,6 +86,8 @@ def register(mcp) -> None:  # noqa: ANN001
             tags: Short labels.
             estimated_duration_minutes: Whole minutes.
             approval_id: The approved handoff id from the first call.
+                The review lasts about 5 minutes from the first call: the person must
+                approve and this call must be repeated within that time.
         """
         try:
             pid = await release_resolver.resolve_project(project_id)
@@ -157,6 +159,8 @@ def register(mcp) -> None:  # noqa: ANN001
                 create_draft_test_case. Name only what changes. `steps`
                 replaces every step, so send the whole list.
             approval_id: The approved handoff id from the first call.
+                The review lasts about 5 minutes from the first call: the person must
+                approve and this call must be repeated within that time.
         """
         changes = given(
             expected_version=expected_version, change_summary=change_summary, title=title, steps=numbered(steps),
@@ -211,6 +215,8 @@ def register(mcp) -> None:  # noqa: ANN001
             steps: Step results, each {"step_number": 1, "status": "passed",
                 "note": "..."}, numbered as in the case's version in the run.
             approval_id: The approved handoff id from the first call.
+                The review lasts about 5 minutes from the first call: the person must
+                approve and this call must be repeated within that time.
         """
         result = given(status=status, notes=notes, duration_minutes=duration_minutes, steps=steps)
         try:

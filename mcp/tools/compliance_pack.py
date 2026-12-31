@@ -32,7 +32,7 @@ def register(mcp) -> None:  # noqa: ANN001
           - "What's the manifest hash of that audit zip?"
 
         Args:
-            release_id: The release UUID to list packs for.
+            release_id: The release to list packs for: its id, or its exact name or version (from list_releases).
         """
         data = await api.get(api.path("/api/v1/releases/{release_id}/compliance-packs", release_id=api.uuid_id(release_id)))
         if not data:
@@ -86,10 +86,12 @@ def register(mcp) -> None:  # noqa: ANN001
         pack metadata — download via the Release Gate page UI.
 
         Args:
-            release_id: The release UUID to generate a pack for.
+            release_id: The release to generate a pack for: its id, or its exact name or version (from list_releases).
             notes: Optional human notes recorded on the pack row.
             retention_days: Override the default 7-year retention window.
             approval_id: Browser-approved handoff id returned by the first call.
+                The review lasts about 5 minutes from the first call: the person must
+                approve and this call must be repeated within that time.
         """
         body: dict = {}
         if notes is not None:

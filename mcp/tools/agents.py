@@ -264,13 +264,15 @@ def register(mcp) -> None:  # noqa: ANN001
 
         Args:
             agent_id: An invocable catalog id, e.g. agent.summary.v1.
-            project_id: Project UUID; must be the test run's project.
+            project_id: Project id or exact project name; must be the test run's project.
             test_run_id: The stored test run to analyse (with payload: the anchor run).
             mode: "async" (default) or "sync" (waits briefly, only for sync-eligible agents).
             config_overrides: Optional backend-validated tighten-only override document.
             payload: Optional inline input (InlineSummaryInputV1 for agent.summary.v1; see get_agent).
             idempotency_key: Pass the key from an earlier call to retry it safely.
             approval_id: Browser-approved handoff id returned by the first call.
+                The review lasts about 5 minutes from the first call: the person must
+                approve and this call must be repeated within that time.
         """
         try:
             body = invoke_body(agent_id, project_id, test_run_id, mode, config_overrides, payload)

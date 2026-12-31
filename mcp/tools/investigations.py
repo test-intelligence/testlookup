@@ -169,7 +169,7 @@ def register(mcp) -> None:  # noqa: ANN001
         status, primary cause + confidence when complete.
 
         Args:
-            project_id: Project UUID.
+            project_id: Project id or exact project name.
             limit: Max entries to return (1-100, default 20).
         """
         try:

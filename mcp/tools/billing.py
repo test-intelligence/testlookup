@@ -85,7 +85,7 @@ def register(mcp) -> None:  # noqa: ANN001
         token counts, cap utilization, cap-hit count.
 
         Args:
-            project_id: The project UUID to query.
+            project_id: The project id or exact project name to query.
         """
         data = await api.get(api.path("/api/v1/projects/{project_id}/llm-usage", project_id=api.uuid_id(project_id)))
         if not data:
@@ -121,7 +121,7 @@ def register(mcp) -> None:  # noqa: ANN001
         has not had a budget set.
 
         Args:
-            project_id: The project UUID to query.
+            project_id: The project id or exact project name to query.
         """
         try:
             data = await api.get(api.path("/api/v1/projects/{project_id}/llm-quota", project_id=api.uuid_id(project_id)))

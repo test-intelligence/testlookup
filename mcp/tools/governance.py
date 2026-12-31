@@ -31,7 +31,7 @@ def register(mcp) -> None:  # noqa: ANN001
         GO/NO_GO/CONDITIONAL_GO recommendation on every ReleaseDecision.
 
         Args:
-            project_id: Optional — the project's own policies, and the policy
+            project_id: Optional (id or exact name) — the project's own policies, and the policy
                 in force for it when it has none of its own (the workspace
                 default). Without a project only an administrator sees the
                 workspace policies.
@@ -87,7 +87,7 @@ def register(mcp) -> None:  # noqa: ANN001
         production branch") that users can recall with one click.
 
         Args:
-            project_id: Optional — scope to a single project.
+            project_id: Optional — scope to a single project (id or exact name).
             page: Optional — restrict to one page. One of: dashboard, trends,
                 coverage, defects, failures, summary_report, explore, search,
                 test_management (any other value is refused).
@@ -123,7 +123,7 @@ def register(mcp) -> None:  # noqa: ANN001
         calling user; it does not expose other users' subscriptions.
 
         Args:
-            project_id: Optional — scope to a single project. Filtered
+            project_id: Optional — scope to a single project (id or exact name). Filtered
                 client-side, since the endpoint takes no such parameter.
         """
         # The route is /digests/subscriptions — the bare prefix 404s, and
@@ -160,7 +160,7 @@ def register(mcp) -> None:  # noqa: ANN001
         automatically.
 
         Args:
-            project_id: The project UUID to list rules for.
+            project_id: The project id or exact project name to list rules for.
         """
         data = await api.get(api.path("/api/v1/projects/{project_id}/ownership/rules", project_id=api.uuid_id(project_id)))
         if not data:
@@ -238,7 +238,7 @@ def register(mcp) -> None:  # noqa: ANN001
 
         Args:
             key: The flag key (e.g. ``flaky_auto_quarantine``).
-            project_id: Optional project scope.
+            project_id: Optional project scope (id or exact name).
         """
         params = {"project_id": project_id} if project_id else None
         try:

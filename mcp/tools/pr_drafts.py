@@ -53,7 +53,9 @@ def register(mcp) -> None:  # noqa: ANN001
 
         Copy snapshot_id and revision from get_pr_draft_status. The first call returns
         a browser review link. Repeat the same arguments with the returned approval_id
-        after a person approves. This tool cannot accept, reject or activate tests.
+        after a person approves. The review lasts about 5 minutes from the first call:
+        the approval and the repeated call must both happen within that time.
+        This tool cannot accept, reject or activate tests.
         """
         try:
             target = {"project_id": str(UUID(project_id)), "change_request_id": str(UUID(change_request_id))}
