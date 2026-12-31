@@ -65,8 +65,9 @@ function DeepRunControls({
   return (
     <div className="flex flex-col gap-2 border-t border-[var(--color-border)] pt-2.5" data-run-controls="">
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        {/* Short visible labels (the full names are the controls' accessible names): the row holds tier, cap and
-            both actions on ONE line at 1280 px with ≥ 40 px to spare on CI's wider DejaVu font. */}
+        {/* Two rows on purpose: the two settings, then the two actions together. With issue 998's readable tier names
+            ("Small model, fast, low cost") the four no longer fit one line at 1280 px on CI's wider DejaVu font, and a
+            single wrapping row left Run on selection alone under the other three. */}
         <label className="inline-flex items-center gap-1.5 text-[var(--color-text-secondary)]">
           Tier
           <select
@@ -95,24 +96,26 @@ function DeepRunControls({
             disabled={!configuration}
           />
         </label>
-        <button type="button" className="btn-secondary inline-flex items-center gap-1.5 text-xs" onClick={onEstimate} disabled={estimating}>
-          {estimating && <LoadingSpinner size="sm" />}
-          Estimate
-        </button>
-        {blockedMessage != null ? (
-          <span data-testid="deep-config-gate-note" className="text-xs text-[var(--color-text-muted)]">{blockedMessage}</span>
-        ) : (
-          <button
-            type="button"
-            className="btn-primary inline-flex items-center gap-1.5 text-xs"
-            onClick={onRun}
-            disabled={block != null || running}
-            title={block ?? `Run a deep investigation of the ${selection.failures} selected failures`}
-          >
-            {running && <LoadingSpinner size="sm" />}
-            Run on selection
+        <div className="flex basis-full flex-wrap items-center gap-2" data-run-actions="">
+          <button type="button" className="btn-secondary inline-flex items-center gap-1.5 text-xs" onClick={onEstimate} disabled={estimating}>
+            {estimating && <LoadingSpinner size="sm" />}
+            Estimate
           </button>
-        )}
+          {blockedMessage != null ? (
+            <span data-testid="deep-config-gate-note" className="text-xs text-[var(--color-text-muted)]">{blockedMessage}</span>
+          ) : (
+            <button
+              type="button"
+              className="btn-primary inline-flex items-center gap-1.5 text-xs"
+              onClick={onRun}
+              disabled={block != null || running}
+              title={block ?? `Run a deep investigation of the ${selection.failures} selected failures`}
+            >
+              {running && <LoadingSpinner size="sm" />}
+              Run on selection
+            </button>
+          )}
+        </div>
       </div>
       {sources.length > 0 && (
         <fieldset className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 border-0 p-0 text-xs text-[var(--color-text-secondary)]">
