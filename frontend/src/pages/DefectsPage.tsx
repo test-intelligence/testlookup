@@ -112,14 +112,17 @@ const HELP_TOPIC = helpTopicParam('/defects')
 
 // ── Types & filters ──────────────────────────────────────────────────────
 type StatusKey = 'ALL' | 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED'
+/** The status tabs also offer the rows that wait for a QA lead's approval, whatever their status. */
+type StatusTab = StatusKey | 'WAITING'
 
-const STATUS_TABS: { id: StatusKey; label: string }[] = [
+const STATUS_TABS: { id: StatusTab; label: string }[] = [
   { id: 'ALL',         label: 'All' },
   { id: 'OPEN',        label: 'Open' },
   { id: 'IN_PROGRESS', label: 'In progress' },
   { id: 'RESOLVED',    label: 'Resolved' },
   // D-39: the Change status dialog offers "Invalid", which files a defect here; the tab names both words.
   { id: 'CLOSED',      label: 'Closed / invalid' },
+  { id: 'WAITING',     label: 'Waiting for approval' },
 ]
 
 type Severity = 'P0' | 'P1' | 'P2' | 'P3'
@@ -213,6 +216,8 @@ interface DefectRow extends DefectItem {
   statusKey: StatusKey
   /** The row's status word: "Invalid" and the legacy "Closed" share the Closed tab. */
   statusLabel: string
+  /** Raised, but a QA lead has yet to approve it (rejecting closes it as Invalid). */
+  waitsForApproval: boolean
   /** Has an assignee or a team (the Ownership dimension). */
   isOwned: boolean
   /** The list row as the server sent it (the row menu PATCHes it; `severity` above is the P-level). */
@@ -235,7 +240,7 @@ interface QueueModel {
   unlinkedP0: number
   oldestP0: DefectRow | null
   mttrDays: number | null         // mean time to resolve over the resolved set
-  countsByStatus: Record<StatusKey, number>
+  countsByStatus: Record<StatusTab, number>
   countsByComponent: Map<string, { total: number; bySev: Record<Severity, number> }>
   rows: DefectRow[]
   weeklyAdded: number
@@ -390,6 +395,7 @@ function buildRow(d: DefectItem): DefectRow {
     jiraKey: d.jira_ticket_id ?? null,
     statusKey,
     statusLabel: statusLabelOf(d.resolution_status, statusKey),
+    waitsForApproval: d.approval_status === 'pending_review' && isActive({ statusKey }),
     isOwned: Boolean(d.assignee_name?.trim() || d.owner_team?.trim()),
     source: d,
   }
@@ -441,12 +447,13 @@ function buildQueueModel(rawDefects: DefectItem[], serverMttr?: { days: number |
       }, 0) / closures.length
   const mttrDays = serverMttr ? serverMttr.days : rowMttr
 
-  const countsByStatus: Record<StatusKey, number> = {
+  const countsByStatus: Record<StatusTab, number> = {
     ALL:         total,
     OPEN:        open,
     IN_PROGRESS: inProgress,
     RESOLVED:    resolved,
     CLOSED:      closed,
+    WAITING:     rows.filter((r) => r.waitsForApproval).length,
   }
 
   const countsByComponent = new Map<string, { total: number; bySev: Record<Severity, number> }>()
@@ -523,11 +530,13 @@ function pickVerdict(model: QueueModel): Verdict {
 function StatusTabs({
   active, onChange, counts,
 }: {
-  active: StatusKey
-  onChange: (s: StatusKey) => void
-  counts: Record<StatusKey, number>
+  active: StatusTab
+  onChange: (s: StatusTab) => void
+  counts: Record<StatusTab, number>
 }) {
-  const items: TabItem<StatusKey>[] = STATUS_TABS.map(({ id, label }) => ({ id, label, count: counts[id] }))
+  // The approval tab only while something waits, or while it is the open one.
+  const shown = STATUS_TABS.filter(({ id }) => id !== 'WAITING' || counts.WAITING > 0 || active === 'WAITING')
+  const items: TabItem<StatusTab>[] = shown.map(({ id, label }) => ({ id, label, count: counts[id] }))
   return <Tabs items={items} value={active} onChange={onChange} ariaLabel="Status filter" />
 }
 
@@ -1073,6 +1082,9 @@ function DefectRowEl({
           <i aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: 'currentColor' }} />
           {row.statusLabel}
         </span>
+        {row.waitsForApproval && (
+          <span className="block whitespace-nowrap text-2xs text-[var(--color-text-muted)]" title="A QA lead approves or rejects it in Inbox, Approvals">Waiting for approval</span>
+        )}
       </Td>
       <Td>
         <OwnerCell row={row} />
@@ -1327,12 +1339,12 @@ const ALL_RELEASES_REASON =
   '"Only this release" narrows the page to the defects that affect the selected release, the set its release gate counts.'
 
 /** What a saved view keeps beside the scope: the status tab and the release toggle. */
-function savedDefectsExtra(view: SavedView): { tab?: StatusKey; scope?: ScopeMode } {
+function savedDefectsExtra(view: SavedView): { tab?: StatusTab; scope?: ScopeMode } {
   const saved = view.filters?.defects
   if (!saved || typeof saved !== 'object') return {}
   const { tab, scope } = saved as { tab?: unknown; scope?: unknown }
   return {
-    tab: STATUS_TABS.some(t => t.id === tab) ? (tab as StatusKey) : undefined,
+    tab: STATUS_TABS.some(t => t.id === tab) ? (tab as StatusTab) : undefined,
     scope: scope === 'release' || scope === 'all' ? scope : undefined,
   }
 }
@@ -1351,8 +1363,8 @@ export default function DefectsPage() {
   const activeProjectId = useProjectStore(s => s.activeProjectId)
   const isAllProjects = activeProjectId === ALL_PROJECTS_ID
 
-  const [activeTab, setActiveTab] = useState<StatusKey>(() => {
-    const saved = localStorage.getItem(TAB_KEY) as StatusKey | null
+  const [activeTab, setActiveTab] = useState<StatusTab>(() => {
+    const saved = localStorage.getItem(TAB_KEY) as StatusTab | null
     return saved && STATUS_TABS.some(t => t.id === saved) ? saved : 'ALL'
   })
   useEffect(() => { localStorage.setItem(TAB_KEY, activeTab) }, [activeTab])
@@ -1504,6 +1516,8 @@ export default function DefectsPage() {
   // Tab-filtered rows for the table
   const visibleRows = activeTab === 'ALL'
     ? model.rows
+    : activeTab === 'WAITING'
+    ? model.rows.filter(r => r.waitsForApproval)
     : model.rows.filter(r => r.statusKey === activeTab)
 
   // The banner's headline after the verdict word (short: the banner is one line).

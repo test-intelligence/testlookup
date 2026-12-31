@@ -91,6 +91,26 @@ beforeEach(() => {
   rows.items = [defect('a', 'Checkout fails'), defect('b', 'Refund twice')]
 })
 
+describe('/defects marks a defect that waits for approval (issue 963)', () => {
+  it('says so in its row, and a tab lists only those', async () => {
+    rows.items = [{ ...defect('a', 'Checkout fails'), approval_status: 'pending_review' }, defect('b', 'Refund twice')]
+    renderDefects()
+    await screen.findByRole('table', { name: 'Defects' })
+    expect(within(rowEl('a')).getByText('Waiting for approval')).toBeInTheDocument()
+    expect(within(rowEl('b')).queryByText('Waiting for approval')).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: /Waiting for approval/ }))
+    expect(document.querySelector('[data-defect-row="b"]')).toBeNull()
+    expect(rowEl('a')).toBeInTheDocument()
+  })
+
+  it('offers no such tab while nothing waits', async () => {
+    localStorage.clear()
+    renderDefects()
+    await screen.findByRole('table', { name: 'Defects' })
+    expect(screen.queryByRole('tab', { name: /Waiting for approval/ })).toBeNull()
+  })
+})
+
 describe('/defects New defect by role (issue 1013)', () => {
   it.each([['VIEWER', false], ['TESTER', false], ['QA_ENGINEER', true]])('%s: enabled is %s', async (role, enabled) => {
     useAuthStore.setState({ user: { id: 'u', role } as never })
