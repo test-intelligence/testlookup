@@ -72,7 +72,7 @@ describe('each control calls the endpoint it advertises', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /load/i }))
 
-    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/api/v1/dev/seed'))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/api/v1/dev/seed', undefined, { suppressToast: true }))
     expect(mockDelete).not.toHaveBeenCalled()
   })
 
@@ -83,7 +83,7 @@ describe('each control calls the endpoint it advertises', () => {
 
     // Reset and load differ only by a path suffix; swapping them would
     // silently re-seed on top of existing data instead of replacing it.
-    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/api/v1/dev/seed/reset'))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/api/v1/dev/seed/reset', undefined, { suppressToast: true }))
   })
 
   it('deletes with DELETE /dev/seed', async () => {
@@ -91,7 +91,7 @@ describe('each control calls the endpoint it advertises', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /delete/i }))
 
-    await waitFor(() => expect(mockDelete).toHaveBeenCalledWith('/api/v1/dev/seed'))
+    await waitFor(() => expect(mockDelete).toHaveBeenCalledWith('/api/v1/dev/seed', { suppressToast: true }))
     expect(mockPost).not.toHaveBeenCalled()
   })
 })
