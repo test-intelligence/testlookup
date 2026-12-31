@@ -64,7 +64,7 @@ export default function FeatureFlagsPage() {
   if (!isAdmin) {
     return (
       <div className="space-y-4">
-        <PageHeader compact title="Feature Flags" helpTopic={HELP_TOPIC} />
+        <PageHeader compact title="Feature flags" helpTopic={HELP_TOPIC} />
         <EmptyState
           title="Admin access required"
           description="Only administrators can manage feature flags."
@@ -179,7 +179,7 @@ export default function FeatureFlagsPage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="Feature Flags"
+        title="Feature flags"
         subtitle="Gate capabilities by global kill switch, project, role, or rollout percent."
         helpTopic={HELP_TOPIC}
         actions={

@@ -67,7 +67,7 @@ function SeedDataPageBody() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="Seed Data"
+        title="Seed data"
         subtitle="Manage demo data for the development environment"
         helpTopic={HELP_TOPIC}
       />

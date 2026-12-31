@@ -37,7 +37,7 @@ Longer tutorials with screenshots are in the repository: [getting started by rol
 
 ## What it does not do
 
-- It does not execute, retry, quarantine or modify your tests. Quarantine in TestLookup is a **recommendation and a record**, not an action taken against your suite.
+- It does not execute, retry, quarantine or modify your tests. [Quarantine](/docs/concepts#q) in TestLookup is a **recommendation and a record**, not an action taken against your suite.
 - It does not decide whether you release. Release output is a recommendation with its reasoning attached.
 - It does not guarantee a root cause. Root-cause text is a **suggestion to confirm**, never a finding.
 
@@ -84,7 +84,7 @@ flowchart LR
   HUMAN --> STORE
 ```
 
-**In words:** your CI or test framework sends results to ingestion. Ingestion normalises and stores them as run history. The analysis pipeline reads that history and produces signals — failure categories, flakiness scores, summaries. Those reach you through the web app and the programmatic interfaces. When you confirm or correct something, that correction is recorded alongside the original.
+**In words:** your CI or test framework sends results to ingestion. Ingestion normalises and stores them as run history. The [analysis pipeline](/docs/concepts#a) reads that history and produces signals — failure categories, [flakiness scores](/docs/concepts#f), summaries. Those reach you through the web app and the programmatic interfaces. When you confirm or correct something, that correction is recorded alongside the original.
 
 That last arrow matters: **you are part of the loop, not a recipient of it.**
 

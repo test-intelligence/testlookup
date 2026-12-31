@@ -108,7 +108,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 1440, height: 900
 
     test('Users › Erasure requests: Review → the Personal data under the row names the request → Erase → accepted', async ({ page }) => {
       const world = subjectRightsWorld({ erasureRequests: [erasureRequestRow()] })
-      const { api, errors } = await openRollout(page, '/users?tab=erasure-requests', { handlers: world.handlers, ready: h1('User Management'), user: ADMIN })
+      const { api, errors } = await openRollout(page, '/users?tab=erasure-requests', { handlers: world.handlers, ready: h1('Users'), user: ADMIN })
       await expect(page.getByRole('tab', { name: 'Erasure requests' })).toHaveAttribute('aria-selected', 'true')
       const row = queueRow(page, QUEUE_REQUEST_ID)
       await expect(row.getByText('Pending', { exact: true })).toBeVisible()
@@ -130,7 +130,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 1440, height: 900
 
     test('Users › Erasure requests: Decline → a reason → ONE POST with ONLY the code → Decided lists it', async ({ page }) => {
       const world = subjectRightsWorld({ erasureRequests: [erasureRequestRow()] })
-      const { api, errors } = await openRollout(page, '/users?tab=erasure-requests', { handlers: world.handlers, ready: h1('User Management'), user: ADMIN })
+      const { api, errors } = await openRollout(page, '/users?tab=erasure-requests', { handlers: world.handlers, ready: h1('Users'), user: ADMIN })
       await queueRow(page, QUEUE_REQUEST_ID).getByRole('button', { name: `Decline the erasure request of ${SUBJECT.full_name}` }).click()
       const form = page.getByRole('region', { name: `Decline the erasure request of ${SUBJECT.full_name}` })
       await expect(form.getByRole('button', { name: 'Decline request' })).toBeDisabled()
@@ -152,7 +152,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 1440, height: 900
     test('Users › Erasure requests: the admin\'s own request reads the note and offers nothing', async ({ page }) => {
       const own = erasureRequestRow(ADMIN_ROW, { id: OWN_REQUEST_ID, requester_is_you: true })
       const world = subjectRightsWorld({ erasureRequests: [erasureRequestRow(), own] })
-      const { api, errors } = await openRollout(page, '/users?tab=erasure-requests', { handlers: world.handlers, ready: h1('User Management'), user: ADMIN })
+      const { api, errors } = await openRollout(page, '/users?tab=erasure-requests', { handlers: world.handlers, ready: h1('Users'), user: ADMIN })
       const row = queueRow(page, OWN_REQUEST_ID)
       await expect(row.getByText('Another administrator must review your own request.', { exact: true })).toBeVisible()
       await expect(row.getByRole('button')).toHaveCount(0)
@@ -165,7 +165,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 1440, height: 900
 
     test('SSO › SCIM Tokens: erase needs the acknowledgement → ONE PUT {action: "erase"}', async ({ page }) => {
       const world = ssoInPageWorld()
-      const { api, errors } = await openRollout(page, '/settings/sso', { handlers: world.handlers, ready: h1('SSO & Identity Management'), user: ADMIN })
+      const { api, errors } = await openRollout(page, '/settings/sso', { handlers: world.handlers, ready: h1('SSO & identity'), user: ADMIN })
       await page.getByRole('button', { name: 'SCIM Tokens' }).click()
       await expect(scimSection(page).getByRole('radio', { name: /Deactivate the account \(default\)/ })).toBeChecked()
       await scimSection(page).getByRole('radio', { name: /Erase the person's data — cannot be undone/ }).check()
@@ -184,7 +184,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 1440, height: 900
 
     test('SSO › SCIM Tokens: a 403 instance_interactive_only reads inline and the setting stays', async ({ page }) => {
       const world = ssoInPageWorld({ scimDeletePutRefusal: { status: 403, code: 'instance_interactive_only', message: INTERACTIVE_ONLY } })
-      const { api, errors } = await openRollout(page, '/settings/sso', { handlers: world.handlers, ready: h1('SSO & Identity Management'), user: ADMIN })
+      const { api, errors } = await openRollout(page, '/settings/sso', { handlers: world.handlers, ready: h1('SSO & identity'), user: ADMIN })
       await page.getByRole('button', { name: 'SCIM Tokens' }).click()
       await scimSection(page).getByRole('radio', { name: /Erase the person's data/ }).check()
       await scimSection(page).getByRole('checkbox', { name: 'I understand an erasure cannot be undone' }).check()

@@ -49,47 +49,79 @@ export function useDocumentTitle(pageTitle?: string, routeKey = ''): void {
   }, [pageTitle, routeKey])
 }
 
-// The legacy paths that only redirect (`/intelligence`, `/flaky-coach`, `/quarantine`, `/reviews`,
-// `/runs/:id/intelligence`, `/agents/run/:id`, `/deep-investigate/:id`, see routing/legacyRedirects)
-// carry no title: the page they land on sets its own before paint.
-const ROUTE_TITLES: Record<string, string> = {
+/**
+ * The name of every page, by its address: what the browser tab reads before the page has drawn.
+ *
+ * One name per destination (issue 991): a page's name is the label of the link that leads to it. That is
+ * the sidebar item (`navConfig.ts`), else the section tab, else the Admin item (`settingsNav.ts`), else
+ * the Help menu entry or the button; the page's own heading (`PageHeader title`) says the same words, and
+ * `PageHeader` then sets the tab title from that heading. `routeNames.test.ts` holds the three to each
+ * other for every route in `App.tsx`, so a renamed label fails until the heading and this table follow.
+ * The words are repeated here, not imported: this file is in the first bundle and `settingsNav.ts` is not.
+ *
+ * The legacy paths that only redirect (`/intelligence`, `/flaky-coach`, `/quarantine`, `/reviews`,
+ * `/coverage/suite`, `/runs/:id/intelligence`, `/agents/run/:id`, `/deep-investigate/:id`, see
+ * routing/legacyRedirects) carry no title: the page they land on sets its own before paint.
+ */
+export const ROUTE_TITLES: Readonly<Record<string, string>> = {
+  // Outside the app's navigation: no label leads here.
   '/login': 'Login', '/reset-password': 'Reset Password', '/oauth/authorize': 'Connect an assistant',
-  '/overview': 'Dashboard',
-  '/getting-started': 'Getting Started', '/docs': 'Documentation', '/value-metrics': 'Value Metrics',
-  '/runs': 'Runs', '/coverage': 'Coverage', '/coverage/suite': 'Suite Coverage',
-  '/suites': 'Suites', '/failures': 'Failure Analysis', '/trends': 'Trends', '/explore': 'Explorer', '/defects': 'Defects',
-  '/search': 'Search', '/chat': 'Ask AI', '/agents': 'Agents', '/deep-investigate': 'Deep Investigation',
-  '/release-gate': 'Release Gate', '/flaky': 'Flaky tests',
-  '/test-management': 'Test Management', '/live': 'Live Execution', '/my-failures': 'My Failures',
-  '/reports/summary': 'Summary Report', '/settings/profile': 'Profile', '/projects': 'Projects',
-  '/releases': 'Releases', '/users': 'Users', '/settings': 'Settings',
-  '/settings/notifications': 'Notifications', '/settings/ai': 'AI Configuration',
-  '/settings/integrations': 'Integrations', '/settings/storage': 'Storage', '/settings/sso': 'Single Sign-On',
-  '/settings/digests': 'Digests', '/settings/integration-health': 'Integration Health',
-  '/settings/audit': 'Audit', '/settings/ai-eval': 'AI Evaluation', '/settings/performance': 'Performance',
-  '/settings/system-health': 'System Health',
-  '/settings/seed-data': 'Seed Data', '/settings/feature-flags': 'Feature Flags', '/settings/billing': 'Billing',
-  '/settings/github': 'GitHub Integration', '/settings/gitlab': 'GitLab Integration',
-  '/settings/webhooks': 'Outbound Webhooks', '/settings/api-keys': 'API Keys',
-  '/settings/project-data': 'Project Data', '/settings/retention': 'Retention',
-  '/settings/test-case-fields': 'Test case fields',
-  '/settings/mfa-policy': 'MFA Policy', '/settings/assistants': 'Connected assistants', '/settings/my-assistants': 'My assistants', '/settings/ai-agents': 'AI Agents',
-  '/settings/agent-activity': 'Agent Activity', '/policies': 'Policies', '/ownership': 'Ownership',
+  // The sidebar's items and their section tabs.
+  '/overview': 'Home', '/my-failures': 'Inbox',
+  '/runs': 'Runs', '/live': 'Live', '/runs/compare': 'Compare',
+  '/failures': 'Failures', '/defects': 'Defects', '/deep-investigate': 'Root cause',
+  '/flaky': 'Flaky tests',
+  '/trends': 'Trends', '/coverage': 'Coverage', '/explore': 'Explorer',
+  '/suites': 'Suites', '/test-management': 'Test cases',
+  '/reports/summary': 'Reports', '/value-metrics': 'Value',
+  '/release-gate': 'Run gate', '/releases': 'Releases', '/policies': 'Gate policies',
+  '/chat': 'Ask AI', '/settings': 'Admin',
+  // The Help menu, the top bar's search box, and a button on Releases.
+  '/getting-started': 'Getting started', '/docs': 'Documentation', '/search': 'Search',
+  '/releases/attribution-rules': 'Attribution rules',
+  // Admin, group by group.
+  '/settings/profile': 'Profile', '/settings/my-notifications': 'My notifications',
+  '/settings/my-api-keys': 'My API keys', '/settings/my-assistants': 'My assistants',
+  '/projects': 'Projects', '/ownership': 'Ownership', '/settings/team-channels': 'Team channels',
+  '/settings/api-keys': 'Streaming API keys', '/settings/retention': 'Retention & purge',
+  '/settings/expected-runs': 'Expected runs', '/settings/test-case-fields': 'Test case fields',
+  '/settings/project-data': 'Project data',
+  '/settings/integrations': 'Integrations', '/settings/github': 'GitHub', '/settings/gitlab': 'GitLab',
+  '/settings/webhooks': 'Outbound webhooks', '/settings/notifications': 'Email (SMTP) & channels',
+  '/settings/digests': 'Digests & views', '/settings/integration-health': 'Integration health',
+  '/settings/ai': 'AI configuration', '/settings/ai-agents': 'AI agents', '/settings/review-gate': 'Review gate',
+  '/agents/workflows': 'Workflow editor', '/agents': 'Pipeline runs',
+  '/settings/agent-activity': 'Agent activity', '/settings/ai-eval': 'AI evaluation',
+  '/settings/billing': 'LLM cost budget',
+  '/users': 'Users', '/settings/sso': 'SSO & identity', '/settings/mfa-policy': 'MFA & lockout',
+  '/settings/assistants': 'Connected assistants', '/settings/audit': 'Audit dashboard', '/activity': 'Activity log',
+  '/settings/system-health': 'System health', '/settings/storage': 'Data & storage',
+  '/settings/performance': 'Performance', '/settings/feature-flags': 'Feature flags',
+  '/settings/seed-data': 'Seed data',
 }
+
+/**
+ * Pages that show ONE thing. Such a page is titled by the thing it shows (the run's name, the suite's
+ * name, the test's name) once it has loaded; until then, and in the tab before the page draws, the title
+ * is the kind of thing, in the singular. A page that is its list with one row opened (a release on
+ * Releases, a run on Run gate) keeps the list's name.
+ */
+export const DETAIL_ROUTE_TITLES: readonly (readonly [RegExp, string])[] = [
+  [/^\/docs\/[^/]+$/, 'Documentation'],
+  [/^\/runs\/[^/]+\/tests\/[^/]+$/, 'Test result'],
+  [/^\/runs\/[^/]+$/, 'Run'],
+  [/^\/suites\/[^/]+$/, 'Suite'],
+  [/^\/canonical-test-cases\/[^/]+$/, 'Test'],
+  [/^\/release-gate\/[^/]+$/, 'Run gate'],
+  [/^\/releases\/[^/]+$/, 'Releases'],
+  [/^\/policies\/[^/]+$/, 'Gate policy'],
+  [/^\/mcp-approvals\/[^/]+$/, 'Approve a request from your assistant'],
+]
 
 export function routeDocumentTitle(pathname: string): string {
   const path = pathname.length > 1 ? pathname.replace(/\/$/, '') : pathname
   if (ROUTE_TITLES[path]) return ROUTE_TITLES[path]
-  if (/^\/docs\/[^/]+$/.test(path)) return 'Documentation'
-  if (path === '/runs/compare') return 'Run Comparison'
-  if (/^\/runs\/[^/]+\/tests\/[^/]+$/.test(path)) return 'Test Case'
-  if (/^\/runs\/[^/]+$/.test(path)) return 'Run Details'
-  if (/^\/suites\/[^/]+$/.test(path)) return 'Suite Details'
-  if (/^\/canonical-test-cases\/[^/]+$/.test(path)) return 'Canonical Test Case'
-  if (/^\/release-gate\/[^/]+$/.test(path)) return 'Release Gate'
-  if (path === '/policies/new') return 'New Policy'
-  if (/^\/policies\/[^/]+$/.test(path)) return 'Policy Editor'
-  return BASE_DOCUMENT_TITLE
+  return DETAIL_ROUTE_TITLES.find(([pattern]) => pattern.test(path))?.[1] ?? BASE_DOCUMENT_TITLE
 }
 
 /** Establish a title for every route before paint; page headings may refine it. */

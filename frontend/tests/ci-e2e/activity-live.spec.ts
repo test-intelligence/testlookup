@@ -27,7 +27,7 @@ const STREAM_PATH = `/api/v1/projects/${PROJECT_ID}/activity/stream`
 /** The client's first reconnect step (RETRY_MILLISECONDS) and a margin. */
 const PAST_FIRST_BACKOFF_MS = 6_500
 
-const ready = (p: Page) => p.getByRole('heading', { level: 1, name: 'Activity' })
+const ready = (p: Page) => p.getByRole('heading', { level: 1, name: 'Activity log' })
 const toggle = (p: Page) => p.locator('[data-activity-live]')
 const statusLine = (p: Page) => p.locator('[data-activity-live-status]')
 const rows = (p: Page) => p.getByRole('feed').getByTestId('activity-row')

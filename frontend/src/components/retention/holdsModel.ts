@@ -40,9 +40,9 @@ export {
   PROJECT_HOLD_LABEL,
 }
 
-export const ON_HOLD_LABEL = 'On hold'
+export const ON_HOLD_LABEL = 'On legal hold'
 export const HELD_PREFIX = 'Held: '
-export const HOLDS_LOAD_ERROR = 'Could not load the retention holds.'
+export const HOLDS_LOAD_ERROR = 'Could not load the legal holds.'
 /** The server's `reason_length` sentence. */
 export const REASON_LENGTH_SENTENCE: string = HOLD_ERROR_SENTENCES.reason_length
 
@@ -60,7 +60,7 @@ export const STATE_LABELS: Readonly<Record<string, string>> = {
 }
 
 export const PROJECT_HELD_LINE =
-  'The whole project is on hold — nothing it covers will be purged.'
+  'The whole project is on legal hold — nothing it covers will be purged.'
 export const REFERENCE_HEADING = 'Reference warnings:'
 export const REFERENCES_UNMEASURED = 'Reference warnings were not measured.'
 export const NOT_HELD_NOTE =

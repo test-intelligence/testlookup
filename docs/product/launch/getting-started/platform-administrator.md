@@ -80,7 +80,7 @@ A project is the boundary for data and access: it has its own runs, members, pol
 2. Fill in **Project Name** and **Slug**. The slug is suggested from the name, is used in links and API calls, and cannot be changed later.
 3. Select **Create Project**. You become a member, and TestLookup creates a shared account named `qalead-<slug>` as the project's **Default QA Lead**, so failures that nobody owns still reach an inbox. Nobody can sign in to that account until an administrator sets its password with **Reset QA Lead password**.
 
-Now add people. Open **Members & access** (the **Project access** tab of **User Management**), choose the project under **Select Project**, and select **Add Member**. Pick the user, a **Project Role** and any **Extra roles**, then select **Add Member** again.
+Now add people. Open **Members & access** (a tab of **Users**), choose the project under **Select Project**, and select **Add Member**. Pick the user, a **Project Role** and any **Extra roles**, then select **Add Member** again.
 
 ![The project access table for the Platform Guide Demo project, listing six members with project roles TESTER, QA_LEAD, ADMIN, QA_ENGINEER and VIEWER, and one member with the extra role Developer](images/platform-administrator-project-members.png)
 

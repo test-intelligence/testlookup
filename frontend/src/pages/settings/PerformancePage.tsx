@@ -30,7 +30,7 @@ export default function PerformancePage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="Performance Budgets"
+        title="Performance"
         subtitle="Codified latency targets, search configuration, and scale scenarios."
         helpTopic={HELP_TOPIC}
       />

@@ -12,7 +12,7 @@
  * route or whole content is admin-only (Users' actions are, its list is not:
  * it stays `management`).
  */
-/** The settings index — "All settings", and where a page not for this build sends you. */
+/** The Admin index (the sub-nav's first link, "Admin"), and where a page not for this build sends you. */
 export const SETTINGS_ROOT = '/settings'
 
 /**

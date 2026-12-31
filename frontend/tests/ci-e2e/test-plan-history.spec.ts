@@ -38,7 +38,7 @@ import {
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
 const V2 = { test_case_lifecycle_v2: true }
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const itemsTable = (p: Page) => p.locator('table').filter({ has: p.getByRole('columnheader', { name: 'Pinned to' }) })
 const itemRow = (p: Page, i: number) => itemsTable(p).locator('tbody > tr:not([data-in-page-row])')
   .filter({ has: p.getByRole('cell', { name: tmCaseTitle(i), exact: true }) })

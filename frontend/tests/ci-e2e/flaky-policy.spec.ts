@@ -35,7 +35,7 @@ const DEFAULTS_LINE = 'Using defaults: SLA 14 days, promote after 20 passes, det
 const fields = (scope: Locator) => ({
   sla: scope.getByLabel(/^SLA \(days a test may stay quarantined\)/),
   autoDefect: scope.getByLabel(/^File an internal defect when a quarantine is approved/),
-  autoRelease: scope.getByRole('checkbox', { name: /^Release automatically after/ }),
+  autoRelease: scope.getByRole('checkbox', { name: /^End quarantine automatically after/ }),
   passes: scope.getByRole('spinbutton', { name: /consecutive passes/ }),
   threshold: scope.getByLabel(/^Detection threshold/),
   minRuns: scope.getByLabel(/minimum runs/i),

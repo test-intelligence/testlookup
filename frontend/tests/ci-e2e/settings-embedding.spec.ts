@@ -61,8 +61,8 @@ const card = (page: Page, name: string) =>
 const embedding = (page: Page) => card(page, 'Embedding')
 const block = (page: Page) => embedding(page).locator('[data-embedding-index]')
 const chroma = (page: Page) => card(page, 'ChromaDB (Vector Store)')
-const aiReady = (p: Page) => p.getByRole('heading', { level: 1, name: 'AI Configuration' })
-const storageReady = (p: Page) => p.getByRole('heading', { level: 1, name: 'Data & Storage' })
+const aiReady = (p: Page) => p.getByRole('heading', { level: 1, name: 'AI configuration' })
+const storageReady = (p: Page) => p.getByRole('heading', { level: 1, name: 'Data & storage' })
 const writes = (api: Parameters<typeof observed>[0]) => observed(api).filter((line) => !line.startsWith('GET '))
 
 async function open(page: Page, path: string, options: EmbeddingWorldOptions & { user?: typeof ADMIN } = {}) {

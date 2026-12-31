@@ -293,7 +293,7 @@ const PRIYA = UM_USERS.priya
 
 test('U1 Edit user: its projects and memberships read on open; Cancel sends nothing; only the changed fields are PATCHed; a project removed and added at once', async ({ page }) => {
   const world = usersInPageWorld()
-  const { api, errors } = await openRollout(page, '/users', { handlers: world.handlers, ready: h1('User Management'), user: ADMIN })
+  const { api, errors } = await openRollout(page, '/users', { handlers: world.handlers, ready: h1('Users'), user: ADMIN })
   await expect(userRow(page, PRIYA.full_name ?? '')).toBeVisible()
   await networkQuiet(page, api)
   const MEMBERSHIPS = `/api/v1/users/${PRIYA.id}/memberships`
@@ -359,7 +359,7 @@ test('U1 Edit user: its projects and memberships read on open; Cancel sends noth
  */
 test('U2 Add User: Cancel sends nothing; the POST (blank full name omitted), the toast, the users re-read; the password in no toast or URL', async ({ page }) => {
   const world = usersInPageWorld()
-  const { api, errors } = await openRollout(page, '/users', { handlers: world.handlers, ready: h1('User Management'), user: ADMIN })
+  const { api, errors } = await openRollout(page, '/users', { handlers: world.handlers, ready: h1('Users'), user: ADMIN })
   await expect(userRow(page, PRIYA.full_name ?? '')).toBeVisible()
   await networkQuiet(page, api)
   const projects = requestsTo(api, '/api/v1/projects').length
@@ -399,7 +399,7 @@ test('U2 Add User refused: an e-mail on a reserved domain reads as the server\'s
   let posts = 0
   const { api, errors } = await openRollout(page, '/users', {
     handlers: [['/api/v1/users', () => { posts += 1; return respond(422, refusal) }, 'POST'], ...world.handlers],
-    ready: h1('User Management'),
+    ready: h1('Users'),
     user: ADMIN,
   })
   await expect(userRow(page, PRIYA.full_name ?? '')).toBeVisible()
@@ -427,7 +427,7 @@ test('U2 Add User refused: an e-mail on a reserved domain reads as the server\'s
 
 test('U3 Invite User: Cancel sends nothing; the POST, the toast, the users re-read; the invitation token in no toast or URL', async ({ page }) => {
   const world = usersInPageWorld()
-  const { api, errors } = await openRollout(page, '/users', { handlers: world.handlers, ready: h1('User Management'), user: ADMIN })
+  const { api, errors } = await openRollout(page, '/users', { handlers: world.handlers, ready: h1('Users'), user: ADMIN })
   await expect(userRow(page, PRIYA.full_name ?? '')).toBeVisible()
   await networkQuiet(page, api)
 
@@ -455,7 +455,7 @@ test('U3 Invite User: Cancel sends nothing; the POST, the toast, the users re-re
 
 test('role gating: a QA lead reads /users with no Add User, Invite User or Edit user', async ({ page }) => {
   const world = usersInPageWorld()
-  const { api, errors } = await openRollout(page, '/users', { handlers: world.handlers, ready: h1('User Management'), user: USER })
+  const { api, errors } = await openRollout(page, '/users', { handlers: world.handlers, ready: h1('Users'), user: USER })
   await expect(userRow(page, PRIYA.full_name ?? '')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add User' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Invite User' })).toHaveCount(0)
@@ -469,7 +469,7 @@ test('role gating: a QA lead reads /users with no Add User, Invite User or Edit 
 
 async function openMembers(page: Page, user = ADMIN) {
   const world = usersInPageWorld()
-  const opened_ = await openRollout(page, '/users?tab=project-members', { handlers: world.handlers, ready: h1('User Management'), user })
+  const opened_ = await openRollout(page, '/users?tab=project-members', { handlers: world.handlers, ready: h1('Users'), user })
   await page.getByLabel('Select Project:').selectOption(P)
   await expect(userRow(page, PRIYA.full_name ?? '')).toBeVisible()
   await networkQuiet(page, opened_.api)
@@ -677,7 +677,7 @@ test('role gating: a viewer\'s My API keys has no Generate key', async ({ page }
 
 test('F2 a flag\'s Delete: dismissed sends nothing; accepted → the DELETE, the refresh, the toast, the row gone', async ({ page }) => {
   const { handlers, state } = flagsDeleteWorld()
-  const { api, errors } = await openRollout(page, '/settings/feature-flags', { handlers, ready: h1('Feature Flags'), user: ADMIN })
+  const { api, errors } = await openRollout(page, '/settings/feature-flags', { handlers, ready: h1('Feature flags'), user: ADMIN })
   const key = 'defect_commander'
   const del = () => page.getByRole('button', { name: `Delete flag ${key}` })
   await expect(del()).toBeVisible()
@@ -698,7 +698,7 @@ test('F2 a flag\'s Delete: dismissed sends nothing; accepted → the DELETE, the
 
 test('D1 Delete test runs: Cancel and the X send nothing; a wrong name keeps the confirm aria-disabled; the exact name → the reset POST, the result card, the toast', async ({ page }) => {
   const world = projectDataWorld()
-  const { api, errors } = await openRollout(page, '/settings/project-data', { handlers: world.handlers, ready: h1('Project Data'), user: ADMIN })
+  const { api, errors } = await openRollout(page, '/settings/project-data', { handlers: world.handlers, ready: h1('Project data'), user: ADMIN })
   await networkQuiet(page, api)
   const trigger = () => page.getByRole('button', { name: 'Delete test runs' }).click()
 

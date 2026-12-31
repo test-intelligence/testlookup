@@ -46,7 +46,7 @@ function adminWorld() {
 
 async function openRetention(page: Page, theme: (typeof THEMES_WITH_PAPER)[number]) {
   const world = adminWorld()
-  const opened = await openRollout(page, '/settings/retention', { theme, handlers: world.handlers, ready: h1('Retention & Purge'), user: world.user })
+  const opened = await openRollout(page, '/settings/retention', { theme, handlers: world.handlers, ready: h1('Retention & purge'), user: world.user })
   await expect(card(page).locator('li[data-retention-hold]')).toHaveCount(2)
   await networkQuiet(page, opened.api)
   return opened
@@ -62,7 +62,7 @@ for (const theme of THEMES_WITH_PAPER) {
 
   test(`Place hold, open in the card — ${theme}`, async ({ page }) => {
     const { api, errors } = await openRetention(page, theme)
-    await card(page).getByRole('button', { name: 'Place hold' }).click()
+    await card(page).getByRole('button', { name: 'Place legal hold' }).click()
     const form = card(page).locator('[data-retention-hold-form]')
     await form.getByLabel(/Reason/).fill('Litigation sentinel')
     await form.getByLabel(/Expires/).fill('2026-12-31')

@@ -85,7 +85,7 @@ test.describe('Role-based access control', () => {
     // authenticated role and proves the router rendered the destination.
     await page.locator('[data-nav-id="runs"]').click();
     await expect(page).toHaveURL(/\/runs/, { timeout: 8000 });
-    await expect(page.getByRole('heading', { name: 'Test Runs', exact: true })).toBeVisible({
+    await expect(page.getByRole('heading', { level: 1, name: 'Runs', exact: true })).toBeVisible({
       timeout: 10000,
     });
   });

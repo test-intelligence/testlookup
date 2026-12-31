@@ -104,7 +104,7 @@ describe('/deep-investigate', () => {
   ])('when %s, both triggers are replaced by the note', async (_why, mode, note) => {
     aiMode.current = mode
     const verdict = await renderPage()
-    expect(screen.queryByRole('button', { name: /Run Deep Analysis/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Deep analyse' })).toBeNull()
     expect(within(verdict).queryByRole('button', { name: /Run on all/ })).toBeNull()
     const notes = screen.getAllByTestId('deep-disabled-note')
     // One in the header toolbar, one on the verdict card.
@@ -128,7 +128,7 @@ describe('/deep-investigate', () => {
   ])('offers both triggers when deep investigation is %s', async (_why, mode) => {
     aiMode.current = mode
     const verdict = await renderPage()
-    expect(screen.getByRole('button', { name: /Run Deep Analysis/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Deep analyse' })).toBeInTheDocument()
     expect(within(verdict).getByRole('button', { name: /Run on all/ })).toBeInTheDocument()
     expect(screen.queryByTestId('deep-disabled-note')).toBeNull()
   })
@@ -145,21 +145,21 @@ describe('RunDeepClusters (the run page\'s Analysis tab)', () => {
   it.each([
     // D-03: the Rules row ("needs LLM or Auto mode") moved to the test below.
     ['off', OFF, OFF_NOTE],
-  ])('"Analyze failures" is replaced by the note when deep investigation is %s', (_why, mode, note) => {
+  ])('"Deep analyse" (it read "Analyze failures" until issue 991) is replaced by the note when deep investigation is %s', (_why, mode, note) => {
     aiMode.current = mode
     renderClusters()
     const section = screen.getByRole('region', { name: 'Deep investigation' })
-    expect(within(section).queryByRole('button', { name: /Analyze failures/ })).toBeNull()
+    expect(within(section).queryByRole('button', { name: 'Deep analyse' })).toBeNull()
     expect(within(section).getByTestId('deep-disabled-note')).toHaveTextContent(note)
   })
 
   it.each([
     ['on, in Auto mode', ON],
     ['on, in Rules mode (D-03)', RULES],
-  ])('"Analyze failures" stays when deep investigation is %s', (_why, mode) => {
+  ])('"Deep analyse" stays when deep investigation is %s', (_why, mode) => {
     aiMode.current = mode
     renderClusters()
-    expect(screen.getByRole('button', { name: /Analyze failures/ })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Deep analyse' })).toBeEnabled()
     expect(screen.queryByTestId('deep-disabled-note')).toBeNull()
   })
 })

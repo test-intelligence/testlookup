@@ -268,7 +268,7 @@ export default function ProjectDataPage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="Project Data"
+        title="Project data"
         subtitle={PAGE_SUBTITLE}
         helpTopic={HELP_TOPIC}
       />

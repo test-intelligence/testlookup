@@ -4,7 +4,7 @@ Use this when TestLookup cannot reach the Git host. The build reads its local Gi
 
 ## Before the first build
 
-1. Enable `pr_test_drafts` for the receiving project in **Feature Flags**. The GitHub connection and automatic generation switch are separate. They are unnecessary for a build report.
+1. Enable `pr_test_drafts` for the receiving project in **Feature flags**. The GitHub connection and automatic generation switch are separate. They are unnecessary for a build report.
 2. Create a **project-bound** API key with `stream:write` for an active user with at least QA Engineer access both on the instance and in the project. A read-only key, a personal key or a key for another project is refused.
 3. Put `TESTLOOKUP_API_KEY` in the CI system's protected secret store. Set `TESTLOOKUP_URL` to the trusted HTTPS base URL of TestLookup and `TESTLOOKUP_PROJECT_ID` to the project UUID. Use an isolated CLI profile. An existing saved profile takes precedence over the environment. Keep credentials away from fork builds, unreviewed build scripts and commands supplied by the pull request.
 4. Install the CLI from this release in a trusted build image. Use a checkout containing the actual PR head, the target revision and their common ancestor. If the CI system checks out a test merge, specify the original PR head with `--head`. The command never fetches missing revisions. Choose exclusions before uploading.

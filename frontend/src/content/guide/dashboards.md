@@ -18,17 +18,17 @@ If a page looks wrong, check these three before anything else. Together they exp
 
 | View | Answers | Notes |
 |---|---|---|
-| **Home** (`/overview`, titled **Dashboard**) | What is the current state? | A **Release readiness** banner, then **Total executions**, **Avg pass rate**, **New failures · 24h**, **Flaky tests** and **Active defects**; each card opens the page behind it. Under the banner, **How this verdict is decided** names the policy that decides it (`Decided by Payments gate v4 (project policy): Go at 95% or more, Conditional from 90%, No-Go below 90%.`; with no published policy, `Decided by the built-in rule (…)` and that rule: Go at 95% or more with no open defects and at most 5 flaky tests, Conditional from 85% with at most 5 open defects), links to it with **Open policies**, and lists any hard cap that forced No-Go (`Open critical (P0) defects: 2, cap 0`). The header names the project, when the last run was and the suite of the newest run: the run TestLookup received last, the first row on **Runs**. A project with no runs yet shows the first-run guide instead |
+| **Home** (`/overview`) | What is the current state? | A **Release readiness** banner, then **Total executions**, **Avg pass rate**, **New failures · 24h**, **Flaky tests** and **Active defects**; each card opens the page behind it. Under the banner, **How this verdict is decided** names the policy that decides it (`Decided by Payments gate v4 (project policy): Go at 95% or more, Conditional from 90%, No-Go below 90%.`; with no published policy, `Decided by the built-in rule (…)` and that rule: Go at 95% or more with no open defects and at most 5 flaky tests, Conditional from 85% with at most 5 open defects), links to it with **Open policies**, and lists any hard cap that forced No-Go (`Open critical (P0) defects: 2, cap 0`). The header names the project, when the last run was and the suite of the newest run: the run TestLookup received last, the first row on **Runs**. A project with no runs yet shows the first-run guide instead |
 | **Runs** | What has executed recently? | Defaults to 30 days; `days=0` for all time via the API. See [Runs and run detail](/docs/runs) |
 | **Live** | What is running right now? | Only streamed runs; the pass rate is flagged by the policy bands. See [Watching runs live](/docs/live) |
 | **Trends** | Is this getting better or worse? | Needs history — sparse data makes trends meaningless. The pass-rate chart's dashed line is the project policy's GO line (`GO ≥ 95%` under the default bands) and the shaded band below it the No-Go zone (`No-Go < 90%`); the sentence above the chart says how far the window's pass rate is from the GO line and whose bands those are. See [Which line is the target](/docs/releases#which-line-is-the-target) |
 | **Coverage** | What is being exercised? | Coverage of *executed tests*, not code coverage |
 | **Failures** | What is failing and why? | Grouped by category and cluster. See [Investigating failures](/docs/failure-analysis) |
 | **Flaky tests** | Which tests are unreliable? | Lists a test from 3 results in 30 days; the flakiness score needs 5. See [Flaky tests](/docs/flaky) |
-| **Release gate** | Is this release ready? | See [Releases and gates](/docs/releases) |
+| **Run gate** | Is this run good enough to release? | See [Releases and gates](/docs/releases) |
 | **Inbox** | What is assigned to me, and what is waiting for my approval? | See [Your inbox and approvals](/docs/inbox) |
 
-Each run's verdict is a column of the **Runs** table, and the full analysis is the run's **Analysis** tab. There is no separate AI dashboard; the old `/intelligence` address opens **Runs**.
+Each run's [verdict](/docs/concepts#v) is a column of the **Runs** table, and the full analysis is the run's **Analysis** tab. There is no separate AI dashboard; the old `/intelligence` address opens **Runs**.
 
 > **Tip.** In the **Inbox**, most auto-assignments go to a synthetic project QA-lead account. If it looks empty for a QA lead or administrator, switch the scope to the team view. See [Your inbox and approvals](/docs/inbox).
 
@@ -52,7 +52,7 @@ A check that cannot measure says so under the list, with its reason, for example
 
 Without a configured expectation, TestLookup does not guess a schedule. On **Trends**, a stretch without runs reads **Run gap in this window** with its silent days, and **No expected cadence configured — Configure**. On **Coverage**, the score's cadence dimension is **Days with runs**.
 
-Once a QA lead sets an expected cadence in [Admin → Project → Expected runs](/docs/administration#expected-runs):
+Once a QA lead sets an [expected cadence](/docs/concepts#e) in [Admin → Project → Expected runs](/docs/administration#expected-runs):
 
 - The Trends callout reads **Expected runs missed** with the exact count and the days. For example: `nightly-regression: 2 expected runs missed (Tue, Wed)`.
 - A paused cadence reads **Expected runs paused**, with the end date, the reason and who set it.
@@ -106,7 +106,7 @@ Coverage here is about which tests ran and what they exercised **according to th
 
 ## Value by team
 
-**Reports → Value**, **By team** (`/value-metrics?view=team`, one project) splits the window's estimated hours saved by the team that owns each test — the same owner the failure pages name, from the project's ownership rules and component map. One row per team, then **Unassigned** for tests no rule matches: tests, pass rate (skipped tests are not evaluated), flaky tests, defects, the mean time to resolve them (**—** when none was resolved) and hours saved. The triage and dedup hours follow the tests in each failure cluster (a cluster spanning two teams is shared between them); the hours for runs that a quarantine unblocked belong to a run, not a test, so the footer lists them as **Not attributable to a team**, and the teams plus that line add up to the headline.
+**Reports → Value**, **By team** (`/value-metrics?view=team`, one project) splits the window's estimated hours saved by the team that owns each test — the same owner the failure pages name, from the project's ownership rules and component map. One row per team, then **Unassigned** for tests no rule matches: tests, pass rate (skipped tests are not evaluated), flaky tests, defects, the mean time to resolve them (**—** when none was resolved) and hours saved. The triage and dedup hours follow the tests in each failure [cluster](/docs/concepts#c) (a cluster spanning two teams is shared between them); the hours for runs that a [quarantine](/docs/concepts#q) unblocked belong to a run, not a test, so the footer lists them as **Not attributable to a team**, and the teams plus that line add up to the headline.
 
 A QA lead's team names link to that team's rules on **Ownership** (`/ownership?team=…`). A project without ownership rules shows `No ownership rules yet` instead, with **Set up ownership** for QA leads.
 

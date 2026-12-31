@@ -138,7 +138,7 @@ export default function GitLabIntegrationPage() {
         <PageHeader
           compact
           helpTopic={HELP_TOPIC}
-          title="GitLab Integration"
+          title="GitLab"
           subtitle="Per-project GitLab merge-request + commit-status configuration"
           actions={<ExperimentalBadge />}
         />
@@ -160,7 +160,7 @@ export default function GitLabIntegrationPage() {
         <PageHeader
           compact
           helpTopic={HELP_TOPIC}
-          title="GitLab Integration"
+          title="GitLab"
           subtitle={`Post commit statuses and MR comments for ${activeProject?.name || 'this project'}`}
           actions={<ExperimentalBadge />}
         />
@@ -238,7 +238,7 @@ export default function GitLabIntegrationPage() {
       <PageHeader
         compact
         helpTopic={HELP_TOPIC}
-        title="GitLab Integration"
+        title="GitLab"
         subtitle={`Post commit statuses and MR comments for ${activeProject?.name || 'this project'}`}
         actions={<ExperimentalBadge />}
       />

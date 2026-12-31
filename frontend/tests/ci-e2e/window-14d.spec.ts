@@ -126,7 +126,7 @@ const PAGES: WindowedPage[] = [
     name: 'Audit dashboard',
     path: '/settings/audit',
     handlers: () => AUDIT_PAGE,
-    ready: (p) => p.getByRole('heading', { level: 1, name: 'Audit Dashboard' }),
+    ready: (p) => p.getByRole('heading', { level: 1, name: 'Audit dashboard' }),
     selected: async (page) => {
       const select = page.locator('select').filter({ has: page.locator('option', { hasText: 'Last 14 days' }) })
       await expect(select).toHaveValue('14')

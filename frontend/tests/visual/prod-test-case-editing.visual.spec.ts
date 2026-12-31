@@ -46,7 +46,7 @@ import {
 test.use(PINNED_TALL)
 
 const V2 = { test_case_lifecycle_v2: true }
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const h1 = (name: string) => (p: Page) => p.getByRole('heading', { level: 1, name, exact: true })
 const blur = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
 const caseRow = (p: Page, i: number) => p.locator(`[data-primary] tbody tr[data-case-row="${tmCaseId(i)}"]:not([data-in-page-row])`)

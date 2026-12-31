@@ -46,7 +46,7 @@ const list = (p: Page) => p.getByRole('listbox', { name: 'Matches' })
 /** The list's container: the listbox and, under it, its state line (Searching… / No matches / Could not load). */
 const panel = (p: Page) => p.locator('[data-search-typeahead]')
 const firstMatch = (p: Page) => list(p).getByText(GLOBAL_ROWS[0].title, { exact: true })
-const ready = (p: Page) => p.getByRole('heading', { level: 1, name: 'Dashboard' })
+const ready = (p: Page) => p.getByRole('heading', { level: 1, name: 'Home' })
 /** The typeahead's reads: 15 candidates for five distinct rows (the Search page asks with its own size, 25). */
 const typeaheadAsks = (api: Parameters<typeof requestsTo>[0]) => queryOf(api, GLOBAL_API).filter((q) => q.get('size') === '15')
 const option = (p: Page, title: string, label: string) =>

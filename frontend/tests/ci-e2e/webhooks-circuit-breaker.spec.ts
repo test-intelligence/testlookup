@@ -26,7 +26,7 @@ test.use({ timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
 const LIST = '/api/v1/webhooks'
 const PAUSED_LINE = `Paused after 3 consecutive failures (a refused or unreachable target counts too). Last error: ${PAUSED_WEBHOOK.last_error}`
-const h1 = (p: Page) => p.getByRole('heading', { level: 1, name: 'Outbound Webhooks', exact: true })
+const h1 = (p: Page) => p.getByRole('heading', { level: 1, name: 'Outbound webhooks', exact: true })
 /** A subscription's card: the item of the `space-y-2` list that holds its Delete control (as `in-page-settings.spec.ts`). */
 const hookCard = (page: Page, name: string): Locator =>
   page.locator('div.space-y-2 > div').filter({ has: page.getByRole('button', { name: `Delete ${name}` }) })
@@ -132,7 +132,7 @@ test('a QA ENGINEER has neither Re-enable nor the toggle: /settings/webhooks sen
   const api = await mockApi(page, QA_ENGINEER, [...world.handlers.filter(([, , verb]) => verb && verb !== 'GET'), ...OVERVIEW_ON])
   await page.goto('/settings/webhooks')
   await expect(page).toHaveURL(/\/overview(\?|$)/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible({ timeout: 20_000 })
   await expect(page.getByRole('button', { name: 'Re-enable' })).toHaveCount(0)
   await networkQuiet(page, api)
   expect(world.writes).toEqual([])

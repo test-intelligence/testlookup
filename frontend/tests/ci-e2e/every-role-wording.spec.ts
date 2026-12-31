@@ -84,7 +84,7 @@ test.describe('the health banner, on every page', () => {
   for (const [role, user] of EVERY_PERSON_ROLE) {
     test(`the health poll fails: "Can't reach the TestLookup backend." and why the page may be empty — ${role}`, async ({ page }) => {
       await answerHealth(page, 'unreachable')
-      const { api, errors } = await openRollout(page, '/overview', { handlers: OVERVIEW_ON, ready: h1('Dashboard'), user })
+      const { api, errors } = await openRollout(page, '/overview', { handlers: OVERVIEW_ON, ready: h1('Home'), user })
       const banner = page.getByTestId('health-unreachable-banner')
       await expect(banner).toHaveText(
         "Can't reach the TestLookup backend. Health status is unknown, not healthy — pages may show stale data or none at all. Retrying automatically.",
@@ -97,7 +97,7 @@ test.describe('the health banner, on every page', () => {
 
   test('a critical store is down: the store by name, and no promise of a fallback', async ({ page }) => {
     await answerHealth(page, { status: 200, body: health({ postgres: { status: 'error' }, mongo: { status: 'ok' }, redis: { status: 'ok' } }) })
-    const { api, errors } = await openRollout(page, '/overview', { handlers: OVERVIEW_ON, ready: h1('Dashboard'), user: VIEWER })
+    const { api, errors } = await openRollout(page, '/overview', { handlers: OVERVIEW_ON, ready: h1('Home'), user: VIEWER })
     const banner = page.getByTestId('health-critical-banner')
     await expect(banner).toHaveText(
       'Critical services unreachable: PostgreSQL. Core data is unavailable — pages may be empty or fail to load until these recover.',
@@ -109,7 +109,7 @@ test.describe('the health banner, on every page', () => {
 
   test('an optional dependency is down: "Degraded:" with the names and the PostgreSQL fallback', async ({ page }) => {
     await answerHealth(page, { status: 200, body: health({ postgres: { status: 'ok' }, minio: { status: 'unavailable' }, chromadb: { status: 'timeout' }, ollama: { status: 'skipped' } }) })
-    const { api, errors } = await openRollout(page, '/overview', { handlers: OVERVIEW_ON, ready: h1('Dashboard'), user: VIEWER })
+    const { api, errors } = await openRollout(page, '/overview', { handlers: OVERVIEW_ON, ready: h1('Home'), user: VIEWER })
     const banner = page.locator('[role="status"]').filter({ hasText: /^Degraded:/ })
     await expect(banner).toHaveText('Degraded: MinIO, ChromaDB unreachable. Pages relying on these will show data from PostgreSQL where possible.')
     await networkQuiet(page, api)

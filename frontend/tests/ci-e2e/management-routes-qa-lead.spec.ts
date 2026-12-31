@@ -70,8 +70,8 @@ interface LeadRoute {
 }
 
 const LEAD_ROUTES: LeadRoute[] = [
-  { route: '/settings/storage', handlers: () => embeddingWorld().handlers, ready: h1('Data & Storage') },
-  { route: '/settings/ai', handlers: () => embeddingWorld().handlers, ready: h1('AI Configuration'), reads: '/api/v1/settings/ai' },
+  { route: '/settings/storage', handlers: () => embeddingWorld().handlers, ready: h1('Data & storage') },
+  { route: '/settings/ai', handlers: () => embeddingWorld().handlers, ready: h1('AI configuration'), reads: '/api/v1/settings/ai' },
   {
     route: '/settings/agent-activity',
     handlers: () => [
@@ -99,7 +99,7 @@ const LEAD_ROUTES: LeadRoute[] = [
       ['/api/v1/audit-dashboard/events', () => ({ total: 0, items: [] })],
       ...LAYOUT,
     ],
-    ready: h1('Audit Dashboard'),
+    ready: h1('Audit dashboard'),
     reads: '/api/v1/audit-dashboard/events',
   },
   { route: '/settings/performance', handlers: () => [...PERFORMANCE, ...LAYOUT], ready: (p) => p.locator('[data-page-header] h1'), reads: '/api/v1/performance/budgets' },
@@ -185,7 +185,7 @@ test.describe('a TESTER is sent to /overview from every management path', () => 
       await expect
         .poll(() => new URL(page.url()).pathname, { message: `${path} as TESTER: where the guard sent the reader`, timeout: 20_000 })
         .toBe('/overview')
-      await expect(page.getByRole('heading', { level: 1, name: 'Dashboard', exact: true })).toBeVisible({ timeout: 20_000 })
+      await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible({ timeout: 20_000 })
       await expect(page.getByText('Page not found')).toHaveCount(0)
       await networkQuiet(page, api)
       await expect(toasts(page), `${path} as TESTER: a toast`).toHaveCount(0)

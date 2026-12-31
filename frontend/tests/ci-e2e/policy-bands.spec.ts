@@ -95,7 +95,7 @@ for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 1000 })
     const { api, errors } = await openRollout(page, '/overview', {
       handlers: overviewPolicyWorld(),
-      ready: (p) => p.getByRole('heading', { level: 1, name: 'Dashboard' }),
+      ready: (p) => p.getByRole('heading', { level: 1, name: 'Home' }),
       user: QA_LEAD,
     })
     await networkQuiet(page, api)

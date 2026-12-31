@@ -112,7 +112,7 @@ describe('HoldsCard — the list', () => {
   it('says the read failed — never "No holds" — and retries', () => {
     hook.world.live = { error: new Error('boom') }
     renderCard()
-    expect(screen.getByRole('alert').textContent).toContain('Could not load the retention holds.')
+    expect(screen.getByRole('alert').textContent).toContain('Could not load the legal holds.')
     expect(screen.queryByText(/No live holds/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /Retry/ }))
     expect(hook.mutate).toHaveBeenCalledTimes(1)
@@ -134,7 +134,7 @@ describe('HoldsCard — the list', () => {
 
 describe('HoldsCard — place a project hold', () => {
   function openForm() {
-    fireEvent.click(screen.getByRole('button', { name: 'Place hold' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Place legal hold' }))
     return document.querySelector('[data-retention-hold-form]') as HTMLElement
   }
 
@@ -148,7 +148,7 @@ describe('HoldsCard — place a project hold', () => {
     fireEvent.change(within(form).getByLabelText(/Reason/), { target: { value: '  Litigation sentinel  ' } })
     expect(within(form).getByText('19/500')).toBeInTheDocument()
     fireEvent.change(within(form).getByLabelText(/Expires/), { target: { value: '2027-01-31' } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Place hold' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Place legal hold' }))
 
     await waitFor(() => expect(service.placeRetentionHold).toHaveBeenCalledTimes(1))
     const [projectId, body] = service.placeRetentionHold.mock.calls[0]
@@ -168,7 +168,7 @@ describe('HoldsCard — place a project hold', () => {
     renderCard()
     const form = openForm()
     fireEvent.change(within(form).getByLabelText(/Reason/), { target: { value: 'Audit Q4 sentinel' } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Place hold' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Place legal hold' }))
     await waitFor(() => expect(service.placeRetentionHold).toHaveBeenCalledTimes(1))
     expect(service.placeRetentionHold.mock.calls[0][1]).toEqual({ entity_type: 'project', reason: 'Audit Q4 sentinel', expires_at: null })
   })
@@ -178,7 +178,7 @@ describe('HoldsCard — place a project hold', () => {
     renderCard()
     const form = openForm()
     fireEvent.change(within(form).getByLabelText(/Reason/), { target: { value: 'ab' } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Place hold' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Place legal hold' }))
     expect(within(form).getByRole('alert').textContent).toBe('A reason of 3 to 500 characters is required.')
     expect(service.placeRetentionHold).not.toHaveBeenCalled()
   })
@@ -189,7 +189,7 @@ describe('HoldsCard — place a project hold', () => {
     renderCard()
     const form = openForm()
     fireEvent.change(within(form).getByLabelText(/Reason/), { target: { value: 'Audit Q4 sentinel' } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Place hold' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Place legal hold' }))
     expect((await within(form).findByRole('alert')).textContent).toBe('expires_at must be in the future.')
     expect(hook.refresh).not.toHaveBeenCalled()
   })

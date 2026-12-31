@@ -31,7 +31,7 @@ import { RELEASE, releasesHandlers } from './production/fixtures-releases'
 test.use(PINNED_TALL)
 
 const ON = { test_case_lifecycle_v2: true, test_plan_runs: true }
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const blur = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
 
 for (const theme of THEMES) {

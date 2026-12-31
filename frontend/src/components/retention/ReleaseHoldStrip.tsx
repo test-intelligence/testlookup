@@ -81,7 +81,7 @@ export function PlaceHoldForm({
     setError(null)
     try {
       await placeRetentionHold(projectId, body)
-      toast.success(`Hold placed on ${targetName}`)
+      toast.success(`Legal hold placed on ${targetName}`)
       void refreshRetentionHolds(projectId)
       onPlaced()
     } catch (err) {
@@ -103,7 +103,7 @@ export function PlaceHoldForm({
       footer={(
         <>
           <button type="button" onClick={onClose} disabled={busy} className="btn-secondary btn-sm">Cancel</button>
-          <button type="submit" disabled={busy} className="btn-primary btn-sm">Place hold</button>
+          <button type="submit" disabled={busy} className="btn-primary btn-sm">Place legal hold</button>
         </>
       )}
     >
@@ -168,7 +168,7 @@ export default function ReleaseHoldStrip({ projectId, releaseId, releaseName, ho
   return (
     <section
       data-release-hold={held ? 'held' : 'none'}
-      aria-label="Retention hold"
+      aria-label="Legal hold"
       className={
         held
           ? 'space-y-1.5 rounded-md border border-[var(--ui-warning-bd)] bg-[var(--ui-warning-bg)] px-3 py-2'
@@ -192,7 +192,7 @@ export default function ReleaseHoldStrip({ projectId, releaseId, releaseName, ho
             onClick={() => setPlacing(true)}
             className="btn-secondary btn-sm ml-auto shrink-0 whitespace-nowrap"
           >
-            Place hold
+            Place legal hold
           </button>
         )}
       </div>
@@ -215,7 +215,7 @@ export default function ReleaseHoldStrip({ projectId, releaseId, releaseName, ho
           entityType="release"
           entityId={releaseId}
           targetName={releaseName}
-          title={`Place a hold on ${releaseName}`}
+          title={`Place a legal hold on ${releaseName}`}
           onClose={() => setPlacing(false)}
           onPlaced={() => {
             setPlacing(false)

@@ -278,7 +278,7 @@ export default function SummaryReportPage() {
       <>
         <PageHeader
           compact
-          title="Summary Report"
+          title="Reports"
           subtitle="Consolidated pass / fail / skip / flaky across every test suite for the active project."
           helpTopic={HELP_TOPIC}
         />
@@ -295,7 +295,7 @@ export default function SummaryReportPage() {
   if (reportError && !data) {
     return (
       <>
-        <PageHeader compact title="Summary Report" subtitle={`Project: ${project.name}`} helpTopic={HELP_TOPIC} />
+        <PageHeader compact title="Reports" subtitle={`Project: ${project.name}`} helpTopic={HELP_TOPIC} />
         <DataUnavailable error={reportError} onRetry={() => void retryReport()} testId="summary-data-unavailable" />
       </>
     )
@@ -304,7 +304,7 @@ export default function SummaryReportPage() {
   if (isLoading && !data) {
     return (
       <>
-        <PageHeader compact title="Summary Report" subtitle={`Project: ${project.name}`} helpTopic={HELP_TOPIC} />
+        <PageHeader compact title="Reports" subtitle={`Project: ${project.name}`} helpTopic={HELP_TOPIC} />
         <div className="flex items-center justify-center py-16"><LoadingSpinner size="lg" /></div>
       </>
     )
@@ -358,7 +358,7 @@ export default function SummaryReportPage() {
           what each aggregation counts is the toggle's tooltip, §2). */}
       <PageHeader
         compact
-        title="Summary Report"
+        title="Reports"
         subtitle={data ? runFactsLine(data) : `Project: ${project.name}`}
         helpTopic={HELP_TOPIC}
         actions={viewsMenu ? <SavedViewsMenu {...viewsMenu} variant="ghost" /> : undefined}

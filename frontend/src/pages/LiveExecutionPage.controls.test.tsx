@@ -49,7 +49,7 @@ function show(sessions: LiveSessionState[], recentEvents: Partial<LiveEvent>[] =
 /** The builds listed, in order. */
 const builds = () => screen.getAllByRole('row').slice(1).map((row) => row.querySelector('td .font-mono')?.textContent ?? row.textContent)
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
-const feed = () => screen.getByRole('complementary', { name: 'Pipeline events' })
+const feed = () => screen.getByRole('complementary', { name: 'Run events' })
 
 describe('the sessions table', () => {
   it('Build sorts numbers as numbers; Suite keeps the unnamed rows last both ways', () => {
@@ -89,7 +89,7 @@ describe('the sessions table', () => {
     search('by CARD')
     expect(builds()).toEqual(['main-10'])
     search('nothing like it')
-    expect(builds()).toEqual(['No sessions match the current filter.'])
+    expect(builds()).toEqual(['No runs match the current filter.'])
     search('  ')
     expect(builds()).toHaveLength(2)
   })
@@ -221,7 +221,7 @@ describe('the empty table opens Connect a test runner', () => {
     try {
       show([])
       const empty = screen.getByTestId('live-empty')
-      expect(empty).toHaveTextContent(/^No sessions in the last \d+ (days|hours)\. A run appears here while a test runner sends it\./)
+      expect(empty).toHaveTextContent(/^No runs in the last \d+ (days|hours)\. A run appears here while a test runner sends it\./)
       expect(empty).toHaveTextContent(
         "The runner's reporter needs a project key. An administrator creates one under Admin → Project → Streaming API keys.",
       )

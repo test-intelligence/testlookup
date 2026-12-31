@@ -37,7 +37,7 @@ async function openPipeline(page: Page) {
 test('/settings/audit: each pipeline event is an audit row at its own time, stable across a reload', async ({ page }) => {
   const { api, errors } = await openRollout(page, '/settings/audit', {
     handlers: AUDIT_PAGE,
-    ready: (p) => p.getByRole('heading', { name: 'Audit Dashboard', level: 1 }),
+    ready: (p) => p.getByRole('heading', { name: 'Audit dashboard', level: 1 }),
   })
   // The table lists the rows at their times (compact, UTC).
   await expect(page.getByText('Sep 17, 14:32')).toBeVisible()
@@ -54,7 +54,7 @@ test('/settings/audit: each pipeline event is an audit row at its own time, stab
   expect(await read()).toEqual(expected)
 
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Audit Dashboard', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Audit dashboard', level: 1 })).toBeVisible()
   await openPipeline(page)
   await expect(times).toHaveCount(2)
   expect(await read()).toEqual(expected)
@@ -71,7 +71,7 @@ test('/settings/integration-health: the pipeline shows no invented confidence', 
   ]
   const { api, errors } = await openRollout(page, '/settings/integration-health', {
     handlers: [...LAYOUT, ['/api/v1/integration-health/status', () => statuses]],
-    ready: (p) => p.getByRole('heading', { name: 'Integration Health', level: 1 }),
+    ready: (p) => p.getByRole('heading', { name: 'Integration health', level: 1 }),
   })
   await openPipeline(page)
   await expect(page.getByText('Health workflow')).toBeVisible()

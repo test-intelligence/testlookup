@@ -117,7 +117,7 @@ export default function StoragePage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="Data & Storage"
+        title="Data & storage"
         subtitle="Database connections, object storage, and vector store"
         helpTopic={HELP_TOPIC}
       />

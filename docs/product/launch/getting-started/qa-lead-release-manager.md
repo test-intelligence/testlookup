@@ -13,7 +13,7 @@ TestLookup records two different verdicts. Keep them apart from the start:
 | Rule | Gate policy, or built-in defaults | One fixed rule; two gate policy settings can make it stricter |
 | When | Computed for each run | Recorded when someone presses **Evaluate gate** |
 | Override | Yes, by a QA lead, with a reason | No. Evaluate again |
-| Page | **Release gate** | **Releases** |
+| Page | **Run gate** | **Releases** |
 
 ## Before you start
 
@@ -22,24 +22,24 @@ TestLookup records two different verdicts. Keep them apart from the start:
 
 | Action | Minimum role |
 |---|---|
-| Read Home, Inbox, the Release gate page, Trends and Reports | Any project member |
+| Read Home, Inbox, the Run gate page, Trends and Reports | Any project member |
 | Open the Releases page (read only) | `QA_ENGINEER` |
 | Create a release, add phases, link runs, press **Evaluate gate**, override a run decision, approve quarantine proposals, generate a compliance pack | `QA_LEAD` |
 | Create or publish a gate policy, unlink a run, delete a release | `ADMIN` |
 
-- **If your role is Release Manager.** `RELEASE_MANAGER` is a job role, not a rank. For pages and buttons that ask for a rank it counts as `VIEWER`. The [release manager guide](release-manager.md) covers what the role alone can do. With only that role you can read Home, the Release gate page and the Inbox queue, and you can read a release verdict through the CLI or the API. You do not see the Releases page and you cannot press **Evaluate gate** or **Override decision**. Ask an administrator to give you the `QA_LEAD` rank and keep Release Manager as an extra role, or agree with a QA lead that they press the buttons.
+- **If your role is Release Manager.** `RELEASE_MANAGER` is a job role, not a rank. For pages and buttons that ask for a rank it counts as `VIEWER`. The [release manager guide](release-manager.md) covers what the role alone can do. With only that role you can read Home, the Run gate page and the Inbox queue, and you can read a release verdict through the CLI or the API. You do not see the Releases page and you cannot press **Evaluate gate** or **Override decision**. Ask an administrator to give you the `QA_LEAD` rank and keep Release Manager as an extra role, or agree with a QA lead that they press the buttons.
 - **No language model is needed.** Every verdict in this guide is computed from recorded results. A model, when one is configured, only writes explanation text.
 
-## 1. Read today's state on Home and the Release gate page
+## 1. Read today's state on Home and the Run gate page
 
 1. Select your project in the top bar, then open **Home**.
 2. Read the banner at the top. It shows a readiness word (for example **No-Go**, "release blocked by unresolved failures"), the pass rate, **New failures · 24h** and the sample size.
 3. Scroll to **How this verdict is decided** at the bottom of the page and open it. The Home banner is a third reading: it covers the whole project over the selected window, and it is neither the run recommendation nor the release gate. With no published gate policy it uses its own built-in rule: Go at 95% or more with no open defects and at most 5 flaky tests, Conditional from 85% with at most 5 open defects, otherwise No-Go. It counts every open defect, whatever its severity.
-4. Open **Release gate** in the sidebar. It opens on the latest run of the project and shows the **Recommendation** for that run, its pass rate, a **Risk Score** from 0 to 100 and the thresholds in use, for example "Go under risk 20 and at 90% or more · No-Go at risk 55 or under 63%".
+4. Open **Run gate** in the sidebar. It opens on the latest run of the project and shows the **Recommendation** for that run, its pass rate, a **Risk Score** from 0 to 100 and the thresholds in use, for example "Go under risk 20 and at 90% or more · No-Go at risk 55 or under 63%".
 
-![The Release gate page for one run: a No-Go recommendation, risk score 40, the top blocker, the Override decision button and the Why tab](images/qa-lead-release-manager-run-recommendation.png)
+![The Run gate page for one run: a No-Go recommendation, risk score 40, the top blocker, the Override decision button and the Why tab](images/qa-lead-release-manager-run-recommendation.png)
 
-*The Release gate page for one run, after a deep investigation. It reads No-Go at risk 40 because the demo project has open Critical and High defects: the first of the two floors described below.*
+*The Run gate page for one run, after a deep investigation. It reads No-Go at risk 40 because the demo project has open Critical and High defects: the first of the two floors described below.*
 
 What drives the run recommendation:
 
@@ -47,7 +47,7 @@ What drives the run recommendation:
 - Pass rate below 63% (0.7 times the 90% minimum) or risk 55 or more gives `NO_GO`. Risk 20 or more, or pass rate below 90%, gives `CONDITIONAL_GO`. Otherwise `GO`.
 - Two floors can only lower the result. An open Critical or High defect in the project gives `NO_GO`. A failed or broken test that is not quarantined, and that nobody has confirmed as flaky or infrastructure, gives at best `CONDITIONAL_GO`.
 - "Evaluated with **system defaults**" means no gate policy is published. A new install has none. Only an administrator can create and publish one, under **Releases**, then **Gate policies**. QA leads can read that page.
-- A banner that starts with **Quick-look decision** means the recommendation was computed on the spot from the run's totals and is not stored. **Run deep investigation** opens the run's Analysis tab, where a `QA_ENGINEER` or higher can start one (or call `POST /api/v1/deep-investigate/<run-id>` with the JSON body `{}`). Deep investigation is on by default; an administrator can turn it off in the AI settings. When it finishes, the Release gate page reads "release decision" and the result is stored.
+- A banner that starts with **Quick-look decision** means the recommendation was computed on the spot from the run's totals and is not stored. **Run deep investigation** opens the run's Analysis tab, where a `QA_ENGINEER` or higher can start one (or call `POST /api/v1/deep-investigate/<run-id>` with the JSON body `{}`). Deep investigation is on by default; an administrator can turn it off in the AI settings. When it finishes, the Run gate page reads "release decision" and the result is stored.
 
 ## 2. Create a release
 
@@ -131,7 +131,7 @@ How to read the evidence:
 
 **Override a run recommendation.** This exists for single runs only, and only for a stored decision (after a deep investigation).
 
-1. Open **Release gate** for the run and press **Override decision**.
+1. Open **Run gate** for the run and press **Override decision**.
 2. Choose **Go**, **Conditional** or **No-Go**, type a reason, and press **Apply Override**.
 
 The page then shows the new value, the line "Original recommendation", and your reason. The **History** tab lists who changed what and when. The computed recommendation is kept. A gate policy can forbid a change from No-Go to Go or require approvals from other people, and an administrator can require them for the whole instance (`RELEASE_OVERRIDE_REQUIRED_APPROVALS`, default 0). When approvals are required, your override is filed as a request and applies once the other QA leads approve it.
@@ -156,7 +156,7 @@ Members below QA lead can see the run report queue but cannot accept or reject. 
 
 **Summary report.** Open **Reports**. The Summary Report covers one project over a window. Use the **⋯** menu for **Export PDF** and **Export Excel**. Any project member can export.
 
-**Share link.** On the **Release gate** page for a run, open **⋯** and choose **Share report**. Pick a layout (**Executive** or **Engineering**) and an expiry (1, 7, 14 or 30 days), then press **Create link**. The link opens that run's report read-only, without sign-in. If the run has not been analysed yet, the link starts working when its analysis finishes. It needs `QA_LEAD`, and it is the only share link in the product. There is no share link for a release, a dashboard or the Summary Report.
+**Share link.** On the **Run gate** page for a run, open **⋯** and choose **Share report**. Pick a layout (**Executive** or **Engineering**) and an expiry (1, 7, 14 or 30 days), then press **Create link**. The link opens that run's report read-only, without sign-in. If the run has not been analysed yet, the link starts working when its analysis finishes. It needs `QA_LEAD`, and it is the only share link in the product. There is no share link for a release, a dashboard or the Summary Report.
 
 **Email.** Trends has **Email report…** under **⋯** (QA lead), and **Digests & views** in the Admin area can send a digest for each release with its recorded verdict. Both need an SMTP server. `SMTP_ENABLED` is off by default, and while `AI_OFFLINE_MODE=true` a mail relay outside your network is refused unless an administrator has allow-listed it.
 

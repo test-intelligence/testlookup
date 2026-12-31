@@ -357,7 +357,7 @@ export default function SuitesPage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="Test Suites"
+        title="Suites"
         subtitle={hasDefaultRow
           ? 'Project-scoped groupings of test cases. The default suite catches new cases ingested without an explicit suite name.'
           : 'Project-scoped groupings of test cases. Tests that arrive without a suite name are filed in a default suite, created when the first one arrives.'}

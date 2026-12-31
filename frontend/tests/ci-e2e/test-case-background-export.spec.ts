@@ -56,7 +56,7 @@ const READY = { status: 'succeeded', row_count: 12345, bytes: 2_000_000, file_na
 /** The file itself: an attachment, so the browser saves it and the page stays where it is. */
 const FILE: ApiHandlers[number] = [FILE_API, () => respond(200, { saved: true }, { 'content-disposition': 'attachment; filename="test-cases.csv"' })]
 
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const rows = (p: Page) => p.locator('[data-primary] tbody tr[data-case-row]:not([data-in-page-row])')
 const exportButton = (p: Page) => p.getByRole('button', { name: 'Export', exact: true })
 

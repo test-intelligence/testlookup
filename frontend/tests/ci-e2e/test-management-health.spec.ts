@@ -35,7 +35,7 @@ import {
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const banner = (p: Page) => p.locator('[data-status-banner]').first()
 const insightsButton = (p: Page) => p.getByRole('button', { name: /^Insights/ })
 

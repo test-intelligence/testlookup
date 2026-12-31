@@ -102,7 +102,7 @@ test('Approve a quarantine → executing → Executed with its quarantined link 
   await expect(done.getByRole('link', { name: 'quarantined' })).toHaveAttribute('href', '/flaky?tab=quarantined')
   await done.getByTestId('agent-action-undo').click()
   const undo = page.getByTestId('agent-action-undo-confirm')
-  await expect(undo).toContainText('Undo "Quarantine checkout-retry"? The quarantine is released.')
+  await expect(undo).toContainText('Undo "Quarantine checkout-retry"? The quarantine is ended.')
   await undo.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(done).toContainText(`Undone by ${DECIDER}.`)
   await expect(done.getByTestId('agent-action-undo')).toHaveCount(0)

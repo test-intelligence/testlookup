@@ -24,7 +24,7 @@ const blur = (page: Page) => page.evaluate(() => (document.activeElement as HTML
 
 async function open(page: Page, theme: Theme, path: string) {
   const world = sharedStepsWorld()
-  const ready = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+  const ready = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
   const { api, errors } = await openRollout(page, path, { theme, handlers: world.handlers, ready, user: LIBRARY_USERS.QA_LEAD, flags: ON })
   const shot = async (name: string, selector: string) => {
     await networkQuiet(page, api)

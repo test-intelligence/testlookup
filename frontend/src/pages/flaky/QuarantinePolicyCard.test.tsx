@@ -79,7 +79,7 @@ describe('QuarantinePolicyCard', () => {
     expect(screen.getByLabelText('Detection threshold (failure %)')).toHaveValue(35)
     expect(screen.getByLabelText('Minimum runs')).toHaveValue(4)
     expect(screen.getByLabelText('Warn when more than this many tests are quarantined')).toHaveValue(8)
-    expect(screen.getByRole('checkbox', { name: /^Release automatically after/ })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: /^End quarantine automatically after/ })).not.toBeChecked()
     expect(screen.getByRole('spinbutton', { name: /consecutive passes/ })).toHaveValue(5)
     expect(screen.getByText('An internal TestLookup defect. No Jira issue is created.')).toBeInTheDocument()
     expect(card()).toHaveTextContent('3 of 8 active now.')
@@ -96,7 +96,7 @@ describe('QuarantinePolicyCard', () => {
     svc.update.mockResolvedValue(saved)
     renderCard()
     fireEvent.change(sla(), { target: { value: '7' } })
-    fireEvent.click(screen.getByRole('checkbox', { name: /^Release automatically after/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /^End quarantine automatically after/ }))
     fireEvent.click(save())
     await waitFor(() => expect(svc.update).toHaveBeenCalledTimes(1))
     expect(svc.update).toHaveBeenCalledWith('p1', {
@@ -134,7 +134,7 @@ describe('QuarantinePolicyCard', () => {
     ['Detection threshold (failure %)', '120', '0-100 %'],
     ['Minimum runs', '0', '1-1000 runs'],
     ['Warn when more than this many tests are quarantined', '-1', '0-1000 tests'],
-    ['Release after this many consecutive passes', '', '1-1000 passes'],
+    ['End quarantine after this many consecutive passes', '', '1-1000 passes'],
   ])('%s = %j blocks Save with the range beside the field', (label, value, range) => {
     renderCard()
     fireEvent.change(screen.getByLabelText(label), { target: { value } })

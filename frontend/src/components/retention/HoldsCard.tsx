@@ -10,7 +10,7 @@
  * `confirm(`. The page is ADMIN-only, so Release is shown on every live row;
  * the server re-checks the role on every write anyway.
  *
- * A failed read says `Could not load the retention holds.` — "No holds" is
+ * A failed read says `Could not load the legal holds.` — "No holds" is
  * only ever answered from a successful read. Every reason, label and name is
  * React text; an entity link is built from its id and type (`entityHref`).
  */
@@ -22,6 +22,7 @@ import ChipFilter from '@/pages/inbox/ChipFilter'
 import InlineFormSection from '@/components/ui/inPage/InlineFormSection'
 import { PANEL_TITLE_CLASS } from '@/components/ui/PanelHeader'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
+import GlossaryLink from '@/components/help/GlossaryLink'
 import { refreshRetentionHolds, useRetentionHolds } from '@/hooks/useRetentionHolds'
 import { placeRetentionHold, releaseRetentionHold } from '@/services/retentionHoldService'
 import type { HoldState, RetentionHold } from '@/types/retentionHolds'
@@ -85,7 +86,7 @@ function PlaceHoldForm({ projectId, projectName, onClose, onPlaced }: PlaceHoldF
         reason: reason.trim(),
         expires_at: expiryToIso(expires),
       })
-      toast.success('Hold placed on the whole project')
+      toast.success('Legal hold placed on the whole project')
       onPlaced()
     } catch (err) {
       setError(serverSentence(err, 'Could not place the hold.'))
@@ -96,7 +97,7 @@ function PlaceHoldForm({ projectId, projectName, onClose, onPlaced }: PlaceHoldF
 
   return (
     <InlineFormSection
-      title="Place a retention hold"
+      title="Place a legal hold"
       headingLevel={3}
       onClose={onClose}
       canClose={!submitting}
@@ -108,7 +109,7 @@ function PlaceHoldForm({ projectId, projectName, onClose, onPlaced }: PlaceHoldF
             Cancel
           </button>
           <button type="button" onClick={submit} disabled={submitting} className="btn-primary btn-sm">
-            {submitting ? 'Placing…' : 'Place hold'}
+            {submitting ? 'Placing…' : 'Place legal hold'}
           </button>
         </>
       }
@@ -176,7 +177,7 @@ function ReleaseForm({ projectId, hold, onClose, onReleased, onStale }: ReleaseF
     setError(null)
     try {
       await releaseRetentionHold(projectId, hold.id, reason.trim())
-      toast.success('Hold released')
+      toast.success('Legal hold released')
       onReleased()
     } catch (err) {
       setError(serverSentence(err, 'Could not release the hold.'))
@@ -307,7 +308,7 @@ export default function HoldsCard({ projectId, projectName }: HoldsCardProps) {
             id="retention-holds-heading"
             className={PANEL_TITLE_CLASS}
           >
-            Retention holds
+            Legal holds
           </h2>
         </div>
         <ChipFilter
@@ -325,11 +326,11 @@ export default function HoldsCard({ projectId, projectName }: HoldsCardProps) {
           disabled={placing}
           className="btn-secondary btn-sm ml-auto"
         >
-          Place hold
+          Place legal hold
         </button>
       </div>
       <p className="text-xs text-[var(--color-text-muted)]">
-        While a hold is live, nothing it covers is purged or deleted — scheduled purge, criteria
+        While a <GlossaryLink term="Legal hold">legal hold</GlossaryLink> is live, nothing it covers is purged or deleted — scheduled purge, criteria
         deletion, single-run delete, compliance-pack retire / delete, release delete and project reset
         all refuse. Only an admin can release a hold.
       </p>

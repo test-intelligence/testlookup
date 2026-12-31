@@ -51,7 +51,7 @@ function mount(sessions: LiveSessionState[], recentEvents: unknown[] = []) {
 }
 
 const table = () => screen.getByRole('table')
-const feed = () => screen.getByRole('complementary', { name: 'Pipeline events' })
+const feed = () => screen.getByRole('complementary', { name: 'Run events' })
 
 beforeEach(() => {
   localStorage.clear()
@@ -114,7 +114,7 @@ describe('D-89: the status strip says what it counts', () => {
     expect(screen.getByText('20 tests still to run')).toBeInTheDocument()
     expect(screen.queryByText(/tests in flight/)).toBeNull()
     const scope = document.querySelector('[data-live-strip-scope]')
-    expect(scope?.textContent).toBe('tests across 6 sessionsin the last 7 days')
+    expect(scope?.textContent).toBe('tests across 6 runsin the last 7 days')
   })
 })
 
@@ -137,10 +137,10 @@ describe('D-90: event cards name the test and use words', () => {
 })
 
 describe('D-94: the empty table names the window, not "active" sessions', () => {
-  it('reads "No sessions in the last 7 days"', () => {
+  it('reads "No runs in the last 7 days"', () => {
     mount([])
 
-    expect(within(table()).getByText(/^No sessions in the last 7 days\./)).toBeInTheDocument()
+    expect(within(table()).getByText(/^No runs in the last 7 days\./)).toBeInTheDocument()
     expect(screen.queryByText(/No active execution sessions/)).toBeNull()
   })
 })

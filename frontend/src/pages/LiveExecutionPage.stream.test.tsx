@@ -82,7 +82,7 @@ const show = () => render(
   </SWRConfig>,
 )
 const loaded = () => screen.findByRole('heading', { level: 1, name: 'Live' })
-const feed = () => screen.getByRole('complementary', { name: 'Pipeline events' })
+const feed = () => screen.getByRole('complementary', { name: 'Run events' })
 
 describe('the connection', () => {
   it('signs in with the token, shows each state, and comes back after 5 s asking for what it missed', async () => {
@@ -205,7 +205,7 @@ describe('the polling beside it', () => {
     reads.mockRejectedValue(new Error('503'))
     show()
     await loaded()
-    expect(screen.queryByText(/^No sessions in the last 7 days/)).toBeNull()
+    expect(screen.queryByText(/^No runs in the last 7 days/)).toBeNull()
   })
 
   it('it says why instead of any count; Retry and another window read again', async () => {

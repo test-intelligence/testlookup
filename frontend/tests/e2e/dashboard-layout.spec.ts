@@ -35,7 +35,7 @@ test.describe('Dashboard responsive layout', () => {
     // same-URL goto can race Firefox's final auth redirect and be aborted with
     // NS_BINDING_ABORTED before the layout assertion ever runs.
     await performRealLogin(page)
-    await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible()
   })
 
   test('gives the readiness verdict the full top row at xl width, with no workflow ribbon', async ({ page }) => {

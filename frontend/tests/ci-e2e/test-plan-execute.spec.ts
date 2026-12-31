@@ -23,7 +23,7 @@ const CASE_ID = 'c0ffee00-0000-4000-8000-000000000001'
 const CASE_TITLE = 'Pay by card with 3-D Secure'
 const EXECUTE = `/api/v1/test-management/plans/${PLAN_ID}/items/${ITEM_ID}/execute`
 
-const ready = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const ready = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 

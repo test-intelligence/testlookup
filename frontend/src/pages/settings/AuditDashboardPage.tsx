@@ -90,7 +90,7 @@ export default function AuditDashboardPage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="Audit Dashboard"
+        title="Audit dashboard"
         subtitle="Unified view of security actions, configuration changes, and tenant metrics."
         helpTopic={HELP_TOPIC}
         actions={

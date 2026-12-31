@@ -170,7 +170,7 @@ export default function AgentActivityPage() {
       {/* The agent filter stays where it was, right of the title (the header's actions slot). */}
       <PageHeader
         compact
-        title="Agent Activity"
+        title="Agent activity"
         subtitle="The governance ledger — every agent run with its trigger, spend, and the actions it proposed or took."
         helpTopic={HELP_TOPIC}
         actions={

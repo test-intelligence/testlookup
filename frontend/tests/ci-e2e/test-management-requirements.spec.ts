@@ -35,7 +35,7 @@ import {
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const pane = (p: Page) => p.locator('[data-case-panel]')
 const section = (p: Page) => pane(p).locator('[data-case-requirements]')
 const API = requirementsApi(tmCaseId(REQUIREMENTS_CASE))

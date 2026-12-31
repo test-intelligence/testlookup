@@ -168,7 +168,7 @@ describe('/deep-investigate — the run configuration', () => {
       data: { ...ESTIMATE_FIXTURE, gate: { allowed: false, reason_code: 'disabled', message: GATE_DISABLED, analysis_mode: 'auto', deep_investigation_enabled: false } },
     }))
     const verdict = renderPage()
-    expect(screen.queryByRole('button', { name: /Run Deep Analysis/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Deep analyse' })).toBeNull()
     expect(within(verdict).queryByRole('button', { name: /Run on all/ })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Run on selection' })).toBeNull()
     // The page's two notes (header + verdict), as for the toggle; the card states it too.
@@ -181,7 +181,7 @@ describe('/deep-investigate — the run configuration', () => {
   it('while the estimate loads the mode read decides (as before W14)', () => {
     vi.mocked(useDeepEstimate).mockReturnValue(idleSwr())
     renderPage()
-    expect(screen.getByRole('button', { name: /Run Deep Analysis/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Deep analyse' })).toBeInTheDocument()
     expect(screen.queryByTestId('deep-disabled-note')).toBeNull()
   })
 

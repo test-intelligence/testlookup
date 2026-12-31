@@ -121,7 +121,7 @@ One result can have several defects, and one defect can be on several results. Y
 
 ## What a Tester can and cannot do elsewhere
 
-**You can open** every sidebar page a Viewer can: **Home**, **Inbox**, **Runs**, **Failures**, **Flaky tests**, **Trends**, **Suites**, **Test cases**, **Reports** and **Release gate**. **Ask AI** appears only when its flag is on and the analysis mode uses a language model.
+**You can open** every sidebar page a Viewer can: **Home**, **Inbox**, **Runs**, **Failures**, **Flaky tests**, **Trends**, **Suites**, **Test cases**, **Reports** and **Run gate**. **Ask AI** appears only when its flag is on and the analysis mode uses a language model.
 
 **You can also**, in test plans:
 

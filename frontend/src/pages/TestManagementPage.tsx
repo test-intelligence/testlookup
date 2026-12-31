@@ -4324,7 +4324,7 @@ export default function TestManagementPage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="Test Case Management"
+        title="Test cases"
         subtitle={`Manage test cases, suites, plans and approvals${project ? ` for ${project.name}` : ' — All Projects'}`}
         helpTopic={HELP_TOPIC}
         tabs={<TestCasesTabBar value={activeTab} onChange={setTab} hidden={hiddenTabs} />}

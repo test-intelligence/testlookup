@@ -18,8 +18,8 @@ TestLookup has five ranks: Viewer, Tester, QA Engineer, QA Lead and Admin. Relea
 | What you want to do | With Release Manager as your only role |
 |---|---|
 | Read runs, failures, flaky tests, trends and reports in your projects | Yes, like a Viewer |
-| Read the run recommendation on the **Release gate** page | Yes |
-| Read a release verdict | Yes, on the **Release gate** page, with the CLI or through the API |
+| Read the run recommendation on the **Run gate** page | Yes |
+| Read a release verdict | Yes, on the **Run gate** page, with the CLI or through the API |
 | Open the **Releases** page or a release | No. It needs the QA Engineer rank |
 | Create or edit a release, add phases, link runs | No. QA Lead |
 | Press **Evaluate gate** or **Record gate verdict** | No. QA Lead |
@@ -41,7 +41,7 @@ The role's permission list in the code is longer than this table. It names permi
 ## 1. Sign in and find your way around
 
 1. Sign in and choose your project in the top bar.
-2. Look at the sidebar. With Release Manager as your only role you see **Home**, **Inbox**, **Runs**, **Failures**, **Flaky tests**, **Trends**, **Suites**, **Test cases**, **Reports** and **Release gate**. **Ask AI** appears only when it is turned on.
+2. Look at the sidebar. With Release Manager as your only role you see **Home**, **Inbox**, **Runs**, **Failures**, **Flaky tests**, **Trends**, **Suites**, **Test cases**, **Reports** and **Run gate**. **Ask AI** appears only when it is turned on.
 3. You do not see **Releases** or **Admin**. If you type the address of the Releases page, TestLookup sends you to **Home**.
 
 Role needed: any project member.
@@ -53,7 +53,7 @@ A release reads **Go**, **No-Go** or **Not evaluated**. There is no Conditional 
 **In the app**
 
 1. Choose the release in the release picker in the top bar. It reads **All releases** until you choose one.
-2. Open **Release gate** in the sidebar.
+2. Open **Run gate** in the sidebar.
 3. Read the line under the page header. It names the release and its recorded verdict, for example "release gate: No-Go · 2 blockers · decided 2 h ago". A release that nobody has evaluated reads "not evaluated yet".
 
 The large card below that line is a different reading. It is the recommendation for one test run, and it can read Go, Conditional or No-Go. Keep the two apart. The **Open release →** link next to the release line is shown only from the QA Engineer rank.
@@ -151,7 +151,7 @@ Role needed: any project member with an active account.
 
 ## 7. Read shared links and the Summary Report
 
-- **Share links.** A QA lead can create a link to one run's report on the **Release gate** page. The link opens without sign-in, so you can read one that is sent to you. You see **Share report** in the **⋯** menu too, but creating a link is refused below QA Lead. There is no share link for a release.
+- **Share links.** A QA lead can create a link to one run's report on the **Run gate** page. The link opens without sign-in, so you can read one that is sent to you. You see **Share report** in the **⋯** menu too, but creating a link is refused below QA Lead. There is no share link for a release.
 - **Summary Report.** Open **Reports**, then **Summary**. With a release chosen in the top bar, the report covers that release. Use **⋯** for **Export PDF** and **Export Excel**. The exported file carries the same release scope as the page.
 
 Role needed: any project member for the Summary Report. Nobody needs an account to open a share link.

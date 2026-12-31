@@ -40,7 +40,7 @@ async function open(page: Page, user: typeof ADMIN = ADMIN) {
   ]
   const opened = await openProductionPage(page, '/settings/audit', {
     theme: 'signal', now: NOW, me: user, user, projectId: PROJECT_ID, handlers,
-    ready: (p) => p.getByRole('heading', { level: 1, name: 'Audit Dashboard' }),
+    ready: (p) => p.getByRole('heading', { level: 1, name: 'Audit dashboard' }),
   })
   return { ...opened, sent, card: page.locator('[data-audit-protection]'), setBusy: (value: boolean) => { busy = value } }
 }

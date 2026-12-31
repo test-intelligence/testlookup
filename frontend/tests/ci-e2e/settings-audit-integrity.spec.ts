@@ -37,7 +37,7 @@ async function open(page: Page, first: AuditIntegrity) {
       }, 'POST'],
       ...AUDIT_PAGE,
     ],
-    ready: (p) => p.getByRole('heading', { level: 1, name: 'Audit Dashboard' }),
+    ready: (p) => p.getByRole('heading', { level: 1, name: 'Audit dashboard' }),
   })
   return { ...opened, card: page.locator('[data-audit-integrity]'), started: () => started }
 }

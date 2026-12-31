@@ -465,7 +465,7 @@ export default function ValueMetricsPage() {
   const header = (
     <PageHeader
       compact
-      title="Value Metrics"
+      title="Value"
       helpTopic={HELP_TOPIC}
       actions={
         <>

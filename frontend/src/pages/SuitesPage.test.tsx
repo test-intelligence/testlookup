@@ -312,7 +312,7 @@ describe('SuitesPage — run columns (P4)', () => {
     expect(primaries).toHaveLength(1)
     expect(within(primaries[0] as HTMLElement).getByRole('table')).toBeInTheDocument()
     expect(document.querySelector('[data-page-header]')).toHaveAttribute('data-compact', 'true')
-    expect(screen.getByRole('button', { name: 'Help: Test Suites' })).toHaveAttribute('data-help-topic', 'concepts')
+    expect(screen.getByRole('button', { name: 'Help: Suites' })).toHaveAttribute('data-help-topic', 'concepts')
   })
 
   it('a suite no run reports by name (the default catch-all): every run cell a dash, never 0 %', () => {

@@ -76,7 +76,7 @@ export default function BillingPage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="LLM Cost Budget"
+        title="LLM cost budget"
         helpTopic={HELP_TOPIC}
         actions={<ExperimentalBadge />}
         subtitle={`Current period: ${formatDate(overview.period_start)} — ${formatPeriodEnd(overview.period_end)}`}

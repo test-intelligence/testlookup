@@ -17,12 +17,12 @@ The sidebar is grouped into sections. What you see depends on your role: a viewe
 | **Suites** | `/suites` | | Everyone |
 | **Test cases** | `/test-management` | | Everyone |
 | **Reports** | `/reports/summary` | Summary, Value | Everyone |
-| **Release gate** | `/release-gate` | | Everyone |
+| **Run gate** | `/release-gate` | | Everyone |
 | **Releases** | `/releases` | Releases, Gate policies (QA lead and administrator) | QA engineer and above |
 | **Ask AI** | `/chat` | | Everyone, when Ask AI is available (see below) |
 | **Admin** | `/settings` | | QA lead and administrator |
 
-The section labels above the items are **INVESTIGATE** (Runs, Failures, Flaky tests), **QUALITY** (Trends, Suites, Test cases, Reports), **RELEASE** (Release gate, Releases) and **ASSIST** (Ask AI). **Home** is titled **Dashboard** once open.
+The section labels above the items are **INVESTIGATE** (Runs, Failures, Flaky tests), **QUALITY** (Trends, Suites, Test cases, Reports), **RELEASE** (Run gate, Releases) and **ASSIST** (Ask AI). Each page is titled as its sidebar item or tab is.
 
 Two items carry a live badge: **Inbox** shows how many failures are assigned to you, and **Runs** shows how many runs are streaming right now.
 

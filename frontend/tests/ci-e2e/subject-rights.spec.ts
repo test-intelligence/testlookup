@@ -76,7 +76,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 1440, height: 900
 
     test('Users: no Personal data on a service, synthetic or own row; an erased row reads "Erased user" with no other action', async ({ page }) => {
       const world = subjectRightsWorld()
-      const { api, errors } = await openRollout(page, '/users', { handlers: world.handlers, ready: h1('User Management'), user: ADMIN })
+      const { api, errors } = await openRollout(page, '/users', { handlers: world.handlers, ready: h1('Users'), user: ADMIN })
       await expect(personalData(page, SUBJECT.username)).toBeVisible()
       for (const row of [SERVICE, SYNTHETIC, ADMIN_ROW]) {
         await expect(userRow(page, row.id)).toBeVisible()
@@ -98,7 +98,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 1440, height: 900
     test('Personal data: a blocker is listed and keeps "Erase permanently" disabled on the exact username', async ({ page }) => {
       const blocked = erasurePreview({ blockers: [{ code: 'export_blocks_erasure', message: "An export of this person's data is still running; erase after it finishes." }] })
       const world = subjectRightsWorld({ previews: { [SUBJECT.id]: blocked } })
-      const { api, errors } = await openRollout(page, '/users', { handlers: world.handlers, ready: h1('User Management'), user: ADMIN })
+      const { api, errors } = await openRollout(page, '/users', { handlers: world.handlers, ready: h1('Users'), user: ADMIN })
       await personalData(page, SUBJECT.username).click()
       await expect(section(page).getByText("An export of this person's data is still running; erase after it finishes.", { exact: true })).toBeVisible()
       await confirmInput(page).fill(SUBJECT.username)
@@ -111,7 +111,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 1440, height: 900
 
     test('Personal data: the exact username enables Erase → the phase line → erase_done → the row reads erased', async ({ page }) => {
       const world = subjectRightsWorld()
-      const { api, errors } = await openRollout(page, '/users', { handlers: world.handlers, ready: h1('User Management'), user: ADMIN })
+      const { api, errors } = await openRollout(page, '/users', { handlers: world.handlers, ready: h1('Users'), user: ADMIN })
       await personalData(page, SUBJECT.username).click()
       await expect(section(page).getByText('6 changes · 4 kept · 2 open items', { exact: true })).toBeVisible()
       await expect(section(page).getByText('not counted (took too long)', { exact: true })).toBeVisible()

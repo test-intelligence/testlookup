@@ -138,7 +138,7 @@ for (const user of [VIEWER, TESTER]) {
   test(`/live as ${user.role} with no session: the empty line tells how to start a run`, async ({ page }) => {
     const opened = await openLive(page, [], user)
     await expect(bodyRows(page)).toHaveCount(1)
-    await expect(bodyRows(page)).toContainText('No sessions in the last 30 days. A run appears here while a test runner sends it.')
+    await expect(bodyRows(page)).toContainText('No runs in the last 30 days. A run appears here while a test runner sends it.')
     await expect(bodyRows(page)).toContainText("The runner's reporter needs a project key. An administrator creates one under Admin → Project → Streaming API keys.")
     // Issue 987: the empty table opens the guide that sat collapsed at the bottom of the page.
     const guide = page.locator('#connect-a-test-runner details')
@@ -154,7 +154,7 @@ for (const user of [VIEWER, TESTER]) {
   test(`/live as ${user.role} with sessions: both rows listed, one active run; a search with no match says so`, async ({ page }) => {
     const opened = await openLive(page, [RUNNING, COMPLETED], user)
     await expect(bodyRows(page)).toHaveCount(2)
-    await expect(page.getByText('No sessions in the last 30 days.', { exact: false })).toHaveCount(0)
+    await expect(page.getByText('No runs in the last 30 days.', { exact: false })).toHaveCount(0)
     // Newest first (sorted by start): the running run, then the finished one, each linked to its run.
     await expect(bodyRows(page).nth(0).getByRole('link', { name: 'build-1042', exact: true })).toHaveAttribute('href', `/runs/${RUNNING.test_run_id}`)
     await expect(bodyRows(page).nth(1).getByRole('link', { name: 'build-1041', exact: true })).toHaveAttribute('href', `/runs/${COMPLETED.test_run_id}`)
@@ -168,7 +168,7 @@ for (const user of [VIEWER, TESTER]) {
 
     await page.getByPlaceholder('Search runs…').fill('no-such-build-zzz')
     await expect(bodyRows(page)).toHaveCount(1)
-    await expect(bodyRows(page)).toHaveText('No sessions match the current filter.')
+    await expect(bodyRows(page)).toHaveText('No runs match the current filter.')
     await page.getByPlaceholder('Search runs…').fill('')
     await expect(bodyRows(page)).toHaveCount(2)
     await expectCleanEnd(page, opened, user.role)

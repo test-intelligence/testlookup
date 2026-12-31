@@ -257,7 +257,7 @@ function fireObservabilityTab() {
 describe('the settings page template (UX redesign P5)', () => {
   it('has the compact header with the route help topic; Export CSV stays its one action', () => {
     renderPage()
-    expectTemplateHeader('Audit Dashboard', '/settings/audit')
+    expectTemplateHeader('Audit dashboard', '/settings/audit')
     expect(screen.getByRole('button', { name: 'Export CSV' }).closest('[data-page-header]')).not.toBeNull()
   })
 })

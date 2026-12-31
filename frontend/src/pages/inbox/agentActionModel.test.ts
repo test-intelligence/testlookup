@@ -130,7 +130,7 @@ describe('the confirm and undo questions', () => {
   })
 
   it('names what the undo restores, per type; Undo only on executed + reversible', () => {
-    expect(undoSentence(row({ status: 'executed' })).sentence).toBe('Undo "Quarantine checkout-retry"? The quarantine is released.')
+    expect(undoSentence(row({ status: 'executed' })).sentence).toBe('Undo "Quarantine checkout-retry"? The quarantine is ended.')
     expect(undoSentence(row({ canonical_type: 'failure.reassign', title: 'R' })).tail).toBe('The previous assignee is restored.')
     expect(undoSentence(row({ canonical_type: 'defect.promote', title: 'D' })).tail).toBe('The defect is closed as Invalid.')
     expect(canUndo(row({ status: 'executed' }))).toBe(true)

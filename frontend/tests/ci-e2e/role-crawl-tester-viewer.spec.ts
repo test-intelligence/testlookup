@@ -112,13 +112,13 @@ interface CrawlRoute {
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const h1 = (name: string) => (p: Page) => p.getByRole('heading', { level: 1, name, exact: true })
 const headerH1 = (p: Page) => p.locator('[data-page-header] h1')
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const attributionRow = (p: Page) => p.locator('[data-primary]').getByRole('row').filter({ hasText: 'Hotfix branches' })
 const suiteRow = (p: Page) =>
   p.locator('[data-primary] tbody > tr:not([data-in-page-row])').filter({ has: p.locator('[data-suite-name]', { hasText: LEGACY_SUITE_NAME }) })
 
 const ROUTES: CrawlRoute[] = [
-  { route: '/overview', path: '/overview', handlers: () => OVERVIEW_ON, ready: h1('Dashboard') },
+  { route: '/overview', path: '/overview', handlers: () => OVERVIEW_ON, ready: h1('Home') },
   { route: '/runs', path: '/runs', handlers: () => RUNS_PAGE, ready: (p) => p.locator('[data-status-banner]') },
   { route: '/runs/:id', path: `/runs/${RUN_ID}`, handlers: () => RUN_PAGE, ready: (p) => p.locator('[data-primary] table') },
   { route: '/runs/:id/tests/:testId', path: TEST_CASE_PATH, handlers: () => TEST_CASE, ready: h1(TEST_CASE_NAME) },
@@ -191,7 +191,7 @@ const ROUTES: CrawlRoute[] = [
     route: '/suites',
     path: '/suites',
     handlers: () => suitesInPageWorld().handlers,
-    ready: h1('Test Suites'),
+    ready: h1('Suites'),
     actions: [
       // POST /suites: `backend/app/routers/suites.py:217` (QA_ENGINEER).
       { name: 'New suite', floor: 'QA_ENGINEER', trigger: (p) => p.getByRole('button', { name: 'New suite' }) },

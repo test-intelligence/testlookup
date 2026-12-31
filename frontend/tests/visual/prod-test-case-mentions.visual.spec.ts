@@ -19,7 +19,7 @@ import { EDIT_CASE, TESTER, testCaseEditingWorld } from './production/fixtures-t
 test.use(PINNED)
 
 const CASE_ID = tmCaseId(EDIT_CASE)
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const caseRow = (p: Page) => p.locator(`[data-primary] tbody tr[data-case-row="${CASE_ID}"]:not([data-in-page-row])`)
 const pane = (p: Page) => p.locator('[data-case-panel]')
 const blur = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())

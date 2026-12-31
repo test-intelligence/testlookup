@@ -51,7 +51,7 @@ test('equal-count builds with different errors are different groups, titled by t
   expect(chip240?.trim()).toBeTruthy()
   expect(chip239?.trim(), 'build 239 is not in build 240\'s group').not.toBe(chip240?.trim())
   // D-46: the hover text is the error, then how many builds failed this way (a group of one says nothing more).
-  await expect(chip(b240.id)).toHaveAttribute('title', `${SIGNATURE.assertion.label} (4 builds failed this way)`)
+  await expect(chip(b240.id)).toHaveAttribute('title', `${SIGNATURE.assertion.label} (4 runs failed this way)`)
   await expect(chip(b239.id)).toHaveAttribute('title', SIGNATURE.npe.label)
   // A passed build has no chip.
   await expect(page.locator(`#run-row-${runs[2].id} [data-signature-chip]`)).toHaveCount(0)

@@ -26,7 +26,7 @@ import { CASES_API, EXPORT_V2_API, LIBRARY_USERS } from '../visual/production/fi
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
 const ON = { test_case_lifecycle_v2: true, test_case_folders: true }
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const tree = (page: Page) => page.locator('[data-folder-tree]')
 const row = (page: Page, path: string) => page.locator(`[data-folder-row="${path}"]`)
 const caseRows = (page: Page) => page.locator('[data-primary] tbody tr[data-case-row]:not([data-in-page-row])')

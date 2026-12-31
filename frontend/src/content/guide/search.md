@@ -30,7 +30,7 @@ A semantic or hybrid search never leaves you with an empty page because the inde
 
 The mode code in the Results header shows the mode that actually answered. A semantic or hybrid search samples the most relevant matches, so its counts are lower bounds (*at least*).
 
-Semantic search compares the embeddings of your words with those of each test result, made by the embedding model in use (**Admin → AI → AI configuration → Embedding**; the bundled MiniLM model unless an administrator chose another). Semantic matching is also used elsewhere: grouping similar failures into clusters, recalling earlier analyses of similar failures for the analysis pipeline and for [Ask AI](/docs/ask-ai), and [generating test cases from your documents](/docs/test-management). Without the vector store those features fall back to keyword matching and say so rather than failing.
+Semantic search compares the embeddings of your words with those of each test result, made by the embedding model in use (**Admin → AI → AI configuration → Embedding**; the bundled MiniLM model unless an administrator chose another). Semantic matching is also used elsewhere: grouping similar failures into [clusters](/docs/concepts#c), recalling earlier analyses of similar failures for the [analysis pipeline](/docs/concepts#a) and for [Ask AI](/docs/ask-ai), and [generating test cases from your documents](/docs/test-management). Without the vector store those features fall back to keyword matching and say so rather than failing.
 
 ## Filters
 
@@ -80,7 +80,7 @@ A failed or broken test result has a **Similar failures** tab on its full page. 
 
 ## Index status
 
-The **Searchable data** card on the right lists the six kinds global search covers, each a keyword match over its own table with its row count (for **Flaky**, the open quarantine requests: flaky tests themselves are found from run history), and a separate line for the **semantic index**, which holds test results only: **Ready** with its document count and when it was last written, **Not configured** (no vector store answers here), **Unavailable** or **Unknown**.
+The **Searchable data** card on the right lists the six kinds global search covers, each a keyword match over its own table with its row count (for **Flaky**, the open [quarantine](/docs/concepts#q) requests: flaky tests themselves are found from run history), and a separate line for the **semantic index**, which holds test results only: **Ready** with its document count and when it was last written, **Not configured** (no vector store answers here), **Unavailable** or **Unknown**.
 
 The headline above the results counts the rows keyword search covers in the five kinds stored one row per item (tests, runs, suites, defects and releases). The semantic index's document count, test results only, is shown beside it as **Semantic index (tests)** with when it was last written.
 
@@ -107,7 +107,7 @@ Ranking reflects how well a result matches your words, not a probability. A high
 ## Limitations
 
 - Keyword search does not match a failure described in different words. Use **Semantic** on Tests, or search for a distinctive part of the error message, the test name or the build number.
-- Semantic matches from a small embedding model can look odd for short or generic queries; the ranking is relative, not a verdict.
+- Semantic matches from a small embedding model can look odd for short or generic queries; the ranking is relative, not a [verdict](/docs/concepts#v).
 - Very short queries match a lot.
 - An index that has not been rebuilt after bulk deletion may briefly return stale entries.
 

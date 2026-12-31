@@ -99,7 +99,7 @@ export default function AIEvalDashboardPage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="AI Evaluation Dashboard"
+        title="AI evaluation"
         subtitle="Measure AI output quality: precision, recall, agreement, and drift over time."
         helpTopic={HELP_TOPIC}
       />

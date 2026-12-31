@@ -29,11 +29,11 @@ What you can do yourself, and what you ask an administrator for:
 
 ## 1. See who can do what
 
-1. Open **Admin → Security & access → Users**. The page needs QA Lead. Its **Users** tab lists accounts and its **Project access** tab lists the members of each project.
+1. Open **Admin → Security & access → Users**. The page needs QA Lead. Its **Users** tab lists accounts and its **Members & access** tab lists the members of each project.
 2. Read the roles. There are five ranks, lowest first: **Viewer**, **Tester**, **QA Engineer**, **QA Lead**, **Admin**. Each rank includes everything below it.
 3. Note the four job roles: **Release Manager**, **Project Manager**, **Product Manager**, **Developer**. A job role is not a rank. On every page or action that asks for a rank, it counts as Viewer. A person can hold job roles as **Extra roles** on top of a rank, and they add permissions only.
 4. Check both levels for each person. A person has a role on the instance and a role in each project. To change something in a project, both must allow it, so the lower of the two decides. A QA Lead on the instance who is a Viewer in one project can only read there. An instance Admin is not lowered.
-5. To add someone to a project, open **Project access**, choose the project and select **Add Member**. The page shows **Add Member** and the role menu to an Admin only. The API accepts a QA Lead for both, but the page has no control for it.
+5. To add someone to a project, open **Members & access**, choose the project and select **Add Member**. The page shows **Add Member** and the role menu to an Admin only. The API accepts a QA Lead for both, but the page has no control for it.
 
 Limits on what a QA Lead can grant:
 
@@ -93,8 +93,8 @@ Things to build into your own process:
 
 ## 5. Report
 
-- **Summary report.** Open **Reports**. The **Summary Report** covers one project. Its **⋯** menu has **Export PDF** and **Export Excel**, and a background version of each for large reports. Any project member can open and export it.
-- **Shared report links.** On the **Release gate** page for a run, **Share report** creates a link that opens that run's report without sign-in. Choose **Executive** or **Engineering** and an expiry of 1, 7, 14 or 30 days. Creating a link needs QA Lead, because the report leaves the product. A link can be revoked.
+- **Summary report.** Open **Reports**. The summary report covers one project. Its **⋯** menu has **Export PDF** and **Export Excel**, and a background version of each for large reports. Any project member can open and export it.
+- **Shared report links.** On the **Run gate** page for a run, **Share report** creates a link that opens that run's report without sign-in. Choose **Executive** or **Engineering** and an expiry of 1, 7, 14 or 30 days. Creating a link needs QA Lead, because the report leaves the product. A link can be revoked.
 - **Digests.** Open **Admin → Integrations → Digests & views** (QA Lead). A digest subscription has a schedule (**Weekly**, **Daily**, **Per Run**, **Per Release** or **Per Suite**, and **Weekly Retro** where that feature is on) and a channel (**Email**, **Slack** or **Teams**). A digest for a release quotes the recorded verdict and reads "not evaluated yet" for a release nobody has evaluated. Email needs a mail server, and `SMTP_ENABLED` is off by default.
 - **Compliance pack.** On a release, **Generate pack** (QA Lead) stores a ZIP of the evidence behind the decision on that one release: the release, the run, the run decision, the release verdict, the policy in force, the decision trail, failure clusters, defects, audit events, agent activity and analysis history. The ZIP holds a manifest with a SHA-256 digest of every other file, and a signature over that manifest made with your deployment's own key. **Verify** checks a stored pack, and **ZIP** downloads it. Generating needs the `release_compliance_pack` flag, which follows the same new-install rule as the phase flag above.
 
@@ -102,7 +102,7 @@ A compliance pack is a signed bundle of the evidence behind one release decision
 
 ## 6. Check the audit trail
 
-1. Open **Admin → Security & access → Audit dashboard**. The page is titled **Audit Dashboard** and needs QA Lead.
+1. Open **Admin → Security & access → Audit dashboard**. The page needs QA Lead.
 2. On the **Audit Events** tab, filter by category and by the last 7, 14, 30 or 90 days. The categories are access, settings, test management, identity, notification, release and report.
 3. **Export CSV** needs Admin. One file holds up to 50,000 events.
 4. Open **Admin → Security & access → Activity log**. This is the activity ledger of one project: the events in order. Any project member can read a project's activity through the API, the page is in the Admin area, and **Export CSV** there needs QA Lead in that project.
@@ -134,7 +134,7 @@ Retention is set for each project in **Admin → Project → Retention & purge**
 - The log of settings changes, which also holds the record of each purge, is never purged.
 - A compliance pack is kept for 2,557 days by default, on its own date.
 
-**Holds.** A hold keeps records from the purge and from deletion. A QA Lead can place one, signed in, on a release (**Place hold** on the release) or on a compliance pack (**Hold**), with a reason of 3 to 500 characters and an optional expiry. An Admin can also hold a whole project under **Retention holds** on the retention page. The API takes a hold on a project or a run from a QA Lead too. Only an Admin releases a hold. An expired hold stops applying.
+**Holds.** A hold keeps records from the purge and from deletion. A QA Lead can place one, signed in, on a release (**Place legal hold** on the release) or on a compliance pack (**Legal hold**), with a reason of 3 to 500 characters and an optional expiry. An Admin can also hold a whole project under **Legal holds** on the retention page. The API takes a hold on a project or a run from a QA Lead too. Only an Admin releases a hold. An expired hold stops applying.
 
 ## What you have now
 

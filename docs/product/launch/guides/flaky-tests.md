@@ -212,8 +212,8 @@ The command reads only the manifest, at the moment it runs. So it also clears a 
 
 A quarantine is meant to be temporary. Four things can end or renew it.
 
-- **A QA lead releases it.** On the **Quarantined** tab click **Release**, add **Release notes (optional)** and click **Confirm release**. The status becomes `RELEASED`.
-- **The pass streak.** After each finished run that contains the test, TestLookup counts consecutive runs in which the test passed. Any failure resets the count to 0. At 20 runs (the policy's value) the row shows **Ready to promote** and a **Promote out** button, which releases it in one click. If the policy has automatic release switched on, the test is released without anyone clicking.
+- **A QA lead releases it.** On the **Quarantined** tab click **End quarantine**, add **Notes on ending the quarantine (optional)** and click **End quarantine**. The status becomes `RELEASED`.
+- **The pass streak.** After each finished run that contains the test, TestLookup counts consecutive runs in which the test passed. Any failure resets the count to 0. At 20 runs (the policy's value) the row shows **Ready to end quarantine** and an **End quarantine now** button, which ends it in one click. If the policy has automatic release switched on, the test is released without anyone clicking.
 - **The recheck.** One day before the window ends, the nightly job sets the status to `RECHECK_SCHEDULED` and counts the passed and failed results since the quarantine started. The request holds this status only for the moment between the two steps of the job.
   - Fewer than 10: the status goes back to `QUARANTINED`, the window is reset to end 7 days from now, and the request is checked again a day before that.
   - 10 or more, and under 10% failed: `RELEASED` automatically.
@@ -234,8 +234,8 @@ Open the **Policy** tab. Everyone in the project can read it. A QA lead can chan
 |---|---|---|---|
 | SLA (days a test may stay quarantined) | `sla_days` | 14 | 1 to 365 |
 | File an internal defect when a quarantine is approved | `auto_create_defect` | Off | |
-| Release automatically after N consecutive passes (checkbox) | `auto_promote` | Off | |
-| Release automatically after N consecutive passes (number) | `promote_after_passes` | 20 | 1 to 1000 |
+| End quarantine automatically after N consecutive passes (checkbox) | `auto_promote` | Off | |
+| End quarantine automatically after N consecutive passes (number) | `promote_after_passes` | 20 | 1 to 1000 |
 | Detection threshold (failure %) | `detection_flip_rate_threshold` | 20% (0.20) | 0 to 1 |
 | Minimum runs | `detection_min_runs` | 10 | 1 to 1000 |
 | Warn when more than this many tests are quarantined | `max_active_quarantined` | 8 | 0 to 1000, 0 is no limit |

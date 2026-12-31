@@ -26,7 +26,7 @@ async function open(page: Page, role: 'QA_LEAD' | 'TESTER' = 'QA_LEAD') {
   const world = planDeleteWorld()
   const { api, errors } = await openRollout(page, '/test-management?tab=plans', {
     handlers: world.handlers, user: LIBRARY_USERS[role], flags: { test_case_lifecycle_v2: true },
-    ready: (p) => p.getByRole('heading', { name: 'Test Case Management', level: 1 }),
+    ready: (p) => p.getByRole('heading', { name: 'Test cases', level: 1 }),
   })
   return { world, api, errors }
 }

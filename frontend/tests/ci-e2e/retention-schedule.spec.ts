@@ -49,7 +49,7 @@ async function rowSlack(row: Locator): Promise<number> {
 
 async function open(page: Page, options: RetentionExportWorldOptions = {}) {
   const world = retentionExportWorld({ role: 'ADMIN', ...options })
-  const opened = await openRollout(page, '/settings/retention', { handlers: world.handlers, ready: h1('Retention & Purge'), user: world.user })
+  const opened = await openRollout(page, '/settings/retention', { handlers: world.handlers, ready: h1('Retention & purge'), user: world.user })
   await expect(saveButton(page)).toBeVisible()
   await networkQuiet(page, opened.api)
   return { world, ...opened }

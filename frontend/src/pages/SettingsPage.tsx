@@ -83,7 +83,7 @@ export default function SettingsPage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="Settings"
+        title="Admin"
         subtitle="Your account, the project, its integrations and the AI"
         helpTopic={helpTopicParam('/settings')}
       />

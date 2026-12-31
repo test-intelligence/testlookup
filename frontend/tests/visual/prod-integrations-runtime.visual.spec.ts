@@ -114,7 +114,7 @@ for (const theme of THEMES_WITH_PAPER) {
   test(`the per-project integration rows — ${theme}`, async ({ page }) => {
     // No paused webhook in this world: the region is the project rows alone (the paused section has its own).
     const world = integrationHealthWorld({ viewer: 'ADMIN', pausedWebhook: false })
-    const { api, errors } = await openRollout(page, '/settings/integration-health', { theme, handlers: world.handlers, ready: h1('Integration Health'), user: ADMIN })
+    const { api, errors } = await openRollout(page, '/settings/integration-health', { theme, handlers: world.handlers, ready: h1('Integration health'), user: ADMIN })
     await expect(healthRow(page, 'GitLab · API Gateway')).toContainText('Not probed yet')
     const section = page.locator('[data-health-project-rows]')
     await expect(section.locator('[data-health-row]')).toHaveCount(3)
@@ -127,7 +127,7 @@ for (const theme of THEMES_WITH_PAPER) {
 
   test(`the paused webhooks section — ${theme}`, async ({ page }) => {
     const world = integrationHealthWorld({ viewer: 'ADMIN' })
-    const { api, errors } = await openRollout(page, '/settings/integration-health', { theme, handlers: world.handlers, ready: h1('Integration Health'), user: ADMIN })
+    const { api, errors } = await openRollout(page, '/settings/integration-health', { theme, handlers: world.handlers, ready: h1('Integration health'), user: ADMIN })
     const section = page.locator('section[data-health-paused-webhooks]')
     await expect(healthRow(page, `Webhook ${PAUSED_WEBHOOK_NAME} · Checkout`).locator('[data-health-paused-line]')).toHaveText('Paused after 3 consecutive failures (threshold 3)')
     await blur(page)
@@ -139,7 +139,7 @@ for (const theme of THEMES_WITH_PAPER) {
   // ── /settings/webhooks (INT-07) ──
   test(`a subscription the breaker paused — ${theme}`, async ({ page }) => {
     const world = webhooksBreakerWorld()
-    const { api, errors } = await openRollout(page, '/settings/webhooks', { theme, handlers: world.handlers, ready: h1('Outbound Webhooks'), user: QA_LEAD })
+    const { api, errors } = await openRollout(page, '/settings/webhooks', { theme, handlers: world.handlers, ready: h1('Outbound webhooks'), user: QA_LEAD })
     const card = page.locator('div.space-y-2 > div').filter({ has: page.getByRole('button', { name: `Delete ${PAUSED_WEBHOOK.name}` }) })
     await expect(card.getByRole('button', { name: 'Re-enable' })).toBeVisible()
     await expect(card.getByText(/^Paused after 3 consecutive failures/)).toBeVisible()

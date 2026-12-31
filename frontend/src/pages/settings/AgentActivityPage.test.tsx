@@ -154,7 +154,7 @@ describe('AgentActivityPage — the settings page template (UX redesign P5)', ()
   it('replaces the page-local h1 with the compact header; the agent filter stays beside the title', async () => {
     await mockRuns([ENTRY])
     renderPage()
-    expectTemplateHeader('Agent Activity', '/settings/agent-activity')
+    expectTemplateHeader('Agent activity', '/settings/agent-activity')
     const filter = screen.getByLabelText('Filter by agent')
     expect(filter.closest('[data-page-header]')).not.toBeNull()
   })

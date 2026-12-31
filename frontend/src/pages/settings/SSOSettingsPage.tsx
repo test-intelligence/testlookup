@@ -194,7 +194,7 @@ export default function SSOSettingsPage() {
   if (!isAdmin) {
     return (
       <div className="space-y-4">
-        <PageHeader compact title="SSO & Identity Management" helpTopic={HELP_TOPIC} />
+        <PageHeader compact title="SSO & identity" helpTopic={HELP_TOPIC} />
         <EmptyState
           title="Admin access required"
           description="Only administrators can manage single sign-on, SCIM provisioning and identity events."
@@ -207,7 +207,7 @@ export default function SSOSettingsPage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="SSO & Identity Management"
+        title="SSO & identity"
         subtitle="Configure SAML or OIDC single sign-on, manage SCIM provisioning tokens, and monitor identity events."
         helpTopic={HELP_TOPIC}
       />

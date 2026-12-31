@@ -36,7 +36,7 @@ import {
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const rows = (p: Page) => p.locator('[data-primary] tbody tr[data-case-row]:not([data-in-page-row])')
 const trigger = (p: Page, key: string) => p.locator(`[data-case-filter="${key}"]`)
 const views = (p: Page) => p.locator('[data-case-views]')

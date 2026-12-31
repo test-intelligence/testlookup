@@ -170,7 +170,7 @@ describe('AIAgentsPage — the settings page template (UX redesign P5)', () => {
     const { useActiveProjectId } = await import('@/hooks/useProjectScopedSWR')
     ;(useActiveProjectId as ReturnType<typeof vi.fn>).mockReturnValue('proj-1')
     render(<MemoryRouter><AIAgentsPage /></MemoryRouter>)
-    expectTemplateHeader('AI Agents', '/settings/ai-agents')
+    expectTemplateHeader('AI agents', '/settings/ai-agents')
     // The cards are untouched: already multi-column inside, full width.
     expect(screen.getByTestId('agent-policy-investigator')).toBeInTheDocument()
   })

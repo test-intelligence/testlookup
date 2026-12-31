@@ -20,9 +20,10 @@ export default function NotFoundPage() {
   const attempted = `${pathname}${search}`
 
   const links = [
-    { to: '/overview', label: 'Overview', icon: LayoutDashboard },
+    // Each link is named as its page is (routeNames.test.ts): Home, not "Overview".
+    { to: '/overview', label: 'Home', icon: LayoutDashboard },
     { to: '/search', label: 'Search', icon: Search },
-    ...(canAccessManagement ? [{ to: '/activity', label: 'Activity', icon: Activity }] : []),
+    ...(canAccessManagement ? [{ to: '/activity', label: 'Activity log', icon: Activity }] : []),
   ]
 
   return (

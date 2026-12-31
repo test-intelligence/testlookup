@@ -100,7 +100,7 @@ When the worker starts a pipeline for an uploaded run, `refresh_analysis_mode_fr
 
 If the model still fails for a test, `_classify_llm` catches the error and the rules engine answers for that test. The stored routing record keeps `fallback_from` and a `fallback_reason` such as `llm_error: TimeoutError`, `llm_model_not_available` or `context_window_exceeded`.
 
-**Re-analyse** on a single test runs in the API process and never calls the refresh, so in Auto it does not know the model is down. It tries the model, waits for the failure, then falls back to rules.
+**Analyse again** on a single test runs in the API process and never calls the refresh, so in Auto it does not know the model is down. It tries the model, waits for the failure, then falls back to rules.
 
 The pipeline probe accepts any installed tag of the same model family. The **Model Availability & Fallback Chain** card and `GET /api/v1/settings/ai/model-status` match the exact tag.
 
@@ -178,7 +178,7 @@ Everything above was checked by reading the source, not by packet capture. The c
 1. From a clone, run `make quickstart`. On **Admin → AI → AI configuration → Offline** shows **Pinned by environment** and the fallback chain ends at Rules-Based.
 2. Upload a failing run and open a failed test. The category comes from the rules engine.
 3. Run `make dev-llm`, select **Re-check**, and upload another run. In Auto the model classifies it unless an ML classifier has been trained. See the [AI and LLM setup guide](../guides/ai-and-llm-setup.md).
-4. Stop the `ollama` container and select **Re-analyse** on a test. The result falls back to rules and records why.
+4. Stop the `ollama` container and select **Analyse again** on a test. The result falls back to rules and records why.
 
 ## Related
 

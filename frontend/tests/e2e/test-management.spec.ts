@@ -18,7 +18,7 @@ test.describe('Test Management', () => {
   test('renders the managed catalog and opens creation without fail-open assertions', async ({ page }) => {
     await page.goto('/test-management');
 
-    await expect(page.getByRole('heading', { name: 'Test Case Management' })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('heading', { level: 1, name: 'Test cases' })).toBeVisible({ timeout: 10000 });
     await expect(page.getByRole('button', { name: /New Test Case/i })).toHaveCount(2);
     await page.getByRole('button', { name: 'New test case from catalog toolbar' }).click();
     await expect(opened(page, 'New Test Case')).toBeVisible();

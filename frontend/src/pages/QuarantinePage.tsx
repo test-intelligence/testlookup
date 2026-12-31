@@ -56,7 +56,7 @@ function HowQuarantineWorks() {
 
 /**
  * One view of the quarantine requests — a table with the row actions of that
- * state (Approve / Reject, Promote out / Release, File Jira). Used by Flaky
+ * state (Approve / Reject, End quarantine now / End quarantine, File Jira). Used by Flaky
  * tests (Proposed · Quarantined · History) and by Inbox › Approvals (the
  * proposals). `primary` marks it as the page's primary content.
  *
@@ -228,7 +228,8 @@ type Decision = 'approve' | 'reject' | 'release'
 const DECISION: Record<Decision, { notesLabel: string; confirm: string; success: string }> = {
   approve: { notesLabel: 'Approval notes (optional)', confirm: 'Confirm approve', success: 'Quarantine approved' },
   reject: { notesLabel: 'Rejection reason (optional)', confirm: 'Confirm reject', success: 'Proposal rejected' },
-  release: { notesLabel: 'Release notes (optional)', confirm: 'Confirm release', success: 'Quarantine released' },
+  // Issue 991: taking a test out of quarantine is "End quarantine" everywhere ("Release" is a software release).
+  release: { notesLabel: 'Notes on ending the quarantine (optional)', confirm: 'End quarantine', success: 'Quarantine ended' },
 }
 
 function QuarantineRow({
@@ -397,7 +398,7 @@ function QuarantineRow({
                 className="text-2xs px-2 py-0.5 rounded border border-[var(--status-passed-bd)]/40 text-[var(--status-passed-ink)] bg-[var(--status-passed-bg)]/10"
                 title={`${row.consecutive_passes} consecutive passing runs since quarantine`}
               >
-                Ready to promote
+                Ready to end quarantine
               </span>
             )}
           </div>
@@ -442,14 +443,14 @@ function QuarantineRow({
                         // stability, no notes needed.
                         () =>
                           flakyQuarantineService.release(row.id, {
-                            notes: `Promoted out of quarantine after ${row.consecutive_passes} consecutive passing runs`,
+                            notes: `Quarantine ended after ${row.consecutive_passes} consecutive passing runs`,
                           }),
-                        'Quarantine released',
+                        'Quarantine ended',
                       )
                     }
                     className="text-xs text-[var(--status-passed-ink)] hover:underline flex items-center gap-0.5 font-medium"
                   >
-                    <ArrowUpCircle className="h-3 w-3" /> Promote out
+                    <ArrowUpCircle className="h-3 w-3" /> End quarantine now
                   </button>
                   <span className="text-[var(--color-text-faint)]">·</span>
                 </>
@@ -461,7 +462,7 @@ function QuarantineRow({
                 onClick={() => setDecision('release')}
                 className="text-xs text-[var(--color-accent)] hover:underline flex items-center gap-0.5"
               >
-                <RotateCcw className="h-3 w-3" /> Release
+                <RotateCcw className="h-3 w-3" /> End quarantine
               </button>
             </div>
           )}

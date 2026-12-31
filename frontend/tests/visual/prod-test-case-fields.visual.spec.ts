@@ -55,7 +55,7 @@ for (const theme of THEMES) {
   })
 
   test(`a new test case from a template — ${theme}`, async ({ page }) => {
-    const { api, errors, shot } = await open(page, theme, '/test-management', 'Test Case Management')
+    const { api, errors, shot } = await open(page, theme, '/test-management', 'Test cases')
     await page.getByRole('button', { name: 'New test case from catalog toolbar' }).click()
     const form = opened(page, 'New Test Case')
     await form.getByLabel('Title *').fill('Refund answers in time')
@@ -66,7 +66,7 @@ for (const theme of THEMES) {
   })
 
   test(`the list filtered by fields, and a test case with its values — ${theme}`, async ({ page }) => {
-    const { api, errors, shot } = await open(page, theme, '/test-management?field=browser:Chrome&field=load_time:1..5', 'Test Case Management')
+    const { api, errors, shot } = await open(page, theme, '/test-management?field=browser:Chrome&field=load_time:1..5', 'Test cases')
     await expect(page.locator('[data-primary] tbody tr[data-case-row]')).toHaveCount(1)
     await page.locator('[data-case-filter="fields"]').click()
     await page.getByRole('group', { name: 'Filter by custom field' }).getByLabel('Field', { exact: true }).selectOption('platforms')

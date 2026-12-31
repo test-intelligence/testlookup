@@ -10,7 +10,7 @@ test('TL-13 plan dates reject reversed ranges before a request and recover on co
   const world = testLibraryWorld()
   const { api, errors } = await openRollout(page, '/test-management?tab=plans', {
     handlers: world.handlers, user: QA_ENGINEER,
-    ready: p => p.getByRole('heading', { name: 'Test Case Management', level: 1 }),
+    ready: p => p.getByRole('heading', { name: 'Test cases', level: 1 }),
   })
   await page.getByRole('button', { name: 'New Plan' }).first().click()
   const form = opened(page, 'New Test Plan')
@@ -35,7 +35,7 @@ test('TL-12 negative duration is explained and correction saves the intended min
   const world = testCaseEditingWorld({ lifecycleV2: true })
   const { api, errors } = await openRollout(page, '/test-management', {
     handlers: world.handlers, user: QA_ENGINEER, flags: { test_case_lifecycle_v2: true },
-    ready: p => p.getByRole('heading', { name: 'Test Case Management', level: 1 }),
+    ready: p => p.getByRole('heading', { name: 'Test cases', level: 1 }),
   })
   await page.locator(`[data-primary] tbody tr[data-case-row="${tmCaseId(EDIT_CASE)}"]:not([data-in-page-row])`).click()
   const pane = page.locator('[data-case-panel]')
@@ -63,7 +63,7 @@ test('TL-12 fractional duration is rejected while zero and clearing survive a re
   const world = testCaseEditingWorld({ lifecycleV2: true })
   const { api, errors } = await openRollout(page, '/test-management', {
     handlers: world.handlers, user: QA_ENGINEER, flags: { test_case_lifecycle_v2: true },
-    ready: p => p.getByRole('heading', { name: 'Test Case Management', level: 1 }),
+    ready: p => p.getByRole('heading', { name: 'Test cases', level: 1 }),
   })
   const openEdit = async () => {
     await page.locator(`[data-primary] tbody tr[data-case-row="${tmCaseId(EDIT_CASE)}"]:not([data-in-page-row])`).click()

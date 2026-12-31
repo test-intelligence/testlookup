@@ -797,7 +797,7 @@ export default function LiveExecutionPage() {
             {/* D-89: these figures cover every session listed, finished ones
                 included, so the strip names the window they come from. */}
             <p data-live-strip-scope="" className="text-2xs text-[var(--color-text-muted)] ml-1.5 leading-tight">
-              tests across {dedupedSessions.length} session{dedupedSessions.length === 1 ? '' : 's'}<br />
+              tests across {dedupedSessions.length} run{dedupedSessions.length === 1 ? '' : 's'}<br />
               in {windowPhrase(days)}
             </p>
           </div>
@@ -843,7 +843,8 @@ export default function LiveExecutionPage() {
       {/* ════ Sessions table (deduped) ════ */}
       <section className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)] overflow-hidden">
         <div className="flex items-center gap-3 px-5 py-4 border-b border-[var(--color-border)] flex-wrap">
-          <h2 className="text-sm font-semibold text-[var(--color-text)] flex-1">Sessions</h2>
+          {/* Issue 991: a row is one run (deduped by the run's id below), so the table says runs, as its search box does. */}
+          <h2 className="text-sm font-semibold text-[var(--color-text)] flex-1">Runs</h2>
           <div className="flex items-center gap-1 bg-[var(--color-bg-card)] rounded-md p-0.5">
             {(['all', 'running', 'failures'] as const).map(f => {
               const count =
@@ -910,7 +911,7 @@ export default function LiveExecutionPage() {
                       // D-94: the table lists finished sessions too, so "no active" was wrong.
                       // Issue 987: the way to a first session is the guide below, so the empty table opens it.
                       <div className="flex flex-col items-center gap-2" data-testid="live-empty">
-                        <span>{`No sessions in ${windowPhrase(days)}. A run appears here while a test runner sends it.`}</span>
+                        <span>{`No runs in ${windowPhrase(days)}. A run appears here while a test runner sends it.`}</span>
                         <button type="button" onClick={showGuide} className="btn-secondary btn-sm inline-flex items-center gap-1.5">
                           <Terminal className="h-3.5 w-3.5" /> Connect a test runner
                         </button>
@@ -918,7 +919,7 @@ export default function LiveExecutionPage() {
                           The runner's reporter needs a project key. An administrator creates one under Admin → Project → Streaming API keys.
                         </span>
                       </div>
-                    ) : 'No sessions match the current filter.'}
+                    ) : 'No runs match the current filter.'}
                   </td>
                 </tr>
               )}
@@ -1079,12 +1080,12 @@ export default function LiveExecutionPage() {
       {/* Full width now that the decorative workflow panel beside it is gone;
           capped so a 200-event buffer scrolls inside the panel. */}
       <aside
-        aria-label="Pipeline events"
+        aria-label="Run events"
         className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)] flex flex-col max-h-[480px]"
       >
         <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--color-border)]">
           <div className="flex items-center gap-2">
-            <p className="text-sm font-semibold text-[var(--color-text)]">Pipeline events</p>
+            <p className="text-sm font-semibold text-[var(--color-text)]">Run events</p>
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-2xs font-medium border bg-[var(--color-bg-hover)] text-[var(--color-text-muted)] border-[var(--color-border)]">
               {pipelineEvents.length}
             </span>

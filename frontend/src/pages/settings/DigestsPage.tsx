@@ -244,7 +244,7 @@ export default function DigestsPage() {
       <PageHeader
         compact
         helpTopic={HELP_TOPIC}
-        title="Digests & Saved Views"
+        title="Digests & views"
         subtitle="Schedule quality digests and save filter views for quick access."
         tabs={<Tabs items={TAB_ITEMS} value={tab} onChange={setTab} ariaLabel="Digest sections" />}
       />

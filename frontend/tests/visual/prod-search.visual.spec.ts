@@ -147,7 +147,7 @@ for (const theme of THEMES_WITH_PAPER) {
 
   test(`Settings › AI: the Embedding card while a re-embed runs — ${theme}`, async ({ page }) => {
     const world = embeddingWorld({ index: INDEX_BUILDING, pollsUntilDone: 1_000 })
-    const { api, errors } = await open(page, '/settings/ai', theme, world.handlers, ADMIN, h1('AI Configuration'))
+    const { api, errors } = await open(page, '/settings/ai', theme, world.handlers, ADMIN, h1('AI configuration'))
     const card = settingsCard(page, 'Embedding')
     await expect(card.locator('[data-embedding-index]')).toContainText('Test results 1,200 / 2,290')
     await networkQuiet(page, api)
@@ -159,7 +159,7 @@ for (const theme of THEMES_WITH_PAPER) {
   test(`Settings › Data & storage: the ChromaDB card with the prefix demo in use — ${theme}`, async ({ page }) => {
     const demo = { ...INDEX_MINILM_IN_SYNC, active: { ...INDEX_MINILM_IN_SYNC.active, prefix: 'demo' }, configured: { ...INDEX_MINILM_IN_SYNC.configured, prefix: 'demo' } }
     const world = embeddingWorld({ index: demo, storedPrefix: 'demo' })
-    const { api, errors } = await open(page, '/settings/storage', theme, world.handlers, ADMIN, h1('Data & Storage'))
+    const { api, errors } = await open(page, '/settings/storage', theme, world.handlers, ADMIN, h1('Data & storage'))
     const card = settingsCard(page, 'ChromaDB (Vector Store)')
     await expect(card).toContainText('In use: collections start with “demo_”.')
     await networkQuiet(page, api)
@@ -176,7 +176,7 @@ for (const theme of THEMES_WITH_PAPER) {
 
     test(`day 4 of 7 after a deploy: a diffs day, four clean days, two dates never run — ${theme}`, async ({ page }) => {
       const world = embeddingWorld({ index: INDEX_MINILM_IN_SYNC })
-      const { api, errors } = await open(page, '/settings/storage', theme, world.handlers, ADMIN, h1('Data & Storage'))
+      const { api, errors } = await open(page, '/settings/storage', theme, world.handlers, ADMIN, h1('Data & storage'))
       const card = page.locator('[data-suite-parity]')
       await expect(card.locator('[data-parity-status-line]')).toHaveText('Day 4 of 7 with no differences.')
       await expect(card.locator('[data-parity-day]')).toHaveCount(7)
@@ -193,7 +193,7 @@ for (const theme of THEMES_WITH_PAPER) {
 
     test(`W25d: ready for the cutover, the inline confirmation open — ${theme}`, async ({ page }) => {
       const world = embeddingWorld({ index: INDEX_MINILM_IN_SYNC, parity: 'ready' })
-      const { api, errors } = await open(page, '/settings/storage', theme, world.handlers, ADMIN, h1('Data & Storage'))
+      const { api, errors } = await open(page, '/settings/storage', theme, world.handlers, ADMIN, h1('Data & storage'))
       const card = page.locator('[data-suite-parity]')
       await expect(card.locator('[data-parity-status-line]')).toHaveText('Ready for the cutover: 7 clean days in a row.')
       await expect(card.locator('[data-day-kind="clean"]')).toHaveCount(7)
@@ -222,7 +222,7 @@ for (const theme of THEMES_WITH_PAPER) {
 
     test(`W25d: cut over on day 0 after 7 clean days — no button, the 7 days before the cutover — ${theme}`, async ({ page }) => {
       const world = embeddingWorld({ index: INDEX_MINILM_IN_SYNC, parity: 'cut_over' })
-      const { api, errors } = await open(page, '/settings/storage', theme, world.handlers, ADMIN, h1('Data & Storage'))
+      const { api, errors } = await open(page, '/settings/storage', theme, world.handlers, ADMIN, h1('Data & storage'))
       const card = page.locator('[data-suite-parity]')
       await expect(card.locator('[data-parity-status-line] p')).toHaveText([
         'Cut over on Fri 18 Sep after 7 clean days.',
@@ -251,7 +251,7 @@ for (const theme of THEMES_WITH_PAPER) {
 
     test(`right after an upgrade: everything waits — ${theme}`, async ({ page }) => {
       const world = embeddingWorld({ index: INDEX_MINILM_IN_SYNC })
-      const { api, errors } = await open(page, '/settings/storage', theme, world.handlers, ADMIN, h1('Data & Storage'))
+      const { api, errors } = await open(page, '/settings/storage', theme, world.handlers, ADMIN, h1('Data & storage'))
       const card = page.locator('[data-upgrade-data]')
       await expect(card.getByRole('button', { name: /^Bring in: / })).toHaveCount(4)
       await networkQuiet(page, api)
@@ -262,7 +262,7 @@ for (const theme of THEMES_WITH_PAPER) {
 
     test(`brought in, with differences, one list open and one backfill cut off — ${theme}`, async ({ page }) => {
       const world = embeddingWorld({ index: INDEX_MINILM_IN_SYNC, upgrades: upgradeWithDifferences('2026-09-18T04:40:00Z') })
-      const { api, errors } = await open(page, '/settings/storage', theme, world.handlers, ADMIN, h1('Data & Storage'))
+      const { api, errors } = await open(page, '/settings/storage', theme, world.handlers, ADMIN, h1('Data & storage'))
       const card = page.locator('[data-upgrade-data]')
       await card.locator('[data-upgrade-kind="test_plan_runs"]').getByRole('button', { name: 'Show differences' }).click()
       await expect(card.locator('[data-upgrade-differences] li')).toHaveCount(3)
@@ -276,7 +276,7 @@ for (const theme of THEMES_WITH_PAPER) {
   test.describe(`Settings › Audit: the protection in the database — ${theme}`, () => {
     test(`on, and the form that turns it off — ${theme}`, async ({ page }) => {
       const handlers: ApiHandlers = [[AUDIT_PROTECTION_API, () => protectionOn('2026-09-16T09:05:00Z')], ...AUDIT_PAGE]
-      const { api, errors } = await open(page, '/settings/audit', theme, handlers, ADMIN, h1('Audit Dashboard'))
+      const { api, errors } = await open(page, '/settings/audit', theme, handlers, ADMIN, h1('Audit dashboard'))
       const card = page.locator('[data-audit-protection]')
       await card.getByRole('button', { name: 'Turn off' }).click()
       await card.getByRole('textbox').fill('Repair of a wrong import')
@@ -288,7 +288,7 @@ for (const theme of THEMES_WITH_PAPER) {
 
     test(`switched off in the database for two kinds of records — ${theme}`, async ({ page }) => {
       const handlers: ApiHandlers = [[AUDIT_PROTECTION_API, () => protectionLifted('2026-09-16T09:05:00Z')], ...AUDIT_PAGE]
-      const { api, errors } = await open(page, '/settings/audit', theme, handlers, ADMIN, h1('Audit Dashboard'))
+      const { api, errors } = await open(page, '/settings/audit', theme, handlers, ADMIN, h1('Audit dashboard'))
       const card = page.locator('[data-audit-protection]')
       await expect(card.locator('[data-protection-state="incomplete"]')).toBeVisible()
       await networkQuiet(page, api)

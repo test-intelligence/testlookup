@@ -62,7 +62,7 @@ import { ADMIN } from './production/fixtures-releases'
 test.use(PINNED_TALL)
 
 const h1 = (name: string) => (p: Page) => p.getByRole('heading', { level: 1, name, exact: true })
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const trendsReady = (p: Page) => landmark(p, 'Trend metrics')
 const blur = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
 
@@ -119,7 +119,7 @@ for (const theme of THEMES) {
 
   test(`a suite's Delete strip and a test's Move under their rows — ${theme}`, async ({ page }) => {
     const world = suitesInPageWorld()
-    const { api, errors } = await openRollout(page, '/suites', { theme, handlers: world.handlers, ready: h1('Test Suites') })
+    const { api, errors } = await openRollout(page, '/suites', { theme, handlers: world.handlers, ready: h1('Suites') })
     const row = page.locator('[data-primary] tbody > tr:not([data-in-page-row])').filter({ has: page.locator('[data-suite-name]', { hasText: LEGACY_SUITE_NAME }) })
     await row.getByRole('button', { name: 'Delete' }).click()
     const strip = page.locator('[data-inline-confirm]')
@@ -286,7 +286,7 @@ for (const theme of THEMES) {
   })
 
   test(`Edit user under its row — ${theme}`, async ({ page }) => {
-    const { api, errors } = await openRollout(page, '/users', { theme, handlers: usersInPageWorld().handlers, ready: h1('User Management'), user: ADMIN })
+    const { api, errors } = await openRollout(page, '/users', { theme, handlers: usersInPageWorld().handlers, ready: h1('Users'), user: ADMIN })
     const row = page.locator('#main-content table').first().locator('tbody > tr:not([data-in-page-row])').filter({ has: page.getByText(UM_USERS.priya.full_name ?? '', { exact: true }) })
     await row.getByRole('button', { name: 'Edit user' }).click()
     const edit = opened(page, 'Edit User')
@@ -325,7 +325,7 @@ for (const theme of THEMES) {
   })
 
   test(`a flag's Edit under its row — ${theme}`, async ({ page }) => {
-    const { api, errors } = await openRollout(page, '/settings/feature-flags', { theme, handlers: flagsDeleteWorld().handlers, ready: h1('Feature Flags'), user: ADMIN })
+    const { api, errors } = await openRollout(page, '/settings/feature-flags', { theme, handlers: flagsDeleteWorld().handlers, ready: h1('Feature flags'), user: ADMIN })
     await networkQuiet(page, api)
     await page.locator('tr[data-flag-key="defect_commander"]').getByRole('button', { name: 'Edit' }).click()
     const edit = opened(page, 'Edit defect_commander')
@@ -337,7 +337,7 @@ for (const theme of THEMES) {
   })
 
   test(`the typed confirmation in the Danger zone — ${theme}`, async ({ page }) => {
-    const { api, errors } = await openRollout(page, '/settings/project-data', { theme, handlers: projectDataWorld().handlers, ready: h1('Project Data'), user: ADMIN })
+    const { api, errors } = await openRollout(page, '/settings/project-data', { theme, handlers: projectDataWorld().handlers, ready: h1('Project data'), user: ADMIN })
     await networkQuiet(page, api)
     await page.getByRole('button', { name: 'Delete test runs' }).click()
     const reset = opened(page, 'Delete test runs')
@@ -350,7 +350,7 @@ for (const theme of THEMES) {
 
   // ── settings ──
   test(`Purge now in the Danger zone — ${theme}`, async ({ page }) => {
-    const { api, errors } = await openRollout(page, '/settings/retention', { theme, handlers: retentionInPageWorld().handlers, ready: h1('Retention & Purge'), user: ADMIN })
+    const { api, errors } = await openRollout(page, '/settings/retention', { theme, handlers: retentionInPageWorld().handlers, ready: h1('Retention & purge'), user: ADMIN })
     await networkQuiet(page, api)
     await page.getByRole('button', { name: 'Purge now' }).click()
     const purge = opened(page, 'Purge old data now')
@@ -362,7 +362,7 @@ for (const theme of THEMES) {
   })
 
   test(`Activate's question inside the SSO card — ${theme}`, async ({ page }) => {
-    const { api, errors } = await openRollout(page, '/settings/sso', { theme, handlers: ssoInPageWorld().handlers, ready: h1('SSO & Identity Management'), user: ADMIN })
+    const { api, errors } = await openRollout(page, '/settings/sso', { theme, handlers: ssoInPageWorld().handlers, ready: h1('SSO & identity'), user: ADMIN })
     await networkQuiet(page, api)
     const card = page.locator('div.space-y-2').filter({ has: page.getByRole('heading', { name: SSO_ENFORCED.display_name, exact: true, level: 3 }) }).last()
     await card.getByRole('button', { name: 'Activate', exact: true }).click()

@@ -82,6 +82,10 @@ flowchart LR
 
 **Human feedback** (also called **correction**): your judgement recorded against a result. Stored **alongside** the original, never silently replacing it.
 
+### L
+
+**Legal hold** (also called **retention hold**): a hold an administrator places on a project, a release, a run or a compliance pack. While it is live, nothing it covers is purged or deleted. See [Legal holds](/docs/administration#retention-and-purge).
+
 ### O
 
 **Observed test** (also called **canonical test**): a test your runs have reported, kept once per project under its [fingerprint](#t) whatever the number of runs. You do not create these; ingestion does. They are listed on **Suites**. See [Test management](/docs/test-management#suites).
@@ -98,7 +102,7 @@ flowchart LR
 
 ### Q
 
-**Quarantine**: a recommendation and a record that a test should be isolated. **TestLookup does not modify your suite**; acting on it is a change you make.
+**Quarantine**: a recommendation and a record that a test should be isolated. **TestLookup does not modify your suite**; acting on it is a change you make. **End quarantine** takes the test out again, so its results count.
 
 ### R
 

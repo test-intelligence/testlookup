@@ -21,7 +21,7 @@ import { longHistoryRuns, RUN_COMPARE_PICKER } from '../visual/production/fixtur
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
-const ready = (p: Page) => p.getByRole('heading', { level: 1, name: 'Run Compare' })
+const ready = (p: Page) => p.getByRole('heading', { level: 1, name: 'Compare' })
 const leftButton = (page: Page) => page.getByTestId('compare-left-picker')
 const rightButton = (page: Page) => page.getByTestId('compare-right-picker')
 const leftDialog = (page: Page) => page.getByRole('dialog', { name: 'Left run (baseline)' })

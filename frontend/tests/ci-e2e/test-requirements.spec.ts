@@ -30,7 +30,7 @@ const ON = { test_case_lifecycle_v2: true, test_baselines: true, test_plan_runs:
 const SECTION = '/test-management?tab=requirements'
 const LEAD = { ...USER, role: 'QA_LEAD' }
 const TESTER = { ...USER, role: 'TESTER' }
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const row = (page: Page, key: string) => page.locator(`[data-requirement-row="${key}"]`)
 
 async function open(page: Page, path: string, options: RequirementsOptions = {}, flags: Record<string, boolean> = ON) {

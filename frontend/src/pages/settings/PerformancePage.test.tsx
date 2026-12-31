@@ -61,7 +61,7 @@ beforeEach(() => {
 describe('PerformancePage', () => {
   it('replaces the page-local h1 with the compact header and the route help topic', () => {
     render(<PerformancePage />)
-    expectTemplateHeader('Performance Budgets', '/settings/performance')
+    expectTemplateHeader('Performance', '/settings/performance')
   })
 
   it('still renders each tab from the settings', () => {

@@ -189,7 +189,7 @@ for (const width of [1280, 1440]) {
     test(`/users @${width}: Add and Invite under the toolbar, one at a time; Edit user under its row (4 columns)`, async ({ page }) => {
       watchNativeDialogs(page)
       const world = usersInPageWorld()
-      const { api, errors } = await openRollout(page, '/users', { handlers: world.handlers, ready: h1('User Management'), user: ADMIN })
+      const { api, errors } = await openRollout(page, '/users', { handlers: world.handlers, ready: h1('Users'), user: ADMIN })
       const table = page.locator('#main-content table').first()
       const row = ownRows(table).filter({ has: page.getByText(UM_USERS.priya.full_name ?? '', { exact: true }) })
       await expect(row).toBeVisible()
@@ -225,10 +225,10 @@ for (const width of [1280, 1440]) {
       assertHermetic(api, errors)
     })
 
-    test(`/users Project access @${width}: Add Member under the top row; Remove's strip under its row (5); Reset QA Lead in the card, the password shown once`, async ({ page }) => {
+    test(`/users Members & access @${width}: Add Member under the top row; Remove's strip under its row (5); Reset QA Lead in the card, the password shown once`, async ({ page }) => {
       watchNativeDialogs(page)
       const world = usersInPageWorld()
-      const { api, errors } = await openRollout(page, '/users?tab=project-members', { handlers: world.handlers, ready: h1('User Management'), user: ADMIN })
+      const { api, errors } = await openRollout(page, '/users?tab=project-members', { handlers: world.handlers, ready: h1('Users'), user: ADMIN })
       const picker = page.getByLabel('Select Project:')
       await picker.selectOption(PROJECT_ID)
       const table = page.locator('#main-content table').first()
@@ -340,7 +340,7 @@ for (const width of [1280, 1440]) {
     test(`/settings/feature-flags @${width}: a flag's Edit and Delete under its row, inside its group (7 columns: W17 ADM-07 added Last changed)`, async ({ page }) => {
       watchNativeDialogs(page)
       const flags = flagsDeleteWorld()
-      const { api, errors } = await openRollout(page, '/settings/feature-flags', { handlers: flags.handlers, ready: h1('Feature Flags'), user: ADMIN })
+      const { api, errors } = await openRollout(page, '/settings/feature-flags', { handlers: flags.handlers, ready: h1('Feature flags'), user: ADMIN })
       const flagRow = page.locator('tr[data-flag-key="defect_commander"]')
       await expect(flagRow).toBeVisible()
       await networkQuiet(page, api)
@@ -366,7 +366,7 @@ for (const width of [1280, 1440]) {
     test(`/settings/project-data @${width}: the typed confirmation right under its Danger-zone row`, async ({ page }) => {
       watchNativeDialogs(page)
       const data = projectDataWorld()
-      const { api, errors } = await openRollout(page, '/settings/project-data', { handlers: data.handlers, ready: h1('Project Data'), user: ADMIN })
+      const { api, errors } = await openRollout(page, '/settings/project-data', { handlers: data.handlers, ready: h1('Project data'), user: ADMIN })
       await networkQuiet(page, api)
       // `.first()`: once the form is open its confirm button has the same name (§0.11); the trigger comes first.
       const trigger = page.getByRole('button', { name: 'Delete test runs' }).first()
@@ -431,7 +431,7 @@ for (const width of [1280, 1440]) {
     test(`/settings/retention @${width}: the purge form in the Danger zone after the Manual purge row; the criteria form inside the preview`, async ({ page }) => {
       watchNativeDialogs(page)
       const world = retentionInPageWorld()
-      const { api, errors } = await openRollout(page, '/settings/retention', { handlers: world.handlers, ready: h1('Retention & Purge'), user: ADMIN })
+      const { api, errors } = await openRollout(page, '/settings/retention', { handlers: world.handlers, ready: h1('Retention & purge'), user: ADMIN })
       await networkQuiet(page, api)
       const danger = page.getByRole('region', { name: 'Danger zone' })
       const purgeNow = page.getByRole('button', { name: 'Purge now' })
@@ -460,7 +460,7 @@ for (const width of [1280, 1440]) {
     test(`/settings/digests @${width}: Unsubscribe and a view's Delete ask right after their row`, async ({ page }) => {
       watchNativeDialogs(page)
       const digests = digestsDeleteWorld()
-      const { api, errors } = await openRollout(page, '/settings/digests', { handlers: digests.handlers, ready: h1('Digests & Saved Views') })
+      const { api, errors } = await openRollout(page, '/settings/digests', { handlers: digests.handlers, ready: h1('Digests & views') })
       const sub = page.locator(`[data-subscription-row="${SUB_IDS.weekly}"]`)
       await expect(sub).toBeVisible()
       await networkQuiet(page, api)
@@ -476,7 +476,7 @@ for (const width of [1280, 1440]) {
     test(`/settings/sso @${width}: Activate and Delete ask inside the config card; a SCIM token's Revoke after its row`, async ({ page }) => {
       watchNativeDialogs(page)
       const world = ssoInPageWorld()
-      const { api, errors } = await openRollout(page, '/settings/sso', { handlers: world.handlers, ready: h1('SSO & Identity Management'), user: ADMIN })
+      const { api, errors } = await openRollout(page, '/settings/sso', { handlers: world.handlers, ready: h1('SSO & identity'), user: ADMIN })
       const card = page.locator('div.space-y-2').filter({ has: page.getByRole('heading', { name: SSO_ENFORCED.display_name, exact: true, level: 3 }) }).last()
       await expect(card).toBeVisible()
       await networkQuiet(page, api)
@@ -494,7 +494,7 @@ for (const width of [1280, 1440]) {
     test(`/settings/github @${width}: Remove asks inside the Repository card, under its action row`, async ({ page }) => {
       watchNativeDialogs(page)
       const github = githubInPageWorld()
-      const { api, errors } = await openRollout(page, '/settings/github', { handlers: github.handlers, ready: h1('GitHub Integration') })
+      const { api, errors } = await openRollout(page, '/settings/github', { handlers: github.handlers, ready: h1('GitHub') })
       await networkQuiet(page, api)
       const remove = page.getByRole('button', { name: 'Remove', exact: true })
       const actions = remove.locator('xpath=..')
@@ -512,7 +512,7 @@ for (const width of [1280, 1440]) {
     test(`/settings/gitlab @${width}: Remove token asks in the token cell`, async ({ page }) => {
       watchNativeDialogs(page)
       const gitlab = gitlabInPageWorld()
-      const { api, errors } = await openRollout(page, '/settings/gitlab', { handlers: gitlab.handlers, ready: h1('GitLab Integration') })
+      const { api, errors } = await openRollout(page, '/settings/gitlab', { handlers: gitlab.handlers, ready: h1('GitLab') })
       const drafting = page.getByRole('region', { name: 'Merge request drafting' })
       const enable = drafting.getByRole('checkbox', { name: 'Enable drafts for gitlab.example.test/acme/web-shop' })
       await expect(enable).toBeVisible()
@@ -545,7 +545,7 @@ for (const width of [1280, 1440]) {
     test(`/settings/webhooks @${width}: a webhook's delete asks inside its card`, async ({ page }) => {
       watchNativeDialogs(page)
       const hooks = webhooksInPageWorld()
-      const { api, errors } = await openRollout(page, '/settings/webhooks', { handlers: hooks.handlers, ready: h1('Outbound Webhooks') })
+      const { api, errors } = await openRollout(page, '/settings/webhooks', { handlers: hooks.handlers, ready: h1('Outbound webhooks') })
       const del = page.getByRole('button', { name: `Delete ${WEBHOOK.name}` })
       await expect(del).toBeVisible()
       await networkQuiet(page, api)

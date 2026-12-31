@@ -30,7 +30,7 @@ Most pages have their own time-window buttons (**24h**, **7d**, **14d**, **30d**
 
 ## 2. Read the Home dashboard
 
-Click **Home**. The page title is **Dashboard**.
+Click **Home**.
 
 ![The Dashboard header for the E-Commerce Platform demo project: a No-Go readiness banner with pass rate, new failures in 24 hours and sample size, above five tiles for total executions, average pass rate, new failures in 24 hours, flaky tests and active defects](images/qa-engineer-home-dashboard.png)
 
@@ -52,7 +52,7 @@ Below the tiles are the **Pass rate trend** and **Status breakdown** charts, the
 
 ## 3. Open a failed run
 
-1. Click **Runs**. The **Test Runs** table lists each build with its status, test counts, pass rate and timing. Use the status filter to show only **Failed** runs.
+1. Click **Runs**. The table lists each build with its status, test counts, pass rate and timing. Use the status filter to show only **Failed** runs.
 2. Click a failed build. In the demo project, open the newest build named `build-…` on branch `main`.
 
 A run has five tabs:
@@ -65,13 +65,13 @@ A run has five tabs:
 | **Evidence** | The run report and the pipeline stages that produced it |
 | **Timing** | Wall clock, summed test time, slowest tests. Wall clock shows "not reported" when the report had no timestamps |
 
-The **⋯** menu on the run has **Trigger pipeline**, **Deep investigation**, **Refresh analysis**, **Export PDF**, **Download evidence bundle**, **Export analysis history**, **Compare to previous run**, **Release gate** and **Ask AI about this run**. **Trigger pipeline** and **Deep investigation** appear only for QA Engineer and above, and **Ask AI about this run** only when Ask AI is available.
+The run has one main button and two menus at the right of its tab bar. The button is **Analyse failures** while the run has failures and no verdict yet, and **Open release gate** after that. The **Analyse** menu has **Trigger pipeline**, **Deep investigation**, **Refresh analysis**, **Compare to previous run**, **Release gate** and **Ask AI about this run**. The **Export** menu has **Export PDF**, **Download evidence bundle** and **Export analysis history**. **Trigger pipeline** and **Deep investigation** appear only for QA Engineer and above, and **Ask AI about this run** only when Ask AI is available.
 
 A run report is marked **Draft: awaiting human review** until a QA Lead accepts it in **Inbox**, **Approvals**. By default this review is recorded but not enforced: a draft report can still be exported.
 
 ## 4. See failures grouped and classified
 
-Click **Failures**. The page title is **Failure Analysis**. It answers three questions for the window: what is failing, is it new, and what kind of failure is it.
+Click **Failures**. It answers three questions for the window: what is failing, is it new, and what kind of failure is it.
 
 **Is it new or repeating.** The banner gives one verdict for the window: **First-time failure**, **Repeat failure**, **Flaky**, **Stable** or **Pending** (no results in the window). In the **Top failing tests** table, the **Signal** column marks each test as a repeat failure or as flaky with its failure rate. The tiles show **Repeat failures**, **Flaky tests**, **Uncategorized**, **Total executions** and **Median time to fix**. To compare one run with the one before it, use **Compare** under Runs, which labels each test as a new failure, still failing, fixed and so on.
 
@@ -112,9 +112,11 @@ This step uses a report you upload yourself, so that the analysis you read is on
 *A failed test from an uploaded report, analysed by the rules engine. Confidence 65 is below the default threshold of 80, so the result is marked for review.*
 
 5. Read the panel from top to bottom:
-   - **Error and stack trace**: what the test reported.
+   - The error, in red under the chips: what the test reported. Its stack trace is under the triage result.
    - **Triage result**: the category, the confidence, and a line that says what produced the result (the rules engine, the ML classifier, a named model, or human review).
-   - **Suggested root cause**, **Confidence + why**, **Investigation trail**, **All recommended actions** and **Evidence**: what the result rests on. For a rules result, the evidence is the error text that the rule matched.
+   - **Suggested root cause** and **Next action**: the cause and the first thing to do about it.
+   - **How this was worked out**: closed until you click it. It holds **Confidence + why**, the **Investigation trail** and the test's cross-run step flakiness.
+   - **Other recommended actions** and **Evidence**: what else the result suggests and what it rests on. For a rules result, the evidence is the error text that the rule matched.
    - The tabs underneath: **History** (this test across recent runs), **Steps**, **Details** and **Triage evidence**.
 6. If a failed test has no analysis yet, click **Analyse Root Cause** to analyse it now.
 7. If the category is right, click **Confirm**. This records your agreement as a label for training. The review marker stays until someone corrects the result. If it is wrong, click **Correct**.

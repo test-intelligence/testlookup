@@ -27,7 +27,7 @@ import { testPlanHistoryWorld } from './production/fixtures-test-plan-history'
 test.use(PINNED_TALL)
 
 const V2 = { test_case_lifecycle_v2: true }
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const blur = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
 const itemsTable = (p: Page) => p.locator('table').filter({ has: p.getByRole('columnheader', { name: 'Pinned to' }) })
 const card = (p: Page, n: number) => p.locator(`[data-plan-history-version="${n}"]`)

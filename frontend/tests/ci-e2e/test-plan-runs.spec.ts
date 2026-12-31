@@ -60,7 +60,7 @@ test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'e
 
 const ON = { test_case_lifecycle_v2: true, test_plan_runs: true }
 const PLANS = '/test-management?tab=plans'
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const views = (p: Page) => p.locator('[data-plan-views]')
 const pane = (p: Page) => p.locator('[data-run-execution]')
 const step = (p: Page, n: number) => pane(p).getByRole('group', { name: `Step ${n}` })

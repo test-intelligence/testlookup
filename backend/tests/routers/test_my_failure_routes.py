@@ -206,3 +206,91 @@ async def test_only_its_assignee_or_a_lead_marks_a_failure_as_looked_at(client, 
     assert (await _triage(client, engineer, passed.id)).status_code == 422
     assert await _stored(sessions, failure) == await _stored(sessions, passed) == (engineer.id, "PENDING_REVIEW", None)
     assert await _stored(sessions, theirs) == (former.id, "PENDING_REVIEW", None)
+
+
+# -- search, sort and the triaged list (issue 994) --------------------------------
+
+
+async def _listed(client, user, **params):
+    answer = await client.get(INBOX, headers=auth(user), params=params)
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+async def test_the_search_narrows_the_rows_and_leaves_the_badge_number_alone(client, sessions, project, lead, engineer):
+    run = await _run(sessions, project)
+    pay = await _failure(sessions, run, engineer, test_name="pay by card")
+    refund = await _failure(sessions, run, engineer, test_name="refund", error_message="TimeoutError: gateway 50% busy")
+    await _failure(sessions, run, engineer, test_name="login", suite_name="Web", class_name="AuthSpec")
+    theirs = await _failure(sessions, run, lead, test_name="pay by voucher")
+
+    found = await _listed(client, engineer, q="PAY")  # any case, the caller's own rows only
+    assert ({row["id"] for row in found["items"]}, found["total"], found["unresolved_total"]) == ({str(pay.id)}, 1, 3)
+    assert {row["test_name"] for row in (await _listed(client, engineer, q="authspec"))["items"]} == {"login"}
+    assert {row["test_name"] for row in (await _listed(client, engineer, q="web"))["items"]} == {"login"}
+    # ``%`` and ``_`` are text, not wildcards.
+    assert {row["id"] for row in (await _listed(client, engineer, q="50% busy"))["items"]} == {str(refund.id)}
+    assert (await _listed(client, engineer, q="5_% busy"))["items"] == []
+    nothing = await _listed(client, engineer, q="no such test")
+    assert (nothing["items"], nothing["total"], nothing["unresolved_total"]) == ([], 0, 3)
+    # The team's rows are searched only for a lead.
+    assert {row["id"] for row in (await _listed(client, lead, q="pay", scope="team"))["items"]} == {str(pay.id), str(theirs.id)}
+    # The badge's own endpoint takes no search: it still counts every pending row.
+    counted = await client.get(f"{INBOX}/count", headers=auth(engineer))
+    assert counted.json() == {"count": 3}
+    assert (await client.get(INBOX, headers=auth(engineer), params={"q": "x" * 101})).status_code == 422
+
+
+async def test_the_rows_sort_by_age_and_by_suite(client, sessions, project, engineer):
+    run = await _run(sessions, project)
+    now = datetime.now(timezone.utc)
+    for name, suite, age in (("old", "beta", 5), ("new", "Alpha", 1), ("mid", None, 3)):
+        await _failure(sessions, run, engineer, test_name=name, suite_name=suite, created_at=now - timedelta(days=age))
+
+    async def order(**params):
+        return [row["test_name"] for row in (await _listed(client, engineer, **params))["items"]]
+
+    assert await order() == await order(sort="newest") == ["new", "mid", "old"]
+    assert await order(sort="oldest") == ["old", "mid", "new"]
+    # Any case; a failure with no suite comes last both ways.
+    assert await order(sort="suite_asc") == ["new", "old", "mid"]
+    assert await order(sort="suite_desc") == ["old", "new", "mid"]
+    assert (await client.get(INBOX, headers=auth(engineer), params={"sort": "name"})).status_code == 422
+
+
+async def test_a_triaged_failure_is_found_again_and_can_be_put_back(client, sessions, project, lead, engineer):
+    run = await _run(sessions, project)
+    first, second = await _failure(sessions, run, engineer, test_name="first"), await _failure(sessions, run, engineer, test_name="second")
+    waiting = await _failure(sessions, run, engineer, test_name="waiting")
+    colleague = await make_user(sessions, UserRole.QA_ENGINEER, project)
+    await _failure(sessions, run, colleague, test_name="theirs", triage_status="WONT_FIX")
+    assert (await _triage(client, engineer, first.id, "FLAKY_TEST", "see BUG-1")).status_code == 200
+    assert (await _triage(client, engineer, second.id, "REVIEWED_APPROVED")).status_code == 200
+
+    triaged = await _listed(client, engineer, triage="triaged")
+    # Most recently triaged first; the pending row and a colleague's row are not in it.
+    assert [row["test_name"] for row in triaged["items"]] == ["second", "first"]
+    assert (triaged["total"], triaged["unresolved_total"]) == (2, 1)
+    by_name = {row["test_name"]: row for row in triaged["items"]}
+    assert (by_name["first"]["triage_status"], by_name["first"]["triage_notes"]) == ("FLAKY_TEST", "see BUG-1")
+    assert by_name["first"]["triage_updated_at"] is not None
+    assert [row["test_name"] for row in (await _listed(client, engineer, triage="triaged", q="FIRST"))["items"]] == ["first"]
+    # The default list is the pending one, as before.
+    assert [row["id"] for row in (await _listed(client, engineer))["items"]] == [str(waiting.id)]
+    assert [row["id"] for row in (await _listed(client, engineer, triage="pending"))["items"]] == [str(waiting.id)]
+    # A lead reads the team's triaged rows; an engineer who asks for the team's reads their own.
+    assert {row["test_name"] for row in (await _listed(client, lead, triage="triaged", scope="team"))["items"]} == {
+        "first", "second", "theirs"}
+    assert {row["test_name"] for row in (await _listed(client, engineer, triage="triaged", scope="team"))["items"]} == {
+        "first", "second"}
+    outsider = await make_user(sessions, UserRole.QA_LEAD, await make_project(sessions))
+    assert (await _listed(client, outsider, triage="triaged", scope="team"))["items"] == []
+    refused = await client.get(INBOX, headers=auth(outsider), params={"triage": "triaged", "project_id": str(project.id)})
+    assert refused.status_code == 403
+
+    # Undo: the same write with the status it had; the row is pending again and its notes are gone.
+    assert (await _triage(client, engineer, first.id, "PENDING_REVIEW")).status_code == 200
+    assert [row["test_name"] for row in (await _listed(client, engineer, triage="triaged"))["items"]] == ["second"]
+    assert await _inbox(client, engineer) == {str(first.id), str(waiting.id)}
+    assert await _stored(sessions, first) == (engineer.id, "PENDING_REVIEW", None)
+    assert (await client.get(INBOX, headers=auth(engineer), params={"triage": "done"})).status_code == 422

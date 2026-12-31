@@ -88,7 +88,7 @@ test.describe('First-time password reset — live revocation contract', () => {
         }))
       }, projectBody)
       await page.goto('/getting-started')
-      await expect(page.getByRole('heading', { name: 'Getting Started' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Getting started' })).toBeVisible()
 
       let skipped = 0
       while (await page.locator('button[title="Skip this step"]').count()) {

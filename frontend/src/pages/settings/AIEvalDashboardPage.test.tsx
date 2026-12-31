@@ -373,6 +373,6 @@ describe('the settings page template (UX redesign P5)', () => {
   it('has the compact header with the route help topic', async () => {
     mockGetDashboard.mockResolvedValue(dashboard(null))
     renderPage()
-    expectTemplateHeader('AI Evaluation Dashboard', '/settings/ai-eval')
+    expectTemplateHeader('AI evaluation', '/settings/ai-eval')
   })
 })

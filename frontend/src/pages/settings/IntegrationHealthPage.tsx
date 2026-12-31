@@ -94,7 +94,7 @@ export default function IntegrationHealthPage() {
       <div className="space-y-4">
         <PageHeader
           compact
-          title="Integration Health"
+          title="Integration health"
           subtitle="Active health probes for Jira, Splunk, GitHub, Slack, Teams, SMTP, and more."
           helpTopic={HELP_TOPIC}
         />
@@ -107,7 +107,7 @@ export default function IntegrationHealthPage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="Integration Health"
+        title="Integration health"
         subtitle="Active health probes for Jira, Splunk, GitHub, Slack, Teams, SMTP, and more."
         helpTopic={HELP_TOPIC}
         actions={

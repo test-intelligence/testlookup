@@ -91,7 +91,7 @@ test('a publish that lost the race: one toast with the server sentence, then the
 
   // The list, read again after the refusal: one Active badge, the winner's; the loser is still a Draft.
   await expect(page).toHaveURL(/\/policies$/)
-  await expect(page.getByRole('heading', { name: 'Release Gate Policies', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Gate policies', level: 1 })).toBeVisible()
   const primary = page.locator('[data-primary]')
   await expect(primary.getByText('Active', { exact: true })).toHaveCount(1)
   const winnerRow = primary.locator('.card').filter({ hasText: WINNER.name })
@@ -115,7 +115,7 @@ test('the same draft published twice: "Policy is already published", once', asyn
   })
   await answerConfirm(page, page.getByRole('button', { name: 'Publish', exact: true }), 'accept', { confirmLabel: 'Publish' })
   await expect(page.getByText('Policy is already published')).toHaveCount(1)
-  await expect(page.getByRole('heading', { name: 'Release Gate Policies', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Gate policies', level: 1 })).toBeVisible()
   await networkQuiet(page, api)
   await expect(page.getByText('Policy is already published')).toHaveCount(1)
   assertHermetic(api, errors)

@@ -142,7 +142,7 @@ export default function MfaPolicyPage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="MFA & Lockout Policy"
+        title="MFA & lockout"
         subtitle="Workspace-wide two-factor requirement and failed-sign-in lockout. ADMIN only."
         helpTopic={HELP_TOPIC}
       />

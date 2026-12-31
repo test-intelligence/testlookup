@@ -169,7 +169,7 @@ test('a QA ENGINEER has no Edit control: /projects sends them to /overview, and 
   const api = await mockApi(page, QA_ENGINEER, [...world.handlers.filter(([, , verb]) => verb && verb !== 'GET'), ...OVERVIEW_ON])
   await page.goto('/projects')
   await expect(page).toHaveURL(/\/overview(\?|$)/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible({ timeout: 20_000 })
   await expect(page.getByRole('heading', { level: 1, name: 'Projects', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0)
   await networkQuiet(page, api)

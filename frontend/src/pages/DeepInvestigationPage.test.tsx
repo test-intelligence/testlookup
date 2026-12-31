@@ -225,7 +225,7 @@ describe('DeepInvestigationPage', () => {
     // "~6 artifacts each", a stub stage drawer) is gone; the verdict is the
     // load sentinel.
     expect(await screen.findByRole('region', { name: 'Investigation verdict' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1, name: 'Deep Investigation' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Root cause' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Investigation workflow' })).toBeNull()
     expect(screen.queryByText(/Investigation Workflow/i)).toBeNull()
     expect(screen.queryByText(/artifacts each/i)).toBeNull()
@@ -415,7 +415,7 @@ describe('InvestigationKpiStrip — glyphs from real numbers only', () => {
       preScanClusters: 0, preScanAvgConfidence: 0, proposedClusters: [], severityCounts: { p0: 0, p1: 0, p2: 0, p3: 0 },
     })} />)
     const likely = kpiCell('Likely clusters')
-    expect(likely).toHaveTextContent('last analysis · conf —')
+    expect(likely).toHaveTextContent('last analysis · confidence —')
     expect(likely).not.toHaveTextContent('0.00')
     // "Avg cluster confidence" says "—" in the neutral tone: not measured is not a bad reading.
     const value = within(kpiCell('Avg cluster confidence')).getByText('—')
@@ -425,7 +425,8 @@ describe('InvestigationKpiStrip — glyphs from real numbers only', () => {
   it('gauges the average confidence on 0-1 against the 0.7 target, toned by the KPI bands', () => {
     render(<InvestigationKpiStrip model={stripModel()} />)
     const meter = within(kpiCell('Avg cluster confidence')).getByRole('meter')
-    expect(meter).toHaveAttribute('aria-valuetext', '0.74 of 1.00; target 0.70')
+    // Issue 992: confidence is a percentage everywhere (it read "0.74 of 1.00; target 0.70").
+    expect(meter).toHaveAttribute('aria-valuetext', '74% of 100%; target 70%')
     expect(meter).toHaveAttribute('data-tone', 'warn')
   })
 
@@ -702,11 +703,13 @@ describe('DeepInvestigationPage — only what it really does', () => {
     })
     const avg = kpi('Avg cluster confidence')
     // With the invented 0.7 the mean of three was (0.88 + 0.7 + 0.6) / 3 = 0.73.
-    expect(avg).toHaveTextContent('0.74')
-    expect(avg).toHaveTextContent('target ≥ 0.7 · 1 below')
-    expect(within(avg).getByRole('meter')).toHaveAttribute('aria-valuetext', '0.74 of 1.00; target 0.70')
+    // Issue 992: printed as a percentage (it read "0.74" and "target ≥ 0.7").
+    expect(avg).toHaveTextContent('74%')
+    expect(avg).toHaveTextContent('target ≥ 70% · 1 below')
+    expect(avg).not.toHaveTextContent(/0\.\d/)
+    expect(within(avg).getByRole('meter')).toHaveAttribute('aria-valuetext', '74% of 100%; target 70%')
     const likely = kpi('Likely clusters')
-    expect(likely).toHaveTextContent('last analysis · conf 0.74')
+    expect(likely).toHaveTextContent('last analysis · confidence 74%')
     expect(likely).toHaveTextContent('1 P0 · 1 P2 · 1 unscored')
   })
 
@@ -718,7 +721,7 @@ describe('DeepInvestigationPage — only what it really does', () => {
     expect(avg).not.toHaveTextContent(/\d\.\d{2}/)
     expect(declaredInk(within(avg).getByText('—'))).toBe('var(--color-text)')
     expect(within(avg).queryByRole('meter')).toBeNull()
-    expect(kpi('Likely clusters')).toHaveTextContent('last analysis · conf —')
+    expect(kpi('Likely clusters')).toHaveTextContent('last analysis · confidence —')
     // W14 AGT-07: the Pre-scan facet is the server's error-signature pre-scan, not the clusters relabelled.
     expect(screen.getByRole('region', { name: 'Investigation verdict' })).toHaveTextContent(/Pre-scan3 groupsby signature/)
     vi.mocked(usePreScan).mockReturnValue(idleSwr())
@@ -729,14 +732,14 @@ describe('DeepInvestigationPage — only what it really does', () => {
 
   it('renders the template header: one compact h1, the route\'s help topic, the old crumb as its one-line subtitle', async () => {
     await renderPage({ trailCompletedAt: hoursAgo(5.5) })
-    expectTemplateHeader('Deep Investigation', '/deep-investigate')
+    expectTemplateHeader('Root cause', '/deep-investigate')
     expect(header()).toHaveTextContent(
       'Semantic clustering & multi-source root cause for Project One · 7 failures ready · 1 likely cluster · last analysis 5h ago',
     )
     // The toolbar shares the header row: the suite filter, then the one primary action.
     const toolbar = header().querySelector('[data-page-toolbar]') as HTMLElement
     expect(within(toolbar).getByRole('combobox', { name: 'Test suite' })).toBeInTheDocument()
-    expect(within(toolbar).getByRole('button', { name: /Run Deep Analysis/ })).toBeInTheDocument()
+    expect(within(toolbar).getByRole('button', { name: 'Deep analyse' })).toBeInTheDocument()
     expect(within(header()).getAllByRole('button').filter(b => !b.getAttribute('aria-label')?.startsWith('Help'))).toHaveLength(1)
   })
 

@@ -84,9 +84,9 @@ For a whole report as a PDF or Excel file, see [Reports and exports](/docs/repor
 | **Coverage** | The test coverage map, heatmaps of suite pass rate by environment or by release, and the coverage history (**History** tab) |
 | **Failures** | Failures grouped by error message, systemic flake clusters, the drill-down, and the duration-versus-failure-rate scatter |
 | **Suite detail** | Test results by run (heatmap), the test scatter, and the suite's execution time per run |
-| **Summary report** | Status breakdown, results by suite, failures by test, pass rate trend |
-| **Release gate** | Pass rate by release and failure cluster share, under **Context** |
-| **Run compare** | Status changes between two runs |
+| **Reports** | Status breakdown, results by suite, failures by test, pass rate trend |
+| **Run gate** | Pass rate by release and failure cluster share, under **Context** |
+| **Compare** (under Runs) | Status changes between two runs |
 
 ### Trends
 
@@ -108,13 +108,13 @@ A **note** marks a UTC day or a range of days on a project's time charts — a r
 
 ### Where the trend score comes from
 
-The trend verdict, its confidence score, the variance and the run gap are computed by the server from the same data as the page's charts, so the score in the disclosure, the run-gap callout and an emailed or exported report always agree.
+The trend [verdict](/docs/concepts#v), its confidence score, the variance and the run gap are computed by the server from the same data as the page's charts, so the score in the disclosure, the run-gap callout and an emailed or exported report always agree.
 
 ### Execution time
 
 **Trends › Execution time** (`/trends?tab=durations`) shows how long your runs took, for the page's project, window, release and suite filter. A run has two durations, and the tab keeps them apart:
 
-- **Wall clock** — how long the run took on the clock. When a report carries no timestamps (an older JUnit file, for example) the wall clock is **not reported**; the summed time never stands in for it.
+- **Wall clock** — how long the run took on the clock. When a report carries no timestamps (an older JUnit file, for example) the [wall clock](/docs/concepts#w) is **not reported**; the summed time never stands in for it.
 - **Test time (summed)** — every test's duration added up. Tests that ran in parallel are each counted in full, so it can be far longer than the wall clock.
 - **Parallelism** — test time (summed) divided by the wall clock, over the runs that have both. 1.0× means the tests ran one after another.
 

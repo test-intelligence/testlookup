@@ -59,7 +59,7 @@ async function maxContentSlack(target: Locator): Promise<number> {
 
 async function open(page: Page, options: RetentionExportWorldOptions = {}) {
   const world = retentionExportWorld({ role: 'ADMIN', ...options })
-  const opened_ = await openRollout(page, '/settings/retention', { handlers: world.handlers, ready: h1('Retention & Purge'), user: world.user })
+  const opened_ = await openRollout(page, '/settings/retention', { handlers: world.handlers, ready: h1('Retention & purge'), user: world.user })
   await expect(jobsCard(page)).toBeVisible()
   await networkQuiet(page, opened_.api)
   return { world, ...opened_ }

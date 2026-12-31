@@ -608,7 +608,7 @@ describe('RetentionPage', () => {
 
   // ── The settings page template (UX redesign P5) ─────────────────────────
   function expectCompactHeader() {
-    const heading = screen.getByRole('heading', { level: 1, name: 'Retention & Purge' })
+    const heading = screen.getByRole('heading', { level: 1, name: 'Retention & purge' })
     expect(heading).toHaveAttribute('data-compact', 'true')
     expect(heading).toHaveAttribute('data-help-topic', helpTopicParam('/settings/retention'))
   }

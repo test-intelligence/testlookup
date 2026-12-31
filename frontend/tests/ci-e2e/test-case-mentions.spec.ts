@@ -29,7 +29,7 @@ test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'e
 const CASE_ID = tmCaseId(EDIT_CASE)
 const COMMENTS = `/api/v1/test-management/cases/${CASE_ID}/comments`
 const MEMBERS = `/api/v1/projects/${PROJECT_ID}/members`
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const caseRow = (p: Page, i: number) => p.locator(`[data-primary] tbody tr[data-case-row="${tmCaseId(i)}"]:not([data-in-page-row])`)
 const pane = (p: Page) => p.locator('[data-case-panel]')
 const composer = (p: Page) => pane(p).locator('[data-comment-composer]')

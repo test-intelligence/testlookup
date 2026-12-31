@@ -496,7 +496,7 @@ export default function RetentionPage() {
       <div className="space-y-4">
         <PageHeader
           compact
-          title="Retention & Purge"
+          title="Retention & purge"
           subtitle="Per-project data-retention windows and purge controls"
           helpTopic={HELP_TOPIC}
         />
@@ -517,7 +517,7 @@ export default function RetentionPage() {
       <div className="space-y-4">
         <PageHeader
           compact
-          title="Retention & Purge"
+          title="Retention & purge"
           subtitle={`Data-retention windows for ${activeProject?.name || 'this project'}`}
           helpTopic={HELP_TOPIC}
         />
@@ -647,7 +647,7 @@ export default function RetentionPage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="Retention & Purge"
+        title="Retention & purge"
         subtitle={`Data-retention windows for ${projectName || 'this project'}. ADMIN only.`}
         helpTopic={HELP_TOPIC}
       />

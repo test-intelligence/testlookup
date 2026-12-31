@@ -13,7 +13,7 @@
  * profile sees Account (and the AI pipeline pages anyone can open), never a
  * link that would redirect them away.
  *
- * "All settings" (the `/settings` index) heads the list for those who can open
+ * "Admin" (the `/settings` index, by its own name) heads the list for those who can open
  * it: BUG-009's guarantee, a way back to the index from every sub-page, kept
  * now that the breadcrumb is gone (a live probe).
  */
@@ -47,7 +47,8 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
               aria-current={onIndex ? 'page' : undefined}
               className={clsx(LINK, onIndex ? LINK_CURRENT : LINK_IDLE)}
             >
-              All settings
+              {/* The index page's own name (issue 991): the sidebar item and the page say Admin too. */}
+              Admin
             </Link>
           )}
           {groups.map((group) => (

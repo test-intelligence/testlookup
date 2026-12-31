@@ -55,11 +55,11 @@ describe('ReleaseHoldStrip', () => {
       ],
     })
     expect(container.querySelector('[data-release-hold="held"]')).not.toBeNull()
-    expect(screen.getByText('On hold')).toBeInTheDocument()
+    expect(screen.getByText('On legal hold')).toBeInTheDocument()
     expect(screen.getByText(`Held: ${SENTINEL_REASON}`)).toBeInTheDocument()
     expect(screen.getByText('Held: Litigation sentinel')).toBeInTheDocument()
     expect(screen.getByText('the whole project · No expiry')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Place hold' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Place legal hold' })).toBeNull()
   })
 
   it('ignores an expired hold and another release’s hold, and folds more than three into +n more', () => {
@@ -83,9 +83,9 @@ describe('ReleaseHoldStrip', () => {
     perms.isQaLead = true
     mocks.place.mockResolvedValue({ id: 'hold-new' })
     const { onChanged } = strip()
-    fireEvent.click(screen.getByRole('button', { name: 'Place hold' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Place legal hold' }))
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: `  ${SENTINEL_REASON}  ` } })
-    fireEvent.click(screen.getByRole('button', { name: 'Place hold' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Place legal hold' }))
 
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
     expect(mocks.place).toHaveBeenCalledWith(HOLD_PROJECT_ID, {
@@ -93,7 +93,7 @@ describe('ReleaseHoldStrip', () => {
     })
     expect(mocks.refresh).toHaveBeenCalledWith(HOLD_PROJECT_ID)
     expect(mocks.appMutate).toHaveBeenCalledWith(['compliance-packs', HOLD_RELEASE_ID])
-    expect(mocks.success).toHaveBeenCalledWith('Hold placed on Payments 2026-Q4')
+    expect(mocks.success).toHaveBeenCalledWith('Legal hold placed on Payments 2026-Q4')
     expect(screen.queryByLabelText('Reason')).toBeNull()
   })
 
@@ -101,15 +101,15 @@ describe('ReleaseHoldStrip', () => {
     perms.isQaLead = true
     mocks.place.mockResolvedValue({ id: 'hold-new' })
     strip()
-    fireEvent.click(screen.getByRole('button', { name: 'Place hold' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Place legal hold' }))
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'ab' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Place hold' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Place legal hold' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('A reason of 3 to 500 characters is required.')
     expect(mocks.place).not.toHaveBeenCalled()
 
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: SENTINEL_REASON } })
     fireEvent.change(screen.getByLabelText('Expires (optional)'), { target: { value: '2031-03-04' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Place hold' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Place legal hold' }))
     await waitFor(() => expect(mocks.place).toHaveBeenCalledTimes(1))
     const body = mocks.place.mock.calls[0][1]
     expect(body.expires_at).toBe(new Date(2031, 2, 4, 23, 59, 59).toISOString())
@@ -121,9 +121,9 @@ describe('ReleaseHoldStrip', () => {
       response: { status: 404, data: { detail: { code: 'entity_not_found', message: 'That release, run or compliance pack is not in this project.' } } },
     })
     const { onChanged } = strip()
-    fireEvent.click(screen.getByRole('button', { name: 'Place hold' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Place legal hold' }))
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: SENTINEL_REASON } })
-    fireEvent.click(screen.getByRole('button', { name: 'Place hold' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Place legal hold' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('That release, run or compliance pack is not in this project.')
     expect(onChanged).not.toHaveBeenCalled()
     expect(screen.getByLabelText('Reason')).toBeInTheDocument()

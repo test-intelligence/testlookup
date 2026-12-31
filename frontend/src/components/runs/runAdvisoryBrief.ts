@@ -76,9 +76,9 @@ export const signalLabels: Record<AdvisorySignalKind, {
     reviewCheck: 'Check which producer or test lane applies the quarantine.',
   },
   quarantine_released: {
-    label: 'Quarantine released',
-    observed: 'A release action was recorded between the two run finish times.',
-    expected: 'The reviewer checks whether the recorded release is relevant to these results.',
+    label: 'Quarantine ended',
+    observed: 'An end of quarantine was recorded between the two run finish times.',
+    expected: 'The reviewer checks whether the recorded end of quarantine is relevant to these results.',
     source: 'Quarantine audit record',
     reviewCheck: 'Check whether the release took effect in the target test lane.',
   },

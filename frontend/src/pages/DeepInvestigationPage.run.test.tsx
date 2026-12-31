@@ -110,11 +110,11 @@ describe('RunDeepClusters — the run\'s clusters on the Analysis tab', () => {
     expect(within(section).queryByRole('link', { name: /View all/ })).toBeNull()
   })
 
-  it('"Analyze failures" queues a deep investigation of the run', async () => {
+  it('"Deep analyse" queues a deep investigation of the run', async () => {
     const refresh = vi.fn()
     hooks.usePipelineStatus.mockReturnValue({ data: null, mutate: refresh })
     renderClusters()
-    fireEvent.click(screen.getByRole('button', { name: /Analyze failures/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Deep analyse' }))
     await waitFor(() => expect(triggerDeep).toHaveBeenCalledWith('run-1', 'deep'))
     await waitFor(() => expect(refresh).toHaveBeenCalled())
   })
@@ -122,17 +122,17 @@ describe('RunDeepClusters — the run\'s clusters on the Analysis tab', () => {
   it('is disabled for a non-QA user, for a run with no failures, and while an investigation runs', () => {
     permissions.isQaEngineer = false
     const { unmount } = renderClusters()
-    expect(screen.getByRole('button', { name: /Analyze failures/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Deep analyse' })).toBeDisabled()
     unmount()
 
     permissions.isQaEngineer = true
     const green = renderClusters({ ...RUN, failed_tests: 0, broken_tests: 0 })
-    expect(screen.getByRole('button', { name: /Analyze failures/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Deep analyse' })).toBeDisabled()
     green.unmount()
 
     hooks.usePipelineStatus.mockReturnValue({ data: { status: 'running', stage_summary: { completed: 1, failed: 0, skipped: 0, pending: 3 } }, mutate: vi.fn() })
     renderClusters()
-    expect(screen.getByRole('button', { name: /Analyze failures/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Deep analyse' })).toBeDisabled()
     expect(screen.getByText('investigation running')).toBeInTheDocument()
   })
 
@@ -140,7 +140,7 @@ describe('RunDeepClusters — the run\'s clusters on the Analysis tab', () => {
   // could not open; the role reason still comes first.
   it('is disabled until the run has loaded, and a click queues nothing (D-0023)', () => {
     renderClusters(null)
-    const button = screen.getByRole('button', { name: /Analyze failures/ })
+    const button = screen.getByRole('button', { name: 'Deep analyse' })
     expect(button).toBeDisabled()
     expect(button).toHaveAttribute('title', 'Waiting for the run to load')
     fireEvent.click(button)

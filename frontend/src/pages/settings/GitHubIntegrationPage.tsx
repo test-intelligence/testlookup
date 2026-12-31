@@ -51,7 +51,7 @@ export default function GitHubIntegrationPage() {
   if (!activeProjectId || activeProjectId === ALL_PROJECTS_ID) {
     return (
       <div className="space-y-4">
-        <PageHeader compact helpTopic={HELP_TOPIC} title="GitHub Integration" subtitle="Per-project GitHub Checks API configuration" actions={<ExperimentalBadge />} />
+        <PageHeader compact helpTopic={HELP_TOPIC} title="GitHub" subtitle="Per-project GitHub Checks API configuration" actions={<ExperimentalBadge />} />
         <ProjectRequiredEmptyState
           description="GitHub integration settings are configured per project."
         />
@@ -177,7 +177,7 @@ function GitHubIntegrationForProject({ projectId }: { projectId: string }) {
   if (loadError) {
     return (
       <div className="space-y-4">
-        <PageHeader compact helpTopic={HELP_TOPIC} title="GitHub Integration" subtitle={`Post check runs for ${activeProject?.name || 'this project'}`} />
+        <PageHeader compact helpTopic={HELP_TOPIC} title="GitHub" subtitle={`Post check runs for ${activeProject?.name || 'this project'}`} />
         <DataUnavailable error={loadError} onRetry={() => setReloadKey((k) => k + 1)} testId="github-integration-unavailable" />
         {isAdmin && <GitHubAppAdminCard />}
       </div>
@@ -189,7 +189,7 @@ function GitHubIntegrationForProject({ projectId }: { projectId: string }) {
       <PageHeader
         compact
         helpTopic={HELP_TOPIC}
-        title="GitHub Integration"
+        title="GitHub"
         subtitle={`Post check runs for ${activeProject?.name || 'this project'}`}
       />
 

@@ -3,6 +3,7 @@ import { Archive, Download, FileCheck, KeyRound, ShieldCheck } from 'lucide-reac
 import clsx from 'clsx'
 import toast from 'react-hot-toast'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
+import GlossaryLink from '@/components/help/GlossaryLink'
 import { useCompliancePacks } from '@/hooks/useCompliancePacks'
 import { refreshProjectCompliancePacks } from '@/hooks/useProjectCompliancePacks'
 import {
@@ -162,7 +163,7 @@ export default function CompliancePackPanel({ releaseId, releaseName }: Props) {
 
       {!isLoading && !isError && packs.length === 0 && (
         <p className="text-xs text-[var(--color-text-faint)]">
-          No compliance packs generated yet for this release.
+          No <GlossaryLink term="Compliance pack">compliance packs</GlossaryLink> generated yet for this release.
         </p>
       )}
 

@@ -313,7 +313,7 @@ export default function AIAgentsPage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title="AI Agents"
+        title="AI agents"
         subtitle="Per-agent governance: trust-ladder autonomy mode, budgets, and promotion status. Every agent launches in shadow mode and earns promotion through clean shadow runs."
         helpTopic={HELP_TOPIC}
       />

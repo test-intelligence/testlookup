@@ -223,7 +223,7 @@ describe('Recently decided', () => {
     fireEvent.click(within(decidedRow('d1')).getByTestId('agent-action-undo'))
     expect(hooks.decide).not.toHaveBeenCalled()
     const ask = screen.getByTestId('agent-action-undo-confirm')
-    expect(ask).toHaveTextContent('Undo "Quarantine checkout-retry"? The quarantine is released.')
+    expect(ask).toHaveTextContent('Undo "Quarantine checkout-retry"? The quarantine is ended.')
     await act(async () => {
       fireEvent.click(within(ask).getByRole('button', { name: 'Undo' }))
     })

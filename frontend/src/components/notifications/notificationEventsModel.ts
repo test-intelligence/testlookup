@@ -40,10 +40,10 @@ export const EVENT_LABELS: Record<NotificationEventType, string> = {
   'test.recovered': 'Test recovered (transition)',
   'test.newly_flaky': 'Test newly flaky (transition)',
   'test.quarantined': 'Test quarantined (transition)',
-  'test.unquarantined': 'Test released from quarantine (transition)',
+  'test.unquarantined': 'Test quarantine ended (transition)',
   // Quarantine lifecycle events (US-5.4 / US-5.5)
   'test.quarantine_stale': 'Quarantine past its SLA (lifecycle)',
-  'test.ready_to_unquarantine': 'Quarantined test ready to release (lifecycle)',
+  'test.ready_to_unquarantine': 'Ready to end quarantine (lifecycle)',
   // Duration regressions (EXEC-05): one toggle stands for both.
   'test.newly_slow': 'A test or suite became slower',
   'suite.newly_slow': 'A test or suite became slower',

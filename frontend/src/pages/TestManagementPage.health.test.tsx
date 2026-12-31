@@ -113,6 +113,8 @@ describe('/test-management Cases: the library health is the server\'s (W13 TCL-0
     expect((banner().querySelector('[data-banner-pill]') as HTMLElement).textContent).toBe('NEEDS ATTENTION')
     expect(facts()).toEqual(['Cases 3', 'Awaiting review 1', 'Automated 33%', 'Stale drafts 0'])
     expect(screen.queryByTestId('library-health-stat-basis')).toBeNull()
+    // Issue 992: the score says its direction beside the number.
+    expect(openInsights().querySelector('[data-score-direction="higher-is-better"]')).toHaveTextContent(/^higher is better$/)
   })
 
   it('D-65: a library too small to rate is "Getting started", never "At risk", with its facts', () => {

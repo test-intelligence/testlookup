@@ -94,7 +94,7 @@ const PAGES: MeasuredPage[] = [
     name: 'Overview',
     path: '/overview',
     handlers: OVERVIEW_ON,
-    ready: (p) => p.getByRole('heading', { level: 1, name: 'Dashboard' }),
+    ready: (p) => p.getByRole('heading', { level: 1, name: 'Home' }),
   },
   {
     name: 'Trends',

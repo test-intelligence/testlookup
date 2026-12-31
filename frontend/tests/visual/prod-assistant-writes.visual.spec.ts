@@ -27,7 +27,7 @@ for (const theme of THEMES) {
     const world = planDeleteWorld()
     const { api, errors } = await openRollout(page, '/test-management?tab=plans', {
       theme, handlers: world.handlers, user: LIBRARY_USERS.QA_LEAD, flags: { test_case_lifecycle_v2: true },
-      ready: (p) => p.getByRole('heading', { name: 'Test Case Management', level: 1 }),
+      ready: (p) => p.getByRole('heading', { name: 'Test cases', level: 1 }),
     })
     const card = (name: string) => page.locator('.card').filter({ has: page.getByRole('heading', { name, exact: true }) })
     const ask = async (name: string) => {

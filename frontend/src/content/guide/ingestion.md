@@ -135,7 +135,7 @@ sequenceDiagram
   AN->>DB: categories, scores, summaries
 ```
 
-**In words:** the endpoint authenticates and validates, records the upload, puts it on the queue and returns **202 Accepted** with a `task_id` and a `run_id`: the work is queued, not done. If it cannot confirm that the queue took the upload, it answers `503` with the task ID instead. A worker picks it up, detects the format, parses it, normalises each result, resolves the suite name, computes a fingerprint per test, creates the run and upserts the test cases, then finalises the run totals. Finalisation triggers the analysis pipeline, which writes categories, scores and summaries back.
+**In words:** the endpoint authenticates and validates, records the upload, puts it on the queue and returns **202 Accepted** with a `task_id` and a `run_id`: the work is queued, not done. If it cannot confirm that the queue took the upload, it answers `503` with the task ID instead. A worker picks it up, detects the format, parses it, normalises each result, resolves the suite name, computes a [fingerprint](/docs/concepts#f) per test, creates the run and upserts the test cases, then finalises the run totals. Finalisation triggers the [analysis pipeline](/docs/concepts#a), which writes categories, scores and summaries back.
 
 > **Important.** `202` means *accepted*, not *stored*. A report that parses to zero results still returned 202. Always verify — see [Confirming it worked](#confirming-it-worked).
 

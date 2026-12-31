@@ -26,7 +26,7 @@ test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'e
 
 const ON = { test_case_lifecycle_v2: true, test_case_shared_steps: true, test_case_files: true }
 const TAB = '/test-management?tab=shared-steps'
-const heading = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const heading = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const pane = (page: Page) => page.locator('[data-case-panel]')
 const caseRow = (page: Page, n: number) => page.locator(`[data-primary] tbody tr[data-case-row="${tmCaseId(n)}"]:not([data-in-page-row])`)
 const sharedRow = (page: Page, id: string) => page.locator(`[data-shared-row="${id}"]`)

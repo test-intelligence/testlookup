@@ -30,7 +30,7 @@ The rule of thumb: **counts, scores and verdicts are computed; prose is generate
 
 - A run summary's *numbers* are arithmetic; its *sentences* may be model-written.
 - A release decision's *recommendation and risk score* are computed; the explanation around them may be generated.
-- Flaky scores and cluster memberships involve **no** generative AI at all.
+- Flaky scores and [cluster](/docs/concepts#c) memberships involve **no** generative AI at all.
 
 > **A summary is not always model-written.** When a stage falls back, its result carries `fallback_used: true` and a reason. The wording you are reading may be deterministic text produced without a model — the contract on the result tells you which, so a fallback is never presented as a model's judgement.
 
@@ -67,7 +67,7 @@ The Summary report's **⋯** menu offers **Export PDF**, **Export Excel**, **Exp
 - Your access is checked again when the file is generated and when it is downloaded: losing project access stops both.
 - Every export is recorded in the audit log with its scope and size.
 
-The **analysis report** is one self-contained HTML file (`testlookup-report-<project>-<date>.html`) that works offline: an executive summary, the runs, new and recurring failures, flaky tests and quarantines, the slowest tests, the latest release-gate verdict, linked defects and failures by owning team, for the last day or the last 7 days. The same file can be attached to a daily or weekly email digest (**Admin → Integrations → Digests & views**).
+The **analysis report** is one self-contained HTML file (`testlookup-report-<project>-<date>.html`) that works offline: an executive summary, the runs, new and recurring failures, flaky tests and [quarantines](/docs/concepts#q), the slowest tests, the latest release-gate [verdict](/docs/concepts#v), linked defects and failures by owning team, for the last day or the last 7 days. The same file can be attached to a daily or weekly email [digest](/docs/concepts#d) (**Admin → Integrations → Digests & views**).
 
 To export one chart instead, use its **Export** menu: see [Charts and visual analysis](/docs/charts).
 
@@ -113,7 +113,7 @@ The page shows "Not enough data yet to estimate engineering hours saved." with t
 
 ## Sharing and retention
 
-**⋯ → Share report** on the release gate opens a form. Choose the layout and how long the link lasts (1, 7, 14 or 30 days; 7 is the default), press **Create link**, then **Copy**. The link is shown only once. Anyone with it can open the decision report without signing in, as a web page or a PDF, until it expires or is revoked; the form lists the run's links and can revoke them. Every access is recorded in the audit log. If human review of AI reports is mandatory, an unreviewed report cannot be shared.
+**⋯ → Share report** on the [release gate](/docs/concepts#r) opens a form. Choose the layout and how long the link lasts (1, 7, 14 or 30 days; 7 is the default), press **Create link**, then **Copy**. The link is shown only once. Anyone with it can open the decision report without signing in, as a web page or a PDF, until it expires or is revoked; the form lists the run's links and can revoke them. Every access is recorded in the audit log. If human review of AI reports is mandatory, an unreviewed report cannot be shared.
 
 How long runs, artifacts and audit records are kept is an administrative setting; see [Settings and administration](/docs/administration#retention-and-purge).
 

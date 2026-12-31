@@ -42,7 +42,7 @@ for (const theme of THEMES) {
     const { api, errors } = await openRollout(page, '/overview', {
       theme,
       handlers: OVERVIEW_ON,
-      ready: (p) => p.getByRole('heading', { level: 1, name: 'Dashboard' }),
+      ready: (p) => p.getByRole('heading', { level: 1, name: 'Home' }),
     })
     await expect(page.locator('html')).toHaveAttribute('data-presentation', 'on')
     const kpis = ancestorWithClass(page.getByText('Total executions', { exact: true }), 'grid')

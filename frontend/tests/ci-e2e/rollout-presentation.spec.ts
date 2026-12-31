@@ -45,7 +45,7 @@ import {
 const STORAGE_KEY = 'testlookup-presentation'
 /** A Recharts drawing (the selector of `tests/lib/chart-gallery-page.ts`). */
 const CHART_SVG = '.recharts-wrapper > svg.recharts-surface'
-const overviewReady = (p: Page) => p.getByRole('heading', { level: 1, name: 'Dashboard' })
+const overviewReady = (p: Page) => p.getByRole('heading', { level: 1, name: 'Home' })
 
 /**
  * The presentation toggle, in the account menu since the UX redesign P1 (it

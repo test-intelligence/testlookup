@@ -27,7 +27,7 @@ test('TL-20: retention preview states the complete UTC cutoff across years witho
     ...world.handlers,
   ]
   const { api, errors } = await openRollout(page, '/settings/retention', {
-    handlers, user: world.user, ready: p => p.getByRole('heading', { name: 'Retention & Purge', level: 1 }),
+    handlers, user: world.user, ready: p => p.getByRole('heading', { name: 'Retention & purge', level: 1 }),
   })
   await page.getByRole('button', { name: 'Preview purge', exact: true }).click()
   for (const cutoff of ['2027-01-01 05:59:59 UTC', '2025-12-29 21:13:00 UTC', '2024-02-29 00:00:00 UTC', '2019-12-31 21:13:00 UTC']) {

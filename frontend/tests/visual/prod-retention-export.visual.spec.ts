@@ -37,7 +37,7 @@ const instanceCard = (page: Page) => page.locator('[data-retention-instance-defa
 
 async function openRetention(page: Page, theme: Theme, options: RetentionExportWorldOptions = {}) {
   const world = retentionExportWorld({ role: 'ADMIN', ...options })
-  const opened = await openRollout(page, '/settings/retention', { theme, handlers: world.handlers, ready: h1('Retention & Purge'), user: world.user })
+  const opened = await openRollout(page, '/settings/retention', { theme, handlers: world.handlers, ready: h1('Retention & purge'), user: world.user })
   await expect(page.getByRole('button', { name: 'Save policy' })).toBeVisible()
   await expect(jobsCard(page)).toBeVisible()
   await networkQuiet(page, opened.api)

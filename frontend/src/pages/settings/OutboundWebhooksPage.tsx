@@ -82,7 +82,7 @@ export default function OutboundWebhooksPage() {
         <PageHeader
           compact
           helpTopic={HELP_TOPIC}
-          title="Outbound Webhooks"
+          title="Outbound webhooks"
           subtitle="Subscribe external systems to TestLookup events"
         />
         <ProjectRequiredEmptyState
@@ -259,7 +259,7 @@ function WebhooksForProject({ projectId }: { projectId: string }) {
       <PageHeader
         compact
         helpTopic={HELP_TOPIC}
-        title="Outbound Webhooks"
+        title="Outbound webhooks"
         subtitle={`HMAC-signed event delivery for ${activeProject?.name || 'this project'}`}
         actions={
           <div className="flex items-center gap-2">

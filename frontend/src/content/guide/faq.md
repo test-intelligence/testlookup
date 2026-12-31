@@ -12,11 +12,11 @@ It collects test results from your pipelines, groups and explains failures, find
 
 ### Do I need an AI model?
 
-No. Built-in rules classify failures without one. Flaky scores, the release gate, dashboards and keyword search do not use a model either. Ask AI, written explanations and test case generation do need one. See [How decisions are made](/docs/decisions).
+No. Built-in rules classify failures without one. Flaky scores, the [release gate](/docs/concepts#r), dashboards and keyword search do not use a model either. Ask AI, written explanations and test case generation do need one. See [How decisions are made](/docs/decisions).
 
 ### Does my data leave our network?
 
-Not to an AI provider or an integration, unless an administrator allows it. Offline mode (`AI_OFFLINE_MODE`) is on by default. It blocks hosted AI models, Jira, GitHub, GitLab, outbound webhooks, and Slack, Teams or email servers outside your network. An administrator can allow the deployment's own Slack, Teams or mail host.
+Not to an AI provider or an integration, unless an administrator allows it. [Offline mode](/docs/concepts#o) (`AI_OFFLINE_MODE`) is on by default. It blocks hosted AI models, Jira, GitHub, GitLab, outbound webhooks, and Slack, Teams or email servers outside your network. An administrator can allow the deployment's own Slack, Teams or mail host.
 
 Offline mode is a rule inside the application, not a firewall. Single sign-on, trace export and the database addresses do not follow it. See [What leaves the deployment](/docs/security#what-leaves-the-deployment).
 
@@ -66,7 +66,7 @@ For a CI job that may be re-run, pass a stable `--idempotency-key` to the CLI. S
 
 ### How do I fail a build only on real failures?
 
-Upload with `--wait`, then ask for the verdict:
+Upload with `--wait`, then ask for the [verdict](/docs/concepts#v):
 
 ```bash
 RUN_ID=$(testlookup upload file results.xml --project "$PROJECT_ID" \
@@ -104,7 +104,7 @@ It looks at how often the result changes, how often the test is retried, whether
 
 ### Does quarantine skip the test?
 
-No. The test still runs and its results are still stored. Quarantine only stops its failures from blocking the release gate and `testlookup ci-verdict`. A QA lead must approve each one, and it lasts 14 days by default. See [Quarantine on the Flaky tests page](/docs/flaky#quarantine-on-the-flaky-tests-page).
+No. The test still runs and its results are still stored. [Quarantine](/docs/concepts#q) only stops its failures from blocking the release gate and `testlookup ci-verdict`. A QA lead must approve each one, and it lasts 14 days by default. See [Quarantine on the Flaky tests page](/docs/flaky#quarantine-on-the-flaky-tests-page).
 
 ## Releases and reports
 
@@ -116,7 +116,7 @@ From the latest result of each test in the release, when a QA lead evaluates it:
 - **Not evaluated**: there is too little evidence, for example fewer than 5 tests with a result.
 - **Go**: none of the above.
 
-The project's gate policy can also make pull request tests and test plan runs count. See [Evaluating the release gate](/docs/releases#evaluating-the-release-gate).
+The project's [gate policy](/docs/concepts#g) can also make pull request tests and test plan runs count. See [Evaluating the release gate](/docs/releases#evaluating-the-release-gate).
 
 ### Why does a run say Go when its release says No-Go?
 
@@ -138,7 +138,7 @@ It exits `0` for Go, `1` for No-Go, `3` when the release has no verdict yet, and
 
 ### Can I share a report with someone who has no account?
 
-Yes, if you are a QA lead or administrator. On the run's **Release gate** page, open **⋯ → Share report**, choose how long the link should work (1, 7, 14 or 30 days), then **Create link**. Copy it straight away, because it is shown only once. You can revoke it later from the same form. See [Sharing and retention](/docs/reports#sharing-and-retention).
+Yes, if you are a QA lead or administrator. On the run's **Run gate** page, open **⋯ → Share report**, choose how long the link should work (1, 7, 14 or 30 days), then **Create link**. Copy it straight away, because it is shown only once. You can revoke it later from the same form. See [Sharing and retention](/docs/reports#sharing-and-retention).
 
 ## Test cases
 

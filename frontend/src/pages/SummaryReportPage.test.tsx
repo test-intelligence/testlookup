@@ -908,7 +908,7 @@ describe('SummaryReportPage — the page template (P3)', () => {
     renderPage()
     await screen.findByText('Total tests')
     const header = document.querySelector('[data-page-header]') as HTMLElement
-    expect(within(header).getByRole('button', { name: 'Help: Summary Report' })).toHaveAttribute('data-help-topic', 'reports')
+    expect(within(header).getByRole('button', { name: 'Help: Reports' })).toHaveAttribute('data-help-topic', 'reports')
     expect(within(header).queryByRole('button', { name: /Export|Analysis report/ })).toBeNull()
     expect(within(header).queryByRole('checkbox')).toBeNull()
     fireEvent.click(within(header).getByRole('button', { name: 'More actions' }))

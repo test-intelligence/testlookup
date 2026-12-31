@@ -50,7 +50,7 @@ async function open(page: Page, { user = ADMIN, queueDown = false }: { user?: ty
   ]
   const opened = await openProductionPage(page, '/settings/storage', {
     theme: 'signal', now: NOW, me: user, user, projectId: PROJECT_ID, handlers,
-    ready: (p) => p.getByRole('heading', { level: 1, name: 'Data & Storage' }),
+    ready: (p) => p.getByRole('heading', { level: 1, name: 'Data & storage' }),
   })
   return { ...opened, posts, card: page.locator('[data-upgrade-data]') }
 }

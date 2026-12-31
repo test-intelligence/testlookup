@@ -61,10 +61,10 @@ describe('LiveExecutionPage — no decorative workflow', () => {
     }
   })
 
-  it('keeps the Pipeline events feed, labelling each event by what it is', () => {
+  it('keeps the Run events feed (named Pipeline events until issue 991), labelling each event by what it is', () => {
     render(<MemoryRouter><LiveExecutionPage /></MemoryRouter>)
 
-    const feed = screen.getByRole('complementary', { name: 'Pipeline events' })
+    const feed = screen.getByRole('complementary', { name: 'Run events' })
     expect(within(feed).getByText('Run started')).toBeInTheDocument()
     expect(within(feed).getByText('Run completed')).toBeInTheDocument()
     expect(within(feed).getByRole('button', { name: 'runs' })).toBeInTheDocument()
@@ -74,7 +74,7 @@ describe('LiveExecutionPage — no decorative workflow', () => {
   it('says each event\'s age once ("20s ago", "1m ago"), not "… ago ago"', () => {
     render(<MemoryRouter><LiveExecutionPage /></MemoryRouter>)
 
-    const feed = screen.getByRole('complementary', { name: 'Pipeline events' })
+    const feed = screen.getByRole('complementary', { name: 'Run events' })
     expect(within(feed).getByText(/^\d+s ago$/)).toBeInTheDocument()
     expect(within(feed).getByText(/^1m ago$/)).toBeInTheDocument()
     expect(within(feed).queryByText(/ago ago/)).toBeNull()

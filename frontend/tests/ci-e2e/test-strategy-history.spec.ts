@@ -34,7 +34,7 @@ import {
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
 const V2 = { test_case_lifecycle_v2: true }
-const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const tmReady = (p: Page) => p.getByRole('heading', { name: 'Test cases', level: 1 })
 const card = (p: Page, n: number) => p.locator(`[data-strategy-history-version="${n}"]`)
 const caseCard = (p: Page, n: number) => p.locator(`[data-case-panel] [data-history-version="${n}"]`)
 

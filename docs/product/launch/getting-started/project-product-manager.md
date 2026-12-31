@@ -50,13 +50,13 @@ Needs: any rank. No model, no outside service.
 1. Open your instance and sign in.
 2. Open the project selector in the top bar and choose your project.
 
-With the Viewer rank the sidebar shows **Home** and **Inbox**, then **Runs**, **Failures**, **Flaky tests**, **Trends**, **Suites**, **Test cases**, **Reports** and **Release gate**. **Ask AI** is also shown when the chat feature is on and a language model is configured. **Releases** and **Admin** are not shown. Most pages have their own time-window buttons. The window you pick is remembered in your browser and shared between pages. The default is 30 days.
+With the Viewer rank the sidebar shows **Home** and **Inbox**, then **Runs**, **Failures**, **Flaky tests**, **Trends**, **Suites**, **Test cases**, **Reports** and **Run gate**. **Ask AI** is also shown when the chat feature is on and a language model is configured. **Releases** and **Admin** are not shown. Most pages have their own time-window buttons. The window you pick is remembered in your browser and shared between pages. The default is 30 days.
 
 ## 2. Read the Home dashboard
 
 Needs: any rank. No model.
 
-Click **Home**. The page title is **Dashboard**.
+Click **Home**.
 
 The banner at the top is a readiness signal for the project in the selected window. It shows one of four words: **Go**, **Conditional**, **No-Go** or **Pending**. Next to it are **Pass rate**, **New failures · 24h** and **Sample**. Without a published gate policy the rule is fixed:
 
@@ -67,7 +67,7 @@ The banner at the top is a readiness signal for the project in the selected wind
 
 When a gate policy is published, the banner uses the policy's pass-rate bands and limits instead. Open **How this verdict is decided** at the bottom of the page to see the inputs.
 
-This banner is not the decision for a release. **Conditional** can also appear on the **Release gate** page, as the recommendation for one run. A release is Go, No-Go or Not evaluated, and a QA Lead records that on the **Releases** page.
+This banner is not the decision for a release. **Conditional** can also appear on the **Run gate** page, as the recommendation for one run. A release is Go, No-Go or Not evaluated, and a QA Lead records that on the **Releases** page.
 
 The five tiles:
 
@@ -87,7 +87,7 @@ Below the tiles are the pass-rate and status charts, then two tabs: **Top failin
 
 Needs: any rank, and one project selected. No model.
 
-Click **Reports**. The page title is **Summary Report**. With **All Projects** selected the page asks you to pick a single project.
+Click **Reports**. With **All Projects** selected the page asks you to pick a single project.
 
 Choose how runs are counted:
 
@@ -158,7 +158,7 @@ The repository has one sample of a run email for each role in `samples/email-rep
 
 Needs: any rank. No model.
 
-Click **Reports**, then the **Value** tab. The page title is **Value Metrics**.
+Click **Reports**, then the **Value** tab.
 
 The page shows an estimate of engineering hours, in hours and as full-time engineers (FTE). It is an estimate, not a measured saving, and it shows no currency figure. It multiplies three counts by an assumed number of minutes each:
 

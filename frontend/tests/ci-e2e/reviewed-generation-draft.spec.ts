@@ -9,7 +9,7 @@ const apiRoot = '/api/v1/test-management'
 const caseId = tmCaseId(1)
 const caseTitle = RAG_ANSWER.test_cases[0].title
 const citationsPath = `${apiRoot}/cases/${caseId}/citations`
-const ready = (page: Page) => page.getByRole('heading', { name: 'Test Case Management', level: 1 })
+const ready = (page: Page) => page.getByRole('heading', { name: 'Test cases', level: 1 })
 
 test('a grounded case remains Draft after acceptance and its saved evidence can be reopened', async ({ page }) => {
   const world = testLibraryWorld()
