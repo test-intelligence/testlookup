@@ -189,7 +189,15 @@ async def test_a_defect_row_names_its_test_run_cluster_and_failure_group(session
 
     from sqlalchemy import event
 
-    from app.models.postgres import Defect, FailureCluster, LaunchStatus, Project, TestCase, TestRun
+    from app.models.postgres import (
+        AgentPipelineRun,
+        Defect,
+        FailureCluster,
+        LaunchStatus,
+        Project,
+        TestCase,
+        TestRun,
+    )
     from app.services import analytics_service
     from app.services.flaky_signals import error_signature
 
@@ -201,7 +209,13 @@ async def test_a_defect_row_names_its_test_run_cluster_and_failure_group(session
     run = TestRun(id=uuid.uuid4(), project_id=project.id, build_number=f"b-{token}", status=LaunchStatus.FAILED)
     second_run = TestRun(id=uuid.uuid4(), project_id=project.id, build_number=f"c-{token}", status=LaunchStatus.FAILED)
     foreign_run = TestRun(id=uuid.uuid4(), project_id=other_project.id, build_number="secret-9", status=LaunchStatus.FAILED)
-    session.add_all([run, second_run, foreign_run])
+    # A run analysed twice: it holds one set of clusters per analysis.
+    twice_run = TestRun(id=uuid.uuid4(), project_id=project.id, build_number=f"d-{token}", status=LaunchStatus.FAILED)
+    session.add_all([run, second_run, foreign_run, twice_run])
+    await session.flush()
+    first_analysis = AgentPipelineRun(id=uuid.uuid4(), test_run_id=twice_run.id)
+    second_analysis = AgentPipelineRun(id=uuid.uuid4(), test_run_id=twice_run.id)
+    session.add_all([first_analysis, second_analysis])
     await session.flush()
     message = "TimeoutError: gateway took 5012 ms at 0xDEADBEEF\n  at pay (checkout.py:41)"
     case = TestCase(id=uuid.uuid4(), test_run_id=run.id, test_fingerprint=f"fp-{token}", test_name="test_pay",
@@ -221,6 +235,13 @@ async def test_a_defect_row_names_its_test_run_cluster_and_failure_group(session
                        member_test_ids=[], created_at=now),
         FailureCluster(id=uuid.uuid4(), test_run_id=foreign_run.id, cluster_id="cl_001", label="Secret cluster", size=9,
                        member_test_ids=[], created_at=now),
+        # Only the second analysis counts: its cl_001, and no cl_002 any more.
+        FailureCluster(id=uuid.uuid4(), test_run_id=twice_run.id, pipeline_run_id=first_analysis.id, cluster_id="cl_001",
+                       label="Cart total (first analysis)", size=5, member_test_ids=[], created_at=now - timedelta(hours=2)),
+        FailureCluster(id=uuid.uuid4(), test_run_id=twice_run.id, pipeline_run_id=first_analysis.id, cluster_id="cl_002",
+                       label="Rate service (first analysis)", size=4, member_test_ids=[], created_at=now - timedelta(hours=2)),
+        FailureCluster(id=uuid.uuid4(), test_run_id=twice_run.id, pipeline_run_id=second_analysis.id, cluster_id="cl_001",
+                       label="Cart total", size=6, member_test_ids=[], created_at=now - timedelta(hours=1)),
     ])
 
     def defect(title, **values):
@@ -235,7 +256,11 @@ async def test_a_defect_row_names_its_test_run_cluster_and_failure_group(session
                      policy_evaluation={"source_run_id": str(foreign_run.id)})
     garbled = defect("names no run", cluster_id="cl_001", policy_evaluation={"source_run_id": "not-a-run"})
     bare = defect("bare")
-    session.add_all([on_test, on_quiet, promoted, foreign, garbled, bare])
+    analysed_twice = defect("from a run analysed twice", cluster_id="cl_001",
+                            policy_evaluation={"source_run_id": str(twice_run.id)})
+    gone = defect("from a cluster the second analysis dropped", cluster_id="cl_002",
+                  policy_evaluation={"source_run_id": str(twice_run.id)})
+    session.add_all([on_test, on_quiet, promoted, foreign, garbled, bare, analysed_twice, gone])
     await session.flush()
 
     statements: list[str] = []
@@ -250,7 +275,7 @@ async def test_a_defect_row_names_its_test_run_cluster_and_failure_group(session
     finally:
         event.remove(sync_engine, "before_cursor_execute", _record)
     rows = {item["title"]: item for item in listed["items"]}
-    assert listed["total"] == len(rows) == 6
+    assert listed["total"] == len(rows) == 8
 
     def evidence(title):
         row = rows[title]
@@ -267,10 +292,15 @@ async def test_a_defect_row_names_its_test_run_cluster_and_failure_group(session
     assert evidence("names another project's run") == (None, None, None, "cl_001", None, None, None)
     assert evidence("names no run") == (None, None, None, "cl_001", None, None, None)
     assert evidence("bare") == (None, None, None, None, None, None, None)
+    # The run's Analysis tab shows the second analysis, so the row names that set's cluster,
+    # and none for an id that set no longer has (the first analysis is history).
+    assert evidence("from a run analysed twice") == (None, twice_run.id, f"d-{token}", "cl_001", "Cart total", 6, None)
+    assert evidence("from a cluster the second analysis dropped") == (None, twice_run.id, f"d-{token}", "cl_002", None, None, None)
+    assert "first analysis" not in str(listed)
     assert "secret-9" not in str(listed) and "Secret cluster" not in str(listed)
     for row in rows.values():
         assert not [key for key in row if key.startswith("ev_")], "the helper columns stay inside the service"
-    # Six rows, a fixed number of statements: the page, its count, the owner rules
+    # Eight rows, a fixed number of statements: the page, its count, the owner rules
     # (two), the runs named only by a promotion, the clusters. Never one per row.
     assert len(statements) <= 6, statements
 

@@ -1320,15 +1320,16 @@ async def _attach_defect_evidence(db: AsyncSession, items: list[dict]) -> None:
     ``run_id`` / ``run_build_number``: the run of the linked test case, else
     the run a cluster promotion recorded (``policy_evaluation.source_run_id``),
     kept only when that run is in the DEFECT's project. ``cluster_label`` /
-    ``cluster_size``: the newest cluster of that run with the defect's
-    ``cluster_id`` (the id is an ordinal of its run, so it is never matched
-    across runs). ``error_signature``: the failure group of the linked failure,
+    ``cluster_size``: the cluster with the defect's ``cluster_id`` in that run's
+    newest set of clusters (the id is an ordinal of its run, so it is never
+    matched across runs; a run analysed again has a set per analysis). ``error_signature``: the failure group of the linked failure,
     ``None`` when there is no linked failure or it has no message.
 
     At most two statements per page whatever its size (the runs named only by
     ``source_run_id``; the clusters), and none when no row needs them.
     """
     from app.models.postgres import FailureCluster  # noqa: PLC0415
+    from app.services.cluster_snapshot import is_current_snapshot  # noqa: PLC0415
 
     by_source: dict[uuid.UUID, list[dict]] = defaultdict(list)
     for item in items:
@@ -1370,8 +1371,11 @@ async def _attach_defect_evidence(db: AsyncSession, items: list[dict]) -> None:
                 .where(
                     FailureCluster.test_run_id.in_({run for run, _ in wanted}),
                     FailureCluster.cluster_id.in_({cluster for _, cluster in wanted}),
+                    # A run analysed twice holds every cluster id twice: read the set its Analysis tab shows.
+                    is_current_snapshot(),
                 )
-                # Oldest first: a later row of the same (run, id) overwrites, so the newest label wins.
+                # Oldest first: a later row of the same (run, id) overwrites, so the newest label wins
+                # (rows with no pipeline, as a seed writes them, are one set).
                 .order_by(FailureCluster.created_at, FailureCluster.id)
             )
         ).all()
