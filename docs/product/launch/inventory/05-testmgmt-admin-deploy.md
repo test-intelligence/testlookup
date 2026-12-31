@@ -359,7 +359,7 @@ Evidence for the table: `backend/app/core/config.py:584,609-615,718-764`; `backe
 ### 5.7 Retention and purge
 
 - **What it does.** Per-project retention with four clocks. **Off by default**: nothing is purged until a policy is enabled.
-- **Exact defaults (days) and bounds.** Raw events 90 (7-3650); Runs 365 (30-3650); Artifacts 180 (7-3650); Audit 2555 (365-3650).
+- **Exact defaults (days) and bounds.** Raw events 90 (7-3650); Runs 365 (30-3650); Artifacts 180 (7-3650); Audit 2557 (365-3650).
 - **Also.** Keep-last floor: the newest `keep_last_runs` runs are kept (default 10, 0-1000). Purge window default 02:00 UTC, checked hourly. Pause 1-90 days (default 7). **Retention holds** on a project, release, run or compliance pack stop every purge and deletion until an administrator releases them. **Export before delete**: tiers `summary`, `evidence`, `full`; targets `collect`, `retain`; 512 MiB cap; 72-hour collection window. Preview before purge.
 - **Where.** **Admin → Project → Retention & purge** (`/settings/retention`); API `/api/v1/projects/{id}/retention-policy` (+ `/preview`, `/purge`), `/retention-holds`, `/api/v1/settings/retention-defaults`.
 - **Who.** Policy changes and purge: `ADMIN`. Place a hold: `QA_LEAD`; release a hold: `ADMIN`.

@@ -89,13 +89,14 @@ from app.models.postgres import (
     TestRun,
     User,
 )
+from app.core.seven_years import SEVEN_YEARS_DAYS
 from app.services.cluster_snapshot import is_current_snapshot
 
 logger = structlog.get_logger("services.compliance_pack")
 
 COMPLIANCE_BUCKET = "compliance-packs"
 # Seven years — SOX/HIPAA/SOC-2 baseline for audit artefact retention.
-DEFAULT_RETENTION_DAYS = 2557
+DEFAULT_RETENTION_DAYS = SEVEN_YEARS_DAYS
 
 # Sentinel filename used by the manifest check. Must stay in sync with
 # ``_build_manifest`` below.

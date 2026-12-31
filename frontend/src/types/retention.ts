@@ -33,7 +33,7 @@ export type RetentionPolicySource = 'default' | 'custom'
  * RetentionPolicy — the read shape returned by GET/PUT.
  *
  * The backend returns contract defaults even when the project has never been
- * configured (enabled false, 90/365/180/2555, source "default"), so GET never
+ * configured (enabled false, 90/365/180/2557, source "default"), so GET never
  * 404s for a valid project.
  */
 export interface RetentionPolicy {
@@ -251,7 +251,7 @@ export const DEFAULT_RETENTION_POLICY: RetentionPolicy = Object.freeze({
   raw_events_days: 90,
   runs_days: 365,
   artifacts_days: 180,
-  audit_days: 2555,
+  audit_days: 2557,
   ai_versions_per_run: 20,
   ai_versions_per_test: 10,
   source: 'default',

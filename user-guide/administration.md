@@ -266,7 +266,7 @@ Per-project subscriptions that POST events to your own HTTPS endpoints.
 
 > **On for new installs.** Delivery needs the `outbound_webhooks` feature flag and `AI_OFFLINE_MODE=false`. Migration 0224 turns the flag on for a new install only; an upgraded install keeps its stored value (off unless an administrator turned it on: `PATCH /api/v1/feature-flags/outbound_webhooks {"enabled_global": true}` or **Feature flags**). The page does not show a banner when the flag is off: **Test** answers "No delivery enqueued — check that outbound_webhooks is enabled, AI_OFFLINE_MODE is off…" and **Replay** answers `503`.
 
-- **Events**: `run.completed`, `defect.promoted`, `defect.create_requested` (the Jira form's fallback, see [defects.md](defects.md#no-jira-use-the-webhook-fallback)), `release.decided`, `flaky.quarantined`, `quota.exceeded`.
+- **Events**: `run.completed`, `defect.promoted`, `defect.create_requested` (the Jira form's fallback, see [defects.md](defects.md#no-jira-use-the-webhook-fallback)), `release.decided`, `flaky.quarantined`, `quota.exceeded`, and from test management `test_case.approved`, `test_case.status_changed`, `test_case.imported`, `test_case.import_undone`, `test_plan.completed`, `test_plan_run.closed` and `baseline.created`.
 - **Headers**: `X-TestLookup-Event` (the event type), `X-TestLookup-Delivery` (a delivery id), and, when the subscription has a secret, `X-TestLookup-Signature`: the hex HMAC-SHA256 of the raw request body, keyed with the secret. Verify it before trusting a payload.
 - **Retries**: 408, 425, 429, 5xx and network errors are retried with backoff up to **Max retries** (default 5, at most 10); other 4xx responses fail at once. **Recent deliveries** lists the last 20 attempts, with **Replay** for failed ones.
 - **Circuit breaker**: a subscription is paused after `breaker_threshold` deliveries in a row end `FAILED` or `DLQ` (**Pause after** on the form; 1-100, default 10). A delivery counts once, at its terminal status: a retried attempt does not count until its retries are spent (a read timeout is not a failure until then), while a refused or private target, a missing signing secret and a non-retryable 4xx count at once. "Webhooks disabled", "offline mode" and the relay's own dispatch errors never count (not the receiver's fault). A `SUCCESS` sets `consecutive_failures` to 0; `failure_count` still counts every failed attempt (the "✗ n" on the row). The pause writes `enabled = false`, `disabled_reason = "circuit_open"` and `disabled_at` in the delivery's own transaction, exactly once however many workers fail at the same moment; it emails the subscription's last editor and the project's QA leads (their bell lists it), records `webhook.circuit_opened` in the activity log ("Webhook … paused after N consecutive failures") and counts `testlookup_webhook_circuit_opened_total`. **Re-enable** (`PATCH /api/v1/webhooks/{id}` with the full body and `enabled: true`) sets the count to 0 and clears `disabled_*`; turning a subscription off yourself writes `disabled_reason = "manual"` and keeps the count. Events meanwhile create no delivery; failed deliveries can be replayed after Re-enable.
@@ -274,6 +274,8 @@ Per-project subscriptions that POST events to your own HTTPS endpoints.
 - Creating, editing, testing and replaying need `QA_LEAD`.
 
 ### Digests (`/settings/digests`)
+
+Every role can open the page. A subscription belongs to the person who makes it, and an email digest goes to that person's account address. Below QA lead, open it from **My notifications**; the Slack and Teams channels are offered to QA leads and administrators.
 
 Scheduled summaries to email, Slack or Teams: **Daily** (dispatched at 07:00 UTC), **Weekly**, **Per Run** (all, failed only, or degraded only), **Per Release**, **Per Suite**, and **Weekly Retro** (see below).
 
@@ -473,7 +475,7 @@ Four retention classes, each with its own clock (days):
 | Raw events | 90 | Live-stream event archives on runs (`event_archive`), raw ingest payloads (Allure/TestNG/REST) and live event documents in MongoDB. |
 | Runs | 365 | Test runs and everything that hangs off them in PostgreSQL (test cases, analyses and their versions, clusters, decisions — the full cascade), plus run-scoped MongoDB documents (execution logs, pod events, run summaries and their versions, AI analysis traces). |
 | Artifacts | 180 | Object storage: raw report uploads under the run's prefix and pipeline intermediate artifacts. |
-| Audit | 2555 (~7 y) | Access and test-management audit rows, the activity ledger, decision reports and their attempts, terminal deletion jobs, the immutable pipeline event log, and **expired** compliance packs. Must be ≥ the runs window. |
+| Audit | 2557 (7 y) | Access and test-management audit rows, the activity ledger, decision reports and their attempts, terminal deletion jobs, the immutable pipeline event log, and **expired** compliance packs. Must be ≥ the runs window. |
 
 Bounds: raw events/artifacts 7–3650, runs 30–3650, audit 365–3650 days.
 
