@@ -113,7 +113,8 @@ describe('a large file', () => {
     render(<Harness />)
     await waitFor(() => expect(summary()).toBe('12,000 rows: 11,990 to create · 0 duplicates · 10 invalid'))
     expect(await screen.findByRole('columnheader', { name: 'Row' })).toBeInTheDocument()
-    expect([...document.querySelectorAll('[data-import-source]')].map((one) => one.textContent)).toEqual(['broken.feature', 'shop/pay.feature, line 8'])
+    // The rows come from their own request, after the table's header.
+    await waitFor(() => expect([...document.querySelectorAll('[data-import-source]')].map((one) => one.textContent)).toEqual(['broken.feature', 'shop/pay.feature, line 8']))
     expect(screen.getByText('Duplicate of row 1')).toBeInTheDocument()
     expect(screen.getByText('Not imported: 2 other files')).toBeInTheDocument()
 
