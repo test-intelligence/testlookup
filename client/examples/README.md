@@ -8,6 +8,7 @@ test framework, replace the placeholder configuration, run it.
 | [python/pytest_smoke](./python/pytest_smoke)         | pytest           | Auto-registering plugin via `testlookup.properties` (no imports in tests) |
 | [python/livestream_script.py](./python/livestream_script.py) | none (custom)    | Programmatic `LiveStream` for non-pytest runners (Robot, behave, …) |
 | [python/pytest_realistic](./python/pytest_realistic) | pytest           | Programmatic `LiveStream` examples for parallel suites and 100 rich test cases |
+| [js/jest_smoke](./js/jest_smoke)                     | Jest             | Reporter in `jest.config.js`, settings in `testlookup.properties` |
 | [java/testng_smoke](./java/testng_smoke)             | TestNG (Maven)   | TestNG `<listener>` + classpath properties file              |
 | [java/testng_realistic](./java/testng_realistic)     | TestNG (Maven)   | Programmatic client examples for parallel suites and 100 rich test cases |
 
@@ -15,9 +16,9 @@ All samples follow the same shape: install the reporter, put the
 declarative `testlookup.properties` in place, register the framework hook,
 run. The reporter documentation, including the full `testlookup.*` key
 reference and precedence rules, is in [client/README.md](../README.md)
-(Python) and [client/java/README.md](../java/README.md) (Java). The
-JavaScript and Go reporters have no sample project here; see
-[client/js/README.md](../js/README.md) and [client/go/README.md](../go/README.md).
+(Python), [client/js/README.md](../js/README.md) (JavaScript) and
+[client/java/README.md](../java/README.md) (Java). The Go reporter has no
+sample project here; see [client/go/README.md](../go/README.md).
 
 ## Common prerequisites
 
@@ -31,7 +32,8 @@ Every sample needs:
    dialog that shows the new key has a copy-pasteable `testlookup.properties`
    block that replaces the placeholder file in each sample.
 3. **The reporter, installed from this repository.** The Python samples
-   install it from `client/` through their `requirements.txt`. For the Java
+   install it from `client/` through their `requirements.txt`. The Jest sample
+   installs a package you build in `client/js`. For the Java
    samples run `mvn -f client/java/pom.xml install` once from the repository
    root, so `io.testlookup:testlookup-reporter:1.0.0` is in your local Maven
    repository.
