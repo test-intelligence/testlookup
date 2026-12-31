@@ -16,7 +16,7 @@ Forty red tests are rarely forty problems, but a CI log gives you no way to see 
 - **Six failure categories with evidence.** Each analysed failure is stored as Product Bug, Infrastructure, Test Data, Automation Defect, Flaky or Unknown. The test panel names what produced the result: the rules engine, the ML classifier, a named model or human review.
 - **Corrections that are reused.** Click **Correct**, choose the category and select **Record correction**. When that test fails again in the same project, your category is applied before any engine runs, with confidence 95.
 - **Flaky evidence for each test.** A row on the **Flaky tests** page opens a four-signal flakiness score from 0 to 1, a confidence interval for the failure rate, a likely cause and suggested actions.
-- **Test cases next to results.** The **Test cases** page lists observed tests from your runs beside authored cases with steps, an owner and nine lifecycle states. **Import** reads a CSV file or an Excel workbook of up to 2,000 rows.
+- **Test cases next to results.** The **Test cases** page lists observed tests from your runs beside authored cases with steps, an owner and nine lifecycle states. **Import** reads a CSV file or an Excel workbook: up to 2,000 rows at once, and up to 50,000 rows in the background.
 
 ![The test panel for test_payment_gateway_timeout: the error "Gateway timeout after 5000ms" with its stack trace, and a Triage result produced by the rules engine with the category Infrastructure, a Pending Human Review marker, an estimated confidence of 65%, a suggested root cause, three recommended actions, the evidence line that quotes the error, and the Confirm and Correct buttons](../getting-started/images/qa-engineer-test-analysis.png)
 
