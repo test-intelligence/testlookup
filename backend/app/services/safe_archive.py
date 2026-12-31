@@ -390,6 +390,8 @@ def scan_zip(
     max_entries: int,
     max_entry: int,
     max_ratio: int,
+    may_be_archive: Optional[Callable[[str], bool]] = None,
+    may_exceed_ratio: Optional[Callable[[str], bool]] = None,
 ) -> list[ScannedMember]:
     """Scan a seekable ZIP file object with ``safe_extract_zip``'s checks.
 
@@ -404,8 +406,21 @@ def scan_zip(
     from: an encrypted member and a member whose compressed stream is corrupt
     raise ``bad_zip`` instead of a bare ``RuntimeError`` / ``zlib.error``.
 
+    ``may_be_archive`` (default: no entry may): the entries, by name, that are
+    kept as the bytes they are and that nothing unpacks — a file somebody
+    attached, which can be a ZIP. For those, and only those, the
+    nested-archive check is left out; every other check still applies to them.
+
     The messages carry entry POSITIONS, never entry names: an archive is
     attacker-controlled, and a name may end up in a job's error sentence.
+
+    ``may_exceed_ratio`` (default: no entry may): the entries, by name, that
+    are kept as the bytes they are and that nothing unpacks or parses — a
+    run's log of one repeated line, which deflates about 340 times. For those,
+    and only those, the ratio check is left out; every other check still
+    applies to them. No entry is read past ``max_entry`` and no archive past
+    ``max_total`` whatever a ratio is, so those two numbers bound what this
+    exception can cost. Each predicate lifts its own check and not the other's.
     """
     _refuse_oversized_directory(fileobj, max_entries)
     try:
@@ -438,10 +453,11 @@ def scan_zip(
             digest = hashlib.sha256()
             entry_total = 0
             first = True
+            kept_whole = may_be_archive is not None and may_be_archive(name)
             with closing(member_chunks(zf, zi, unreadable=f"Entry {position} could not be read.")) as chunks:
                 for chunk in chunks:
                     if first:
-                        if name.lower().endswith(".zip") or chunk[:4] == _ZIP_MAGIC:
+                        if not kept_whole and (name.lower().endswith(".zip") or chunk[:4] == _ZIP_MAGIC):
                             raise UnsafeZipError(
                                 "nested_zip", f"Entry {position} is a nested archive; nested archives are not allowed."
                             )
@@ -457,7 +473,8 @@ def scan_zip(
                     digest.update(chunk)
 
             comp = zi.compress_size or 0
-            if comp > 0 and entry_total / comp > max_ratio:
+            past_ratio_allowed = may_exceed_ratio is not None and may_exceed_ratio(name)
+            if not past_ratio_allowed and comp > 0 and entry_total / comp > max_ratio:
                 raise UnsafeZipError(
                     "zip_bomb",
                     f"Entry {position} has a compression ratio of {entry_total // comp}x; the limit is {max_ratio}x.",

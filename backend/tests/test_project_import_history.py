@@ -601,6 +601,150 @@ async def test_an_object_that_cannot_be_written_reads_object_unreadable(fault, m
     assert ("(ConnectionError)" if fault == "storage" else "(DigestMismatch)") in ei.value.message
 
 
+# ── a run's attachment may be an archive and may deflate past the ratio limit; nothing else may ──
+#
+# The export copies a run's attachments as they are stored. The import's safe scan refused an archive for one
+# that is a ZIP (a browser trace: "Entry N is a nested archive") and for a log of one repeated line ("a
+# compression ratio of 341x; the limit is 200x"). Only ``objects/<run uuid>/<NNNNNN>.bin`` of an archive WITH
+# history is excepted, and only from those two checks.
+
+_TRACE_ZIP = io.BytesIO()
+with zipfile.ZipFile(_TRACE_ZIP, "w", zipfile.ZIP_DEFLATED) as _zf:
+    _zf.writestr("trace.trace", b'{"type": "context-options"}\n')
+    _zf.writestr("resources/page.html", b"<html><body>checkout</body></html>")
+_TRACE = _TRACE_ZIP.getvalue()
+_REPEATED_LOG = b"2026-12-01 10:00:00 INFO waiting for the payment gateway to answer\n" * 5_000   # deflates about 290x
+
+
+def _repacked(blob: bytes, *, stored: frozenset[str] = frozenset()) -> bytes:
+    """The same members with the same bytes; the named ones ZIP_STORED, as the export writes a key ending in .zip."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(blob)) as src, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
+        for info in src.infolist():
+            method = zipfile.ZIP_STORED if info.filename in stored else zipfile.ZIP_DEFLATED
+            dst.writestr(info.filename, src.read(info), compress_type=method)
+    return out.getvalue()
+
+
+def _refusal_without_the_exception(blob: bytes) -> str:
+    """What the scan says about ``blob`` with the history caps and NO exception: the refusal this section is about."""
+    from app.services.safe_archive import UnsafeZipError, scan_zip
+
+    with pytest.raises(UnsafeZipError) as ei:
+        scan_zip(io.BytesIO(blob), **svc._scan_caps(True))
+    return ei.value.message
+
+
+@pytest.mark.parametrize(("content", "stored", "refusal"), [
+    (_TRACE, True, "is a nested archive"),
+    (_TRACE, False, "is a nested archive"),
+    (_REPEATED_LOG, False, "has a compression ratio of"),
+], ids=["a-zip-stored", "a-zip-deflated", "a-log-of-one-repeated-line"])
+async def test_an_attachment_the_scan_refused_is_imported_byte_for_byte(content, stored, refusal):
+    world, storage = World(), FakeStorage()
+    world.object = content
+    member = f"objects/{world.run}/000001.bin"
+    blob = _repacked(build_history_archive(world), stored=frozenset({member}) if stored else frozenset())
+    assert refusal in _refusal_without_the_exception(blob)               # the member IS what was refused
+
+    pre, zf, remap = _proved(world, blob)
+    new_project = uuid.uuid4()
+    count, size = await hist.import_objects(storage, zf, pre=pre.history_pre, remaps=remap, new_project_id=new_project)
+
+    assert (count, size) == (1, len(content))
+    assert storage.objects == {f"{new_project}/builds/build-77/allure/r1-result.json": content}
+
+
+def _with_attachment(content: bytes, **kwargs: Any) -> bytes:
+    world = World()
+    world.object = content                                               # the excepted member is in every archive below
+    return build_history_archive(world, **kwargs)
+
+
+_ELSEWHERE: list[tuple[str, Callable[[], bytes], str]] = [
+    ("a-document-part-that-is-a-zip", lambda: _with_attachment(_TRACE, raw_documents={"raw_allure_json": _TRACE}),
+     "is a nested archive"),
+    ("an-entity-part-that-is-a-zip",
+     lambda: _with_attachment(_TRACE, extra_members={"entities/test_cases/part-0001.jsonl": _TRACE}), "is a nested archive"),
+    ("the-object-index-is-a-zip",
+     lambda: _with_attachment(_TRACE, extra_members={"objects/index/part-0001.jsonl": _TRACE}), "is a nested archive"),
+    ("the-readme-is-a-zip", lambda: _with_attachment(_TRACE, extra_members={"README.txt": _TRACE}), "is a nested archive"),
+    ("a-zip-beside-the-attachments", lambda: _with_attachment(_TRACE, extra_members={"objects/trace.zip": _TRACE}),
+     "is a nested archive"),
+    ("a-document-part-past-the-ratio",
+     lambda: _with_attachment(_REPEATED_LOG, raw_documents={"raw_allure_json": _REPEATED_LOG}), "has a compression ratio of"),
+    ("the-object-index-past-the-ratio",
+     lambda: _with_attachment(_REPEATED_LOG, extra_members={"objects/index/part-0001.jsonl": _REPEATED_LOG}),
+     "has a compression ratio of"),
+    ("the-readme-past-the-ratio", lambda: _with_attachment(_REPEATED_LOG, extra_members={"README.txt": _REPEATED_LOG}),
+     "has a compression ratio of"),
+]
+
+
+@pytest.mark.parametrize(("builder", "fragment"), [c[1:] for c in _ELSEWHERE], ids=[c[0] for c in _ELSEWHERE])
+async def test_a_nested_archive_or_a_ratio_anywhere_else_is_refused_before_any_write(builder, fragment):
+    failure, session, mongo, storage, calls = await _run_refused(builder())
+    assert failure.code == "unsafe_archive" and fragment in failure.message, failure.message
+    assert session.writes == [] and mongo.writes == [] and storage.puts == [] and calls == []
+
+
+@pytest.mark.parametrize(("limit", "fragment"), [
+    ("IMPORT_HISTORY_MAX_ENTRY_UNCOMPRESSED", "exceeds {cap} bytes uncompressed"),
+    ("IMPORT_HISTORY_MAX_TOTAL_UNCOMPRESSED", "Archive exceeds {cap} bytes uncompressed"),
+], ids=["one-attachment", "the-archive"])
+async def test_an_attachment_is_still_held_to_the_size_limits(monkeypatch, limit, fragment):
+    blob = _with_attachment(_REPEATED_LOG)
+    pre = svc._preflight_sync(io.BytesIO(blob), {})                      # the control: inside the limits it passes
+    assert pre.history_pre is not None and pre.history_pre.object_bytes == len(_REPEATED_LOG)
+    cap = len(_REPEATED_LOG) - 1                                         # one byte under the attachment
+    monkeypatch.setattr(vocab, limit, cap)
+
+    failure, session, mongo, storage, calls = await _run_refused(blob)
+
+    assert failure.code == "unsafe_archive" and fragment.format(cap=cap) in failure.message, failure.message
+    assert session.writes == [] and mongo.writes == [] and storage.puts == [] and calls == []
+
+
+def test_an_attachment_packed_with_another_method_is_still_refused():
+    """The owner's decision of 2026-12-31: only stored and Deflate entries are read, an attachment's too."""
+    member = f"objects/{uuid.uuid4()}/000001.bin"
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr(member, _REPEATED_LOG, compress_type=zipfile.ZIP_BZIP2)
+    assert svc._kept_as_bytes(member)
+    with pytest.raises(ProjectImportFailed) as ei:
+        svc._scan(buf, True)
+    assert ei.value.code == "unsafe_archive" and "packed with a method that is not read here" in ei.value.message
+
+
+@pytest.mark.parametrize("content", [_TRACE, _REPEATED_LOG], ids=["a-zip", "a-log-of-one-repeated-line"])
+def test_an_attachment_in_an_archive_without_history_is_not_excepted(content):
+    """Without history no member is an attachment: the name alone excepts nothing."""
+    member = f"objects/{uuid.uuid4()}/000001.bin"
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("manifest.json", b"{}")
+        zf.writestr(member, content)
+    assert svc._scan(io.BytesIO(buf.getvalue()), True) == 2              # with history: accepted
+    with pytest.raises(ProjectImportFailed) as ei:
+        svc._scan(io.BytesIO(buf.getvalue()), False)
+    assert ei.value.code == "unsafe_archive" and "Entry 2" in ei.value.message
+
+
+def test_only_the_whole_name_of_an_attachment_is_kept_as_bytes():
+    run = uuid.UUID("5d0c1b1e-1111-4222-8333-444455556666")              # has letters: its upper case differs
+    assert svc._kept_as_bytes(f"objects/{run}/000001.bin") and svc._kept_as_bytes(f"objects/{run}/999999.bin")
+    for name in (
+        "objects/index/part-0001.jsonl",                                 # parsed line by line
+        f"objects/{run}/000001.bin.zip", f"objects/{run}/000001.zip", f"objects/{run}/1.bin",
+        f"objects/{run}/000001.bin\n",                                   # ``$`` alone would let a line end through
+        f"x/objects/{run}/000001.bin", f"objects/{run}/sub/000001.bin", f"objects/{str(run).upper()}/000001.bin",
+        f"entities/{run}/000001.bin", "documents/raw_allure_json/part-0001.jsonl", "objects/../000001.bin",
+        "manifest.json", "README.txt", "",
+    ):
+        assert not svc._kept_as_bytes(name), name
+
+
 # ── I-H9: the cleanup removes what the ledger names, nothing else, any number of times ──
 
 

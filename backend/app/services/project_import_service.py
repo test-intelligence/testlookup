@@ -459,10 +459,26 @@ def _scan_caps(has_history: bool) -> dict[str, int]:
     }
 
 
+def _kept_as_bytes(name: str) -> bool:
+    """A run's attachment in an archive with history: ``objects/<run uuid>/<NNNNNN>.bin``, the whole name.
+    The import writes such a member to storage as the bytes it is (``project_import_history.import_objects``)
+    and never unpacks or parses it. The object index (``objects/index/…``) is parsed, so it is not one."""
+    return history.OBJECT_MEMBER.fullmatch(name) is not None
+
+
 def _scan(spool: IO[bytes], has_history: bool = False) -> int:
-    """(c) the safe scan with THAT archive's caps; returns the member count."""
+    """(c) the safe scan with THAT archive's caps; returns the member count.
+
+    In an archive with history a run's attachment (``_kept_as_bytes``) may be an archive itself and may deflate
+    better than the ratio limit: the export copies a trace that is a ZIP and a log of one repeated line as they
+    are, and the scan refused both. Its path, its packing method, its size (``OBJECT_MAX_BYTES``) and the
+    archive's total are checked as before. Every other member is held to every check, and so is every member of
+    an archive without history."""
+    attachment = _kept_as_bytes if has_history else None
     try:
-        members = scan_zip(spool, **_scan_caps(has_history))
+        members = scan_zip(
+            spool, **_scan_caps(has_history), may_be_archive=attachment, may_exceed_ratio=attachment,
+        )
     except UnsafeZipError as exc:
         if exc.code == "bad_zip":
             raise ProjectImportFailed("not_a_zip") from None

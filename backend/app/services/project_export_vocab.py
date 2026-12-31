@@ -87,7 +87,7 @@ IMPORT_HISTORY_MAX_ENTRIES = 40_000            # ZIP members of a schema-2 archi
 HISTORY_MAX_MEMBERS = 40_000                   # the manifest lists every member (≈ 190 bytes each) under both verifiers' MAX_MANIFEST_BYTES (asserted)
 IMPORT_HISTORY_MAX_TOTAL_UNCOMPRESSED = 8 * 1024**3
 IMPORT_HISTORY_MAX_ENTRY_UNCOMPRESSED = 256 * 1024**2      # == OBJECT_MAX_BYTES
-IMPORT_HISTORY_MAX_RATIO = 200                 # per member, as phase 1 (objects are STORED, ratio ≈ 1)
+IMPORT_HISTORY_MAX_RATIO = 200                 # per member, as phase 1; NOT for a run's attachment (objects/<run>/NNNNNN.bin): only media are STORED, and a log deflates past this — its size is the limit
 OBJECT_MAX_BYTES = 256 * 1024**2               # a larger object is NOT copied: manifest history.skipped (reason "too_large")
 OBJECT_CHUNK_BYTES = 1024**2                   # streamed object read / write chunk
 OBJECT_KEY_SUFFIX_MAX = 512                    # a source key suffix under its run root; longer → object skipped "unsafe_key"

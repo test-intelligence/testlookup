@@ -945,6 +945,17 @@ async def test_the_schema_version_is_read_before_the_safe_scan():
     _assert_nothing_written(session, calls)
 
 
+async def test_a_member_named_like_an_attachment_is_not_excepted_in_an_archive_without_history():
+    """An archive with run history may carry a run's attachment that is itself a ZIP (``_kept_as_bytes``).
+    A catalog archive has no attachments: the same name is scanned like any member, and refused."""
+    inner = _members_zip({"trace.trace": b"{}"})
+    member = f"objects/{uuid.uuid4()}/000001.bin"
+    assert svc._kept_as_bytes(member)
+    failure, session, calls = await _refused(build_archive({"test_suites": [_suite()]}, extra_members={member: inner}))
+    assert failure.code == "unsafe_archive" and "is a nested archive" in failure.message
+    _assert_nothing_written(session, calls)
+
+
 def test_each_schema_is_scanned_with_its_own_caps(monkeypatch):
     # W37 D-1: the caps follow "has history" (schema 2, or schema 3 with a history block), not the number
     assert svc._scan_caps(False) == {"max_total": vocab.IMPORT_MAX_TOTAL_UNCOMPRESSED, "max_entries": vocab.IMPORT_MAX_ENTRIES,
