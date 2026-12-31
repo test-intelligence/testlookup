@@ -5,10 +5,10 @@
  *    `PUT …/workflows/defaults/offline` with `{ workflow_id }` (unpinned), then the switch is ON and the
  *    model-stages cost is said beside it; OFF → ONE `DELETE`;
  *  - as QA engineer: no switch, nothing written;
- *  - `/agents?run=`: **Trigger pipeline** stays one click; the **Choose workflow** chevron opens the in-page
+ *  - `/agents?run=`: **Analyse** stays one click; the **Choose workflow** chevron opens the in-page
  *    picker (its reads only then), the fork is listed, Queue posts
  *    `{ test_run_id, workflow_id: 'wf.my-fork', workflow_version: 1 }`;
- *  - the Run page's ⋯ **Trigger pipeline** opens the same strip under the header and queues nothing by itself.
+ *  - the Run page's **Analyse** menu item **Analyse** opens the same strip under the header and queues nothing by itself.
  *
  * Harness: `tests/lib/rollout.ts` (fail closed, pinned clock). Fixtures: `fixtures-agent-ops.ts`.
  */
@@ -60,7 +60,7 @@ test('a QA engineer sees no switch and writes nothing', async ({ page }) => {
   assertHermetic(api, errors)
 })
 
-test('/agents: Trigger pipeline stays one click; Choose workflow opens the picker and queues the fork', async ({ page }) => {
+test('/agents: Analyse stays one click; Choose workflow opens the picker and queues the fork', async ({ page }) => {
   const world = workflowDefaultWorld()
   const ready = (p: Page) => p.getByRole('region', { name: 'Run report' }).getByText(AI_REPORT_SUMMARY)
   const { api, errors } = await openRollout(page, `/agents?run=${RUN_ID}`, { handlers: world.handlers, ready })
@@ -135,14 +135,14 @@ for (const width of [1280, 1440]) {
   })
 }
 
-test('the Run page ⋯ Trigger pipeline opens the same strip under the header, queuing nothing by itself', async ({ page }) => {
+test('the Run page Analyse item opens the same strip under the header, queuing nothing by itself', async ({ page }) => {
   const world = workflowDefaultWorld()
   const { api, errors } = await openRollout(page, `/runs/${RUN_ID}`, {
     handlers: world.handlers, ready: (p) => p.locator('[data-primary] table'),
   })
-  // Issue 995: "Trigger pipeline" is in the header's Analyse menu (it was in the ⋯ menu).
+  // Issue 995: the item (now "Analyse") is in the header's Analyse menu (it was in the ⋯ menu).
   await page.locator('[data-page-header]').getByRole('button', { name: 'Analyse', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Trigger pipeline' }).click()
+  await page.getByRole('menuitem', { name: 'Analyse', exact: true }).click()
   const strip = page.getByRole('region', { name: 'Trigger a pipeline' })
   await expect(strip).toBeVisible()
   // Project default, built-in offline, built-in deep (offered in Rules mode since D-03), the fork.

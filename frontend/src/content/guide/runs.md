@@ -60,17 +60,17 @@ A run that does not exist, or that is in a project you are not a member of, open
 
 At the right of the tab bar the page has one main button and two menus.
 
-The main button depends on the run. **Analyse failures** is shown while the run has failed or broken tests and no verdict yet: it opens the workflow picker under the header, the same one as **Trigger pipeline** (`QA_ENGINEER` or above; below that the button is disabled and says so). Once the run has a verdict, or when nothing in it failed, the button is **Open release gate**, which opens the gate view for this run (`/release-gate/<run id>`).
+The main button depends on the run. **Analyse failures** is shown while the run has failed or broken tests and no verdict yet: it opens the workflow picker under the header, the same one as **Analyse** in the **Analyse** menu (`QA_ENGINEER` or above; below that the button is disabled and says so). Once the run has a verdict, or when nothing in it failed, the button is **Open run gate**, which opens the gate view for this run (`/release-gate/<run id>`).
 
 The **Analyse** menu:
 
 | Action | Does |
 |---|---|
-| **Trigger pipeline** | Queues the standard analysis pipeline again; its report appears under **Evidence**. `QA_ENGINEER` or above |
+| **Analyse** | Queues the standard analysis pipeline again; its report appears under **Evidence**. `QA_ENGINEER` or above |
 | **Deep investigation** | Queues a deep investigation and opens the **Analysis** tab. `QA_ENGINEER` or above |
 | **Refresh analysis** | Recomputes the Analysis tab's report from the stored results, instead of showing the cached copy. It does not re-run the pipeline |
 | **Compare to previous run** | Opens Compare against the previous run of the same suite **on the same branch**: the newest run that finished before this one, whatever its outcome. The server picks it, so the Runs list, this menu and the Analysis tab's **vs previous run** always open the same pair. A run without suite attribution has no previous run |
-| **Release gate** | The run's own gate, the **Run gate** page (`/release-gate/<run id>`) |
+| **Run gate** | The run's own gate, the **Run gate** page (`/release-gate/<run id>`) |
 | **Ask AI about this run** | Opens [Ask AI](/docs/ask-ai) with the question "What failed in this build, and why?" written for you. Shown only when Ask AI is available |
 
 The **Export** menu:
@@ -108,7 +108,7 @@ The verdict is computed, not written by a model; see [Releases and gates](/docs/
 
 ### Analysis history
 
-Every time the pipeline analyses a run (**Trigger pipeline**, or the analysis that follows ingestion), TestLookup keeps that analysis as a new **version** instead of overwriting the last one: the verdict and risk, the failure categories and [clusters](/docs/concepts#c), each analysed test's category, confidence and suggested root cause, and how it was produced (rules, ML or a language model, which model, whether it fell back). Single-test re-analyses, corrections and bulk reclassifications are kept per test (the test's **History** tab shows them).
+Every time the pipeline analyses a run (**Analyse**, or the analysis that follows ingestion), TestLookup keeps that analysis as a new **version** instead of overwriting the last one: the verdict and risk, the failure categories and [clusters](/docs/concepts#c), each analysed test's category, confidence and suggested root cause, and how it was produced (rules, ML or a language model, which model, whether it fell back). Single-test re-analyses, corrections and bulk reclassifications are kept per test (the test's **History** tab shows them).
 
 - The first select picks the version to view. **Current** is the live analysis above; an older version replaces it with a read-only **stored snapshot** (its verdict, the run summary written with it, categories, clusters and per-test conclusions, and how it was produced), with **Back to current** and, when that version published a decision report, **Open decision report v<n>**.
 - **Compare with…** opens what changed between two versions, or between a version and **Current data**: the engine change first, then the verdict, categories, failure clusters (added, removed, resized), the tests whose conclusion changed (category or confidence moves of 10 points or more first; a reworded root cause on its own is listed apart), and the recommended actions.
@@ -149,7 +149,7 @@ The detail behind the analysis. Old links to `/agents/run/<id>` open here.
 - **Decision intelligence** — the agentic decision report, with a **Report version** picker when the run has been analysed more than once. The picker and the Analysis tab's [Analysis history](#analysis-history) move together. Absent when no decision report exists for the run.
 - **The pipeline's run report** — **View report** to read it, and **Agent stages** to see each stage the pipeline ran. When the run has several pipeline runs, a **Pipeline** picker chooses between them.
 
-"No agent pipeline has analysed this run yet." means no pipeline has run; **Trigger pipeline** in the **Analyse** menu starts one. The tab shows the run's own pipelines whichever of your projects is selected in the top bar. If the pipelines cannot be loaded, it says so instead.
+"No agent pipeline has analysed this run yet." means no pipeline has run; **Analyse** in the **Analyse** menu starts one. The tab shows the run's own pipelines whichever of your projects is selected in the top bar. If the pipelines cannot be loaded, it says so instead.
 
 ### Timing
 

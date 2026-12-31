@@ -144,7 +144,7 @@ Earlier versions drew a fixed 90% target on Trends and Live. The line is now the
 
 ## The release gate
 
-**Run gate** in the sidebar (`/release-gate`) opens the newest finished run's gate; `/release-gate/<run id>` opens a specific run's (also **Analyse → Release gate** on a run's page, and its **Open release gate** button once the run has a verdict). The page is about one run: the line under the title **Run gate** names the run, and **Run** in the header picks another one. A release's own gate is the **Release gate** panel on the release's page. In **All Projects** it lists recent runs with **Open run gate →**.
+**Run gate** in the sidebar (`/release-gate`) opens the newest finished run's gate; `/release-gate/<run id>` opens a specific run's (also **Analyse → Run gate** on a run's page, and its **Open run gate** button once the run has a verdict). The page is about one run: the line under the title **Run gate** names the run, and **Run** in the header picks another one. A release's own gate is the **Release gate** panel on the release's page. In **All Projects** it lists recent runs with **Open run gate →**.
 
 With a release chosen in the top bar the page follows it: choosing another release opens that release's newest finished run (choosing **All releases** does the same for the project), and a line under the title gives the **release's** recorded gate verdict beside the run's, `Release 2026.11 (top bar) · release gate: No-Go · 2 blockers · decided 2 h ago` with **Open release →**, or `release gate: not evaluated yet`. The card below it stays the run's own recommendation; the line is the release gate (see [Evaluating the release gate](#evaluating-the-release-gate)).
 

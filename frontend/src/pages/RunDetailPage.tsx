@@ -19,8 +19,8 @@
  * menu, with no primary action):
  *   - ONE primary button by the run's state: "Analyse failures" while the run
  *     has failures and no verdict yet (it opens the workflow picker, as
- *     "Trigger pipeline" does), "Open release gate" otherwise;
- *   - two named menus: **Analyse** (Trigger pipeline, Deep investigation,
+ *     the **Analyse** item does), "Open run gate" otherwise;
+ *   - two named menus: **Analyse** (Analyse, Deep investigation,
  *     Refresh analysis, Compare to previous run, Release gate, Ask AI about
  *     this run) and **Export** (Export PDF, Download evidence bundle, Export
  *     analysis history). Every former ⋯ item is in one of the two.
@@ -277,7 +277,7 @@ export default function RunDetailPage() {
   // so this costs no request).
   const chatFlagEnabled = useFeatureEnabled('ask_ai_chat')
   const { data: aiConfig } = useAIConfig()
-  // W14 AGT-08: the ⋯ "Trigger pipeline" item opens the in-page workflow
+  // W14 AGT-08: the **Analyse** item (it read "Trigger pipeline") opens the in-page workflow
   // picker under the header (the same strip as /agents' Choose workflow);
   // queuing happens there.
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -339,7 +339,7 @@ export default function RunDetailPage() {
     ...(isQaEngineer
       ? [
           {
-            label: 'Trigger pipeline',
+            label: 'Analyse',
             icon: <Zap className="h-3.5 w-3.5" />,
             onClick: () => setPickerOpen(true),
             disabled: busy || !run,
@@ -367,7 +367,7 @@ export default function RunDetailPage() {
       disabled: !run?.primary_suite_name,
     },
     ...(run && runId
-      ? [{ label: 'Release gate', icon: <ShieldCheck className="h-3.5 w-3.5" />, href: `/release-gate/${runId}` }]
+      ? [{ label: 'Run gate', icon: <ShieldCheck className="h-3.5 w-3.5" />, href: `/release-gate/${runId}` }]
       : []),
     // Ask AI, with the question about this run already written (the reader
     // sends it): what failed, why, and whether it is new.
@@ -427,7 +427,7 @@ export default function RunDetailPage() {
       className="btn-primary inline-flex items-center gap-1.5"
     >
       <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-      Open release gate
+      Open run gate
     </Link>
   )
 

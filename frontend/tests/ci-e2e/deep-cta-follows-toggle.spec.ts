@@ -5,7 +5,7 @@
  *  - Deep Investigation switched OFF: `/deep-investigate` shows "Deep investigation is turned off in
  *    Settings › AI." in place of "Run Deep Analysis" and of the verdict card's "Run on all N failures"; the
  *    run's Analysis tab shows it in place of "Analyze failures"; the run's ⋯ menu has no "Deep
- *    investigation" (the standard "Trigger pipeline" stays);
+ *    investigation" (the standard "Analyse" stays);
  *  - switched back ON: all three are offered again;
  *  - Rules mode: all three are offered (product finding D-03: every deep stage has a deterministic fallback).
  *
@@ -58,7 +58,7 @@ async function expectOffered(page: Page, offered: boolean, note: string) {
     await expect(deepRegion(page).getByTestId('deep-disabled-note')).toHaveText(note)
   }
   const items = await menuItems(page)
-  expect(items).toContain('Trigger pipeline')
+  expect(items).toContain('Analyse')
   if (offered) expect(items).toContain('Deep investigation')
   else expect(items).not.toContain('Deep investigation')
 }

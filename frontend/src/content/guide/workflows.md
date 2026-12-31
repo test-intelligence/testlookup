@@ -142,7 +142,7 @@ See [Reports and outputs](/docs/reports).
 2. Under **Analysis Engine**, pick **Auto** or **LLM (AI Agent)**.
 3. Under **LLM Provider**, choose the provider and model. Check **Model Availability & Fallback Chain**: every required model should read **Installed**; **Re-check** probes again.
 4. A hosted provider's key goes under **Cloud API Keys** (stored encrypted) or in the deployment's secret configuration, never in a ticket. A hosted provider only works with [offline mode](/docs/concepts#o) off.
-5. **Save Configuration**, then run one analysis (**⋯ → Trigger pipeline** on a run) and check the routing trail shows the mode you expect.
+5. **Save Configuration**, then run one analysis (**Analyse → Analyse** on a run) and check the routing trail shows the mode you expect.
 
 **Expected:** the routing record shows `llm` rather than a fallback reason.
 
@@ -170,7 +170,7 @@ Without `project_id` it reindexes every project, which needs an administrator si
 
 1. Did the run appear at all? No → ingestion. Yes → analysis.
 2. Ingestion: check format support, the file is non-empty, the response was 202, and your role is `QA_ENGINEER` or higher.
-3. Analysis: open the run's **Evidence** tab. No pipeline yet? **⋯ → Trigger pipeline**. Does the pipeline say **Done with gaps**? It finished, but at least one step failed; the reason is beside the status.
+3. Analysis: open the run's **Evidence** tab. No pipeline yet? **Analyse → Analyse**. Does the pipeline say **Done with gaps**? It finished, but at least one step failed; the reason is beside the status.
 4. Open **Agent stages** to see which stage failed or fell back and why.
 
 See [Troubleshooting](/docs/troubleshooting).

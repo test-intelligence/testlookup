@@ -203,10 +203,10 @@ describe('the Analyse and Export menus (the ⋯ menu until issue 995)', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message))
   })
 
-  it('Trigger pipeline queues it from a form in the page, and Evidence lists it', async () => {
+  it('Analyse (it read Trigger pipeline) queues it from a form in the page, and Evidence lists it', async () => {
     await show('/runs/run-1?tab=evidence')
     expect(await screen.findByText('Pipelines: 0')).toBeInTheDocument()
-    pick('Trigger pipeline')
+    pick('Analyse')
     const picker = document.querySelector('[data-workflow-picker]') as HTMLElement
     fireEvent.click(within(picker).getByRole('button', { name: 'Queue pipeline' }))
     expect(await screen.findByText('Pipelines: 1')).toBeInTheDocument()
@@ -215,9 +215,9 @@ describe('the Analyse and Export menus (the ⋯ menu until issue 995)', () => {
     expect(document.querySelector('[data-workflow-picker]')).toBeNull()
   })
 
-  it('Trigger pipeline can be cancelled', async () => {
+  it('Analyse can be cancelled', async () => {
     await show()
-    pick('Trigger pipeline')
+    pick('Analyse')
     click('Cancel')
     expect(document.querySelector('[data-workflow-picker]')).toBeNull()
     expect(agentService.triggerPipeline).not.toHaveBeenCalled()

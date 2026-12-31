@@ -65,11 +65,6 @@ interface Pending {
  * below names that header item as it reads today.
  */
 const PENDING: readonly Pending[] = [
-  { path: '/src/pages/RunDetailPage.tsx', id: 'analyse', lines: 1, why: 'the run header\'s Analyse menu item (issue 995 owns the header)' },
-  { path: '/src/pages/run/RunEvidenceTab.tsx', id: 'analyse', lines: 1, why: 'names the run header\'s menu item' },
-  { path: '/src/content/guide/runs.md', id: 'analyse', lines: 4, why: 'names the run header\'s menu item' },
-  { path: '/src/content/guide/ai-agents.md', id: 'analyse', lines: 4, why: 'names the run header\'s menu item' },
-  { path: '/src/content/guide/workflows.md', id: 'analyse', lines: 2, why: 'names the run header\'s menu item' },
   { path: '/src/pages/ReleaseGatePage.tsx', id: 'deep-analyse', lines: 1, why: 'a link to the run\'s Analysis tab on the Run gate page (issue 992 owns the page)' },
   { path: '/src/pages/RunsPage.tsx', id: 'deep-analyse', lines: 1, why: 'the hover text of "Bulk deep"; the bulk bar\'s two buttons are to be renamed together' },
   { path: '/src/components/release/overridePrerequisite.ts', id: 'deep-analyse', lines: 1, why: 'the sentence shown when there is no stored decision to override' },
