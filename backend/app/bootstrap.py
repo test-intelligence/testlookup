@@ -24,6 +24,7 @@ from app.routers import (
     admin_dlq,
     admin_log_levels,
     admin_maintenance,
+    admin_system_health,
     admin_storage,
     analysis_report,
     activity,
@@ -193,6 +194,7 @@ PROTECTED_ROUTERS: Sequence[APIRouter] = (
     admin_log_levels.router,
     admin_maintenance.router,
     admin_storage.router,
+    admin_system_health.router,
     # W24 ADM-05: project export / import, BEFORE projects.router so the literal
     # ``POST /projects/import`` is matched before any ``/projects/{project_id}`` route.
     project_data.router,

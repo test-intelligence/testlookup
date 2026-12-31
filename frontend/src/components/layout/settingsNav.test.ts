@@ -105,7 +105,7 @@ describe('settings sub-nav: who sees what', () => {
       settingsGroupsFor({ canAccessManagement: true, isAdmin, canOwnApiKeys: true, isDev: false }).flatMap((g) => g.items.map((i) => i.id))
     // W23c AGT-10: Review gate too (its GET / PUT answer a QA lead 403) — see the case below. D-0017 (GPT-6): MFA &
     // lockout and Retention & purge show a non-admin only "Admin access required", whatever their GET allows.
-    expect(ITEMS.filter((i) => i.requires === 'admin').map((i) => i.id)).toEqual(['retention', 'review-gate', 'sso', 'mfa-policy', 'assistants', 'feature-flags'])
+    expect(ITEMS.filter((i) => i.requires === 'admin').map((i) => i.id)).toEqual(['retention', 'review-gate', 'sso', 'mfa-policy', 'assistants', 'system-health', 'feature-flags'])
     for (const id of ['sso', 'feature-flags', 'mfa-policy', 'retention']) expect(ids(false)).not.toContain(id)
     // A QA lead keeps the management pages it can use.
     expect(ids(false)).toEqual(expect.arrayContaining(['team-channels', 'users', 'audit']))

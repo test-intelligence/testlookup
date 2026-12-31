@@ -74,6 +74,7 @@ export const HELP_TOPICS: Readonly<Record<string, HelpTopic>> = {
   '/settings/project-data': { topic: 'administration', anchor: 'project-data' },
   '/settings/storage': { topic: 'administration', anchor: 'data-and-storage' },
   '/settings/performance': { topic: 'administration', anchor: 'performance' },
+  '/settings/system-health': { topic: 'administration', anchor: 'system-health' },
   '/settings/feature-flags': { topic: 'administration', anchor: 'feature-flags' },
   '/settings/audit': { topic: 'administration', anchor: 'audit' },
   '/settings/ai': { topic: 'administration', anchor: 'ai-configuration' },
