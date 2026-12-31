@@ -482,10 +482,11 @@ export default function RunDetailPage() {
         }
         // The two menus and the primary button share the tab bar's row, at its right end: beside the
         // facts above they wrapped onto a second line at 1280 and 1440 px and pushed the table down.
+        // On a phone the three are wider than the page (339 px at 320), so they wrap inside its width.
         tabs={
           <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
             <Tabs items={tabs} value={tab} onChange={setTab} ariaLabel="Run sections" className="min-w-0 flex-1" />
-            <div className="flex shrink-0 items-center gap-2 pb-1" data-run-actions="">
+            <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 pb-1" data-run-actions="">
               <OverflowMenu items={analyseItems} text="Analyse" />
               <OverflowMenu items={exportItems} text="Export" />
               {primaryAction}
