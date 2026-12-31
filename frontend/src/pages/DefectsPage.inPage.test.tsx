@@ -91,6 +91,20 @@ beforeEach(() => {
   rows.items = [defect('a', 'Checkout fails'), defect('b', 'Refund twice')]
 })
 
+describe('/defects New defect by role (issue 1013)', () => {
+  it.each([['VIEWER', false], ['TESTER', false], ['QA_ENGINEER', true]])('%s: enabled is %s', async (role, enabled) => {
+    useAuthStore.setState({ user: { id: 'u', role } as never })
+    renderDefects()
+    const button = await screen.findByRole('button', { name: 'New defect' })
+    if (enabled) {
+      expect(button).toBeEnabled()
+    } else {
+      expect(button).toBeDisabled()
+      expect(button).toHaveAttribute('title', 'QA Engineer role required')
+    }
+  })
+})
+
 describe('/defects row forms open under their row (W27 PAN-04)', () => {
   it.each([
     ['Change status…', 'Change status', 'defect-status-dialog'],

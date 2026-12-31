@@ -1407,6 +1407,7 @@ export default function DefectsPage() {
     applyExtra: applyViewExtra,
   })
 
+  const { isQaEngineer } = usePermissions()
   const [intakeOpen, setIntakeOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [sortKey, setSortKey] = useState<SortKey>('age')
@@ -1577,6 +1578,8 @@ export default function DefectsPage() {
             <button
               type="button"
               onClick={openIntake}
+              disabled={!isQaEngineer}
+              title={isQaEngineer ? undefined : 'QA Engineer role required'}
               className="btn-primary inline-flex items-center gap-1 !px-3 !py-1.5 text-sm"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1667,7 +1670,7 @@ export default function DefectsPage() {
               <Link to="/my-failures" className="text-[var(--color-accent)] hover:underline">review your assigned failures</Link>
               {', '}
               <Link to="/deep-investigate" className="text-[var(--color-accent)] hover:underline">run a deep investigation</Link>
-              {', or use '}<strong>New defect</strong>{' above to create one manually.'}
+              {isQaEngineer ? <>{', or use '}<strong>New defect</strong>{' above to create one manually.'}</> : '.'}
             </>
           ) : undefined}
         />
