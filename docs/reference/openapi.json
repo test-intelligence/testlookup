@@ -38466,6 +38466,11 @@
             ],
             "title": "History Release Id"
           },
+          "include_files": {
+            "default": false,
+            "title": "Include Files",
+            "type": "boolean"
+          },
           "include_history": {
             "default": false,
             "title": "Include History",
@@ -38474,6 +38479,11 @@
           "include_members": {
             "default": false,
             "title": "Include Members",
+            "type": "boolean"
+          },
+          "include_plan_runs": {
+            "default": false,
+            "title": "Include Plan Runs",
             "type": "boolean"
           },
           "include_reviews": {
@@ -56367,6 +56377,17 @@
             ],
             "title": "Release Name"
           },
+          "source_content_digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Content Digest"
+          },
           "source_filter": {
             "anyOf": [
               {
@@ -56772,6 +56793,17 @@
               }
             ],
             "title": "Release Name"
+          },
+          "source_content_digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Content Digest"
           },
           "source_filter": {
             "anyOf": [
@@ -100809,7 +100841,7 @@
     },
     "/api/v1/projects/{project_id}/export": {
       "post": {
-        "description": "Queue an export of the project's settings + catalog (an archived project too: the access rule is\n``require_project_access``'s, unchanged). 409 ``export_running`` names the live job. W30: no body /\n``include_history: false`` == phase 1 exactly; ``include_history: true`` stores the options and dispatches\nwith the history time limits (422 ``history_window_invalid`` / ``max_runs_invalid`` for a bad body). W37\nF-W30-1: ``history_release_id`` (with history, without ``history_days``) must name a release OF THIS PROJECT —\nunknown, another project's or deleted alike answer 422 ``history_release_invalid`` (no existence oracle).\nW37 F-2 / F-7: ``include_members`` / ``include_reviews`` (independent of history) are stored only when ticked.",
+        "description": "Queue an export of the project's settings + catalog (an archived project too: the access rule is\n``require_project_access``'s, unchanged). 409 ``export_running`` names the live job. W30: no body /\n``include_history: false`` == phase 1 exactly; ``include_history: true`` stores the options and dispatches\nwith the history time limits (422 ``history_window_invalid`` / ``max_runs_invalid`` for a bad body). W37\nF-W30-1: ``history_release_id`` (with history, without ``history_days``) must name a release OF THIS PROJECT —\nunknown, another project's or deleted alike answer 422 ``history_release_invalid`` (no existence oracle).\nW37 F-2 / F-7: ``include_members`` / ``include_reviews`` (independent of history) are stored only when ticked;\nTM-5: ``include_plan_runs`` alike. ``include_files`` (the attached files) alike, and it dispatches with the\ntime limits of a history export: such an archive can be as large as one.",
         "operationId": "start_project_export_api_v1_projects__project_id__export_post",
         "parameters": [
           {

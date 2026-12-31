@@ -88,7 +88,8 @@ def _eventually(check, timeout=15):
 
 
 @contextmanager
-def _collector(tmp_path, *, retry_lifetime="30s", destinations=None):
+def _collector(tmp_path, *, retry_lifetime="30s", destinations=None, overlays=(), env=None):
+    """``overlays`` are passed unchanged as later ``--config`` files, as an installation does."""
     logs_pb = pytest.importorskip("opentelemetry.proto.collector.logs.v1.logs_service_pb2")
     traces_pb = pytest.importorskip("opentelemetry.proto.collector.trace.v1.trace_service_pb2")
     state = {"failed": True, "failed_attempts": 0, "received": []}
@@ -160,7 +161,11 @@ def _collector(tmp_path, *, retry_lifetime="30s", destinations=None):
             log = tmp_path / "collector.log"
             mark = log.stat().st_size if log.exists() else 0
             handle = log.open("ab")
-            process = subprocess.Popen([BINARY, "--config", str(output)], stdout=handle, stderr=subprocess.STDOUT)
+            arguments = [BINARY, "--config", str(output)]
+            for overlay in overlays:
+                arguments += ["--config", str(overlay)]
+            process = subprocess.Popen(arguments, stdout=handle, stderr=subprocess.STDOUT,
+                                       env={**os.environ, **(env or {})})
 
             def ready(process=process, log=log, mark=mark, attempt=attempt):
                 if process.poll() is not None:

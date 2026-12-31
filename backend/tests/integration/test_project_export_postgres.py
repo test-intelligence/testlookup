@@ -283,9 +283,10 @@ def _client(env: Any, user: Any) -> Any:
 
 # ── 1. counts ───────────────────────────────────────────────────────────────
 
-#: The manifest keys of a W24 (phase 1) project export — a body-less export still writes exactly these.
+#: The manifest keys of a W24 (phase 1) project export — a body-less export still writes exactly these, and
+#: (deliberate) ``left_out``: how many rows stayed behind of what no archive carries (the project's signatures).
 _W24_MANIFEST_KEYS = {"format_version", "generated_at", "project_id", "files", "scope", "format", "schema_version",
-                      "source", "project", "entities", "directory", "excluded"}
+                      "source", "project", "entities", "directory", "excluded", "left_out"}
 
 
 async def test_a_body_less_export_of_a_history_seed_is_phase_1(exported: Any) -> None:
@@ -300,7 +301,7 @@ async def test_a_body_less_export_of_a_history_seed_is_phase_1(exported: Any) ->
     assert empty == [], f"declared but not emitted: {empty}"
     assert counts == exported.source_counts
     manifest = json.loads(_members(exported.archive)["manifest.json"])
-    assert set(manifest) == _W24_MANIFEST_KEYS and manifest["schema_version"] == 4
+    assert set(manifest) == _W24_MANIFEST_KEYS and manifest["schema_version"] == 5
     assert {t: entry["rows"] for t, entry in manifest["entities"].items()} == counts
     assert manifest["scope"] == "project" and manifest["project"]["slug"] == exported.seed.project_slug
     names = list(_members(exported.archive))
@@ -311,6 +312,20 @@ async def test_a_body_less_export_of_a_history_seed_is_phase_1(exported: Any) ->
     assert tables == set(CATALOG_TABLES)
     assert not tables & (set(EXCLUDED) | set(NOT_PROJECT_SCOPED) | set(HISTORY_TABLES))
     assert exported.job.options == {} and exported.store is not None
+    # What stays behind and a reader of the copy would look for is counted: the seed's one signature.
+    assert manifest["left_out"] == {"test_signatures": 1}
+    members = _members(exported.archive)
+    assert not any(str(row_id) in members["manifest.json"].decode() for row_id in exported.seed.excluded["test_signatures"])
+    # A baseline's digest is 64 hex characters, which the token rule would replace: it travels as it is stored,
+    # and the saved versions keep the names and words the scrub must not touch.
+    baselines = [json.loads(line) for line in members["entities/test_baselines/part-0001.jsonl"].decode().splitlines()]
+    assert sorted(b["name"] for b in baselines) == ["2026.11 scope", "2026.12 scope", "Changed behind the product"]
+    assert all(re.fullmatch(r"[0-9a-f]{64}", b["content_digest"]) for b in baselines)
+    assert all("source_content_digest" not in b for b in baselines)
+    versions = [json.loads(line) for line in members["entities/test_plan_versions/part-0001.jsonl"].decode().splitlines()]
+    assert sorted((v["version"], v["change_type"], v["source"]) for v in versions) == [
+        (1, "baseline", "system"), (2, "items_removed", "person")]
+    assert all("actual_start_date" not in v and v["name"] == "Release 2026.11 regression" for v in versions)
 
 
 # ── 2. secrets ──────────────────────────────────────────────────────────────
@@ -381,7 +396,7 @@ async def test_a_history_export_carries_every_history_entity_of_its_window(histo
     assert history_export.status == "succeeded", (job.error_code, job.error)
     members = _members(history_export.archive)
     manifest = json.loads(members["manifest.json"])
-    assert manifest["schema_version"] == 4 and set(manifest) == _W24_MANIFEST_KEYS | {"history"}
+    assert manifest["schema_version"] == 5 and set(manifest) == _W24_MANIFEST_KEYS | {"history"}
     assert job.options == {"include_history": True, "history_days": 30, "max_runs": 2000}
     expected = expected_history_counts(seed, history_days=30)
     thin = sorted(t for t in HISTORY_TABLES if job.counts.get(t, 0) <= 0)

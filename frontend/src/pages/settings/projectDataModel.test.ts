@@ -33,6 +33,8 @@ import {
   importOptionsFromForm,
   importReportLines,
   importSummaryLine,
+  INCLUDE_FILES_LABEL,
+  INCLUDE_PLAN_RUNS_LABEL,
   isLargeDownload,
   isUploadingJob,
   LARGE_DOWNLOAD_BYTES,
@@ -44,6 +46,7 @@ import {
   SIGNED_ELSEWHERE,
   SIGNED_HERE,
   signatureLine,
+  SKIP_REASONS,
   skippedSentence,
   UI_SENTENCES,
   UNSIGNED,
@@ -227,6 +230,67 @@ describe('the import report', () => {
     expect(lines.map((l) => [l.entity, l.text])).toEqual([
       ['managed_test_cases.review_reset', '1 row returned to draft — review requests are not exported'],
     ])
+  })
+
+  it('a baseline whose digest was already wrong in the source says so, and signatures are a skipped line', () => {
+    const lines = importReportLines({
+      ...report,
+      switched_off: { 'test_baselines.digest_differs': 1 },
+      skipped: [{ entity: 'test_signatures', reason: 'signature', count: 3 }],
+      cleared: [{ entity: 'test_plan_versions', column: 'items', reason: 'row_unresolved', count: 1 }],
+    })
+    expect(lines.switchedOff.map((l) => [l.entity, l.text])).toEqual([
+      ['test_baselines.digest_differs', '1 row kept a digest that does not match its test cases, as in the source'],
+    ])
+    expect(lines.notImported.map((l) => [l.entity, l.text])[0]).toEqual(
+      ['test_signatures', '3 rows were skipped: a signature stays with the project it was made in'],
+    )
+    expect(SKIP_REASONS.signature).toBe('a signature stays with the project it was made in')
+  })
+
+  it('an archive with test plan runs says which files and defect links stayed behind, and who is no longer assigned', () => {
+    const lines = importReportLines({
+      ...report,
+      skipped: [
+        { entity: 'test_plan_run_evidence', reason: 'evidence_file', count: 2 },
+        { entity: 'test_plan_run_result_defects', reason: 'defect_link', count: 1 },
+      ],
+      cleared: [{ entity: 'test_plan_run_items', column: 'assigned_to_id', reason: 'assignment', count: 4 }],
+    })
+    expect(lines.notImported.map((l) => [l.entity, l.text])).toEqual([
+      ['test_plan_run_evidence', '2 rows were skipped: a file attached to a result stays with the project it was added in'],
+      ['test_plan_run_result_defects', "1 row was skipped: a defect is a ticket in the source project's tracker"],
+      ['test_plan_run_items.assigned_to_id', '4 assignments were cleared: the new project has no other members yet'],
+    ])
+  })
+
+  it('an archive with attached files says which files did not come, why, and which rows name fewer files', () => {
+    const lines = importReportLines({
+      ...report,
+      skipped: [
+        { entity: 'test_case_files', reason: 'file_unreadable', count: 1 },
+        { entity: 'test_case_files', reason: 'file_not_allowed', count: 2 },
+        { entity: 'test_plan_run_evidence', reason: 'file_too_large', count: 1 },
+        { entity: 'test_plan_run_evidence', reason: 'file_malware', count: 1 },
+      ],
+      cleared: [
+        { entity: 'managed_test_cases', column: 'file_ids', reason: 'file_not_imported', count: 1 },
+        { entity: 'test_case_versions', column: 'file_ids', reason: 'file_not_imported', count: 1200 },
+        { entity: 'test_case_files', column: 'uploaded_by_id', reason: 'user_not_found', count: 2 },
+      ],
+    })
+    expect(lines.notImported.map((l) => [l.entity, l.text])).toEqual([
+      ['test_case_files', '1 row was skipped: it could not be read from storage when the export was made'],
+      ['test_case_files', '2 rows were skipped: its type cannot be attached here, or its content is not what its name says'],
+      ['test_plan_run_evidence', '1 row was skipped: it is larger than the limit for one file here'],
+      ['test_plan_run_evidence', '1 row was skipped: the malware scanner found something in it'],
+      ['managed_test_cases.file_ids', '1 row no longer names a file: the file was not imported'],
+      ['test_case_versions.file_ids', '1,200 rows no longer name a file: the file was not imported'],
+      ['test_case_files.uploaded_by_id', '2 assignments were cleared: the person does not exist here'],
+    ])
+    // only that one reason changes the wording
+    expect(clearedSentence(1, 'row_unresolved')).toBe('1 assignment was cleared: it pointed at a row that is not in the export')
+    expect(clearedSentence(2, 'file_not_imported')).toBe('2 rows no longer name a file: the file was not imported')
   })
 
   it('skipped and cleared: the SINGULAR for 1 ("1 row was skipped: …"), the plural otherwise', () => {
@@ -514,6 +578,35 @@ describe('the Export form (W37)', () => {
     expect(exportBodyFromForm({ ...base, includeHistory: true, includeMembers: true, includeReviews: true })).toStrictEqual({
       include_history: true, history_days: 90, max_runs: 2000, include_members: true, include_reviews: true,
     })
+  })
+
+  it('test plan runs are a key of their own, only when ticked, beside any other choice', () => {
+    expect(INCLUDE_PLAN_RUNS_LABEL).toBe('Include test plan runs and their results')
+    expect(exportBodyFromForm({ ...base, includePlanRuns: false })).toBeUndefined()
+    expect(exportBodyFromForm({ ...base, includePlanRuns: true })).toStrictEqual({ include_plan_runs: true })
+    expect(exportBodyFromForm({ ...base, includeReviews: true, includePlanRuns: true })).toStrictEqual({
+      include_reviews: true, include_plan_runs: true,
+    })
+    expect(exportBodyFromForm({ ...base, includeHistory: true, includePlanRuns: true })).toStrictEqual({
+      include_history: true, history_days: 90, max_runs: 2000, include_plan_runs: true,
+    })
+    const oneRelease = { ...base, includeHistory: true, window: 'release' as const, releaseId: 'rel-spring' }
+    expect(exportBodyFromForm({ ...oneRelease, includePlanRuns: true })).toStrictEqual({
+      include_history: true, max_runs: 2000, history_release_id: 'rel-spring', include_plan_runs: true,
+    })
+  })
+
+  it('attached files are a key of their own, only when ticked, beside any other choice', () => {
+    expect(INCLUDE_FILES_LABEL).toBe('Include files attached to test cases and results')
+    expect(exportBodyFromForm({ ...base, includeFiles: false })).toBeUndefined()
+    expect(exportBodyFromForm({ ...base, includeFiles: true })).toStrictEqual({ include_files: true })
+    expect(exportBodyFromForm({ ...base, includePlanRuns: true, includeFiles: true })).toStrictEqual({
+      include_plan_runs: true, include_files: true,
+    })
+    expect(exportBodyFromForm({ ...base, includeHistory: true, includeMembers: true, includeFiles: true })).toStrictEqual({
+      include_history: true, history_days: 90, max_runs: 2000, include_members: true, include_files: true,
+    })
+    expect(exportFormBlocked({ ...base, includeFiles: true }), 'the files never make Export wait').toBe(false)
   })
 
   it('the estimate options: a day window stays {historyDays}; One release names the release and no day window', () => {

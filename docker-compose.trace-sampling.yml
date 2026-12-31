@@ -1,0 +1,17 @@
+# Opt-in: keep failed and slow traces whole and a share of the rest.
+# Use after the monitoring and telemetry files:
+#   docker compose -f docker-compose.yml -f docker-compose.monitoring.yml \
+#     -f docker-compose.telemetry.yml -f docker-compose.trace-sampling.yml up -d
+# The second --config replaces only the traces pipeline's processor list.
+# See docs/operations/trace-sampling.md.
+services:
+  otel-collector:
+    command:
+      - --config=/etc/otelcol-contrib/config.yml
+      - --config=/etc/otelcol-contrib/tail-sampling.yml
+    environment:
+      TESTLOOKUP_TRACE_BASELINE_PERCENT: ${TESTLOOKUP_TRACE_BASELINE_PERCENT:-10}
+      TESTLOOKUP_TRACE_SLOW_MS: ${TESTLOOKUP_TRACE_SLOW_MS:-2000}
+      TESTLOOKUP_TRACE_DECISION_WAIT: ${TESTLOOKUP_TRACE_DECISION_WAIT:-30s}
+    volumes:
+      - ./infra/monitoring/otel-collector/tail-sampling.yml:/etc/otelcol-contrib/tail-sampling.yml:ro

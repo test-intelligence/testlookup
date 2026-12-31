@@ -15,10 +15,9 @@ Stages only; the route commits.
 """
 from __future__ import annotations
 
-import hashlib
 import uuid
 from dataclasses import dataclass
-from typing import Any, Iterable, Optional
+from typing import Any, Optional
 
 from fastapi import HTTPException
 from sqlalchemy import and_, case, delete, func, insert, literal, or_, select
@@ -66,10 +65,8 @@ async def require_baselines(db: AsyncSession, project_id: uuid.UUID, user: Any) 
         raise HTTPException(status_code=404, detail=vocab.OFF)
 
 
-def content_digest(pairs: Iterable[tuple[Any, int]]) -> str:
-    """SHA-256 (hex) over the ``case id:version`` lines, sorted: the same set gives the same digest."""
-    lines = sorted(f"{case_id}:{version}" for case_id, version in pairs)
-    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
+#: SHA-256 (hex) over the ``case id:version`` lines, sorted: the same set gives the same digest.
+content_digest = vocab.content_digest
 
 
 # ── what to freeze ───────────────────────────────────────────────────────────
@@ -481,6 +478,7 @@ def _head(row: Any) -> dict[str, Any]:
         "source_label": baseline.source_label, "source_filter": baseline.source_filter,
         "source_plan_id": baseline.source_plan_id, "source_plan_version": baseline.source_plan_version,
         "item_count": baseline.item_count, "content_digest": baseline.content_digest,
+        "source_content_digest": baseline.source_content_digest,
         "supersedes_id": baseline.supersedes_id, "supersedes_name": row.older_name,
         "superseded_by_id": row.newer_id, "superseded_by_name": row.newer_name,
         "created_by_id": baseline.created_by_id,

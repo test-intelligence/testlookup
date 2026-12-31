@@ -251,7 +251,7 @@ _REFUSALS: list[tuple[str, Callable[[], bytes], str, str]] = [
     ("zip-slip-member", lambda: build_archive(extra_members={"../evil": b"x"}), "unsafe_archive", "unsafe path"),
     ("ratio-bomb", lambda: build_archive(extra_members={"bomb.bin": b"\x00" * (2 * 1024 * 1024)}),
      "unsafe_archive", "compression ratio"),
-    ("schema-newer", lambda: build_archive(manifest_patch={"schema_version": 5}), "schema_newer", "(schema 5)"),
+    ("schema-newer", lambda: build_archive(manifest_patch={"schema_version": 6}), "schema_newer", "(schema 6)"),
     ("schema-not-an-int", lambda: build_archive(manifest_patch={"schema_version": "1"}), "schema_unknown", "schema"),
     ("retention-archive", lambda: build_archive(manifest_patch={"scope": "runs", "format": None}),
      "not_a_project_export", "not a TestLookup project export"),
@@ -306,7 +306,7 @@ async def test_a_wrong_type_names_entity_line_file_and_field_never_the_value():
 
 async def test_schema_newer_names_both_versions():
     failure, _session, _calls = await _refused(build_archive(manifest_patch={"schema_version": 7}))
-    assert failure.message == vocab.ERROR_SENTENCES["schema_newer"].format(found=7, supported="1, 2, 3, 4")
+    assert failure.message == vocab.ERROR_SENTENCES["schema_newer"].format(found=7, supported="1, 2, 3, 4, 5")
 
 
 async def test_a_supplied_name_already_taken_is_refused_by_selects_only():
@@ -938,10 +938,10 @@ async def test_a_central_directory_past_its_cap_is_refused_before_it_is_read(mon
 
 async def test_the_schema_version_is_read_before_the_safe_scan():
     """A newer archive carrying a member the scan would refuse still reads schema_newer: (b) before (c)."""
-    blob = build_archive(manifest_patch={"schema_version": 5}, extra_members={"bomb.bin": b"\x00" * (2 * 1024 * 1024)})
+    blob = build_archive(manifest_patch={"schema_version": 6}, extra_members={"bomb.bin": b"\x00" * (2 * 1024 * 1024)})
     failure, session, calls = await _refused(blob)
     assert failure.code == "schema_newer"
-    assert failure.message == vocab.ERROR_SENTENCES["schema_newer"].format(found=5, supported="1, 2, 3, 4")
+    assert failure.message == vocab.ERROR_SENTENCES["schema_newer"].format(found=6, supported="1, 2, 3, 4, 5")
     _assert_nothing_written(session, calls)
 
 
@@ -1527,3 +1527,195 @@ async def test_a_malformed_skipped_block_is_refused_before_any_write(entry):
     failure, session, calls = await _refused(build_history_archive(World(), history_patch={"skipped": [entry]}))
     assert failure.code == "tampered" and "history" in failure.message
     _assert_nothing_written(session, calls)
+
+
+# ── Project archives: saved versions, baselines, what stays behind ───────────
+
+
+def _plan_version(plan: uuid.UUID, **overrides: Any) -> dict[str, Any]:
+    row = {"id": uuid.uuid4(), "plan_id": plan, "version": 2, "name": "Regression", "change_type": "items_removed",
+           "items": [], "item_count": 0}
+    row.update(overrides)
+    return row
+
+
+def _item(case: uuid.UUID, **extra: Any) -> dict[str, Any]:
+    return {"test_case_id": str(case), "pinned_case_version": 1, **extra}
+
+
+def test_a_saved_plan_version_names_the_copys_cases_before_it_is_written():
+    """A saved version is never updated, so its case ids are the copy's in the row that is inserted. A case that
+    is in no archive (deleted in the source) is one id of the copy's own, never the source's."""
+    ctx = _ctx()
+    plan_src, plan_new, kept_src, kept_new, gone_src = (uuid.uuid4() for _ in range(5))
+    ctx.remap.update({"test_plans": {plan_src: plan_new}, "managed_test_cases": {kept_src: kept_new}})
+
+    row = svc.transform_row(ctx, spec_for("test_plan_versions"), _plan_version(
+        plan_src, assigned_to_id=uuid.uuid4(),
+        items=[_item(kept_src, order_index=0, priority_override=None)], item_count=1,
+        item_changes={
+            "added": {"count": 0, "items": []},
+            "removed": {"count": 1, "items": [_item(gone_src)]},
+            "repinned": {"count": 1, "items": [{"test_case_id": str(kept_src), "from_version": 1, "to_version": 2}]},
+            "reordered": 1,
+        },
+    ))
+
+    assert row["plan_id"] == plan_new and row["assigned_to_id"] is None and row["id"] not in (plan_src, plan_new)
+    assert row["items"] == [_item(kept_new, order_index=0, priority_override=None)]
+    ghost = row["item_changes"]["removed"]["items"][0]["test_case_id"]
+    assert uuid.UUID(ghost) not in {gone_src, kept_src, kept_new}
+    assert row["item_changes"] == {
+        "added": {"count": 0, "items": []},
+        "removed": {"count": 1, "items": [_item(uuid.UUID(ghost))]},
+        "repinned": {"count": 1, "items": [{"test_case_id": str(kept_new), "from_version": 1, "to_version": 2}]},
+        "reordered": 1,
+    }
+    stored = json.dumps([row["items"], row["item_changes"]])
+    assert str(kept_src) not in stored and str(gone_src) not in stored      # no archive id reaches the database
+    assert ("test_plan_versions", "items", "row_unresolved") not in ctx.cleared
+    assert ctx.cleared[("test_plan_versions", "assigned_to_id", "assignment")] == 1
+
+
+def test_a_case_that_is_gone_is_the_same_id_wherever_the_copy_names_it():
+    ctx = _ctx()
+    plan_src, baseline_src, gone_src = (uuid.uuid4() for _ in range(3))
+    ctx.remap.update({"test_plans": {plan_src: uuid.uuid4()}, "test_baselines": {baseline_src: uuid.uuid4()}})
+    first = svc.transform_row(ctx, spec_for("test_plan_versions"), _plan_version(plan_src, version=1, items=[_item(gone_src)]))
+    second = svc.transform_row(ctx, spec_for("test_plan_versions"), _plan_version(
+        plan_src, item_changes={"removed": {"count": 1, "items": [_item(gone_src)]}}))
+    frozen = svc.transform_row(ctx, spec_for("test_baseline_items"), {
+        "id": uuid.uuid4(), "baseline_id": baseline_src, "test_case_id": gone_src, "case_version": 1, "case_title": "T"})
+    ghost = first["items"][0]["test_case_id"]
+    assert second["item_changes"]["removed"]["items"][0]["test_case_id"] == ghost == str(frozen["test_case_id"])
+    assert ctx.gone_cases == {gone_src: uuid.UUID(ghost)} and uuid.UUID(ghost) != gone_src
+
+
+@pytest.mark.parametrize(("items", "changes", "kept_items", "kept_changes", "removed"), [
+    # an entry that names no case is nothing the product writes: it goes, and is counted
+    (["not an item", {"pinned_case_version": 1}, {"test_case_id": "not-a-uuid"}, {"test_case_id": 7}], None, [], None, 4),
+    ({"test_case_id": "x"}, None, [], None, 1),                                   # the list itself is not a list
+    ([], "added three", [], None, 1),                                             # the changes are not an object
+    ([], {"added": ["x"], "reordered": 2}, [], {"reordered": 2}, 1),              # a list of changes without its count
+    ([], {"removed": {"count": 2, "items": "x"}}, [], {"removed": {"count": 2, "items": []}}, 1),
+    ([], {"added": {"count": 300}}, [], {"added": {"count": 300, "items": []}}, 0),   # a count without its list
+    # the history page reads a count and a number: anything else there is put right or removed
+    ([], {"added": {"count": "many", "items": [], "note": "x"}, "reordered": "all"}, [], {"added": {"count": 0, "items": []}}, 1),
+    ([], {"reordered": True, "moved": 4}, [], None, 1),
+])
+def test_what_a_saved_plan_version_cannot_vouch_for_is_removed_and_counted(items, changes, kept_items, kept_changes, removed):
+    ctx = _ctx()
+    plan_src = uuid.uuid4()
+    ctx.remap["test_plans"] = {plan_src: uuid.uuid4()}
+    row = svc.transform_row(ctx, spec_for("test_plan_versions"), _plan_version(plan_src, items=items, item_changes=changes))
+    assert (row["items"], row["item_changes"]) == (kept_items, kept_changes)
+    assert ctx.cleared.get(("test_plan_versions", "items", "row_unresolved"), 0) == removed
+
+
+def test_a_saved_version_of_a_plan_that_did_not_arrive_is_skipped():
+    ctx = _ctx()
+    assert svc.transform_row(ctx, spec_for("test_plan_versions"), _plan_version(uuid.uuid4())) is None
+    assert svc.transform_row(ctx, spec_for("test_strategy_versions"), {
+        "id": uuid.uuid4(), "strategy_id": uuid.uuid4(), "version": 1, "name": "S", "change_type": "created"}) is None
+    assert ctx.skipped == {("test_plan_versions", "plan_id", "row_unresolved"): 1,
+                           ("test_strategy_versions", "strategy_id", "row_unresolved"): 1}
+
+
+def test_an_archive_cannot_say_what_a_baselines_source_digest_was():
+    """``source_content_digest`` is the import's own statement: the archive's ``content_digest``, kept beside."""
+    from app.services.project_import_rows import column_names, row_model_for
+
+    assert "source_content_digest" not in column_names(row_model_for(spec_for("test_baselines")))
+    assert "content_digest" in column_names(row_model_for(spec_for("test_baselines")))
+
+
+class _BaselineSession(RecordingSession):
+    """Answers "the items of baseline X" from ``items`` and keeps each UPDATE's values."""
+
+    def __init__(self, items: dict[uuid.UUID, list[tuple[uuid.UUID, int]]]) -> None:
+        super().__init__()
+        self.items, self.updates = items, []
+
+    async def execute(self, statement: Any, params: Any = None) -> _Result:
+        await super().execute(statement, params)
+        bound = statement.compile().params
+        if isinstance(statement, Select):
+            [baseline_id] = bound.values()
+            return _Result(list(self.items[baseline_id]))
+        self.updates.append(bound)
+        return _Result([])
+
+
+def _baseline(name: str, pairs: list[tuple[uuid.UUID, int]]) -> dict[str, Any]:
+    from app.services.test_baseline_vocab import content_digest
+
+    return {"id": uuid.uuid4(), "name": name, "source_kind": "suite", "item_count": len(pairs),
+            "content_digest": content_digest(pairs)}
+
+
+async def test_a_baselines_digest_is_checked_on_the_sources_ids_and_written_for_the_copys():
+    """The digest is over ``case id:version`` lines and the ids are new ones. One that matched its cases in the
+    source is written anew for the copy's ids; one that did not keeps the source's, so it does not match here
+    either, and is counted. Never the other way round: an import must not make a changed baseline look right."""
+    from app.services.test_baseline_vocab import content_digest
+
+    ctx = _ctx()
+    case_src, case_new, gone_src = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    ctx.remap["managed_test_cases"] = {case_src: case_new}
+    good_row, bad_row = _baseline("Good", [(case_src, 1), (gone_src, 3)]), _baseline("Changed", [(case_src, 2)])
+    good = svc.transform_row(ctx, spec_for("test_baselines"), dict(good_row))
+    bad = svc.transform_row(ctx, spec_for("test_baselines"), dict(bad_row))
+    assert good["source_content_digest"] == good["content_digest"] == good_row["content_digest"]
+
+    def frozen(baseline: dict[str, Any], case: uuid.UUID, version: int) -> tuple[uuid.UUID, int]:
+        item = svc.transform_row(ctx, spec_for("test_baseline_items"), {
+            "id": uuid.uuid4(), "baseline_id": baseline["id"], "test_case_id": case, "case_version": version,
+            "case_title": "T"})
+        return item["test_case_id"], item["case_version"]
+
+    good_pairs = [frozen(good_row, case_src, 1), frozen(good_row, gone_src, 3)]
+    bad_pairs = [frozen(bad_row, case_src, 1)]                  # the digest says version 2
+    assert good_pairs[0][0] == case_new and good_pairs[1][0] not in (gone_src, case_new)
+    session = _BaselineSession({good["id"]: good_pairs, bad["id"]: bad_pairs})
+
+    await svc._settle_baseline_digests(session, ctx)
+
+    assert session.writes == ["UPDATE"]
+    [update] = session.updates
+    assert set(update.values()) == {good["id"], content_digest(good_pairs)}
+    assert content_digest(good_pairs) != good_row["content_digest"]
+    assert ctx.switched_off == {"test_baselines.digest_differs": 1}
+
+
+async def test_an_archive_without_baselines_settles_nothing():
+    session = RecordingSession()
+    await svc._settle_baseline_digests(session, _ctx())
+    assert session.statements == []
+
+
+def test_baselines_are_not_a_one_per_project_setting():
+    """Their unique index is ``project_id, lower(name)``; read as "unique on the project" it refused the second
+    baseline of every archive."""
+    single = svc._single_row_tables()
+    assert "test_baselines" not in single and "project_retention_policies" in single
+
+
+@pytest.mark.parametrize(("block", "expected"), [
+    ({"test_signatures": 3}, {"test_signatures": 3}),
+    ({"test_signatures": 0}, {}), ({"test_signatures": -1}, {}), ({"test_signatures": True}, {}),
+    ({"test_signatures": "3"}, {}), ({"test_signatures": 2**31}, {}), ({"defects": 4}, {}), ([3], {}), (None, {}),
+])
+def test_only_a_count_of_what_no_archive_carries_is_read_from_the_manifest(block, expected):
+    assert svc._left_out({"left_out": block}) == expected
+    assert svc._left_out({}) == {}
+
+
+async def test_the_signatures_that_stayed_behind_are_in_the_import_report(import_world):
+    from app.models.schemas import ProjectDataSkip
+
+    report, session = await _imported(build_archive(
+        {"test_suites": [_suite()]}, manifest_patch={"left_out": {"test_signatures": 3, "defects": 9}}))
+
+    assert report.skipped == [ProjectDataSkip(entity="test_signatures", column=None, reason="signature", count=3)]
+    assert vocab.SKIP_REASONS["signature"] == "a signature stays with the project it was made in"
+    assert not any("test_signatures" in sql for sql in session.statements), "a signature is never written"

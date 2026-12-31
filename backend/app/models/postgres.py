@@ -4429,8 +4429,11 @@ class TestBaseline(Base):
     source_plan_version: Mapped[Optional[int]] = mapped_column(Integer)
 
     item_count: Mapped[int] = mapped_column(Integer, nullable=False)
-    #: SHA-256 over the sorted ``case id:version`` lines (test_baseline_service.content_digest)
+    #: SHA-256 over the sorted ``case id:version`` lines (test_baseline_vocab.content_digest)
     content_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    #: Set only by a project import (migration 0321): the digest this baseline had in the project it was
+    #: exported from, where the same cases have other ids. NULL: the baseline was made in this project.
+    source_content_digest: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
 
     #: the older baseline this one replaces; one baseline is replaced once
     supersedes_id: Mapped[Optional[uuid.UUID]] = mapped_column(
