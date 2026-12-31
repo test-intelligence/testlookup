@@ -10,7 +10,7 @@
 #
 # Options:
 #   --cloud=<target>       Required. Selects the kustomize overlay.
-#   --image-tag=<tag>      Override image tag (default: the overlay's, v0.1.1)
+#   --image-tag=<tag>      Override image tag (default: the overlay's, v0.2.0)
 #   --registry=<url>       Override container registry prefix (e.g.
 #                          123.dkr.ecr.us-east-1.amazonaws.com).
 #   --release-manifest=<path> Deploy only the validated digest manifest.

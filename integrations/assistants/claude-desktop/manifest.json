@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "testlookup",
   "display_name": "TestLookup",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Ask about test runs, failures, flaky tests and release readiness in your own TestLookup workspace.",
   "long_description": "Connects Claude Desktop to the TestLookup server your team runs. Claude can then find a run and explain why it failed, compare builds, list flaky tests and say whether a release is ready, from the data in your workspace.\n\nThe extension runs on this computer and talks only to the TestLookup address you enter. Claude receives what the tools return, and sees only what your API key may see. It starts read-only.\n\nThe first start downloads Python and the packages the extension needs from the internet.",
   "author": {
