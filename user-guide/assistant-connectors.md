@@ -4,7 +4,7 @@ Connect an AI assistant to TestLookup so people can ask it about test runs, fail
 
 The design, the interfaces and the list of what is not built are in [Assistant connectors](../docs/architecture/assistant-connectors.md). Worked triage recipes are in the [agent cookbook](agent-cookbook.md).
 
-The steps inside Claude, ChatGPT and Codex follow each vendor's documentation as read on 24 December 2026. Their menus and names change; the TestLookup side of each step is described from the code.
+The steps for a Claude custom connector and for ChatGPT on the web follow Anthropic's and OpenAI's help pages as read on 30 December 2026, the day both were connected this way. The steps inside Claude Desktop, Claude Code and Codex follow the vendors' documentation as read on 24 December 2026. Their menus and names change; the TestLookup side of each step is described from the code.
 
 ## Choose a route
 
@@ -89,7 +89,7 @@ It is off by default. These steps are for whoever runs TestLookup.
    MCP_OAUTH_REDIRECT_URIS=https://chatgpt.com/connector_platform_oauth_redirect,https://claude.ai/api/mcp/auth_callback
    ```
 
-   The hosts and addresses are the ones OpenAI and Anthropic published on 24 December 2026. If the assistant's own connection screen shows another callback address, use that one.
+   The hosts and addresses are the ones OpenAI and Anthropic published on 24 December 2026, and the ones both used on 30 December 2026. If the assistant's own connection screen shows another callback address, use that one.
 3. **Set the matching values on the MCP server.** With Docker Compose, put the lines above in `.env`, add `TESTLOOKUP_MCP_ALLOWED_HOSTS`, and the rest is filled in for you. Otherwise:
 
    ```bash
@@ -221,11 +221,14 @@ A custom connector makes TestLookup available in Claude on the web, in the deskt
    - **Each person signs in (recommended).** [Turn on OAuth sign-in](#turn-it-on) with the Claude lines.
    - **One key for everybody.** Set `TESTLOOKUP_MCP_API_KEY_AUTH=true`.
 4. At your firewall, allow only the address ranges Anthropic publishes for its connector traffic.
-5. In Claude, open **Settings › Connectors** and add a custom connector with the URL `https://testlookup-mcp.example.com/mcp`. With OAuth sign-in, choose **Connect** and approve it in TestLookup. With a key, choose the sign-in option that sends a fixed credential with each request, and give the API key. The server reads it from the `Authorization: Bearer` header.
+5. In Claude, open [claude.ai/customize/connectors](https://claude.ai/customize/connectors), choose **+ Add**, then **Add custom connector**, and enter the URL `https://testlookup-mcp.example.com/mcp`.
+   - **With OAuth sign-in,** choose **OAuth**. If Claude asks which client to use, choose **Claude's OAuth client (CIMD)**. Choose **Add**, then **Connect**. TestLookup opens: [approve the connection](#connect).
+   - **With a key,** choose the sign-in option that sends a fixed credential with each request, and give the API key. The server reads it from the `Authorization: Bearer` header.
+6. In a new chat choose **+**, then **Connectors**, and switch TestLookup on. Ask: "Which projects can you see in TestLookup?"
 
-Both ways were written from Anthropic's documentation and have not been tried against a live Claude account.
+With one key, everyone who uses the connector acts as the key's identity, so use an agent identity's read-only key. The Free plan allows one custom connector. On Team and Enterprise plans an owner adds the connector for the organization.
 
-With one key, everyone who uses the connector acts as the key's identity, so use an agent identity's read-only key. On Team and Enterprise plans an owner adds the connector for the organization.
+The way with OAuth sign-in was used from Claude's website on 30 December 2026, against a TestLookup with demo data and a read-only connection. The way with a key was written from Anthropic's documentation and has not been tried in Claude.
 
 ## Claude API and OpenAI API
 
@@ -237,12 +240,15 @@ ChatGPT on the web connects with OAuth sign-in. It has no field for a key.
 
 1. Publish `/mcp` and the web address over HTTPS, and [turn on OAuth sign-in](#turn-it-on) with the ChatGPT lines.
 2. Set `TESTLOOKUP_MCP_ALLOWED_HOSTS` to the MCP server's public host name.
-3. In ChatGPT, turn on developer mode, add a custom MCP server with the URL `https://testlookup-mcp.example.com/mcp`, and choose OAuth as its authentication. On a workspace plan an administrator may have to allow this first.
-4. ChatGPT opens TestLookup. [Approve the connection](#connect).
+3. In ChatGPT, open [chatgpt.com/plugins](https://chatgpt.com/plugins), choose the plus button, then **Add custom MCP server**. If that choice is missing, your plan does not include it or your workspace's administrator has not allowed it. OpenAI's help page names the Business, Enterprise and Edu plans.
+4. Give it a name, enter the URL `https://testlookup-mcp.example.com/mcp` and choose **OAuth**. Leave the client ID and secret empty.
+5. Confirm that you understand the warning, then choose **Create as a plugin**.
+6. ChatGPT opens TestLookup. [Approve the connection](#connect).
+7. Install the plugin if ChatGPT asks. In a new chat type `@`, choose TestLookup and ask: "Which projects can you see in TestLookup?"
 
 **Deep research and company knowledge** search TestLookup with two tools made for them, `search` and `fetch`. They find test results, test runs and releases, and open one at a time. ChatGPT cites a result only when it has a link, so the MCP server has to know your web address: Docker Compose and Kubernetes take it from `PUBLIC_BASE_URL`; on another setup, set `TESTLOOKUP_WEB_URL`. Name a test, an error message, a build or a release in the question; that finds more than a general one.
 
-This was written from OpenAI's documentation as read on 24 and 28 December 2026. **It has not been tried against ChatGPT.** What was tried is the same sequence with the MCP SDK's own OAuth client.
+This connection was used from ChatGPT's website on 30 December 2026, against a TestLookup with demo data and a read-only connection. In an ordinary chat ChatGPT listed projects and test runs and used `search`. Deep research, company knowledge and `fetch` have not been tried in ChatGPT; they follow OpenAI's documentation as read on 28 December 2026.
 
 Without OAuth sign-in:
 
@@ -271,5 +277,6 @@ TestLookup sends nothing to an assistant by itself, and offline mode keeps TestL
 | The client asks before every tool | It does not read the server's read-only hints, or its approval mode asks always | Change the client's approval setting; in Codex, `default_tools_approval_mode = "writes"` |
 | The assistant says a result was cut to fit | The result was longer than `TESTLOOKUP_MCP_MAX_RESULT_CHARS` (50,000 characters by default) | Ask for fewer days, fewer rows or one suite. If your assistant takes more, raise the setting; see [Result size](../mcp/README.md#result-size) |
 | ChatGPT finds TestLookup results but does not cite them | The results have no link, because the MCP server does not know the web address | Set `PUBLIC_BASE_URL` (Compose, Kubernetes) or `TESTLOOKUP_WEB_URL` to the address people open, with `https://`, and restart the MCP server |
+| ChatGPT has no **Add custom MCP server** choice | Your ChatGPT plan does not include it, or your workspace's administrator has not allowed it | Ask the administrator, or use Codex or the OpenAI API |
 | Codex cannot connect to `/sse` | Codex does not use SSE | Use `/mcp` |
 | `/health/ready` returns `503` | The MCP server cannot reach the TestLookup API | Check `TESTLOOKUP_API_URL` |

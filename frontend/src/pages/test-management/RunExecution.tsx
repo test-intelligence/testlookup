@@ -166,7 +166,7 @@ function ResultForm({ item, canRecord, slot, onDirty, onSaved }: ResultFormProps
                   {block.shared && at === 0 && <div className="mb-1"><SharedStepsLabel use={block.shared} /></div>}
                   <p className="m-0 text-sm text-[var(--color-text)] [overflow-wrap:anywhere]">
                     <span className="mr-1 font-medium text-[var(--color-text-muted)]">{step.step_number}.</span>
-                    <span className="whitespace-pre-line">{step.action}</span>
+                    <span className="whitespace-pre-wrap">{step.action}</span>
                   </p>
                   {step.expected_result && (
                     <p className="m-0 mt-0.5 whitespace-pre-line text-xs text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">Expected: {step.expected_result}</p>
