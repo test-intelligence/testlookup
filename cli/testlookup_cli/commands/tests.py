@@ -3,26 +3,34 @@ import asyncio
 
 import typer
 
-from testlookup_cli import client, output
+from testlookup_cli import client, options, output
 from testlookup_cli.errors import exit_code_for
 
-tests_app = typer.Typer(name="tests", help="Inspect test cases")
+tests_app = typer.Typer(name="tests", help="The test results inside one run (for authored test cases, see `cases`)")
+
+#: The statuses of a test result, as the server stores them.
+TEST_STATUSES = ("PASSED", "FAILED", "BROKEN", "SKIPPED", "UNKNOWN")
 
 # Step statuses that count as a failure (mirror backend verdict vocab).
 _FAILED_STEP_STATUSES = {"FAILED", "BROKEN"}
 
 
-@tests_app.command("list")
+@tests_app.command("list", epilog=options.examples(
+    "testlookup tests list <run-id>",
+    "testlookup tests list <run-id> --status FAILED --suite checkout -o json",
+))
 def list_tests(
     run_id: str = typer.Argument(..., help="Run ID"),
-    status: str = typer.Option(None, "--status", "-s"),
-    suite: str = typer.Option(None, "--suite"),
-    page: int = typer.Option(1, "--page"),
-    size: int = typer.Option(50, "--size"),
-    profile_name: str = typer.Option(None, "--profile"),
-    output_format: str = typer.Option("table", "--output", "-o"),
+    status: str = options.choice_option(None, "--status", "-s", values=TEST_STATUSES, help="Only results with this status (any letter case)."),
+    suite: str = typer.Option(None, "--suite", help="Only results of this suite."),
+    page: int = typer.Option(1, "--page", help="Page number, from 1."),
+    size: int = typer.Option(50, "--size", help="Results per page."),
+    profile_name: str = options.profile(),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
 ):
-    """List test cases for a run."""
+    """List the test results of a run."""
+    output_format = options.resolve_output(output_format, as_json)
     params: dict = {"page": page, "size": size}
     if status:
         params["status"] = status
@@ -53,15 +61,20 @@ def _flatten_steps(nodes: list) -> list[dict]:
     return flat
 
 
-@tests_app.command("get")
+@tests_app.command("get", epilog=options.examples(
+    "testlookup tests get <run-id> <test-id>",
+    "testlookup tests get <run-id> <test-id> --show-steps -o json",
+))
 def get_test(
     run_id: str = typer.Argument(..., help="Run ID"),
     test_id: str = typer.Argument(..., help="Test case ID"),
     show_steps: bool = typer.Option(False, "--show-steps", help="Fetch and summarise the granular step tree"),
-    profile_name: str = typer.Option(None, "--profile"),
-    output_format: str = typer.Option("table", "--output", "-o"),
+    profile_name: str = options.profile(),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
 ):
-    """Get a single test case. Use --show-steps to summarise the granular step tree."""
+    """Get a single test result. Use --show-steps to summarise the granular step tree."""
+    output_format = options.resolve_output(output_format, as_json)
     try:
         data = asyncio.run(client.request("GET", f"/api/v1/runs/{run_id}/tests/{test_id}", profile_name=profile_name))
     except Exception as e:

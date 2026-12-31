@@ -32,7 +32,7 @@ from typing import Optional
 import typer
 from rich.console import Console
 
-from testlookup_cli import chart_render, client, output, release_resolver, timing_render
+from testlookup_cli import chart_render, client, options, output, release_resolver, timing_render
 from testlookup_cli.errors import EXIT_VALIDATION, diagnostic_message, exit_code_for
 
 analytics_app = typer.Typer(
@@ -40,7 +40,8 @@ analytics_app = typer.Typer(
 )
 
 CHART_DATA_PATH = "/api/v1/analytics/chart-data"
-FORMATS = ("table", "csv", "json")
+#: ``--output`` on `trends` and `chart`: the three every command has, and the chart's rows as CSV.
+FORMATS = (*options.FORMATS, "csv")
 #: ``--by`` without ``--top-n``: seven series plus "other" fill the eight a
 #: chart can hold, instead of the server truncating at an arbitrary cut.
 DEFAULT_TOP_N_WITH_BY = 7
@@ -100,8 +101,8 @@ def _encodable(stream):
 
 
 def _render(body: dict, output_format: str, metric: str, title: str) -> None:
-    if output_format == "json":
-        output.print_json(body)
+    if output_format in options.STRUCTURED:
+        output.print_structured(body, output_format)
         return
     if output_format == "csv":
         _stdout_bytes(chart_render.chart_csv(body, title))
@@ -152,19 +153,25 @@ def _run(params: dict, output_format: str, profile_name: Optional[str], title: s
     _render(body, output_format, params["metric"], title)
 
 
-@analytics_app.command("trends")
+@analytics_app.command("trends", epilog=options.examples(
+    "testlookup analytics trends -p Payments",
+    "testlookup analytics trends -p Payments --metric failures --by suite --days 14 -o csv",
+))
 def trends(
-    project_id: str = typer.Option(None, "--project", "-p", help="Project id or name. Omit for every project you can read."),
+    project_id: str = typer.Option(None, "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name. Omit for every project you can read."),
     releases: list[str] = typer.Option(None, "--release", help="Release id, name or version, or 'unattributed'. Repeat for several (OR)."),
     suites: list[str] = typer.Option(None, "--suite", help="Test suite name, case-insensitive. Repeat for several (OR)."),
     days: int = typer.Option(30, "--days", help="Window in days ending today, UTC (1-365)."),
     metric: str = typer.Option("pass_rate", "--metric", help="What to measure, e.g. pass_rate, failures, executions."),
     by: str = typer.Option(None, "--by", help="A second dimension: one series per value (e.g. suite, release)."),
     top_n: int = typer.Option(None, "--top-n", help=f"Keep the N largest series (default {DEFAULT_TOP_N_WITH_BY} with --by)."),
-    output_format: str = typer.Option("table", "--format", "--output", "-o", help="table|csv|json"),
-    profile_name: str = typer.Option(None, "--profile"),
+    output_format: str = options.output(formats=FORMATS, help="Output format. csv prints the chart's rows as CSV."),
+    as_json: bool = options.json_flag(),
+    legacy_format: Optional[str] = options.format_alias(formats=FORMATS),
+    profile_name: str = options.profile(),
 ):
     """A metric per UTC day — the pass-rate trend by default."""
+    output_format = options.resolve_output(output_format, as_json, legacy_format)
     group_by = ["day", by] if by else ["day"]
     if by and top_n is None:
         top_n = DEFAULT_TOP_N_WITH_BY
@@ -177,7 +184,6 @@ def trends(
 
 
 EXECUTION_PATH = "/api/v1/analytics/execution-metrics"
-EXECUTION_FORMATS = ("table", "json")
 
 
 def execution_params(
@@ -203,26 +209,27 @@ def execution_params(
     return params
 
 
-@analytics_app.command("execution")
+@analytics_app.command("execution", epilog=options.examples(
+    "testlookup analytics execution -p Payments",
+    "testlookup analytics execution -p Payments --branch main --days 14 --json",
+))
 def execution(
-    project_id: str = typer.Option(..., "--project", "-p", help="Project id or name (required: one project)."),
+    project_id: str = typer.Option(..., "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name (required: one project)."),
     releases: list[str] = typer.Option(None, "--release", help="Release id, name or version, or 'unattributed'. Repeat for several (OR)."),
     suites: list[str] = typer.Option(None, "--suite", help="Test suite name, case-insensitive. Repeat for several (OR)."),
     days: int = typer.Option(30, "--days", help="Window in days ending today, UTC (1-365); compared with the window before it."),
     branch: str = typer.Option(None, "--branch", help="Only runs of this branch (exact). Omit for every branch."),
     top: int = typer.Option(None, "--top", help="Rows in each regressions list and the slowest tests (1-100, default 20)."),
-    as_json: bool = typer.Option(False, "--json", help="Print the REST body as JSON (same as -o json)."),
-    output_format: str = typer.Option("table", "--format", "--output", "-o", help="table|json"),
-    profile_name: str = typer.Option(None, "--profile"),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
+    legacy_format: Optional[str] = options.format_alias(),
+    profile_name: str = options.profile(),
 ):
     """Execution time per suite (wall clock and summed test time, p50/p95,
     against the previous window), suite and test duration regressions and the
     slowest tests. A figure the reports did not carry is "-" (not reported),
     never 0."""
-    output_format = "json" if as_json else output_format
-    if output_format not in EXECUTION_FORMATS:
-        output.print_error(f"Unknown format '{output_format}'. Use one of: {', '.join(EXECUTION_FORMATS)}.")
-        raise typer.Exit(EXIT_VALIDATION)
+    output_format = options.resolve_output(output_format, as_json, legacy_format)
     project_id, releases = _resolve_scope(project_id, releases, profile_name)
     params = execution_params(
         project_id=project_id, releases=releases, suites=suites, days=days, branch=branch, top=top,
@@ -233,8 +240,8 @@ def execution(
         message = diagnostic_message(RATE_LIMITED, getattr(e, "request_id", None)) if getattr(e, "status_code", None) == 429 else str(e)
         output.print_error(message)
         raise typer.Exit(exit_code_for(e))
-    if output_format == "json":
-        output.print_json(body)
+    if output_format in options.STRUCTURED:
+        output.print_structured(body, output_format)
         return
     console = Console(highlight=False, legacy_windows=None if sys.stdout.isatty() else False)
     console.print(timing_render.execution_view(
@@ -245,19 +252,25 @@ def execution(
     ))
 
 
-@analytics_app.command("chart")
+@analytics_app.command("chart", epilog=options.examples(
+    "testlookup analytics chart --metric executions --group-by suite -p Payments",
+    "testlookup analytics chart --metric pass_rate --group-by day --group-by release --top-n 5 -o json",
+))
 def chart(
     metric: str = typer.Option(..., "--metric", help="What to measure, e.g. executions, pass_rate, duration_p95."),
     group_by: list[str] = typer.Option(..., "--group-by", help="The axis; repeat once to key series by a second dimension."),
-    project_id: str = typer.Option(None, "--project", "-p", help="Project id or name. Omit for every project you can read."),
+    project_id: str = typer.Option(None, "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name. Omit for every project you can read."),
     releases: list[str] = typer.Option(None, "--release", help="Release id, name or version, or 'unattributed'. Repeat for several (OR)."),
     suites: list[str] = typer.Option(None, "--suite", help="Test suite name, case-insensitive. Repeat for several (OR)."),
     days: int = typer.Option(30, "--days", help="Window in days ending today, UTC (1-365)."),
     top_n: int = typer.Option(None, "--top-n", help="Keep the N largest keys and merge the rest into 'other'."),
-    output_format: str = typer.Option("table", "--format", "--output", "-o", help="table|csv|json"),
-    profile_name: str = typer.Option(None, "--profile"),
+    output_format: str = options.output(formats=FORMATS, help="Output format. csv prints the chart's rows as CSV."),
+    as_json: bool = options.json_flag(),
+    legacy_format: Optional[str] = options.format_alias(formats=FORMATS),
+    profile_name: str = options.profile(),
 ):
     """Any metric over one or two dimensions, exactly as the UI charts it."""
+    output_format = options.resolve_output(output_format, as_json, legacy_format)
     if len(group_by) > MAX_GROUP_BY:
         output.print_error(f"--group-by takes at most {MAX_GROUP_BY} dimensions, got {len(group_by)}.")
         raise typer.Exit(EXIT_VALIDATION)

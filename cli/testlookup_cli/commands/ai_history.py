@@ -27,14 +27,25 @@ import typer
 from rich.console import Console
 from rich.text import Text
 
-from testlookup_cli import ai_history_render, client, output
+from testlookup_cli import ai_history_render, client, options, output
 from testlookup_cli.errors import (
     EXIT_VALIDATION,
     EXIT_VERDICT_REGRESSION,
     exit_code_for,
 )
 
-FORMATS = ("table", "json")
+#: The help examples of ``ai-history`` (and of its hidden alias ``intelligence history``).
+AI_HISTORY_EXAMPLES = options.examples(
+    "testlookup ai-history <run-id>",
+    "testlookup ai-history <run-id> --diff 1..latest",
+    "testlookup ai-history <run-id> --kind summary --json",
+)
+#: The help examples of ``compare-ai``.
+COMPARE_AI_EXAMPLES = options.examples(
+    "testlookup compare-ai <run-id>",
+    "testlookup compare-ai <run-id> --baseline <other-run-id> --fail-on-verdict-regression",
+    "testlookup compare-ai <run-id> -o json",
+)
 #: ``--kind`` -> the REST ``kind``.
 KINDS = {
     "digest": "analysis_digest",
@@ -102,24 +113,24 @@ def _request(path: str, params: dict, profile_name: str | None):
 
 def ai_history(
     run_id: str = typer.Argument(..., help="Run ID"),
-    kind: str = typer.Option("digest", "--kind", help="digest (the run's AI analysis) | summary (the run summary)."),
+    kind: str = typer.Option(
+        "digest", "--kind", metavar="[digest|summary]", help="digest: the run's AI analysis. summary: the run summary.",
+    ),
     limit: int = typer.Option(DEFAULT_LIMIT, "--limit", "-n", help=f"How many versions to list (1-{MAX_LIMIT})."),
     diff: str = typer.Option(
         None, "--diff",
         help="Diff two versions: A..B where A is a version number (1 or v1) and B is a number, "
         "'latest' or 'live' (the current data).",
     ),
-    as_json: bool = typer.Option(False, "--json", help="Print the REST body as JSON (same as -o json)."),
-    output_format: str = typer.Option("table", "--output", "-o", help="table|json"),
-    profile_name: str = typer.Option(None, "--profile"),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
+    profile_name: str = options.profile(),
 ):
     """The stored versions of a run's AI analysis: when each was generated, by
     which engine and model, its verdict and how many failing tests it covered.
     With --diff, what changed between two versions (provenance first: an
     engine change, rules vs LLM, is not a product change)."""
-    output_format = "json" if as_json else output_format
-    if output_format not in FORMATS:
-        _fail(f"Unknown format '{output_format}'. Use one of: {', '.join(FORMATS)}.", EXIT_VALIDATION)
+    output_format = options.resolve_output(output_format, as_json)
     rest_kind = KINDS.get((kind or "").lower())
     if rest_kind is None:
         _fail(f"Unknown --kind '{kind}'. Use digest or summary.", EXIT_VALIDATION)
@@ -128,8 +139,8 @@ def ai_history(
 
     if diff is None:
         body = _request(f"/api/v1/runs/{run_id}/ai-history", {"kind": rest_kind, "limit": limit}, profile_name)
-        if output_format == "json":
-            output.print_json(body)
+        if output_format in options.STRUCTURED:
+            output.print_structured(body, output_format)
         else:
             glyphs = _glyphs()
             _print_lines(ai_history_render.history_lines(
@@ -161,8 +172,8 @@ def ai_history(
             _fail(f"v{number} is not a stored AI version of this run (stored: {stored}).", EXIT_VALIDATION)
     params = {"from": ids[frm], "to": ids[to] if isinstance(to, int) else to}
     body = _request(f"/api/v1/runs/{run_id}/ai-history/diff", params, profile_name)
-    if output_format == "json":
-        output.print_json(body)
+    if output_format in options.STRUCTURED:
+        output.print_structured(body, output_format)
     else:
         _print_lines(ai_history_render.diff_view_lines(body if isinstance(body, dict) else {}, **_glyphs()))
     output.print_review_notice(body)
@@ -181,17 +192,15 @@ def compare_ai(
         help=f"Exit {EXIT_VERDICT_REGRESSION} when the AI verdict got worse than the baseline's (for CI). "
         "No baseline, or a side without AI analysis, cannot be judged: a warning, exit 0.",
     ),
-    as_json: bool = typer.Option(False, "--json", help="Print the REST body as JSON (same as -o json)."),
-    output_format: str = typer.Option("table", "--output", "-o", help="table|json"),
-    profile_name: str = typer.Option(None, "--profile"),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
+    profile_name: str = options.profile(),
 ):
     """What changed in the AI analysis since the previous run: the verdict, new
     and resolved root causes, tests whose category changed. The summary is an
     AI narrative when one was generated, else a deterministic summary (it says
     which)."""
-    output_format = "json" if as_json else output_format
-    if output_format not in FORMATS:
-        _fail(f"Unknown format '{output_format}'. Use one of: {', '.join(FORMATS)}.", EXIT_VALIDATION)
+    output_format = options.resolve_output(output_format, as_json)
     if baseline is not None and baseline.strip().lower() == run_id.strip().lower():
         _fail("--baseline must be another run than the one compared.", EXIT_VALIDATION)
     params: dict = {}
@@ -201,8 +210,8 @@ def compare_ai(
         params["suite_name"] = suite
     body = _request(f"/api/v1/runs/{run_id}/ai-compare", params, profile_name)
 
-    if output_format == "json":
-        output.print_json(body)
+    if output_format in options.STRUCTURED:
+        output.print_structured(body, output_format)
     else:
         _print_lines(ai_history_render.compare_lines(body if isinstance(body, dict) else {}, **_glyphs()))
     output.print_review_notice(body)

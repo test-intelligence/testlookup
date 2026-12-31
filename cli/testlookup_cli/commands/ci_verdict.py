@@ -36,7 +36,7 @@ from typing import Optional
 
 import typer
 
-from testlookup_cli import client, output, release_resolver
+from testlookup_cli import client, options, output, release_resolver
 from testlookup_cli.errors import CLIError
 from testlookup_cli.verdict_logic import (
     EXIT_INFRA_ERROR,
@@ -375,8 +375,9 @@ def ci_verdict(
             "arrived yet must not green a build."
         ),
     ),
-    profile_name: Optional[str] = typer.Option(None, "--profile"),
-    output_format: str = typer.Option("table", "--output", "-o", help="table|json"),
+    profile_name: Optional[str] = options.profile(),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
 ):
     """Exit 0 when the only failures in a run are quarantined tests.
 
@@ -388,6 +389,7 @@ def ci_verdict(
     (fail-closed; see --fail-open), and 2 = the run is still in progress or
     holds zero tests (see --allow-partial).
     """
+    output_format = options.resolve_output(output_format, as_json)
     if run_arg and run_option and run_arg != run_option:
         # A CI gate must not guess which of two runs it was asked about.
         raise typer.BadParameter(
@@ -403,9 +405,9 @@ def ci_verdict(
             _gather(run_id, project, timeout_seconds, profile_name, allow_partial)
         )
     except EvidenceError as exc:
-        if output_format == "json":
-            output.print_json({"verdict": "unavailable", "reason": exc.reason,
-                               "message": str(exc), "exit_code": EXIT_INFRA_ERROR})
+        if output_format in options.STRUCTURED:
+            output.print_structured({"verdict": "unavailable", "reason": exc.reason,
+                                     "message": str(exc), "exit_code": EXIT_INFRA_ERROR}, output_format)
         output.print_error(f"ci-verdict refused ({exc.reason}): {exc}")
         raise typer.Exit(EXIT_INFRA_ERROR)
     except RunNotReadyError as exc:
@@ -430,8 +432,8 @@ def ci_verdict(
     real, quarantined = partition_failures(failures, entries)
     verdict = build_verdict(real, quarantined, strict=strict)
 
-    if output_format == "json":
-        output.print_json(verdict)
+    if output_format in options.STRUCTURED:
+        output.print_structured(verdict, output_format)
     else:
         _render_table(real, quarantined, strict)
 

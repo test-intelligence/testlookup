@@ -10,6 +10,7 @@ from typing import Any, Optional
 import typer
 
 from testlookup_cli import client, output, release_resolver
+from testlookup_cli import options as opts  # `options` is a local name in the import code below
 from testlookup_cli.errors import EXIT_ERROR, EXIT_NOT_FOUND, EXIT_TIMEOUT, CLIError, exit_code_for
 
 projects_app = typer.Typer(name="projects", help="Manage projects")
@@ -241,12 +242,17 @@ def history_lines(history: Optional[dict[str, Any]]) -> list[str]:
     return lines
 
 
-@projects_app.command("list")
+@projects_app.command("list", epilog=opts.examples(
+    "testlookup projects list",
+    "testlookup projects list --json",
+))
 def list_projects(
-    profile_name: str = typer.Option(None, "--profile"),
-    output_format: str = typer.Option("table", "--output", "-o"),
+    profile_name: str = opts.profile(),
+    output_format: str = opts.output(),
+    as_json: bool = opts.json_flag(),
 ):
     """List all accessible projects."""
+    output_format = opts.resolve_output(output_format, as_json)
     try:
         data = asyncio.run(client.request("GET", "/api/v1/projects", profile_name=profile_name))
         items = data if isinstance(data, list) else data.get("items", data)
@@ -256,13 +262,18 @@ def list_projects(
         raise typer.Exit(exit_code_for(e))
 
 
-@projects_app.command("get")
+@projects_app.command("get", epilog=opts.examples(
+    "testlookup projects get Payments",
+    "testlookup projects get <project-id> -o json",
+))
 def get_project(
     project_id: str = typer.Argument(..., help="Project id or name"),
-    profile_name: str = typer.Option(None, "--profile"),
-    output_format: str = typer.Option("table", "--output", "-o"),
+    profile_name: str = opts.profile(),
+    output_format: str = opts.output(),
+    as_json: bool = opts.json_flag(),
 ):
     """Get project details."""
+    output_format = opts.resolve_output(output_format, as_json)
     try:
         project_id = asyncio.run(release_resolver.project_id_for(project_id, profile_name=profile_name))
         data = asyncio.run(client.request("GET", f"/api/v1/projects/{project_id}", profile_name=profile_name))
@@ -415,12 +426,16 @@ async def _export(
     return found, job, dest, written
 
 
-@projects_app.command("export")
+@projects_app.command("export", epilog=opts.examples(
+    "testlookup projects export \"Payment Service\"",
+    "testlookup projects export <project-id> --out-file payments.zip --force",
+    "testlookup projects export \"Payment Service\" --history --days all",
+    "testlookup projects export \"Payment Service\" --history --release <release-id>",
+    "testlookup projects export \"Payment Service\" --include-members --include-reviews -o json",
+))
 def export_project(
     project: str = typer.Argument(..., help="Project name, slug or id"),
-    out: Optional[Path] = typer.Option(
-        None, "--output", "-o", help="Where to write the ZIP (default ./<slug>-settings-catalog-<stamp>.zip)",
-    ),
+    out_file: Optional[Path] = opts.out_file("Where to write the ZIP (default ./<slug>-settings-catalog-<stamp>.zip)"),
     force: bool = typer.Option(False, "--force", help="Overwrite an existing file"),
     history: bool = typer.Option(False, "--history", help="Include run history (runs, results, AI analyses, attachments)"),
     days: Optional[str] = typer.Option(
@@ -438,7 +453,9 @@ def export_project(
     timeout: Optional[float] = typer.Option(
         None, "--timeout", help="Seconds to wait for the export (default 600; 10800 with --history)",
     ),
-    profile_name: Optional[str] = typer.Option(None, "--profile"),
+    profile_name: Optional[str] = opts.profile(),
+    output_format: str = opts.output(file_alias=True),
+    as_json: bool = opts.json_flag(),
 ):
     """Export a project's settings and test catalog as a signed ZIP (QA lead or admin).
 
@@ -448,14 +465,8 @@ def export_project(
     --release <id> (with --history) exports the runs linked to that release instead of a day
     window. --include-members adds the members and suite owners with their e-mail addresses;
     --include-reviews adds the test case reviews and comments.
-
-    Examples:
-        testlookup projects export "Payment Service"
-        testlookup projects export <project-id> -o payments.zip --force
-        testlookup projects export "Payment Service" --history --days all
-        testlookup projects export "Payment Service" --history --release <release-id>
-        testlookup projects export "Payment Service" --include-members --include-reviews
     """
+    out, output_format = opts.resolve_out_file(out_file, output_format, as_json, required=False)
     try:
         body = export_body(history=history, days=days, max_runs=max_runs, release=release,
                            include_members=include_members, include_reviews=include_reviews)
@@ -466,6 +477,12 @@ def export_project(
     except Exception as e:
         output.print_error(str(e))
         raise typer.Exit(exit_code_for(e))
+    if output_format in opts.STRUCTURED:
+        output.print_structured(
+            {"project": found.get("name"), "job": job, "file": str(dest) if dest is not None else None, "bytes": written},
+            output_format,
+        )
+        return
     if dest is None:
         output.print_success(f"Started the export of {found.get('name')}: job {job.get('id')} ({job.get('status')}).")
         return
@@ -536,7 +553,11 @@ async def _import(
     return job, False
 
 
-@projects_app.command("import")
+@projects_app.command("import", epilog=opts.examples(
+    "testlookup projects import payments-settings.zip",
+    "testlookup projects import payments-settings.zip --name \"Payments sandbox\"",
+    "testlookup projects import payments-settings.zip --add-members --keep-reviews -o json",
+))
 def import_project(
     file: Path = typer.Argument(..., help="A ZIP written by `testlookup projects export` or the Project data page"),
     name: Optional[str] = typer.Option(None, "--name", help="The new project's name (default: '<source> (imported)')"),
@@ -547,7 +568,9 @@ def import_project(
     keep_reviews: bool = typer.Option(False, "--keep-reviews", help="Keep the file's test case reviews"),
     wait: bool = typer.Option(True, "--wait/--no-wait", help="Wait for the import to finish"),
     timeout: float = typer.Option(HISTORY_TIMEOUT_SECONDS, "--timeout", help="Seconds to wait for the import"),
-    profile_name: Optional[str] = typer.Option(None, "--profile"),
+    profile_name: Optional[str] = opts.profile(),
+    output_format: str = opts.output(),
+    as_json: bool = opts.json_flag(),
 ):
     """Import an export as a NEW project (admin). Nothing is merged into an existing project.
 
@@ -557,12 +580,8 @@ def import_project(
     --add-members adds the file's members who have an active account here with the same
     e-mail address, never above their own role; --keep-reviews keeps the test case reviews.
     Both are off by default (an archive never grants access unless you choose it).
-
-    Examples:
-        testlookup projects import payment-service-settings-catalog-20261030-1200.zip
-        testlookup projects import payments.zip --name "Payments sandbox"
-        testlookup projects import payments.zip --add-members --keep-reviews
     """
+    output_format = opts.resolve_output(output_format, as_json)
     clean = name.strip() if name and name.strip() else None
     options = tuple(option for option, chosen in (("add_members", add_members), ("keep_reviews", keep_reviews))
                     if chosen)
@@ -575,6 +594,9 @@ def import_project(
         output.print_error(str(e))
         raise typer.Exit(exit_code_for(e))
     report = job.get("import_report") or {}
+    if output_format in opts.STRUCTURED:
+        output.print_structured({"job": job, "already_imported": bool(already)}, output_format)
+        return
     if already:
         output.print_success(f"Already imported as {report.get('project_name')} ({report.get('project_id')}).")
         return

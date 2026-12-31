@@ -11,15 +11,133 @@ from typing import List, Optional
 from uuid import UUID, uuid4
 
 import typer
+from typer.core import TyperGroup
 
-from testlookup_cli import client, output, release_resolver, upload_output
+from testlookup_cli import build_identity, client, options, output, release_resolver, upload_output
 from testlookup_cli.ci_context import resolve_ci_context
-from testlookup_cli.commit_range import resolve_commit_range
+from testlookup_cli.commit_range import is_collection_enabled, resolve_commit_range
 from testlookup_cli.config import SOURCE_DEFAULT, get_profile
 from testlookup_cli.run_context import collect_run_context, locates_run_context, rejected_entries
-from testlookup_cli.errors import SETUP_HINT, CLIError, diagnostic_message, exit_code_for, map_connection_error, map_http_error, response_request_id, validated_request_id
+from testlookup_cli.errors import EXIT_VALIDATION, SETUP_HINT, CLIError, diagnostic_message, exit_code_for, map_connection_error, map_http_error, response_request_id, validated_request_id
 
-upload_app = typer.Typer(name="upload", help="Upload test result files")
+
+class UploadGroup(TyperGroup):
+    """``testlookup upload <path>``: a path where ``file`` or ``dir`` would stand (issue 987).
+
+    ``testlookup upload results.xml`` used to answer "No such command
+    'results.xml'". A first word that is not a subcommand is now read as the
+    path, and ``file`` or ``dir`` is chosen by what the path is. The three
+    subcommands are untouched: anything that starts with one goes there as before.
+    """
+
+    def route_bare_path(self, args: list[str]) -> list[str]:
+        """``[path, ...]`` as ``["file" | "dir", path, ...]``; anything else comes back unchanged."""
+        if not args or args[0] in self.commands:
+            return args
+        path = args[0]
+        if path.startswith("-"):
+            if path in ("--help", "-h"):
+                return args
+            # Options first (`upload -p Payments results.xml`): `upload file` has every
+            # option of `upload dir`, so its parser finds the path among them.
+            command = self.commands["file"]
+            try:
+                found, _rest, _order = command.make_parser(
+                    typer.Context(command, info_name="file", resilient_parsing=True)
+                ).parse_args(list(args))
+            except Exception:  # noqa: BLE001 - `upload file` reports what is wrong with the options
+                found = {}
+            path = found.get("path")
+            if not isinstance(path, str):
+                return ["file", *args]
+        elif not Path(path).exists():
+            return args
+        return ["dir" if Path(path).is_dir() else "file", *args]
+
+    def parse_args(self, ctx, args):
+        routed = self.route_bare_path(list(args))
+        if routed and routed[0] not in self.commands and not routed[0].startswith("-"):
+            ctx.fail(
+                f"'{routed[0]}' is not a file or a directory here, and not an upload command "
+                f"({', '.join(sorted(self.commands))})."
+            )
+        return super().parse_args(ctx, routed)
+
+
+upload_app = typer.Typer(
+    name="upload", cls=UploadGroup,
+    help="Upload test result files. `testlookup upload <path>` uploads one file, or every report in a directory.",
+)
+
+#: Shared by ``upload file`` and ``upload dir`` (and so by ``upload <path>``).
+_PROJECT = typer.Option(
+    None, "--project", "-p", envvar="TESTLOOKUP_PROJECT",
+    help="Project id or name. Default: the default project of the profile (`testlookup init` saves one).",
+)
+_BUILD = typer.Option(
+    None, "--build", "-b", envvar="TESTLOOKUP_BUILD",
+    help="Build number or name. Default: the CI system's build number, else the short git commit id.",
+)
+_BRANCH = typer.Option(
+    None, "--branch", envvar="TESTLOOKUP_BRANCH",
+    help="Git branch. Default: the CI system's branch, else the branch checked out.",
+)
+_COMMIT = typer.Option(
+    None, "--commit", envvar="TESTLOOKUP_COMMIT",
+    help="Git commit SHA. Default: the CI system's commit, else the commit checked out.",
+)
+_RELEASE = typer.Option(None, "--release", help="Name of the release the run belongs to.")
+
+
+def _default_project(profile_name: Optional[str]) -> Optional[str]:
+    """The profile's default project, or None. A profile that cannot be read is reported by the request itself."""
+    try:
+        return get_profile(profile_name).get("default_project") or None
+    except CLIError:
+        return None
+
+
+def _identity(
+    project: Optional[str], build: Optional[str], branch: Optional[str], commit: Optional[str],
+    profile_name: Optional[str], *, no_commit_range: bool = False,
+) -> tuple[str, str, Optional[str], Optional[str]]:
+    """Project, build, branch and commit for an upload, with what was not typed filled in (issue 987).
+
+    The options (and their ``TESTLOOKUP_*`` variables) win. A missing project
+    is the profile's default project; a missing build, branch or commit comes
+    from the CI system's variables, else from git. Git is left alone when the
+    commit range is (``--no-commit-range`` or ``TESTLOOKUP_COMMIT_RANGE=0``):
+    both say "do not read the local checkout". When the project or the build
+    is still unknown, ONE message names every missing value with its option
+    and its variable, and the command exits 2 before anything is sent.
+    """
+    project = project or _default_project(profile_name)
+    found = build_identity.detect(
+        tuple(field for field, value in (("build", build), ("branch", branch), ("commit", commit)) if not value),
+        use_git=is_collection_enabled(explicit=False if no_commit_range else None),
+    )
+    missing = []
+    if not project:
+        missing.append(
+            "  --project / -p (or TESTLOOKUP_PROJECT): the project id or name. "
+            "`testlookup projects list` shows them; `testlookup init` saves a default."
+        )
+    if not build and "build" not in found:
+        missing.append(
+            "  --build / -b (or TESTLOOKUP_BUILD): the build number or name. "
+            "It is read from the CI system or from git, and neither was found here."
+        )
+    if missing:
+        output.print_error("The upload needs:\n" + "\n".join(missing))
+        raise typer.Exit(EXIT_VALIDATION)
+    if "build" in found:
+        # Stderr: the person sees which build the run was filed under; stdout stays the result.
+        upload_output.note(f"Using {build_identity.describe(found)}.", err=True)
+    return (
+        project, build or found["build"][0],
+        branch or found.get("branch", (None, ""))[0], commit or found.get("commit", (None, ""))[0],
+    )
+
 
 # Canonical set of formats the ingest endpoint accepts. Mirrors the backend's
 # own gate (`_SUPPORTED_FORMATS` in backend/app/routers/ingest.py), which
@@ -298,21 +416,28 @@ def _print_commit_range_outcome(data: dict, *, name: str | None = None, quiet_wh
         output.print_warning(text)
 
 
-@upload_app.command("change")
+@upload_app.command("change", epilog=options.examples(
+    "testlookup upload change -p Payments",
+    "testlookup upload change -p Payments --repo acme/webapp --pr 421 --base origin/main",
+))
 def upload_change(
-    project: str = typer.Option(..., "--project", "-p", help="Project id or name"),
+    project: Optional[str] = _PROJECT,
     repo: str | None = typer.Option(None, "--repo", help="Repository path, for example org/repo"),
     pr: int | None = typer.Option(None, "--pr", help="Pull or merge request number"),
     base: str | None = typer.Option(None, "--base", help="Base revision available locally"),
     head: str | None = typer.Option(None, "--head", help="PR head revision, before any test merge"),
-    title: str | None = typer.Option(None, "--title"),
+    title: str | None = typer.Option(None, "--title", help="Title of the pull or merge request"),
     exclude: list[str] | None = typer.Option(None, "--exclude", help="Repository-relative glob, repeatable"),
     root: Path = typer.Option(Path("."), "--root", help="Path inside the local Git checkout"),
-    profile: str | None = typer.Option(None, "--profile"),
+    profile: str | None = options.profile(),
 ):
     """Report a PR snapshot from local Git. An unavailable report never blocks the build."""
     from testlookup_cli.build_change import CannotCollect, collect
 
+    project = project or _default_project(profile)
+    if not project:
+        output.print_error("The upload needs --project / -p (or TESTLOOKUP_PROJECT): the project id or name.")
+        raise typer.Exit(EXIT_VALIDATION)
     try:
         if get_profile(profile).get("auth_type") != "api_key":
             raise CannotCollect("Configure a project API key for this build.")
@@ -338,14 +463,24 @@ def upload_change(
 
 
 
-@upload_app.command("file")
+@upload_app.command("file", epilog=options.examples(
+    "testlookup upload results.xml",
+    "testlookup upload file results.xml -p <project-id> -b build-42",
+    'testlookup upload file results.xml -p "Payment Service" -b build-42 --wait',
+    "testlookup upload file results.xml --wait -o json",
+    "testlookup upload file allure.json -p <project-id> -b v2.5.0 --format allure",
+    "testlookup upload file results.xml -p <project-id> -b build-42 --pr-number 421",
+    "testlookup upload file results.xml -p <project-id> -b build-42 --commit-range-base origin/main",
+    "testlookup upload file results.xml -p <project-id> -b build-42 --runtime java=21.0.2 --environment staging --no-ai",
+    "testlookup upload file results.xml -p <project-id> -b build-41 --executed-at 2026-11-20T23:10:00Z",
+))
 def upload_file(
     path: Path = typer.Argument(..., exists=True, readable=True, help="Path to test result file"),
-    project: str = typer.Option(..., "--project", "-p", help="Project id or name"),
-    build: str = typer.Option(..., "--build", "-b", help="Build number / identifier"),
-    branch: Optional[str] = typer.Option(None, "--branch", help="Git branch"),
-    commit: Optional[str] = typer.Option(None, "--commit", help="Git commit SHA"),
-    release: Optional[str] = typer.Option(None, "--release", help="Release name"),
+    project: Optional[str] = _PROJECT,
+    build: Optional[str] = _BUILD,
+    branch: Optional[str] = _BRANCH,
+    commit: Optional[str] = _COMMIT,
+    release: Optional[str] = _RELEASE,
     ci_provider: Optional[str] = typer.Option(None, "--ci-provider", help="CI provider (overrides auto-detection)"),
     repo: Optional[str] = typer.Option(None, "--repo", help="Repository as org/name (overrides auto-detection)"),
     pr_number: Optional[int] = typer.Option(None, "--pr-number", min=1, help="Pull/merge request number (overrides auto-detection)"),
@@ -357,7 +492,7 @@ def upload_file(
     ),
     no_commit_range: bool = typer.Option(
         False, "--no-commit-range",
-        help="Skip collecting the commit range from local git",
+        help="Skip collecting the commit range from local git (branch, commit and build are then not read from git either)",
     ),
     environment: Optional[str] = typer.Option(
         None, "--environment", help="Environment the run executed against (e.g. staging)",
@@ -393,10 +528,18 @@ def upload_file(
         None, "--idempotency-key", callback=_validate_idempotency_key,
         help="Reuse this key with identical file/fields after an uncertain response (receipt-aware servers)",
     ),
-    profile_name: Optional[str] = typer.Option(None, "--profile"),
-    output_format: str = typer.Option("table", "--output", "-o"),
+    profile_name: Optional[str] = options.profile(),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
 ):
     """Upload a single test result file.
+
+    Only the path is needed when the rest is known: the project from
+    --project, TESTLOOKUP_PROJECT or the profile's default project; the build,
+    branch and commit from their options or TESTLOOKUP_BUILD / _BRANCH /
+    _COMMIT, else from the CI system's own variables (GitHub Actions, GitLab
+    CI, Jenkins, Azure DevOps, CircleCI, Bitbucket), else from git (not with
+    --no-commit-range). Every value that is still missing is named in one message.
 
     Accepts JUnit/TestNG XML, Allure JSON, Cypress (Mochawesome) JSON,
     Playwright JSON, pytest --json-report, Robot Framework output.xml,
@@ -434,16 +577,11 @@ def upload_file(
     A 503 carrying an upload receipt polls that original task instead of
     posting again. --idempotency-key can resume an uncertain no-receipt attempt
     with identical input on a receipt-aware server.
-
-    Examples:
-        testlookup upload file results.xml -p <project-id> -b build-42
-        testlookup upload file results.xml -p "Payment Service" -b build-42 --wait
-        testlookup upload file allure.json -p <project-id> -b v2.5.0 --format allure
-        testlookup upload file results.xml -p <project-id> -b build-42 --pr-number 421
-        testlookup upload file results.xml -p <project-id> -b build-42 --commit-range-base origin/main
-        testlookup upload file results.xml -p <project-id> -b build-42 --runtime java=21.0.2 --environment staging --no-ai
-        testlookup upload file results.xml -p <project-id> -b build-41 --executed-at 2026-11-20T23:10:00Z
     """
+    output_format = options.resolve_output(output_format, as_json)
+    project, build, branch, commit = _identity(
+        project, build, branch, commit, profile_name, no_commit_range=no_commit_range,
+    )
     try:
         # First, before git is walked or a byte is sent: a name the server does
         # not know is "Project 'X' not found", not a 422 after the upload (issue 988).
@@ -507,14 +645,19 @@ def upload_file(
         raise typer.Exit(exit_code_for(e))
 
 
-@upload_app.command("dir")
+@upload_app.command("dir", epilog=options.examples(
+    "testlookup upload target/surefire-reports",
+    "testlookup upload dir target/surefire-reports -p <project-id> -b build-42",
+    "testlookup upload dir allure-results -p <project-id> -b v2.5.0 --format allure",
+    "testlookup upload dir reports --wait -o json",
+))
 def upload_dir(
     directory: Path = typer.Argument(..., exists=True, file_okay=False, help="Directory of result files"),
-    project: str = typer.Option(..., "--project", "-p", help="Project id or name"),
-    build: str = typer.Option(..., "--build", "-b", help="Build number / identifier"),
-    branch: Optional[str] = typer.Option(None, "--branch"),
-    commit: Optional[str] = typer.Option(None, "--commit"),
-    release: Optional[str] = typer.Option(None, "--release"),
+    project: Optional[str] = _PROJECT,
+    build: Optional[str] = _BUILD,
+    branch: Optional[str] = _BRANCH,
+    commit: Optional[str] = _COMMIT,
+    release: Optional[str] = _RELEASE,
     ci_provider: Optional[str] = typer.Option(None, "--ci-provider", help="CI provider (overrides auto-detection)"),
     repo: Optional[str] = typer.Option(None, "--repo", help="Repository as org/name (overrides auto-detection)"),
     pr_number: Optional[int] = typer.Option(None, "--pr-number", min=1, help="Pull/merge request number (overrides auto-detection)"),
@@ -526,7 +669,7 @@ def upload_dir(
     ),
     no_commit_range: bool = typer.Option(
         False, "--no-commit-range",
-        help="Skip collecting the commit range from local git",
+        help="Skip collecting the commit range from local git (branch, commit and build are then not read from git either)",
     ),
     environment: Optional[str] = typer.Option(
         None, "--environment", help="Environment the run executed against (e.g. staging)",
@@ -556,10 +699,14 @@ def upload_dir(
         600.0, "--wait-timeout", min=1.0,
         help="Seconds --wait waits, in total for every file, before giving up",
     ),
-    profile_name: Optional[str] = typer.Option(None, "--profile"),
-    output_format: str = typer.Option("table", "--output", "-o"),
+    profile_name: Optional[str] = options.profile(),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
 ):
     """Upload all test result files (.xml, .trx, .json) in a directory.
+
+    Project, build, branch and commit are found as for `upload file` when
+    they are not given.
 
     With ``--wait``, one ``--wait-timeout`` covers every file: the command
     exits non-zero and names each file that had not finished when it ran out.
@@ -571,17 +718,17 @@ def upload_dir(
     The commit range is collected from local git ONCE and stamped on every
     file in the directory (they are all one execution of one checkout). Pin it
     with --commit-range-base, or skip it with --no-commit-range.
-
-    Examples:
-        testlookup upload dir ./target/surefire-reports -p <project-id> -b build-42
-        testlookup upload dir ./allure-results -p <project-id> -b v2.5.0 --format allure
     """
+    output_format = options.resolve_output(output_format, as_json)
     files = sorted(
         list(directory.glob("*.xml")) + list(directory.glob("*.json")) + list(directory.glob("*.trx"))
     )
     if not files:
         output.print_error(f"No .xml, .json or .trx files found in {directory}")
         raise typer.Exit(1)
+    project, build, branch, commit = _identity(
+        project, build, branch, commit, profile_name, no_commit_range=no_commit_range,
+    )
 
     # Once for every file, and before any is sent (issue 988).
     try:

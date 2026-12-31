@@ -46,6 +46,8 @@ ALREADY_RESOLVED = {
 }
 #: Commands with ``--project`` that this file runs with a name.
 RUN_WITH_A_NAME = {"upload file", "upload dir", "upload change", "runs list", "search", "ci-verdict"}
+#: ``init`` matches a name against the project list it has just read (test_init_command.py runs it with one).
+OWN_LOOKUP = {"init"}
 
 
 def _plain(text: str) -> str:
@@ -87,7 +89,7 @@ def test_every_project_option_says_id_or_name():
 
 def test_every_command_with_a_project_option_is_accounted_for():
     found = set(_project_options())
-    listed = ALREADY_RESOLVED | RUN_WITH_A_NAME
+    listed = ALREADY_RESOLVED | RUN_WITH_A_NAME | OWN_LOOKUP
     assert found - listed == set(), (
         "a new command takes --project: resolve the name (release_resolver) and add it to RUN_WITH_A_NAME "
         "with a test here, or to ALREADY_RESOLVED"

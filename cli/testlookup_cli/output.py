@@ -206,3 +206,11 @@ def print_review_notice(data: Any) -> None:
         error_console.print(plain(review["message"]), markup=False, highlight=False)
     if data.get("ai_disclaimer"):
         error_console.print(plain(data["ai_disclaimer"]), markup=False, highlight=False)
+
+
+def print_structured(data: Any, output_format: str) -> None:
+    """One document on stdout: YAML for ``yaml``, else JSON."""
+    if output_format == "yaml":
+        print_yaml(data)
+    else:
+        print_json(data)

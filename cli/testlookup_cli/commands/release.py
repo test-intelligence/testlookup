@@ -24,7 +24,7 @@ from typing import Optional
 
 import typer
 
-from testlookup_cli import client, output, release_resolver
+from testlookup_cli import client, options, output, release_resolver
 from testlookup_cli.errors import EXIT_VALIDATION, CLIError, exit_code_for
 
 release_app = typer.Typer(name="release", help="Releases: the CI gate verdict, advisory evidence, and the list.")
@@ -88,17 +88,25 @@ def _render_gate(release: str, rid: str, gate: Optional[dict]) -> None:
     typer.echo(output.plain("\n".join(lines)))
 
 
-@release_app.command("gate")
+@release_app.command("gate", epilog=options.examples(
+    "testlookup release gate \"Checkout 2026.10\" -p Payments",
+    "testlookup release gate 2026.10 -p Payments --evaluate --fail-on CONDITIONAL_GO",
+    "testlookup release gate <release-id> --json",
+))
 def gate(
     release: str = typer.Argument(..., help="Release id, name or version."),
-    project: str = typer.Option(None, "--project", "-p", help="Project id or name (narrows a release name)."),
+    project: str = typer.Option(None, "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name (narrows a release name)."),
     evaluate: bool = typer.Option(False, "--evaluate", help="Record a fresh verdict first (QA lead or a project API key)."),
-    fail_on: str = typer.Option("NO_GO", "--fail-on", help="NO_GO (default) or CONDITIONAL_GO: the least verdict that fails the step."),
+    fail_on: str = typer.Option(
+        "NO_GO", "--fail-on", metavar=options.metavar(FAIL_ON), help="The least verdict that fails the step.",
+    ),
     fail_open: bool = typer.Option(False, "--fail-open", help="Exit 0 on an infrastructure error instead of 2 (with a warning)."),
-    as_json: bool = typer.Option(False, "--json", help="Print the verdict body as JSON."),
-    profile_name: str = typer.Option(None, "--profile"),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
+    profile_name: str = options.profile(),
 ):
     """The release's GO or NO_GO, as an exit code (0 / 1; 3 no verdict; 2 infra)."""
+    output_format = options.resolve_output(output_format, as_json)
     fail_on = fail_on.upper()
     if fail_on not in FAIL_ON:
         output.print_error(f"--fail-on takes one of: {', '.join(FAIL_ON)}.")
@@ -111,14 +119,16 @@ def gate(
             output.print_warning("--fail-open: treating the infrastructure error as a pass.")
             raise typer.Exit(EXIT_PASS)
         raise typer.Exit(EXIT_INFRA)
-    if as_json:
-        output.print_json({"release_id": rid, "gate": body})
+    if output_format in options.STRUCTURED:
+        output.print_structured({"release_id": rid, "gate": body}, output_format)
     else:
         _render_gate(release, rid, body)
     raise typer.Exit(exit_code_for_verdict(body.get("verdict") if body else None, fail_on))
 
 
-@release_app.command("evidence")
+@release_app.command("evidence", epilog=options.examples(
+    "testlookup release evidence \"Checkout 2026.10\" -p Payments --commit 9f2c1e7a4b6d8c0e2f4a6b8c0d2e4f6a8b0c2d4e --environment staging --suite checkout --max-age-hours 24",
+))
 def evidence(
     release: str = typer.Argument(..., help="Release id, name or version."),
     project: str = typer.Option(..., "--project", "-p", help="Expected project id or name."),
@@ -126,9 +136,12 @@ def evidence(
     environment: str = typer.Option(..., "--environment", help="Exact execution environment."),
     suites: list[str] = typer.Option(..., "--suite", help="Expected suite name. Repeat for each suite."),
     max_age_hours: int = typer.Option(..., "--max-age-hours", min=1, max=8760, help="Evidence age limit."),
-    profile_name: str = typer.Option(None, "--profile"),
+    profile_name: str = options.profile(),
+    output_format: str = options.output(default="json", help="Output format. JSON by default: a build step reads it."),
+    as_json: bool = options.json_flag(),
 ):
     """Print advisory build evidence as JSON. Exit 0 means the read succeeded."""
+    output_format = options.resolve_output(output_format, as_json)
     async def _read():
         project_id = await release_resolver.resolve_project(project, profile_name=profile_name)
         release_id = await release_resolver.resolve_release(
@@ -152,17 +165,23 @@ def evidence(
     except Exception as e:
         output.print_error(str(e))
         raise typer.Exit(exit_code_for(e))
-    output.print_json(body)
+    output.render(body, output_format)
 
 
-@release_app.command("list")
+@release_app.command("list", epilog=options.examples(
+    "testlookup release list -p Payments",
+    "testlookup release list --status active -o json",
+))
 def list_releases(
-    project: str = typer.Option(None, "--project", "-p", help="Project id or name. Omit for every project you can read."),
+    project: str = typer.Option(None, "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name. Omit for every project you can read."),
     status: str = typer.Option(None, "--status", help="Only releases with this status."),
-    output_format: str = typer.Option("table", "--format", "-o", help="table|json|yaml"),
-    profile_name: str = typer.Option(None, "--profile"),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
+    legacy_format: Optional[str] = options.format_alias(),
+    profile_name: str = options.profile(),
 ):
     """Releases with their id, version, status and standing gate verdict."""
+    output_format = options.resolve_output(output_format, as_json, legacy_format)
     async def _go():
         pid = await release_resolver.resolve_project(project, profile_name=profile_name)
         params = {k: v for k, v in {"project_id": pid, "status": status}.items() if v}

@@ -77,8 +77,11 @@ class SentCredential:
     tail: str = ""
 
 
-#: Where a person creates an API key in the web app.
-API_KEY_PAGE = "Settings, Account, My API keys"
+#: The variables a credential can come from (``config.env_credential``).
+ENV_CREDENTIAL_VARS = ("TESTLOOKUP_API_KEY", "TESTLOOKUP_TOKEN")
+
+#: Where a person creates an API key in the web app: the Admin page, group Account, item My API keys.
+API_KEY_PAGE = "Admin > Account > My API keys"
 
 
 def _sentence(detail: str) -> str:
@@ -101,16 +104,24 @@ def _auth_error_message(detail: str, credential: SentCredential | None) -> str:
             f"Authentication failed.{reason} Set TESTLOOKUP_API_KEY to a valid API key, "
             "or run 'testlookup auth login'."
         )
+    # A credential from the environment carries its variable's name as the source
+    # (TESTLOOKUP_API_KEY, or the reporters' TESTLOOKUP_TOKEN); a saved one carries the profile's name.
+    from_env = credential.source in ENV_CREDENTIAL_VARS
     if credential.kind == "api_key":
-        from_env = credential.source == "TESTLOOKUP_API_KEY"
-        where = "in TESTLOOKUP_API_KEY" if from_env else (
+        where = f"in {credential.source}" if from_env else (
             f"saved in profile '{credential.source}'" if credential.source else "in the active profile"
         )
         tail = f" (ending in {credential.tail})" if credential.tail else ""
-        use = "set TESTLOOKUP_API_KEY to it" if from_env else "use it in place of this one"
+        use = f"set {credential.source} to it" if from_env else "use it in place of this one"
         return (
             f"Authentication failed. The server rejected the API key {where}{tail}: it is wrong, "
             f"revoked or expired.{reason} Create a key in the web UI under {API_KEY_PAGE}, then {use}."
+        )
+    if credential.kind == "session" and from_env:
+        return (
+            f"Authentication failed. The server rejected the token in {credential.source}: it is wrong "
+            f"or has expired.{reason} Set TESTLOOKUP_API_KEY to an API key (web UI: {API_KEY_PAGE}), "
+            f"or set {credential.source} to a new token."
         )
     if credential.kind == "session":
         whose = f" of profile '{credential.source}'" if credential.source else ""

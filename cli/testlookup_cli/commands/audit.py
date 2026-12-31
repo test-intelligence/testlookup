@@ -24,7 +24,7 @@ from typing import Any, NoReturn, Optional
 
 import typer
 
-from testlookup_cli import audit_verify, client, output
+from testlookup_cli import audit_verify, client, options, output
 from testlookup_cli.errors import EXIT_ERROR, EXIT_TIMEOUT, CLIError, exit_code_for
 
 audit_app = typer.Typer(name="audit", help="Check the audit records against their signed checkpoints, or an exported audit trail offline.")
@@ -81,13 +81,18 @@ def _table_lines(table: dict[str, Any]) -> list[str]:
     return lines
 
 
-@audit_app.command("verify")
+@audit_app.command("verify", epilog=options.examples(
+    "testlookup audit verify",
+    "testlookup audit verify --timeout 600 --json",
+))
 def verify(
     timeout: float = typer.Option(WAIT_SECONDS, "--timeout", help="Seconds to wait for the answer (default 1800)."),
-    as_json: bool = typer.Option(False, "--json", help="Print the answer as JSON."),
-    profile_name: str = typer.Option(None, "--profile"),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
+    profile_name: str = options.profile(),
 ) -> None:
     """Compare the deployment's audit records with their signed checkpoints. Administrator only."""
+    output_format = options.resolve_output(output_format, as_json)
     try:
         state = asyncio.run(_checked(timeout, profile_name))
     except Exception as e:  # noqa: BLE001 - every failure is a sentence and an exit code
@@ -100,8 +105,10 @@ def verify(
         _no_answer(state.get("error") or "the check has not run")
     if found["intact"] and not any(table["checkpoints"] for table in found["tables"]):
         _no_answer(NO_CHECKPOINTS)
-    if as_json:
+    if output_format == "json":
         typer.echo(json.dumps(found, indent=2))
+    elif output_format == "yaml":
+        output.print_yaml(found)
     else:
         for table in found["tables"]:
             for line in _table_lines(table):
@@ -109,15 +116,20 @@ def verify(
     raise typer.Exit(EXIT_MATCHES if found["intact"] else EXIT_CHANGED)
 
 
-@audit_app.command("verify-export")
+@audit_app.command("verify-export", epilog=options.examples(
+    "testlookup audit verify-export audit-export.json",
+    "testlookup audit verify-export audit-export.json --public-key public-key.pem --json",
+))
 def verify_export(
     file: Path = typer.Argument(..., help="The JSON file from Test Management > Audit > Export."),
     public_key: Optional[Path] = typer.Option(
         None, "--public-key", help="The deployment's Ed25519 public key (PEM), the one that verifies its compliance packs.",
     ),
-    as_json: bool = typer.Option(False, "--json", help="Print the result as JSON."),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
 ) -> None:
     """Check an exported audit trail on this computer. With --public-key, also who wrote it."""
+    output_format = options.resolve_output(output_format, as_json)
     try:
         data = file.read_bytes()
         pem = public_key.read_text(encoding="ascii") if public_key is not None else None
@@ -139,8 +151,10 @@ def verify_export(
         problems.append(f"the file is signed with key {result['signing_key_id']}, not with --public-key")
     elif signature == "unsigned" and pem is not None:
         problems.append("the file carries no signature to check against --public-key")
-    if as_json:
+    if output_format == "json":
         typer.echo(json.dumps({**result, "verified": not problems}, indent=2))
+    elif output_format == "yaml":
+        output.print_yaml({**result, "verified": not problems})
     elif problems:
         for problem in problems:
             typer.echo(f"CHANGED: {problem}")

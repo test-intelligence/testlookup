@@ -30,13 +30,14 @@ import asyncio
 import typer
 from rich.text import Text
 
-from testlookup_cli import client, config, output
+from testlookup_cli import client, config, options, output
 from testlookup_cli.errors import CLIError, EXIT_AUTH
 
 doctor_app = typer.Typer(
     name="doctor",
     help="Diagnose your setup — profile, server reachability, and auth.",
     invoke_without_command=True,
+    epilog=options.examples("testlookup doctor", "testlookup doctor --profile staging -o json"),
 )
 
 # Status vocabulary. Only ``fail`` drives a non-zero exit; ``warn``/``skip`` are
@@ -190,14 +191,16 @@ def _print_human(results: list[dict]) -> None:
 
 @doctor_app.callback(invoke_without_command=True)
 def doctor(
-    profile_name: str = typer.Option(None, "--profile"),
-    output_format: str = typer.Option("table", "--output", "-o"),
+    profile_name: str = options.profile(),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
 ):
     """Diagnose the local TestLookup setup end-to-end.
 
     Exits non-zero if any check hard-fails (no URL, unreachable server, or
     rejected credentials), so it doubles as a CI preflight.
     """
+    output_format = options.resolve_output(output_format, as_json)
     results = asyncio.run(_gather_checks(profile_name))
 
     if output_format in ("json", "yaml"):

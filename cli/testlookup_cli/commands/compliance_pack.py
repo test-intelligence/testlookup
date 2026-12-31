@@ -25,7 +25,7 @@ from typing import NoReturn, Optional
 
 import typer
 
-from testlookup_cli import pack_verify
+from testlookup_cli import options, pack_verify
 
 compliance_pack_app = typer.Typer(help="Compliance packs: generate, list and download a release's packs; verify a downloaded pack offline.")
 
@@ -39,7 +39,10 @@ def _fail(message: str, code: int) -> NoReturn:
     raise typer.Exit(code)
 
 
-@compliance_pack_app.command("verify")
+@compliance_pack_app.command("verify", epilog=options.examples(
+    "testlookup compliance-pack verify pack.zip",
+    "testlookup compliance-pack verify pack.zip --public-key public-key.pem --json",
+))
 def verify(
     pack: Path = typer.Argument(..., help="The downloaded compliance pack ZIP."),
     public_key: Optional[Path] = typer.Option(
@@ -60,9 +63,12 @@ def verify(
              "before packs were signed). Without it such a pack fails: a signed pack with "
              "its signature removed looks exactly the same.",
     ),
-    as_json: bool = typer.Option(False, "--json", help="Print the verification as JSON."),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
 ) -> None:
     """Verify a compliance pack ZIP against its manifest and signature, offline."""
+    output_format = options.resolve_output(output_format, as_json)
+    as_json = output_format in options.STRUCTURED
     if require_signature and public_key is None:
         raise typer.BadParameter("--require-signature needs --public-key to check the signature.")
 
@@ -89,8 +95,12 @@ def verify(
         public_keys=keys,
     )
 
-    if as_json:
+    if output_format == "json":
         typer.echo(json.dumps(result, indent=2, default=str))
+    elif output_format == "yaml":
+        from testlookup_cli import output
+
+        output.print_yaml(json.loads(json.dumps(result, default=str)))
 
     if result["result"] == "unreadable":
         if not as_json:
@@ -187,20 +197,25 @@ def _api(method: str, path: str, profile_name: Optional[str], **kw):
         raise typer.Exit(exit_code_for(e))
 
 
-@compliance_pack_app.command("list")
+@compliance_pack_app.command("list", epilog=options.examples(
+    "testlookup compliance-pack list \"Checkout 2026.10\"",
+    "testlookup compliance-pack list 2026.10 -p Payments --json",
+))
 def list_packs(
     release: str = typer.Argument(..., help="Release id, name or version."),
-    project: Optional[str] = typer.Option(None, "--project", "-p", help="Project id or name (narrows a release name)."),
-    as_json: bool = typer.Option(False, "--json"),
-    profile_name: Optional[str] = typer.Option(None, "--profile"),
+    project: Optional[str] = typer.Option(None, "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name (narrows a release name)."),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
+    profile_name: Optional[str] = options.profile(),
 ):
     """A release's compliance packs, newest first."""
     from testlookup_cli import output
 
+    output_format = options.resolve_output(output_format, as_json)
     rid = _resolved_release(release, project, profile_name)
     packs = _api("GET", f"/api/v1/releases/{rid}/compliance-packs", profile_name) or []
-    if as_json:
-        output.print_json(packs)
+    if output_format in options.STRUCTURED:
+        output.print_structured(packs, output_format)
         return
     rows = [{"id": p.get("id"), "generated": p.get("generated_at"), "files": p.get("file_count"),
              "bytes": p.get("bytes"), "manifest_sha256": (p.get("manifest_sha256") or "")[:16] + "…",
@@ -208,23 +223,28 @@ def list_packs(
     output.print_table(rows, ["id", "generated", "files", "bytes", "manifest_sha256", "expires"], title=f"Compliance packs ({len(rows)})")
 
 
-@compliance_pack_app.command("generate")
+@compliance_pack_app.command("generate", epilog=options.examples(
+    "testlookup compliance-pack generate \"Checkout 2026.10\"",
+    "testlookup compliance-pack generate 2026.10 -p Payments --notes \"Release sign-off\" --retention-days 365 --json",
+))
 def generate_pack(
     release: str = typer.Argument(..., help="Release id, name or version."),
-    project: Optional[str] = typer.Option(None, "--project", "-p", help="Project id or name."),
+    project: Optional[str] = typer.Option(None, "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name."),
     notes: Optional[str] = typer.Option(None, "--notes", help="A note stored with the pack."),
     retention_days: Optional[int] = typer.Option(None, "--retention-days", help="How long to keep it (server default when omitted)."),
-    as_json: bool = typer.Option(False, "--json"),
-    profile_name: Optional[str] = typer.Option(None, "--profile"),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
+    profile_name: Optional[str] = options.profile(),
 ):
     """Build a signed compliance pack for the release (QA lead)."""
     from testlookup_cli import output
 
+    output_format = options.resolve_output(output_format, as_json)
     rid = _resolved_release(release, project, profile_name)
     body = {k: v for k, v in {"notes": notes, "retention_days": retention_days}.items() if v is not None}
     pack = _api("POST", f"/api/v1/releases/{rid}/compliance-pack", profile_name, json_body=body, timeout=180.0)
-    if as_json:
-        output.print_json(pack)
+    if output_format in options.STRUCTURED:
+        output.print_structured(pack, output_format)
         return
     output.print_success(
         f"Compliance pack {pack.get('id')} generated: {pack.get('file_count')} files, {pack.get('bytes')} bytes, "
@@ -232,19 +252,26 @@ def generate_pack(
     )
 
 
-@compliance_pack_app.command("download")
+@compliance_pack_app.command("download", epilog=options.examples(
+    "testlookup compliance-pack download \"Checkout 2026.10\" --out-file pack.zip",
+    "testlookup compliance-pack download 2026.10 -p Payments --pack <pack-id> --out-file pack.zip -o json",
+))
 def download_pack(
     release: str = typer.Argument(..., help="Release id, name or version."),
-    project: Optional[str] = typer.Option(None, "--project", "-p", help="Project id or name."),
+    project: Optional[str] = typer.Option(None, "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name."),
     pack_id: Optional[str] = typer.Option(None, "--pack", help="A pack id (default: the release's newest pack)."),
-    out: Path = typer.Option(..., "--output", "-o", help="Where to write the ZIP."),
-    profile_name: Optional[str] = typer.Option(None, "--profile"),
+    out_file: Optional[Path] = options.out_file("Where to write the ZIP."),
+    profile_name: Optional[str] = options.profile(),
+    output_format: str = options.output(file_alias=True),
+    as_json: bool = options.json_flag(),
 ):
     """Save a pack's ZIP: the same file the release page downloads. Verify it with `compliance-pack verify`."""
     import asyncio
 
     from testlookup_cli import client, output
     from testlookup_cli.errors import EXIT_NOT_FOUND, exit_code_for
+
+    out, output_format = options.resolve_out_file(out_file, output_format, as_json)
 
     if not pack_id:
         rid = _resolved_release(release, project, profile_name)
@@ -259,4 +286,7 @@ def download_pack(
         output.print_error(str(e))
         raise typer.Exit(exit_code_for(e))
     out.write_bytes(data)
+    if output_format in options.STRUCTURED:
+        output.print_structured({"file": str(out), "bytes": len(data), "pack_id": pack_id}, output_format)
+        return
     output.print_success(f"Saved compliance pack {pack_id} to {out} ({len(data)} bytes).")

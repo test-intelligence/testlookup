@@ -15,7 +15,7 @@ from typing import Any, Optional
 
 import typer
 
-from testlookup_cli import client, output, release_resolver
+from testlookup_cli import client, options, output, release_resolver
 from testlookup_cli.commands.cases import SHORT_ID, _check_format, _fail, short_id
 from testlookup_cli.commands.plans import plans_app, resolve_plan
 from testlookup_cli.errors import EXIT_VALIDATION, CLIError
@@ -53,20 +53,26 @@ async def resolve_environments(
     return found
 
 
-@run_app.command("create")
+@run_app.command("create", epilog=options.examples(
+    "testlookup plans run create \"Regression 2026.10\" -p Payments --build 512",
+    "testlookup plans run create <plan-id> --environment staging --environment prod -o json",
+))
 def create_run(
     plan: str = typer.Argument(..., help="Plan id, or its exact name (needs --project)."),
-    project: str = typer.Option(None, "--project", "-p", help="Project id or name (needed for a plan name)."),
+    project: str = typer.Option(None, "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name (needed for a plan name)."),
     name: str = typer.Option(None, "--name", help='Default: "Run 3", from its number.'),
     build: str = typer.Option(None, "--build", help="The build that is tested."),
     release: str = typer.Option(None, "--release", help="Release id, name or version."),
     environments: list[str] = typer.Option(
         None, "--environment", "-e", help="Environment id or name. Repeatable: one run is started for each.",
     ),
-    output_format: str = typer.Option("table", "--format", "--output", "-o", help="table|json|yaml"),
-    profile_name: str = typer.Option(None, "--profile"),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
+    legacy_format: Optional[str] = options.format_alias(),
+    profile_name: str = options.profile(),
 ):
     """Start a run of a test plan. The plan then shows this run; the runs before it stay."""
+    output_format = options.resolve_output(output_format, as_json, legacy_format)
     _check_format(output_format)
 
     async def go() -> dict:
@@ -159,22 +165,30 @@ async def find_item(run_id: str, case: str, *, profile_name: Optional[str]) -> d
     raise CLIError(f"{case} is not in this run. A case that was added to the plan later is in its next run.", EXIT_VALIDATION)
 
 
-@results_app.command("record")
+@results_app.command("record", epilog=options.examples(
+    "testlookup results record --run <run-id> --case TC-42 --status passed",
+    "testlookup results record --plan \"Regression 2026.10\" -p Payments --case TC-42 --step \"2:failed:Total is wrong\" --duration 5",
+))
 def record_result(
     case: str = typer.Option(..., "--case", "-c", help="The test case: its id, or its TC- short id."),
     run: str = typer.Option(None, "--run", help="The run's id, as `plans run create` prints it."),
     plan: str = typer.Option(None, "--plan", help="Instead of --run: a plan's id or name, for its newest run."),
-    project: str = typer.Option(None, "--project", "-p", help="Project id or name (needed for a plan name)."),
-    status: str = typer.Option(None, "--status", "-s", help="passed, failed, blocked or skipped. May be left out when --step says it."),
+    project: str = typer.Option(None, "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name (needed for a plan name)."),
+    status: str = typer.Option(
+        None, "--status", "-s", metavar="[passed|failed|blocked|skipped]", help="The result. May be left out when --step says it.",
+    ),
     notes: str = typer.Option(None, "--notes", help="What was seen."),
     duration: int = typer.Option(None, "--duration", min=0, help="Minutes it took."),
     steps: list[str] = typer.Option(None, "--step", help='Repeatable: "2:failed" or "2:failed:What was seen".'),
-    output_format: str = typer.Option("table", "--format", "--output", "-o", help="table|json|yaml"),
-    profile_name: str = typer.Option(None, "--profile"),
+    output_format: str = options.output(),
+    as_json: bool = options.json_flag(),
+    legacy_format: Optional[str] = options.format_alias(),
+    profile_name: str = options.profile(),
 ):
     """Record a result for one test case of a run. Results recorded before it stay.
 
     The exit code says whether the result was saved, not whether the test passed."""
+    output_format = options.resolve_output(output_format, as_json, legacy_format)
     _check_format(output_format)
 
     async def go() -> tuple[dict, dict]:

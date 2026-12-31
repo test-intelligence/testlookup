@@ -36,6 +36,23 @@ testlookup --version
 
 The package is `testlookup-cli`; it installs one console script, `testlookup`.
 
+## First run
+
+```bash
+testlookup init                     # asks for the server address and an API key
+testlookup upload results.xml       # or a directory of reports
+```
+
+`init` checks the address and the key against the server, lists the projects
+the key can read, and saves a profile with a default project. It then prints
+the next command. On a terminal it asks for what was not given. In a script
+nothing is asked: pass `--url`, `--api-key` and `--project`, or set
+`TESTLOOKUP_URL` and `TESTLOOKUP_API_KEY`; every value that is missing is
+named in one message (exit 2). `--api-key -` reads the key from standard
+input. The key is never printed, and nothing is saved when the server refuses
+it (exit 3) or cannot be reached. With several projects and no `--project`, a
+script gets a profile without a default project and a line that says so.
+
 ## Connect and authenticate
 
 There are two ways to authenticate. Use a login on a workstation and an API key
@@ -64,10 +81,25 @@ When the server URL is plain `http://` and the host is not this machine, the
 CLI prints one warning before it sends a password, token or API key: anyone on
 the network path can read them. Use an `https://` URL.
 
+**API key saved to a profile.** `testlookup auth login --url <url> --api-key -`
+reads a key from standard input (or asks for it, hidden, on a terminal), checks
+it against the server and saves it to the profile, so a shell needs no
+variables. `--api-key <key>` works too and warns that a command line can be
+seen by others. The key is never printed. `testlookup init` does the same and
+also saves a default project.
+
+**Saved profiles.** `auth profiles list` shows each saved profile with its
+server, the kind of credentials it holds (never the credentials) and which one
+is active; `auth profiles use <name>` makes one active; `auth profiles delete
+<name>` removes one from this machine (`--yes` skips the question). Deleting a
+profile does not revoke its API key or end its session on the server.
+
 **API key (CI).** Set `TESTLOOKUP_URL` and `TESTLOOKUP_API_KEY` and do not run
 `auth login` on the runner. The key is sent as the `X-API-Key` header. Create a
-key in the web UI under **Settings, Account, My API keys**, or with
+personal key in the web UI under **Admin → Account → My API keys**, or with
 `testlookup keys create --name ci` while logged in (the raw key is shown once).
+[Which key for which client](../frontend/src/content/guide/administration.md#api-keys)
+says why the CLI takes a personal key and the reporters a project key.
 
 ```bash
 export TESTLOOKUP_URL=https://testlookup.example.com
@@ -121,8 +153,17 @@ status is `ready`.
 |---|---|
 | Profile name | `--profile <name>` on a command, else `TESTLOOKUP_PROFILE`, else the `active_profile` file written by `auth login`, else `default` |
 | Saved profiles | `profiles.json` in the per-user config directory: `~/.config/testlookup/` on Linux, `~/Library/Application Support/testlookup/` on macOS, `%LOCALAPPDATA%\testlookup\testlookup\` on Windows. Written owner-only (0600) on POSIX. |
-| Server URL | The saved profile's `url`. If the selected profile is not saved: `TESTLOOKUP_URL`, default `http://localhost:8000` |
-| Credentials | The saved profile's tokens (from `auth login`). If the selected profile is not saved: `TESTLOOKUP_API_KEY` (sent as `X-API-Key`); without it, requests are unauthenticated |
+| Server URL | The saved profile's `url`. If the selected profile is not saved: `TESTLOOKUP_URL` (also accepted: `TESTLOOKUP_ENDPOINT`), default `http://localhost:8000` |
+| Credentials | The saved profile's tokens (from `auth login`) or API key (from `auth login --api-key` or `init`). If the selected profile is not saved: `TESTLOOKUP_API_KEY` (sent as `X-API-Key`; also accepted: `TESTLOOKUP_TOKEN`); without it, requests are unauthenticated |
+| Project | `--project`, else `TESTLOOKUP_PROJECT`. `upload` then uses the profile's default project (saved by `init`). `ci-verdict --project` and `release evidence --project` assert a project and do not read the variable |
+| Build, branch, commit (`upload`) | `--build`, `--branch`, `--commit`, else `TESTLOOKUP_BUILD`, `TESTLOOKUP_BRANCH`, `TESTLOOKUP_COMMIT`, else the CI system's variables, else git (see [CI context and commit ranges](#ci-context-and-commit-ranges)) |
+
+`TESTLOOKUP_ENDPOINT` and `TESTLOOKUP_TOKEN` are the names the reporters use.
+The CLI reads them so one set of variables serves both. `TESTLOOKUP_URL` and
+`TESTLOOKUP_API_KEY` win when both names are set. `TESTLOOKUP_TOKEN` is read as
+the reporters read it: a value that starts with `qai_` is an API key, any
+other value is sent as a bearer token. `testlookup --help` and `testlookup
+auth --help` end with an Environment section that lists these variables.
 
 Resolution is all-or-nothing per profile: when the selected profile name exists
 in `profiles.json`, the CLI uses it and ignores `TESTLOOKUP_URL` and
@@ -147,42 +188,46 @@ that. For a profile that is not saved (credentials from `TESTLOOKUP_API_KEY`),
 
 ## Command reference
 
-Every group has `--help`, for example `testlookup upload file --help`.
+Every group and command has `--help`, for example `testlookup upload file
+--help`. Every option has a help line, and the help of every command ends with
+examples that can be copied.
 
 | Group | Subcommands | Purpose |
 |---|---|---|
-| `auth` | `login`, `logout`, `whoami` | Log in with username and password (saves a JWT profile; `--password-stdin` for scripts), end the session and remove the stored credentials, show the active profile |
+| `init` | (top-level command) | First set-up: check a server address and an API key, choose a default project, save a profile (see [First run](#first-run)) |
+| `auth` | `login`, `logout`, `whoami`, `profiles list`, `profiles use <name>`, `profiles delete <name>` | Log in with username and password (saves a JWT profile; `--password-stdin` for scripts) or save an API key (`--api-key`), end the session and remove the stored credentials, show the active profile; list, switch and delete the saved profiles |
 | `doctor` | (none; run `testlookup doctor`) | One-shot setup check: profile, server reachability and build, credentials |
 | `health` | (none; run `testlookup health`) | Server readiness from `GET /health/ready`, with per-dependency detail |
 | `projects` | `list`, `get <project-id>`, `export <project>`, `import <zip>` | List accessible projects, show one project; export a project's settings and test catalog as a signed ZIP (QA lead), import one as a NEW project (admin) (see [Exporting and importing a project](#exporting-and-importing-a-project)) |
 | `runs` | `list`, `get <run-id>`, `timing <run-id>` | List runs from the last 30 days (`--days N`, `--days 0` for all time; `--project`, `--status`, `--page`, `--size`), with the window in the table title; show one run; how long a run took and where the time went (see [Execution time](#execution-time)) |
-| `tests` | `list <run-id>`, `get <run-id> <test-id>` | List a run's test cases (`--status`, `--suite`, `--page`, `--size`); show one test case, with `--show-steps` to summarise its step tree |
+| `tests` | `list <run-id>`, `get <run-id> <test-id>` | The test results inside one run (authored test cases are `cases`). List a run's test cases (`--status`, `--suite`, `--page`, `--size`); show one test case, with `--show-steps` to summarise its step tree |
 | `search` | (none; run `testlookup search "<query>"`) | Global search across tests, runs, suites, defects and more (`--types`, `--project`) |
-| `intelligence` | `show <run-id>`, `refresh <run-id>`, `history <run-id>` | Run intelligence summary (status, pass rate, release recommendation, executive summary); force a refresh; the run's stored AI versions (same as `ai-history`) |
+| `intelligence` | `show <run-id>`, `refresh <run-id>` | Run intelligence summary (status, pass rate, release recommendation, executive summary); force a refresh. `intelligence history <run-id>` still works as another name of `ai-history`; help no longer lists it |
 | `ai-history` | (top-level command; `ai-history <run-id>`) | A run's stored AI analysis versions, and the diff of two (`--diff 1..latest`) (see [AI history](#ai-history)) |
 | `compare-ai` | (top-level command; `compare-ai <run-id>`) | A run's AI analysis against the previous run's (same suite and branch, or `--baseline`); `--fail-on-verdict-regression` for CI (see [AI history](#ai-history)) |
-| `deep` | `start`, `status`, `clusters`, `findings` (each takes `<run-id>`) | Queue a deep investigation, check its pipeline status, list failure clusters and findings |
-| `reports` | `pdf <run-id>`, `share <run-id>` | Download a PDF report (`--out`, `--layout executive\|engineering`); create a time-limited share link (`--expires` 1-30 days) |
-| `reviews` | `list <project-id>`, `accept <review-id>`, `reject <review-id>` | Human review of AI-generated reports: list the queue (`--state`, `--limit`), accept (`--notes`), reject (`--reason`, `--notes`) |
+| `deep` | `start`, `status`, `clusters`, `findings` (each takes `<run-id>`) | The deep analysis of a run: queue it, check its pipeline status, list failure clusters and findings. The Investigator agent is `investigations` |
+| `reports` | `pdf <run-id>`, `share <run-id>` | Download a PDF report (`--out-file`, `--layout executive\|engineering`); create a time-limited share link (`--expires` 1-30 days) |
+| `reviews` | `list <project-id>`, `accept <review-id>`, `reject <review-id>` | Human review of AI-generated reports (not code reviews): list the queue (`--state`, `--limit`), accept (`--notes`), reject (`--reason`, `--notes`) |
 | `analytics` | `trends`, `chart`, `execution` | The chart data the UI draws, as a table, CSV or JSON (see [Chart data](#chart-data)); a project's execution time per suite and its duration regressions (see [Execution time](#execution-time)) |
 | `keys` | `create`, `list`, `revoke <key-id>` | Create a personal API key (`--name`), list keys, revoke one (`--yes` skips the prompt) |
-| `upload` | `file <path>`, `dir <directory>` | Upload one report file, or every `.xml`, `.json` and `.trx` file in a directory (see [Uploading results](#uploading-results)) |
+| `upload` | `<path>`, `file <path>`, `dir <directory>`, `change` | Upload one report file, or every `.xml`, `.json` and `.trx` file in a directory; a bare path chooses `file` or `dir` by what the path is (see [Uploading results](#uploading-results)). `change` reports a pull request |
 | `ci-verdict` | (top-level command) | Quarantine-aware CI gate: exit 0 when every failure in a run is quarantined (see [Gating CI with ci-verdict](#gating-ci-with-ci-verdict)) |
-| `compliance-pack` | `verify <zip>`, `list <release>`, `generate <release>`, `download <release> -o <zip>` | Verify a downloaded compliance pack offline: every file against its manifest and the Ed25519 signature (`--public-key`, `--manifest-sha256`, `--require-signature`, `--json`; see [Verifying a compliance pack](#verifying-a-compliance-pack)); list, build (QA lead) and download a release's packs (`--pack` for one id; default the newest) |
+| `compliance-pack` | `verify <zip>`, `list <release>`, `generate <release>`, `download <release> --out-file <zip>` | Verify a downloaded compliance pack offline: every file against its manifest and the Ed25519 signature (`--public-key`, `--manifest-sha256`, `--require-signature`, `--json`; see [Verifying a compliance pack](#verifying-a-compliance-pack)); list, build (QA lead) and download a release's packs (`--pack` for one id; default the newest) |
 | `audit` | `verify`, `verify-export <file>` | Compare the deployment's audit records with their signed checkpoints (administrator); check a downloaded audit trail offline (see [Checking the audit records](#checking-the-audit-records)) |
 | `release` | `gate <release>`, `evidence <release>`, `list` | The release's gate verdict as a CI exit code (`--evaluate`, `--fail-on`, `--fail-open`, `--json`; see [Gating a release](#gating-a-release)); advisory evidence for one build as JSON (see [Advisory release evidence](#advisory-release-evidence)); releases with their standing verdict |
 | `quarantine` | `list`, `approve <id>`, `reject <id>`, `release <id>` | The Flaky › Quarantine queue; approve (`--reason`, `--days`), reject, release early (`--reason`) — QA lead |
 | `defects` | `jira preview`, `jira create` | Preview or file a failure signature (`--fingerprint` or `--cluster`) as a Jira issue (`--target webhook` emits the outbound event instead) |
-| `investigations` | `start <run-id>`, `list`, `show <id>` | Deep investigations: start one for a run, a project's list, one investigation's cause and confidence |
-| `activity` | `list`, `show <event-id>`, `types`, `export -o <file>` | A project's activity ledger, newest first, as on its Activity tab (`--since 7d`, `--category`, `--event`, `--release`, `--all` follows the cursor; a page with more says so); one event's before/after diff; the event vocabulary; CSV / NDJSON export (QA lead) |
-| `cases` | `list`, `get <id>`, `history <id>`, `export -o <file>`, `create`, `update <id>`, `import <file>` | A project's authored test cases from Test Management. Reading: the list (`--status`, `--type`, `--priority`, `--suite`, `--search`, `--owner`, `--automation`, `--requirement`, `--ai-generated`, `--include-archived`; `--all` reads every page, and a page with more says so); one case with its steps (a `TC-` short id resolves with `--project`); its saved versions; the export as a workbook, CSV or JSON (`--format`), or every saved version (`--history`) (see [Test cases](#test-cases)). Writing: create a draft, change a case, and add or update cases from a file (see [Writing test cases](#writing-test-cases)) |
-| `plans` | `list`, `export <plan> -o <file>`, `run create <plan>` | A project's test plans with their result counts, and one plan's results as a workbook or CSV: one row per item with the case, the version run, the result, the tester, the date, the notes and the duration (see [Test plans](#test-plans)). `run create` starts a run of a plan, one for each `--environment` (see [Running a test plan](#running-a-test-plan)) |
+| `investigations` | `start <run-id>`, `list`, `show <id>` | The Investigator agent: start it on a run, a project's list, one investigation's cause and confidence. Failure clusters and findings are `deep` |
+| `activity` | `list`, `show <event-id>`, `types`, `export --out-file <file>` | A project's activity ledger, newest first, as on its Activity tab (`--since 7d`, `--category`, `--event`, `--release`, `--all` follows the cursor; a page with more says so); one event's before/after diff; the event vocabulary; CSV / NDJSON export (QA lead) |
+| `cases` | `list`, `get <id>`, `history <id>`, `export --out-file <file>`, `create`, `update <id>`, `import <file>` | A project's authored test cases from Test Management. Reading: the list (`--status`, `--type`, `--priority`, `--suite`, `--search`, `--owner`, `--automation`, `--requirement`, `--ai-generated`, `--include-archived`; `--all` reads every page, and a page with more says so); one case with its steps (a `TC-` short id resolves with `--project`); its saved versions; the export as a workbook, CSV or JSON (`--format`), or every saved version (`--history`) (see [Test cases](#test-cases)). Writing: create a draft, change a case, and add or update cases from a file (see [Writing test cases](#writing-test-cases)) |
+| `plans` | `list`, `export <plan> --out-file <file>`, `run create <plan>` | A project's test plans with their result counts, and one plan's results as a workbook or CSV: one row per item with the case, the version run, the result, the tester, the date, the notes and the duration (see [Test plans](#test-plans)). `run create` starts a run of a plan, one for each `--environment` (see [Running a test plan](#running-a-test-plan)) |
 | `results` | `record` | Record the result of one test case in a test plan run: a status, or a result for each step, with notes and a duration (see [Running a test plan](#running-a-test-plan)) |
 
 ## Common tasks
 
 ```bash
 # Upload results after a test run (--project takes the project id or its name)
+testlookup upload results.xml --wait        # project from TESTLOOKUP_PROJECT or the profile; build, branch, commit from CI or git
 testlookup upload file results.xml --project "$PROJECT_ID" --build "$BUILD_ID" --wait
 testlookup upload file results.xml --project "Payment Service" --build "$BUILD_ID" --wait
 
@@ -204,30 +249,36 @@ testlookup reviews accept "$REVIEW_ID" --notes "checked against the logs"
 testlookup reviews reject "$REVIEW_ID" --reason unsupported_claim
 
 # Reports
-testlookup reports pdf "$RUN_ID" --out run-report.pdf --layout engineering
+testlookup reports pdf "$RUN_ID" --out-file run-report.pdf --layout engineering
 testlookup reports share "$RUN_ID" --expires 14
 ```
 
 ## Report a pull request from CI
 
-Use `testlookup upload change --project "$TESTLOOKUP_PROJECT_ID"` (the project id or its name) with a project key and local PR history. The command sends a build report and leaves the pipeline running if collection or delivery fails. See [CI setup and examples](../user-guide/build-reported-changes.md) for exclusions, limits and supported CI variables.
+Use `testlookup upload change --project "$TESTLOOKUP_PROJECT_ID"` (the project id or its name; `TESTLOOKUP_PROJECT` is read when the option is left out) with a project key and local PR history. The command sends a build report and leaves the pipeline running if collection or delivery fails. See [CI setup and examples](../user-guide/build-reported-changes.md) for exclusions, limits and supported CI variables.
 
 ## Uploading results
 
 `testlookup upload file <path>` sends one report to `POST /api/v1/ingest/file`.
 `testlookup upload dir <directory>` does the same for every `.xml`, `.json` and
 `.trx` file directly in that directory (not recursive), one ingestion job per
-file, and exits 1 if any file fails.
+file, and exits 1 if any file fails. `testlookup upload <path>` is either of
+the two: a file goes to `upload file`, a directory to `upload dir`. A path that
+does not exist is reported as such (exit 2).
+
+When the project or the build cannot be found, one message names every missing
+value with its option and its variable, and nothing is sent (exit 2).
 
 | Option | Meaning |
 |---|---|
-| `-p`, `--project` | Project id or name (required). A name is looked up first; a name no project has stops the command before any file is sent |
-| `-b`, `--build` | Build number or identifier (required) |
-| `--branch`, `--commit`, `--release` | Git branch, commit SHA, release name |
+| `-p`, `--project` | Project id or name. Default: `TESTLOOKUP_PROJECT`, then the profile's default project. A name is looked up first; a name no project has stops the command before any file is sent |
+| `-b`, `--build` | Build number or identifier. Default: `TESTLOOKUP_BUILD`, then the CI system's build number, then the first 8 characters of the git commit. A detected build is printed on stderr (`Using build 512 (GITHUB_RUN_NUMBER), ...`) |
+| `--branch`, `--commit` | Git branch and commit SHA. Default: `TESTLOOKUP_BRANCH` / `TESTLOOKUP_COMMIT`, then the CI system's variables, then git |
+| `--release` | Release name |
 | `-f`, `--format` | `auto` (default, detected from content), `junit`, `testng`, `allure`, `cypress`, `playwright`, `pytest`, `robot`, `cucumber`, `nunit`, `trx`, `xunit`. An unknown value is rejected before any request. |
 | `--ci-provider`, `--repo`, `--pr-number`, `--ci-actor`, `--ci-run-url` | Override the auto-detected CI context |
 | `--commit-range-base <ref>` | Pin the base of the collected commit range |
-| `--no-commit-range` | Do not collect the commit range from local git |
+| `--no-commit-range` | Do not collect the commit range from local git. Branch, commit and build are then not read from git either (the CI system's variables still are) |
 | `--environment <text>` | The environment the run executed against (`staging`, `prod`, ...); shown on the run and in its configuration drift |
 | `--executed-at <ISO 8601>` | When the tests ran (`2026-11-20T23:10:00Z`, `2026-11-20T23:10:00+01:00` or `2026-11-20`; a time without a zone is UTC), sent as the `executed_at` form field. Charts and time windows then place the run on that day instead of the upload day, which matters for a backfill or a report uploaded the morning after. Checked before anything is sent: a value that is not ISO 8601, in the future, or more than 365 days ago (which the server would replace with the upload time) is a usage error (exit 2) |
 | `--run-context-root <path>` | Directory whose lockfiles are hashed into the run context (default: the working directory) |
@@ -366,7 +417,7 @@ CI recipes for GitHub Actions, Jenkins and GitLab are in
 
 ```bash
 testlookup analytics trends --project "$PROJECT_ID" --release "$RELEASE_ID" --suite checkout --days 90
-testlookup analytics trends --project "$PROJECT_ID" --by suite --format csv > pass-rate-by-suite.csv
+testlookup analytics trends --project "$PROJECT_ID" --by suite -o csv > pass-rate-by-suite.csv
 testlookup analytics chart --metric duration_p95 --group-by week --group-by environment -o json
 ```
 
@@ -380,7 +431,7 @@ you can read), `--days` (default 30, 1-365) and `--top-n`. `--release` and
 Both read `GET /api/v1/analytics/chart-data`, the endpoint MCP's
 `get_chart_data` reads too.
 
-`--format` (alias `--output`, `-o`) is `table`, `csv` or `json`. `csv` writes
+`--output` (`-o`; `--format` still works) is `table`, `json`, `yaml` or `csv`. `csv` writes
 the UI export's layout (scope as `# Label,value` lines, a gap as an empty cell,
 never 0) as UTF-8 with `\n` line ends and no BOM; `table` draws a sparkline per
 series. The UI's Trends page draws its catalogue charts from the same endpoint,
@@ -584,9 +635,9 @@ newer archive, an invalid row or document, a part sent twice with different cont
 sentence and exits `1`.
 
 ```bash
-testlookup projects export "Payment Service" --history --days all -o payment-history.zip
+testlookup projects export "Payment Service" --history --days all --out-file payment-history.zip
 testlookup projects import payment-history.zip                # parts of 32 MB when over 50 MB; re-run to resume
-testlookup projects export "Payment Service" -o payment-service.zip
+testlookup projects export "Payment Service" --out-file payment-service.zip
 testlookup projects import payment-service.zip                # -> Payment Service (imported)
 testlookup projects import payment-service.zip                # -> Already imported as Payment Service (imported)
 testlookup projects import payment-service.zip --new-copy     # -> Payment Service (imported 2)
@@ -608,15 +659,15 @@ testlookup cases list --project "Checkout Service" --all -o json > cases.json
 testlookup cases get TC-1A2B3C --project "Checkout Service"
 testlookup cases history TC-1A2B3C --project "Checkout Service"
 # The Excel workbook the page's Export button downloads
-testlookup cases export --project "Checkout Service" --priority P0 -o checkout-cases.xlsx
+testlookup cases export --project "Checkout Service" --priority P0 --out-file checkout-cases.xlsx
 # The AI-generated drafts of one suite
-testlookup cases export --project "Checkout Service" --suite checkout --status draft --ai-generated -o ai-drafts.xlsx
+testlookup cases export --project "Checkout Service" --suite checkout --status draft --ai-generated --out-file ai-drafts.xlsx
 # The lossless export, which the import reads back: xlsx-v2, csv or json
-testlookup cases export --project "Checkout Service" --format json -o checkout-cases.json
+testlookup cases export --project "Checkout Service" --format json --out-file checkout-cases.json
 # Every saved version of the approved cases: what changed, who, when (QA lead)
-testlookup cases export --project "Checkout Service" --status approved --history -o checkout-history.csv
+testlookup cases export --project "Checkout Service" --status approved --history --out-file checkout-history.csv
 # More than 10,000 cases: a server job writes the file, the command waits for it and downloads it
-testlookup cases export --project "Checkout Service" --format csv --background -o all-cases.csv
+testlookup cases export --project "Checkout Service" --format csv --background --out-file all-cases.csv
 ```
 
 - `list` takes the list's filters: `--status`, `--type` and `--priority` (repeat them for several; `P0`-`P3`
@@ -730,8 +781,8 @@ current version and the version that was run, the result, the tester, the date, 
 ```bash
 testlookup plans list --project "Checkout Service"
 # By id, or by the plan's exact name with --project; .csv writes CSV, anything else the workbook
-testlookup plans export "Release 4.2 smoke" --project "Checkout Service" -o smoke-results.xlsx
-testlookup plans export 7c1d2e3f-0000-4000-8000-000000000001 --format csv -o smoke-results.csv
+testlookup plans export "Release 4.2 smoke" --project "Checkout Service" --out-file smoke-results.xlsx
+testlookup plans export 7c1d2e3f-0000-4000-8000-000000000001 --format csv --out-file smoke-results.csv
 ```
 
 A plan name that matches no plan, or several, exits `2` and lists the candidates with their ids. A plan in a
@@ -824,13 +875,33 @@ It always prints JSON (`schema_version` 1) and exits `0` when the read succeeded
 
 ## Output and exit codes
 
-Commands that print data take `-o`/`--output`: `table` (default) or `json`, and
-most also accept `yaml`. Exceptions: `reports pdf`, `projects export`,
-`activity export`, `compliance-pack download`, `cases export` and `plans export` use `-o` for the output
-file path, `analytics trends` and `analytics chart` take `table|csv|json`,
-`runs timing`, `analytics execution`, `ai-history` and `compare-ai` take `table|json` (or `--json`), and `intelligence refresh`,
-`deep start` and `keys revoke` print only a confirmation. Errors and warnings
-go to stderr, so `-o json | jq` sees only the JSON document.
+Every command that prints data takes `-o`/`--output` with `table` (default),
+`json` or `yaml`, in any letter case, and `--json` as the shortcut for
+`-o json`. Any other value is a usage error (exit 2) before a request is made.
+`analytics trends` and `analytics chart` also take `csv`. `release evidence`
+prints JSON by default. Six commands print a confirmation and have no
+`--output`: `init`, `auth login`, `auth logout`, `auth profiles use`, `auth
+profiles delete` and `upload change`. Errors, warnings and notes go to stderr,
+so `-o json | jq` sees only the JSON document.
+
+The commands that write a file (`reports pdf`, `projects export`, `activity
+export`, `compliance-pack download`, `cases export`, `plans export`) name it
+with `--out-file`. With `-o json` or `-o yaml` they print what they wrote as
+one document (`file`, `bytes` and more).
+
+Older spellings still work and print one `Note:` line on stderr; stdout and the
+exit code are the same as before:
+
+| Older spelling | Use |
+|---|---|
+| `--format table\|json\|yaml` for the output format | `--output` (`-o`) |
+| `-o <file>` / `--output <file>` on the six commands that write a file | `--out-file <file>` |
+| `reports pdf --out <file>` | `--out-file <file>` |
+
+On those six commands a `-o` value that is not `table`, `json` or `yaml` is
+taken as the file. `--format` remains the option for the format of a FILE:
+the report format on `upload`, and the file format on `cases export`, `plans
+export` and `activity export`.
 
 Commands that show AI-generated reports (`intelligence show`) print the
 report's review state and the AI disclaimer to stderr. `unknown` means the
@@ -865,13 +936,30 @@ change` prints the reason and exits 0, because it never fails a build.
 ## CI context and commit ranges
 
 `upload` detects CI context from the standard environment variables of GitHub
-Actions, GitLab CI, Jenkins, Azure DevOps and CircleCI: the provider,
-repository, pull or merge request number, actor and run URL. Branch, build
-number and commit SHA are not detected; pass `--build` (required), `--branch`
-and `--commit` yourself. Precedence, lowest first: detection, then the
-`TESTLOOKUP_CI_PROVIDER`, `TESTLOOKUP_CI_REPO`, `TESTLOOKUP_PR_NUMBER`,
-`TESTLOOKUP_CI_ACTOR` and `TESTLOOKUP_CI_RUN_URL` environment variables, then
-the matching options.
+Actions, GitLab CI, Jenkins, Azure DevOps, CircleCI and Bitbucket Pipelines:
+the provider, repository, pull or merge request number, actor and run URL.
+Precedence, lowest first: detection, then the `TESTLOOKUP_CI_PROVIDER`,
+`TESTLOOKUP_CI_REPO`, `TESTLOOKUP_PR_NUMBER`, `TESTLOOKUP_CI_ACTOR` and
+`TESTLOOKUP_CI_RUN_URL` environment variables, then the matching options.
+
+The build number, branch and commit are detected too when they are not given
+(`--build` / `TESTLOOKUP_BUILD`, `--branch` / `TESTLOOKUP_BRANCH`, `--commit` /
+`TESTLOOKUP_COMMIT`). First the variables of the CI system that was detected:
+
+| CI system | Build | Branch | Commit |
+|---|---|---|---|
+| GitHub Actions | `GITHUB_RUN_NUMBER` | `GITHUB_HEAD_REF` on a pull request, else `GITHUB_REF` (not for a tag) | the pull request's head commit from the event file, else `GITHUB_SHA` |
+| GitLab CI | `CI_PIPELINE_IID`, else `CI_PIPELINE_ID` | `CI_MERGE_REQUEST_SOURCE_BRANCH_NAME`, else `CI_COMMIT_BRANCH` | `CI_COMMIT_SHA` |
+| Jenkins | `BUILD_NUMBER` | `CHANGE_BRANCH`, else `BRANCH_NAME`, else `GIT_BRANCH` | `GIT_COMMIT` |
+| Azure DevOps | `BUILD_BUILDNUMBER` | `SYSTEM_PULLREQUEST_SOURCEBRANCH`, else `BUILD_SOURCEBRANCH` | `SYSTEM_PULLREQUEST_SOURCECOMMITID`, else `BUILD_SOURCEVERSION` |
+| CircleCI | `CIRCLE_BUILD_NUM` | `CIRCLE_BRANCH` | `CIRCLE_SHA1` |
+| Bitbucket Pipelines | `BITBUCKET_BUILD_NUMBER` | `BITBUCKET_BRANCH` | `BITBUCKET_COMMIT` |
+
+Then local git, for what is still missing: the branch checked out, the commit
+at `HEAD`, and the first 8 characters of that commit as the build. Git is not
+asked with `--no-commit-range` or `TESTLOOKUP_COMMIT_RANGE=0`. To send a run
+without a branch or a commit from a CI job, unset the CI system's variables
+for that step; there is no option that turns the detection off.
 
 `upload` also collects the commit range (base..`HEAD`, up to 100 commits with
 their changed files) from local git, so failures can be attributed to the

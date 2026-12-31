@@ -224,16 +224,19 @@ def sent_credential(profile: dict, headers: dict[str, str]) -> SentCredential:
     The headers are the truth about what was sent: ``_build_headers`` sends an
     API key only for an ``api_key`` profile that has one, else the access token
     ``auth login`` saved, else nothing. A profile that is not saved (``source``
-    is set by ``config.get_profile``) took its key from ``TESTLOOKUP_API_KEY``.
+    is set by ``config.get_profile``) took its key from ``TESTLOOKUP_API_KEY``,
+    or from ``TESTLOOKUP_TOKEN`` (``credential_var`` then names it).
     """
     names = {str(name).lower() for name in headers}
     saved_name = "" if profile.get("source") else str(profile.get("name") or "")
+    variable = str(profile.get("credential_var") or "TESTLOOKUP_API_KEY") if profile.get("source") else ""
     if "x-api-key" in names:
         key = str(profile.get("api_key") or "")
         tail = key[-4:] if len(key) >= _MIN_KEY_LENGTH_FOR_TAIL else ""
-        return SentCredential("api_key", "TESTLOOKUP_API_KEY" if profile.get("source") else saved_name, tail)
+        return SentCredential("api_key", variable or saved_name, tail)
     if "authorization" in names:
-        return SentCredential("session", saved_name)
+        # A bearer token from TESTLOOKUP_TOKEN is not a saved login: name the variable.
+        return SentCredential("session", variable if profile.get("credential_var") else saved_name)
     return SentCredential("none", saved_name)
 
 
@@ -246,8 +249,13 @@ async def request(
     json_body: Optional[dict] = None,
     timeout: float = 30.0,
     raise_for_status: bool = True,
+    profile: Optional[dict] = None,
 ) -> Any:
     """Make an authenticated HTTP request to the TestLookup API.
+
+    ``profile`` is for a server address and key that are not saved yet
+    (``testlookup init``, ``auth login --api-key`` check them before saving);
+    every other caller names the profile and it is loaded here.
 
     ``raise_for_status`` defaults to ``True`` — a >=400 response maps to a
     ``CLIError`` via :func:`_raise_for_status`. Pass ``False`` for an endpoint
@@ -259,7 +267,8 @@ async def request(
     reverse proxy's HTML 502) still maps to a clean ``CLIError`` rather than
     crashing on ``resp.json()``.
     """
-    profile = get_profile(profile_name)
+    if profile is None:
+        profile = get_profile(profile_name)
     base_url = profile.get("url", "http://localhost:8000").rstrip("/")
     url = f"{base_url}{path}"
     headers = _build_headers(profile)

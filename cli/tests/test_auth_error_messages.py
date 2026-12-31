@@ -70,7 +70,7 @@ def test_a_rejected_api_key_names_the_variable_and_only_its_last_four_characters
     assert "TESTLOOKUP_API_KEY" in err and "rejected" in err
     assert "ending in Zx9Q" in err
     assert KEY not in result.output and KEY[:-4] not in result.output
-    assert "Settings, Account, My API keys" in err
+    assert "Admin > Account > My API keys" in err
     assert "auth login" not in err, "a CI job with a key cannot log in"
     assert "Could not validate credentials" in err, "the server's reason is kept"
     assert "request_id=req-401" in err
