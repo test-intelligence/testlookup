@@ -22,10 +22,11 @@ import time
 import uuid
 from typing import Any, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from sqlalchemy import select
 
+from app.core.analytics_read_layer import enforce_rate_limit
 from app.core.deps import require_run_access
 from app.core.metrics import (
     run_intelligence_duration_seconds,
@@ -400,15 +401,24 @@ async def get_run_baseline_diff(
 @router.post("/{run_id}/intelligence/refresh")
 async def refresh_intelligence(
     run_id: uuid.UUID,
+    request: Request,
     response: Response,
     db: Any = Depends(get_db),
-    _: Any = Depends(require_run_access()),
+    current_user: Any = Depends(require_run_access()),
 ):
     """
     Force-refresh the intelligence snapshot for a run.
     Invalidates the cached snapshot and recomputes from live data.
     Returns the fresh intelligence payload.
+
+    Open to every member of the project, a viewer included: the caller supplies
+    nothing, and a plain read rebuilds the same snapshot when it is stale. It is
+    limited to 10 calls a minute per person, over all their runs.
     """
+    await enforce_rate_limit(
+        request, current_user, route="/api/v1/runs/{run_id}/intelligence/refresh", limit="10/minute",
+        one_budget=True,
+    )
     mongo = get_mongo_db()
     # Invalidate existing snapshot
     await invalidate(db, run_id)

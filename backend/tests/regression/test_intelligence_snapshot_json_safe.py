@@ -176,7 +176,7 @@ async def test_refresh_survives_a_failing_snapshot_write():
                new=AsyncMock(side_effect=RuntimeError("flush blew up"))), \
          patch("app.routers.run_intelligence.review_envelope_for_run",
                new=AsyncMock(return_value=_review_envelope())):
-        out = await refresh_intelligence(run_id=RUN_ID, response=None, db=MagicMock(), _=None)
+        out = await refresh_intelligence(run_id=RUN_ID, request=None, response=None, db=MagicMock(), current_user=None)
 
     assert out["run"]["id"] == str(RUN_ID)
     assert out["_snapshot"]["just_refreshed"] is True
@@ -204,7 +204,7 @@ async def test_the_cache_write_never_runs_on_the_callers_session():
          patch("app.routers.run_intelligence.save_snapshot", new=_capture), \
          patch("app.routers.run_intelligence.review_envelope_for_run",
                new=AsyncMock(return_value=_review_envelope())):
-        await refresh_intelligence(run_id=RUN_ID, response=None, db=request_session, _=None)
+        await refresh_intelligence(run_id=RUN_ID, request=None, response=None, db=request_session, current_user=None)
 
     assert "session" in seen, "save_snapshot was never called"
     assert seen["session"] is not request_session, (
