@@ -169,7 +169,7 @@ export default function RunTestsTab({
     ...(statusFilter && { status: statusFilter }),
     ...(suiteFilter && { suite: suiteFilter }),
     ...(sortKey && { sort: sortKey, order: sortDir }),
-  })
+  }, run)
   const tcItems = useMemo(() => (data?.items ?? []) as TestCase[], [data])
   // D-72: the attribution is fetched once, but the list polls. When the pipeline writes a category onto a test
   // already on screen, the verdict beside it was computed before that, so fetch it again. A finished run's
