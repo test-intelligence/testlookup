@@ -198,7 +198,7 @@ AI is optional. Classification, flakiness scores and the release gate work witho
 
 - **Authored test cases** with a reviewed lifecycle (draft, in review, approved, active, deprecated, archived), kept apart from the observed tests and linked to the executions they describe. A project can require review before a case becomes active.
 - **Plans and strategies:** test plans with Word and PDF export, and test strategies for a project.
-- **A healthy library:** folders, your own fields and templates, shared steps, files on test cases, a library health score, duplicate detection, import from CSV or Excel, and requirements with the test cases that cover them and their last results.
+- **A healthy library:** folders, your own fields and templates, shared steps, files on test cases, a library health score, duplicate detection, import from CSV, Excel or Gherkin feature files, and requirements with the test cases that cover them and their last results.
 - **Generation from your documents:** with knowledge sources and a model enabled, TestLookup drafts test cases from documents you provide. They are saved as drafts with citations, for a person to review.
 
 ### Reports and sharing

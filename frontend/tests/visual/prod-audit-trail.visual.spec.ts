@@ -46,7 +46,7 @@ for (const theme of THEMES) {
     const section = page.locator('[data-tm-import]')
     await section.getByRole('radio', { name: /^Update existing cases/ }).check()
     await section.getByRole('checkbox', { name: /^Set the status from the file/ }).check()
-    await section.locator('input[type="file"]').setInputFiles({ name: IMPORT_FILE_NAME, mimeType: 'text/csv', buffer: Buffer.from(importCsv(), 'utf8') })
+    await section.locator('[data-import-file]').setInputFiles({ name: IMPORT_FILE_NAME, mimeType: 'text/csv', buffer: Buffer.from(importCsv(), 'utf8') })
     await expect(section.locator('[data-import-row]')).toHaveCount(5)
     await section.locator('[data-import-row="2"] [data-import-changes-toggle]').click()
     await networkQuiet(page, api)
