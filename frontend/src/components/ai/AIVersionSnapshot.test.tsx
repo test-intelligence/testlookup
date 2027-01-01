@@ -87,6 +87,13 @@ describe('AIVersionSnapshot', () => {
     expect(summary.querySelector('strong')).toHaveTextContent('Session store')
     expect(state.calls).toContainEqual(['useAIHistory', 'run-1', 'run_summary'])
     expect(state.calls).toContainEqual(['useAIVersion', 'run-1', 'summary-1'])
+    // Issue 1075: the categories by their labels, in the chips and in the per-test table; stored values in titles.
+    const categories = root.querySelector('[data-ai-snapshot-section="categories"]') as HTMLElement
+    expect(Array.from(categories.querySelectorAll('li')).map((li) => li.textContent)).toEqual(['Infrastructure 2', 'Product bug 1'])
+    expect(within(categories).getByTitle('INFRASTRUCTURE')).toHaveTextContent(/^Infrastructure$/)
+    const perTest = root.querySelector('[data-ai-snapshot-section="tests"]') as HTMLElement
+    expect(perTest).not.toHaveTextContent(/INFRASTRUCTURE|PRODUCT_BUG|UNCATEGORIZED/)
+    expect(within(perTest).getAllByTitle(/^(INFRASTRUCTURE|PRODUCT_BUG)$/).length).toBeGreaterThan(0)
     // Each analysed test opens on this run.
     expect(within(root).getByRole('link', { name: 'test_login' })).toHaveAttribute('href', '/runs/run-1/tests/tc-a')
     // Provenance: engine, and the tests this pipeline did not re-analyse.

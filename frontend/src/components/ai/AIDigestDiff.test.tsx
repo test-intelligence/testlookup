@@ -31,7 +31,9 @@ describe('AIDigestDiff', () => {
     expect(banner).toHaveAttribute('role', 'note')
     expect(banner).toHaveTextContent('The analysis engine changed between these versions (Rules-Based → LLM (AI Agent)).')
     expect(within(root).getByText('Verdict Conditional -> No-Go')).toBeInTheDocument()
-    expect(root.querySelector('[data-ai-diff-category="PRODUCT_BUG"]')).toHaveTextContent('PRODUCT_BUG +3')
+    expect(root.querySelector('[data-ai-diff-category="PRODUCT_BUG"]')).toHaveTextContent('Product bug +3')
+    // Issue 1075: the stored category stays in the chip's title, before the two counts.
+    expect((root.querySelector('[data-ai-diff-category="PRODUCT_BUG"]') as HTMLElement).title).toMatch(/^PRODUCT_BUG: \d+ -> \d+$/)
     expect(within(root).getByText('v1 · rules')).toBeInTheDocument()
   })
 
@@ -40,7 +42,7 @@ describe('AIDigestDiff', () => {
     const pay = container.querySelector('[data-ai-diff-row="test"][data-test-fingerprint="fp-pay"]') as HTMLElement
     expect(pay.tagName).toBe('A')
     expect(pay).toHaveAttribute('href', '/runs/run-2/tests/tc-pay')
-    expect(pay).toHaveTextContent('INFRASTRUCTURE -> PRODUCT_BUG (confidence 40 -> 85)')
+    expect(pay).toHaveTextContent('Infrastructure -> Product bug (confidence 40 -> 85)')
     const added = container.querySelector('[data-test-fingerprint="fp-new"]') as HTMLElement
     expect(added).toHaveAttribute('href', '/runs/run-2/tests/tc-new')
     const gone = container.querySelector('[data-test-fingerprint="fp-gone"]') as HTMLElement

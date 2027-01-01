@@ -19,7 +19,7 @@ import { useAIHistory, useAIVersion } from '@/hooks/useAIHistory'
 import type { AIDigest, AIRunSummaryPayload } from '@/types/aiHistory'
 import FailureCategoryMark from '@/components/charts/FailureCategoryMark'
 import { confidenceColor } from '@/utils/formatters'
-import { llmProviderLabel } from '@/content/labels'
+import { failureCategoryLabel, failureCategoryText, llmProviderLabel } from '@/content/labels'
 import { engineLabel, engineWord, verdictWord, whenLabel } from './aiDigestDiff.model'
 import { applyAiVersion, evidenceHref, runTestHref } from './aiHistoryUrl'
 
@@ -150,7 +150,7 @@ export default function AIVersionSnapshot({ runId, version }: { runId: string; v
           <Link
             data-ai-snapshot-report=""
             to={evidenceHref(runId, reportRef.report_version, version)}
-            className="mt-2 inline-block text-xs text-[var(--color-accent)] underline underline-offset-2"
+            className="mt-2 inline-block text-xs text-[var(--color-accent-ink)] underline underline-offset-2"
           >
             Open decision report v{reportRef.report_version}
           </Link>
@@ -167,7 +167,7 @@ export default function AIVersionSnapshot({ runId, version }: { runId: string; v
             {categories.map(([category, count]) => (
               <li key={category} className="inline-flex items-center gap-1 rounded border border-[var(--color-border)] px-1.5 py-0.5 text-2xs text-[var(--color-text-secondary)]">
                 <FailureCategoryMark category={category} size={8} />
-                {category} {count}
+                <span title={category}>{failureCategoryLabel(category)}</span> {count}
               </li>
             ))}
           </ul>
@@ -213,7 +213,7 @@ export default function AIVersionSnapshot({ runId, version }: { runId: string; v
                   </td>
                   <td className={clsx('py-1 pr-2', t.category ? 'text-[var(--color-text-secondary)]' : 'text-[var(--color-text-muted)]')}>
                     {t.category && <FailureCategoryMark category={t.category} size={8} className="mr-1" />}
-                    {t.category ?? 'UNCATEGORIZED'}
+                    <span title={t.category ?? undefined}>{failureCategoryText(t.category)}</span>
                   </td>
                   <td className={clsx('py-1 pr-2', t.confidence != null ? confidenceColor(t.confidence) : 'text-[var(--color-text-muted)]')}>
                     {t.confidence != null ? `${t.confidence}%` : '-'}
@@ -227,7 +227,7 @@ export default function AIVersionSnapshot({ runId, version }: { runId: string; v
             <button
               type="button"
               onClick={() => setAllTests((v) => !v)}
-              className="mt-2 text-xs text-[var(--color-accent)] underline underline-offset-2"
+              className="mt-2 text-xs text-[var(--color-accent-ink)] underline underline-offset-2"
             >
               {allTests ? `Show the first ${TEST_ROWS}` : `Show all ${tests.length}`}
             </button>

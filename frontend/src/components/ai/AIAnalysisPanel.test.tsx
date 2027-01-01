@@ -246,7 +246,7 @@ describe('AIAnalysisPanel', () => {
 
     it('renders failure category text', async () => {
       await renderResolvedResult()
-      expect(screen.getByText('INFRASTRUCTURE')).toBeInTheDocument()
+      expect(screen.getByText('Infrastructure')).toBeInTheDocument()
     })
 
     it('renders root cause summary', async () => {
@@ -554,7 +554,7 @@ describe('AIAnalysisPanel', () => {
       fireEvent.click(await screen.findByRole('radio', { name: /Product Bug/i }))
       fireEvent.click(screen.getByRole('button', { name: /Record correction/i }))
 
-      expect(await screen.findByText('PRODUCT BUG')).toBeInTheDocument()
+      expect(await screen.findByText('Product bug')).toBeInTheDocument()
       expect(screen.queryByText(/High Flakiness/)).not.toBeInTheDocument()
       expect(screen.queryByText('Quarantine test until fixed')).not.toBeInTheDocument()
       expect(screen.getByTestId('ai-provenance')).toHaveTextContent('Produced by Human review')

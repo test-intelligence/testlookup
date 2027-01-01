@@ -423,7 +423,7 @@ export default function AISuggestion({
               style={{
                 background: 'color-mix(in srgb, var(--gate-conditional) 12%, transparent)',
                 border: '1px solid color-mix(in srgb, var(--gate-conditional) 32%, transparent)',
-                color: 'var(--gate-conditional)',
+                color: 'var(--ui-warning-ink)',
               }}
               title="The pipeline flagged this output as low confidence — a human should review it before it is acted on."
             >
@@ -508,7 +508,7 @@ export default function AISuggestion({
                     href={ev.href}
                     {...(ev.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
                     className="inline-flex items-center gap-1 font-medium hover:underline"
-                    style={{ color: 'var(--color-accent)' }}
+                    style={{ color: 'var(--color-accent-ink)' }}
                   >
                     {ev.label}
                     {ev.external && <ExternalLink aria-hidden className="h-2.5 w-2.5" />}

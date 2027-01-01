@@ -78,7 +78,7 @@
       "provider_to": "ollama",
       "to": "llama3.1"
     },
-    "note": "The analysis engine changed between these versions (rules -> llm)."
+    "note": "The analysis engine changed between these versions (Rules-Based -> LLM (AI Agent))."
   },
   "schema_version": 1,
   "tests": {

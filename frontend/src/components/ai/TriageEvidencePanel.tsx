@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { aiService } from '@/services/aiService'
 import type { TriageEvidence } from '@/types/ai'
 import { formatDateTime } from '@/utils/formatters'
+import { classificationSourceLabel, failureCategoryLabel, statusLabel } from '@/content/labels'
 
 const HISTORY_MESSAGES: Record<TriageEvidence['history_status'], string> = {
   available: 'Review the retained sources before acting.',
@@ -15,10 +16,6 @@ const HISTORY_MESSAGES: Record<TriageEvidence['history_status'], string> = {
 function accessWithdrawn(error: unknown) {
   const status = (error as { response?: { status?: number } } | null)?.response?.status
   return status === 401 || status === 403 || status === 404
-}
-
-function categoryLabel(category: string) {
-  return category.replace(/_/g, ' ').toLowerCase()
 }
 
 export default function TriageEvidencePanel({ testCaseId }: { testCaseId: string }) {
@@ -78,11 +75,12 @@ export default function TriageEvidencePanel({ testCaseId }: { testCaseId: string
           <p role="status">{HISTORY_MESSAGES[evidence.history_status]}</p>
           <div>
             <p className="font-medium">Current result</p>
-            <p>Build {evidence.build_number} · {evidence.status.toLowerCase()}</p>
+            {/* Issue 1075: the result, the category and who set it read in words; the stored values stay in the titles. */}
+            <p title={evidence.status}>Build {evidence.build_number} · {statusLabel(evidence.status)}</p>
             {evidence.current_category && (
-              <p>
-                Recorded classification: {categoryLabel(evidence.current_category)}
-                {' '}({evidence.classification_source ?? 'source unknown'})
+              <p title={[evidence.current_category, evidence.classification_source].filter(Boolean).join(' · ')}>
+                Recorded classification: {failureCategoryLabel(evidence.current_category)}
+                {' '}({classificationSourceLabel(evidence.classification_source)})
               </p>
             )}
           </div>
@@ -92,14 +90,14 @@ export default function TriageEvidencePanel({ testCaseId }: { testCaseId: string
               <ul className="mt-1 space-y-2">
                 {evidence.sources.map(source => (
                   <li key={source.source_id}>
-                    <p>
+                    <p title={`${source.kind} · ${source.category}`}>
                       {source.kind === 'human_correction' ? 'Human correction' : 'Prior analysis'}
-                      {' · '}{categoryLabel(source.category)}{' · '}
+                      {' · '}{failureCategoryLabel(source.category)}{' · '}
                       <time dateTime={source.recorded_at}>{formatDateTime(source.recorded_at)}</time>
                     </p>
                     <Link
                       to={`/runs/${source.run_id}/tests/${source.test_case_id}`}
-                      className="text-[var(--color-accent)] hover:underline"
+                      className="text-[var(--color-accent-ink)] hover:underline"
                     >
                       Open result from build {source.build_number}
                     </Link>

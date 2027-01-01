@@ -117,6 +117,24 @@ describe('RunComparePage — AI analysis (W03)', () => {
     expect(state.sectionProps[state.sectionProps.length - 1]).toMatchObject({ sameProject: false })
   })
 
+  // Issue 1075: a report stored with the values as the database holds them reads in the labels on screen.
+  it('issue 1075: a stored report summary and its changes read in the labels, not as stored', () => {
+    const base = compare()
+    state.compare = compare({ ai_report: base.ai_report ? {
+      ...base.ai_report,
+      executive_summary: 'The AI verdict went from GO to NO_GO: one test changed category.',
+      ai_changes: [
+        'Baseline analysed by rules; current by llm. Category changes may reflect the engine, not the product.',
+        'checkout total includes tax: INFRASTRUCTURE -> PRODUCT_BUG (confidence 60 -> 85)',
+      ],
+    } : null })
+    const { container } = renderPage()
+    expect(screen.getByText('The AI verdict went from Go to No-Go: one test changed category.')).toBeInTheDocument()
+    const changes = container.querySelector('[data-ai-report-changes]') as HTMLElement
+    expect(within(changes).getByText('Baseline analysed by Rules-Based; current by LLM (AI Agent). Category changes may reflect the engine, not the product.')).toBeInTheDocument()
+    expect(within(changes).getByText('checkout total includes tax: Infrastructure -> Product bug (confidence 60 -> 85)')).toBeInTheDocument()
+  })
+
   it('lists the report\'s AI analysis changes, and none when the report has none (a v1 report)', () => {
     const { container, unmount } = renderPage()
     const changes = container.querySelector('[data-ai-report-changes]') as HTMLElement

@@ -4,7 +4,7 @@
  *
  *  - "AI analysis across runs": one chip per analysed run, oldest -> newest,
  *    between the pass/fail dots and the duration section;
- *  - the marker "Category changed on Run #60: INFRASTRUCTURE → PRODUCT_BUG"
+ *  - the marker "Category changed on Run #60: Infrastructure → Product bug"
  *    and the rewording on #57;
  *  - the #60 chip opens its versions: "v1 rules · v2 LLM · v3 human correction
  *    (anna)", read once, only when opened; the #57 chip (no version stored)
@@ -39,7 +39,7 @@ test('the History tab shows the AI category per run and where the category chang
 
   const chips = strip(page).locator('[data-test-ai-chip]')
   await expect(chips).toHaveCount(3)
-  await expect(chips).toHaveText(['INFRASTRUCTURE 45%', 'INFRASTRUCTURE 40%', 'PRODUCT_BUG 85%'])
+  await expect(chips).toHaveText(['Infrastructure 45%', 'Infrastructure 40%', 'Product bug 85%'])
   expect(await chips.evaluateAll((els) => els.map((el) => el.getAttribute('data-run-id')))).toEqual([
     historyRunId(7),
     historyRunId(3),
@@ -47,11 +47,11 @@ test('the History tab shows the AI category per run and where the category chang
   ])
   await expect(chip(page, RUN_ID)).toHaveAttribute('data-changed', 'category')
   await expect(chip(page, RUN_ID)).toHaveAttribute('data-current-run', '')
-  await expect(chip(page, RUN_ID)).toHaveAttribute('title', 'Run #60 - PRODUCT_BUG 85% - LLM (AI Agent) llama3')
+  await expect(chip(page, RUN_ID)).toHaveAttribute('title', 'Run #60 - Product bug 85% - LLM (AI Agent) llama3')
 
   const markers = strip(page).locator('[data-test-ai-change]')
   await expect(markers).toHaveText([
-    'Category changed on Run #60: INFRASTRUCTURE → PRODUCT_BUG (confidence 40% → 85%)',
+    'Category changed on Run #60: Infrastructure → Product bug (confidence 40% → 85%)',
     'Root cause reworded on Run #57',
   ])
 
@@ -81,7 +81,7 @@ test('a chip opens that run\'s stored versions: v1 rules · v2 LLM · v3 human c
   await expect(popover).toBeVisible()
   await expect(popover.locator('[data-test-ai-version-summary]')).toHaveText('v1 Rules-Based · v2 LLM (AI Agent) · v3 human correction (anna)')
   await expect(popover.locator('[data-test-ai-version]')).toHaveCount(3)
-  await expect(popover.locator('[data-test-ai-version][data-version="1"]')).toContainText('INFRASTRUCTURE')
+  await expect(popover.locator('[data-test-ai-version][data-version="1"]')).toContainText('Infrastructure')
   await expect(popover.locator('[data-test-ai-version][data-version="3"]')).toContainText('latest')
   await expect(popover.locator('[data-test-ai-open-run]')).toHaveAttribute('href', `/runs/${RUN_ID}/tests/${TEST_CASE_ID}`)
   await networkQuiet(page, api)

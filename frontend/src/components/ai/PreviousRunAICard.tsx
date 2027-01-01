@@ -19,6 +19,7 @@ import type { TestRun } from '@/types/runs'
 import { buildCompareWithPreviousHref } from '@/utils/runComparisons'
 import FailureCategoryMark from '@/components/charts/FailureCategoryMark'
 import { formatRunWhen } from '@/utils/formatters'
+import { verdictWordsIn } from '@/content/labels'
 import { aiChangeText, baselineChipText, buildDiffModel, previousRunEmptyText, runLabel, type DiffTestRow } from './aiDigestDiff.model'
 import { runTestHref } from './aiHistoryUrl'
 
@@ -134,7 +135,7 @@ export default function PreviousRunAICard({
         type="button"
         data-previous-change-baseline=""
         onClick={() => setPicking((v) => !v)}
-        className="text-xs text-[var(--color-accent)] underline underline-offset-2"
+        className="text-xs text-[var(--color-accent-ink)] underline underline-offset-2"
       >
         {picking ? 'Done' : 'Change baseline'}
       </button>
@@ -199,7 +200,7 @@ export default function PreviousRunAICard({
         <span className="ml-auto inline-flex items-center gap-3">
           {changeBaseline}
           {compareHref && state !== 'empty' && (
-            <Link to={compareHref} className="text-xs text-[var(--color-accent)] underline underline-offset-2">
+            <Link to={compareHref} className="text-xs text-[var(--color-accent-ink)] underline underline-offset-2">
               Open Run Compare
             </Link>
           )}
@@ -217,7 +218,7 @@ export default function PreviousRunAICard({
             type="button"
             data-previous-retry=""
             onClick={() => void compare.mutate()}
-            className="inline-flex items-center gap-1 text-[var(--color-accent)] underline underline-offset-2"
+            className="inline-flex items-center gap-1 text-[var(--color-accent-ink)] underline underline-offset-2"
           >
             <RefreshCw aria-hidden className="h-3 w-3" /> Retry
           </button>
@@ -282,7 +283,7 @@ export default function PreviousRunAICard({
                 <span data-previous-narrative-label="">{data.narrative.label}</span>
               </p>
               {data.narrative.executive_summary && (
-                <p className="m-0 mt-1 text-xs text-[var(--color-text-secondary)]">{data.narrative.executive_summary}</p>
+                <p className="m-0 mt-1 text-xs text-[var(--color-text-secondary)]">{verdictWordsIn(data.narrative.executive_summary)}</p>
               )}
               {(data.narrative.ai_changes ?? []).length > 0 && (
                 <ul className="m-0 mt-1 list-disc pl-5 text-xs text-[var(--color-text-secondary)]">
