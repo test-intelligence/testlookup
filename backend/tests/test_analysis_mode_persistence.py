@@ -220,7 +220,7 @@ async def test_the_deep_guard_follows_the_stored_mode(monkeypatch):
         refused = await client.post(f"/api/v1/deep-investigate/{RUN_ID}", json={"mode": "deep"})
         assert refused.status_code == 422, refused.text
         assert refused.json()["detail"] == (
-            "Deep investigation is disabled in Settings › AI. Ask an administrator to enable it."
+            "Deep investigation is disabled in Admin → AI → AI configuration. Ask an administrator to enable it."
         )
         queue.assert_not_called()
 

@@ -298,7 +298,7 @@ def test_a_viewer_is_refused_before_anything(client_as):
     client_as.state["user"] = actor("VIEWER")
     resp = client_as.client.post(URL, json=_body())
     assert resp.status_code == 403
-    assert resp.json()["detail"] == "Requires at least TESTER role"
+    assert resp.json()["detail"] == "This needs the Tester role or higher. Ask an administrator to change your role."
     client_as.scope.assert_not_awaited()
     client_as.service.assert_not_awaited()
 

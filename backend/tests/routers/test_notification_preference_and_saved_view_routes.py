@@ -241,7 +241,7 @@ async def test_a_shared_view_opens_for_project_members_only(client, sessions, pr
     _status, shown = await _open(client, colleague, shared)
     assert shown["release"] == {"release_id": None, "applied": False, "reason": "saved for a different project"}
     assert (await _open(client, member, private))[0] == 200
-    assert await _open(client, colleague, private) == (403, {"detail": "Access denied"})
+    assert await _open(client, colleague, private) == (403, {"detail": "You do not have access to this saved view. Its owner can share it with the project."})
     assert (await _open(client, outsider, shared))[0] == 403
     assert (await _open(client, colleague, shared, active_project_id=str(other.id)))[0] == 403
     assert await _open(client, member, {"id": uuid.uuid4()}) == (404, {"detail": "View not found"})
@@ -260,7 +260,7 @@ async def test_only_its_owner_changes_or_deletes_a_view(client, sessions, projec
     for person in (colleague, admin):
         assert await attempts(person, shared["id"]) == [
             (403, "Only the owner can edit"), (403, "Only the owner can delete")]
-        assert await attempts(person, personal["id"]) == [(403, "Access denied")] * 2
+        assert await attempts(person, personal["id"]) == [(403, "You do not have access to this saved view. Its owner can share it with the project.")] * 2
     assert await attempts(member, uuid.uuid4()) == [(404, "View not found")] * 2
     assert {view.name for view in await _rows(sessions, SavedView)} == {"Nightly"}
     assert await _feed(sessions) == before

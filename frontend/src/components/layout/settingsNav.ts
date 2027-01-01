@@ -102,7 +102,6 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
       { id: 'ai-agents', label: 'AI agents', description: 'Which agents run, and how', to: '/settings/ai-agents', requires: 'management' },
       { id: 'review-gate', label: 'Review gate', description: 'When unreviewed reports stop leaving TestLookup', to: '/settings/review-gate', requires: 'admin' },
       { id: 'workflows', label: 'Workflow editor', description: 'The stages an AI pipeline runs', to: '/agents/workflows', requires: 'all' },
-      { id: 'pipeline-runs', label: 'Pipeline runs', description: 'Each AI pipeline run, its report and its stages', to: '/agents', requires: 'all' },
       { id: 'agent-activity', label: 'Agent activity', description: 'What the agents did, and when', to: '/settings/agent-activity', requires: 'management' },
       { id: 'ai-eval', label: 'AI evaluation', description: 'How well the AI answers, measured', to: '/settings/ai-eval', requires: 'management' },
       { id: 'billing', label: 'LLM cost budget', description: 'Spend and quota per project', to: '/settings/billing', requires: 'management' },

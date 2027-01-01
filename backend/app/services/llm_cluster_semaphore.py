@@ -273,7 +273,7 @@ class ClusterSemaphore:
 async def cluster_llm_slot(provider: str, *, timeout: Optional[float] = None) -> AsyncIterator[bool]:
     """The configured cluster bound for ``provider``'s calls.
 
-    ``timeout`` bounds the wait for a free slot (default: the Settings > AI
+    ``timeout`` bounds the wait for a free slot (default: the Admin → AI → AI configuration
     timeout frozen into the pipeline this call runs in, else the env default;
     ``BudgetedLLM`` passes its own configured timeout); an interactive caller
     (chat) passes a short one so a saturated cluster is reported as busy

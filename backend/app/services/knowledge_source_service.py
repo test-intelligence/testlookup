@@ -99,7 +99,7 @@ async def require_rag_enabled_async(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail=(
             "Knowledge RAG feature is not enabled. Enable it from "
-            "Settings > AI Configuration."
+            "Admin → AI → AI configuration."
         ),
     )
 

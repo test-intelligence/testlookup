@@ -245,7 +245,9 @@ describe('DeepInvestigationPage', () => {
 
     // Model routing renders the actual decision-trail stage + engine.
     expect(screen.getAllByText(/failure clustering/i).length).toBeGreaterThan(0)
-    expect(screen.getByText('ml')).toBeInTheDocument()
+    // Issue 998: the engine by its one name, never the stored `ml`.
+    expect(screen.getByText('Machine Learning')).toBeInTheDocument()
+    expect(screen.queryByText('ml')).toBeNull()
   })
 
   // ── US-15.1 AI trust chrome ────────────────────────────────────────────
@@ -536,15 +538,16 @@ describe('DeepInvestigationPage — only what it really does', () => {
       },
     })
     const card = screen.getByRole('heading', { name: 'Model routing' }).closest('.card')
-    expect(within(card as HTMLElement).getByText('1 model · 3 rules')).toBeInTheDocument()
-    expect(within(card as HTMLElement).queryByText('mixed')).toBeNull()
-    expect(within(card as HTMLElement).getByText('ml')).toBeInTheDocument()
-    expect(within(card as HTMLElement).getByText('fallback')).toBeInTheDocument()
+    // Issue 998: each engine by its one name (it read "1 model · 3 rules" and the stored "ml").
+    expect(within(card as HTMLElement).getByText('1 LLM (AI Agent) · 3 Rules-Based')).toBeInTheDocument()
+    expect(within(card as HTMLElement).queryByText(/mixed/i)).toBeNull()
+    expect(within(card as HTMLElement).getByText('Machine Learning')).toHaveAttribute('title', 'ml')
+    expect(within(card as HTMLElement).getByText('Fallback')).toBeInTheDocument()
   })
 
   // Review F6: a QA lead's hint or a replayed human correction is not an engine. A rules-only stage with
   // them still reads "rules"; a real model + rules split names the correction as "corrected".
-  it('D-156 F6: a hint or a correction never makes a stage mixed; a mixed split names it "corrected"', async () => {
+  it('D-156 F6: a hint or a correction never makes a stage mixed; a mixed split names it "Human review"', async () => {
     const stage = {
       status: 'completed', started_at: null, completed_at: null, duration_seconds: 4, fallback_used: false,
       fallback_reason: null, route_rationale: null, error_category: null, skipped_reason: null,
@@ -560,9 +563,9 @@ describe('DeepInvestigationPage — only what it really does', () => {
       },
     })
     const card = screen.getByRole('heading', { name: 'Model routing' }).closest('.card') as HTMLElement
-    expect(within(card).getByText('rules')).toBeInTheDocument()
-    expect(within(card).queryByText(/hint/)).toBeNull()
-    expect(within(card).getByText('1 model · 2 rules · 1 corrected')).toBeInTheDocument()
+    expect(within(card).getByText('Rules-Based')).toBeInTheDocument()
+    expect(within(card).queryByText(/hint/i)).toBeNull()
+    expect(within(card).getByText('1 LLM (AI Agent) · 2 Rules-Based · 1 Human review')).toBeInTheDocument()
   })
 
   // W14 AGT-07: "Run on selection" is real now (the run configuration; the case below posts its failure ids).

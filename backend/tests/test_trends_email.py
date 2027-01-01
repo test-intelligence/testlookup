@@ -208,11 +208,11 @@ def test_a_relay_that_cannot_send_is_503_before_anything_is_sent(world, monkeypa
     world.stored = stored
     response = _post(world)
     assert response.status_code == 503, response.text
-    assert response.json()["detail"] == "Email is not configured — Settings › Notifications."
+    assert response.json()["detail"] == "Email is not configured — Admin → Integrations → Email (SMTP) & channels."
     assert world.sent == [] and world.ledger == [] and world.db.commits == 0
     availability = world.client.get(PATH + "/availability").json()
     assert availability == {"available": False, "code": "not_configured",
-                            "reason": "Email is not configured — Settings › Notifications."}
+                            "reason": "Email is not configured — Admin → Integrations → Email (SMTP) & channels."}
 
 
 def test_availability_answers_true_for_a_usable_relay(world):

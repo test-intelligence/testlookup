@@ -23,6 +23,7 @@ import FixAttemptsSection from '@/components/fixer/FixAttemptsSection'
 import { formatDateTime, formatDuration, formatNumber } from '@/utils/formatters'
 import PageHeader from '@/components/ui/PageHeader'
 import { helpTopicParam } from '@/components/help/helpTopics'
+import { TONE_PAINT, type Tone } from '@/components/ui/tonePaint'
 
 const HELP_TOPIC = helpTopicParam('/settings/agent-activity')
 
@@ -32,14 +33,15 @@ const PAGE_SIZE = 50
 const KNOWN_AGENTS = ['investigator', 'fixer']
 
 function StatusChip({ status }: { status: string }) {
-  const tone =
-    status === 'completed' ? { color: 'var(--status-passed)' }
-    : status === 'failed' ? { color: 'var(--gate-no-go)' }
-    : status === 'cancelled' ? { color: 'var(--color-text-faint)' }
-    : { color: 'var(--color-accent)' }
+  // Issue 986: the word takes the tone's ink, the dot its solid hue.
+  const tone: Tone =
+    status === 'completed' ? 'good'
+    : status === 'failed' ? 'bad'
+    : status === 'cancelled' ? 'quiet'
+    : 'info'
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs capitalize" style={tone}>
-      <i aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: 'currentColor' }} />
+    <span data-agent-run-status={status} className="inline-flex items-center gap-1.5 text-xs capitalize" style={{ color: TONE_PAINT[tone].ink }}>
+      <i aria-hidden data-status-dot="" style={{ width: 6, height: 6, borderRadius: 999, background: TONE_PAINT[tone].hue }} />
       {status}
     </span>
   )
@@ -198,7 +200,7 @@ export default function AgentActivityPage() {
           style={{ borderColor: 'var(--gate-conditional-border)', background: 'var(--gate-conditional-bg)' }}
         >
           <ShieldAlert className="h-4 w-4 flex-shrink-0" style={{ color: 'var(--gate-conditional)' }} />
-          <p className="text-sm m-0" style={{ color: 'var(--gate-conditional)' }}>
+          <p className="text-sm m-0" style={{ color: TONE_PAINT.warn.ink }}>
             The activity ledger is per-project — select a specific project from the top bar.
           </p>
         </div>
@@ -213,7 +215,7 @@ export default function AgentActivityPage() {
           <p className="text-sm text-[var(--color-text-muted)] m-0 max-w-[52ch]">
             Every run by a governed AI agent — like the Investigator — lands here with its trigger, mode, token/cost
             spend, and the actions it proposed or took. Trigger an investigation from the Deep Investigation page, or
-            enable auto-triggers under Settings → AI Agents.
+            enable auto-triggers under Admin → AI → AI agents.
           </p>
         </div>
       ) : (

@@ -104,7 +104,7 @@ async def test_the_key_of_a_switched_off_owner_stops(sessions, project):
     gone = await make_user(sessions, UserRole.QA_ENGINEER, project, is_active=False)
     await _key(sessions, gone, project)
     code, detail = await _refusal(sessions)
-    assert code == 401 and "owner" in detail
+    assert code == 401 and "account that owns this API key" in detail
 
 
 @pytest.mark.parametrize("instance,in_project", [
@@ -120,7 +120,7 @@ async def test_a_key_sends_events_only_while_its_owner_may_submit_results(sessio
         with pytest.raises(HTTPException) as refused:
             async with sessions() as db:
                 await read(db, KEY)
-        assert refused.value.status_code == 403 and "QA_ENGINEER" in refused.value.detail
+        assert refused.value.status_code == 403 and "QA Engineer role" in refused.value.detail
     assert await _last_used(sessions, key.id) is None
 
 

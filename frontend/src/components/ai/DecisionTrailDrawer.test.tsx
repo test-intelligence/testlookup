@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { decisionTrailService } from '@/services/decisionTrailService'
 import type { DecisionTrailResponse, PerTestRouting, StageDecisionSummary } from '@/types/decisionTrail'
 import DecisionTrailDrawer from './DecisionTrailDrawer'
+import { STORED_VOCABULARIES, findStoredValues } from '@/test/storedValues'
 
 vi.mock('@/services/decisionTrailService', () => ({ decisionTrailService: { get: vi.fn() } }))
 const get = vi.mocked(decisionTrailService.get)
@@ -104,7 +105,8 @@ describe('DecisionTrailDrawer', () => {
     render(ui())
     expect(await screen.findByText('$0.0123')).toBeInTheDocument()
     expect(screen.getByText('12,345')).toBeInTheDocument()
-    expect(screen.getByTitle('2 tests routed via rules')).toBeInTheDocument()
+    // Issue 998: the engine by its one name; the stored mode only in the title.
+    expect(screen.getByTitle('2 tests answered by Rules-Based (rules)')).toHaveTextContent('Rules-Based×2')
     expect(stageNames()).toEqual(['triage', 'cluster', 'report'])
     expect(screen.getByText('2.35s')).toBeInTheDocument()
     expect(screen.getByText('conf: 80')).toBeInTheDocument()
@@ -114,8 +116,45 @@ describe('DecisionTrailDrawer', () => {
     // A zero cost earns no badge; the one stage that spent money has it.
     expect(screen.getByText('$0.0020')).toBeInTheDocument()
     expect(screen.queryByText('$0.0000')).toBeNull()
-    expect(screen.getByText('Rejected: rules, ml')).toBeInTheDocument()
+    expect(screen.getByText('Rejected: Rules-Based, Machine Learning')).toBeInTheDocument()
     expect(screen.getByText('abcdefgh')).toBeInTheDocument()
+  })
+
+  // Issue 998 (the place PR 1003 left): the trail printed the engine as stored (`rules×2`, `mode: mixed`,
+  // `path: fast`, a table cell `llm`, `Rejected: rules, ml`). Every engine the types and the label map declare,
+  // in every place the drawer prints one, must read as its one name.
+  it('issue 998: every engine reads as its one name in the mix, the stage pills, the choices and the table', async () => {
+    const engines = [...STORED_VOCABULARIES.analysisEngines]
+    get.mockResolvedValue(trail({
+      mode_distribution: Object.fromEntries(engines.map((engine, index) => [engine, index + 1])),
+      stages: engines.map((engine, index) => stage({
+        stage_name: `Stage ${index + 1}`, analysis_mode: engine, execution_path: engines[(index + 1) % engines.length],
+        decision_log: [{
+          at: '', decision_point: 'Engine', chosen: engine, rationale: 'Chosen for this failure',
+          alternatives: engines.filter((other) => other !== engine).slice(0, 3),
+        }],
+      })),
+      workflow_events: engines.map((engine) => ({
+        at: '', decision_point: 'Engine', chosen: engine, rationale: 'Chosen for this run', alternatives: [engines[0]],
+      })),
+      per_test: engines.map((engine, index) => row({
+        test_case_id: `case-${index}`, test_name: `Checkout step ${index + 1}`, analysis_mode: engine,
+        fallback_from: engines[(index + 2) % engines.length],
+      })),
+    }))
+    render(ui())
+    await screen.findByText('$0.0123')
+    const drawer = screen.getByRole('region', { name: 'Decision trail' })
+    // Positive controls: the names are on the page, the stored key one hover away.
+    const count = engines.indexOf('rules') + 1
+    expect(screen.getByTitle(`${count} ${count === 1 ? 'test' : 'tests'} answered by Rules-Based (rules)`)).toHaveTextContent(`Rules-Based×${count}`)
+    expect(within(drawer).getAllByText('Engine: Machine Learning').length).toBeGreaterThan(0)
+    expect(within(drawer).getAllByText('Path: Full investigation')[0]).toHaveAttribute('title', 'react_agent')
+    expect(within(screen.getByRole('table')).getAllByText('LLM (AI Agent)').length).toBeGreaterThan(0)
+    expect(testRows()).toHaveLength(engines.length)
+    // No engine is printed as stored, anywhere in the drawer.
+    const found = findStoredValues(drawer).filter((hit) => (STORED_VOCABULARIES.analysisEngines as readonly string[]).includes(hit.value))
+    expect(found, found.map((hit) => `${hit.value} in "${hit.where}"`).join('\n')).toEqual([])
   })
 
   it('takes focus to the search box once the trail is there', async () => {
@@ -130,7 +169,7 @@ describe('DecisionTrailDrawer', () => {
     expect(testRows()).toEqual([
       expect.stringContaining('fallback cart'), expect.stringContaining('slow checkout'), expect.stringContaining('quick login'),
     ])
-    expect(screen.getByText('llm → rules')).toBeInTheDocument()
+    expect(screen.getByText('LLM (AI Agent) → Rules-Based')).toBeInTheDocument()
     expect(screen.getByText(/1 test fell back from the requested engine/)).toBeInTheDocument()
   })
 

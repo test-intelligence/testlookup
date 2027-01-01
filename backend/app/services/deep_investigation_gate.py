@@ -1,6 +1,6 @@
 """AIC-01: one gate for every path that starts a deep investigation.
 
-The Settings > AI "Deep Investigation" checkbox (``deep_investigation_enabled``)
+The Admin → AI → AI configuration "Deep Investigation" checkbox (``deep_investigation_enabled``)
 and the analysis mode used to be read from the ENVIRONMENT only by the single
 trigger route, and not at all by the bulk route, the generic pipeline trigger
 (``workflow_id: "deep"``) or a manual retry that re-runs a deep pipeline. A
@@ -8,8 +8,8 @@ stored "off" therefore changed nothing, and the UI offered a button that the
 runtime either refused for a different reason or ran anyway.
 
 Every one of those routes now calls :func:`require_deep_investigation` BEFORE
-anything is queued. The decision reads the effective configuration (Settings >
-AI over env, in both directions) through the request's own session only: a
+anything is queued. The decision reads the effective configuration (Admin → AI →
+AI configuration over env, in both directions) through the request's own session only: a
 guarded handler holds one connection of a 2+1 pool, and a second session here
 stalls for 30 s (``tests/regression/test_deep_investigation_uses_one_connection.py``).
 
@@ -39,7 +39,7 @@ REASON_DISABLED = "disabled"
 
 # Exact text (contract W04 §2.2).
 MESSAGE_DISABLED = (
-    "Deep investigation is disabled in Settings › AI. Ask an administrator to enable it."
+    "Deep investigation is disabled in Admin → AI → AI configuration. Ask an administrator to enable it."
 )
 
 

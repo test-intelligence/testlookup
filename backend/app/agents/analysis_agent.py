@@ -171,7 +171,7 @@ def _hash_json(value: object) -> str:
 def _frozen_model_field(state: dict, key: str, default: Any) -> Any:
     """``provider``/``model`` from the pipeline's frozen mode snapshot.
 
-    W04 AIC-04: the snapshot records the EFFECTIVE values (Settings > AI over
+    W04 AIC-04: the snapshot records the EFFECTIVE values (Admin → AI → AI configuration over
     env). A state without one (direct callers, unit harnesses) keeps the env
     value it always recorded.
     """

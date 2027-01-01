@@ -93,7 +93,7 @@ describe('TestAIHistoryStrip', () => {
     expect(all.map((c) => c.dataset.runId)).toEqual(['run-1', 'run-2', 'run-4'])
     expect(all.map((c) => c.dataset.category)).toEqual(['INFRASTRUCTURE', 'INFRASTRUCTURE', 'PRODUCT_BUG'])
     expect(all.map((c) => c.textContent)).toEqual(['INFRASTRUCTURE 45%', 'INFRASTRUCTURE 40%', 'PRODUCT_BUG 85%'])
-    expect(all[2].title).toBe('Run #4 - PRODUCT_BUG 85% - LLM llama3.1')
+    expect(all[2].title).toBe('Run #4 - PRODUCT_BUG 85% - LLM (AI Agent) llama3.1')
     // W29a UIX-02: the words are neutral text; the category's colour is a mark from the one taxonomy map.
     for (const chip of all) {
       expect(chip.className).toContain('text-[var(--color-text-secondary)]')
@@ -149,7 +149,7 @@ describe('TestAIHistoryStrip', () => {
     const popover = container.querySelector('[data-test-ai-popover]') as HTMLElement
     expect(popover).not.toBeNull()
     expect(hookCalls[hookCalls.length - 1]).toEqual(['run-4', 't4'])
-    expect(within(popover).getByText('v1 rules · v2 LLM · v3 human correction (anna)')).toBeInTheDocument()
+    expect(within(popover).getByText('v1 Rules-Based · v2 LLM (AI Agent) · v3 human correction (anna)')).toBeInTheDocument()
     expect(Array.from(popover.querySelectorAll('[data-test-ai-version]')).map((li) => li.getAttribute('data-version'))).toEqual(['1', '2', '3'])
     expect(within(popover).getByRole('link', { name: /Open this run's result/ })).toHaveAttribute('href', '/runs/run-4/tests/t4')
     expect(chips(container)[2]).toHaveAttribute('aria-pressed', 'true')

@@ -2427,7 +2427,7 @@ function LastRunCell({ status, at }: { status: string | undefined; at: string | 
   }
   // Only a person records this one, in a test plan.
   if (s === 'blocked') {
-    return <span className="text-xs" style={{ color: RESULT_STATUS_TOKEN.broken.hue }}>BLOCKED · {ageLabel}</span>
+    return <span className="text-xs" style={{ color: RESULT_STATUS_TOKEN.broken.ink }}>BLOCKED · {ageLabel}</span>
   }
   return <span className="text-xs text-[var(--color-text-muted)]">{m < 1 ? ageLabel : `${ageLabel} ago`}</span>
 }

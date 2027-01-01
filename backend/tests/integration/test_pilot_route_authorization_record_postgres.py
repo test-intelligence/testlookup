@@ -66,6 +66,14 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 pytest.importorskip("asyncpg")
 pytest.importorskip("httpx")
+
+
+def _role_refusal(floor: str, **where) -> str:
+    """The API's sentence for a caller below ``floor`` (issue 983: the role by name, and who can change it)."""
+    from app.core.refusal_wording import role_needed_detail
+    from app.models.postgres import UserRole
+
+    return role_needed_detail(UserRole(floor), **where)
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 GOLDEN = Path(__file__).parent / "golden" / "pilot_route_authorization_record.json"
@@ -607,17 +615,13 @@ async def test_a_non_member_gets_404_for_a_run_and_403_for_the_rest(world):
 
 async def test_a_read_and_a_write_both_take_the_lower_of_the_two_roles(world):
     w = world
-    lower = (
-        " role for this project. Your role in this project is lower; "
-        "ask a project QA lead or an administrator to raise it."
-    )
-    assert await ask(w, "triage_evidence", "tester") == (403, "Requires at least QA_ENGINEER role")
+    assert await ask(w, "triage_evidence", "tester") == (403, "This needs the QA Engineer role or higher. Ask an administrator to change your role.")
     # A QA engineer on the instance who is a VIEWER in P reads and writes there as a viewer.
     for route, floor in (
         ("triage_evidence", "QA_ENGINEER"), ("analyze", "QA_ENGINEER"), ("dismiss_stale", "QA_ENGINEER"),
         ("ai_generate", "TESTER"),
     ):
-        assert await ask(w, route, "engineer_viewer_here") == (403, f"Requires at least {floor}{lower}"), route
+        assert await ask(w, route, "engineer_viewer_here") == (403, _role_refusal(floor, in_project=True)), route
         assert (await ask(w, route, "engineer"))[0] < 300, route
 
 
@@ -685,7 +689,7 @@ async def test_a_scoped_key_reads_with_project_read_and_writes_with_project_writ
         )
         assert await ask(w, route, without) == (403, refusal), route
         # With the scope the key does what its owner, a QA engineer of P, may do.
-        expected = (403, "Requires at least QA_LEAD role") if route == "gate_evaluate" else None
+        expected = (403, "This needs the QA Lead role or higher. Ask an administrator to change your role.") if route == "gate_evaluate" else None
         answer = await ask(w, route, holding)
         assert (answer == expected) if expected else (answer[0] < 300), (route, answer)
     # A search that saves nothing is still a POST: it needs the write scope.
@@ -712,19 +716,19 @@ async def test_an_agent_key_ranks_as_a_viewer_whatever_scope_it_holds(world):
     w = world
     for route in ("run_tests", "gate", "gate_evidence", "case_read"):
         assert await ask(w, route, "agent_read") == (200, None), route
-    assert await ask(w, "triage_evidence", "agent_read") == (403, "Requires at least QA_ENGINEER role")
+    assert await ask(w, "triage_evidence", "agent_read") == (403, "This needs the QA Engineer role or higher. Ask an administrator to change your role.")
     for route, floor in (
         ("analyze", "QA_ENGINEER"), ("rag_retrieve", "QA_ENGINEER"), ("rag_generate", "QA_ENGINEER"),
         ("ai_generate", "TESTER"), ("dismiss_stale", "QA_ENGINEER"),
     ):
         assert (await ask(w, route, "agent_read"))[0] == 403, route  # no write scope
         # Holding the write scope changes the reason, not the answer: the role refuses.
-        assert await ask(w, route, "agent_write") == (403, f"Requires at least {floor} role"), route
+        assert await ask(w, route, "agent_write") == (403, _role_refusal(floor)), route
 
 
 async def test_an_ingest_agent_streams_but_cannot_upload_and_an_agent_rates_but_cannot_correct(world):
     w = world
-    role_refusal = (403, "Requires at least QA_ENGINEER role to submit test results")
+    role_refusal = (403, "This needs the QA Engineer role or higher to submit test results. Ask an administrator to change your role.")
     assert await ask(w, "stream_ingest", "agent_stream") == (422, "invalid run_id")  # admitted: the service answered
     assert await ask(w, "ingest_file", "agent_stream") == role_refusal
     # The other way to start a live run, opening a session, asks for the role too: the grant opens one route.
@@ -757,7 +761,10 @@ async def test_the_ingest_grant_is_asked_when_a_key_is_made_and_again_on_every_s
     assert taken.status_code == 200, taken.text
     try:
         assert await ask(w, "stream_ingest", "agent_stream") == (
-            403, "Requires the 'run.ingest' permission in this project (held by: QA_ENGINEER, QA_LEAD, ADMIN, DEVELOPER)",
+            403, (
+                "This needs the 'run.ingest' permission in this project (ingest, upload or stream test results), "
+                "which your role does not include. Roles that include it: QA Engineer, QA Lead, Admin, Developer."
+            ),
         )
         assert await ask(w, "upload_status", "agent_stream") == (200, None)
     finally:
@@ -768,11 +775,11 @@ async def test_the_ingest_grant_is_asked_when_a_key_is_made_and_again_on_every_s
 
 async def test_the_streaming_route_asks_about_the_keys_owner_as_the_upload_route_does(world):
     w = world
-    below = "Requires at least QA_ENGINEER role to submit test results"
+    below = "This needs the QA Engineer role or higher to submit test results. Ask an administrator to change your role."
     for owner, upload_refusal, stream_refusal in (
         ("tester", below, below),  # a TESTER in P
         ("removed_member", "You do not have access to this project",  # not a member of P
-         "Requires at least QA_ENGINEER role in this project to submit test results"),
+         "This needs the QA Engineer role or higher in this project to submit test results. Your role in this project is lower; ask a project QA lead or an administrator to raise it."),
     ):
         key = await w.another_key(owner, ["stream:write"])  # bound to P
         assert await ask(w, "ingest_file", owner, key) == (403, upload_refusal), owner

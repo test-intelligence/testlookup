@@ -58,7 +58,7 @@ for (const [width, height] of [[1440, 900], [1280, 900]] as const) {
       const { api, errors } = await openRollout(page, `/runs/${RUN_ID}?tab=changes`, { handlers: world.handlers, ready: changesReady })
       const reason = card(page).locator('[data-commit-range-reason]')
       await expect(reason).toContainText(NO_INTEGRATION_LINE)
-      await expect(reason.getByRole('link', { name: 'Connect GitHub in Settings › GitHub' })).toHaveAttribute('href', '/settings/github')
+      await expect(reason.getByRole('link', { name: 'Connect GitHub in Admin → Integrations → GitHub' })).toHaveAttribute('href', '/settings/github')
       await expect(card(page).getByText(/^Commits since/)).toHaveCount(0)
       await expectCardFits(page, width, 'no integration')
       await networkQuiet(page, api)

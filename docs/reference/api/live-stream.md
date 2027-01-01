@@ -10,7 +10,7 @@ List Active Sessions
 
 
 
-Source: [backend/app/routers/stream.py:345](../../../backend/app/routers/stream.py#L345).
+Source: [backend/app/routers/stream.py:346](../../../backend/app/routers/stream.py#L346).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -139,7 +139,7 @@ Ingest Event Batch
 
 
 
-Source: [backend/app/routers/stream.py:219](../../../backend/app/routers/stream.py#L219).
+Source: [backend/app/routers/stream.py:220](../../../backend/app/routers/stream.py#L220).
 
 Dependency chain: .
 
@@ -216,7 +216,7 @@ session's project, and the body ``run_id`` must be the session's own. The
 exchanges were already cut and redacted by the model; the store redacts
 them again (idempotent) and never fails the request on a Mongo error.
 
-Source: [backend/app/routers/stream.py:287](../../../backend/app/routers/stream.py#L287).
+Source: [backend/app/routers/stream.py:288](../../../backend/app/routers/stream.py#L288).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_db`.
 
@@ -309,7 +309,7 @@ can derive ``project_id`` itself) and carry the ``stream:write`` scope.
 The first call for a given ``run_id`` auto-creates a live session;
 subsequent calls reuse it.
 
-Source: [backend/app/routers/stream.py:242](../../../backend/app/routers/stream.py#L242).
+Source: [backend/app/routers/stream.py:243](../../../backend/app/routers/stream.py#L243).
 
 Dependency chain: `get_db`, `get_streaming_api_key_context`.
 
@@ -385,7 +385,7 @@ Create Session
 
 
 
-Source: [backend/app/routers/stream.py:115](../../../backend/app/routers/stream.py#L115).
+Source: [backend/app/routers/stream.py:116](../../../backend/app/routers/stream.py#L116).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_db`.
 
@@ -398,7 +398,7 @@ payload: LiveSessionCreate, db: AsyncSession=Depends(get_db), auth: tuple[User, 
 Direct handler error branches (dependency/service errors can add others):
 
 ```python
-HTTPException(status_code=403, detail='Inactive user account')
+HTTPException(status_code=403, detail=ACCOUNT_DEACTIVATED_DETAIL)
 ```
 
 ### Declared wire contract
@@ -472,7 +472,7 @@ Close Session
 
 
 
-Source: [backend/app/routers/stream.py:177](../../../backend/app/routers/stream.py#L177).
+Source: [backend/app/routers/stream.py:178](../../../backend/app/routers/stream.py#L178).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_db`.
 
@@ -549,7 +549,7 @@ A scoped key needs ``project:read``/``project:admin``, ``project:write``,
 or a project-bound ``stream:write`` grant. The service then checks the
 resolved session project against the key binding or caller membership.
 
-Source: [backend/app/routers/stream.py:154](../../../backend/app/routers/stream.py#L154).
+Source: [backend/app/routers/stream.py:155](../../../backend/app/routers/stream.py#L155).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_db`.
 
@@ -635,7 +635,7 @@ Sse Stream
 
 
 
-Source: [backend/app/routers/stream.py:450](../../../backend/app/routers/stream.py#L450).
+Source: [backend/app/routers/stream.py:451](../../../backend/app/routers/stream.py#L451).
 
 Dependency chain: `sse_bearer_token`.
 

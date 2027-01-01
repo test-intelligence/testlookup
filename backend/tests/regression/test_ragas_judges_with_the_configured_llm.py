@@ -211,7 +211,7 @@ def configured_anthropic(monkeypatch, fake_redis):
 
     class ChatOpenAIMustNotBeBuilt:
         def __init__(self, *_a, **_k):
-            raise AssertionError("an OpenAI judge was built; Settings > AI names Anthropic")
+            raise AssertionError("an OpenAI judge was built; Admin → AI → AI configuration names Anthropic")
 
     # get_llm imports the SDK inside its branch, so a stand-in module is enough.
     anthropic_sdk = types.ModuleType("langchain_anthropic")

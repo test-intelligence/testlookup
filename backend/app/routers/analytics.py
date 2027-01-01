@@ -34,6 +34,8 @@ from app.models.schemas import (
     DefectIntakeResponse,
     NotifyTestOwnerRequest,
     NotifyTestOwnerResponse,
+    UndoClassifyUncategorizedRequest,
+    UndoClassifyUncategorizedResponse,
 )
 from app.services import analytics_service, chart_data_service
 from app.services.analytics_meta import build_meta, ignored, utc_day_window_start, with_meta
@@ -905,35 +907,53 @@ async def notify_suite_owner(
 # ── Bulk classify uncategorized failures ──────────────────────────────────
 
 
-async def _uncategorized_failure_ids(db: AsyncSession, current_user: User, payload: ClassifyUncategorizedRequest) -> list:
-    """The test case ids ``POST /classify-uncategorized`` would tag: failing or
+async def _require_classify_project(db: AsyncSession, current_user: User, project_id) -> None:
+    """The project check of the bulk classification, its preview and its undo:
+    one rule, so none of the three reaches a project another refuses."""
+    accessible = await get_accessible_project_ids(db, current_user)
+    if accessible is not None and project_id not in accessible:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have access to this project",
+        )
+
+
+async def _uncategorized_failures(db: AsyncSession, payload: ClassifyUncategorizedRequest) -> list:
+    """The failures ``POST /classify-uncategorized`` would tag: failing or
     broken cases in the project's window (and suite, when given) with no
     category yet. The write and its preview both read THIS, so the count the
-    question shows is the count the write changes (issue 981)."""
+    question shows is the count the write changes (issue 981). It checks
+    nobody: each caller runs ``_require_classify_project`` first.
+
+    One row per test case: its id, its category and who set it as they stand
+    now, the id of the analysis behind it (None without one) and that
+    analysis's category. The last four are what an undo puts back."""
     from datetime import datetime, timedelta, timezone
 
     from app.models.postgres import (
+        AIAnalysis,
         FailureCategory,
         TestCase,
         TestRun,
         TestStatus,
     )
 
-    accessible = await get_accessible_project_ids(db, current_user)
-    if accessible is not None and payload.project_id not in accessible:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You do not have access to this project",
-        )
-
     cutoff = datetime.now(timezone.utc) - timedelta(days=max(1, payload.days))
 
     # Failing/broken cases without a confident category, scoped to the user's
     # project+window (+ optional suite). Done as a SELECT so the write can
-    # mirror the update onto AIAnalysis.
+    # mirror the update onto AIAnalysis. ``ai_analysis.test_case_id`` is
+    # unique, so the outer join adds no row.
     select_stmt = (
-        select(TestCase.id)
+        select(
+            TestCase.id,
+            TestCase.failure_category,
+            TestCase.failure_category_source,
+            AIAnalysis.id,
+            AIAnalysis.failure_category,
+        )
         .join(TestRun, TestCase.test_run_id == TestRun.id)
+        .outerjoin(AIAnalysis, AIAnalysis.test_case_id == TestCase.id)
         .where(
             TestRun.project_id == payload.project_id,
             TestRun.created_at >= cutoff,
@@ -947,7 +967,7 @@ async def _uncategorized_failure_ids(db: AsyncSession, current_user: User, paylo
     if payload.suite_name:
         select_stmt = select_stmt.where(TestCase.suite_name == payload.suite_name)
 
-    return [row[0] for row in (await db.execute(select_stmt)).all()]
+    return list((await db.execute(select_stmt)).all())
 
 
 # activity: none -- a preview: it counts what the write below would tag and writes nothing.
@@ -961,9 +981,10 @@ async def preview_classify_uncategorized_failures(
     """Count what ``POST /classify-uncategorized`` would tag for the same body,
     and write nothing. The Failures page asks this before the bulk write so
     its confirmation can name the number of failures (issue 981)."""
-    tc_ids = await _uncategorized_failure_ids(db, current_user, payload)
+    await _require_classify_project(db, current_user, payload.project_id)
+    failures = await _uncategorized_failures(db, payload)
     return ClassifyUncategorizedPreviewResponse(
-        would_update=len(tc_ids),
+        would_update=len(failures),
         category=payload.category.value,
         project_id=payload.project_id,
         days=payload.days,
@@ -987,12 +1008,18 @@ async def classify_uncategorized_failures(
 
     Used by the Failures page "Classify" CTA when the AI classifier left a
     large chunk of failures uncategorized — lets the user tag them all in
-    one shot rather than per-test."""
+    one shot rather than per-test.
+
+    The answer carries ``undo_token``: ``POST /classify-uncategorized/undo``
+    takes back exactly what this call tagged (issue 981)."""
     from sqlalchemy import update
 
     from app.models.postgres import AIAnalysis
+    from app.services import classify_undo_service
 
-    tc_ids = await _uncategorized_failure_ids(db, current_user, payload)
+    await _require_classify_project(db, current_user, payload.project_id)
+    failures = await _uncategorized_failures(db, payload)
+    tc_ids = [row[0] for row in failures]
     if not tc_ids:
         return ClassifyUncategorizedResponse(
             updated=0,
@@ -1029,12 +1056,94 @@ async def classify_uncategorized_failures(
 
     await bump_analytics_epoch(payload.project_id)
 
+    # Issue 981: what the write replaced, kept for an hour so this one call can
+    # be undone. After the commit: an undo is never offered for a write that
+    # did not happen.
+    offer = await classify_undo_service.remember(
+        project_id=payload.project_id,
+        actor_user_id=current_user.id,
+        category=new_category,
+        rows=[
+            classify_undo_service.PriorRow(
+                test_case_id=row[0],
+                category=row[1],
+                source=row[2],
+                has_analysis=row[3] is not None,
+                analysis_category=row[4],
+            )
+            for row in failures
+        ],
+    )
+
     return ClassifyUncategorizedResponse(
         updated=len(tc_ids),
         category=new_category,
         project_id=payload.project_id,
         days=payload.days,
         suite_name=payload.suite_name,
+        undo_token=offer.token if offer else None,
+        undo_expires_in_seconds=offer.expires_in_seconds if offer else None,
+    )
+
+
+@router.post("/classify-uncategorized/undo", response_model=UndoClassifyUncategorizedResponse)
+async def undo_classify_uncategorized_failures(
+    payload: UndoClassifyUncategorizedRequest,
+    db: AsyncSession = Depends(get_db),
+    # The same role as the write it takes back.
+    current_user: User = Depends(require_role(UserRole.QA_ENGINEER)),
+):
+    """Take back ONE ``POST /classify-uncategorized``: return to uncategorised
+    the failures that call tagged, and put the category of their analyses back.
+
+    The server holds what the call tagged, under the ``undo_token`` it
+    answered with, for an hour; the body names no test. A failure whose
+    category was changed again since (by a person or by a later analysis) is
+    left as it is and counted in ``left_unchanged``. Only the person who
+    tagged can undo, in the same project and with the same role; a token that
+    is unknown, expired, already used, or another project's or person's
+    answers 404 and changes nothing."""
+    from app.services import classify_undo_service
+
+    await _require_classify_project(db, current_user, payload.project_id)
+
+    try:
+        batch = await classify_undo_service.load(payload.undo_token)
+    except classify_undo_service.UndoStoreUnavailable:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Undo is not available right now. Try again in a moment.",
+        )
+    if (
+        batch is None
+        or batch.project_id != payload.project_id
+        or batch.actor_user_id != current_user.id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="This classification can no longer be undone.",
+        )
+
+    reverted = await classify_undo_service.revert(db, batch)
+    # AIH-01: the analyses put back get a version too, as the reclassify gave
+    # them one (the same writer: flush only, never fails the undo).
+    from app.services.ai_history_service import stage_bulk_reclassify_versions
+
+    await stage_bulk_reclassify_versions(
+        db, reverted.analysis_test_case_ids, actor_user_id=current_user.id,
+    )
+    # VIZ-212: commit, then bump the epoch, as the write does.
+    await db.commit()
+    from app.services.cache_service import bump_analytics_epoch
+
+    await bump_analytics_epoch(payload.project_id)
+    await classify_undo_service.forget(batch.token)
+
+    return UndoClassifyUncategorizedResponse(
+        reverted=len(reverted.test_case_ids),
+        left_unchanged=batch.size - len(reverted.test_case_ids),
+        category=batch.category,
+        project_id=payload.project_id,
     )
 
 

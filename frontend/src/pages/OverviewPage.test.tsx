@@ -6,6 +6,7 @@ import { FIRST_RUN_DISMISS_KEY, firstRunDismissKey } from '@/components/onboardi
 
 import OverviewPage from './OverviewPage'
 import { KPI_STRIP_COLUMNS } from '@/components/ui/KpiStrip'
+import { DECISION_LABEL } from '@/components/ui/statusVocabulary'
 
 // W17 DEV-02: the first-run guide asks for the deployment's CLI wheel; none here.
 vi.mock('@/hooks/useCliWheel', () => ({ useCliWheel: () => ({ data: undefined }) }))
@@ -1695,7 +1696,8 @@ describe('OverviewPage — HON-07: the verdict copy promises only the readiness 
 
   it.each([
     ['GO', { release_readiness: 'GREEN' }, /reads Go across 40 test executions/],
-    ['WATCH', { release_readiness_band: 'yellow' }, /reads Go with watch across 40 test executions/],
+    // Issue 992: the yellow band is a Go; its extra fact is its own sentence (it read "Go with watch").
+    ['WATCH', { release_readiness_band: 'yellow' }, /reads Go across 40 test executions\. The pass rate sits one band below the top\./],
     ['CONDITIONAL', { release_readiness: 'AMBER' }, /reads Conditional/],
     ['NO_GO with new failures', { release_readiness: 'RED', new_failures_24h: { value: 2 } }, /2 new failures in the last 24 h\. The readiness band for the last 30 days reads No-Go/],
     ['NO_GO without new failures', { release_readiness: 'RED' }, /still reads No-Go: the pass rate, open defects or flaky tests hold it there/],
@@ -1707,6 +1709,67 @@ describe('OverviewPage — HON-07: the verdict copy promises only the readiness 
     expect(details).not.toHaveTextContent(/quality gates passed/i)
     expect(details).not.toHaveTextContent(/override/i)
     expect(details).not.toHaveTextContent(/merg(e|ing) to/i)
+  })
+})
+
+// Issue 992: one verdict vocabulary. The headline pill is Go / Conditional / No-Go, or Pending while nothing is
+// decided; the yellow band read "go with watch", a fourth verdict no other page has.
+describe('OverviewPage — the headline verdict is one of the shared words (issue 992)', () => {
+  async function renderBanner(summary: Record<string, unknown>) {
+    const { useDashboardSummary, useTrendData } = await import('@/hooks/useMetrics')
+    mockDashboardData(useDashboardSummary, useTrendData)
+    ;(useDashboardSummary as ReturnType<typeof vi.fn>).mockReturnValue({
+      data: {
+        total_executions_7d: { value: 40 },
+        avg_pass_rate_7d: { value: 96 },
+        active_defects: { value: 0 },
+        flaky_test_count: { value: 0 },
+        new_failures_24h: { value: 0 },
+        avg_duration_ms: { value: 1000 },
+        ...summary,
+      },
+      isLoading: false,
+    })
+    render(
+      <MemoryRouter initialEntries={['/overview']}>
+        <Routes>
+          <Route path="/overview" element={<OverviewPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    return findBanner()
+  }
+
+  it.each([
+    ['green', 'go', 'Go'],
+    ['yellow', 'go', 'Go'],
+    ['orange', 'conditional', 'Conditional'],
+    ['red', 'no_go', 'No-Go'],
+  ] as const)('the %s band: the pill says %s -> "%s", and no other verdict word is on the banner', async (band, state, word) => {
+    const banner = await renderBanner({ release_readiness_band: band })
+    expect(banner).toHaveAttribute('data-status-banner', state)
+    expect((banner.querySelector('[data-banner-pill]') as HTMLElement).textContent).toBe(word)
+    expect(Object.values(DECISION_LABEL)).toContain(word)
+    expect(banner).not.toHaveTextContent(/watch/i)
+    // The verdict word is printed once, by the pill: the words after it are a plain phrase.
+    const afterPill = (banner.textContent ?? '').replace(word, '')
+    expect(afterPill).not.toMatch(/\b(Go|Conditional|No-Go|Pending)\b/i)
+  })
+
+  it('the yellow band is a Go with one more fact, in the banner and in "How this verdict is decided"', async () => {
+    const banner = await renderBanner({ release_readiness_band: 'yellow' })
+    expect(banner).toHaveTextContent('release cleared, pass rate one band below the top')
+    const details = await openVerdictDetails()
+    expect(details).not.toHaveTextContent(/watch/i)
+    expect(details.querySelector('[data-verdict-note]')).toHaveTextContent(/^The pass rate sits one band below the top\.$/)
+  })
+
+  it('nothing decided yet is Pending, not a verdict', async () => {
+    // A project that has runs, none in the window: the banner is drawn and has nothing to grade.
+    pastRunOnly()
+    const banner = await renderBanner({ total_executions_7d: { value: 0 } })
+    expect(banner).toHaveAttribute('data-status-banner', 'pending')
+    expect((banner.querySelector('[data-banner-pill]') as HTMLElement).textContent).toBe('Pending')
   })
 })
 

@@ -15,6 +15,7 @@ from app.core.deps import (
     require_role,
     resolve_project_scope,
 )
+from app.core.refusal_wording import role_needed_detail
 from app.models.postgres import UserRole
 
 
@@ -117,7 +118,7 @@ async def test_below_qa_lead_a_bound_key_is_judged_by_its_role_alone(role):
     with pytest.raises(HTTPException) as exc:
         await require_role(UserRole.ADMIN)(current_user=user)
     assert exc.value.status_code == 403
-    assert exc.value.detail == "Requires at least ADMIN role"
+    assert exc.value.detail == "This needs the Admin role. Ask an administrator to change your role."
 
 
 @pytest.mark.asyncio
@@ -191,4 +192,4 @@ async def test_a_job_roles_bound_key_is_a_viewer_below_qa_lead(min_role):
     else:
         with pytest.raises(HTTPException) as exc:
             await require_role(min_role)(current_user=user)
-        assert exc.value.detail == f"Requires at least {min_role.value} role"
+        assert exc.value.detail == role_needed_detail(min_role)

@@ -14,7 +14,7 @@ A wrong current password counts toward the same account lockout as a failed
 sign-in, and a locked account answers 429 whatever was typed. Without that,
 a stolen access token could be used to guess the password with no limit.
 
-Source: [backend/app/routers/auth.py:1420](../../../backend/app/routers/auth.py#L1420).
+Source: [backend/app/routers/auth.py:1422](../../../backend/app/routers/auth.py#L1422).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_interactive_session`.
 
@@ -103,7 +103,7 @@ ordinary user, because everyone on the internet signs in as it. Answers
 Rate-limited per IP (``_AUTH_RATE_LIMITS``); the demo-mode middleware keeps
 the session read-only.
 
-Source: [backend/app/routers/auth.py:890](../../../backend/app/routers/auth.py#L890).
+Source: [backend/app/routers/auth.py:892](../../../backend/app/routers/auth.py#L892).
 
 Dependency chain: `get_db`.
 
@@ -161,7 +161,7 @@ Query param:
 If the requested user does not exist yet (seed not run), a temporary account
 is created on the fly so developers can always access the UI after `make dev`.
 
-Source: [backend/app/routers/auth.py:807](../../../backend/app/routers/auth.py#L807).
+Source: [backend/app/routers/auth.py:809](../../../backend/app/routers/auth.py#L809).
 
 Dependency chain: `get_db`.
 
@@ -250,7 +250,7 @@ Forced password reset for self-registered users on first login.
 - Does NOT require the current/registration password.
 - Clears the must_change_password flag after a successful change.
 
-Source: [backend/app/routers/auth.py:942](../../../backend/app/routers/auth.py#L942).
+Source: [backend/app/routers/auth.py:944](../../../backend/app/routers/auth.py#L944).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_interactive_session`.
 
@@ -337,7 +337,7 @@ authorisation. Single use under ``SELECT … FOR UPDATE``. When the workspace
 requires MFA for the role, answers the login flow's enrollment shape instead
 of tokens (an invite never skips the second factor).
 
-Source: [backend/app/routers/auth.py:188](../../../backend/app/routers/auth.py#L188).
+Source: [backend/app/routers/auth.py:189](../../../backend/app/routers/auth.py#L189).
 
 Dependency chain: `get_db`.
 
@@ -411,7 +411,7 @@ Preview Invitation
 
 Who invited whom, as what — read by the accept page before the form. Public.
 
-Source: [backend/app/routers/auth.py:162](../../../backend/app/routers/auth.py#L162).
+Source: [backend/app/routers/auth.py:163](../../../backend/app/routers/auth.py#L163).
 
 Dependency chain: `get_db`.
 
@@ -481,7 +481,7 @@ are **not** access tokens and are rejected by ``get_current_user``: see
 ``core/security.create_mfa_token`` for why a claim on a real access token
 would have been a complete bypass.
 
-Source: [backend/app/routers/auth.py:526](../../../backend/app/routers/auth.py#L526).
+Source: [backend/app/routers/auth.py:527](../../../backend/app/routers/auth.py#L527).
 
 Dependency chain: `OAuth2PasswordRequestForm`, `get_db`.
 
@@ -495,8 +495,8 @@ Direct handler error branches (dependency/service errors can add others):
 
 ```python
 HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail='Incorrect username or password', headers={'WWW-Authenticate': 'Bearer'})
-HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Account disabled')
 HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='SSO is required for this account. Please use the SSO login option.')
+HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ACCOUNT_DEACTIVATED_DETAIL)
 HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=mfa_service.SEED_UNREADABLE_DETAIL)
 ```
 
@@ -572,7 +572,7 @@ session and a key are separate credentials: signing out everywhere leaves
 keys working unless this is asked for. An assistant connected through OAuth
 is treated as a key here.
 
-Source: [backend/app/routers/auth.py:1298](../../../backend/app/routers/auth.py#L1298).
+Source: [backend/app/routers/auth.py:1300](../../../backend/app/routers/auth.py#L1300).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_interactive_session`.
 
@@ -667,7 +667,7 @@ Get Me
 
 Return the authenticated user's profile.
 
-Source: [backend/app/routers/auth.py:1152](../../../backend/app/routers/auth.py#L1152).
+Source: [backend/app/routers/auth.py:1154](../../../backend/app/routers/auth.py#L1154).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -739,7 +739,7 @@ Update Me
 Self-service profile update — any authenticated user can update their own
 full_name and avatar_color.  Email and username are read-only here.
 
-Source: [backend/app/routers/auth.py:1189](../../../backend/app/routers/auth.py#L1189).
+Source: [backend/app/routers/auth.py:1191](../../../backend/app/routers/auth.py#L1191).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -821,7 +821,7 @@ List My Dismissals
 UI prompts this user has dismissed. Read-only; no project scope — a
 dismissal is a property of the person, not of a project.
 
-Source: [backend/app/routers/auth.py:1158](../../../backend/app/routers/auth.py#L1158).
+Source: [backend/app/routers/auth.py:1160](../../../backend/app/routers/auth.py#L1160).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -893,7 +893,7 @@ Dismiss Prompt
 Dismiss a UI prompt for this user. Idempotent — dismissing twice is a
 no-op and still returns 201 with the full list.
 
-Source: [backend/app/routers/auth.py:1169](../../../backend/app/routers/auth.py#L1169).
+Source: [backend/app/routers/auth.py:1171](../../../backend/app/routers/auth.py#L1171).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1441,7 +1441,7 @@ the login page offers the email form; it reveals nothing about any account.
 ``demo_mode`` is true on the public read-only demo: the login page offers
 one-click demo sign-in and the app shows the demo banner.
 
-Source: [backend/app/routers/auth.py:95](../../../backend/app/routers/auth.py#L95).
+Source: [backend/app/routers/auth.py:96](../../../backend/app/routers/auth.py#L96).
 
 Dependency chain: .
 
@@ -1481,7 +1481,7 @@ Forgot Password
 
 Always 202 with the same body. The lookup and the mail run after the response.
 
-Source: [backend/app/routers/auth.py:304](../../../backend/app/routers/auth.py#L304).
+Source: [backend/app/routers/auth.py:305](../../../backend/app/routers/auth.py#L305).
 
 Dependency chain: .
 
@@ -1543,7 +1543,7 @@ Redeem a reset link: set the password, clear lockout, sign out everywhere.
 
 MFA is untouched — the next sign-in still asks for the code.
 
-Source: [backend/app/routers/auth.py:341](../../../backend/app/routers/auth.py#L341).
+Source: [backend/app/routers/auth.py:342](../../../backend/app/routers/auth.py#L342).
 
 Dependency chain: `get_db`.
 
@@ -1602,7 +1602,7 @@ Refresh Tokens
 Exchange a valid refresh token for a new access + refresh token pair (rotation).
 The old refresh token is not reusable after this call.
 
-Source: [backend/app/routers/auth.py:987](../../../backend/app/routers/auth.py#L987).
+Source: [backend/app/routers/auth.py:989](../../../backend/app/routers/auth.py#L989).
 
 Dependency chain: `get_db`.
 
@@ -1677,7 +1677,7 @@ sign-up form promises -- with no project membership and
 must_change_password=True. It used to be QA_ENGINEER, which can create
 API keys.
 
-Source: [backend/app/routers/auth.py:400](../../../backend/app/routers/auth.py#L400).
+Source: [backend/app/routers/auth.py:401](../../../backend/app/routers/auth.py#L401).
 
 Dependency chain: `get_db`.
 
@@ -1743,7 +1743,7 @@ List My Sessions
 The caller's live sessions, most recently used first; ``current`` marks the one this request
 was made in. Interactive sessions only.
 
-Source: [backend/app/routers/auth.py:1220](../../../backend/app/routers/auth.py#L1220).
+Source: [backend/app/routers/auth.py:1222](../../../backend/app/routers/auth.py#L1222).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_interactive_session`.
 
@@ -1836,7 +1836,7 @@ Its current access token runs out its remaining minutes; use
 ``POST /auth/logout?all=true`` to end everything at once. 404 for an id
 that is not one of the caller's live sessions.
 
-Source: [backend/app/routers/auth.py:1243](../../../backend/app/routers/auth.py#L1243).
+Source: [backend/app/routers/auth.py:1245](../../../backend/app/routers/auth.py#L1245).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_interactive_session`, `require_role.<locals>._check`.
 
@@ -1920,7 +1920,7 @@ Callers see themselves and users in active projects their credential can
 access. An unrestricted admin sees all active users. A project-bound API
 key sees only active members of its bound project while that project is active.
 
-Source: [backend/app/routers/auth.py:1385](../../../backend/app/routers/auth.py#L1385).
+Source: [backend/app/routers/auth.py:1387](../../../backend/app/routers/auth.py#L1387).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

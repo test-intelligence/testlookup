@@ -4418,9 +4418,9 @@ class AIPlanModelBusy(RuntimeError):
 
 
 AI_PLAN_NO_CASES = "No approved test cases found for this project"
-AI_PLAN_NO_ANSWER = "The model did not answer, so no test plan was built. Check Settings › AI and try again."
+AI_PLAN_NO_ANSWER = "The model did not answer, so no test plan was built. Check Admin → AI → AI configuration and try again."
 AI_PLAN_BUSY = "The model was busy or did not answer in time, so no test plan was built. Try again later."
-AI_STRATEGY_NO_ANSWER = "The model did not answer, so no strategy was written. Check Settings › AI and try again."
+AI_STRATEGY_NO_ANSWER = "The model did not answer, so no strategy was written. Check Admin → AI → AI configuration and try again."
 AI_STRATEGY_BUSY = "The model was busy or did not answer in time, so no strategy was written. Try again later."
 
 #: Words in the tool's ``{"error": ...}`` text that mark a definite refusal: a

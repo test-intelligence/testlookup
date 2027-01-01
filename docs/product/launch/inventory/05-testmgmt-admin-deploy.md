@@ -85,7 +85,7 @@ Conventions used below:
 
 ### 1.7 Test library health and Insights
 
-- **What it does.** A server-computed score (0-100) over a project's whole authored catalogue (deprecated and archived cases excluded), shown as a banner (**HEALTHY**, **NEEDS ATTENTION**, **AT RISK**, or **Getting started** below 10 non-retired cases) and explained on **Insights**.
+- **What it does.** A server-computed score (0-100) over a project's whole authored catalogue (deprecated and archived cases excluded), shown as a banner (**HEALTHY** from 66, **AT RISK** from 33, **BLOCKED** below, or **Getting started** below 10 non-retired cases) and explained on **Insights**.
 - **Exact weights.** `automation` 0.35, `stale_drafts` 0.20, `review_freshness` 0.20, `retired_in_open_plans` 0.25. Tags: >= 85 healthy, >= 70 needs attention, else at risk. Review freshness uses a 14-day scale. Automation target default **60 %** per project (`projects.automation_target_pct`), changed with **Change target** (`QA_LEAD`).
 - **Insights cards.** **Library health**, **Review queue · N**, **Strategy gaps** (Deprecated cases in active plans; Aging reviews over SLA; Automation below target; Stale drafts >= 30d; Flaky and active; No owner), **Recent activity**, **Automation coverage**, and (with the traceability flag) **Requirement coverage**.
 - **Where.** **Test cases -> Cases** banner and **Insights**; API `GET /api/v1/test-management/health?project_id=` (a project is required), `GET /api/v1/test-management/cases/evidence-gaps`.

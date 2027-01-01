@@ -134,7 +134,7 @@ test('a VIEWER sees no Retry or Stop and makes no request a viewer is refused', 
     /^\/api\/v1\/agents\/pipelines\/trigger$/,
   ].map((pattern) => [pattern, ({ path }) => {
     refused.push(path)
-    return respond(403, { detail: 'Requires at least QA_ENGINEER role' })
+    return respond(403, { detail: 'This needs the QA Engineer role or higher. Ask an administrator to change your role.' })
   }, 'POST'] as const)
   const { handlers } = agentsActionsHandlers()
   const { api, errors } = await openRollout(page, '/agents', { handlers: [...forbidden, ...handlers], user: VIEWER, ready })
@@ -143,7 +143,7 @@ test('a VIEWER sees no Retry or Stop and makes no request a viewer is refused', 
   await expect(page.getByRole('button', { name: 'Analyse', exact: true })).toHaveCount(0)
   await networkQuiet(page, api)
   expect(refused, 'requests a viewer is refused').toEqual([])
-  await expect(page.getByText(/Requires at least/)).toHaveCount(0)
+  await expect(page.getByText(/This needs the|Requires at least/)).toHaveCount(0)
   assertHermetic(api, errors)
 })
 
@@ -174,7 +174,7 @@ test('/deep-investigate as a VIEWER: the retry is shown disabled, and nothing a 
     [/^\/api\/v1\/deep-investigate\/[^/]+$/, 'POST'],
   ].map(([pattern, method]) => [pattern as RegExp, ({ path }) => {
     refused.push(`${method} ${path}`)
-    return respond(403, { detail: 'Requires at least QA_LEAD role' })
+    return respond(403, { detail: 'This needs the QA Lead role or higher. Ask an administrator to change your role.' })
   }, method as string] as const)
   const { handlers } = deepHandlers({ failed: true })
   const verdict = (p: Page) => p.getByRole('region', { name: 'Investigation verdict' })
@@ -187,6 +187,6 @@ test('/deep-investigate as a VIEWER: the retry is shown disabled, and nothing a 
   await expect(verdict(page).getByTestId('deep-retry')).toHaveAttribute('title', 'QA Engineer role required')
   await networkQuiet(page, api)
   expect(refused, 'requests a viewer is refused').toEqual([])
-  await expect(page.getByText(/Requires at least/)).toHaveCount(0)
+  await expect(page.getByText(/This needs the|Requires at least/)).toHaveCount(0)
   assertHermetic(api, errors)
 })

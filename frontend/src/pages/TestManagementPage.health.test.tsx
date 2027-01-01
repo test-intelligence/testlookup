@@ -110,11 +110,46 @@ describe('/test-management Cases: the library health is the server\'s (W13 TCL-0
     renderTab()
     expect(useLibraryHealth).toHaveBeenCalledWith('project-1')
     expect(banner()).toHaveTextContent('Library health 70/100')
-    expect((banner().querySelector('[data-banner-pill]') as HTMLElement).textContent).toBe('NEEDS ATTENTION')
+    // Issue 992: 70 is "Healthy", as on every other health score (the good band starts at 66; it was 85 here).
+    expect((banner().querySelector('[data-banner-pill]') as HTMLElement).textContent).toBe('HEALTHY')
+    expect(banner()).toHaveAttribute('data-status-banner', 'ok')
     expect(facts()).toEqual(['Cases 3', 'Awaiting review 1', 'Automated 33%', 'Stale drafts 0'])
     expect(screen.queryByTestId('library-health-stat-basis')).toBeNull()
     // Issue 992: the score says its direction beside the number.
     expect(openInsights().querySelector('[data-score-direction="higher-is-better"]')).toHaveTextContent(/^higher is better$/)
+  })
+
+  // Issue 992: one set of bands for every health score. Library health had its own (85 / 70) and called its
+  // LOW band "At risk", the middle band's name everywhere else.
+  it.each([
+    [100, 'Healthy', 'ok', 'good'],
+    [84, 'Healthy', 'ok', 'good'],
+    [66, 'Healthy', 'ok', 'good'],
+    [65, 'At risk', 'warn', 'warn'],
+    [33, 'At risk', 'warn', 'warn'],
+    [32, 'Blocked', 'fail', 'bad'],
+    [0, 'Blocked', 'fail', 'bad'],
+  ] as const)('a score of %i reads "%s" in the banner and on the shared score meter', (score, name, state, band) => {
+    answer({ ...LIBRARY_HEALTH_FIXTURE, score, tag: name })
+    renderTab()
+    expect(banner()).toHaveAttribute('data-status-banner', state)
+    expect((banner().querySelector('[data-banner-pill]') as HTMLElement).textContent).toBe(name.toUpperCase())
+    const meter = openInsights().querySelector('[data-score-meter="health"]') as HTMLElement
+    expect(meter).toHaveAttribute('data-score-edges', '33,66')
+    expect(meter).toHaveAttribute('data-score-band', band)
+    expect(meter.querySelector('[data-score-value]')).toHaveTextContent(String(score))
+    expect(meter.querySelector('[data-score-pill]')).toHaveTextContent(new RegExp(`^${name}$`))
+    expect(within(meter).getByRole('meter', { name: 'Library health score' })).toHaveAttribute('aria-valuetext', `${score} of 100, ${name}`)
+    // The scale under the bar is the one every health score prints.
+    expect(meter).toHaveTextContent(/Blocked.*At risk.*Healthy/)
+  })
+
+  it('a server still on the old edges cannot make the page disagree with the scale (80 was "Needs attention")', () => {
+    answer({ ...LIBRARY_HEALTH_FIXTURE, score: 80, tag: 'Needs attention' })
+    renderTab()
+    expect((banner().querySelector('[data-banner-pill]') as HTMLElement).textContent).toBe('HEALTHY')
+    expect(banner()).toHaveAttribute('data-status-banner', 'ok')
+    expect(openInsights()).not.toHaveTextContent(/Needs attention/i)
   })
 
   it('D-65: a library too small to rate is "Getting started", never "At risk", with its facts', () => {
@@ -126,7 +161,13 @@ describe('/test-management Cases: the library health is the server\'s (W13 TCL-0
     expect(facts()).toEqual(['Cases 3', 'Awaiting review 1', 'Automated 33%', 'Stale drafts 0'])
     const insights = openInsights()
     expect(insights.querySelector('[data-health-getting-started]')).toHaveTextContent('Not enough cases to rate yet')
-    expect(insights).not.toHaveTextContent('At risk')
+    // The meter prints the score and the scale, but no verdict: its pill says "Getting started" in the neutral
+    // colour, and what a screen reader hears for the bar names no band. ("At risk" is on the scale under the bar.)
+    const meter = insights.querySelector('[data-score-meter="health"]') as HTMLElement
+    expect(meter.querySelector('[data-score-pill]')).toHaveTextContent(/^Getting started$/)
+    expect((meter.querySelector('[data-score-pill]') as HTMLElement).style.color).toBe('var(--color-text-muted)')
+    expect((meter.querySelector('[data-score-value]') as HTMLElement).style.color).toBe('var(--color-text-muted)')
+    expect(within(meter).getByRole('meter', { name: 'Library health score' })).toHaveAttribute('aria-valuetext', '65 of 100, Getting started')
   })
 
   it('D-65: the Automated fact is the share of cases, not the component score (progress to the target)', () => {

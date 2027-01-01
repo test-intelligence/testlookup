@@ -1146,7 +1146,7 @@ async def generate_pack(
         compliance_pack_generated_total.labels(result="disabled").inc()
         raise CompliancePackDisabledError(
             "Release compliance pack feature is disabled. "
-            "Enable 'release_compliance_pack' in Settings > Feature Flags."
+            "Enable 'release_compliance_pack' in Admin → System → Feature flags."
         )
 
     # W25b HYG-09 (D-W25b-9): everything after the flag gate runs inside ONE

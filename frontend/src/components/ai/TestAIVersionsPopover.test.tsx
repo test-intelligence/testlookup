@@ -84,7 +84,7 @@ describe('TestAIVersionsPopover', () => {
     const current = container.querySelector('[data-test-ai-current]') as HTMLElement
     expect(current.textContent).toContain('PRODUCT_BUG')
     expect(current.textContent).toContain('85%')
-    expect(current.textContent).toContain('LLM llama3.1')
+    expect(current.textContent).toContain('LLM (AI Agent) llama3.1')
     expect(current.textContent).toContain('needs human review')
     expect(container.querySelector('[data-test-ai-current-excerpt]')?.textContent).toBe('the tax line is skipped')
     fireEvent.click(screen.getByRole('button', { name: 'Close analysis versions' }))
@@ -137,7 +137,7 @@ describe('TestAIVersionsPopover', () => {
     }
     const { container } = renderPopover()
     const rows = Array.from(container.querySelectorAll('[data-test-ai-version]'))
-    expect(rows.map((r) => r.querySelector('[data-test-ai-version-label]')?.textContent)).toEqual(['v11 manual analysis', 'v12 LLM'])
+    expect(rows.map((r) => r.querySelector('[data-test-ai-version-label]')?.textContent)).toEqual(['v11 manual analysis', 'v12 LLM (AI Agent)'])
     expect(rows[1].textContent).toContain('latest')
     expect(rows[0].textContent).not.toContain('latest')
     expect(screen.getByText('Showing the latest 2 of 12 versions.')).toBeInTheDocument()

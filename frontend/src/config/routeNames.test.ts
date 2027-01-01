@@ -457,7 +457,7 @@ describe('one name per destination: label, heading and tab title (issue 991)', (
     it('a tab title that differs from the label (Pipeline runs → "Agents")', () => {
       const browserTitle = (p: string) => (p === '/agents' ? 'Agents' : routeDocumentTitle(p))
       expect(judge({ ...REAL, browserTitle }).problems).toEqual([
-        '/agents: the tab title is "Agents", the label is "Pipeline runs" (Admin → AI → Pipeline runs)',
+        '/agents: the tab title is "Agents", the label is "Pipeline runs" (the sidebar item "Pipeline runs")',
         '/agents: the composed tab title is "Agents · TestLookup"',
       ])
     })

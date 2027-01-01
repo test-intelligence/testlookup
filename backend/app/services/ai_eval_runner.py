@@ -91,7 +91,7 @@ CANDIDATE_REFUSALS: dict[str, str] = {
     ),
     "candidate_model_not_configured": (
         "Only the configured model ({model}) can be evaluated; configure {requested} under "
-        "Settings › AI first."
+        "Admin → AI → AI configuration first."
     ),
     "candidate_prompt_not_current": "Only the current prompt version ({current}) can be replayed.",
 }

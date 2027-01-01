@@ -181,7 +181,7 @@ async def test_the_author_or_a_qa_lead_may_change_a_note(world):
     assert by_lead.summary == 'Note "by the author" changed: suite' and by_lead.actor_name == "Priya Nair"
     for headers in (w.viewer, w.tester):
         refused = await _pin(w, headers=headers)
-        assert refused.status_code == 403 and "Requires at least QA_ENGINEER" in refused.text
+        assert refused.status_code == 403 and "This needs the QA Engineer role" in refused.text
     assert (await w.client.delete(f"{_base(w.P)}/{nid}", headers=w.lead)).status_code == 204
 
 

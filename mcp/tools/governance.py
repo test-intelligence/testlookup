@@ -6,8 +6,8 @@ subscriptions, service ownership rules, and feature flag status. Keeping
 these in one module avoids registering five near-empty tool files.
 
 Write operations are deliberately NOT exposed here — governance
-changes are high-stakes and should run through the Settings UI with
-its audit + confirmation UX. Read-only means an AI assistant can answer
+changes are high-stakes and should run through the Admin pages of the web app, with
+their audit + confirmation UX. Read-only means an AI assistant can answer
 "what policy is active" and "who owns this service" without risk.
 """
 from __future__ import annotations
@@ -205,7 +205,7 @@ def register(mcp) -> None:  # noqa: ANN001
         caller's credentials.
 
         Use this to answer "is RAG enabled?" / "which tier-1 features
-        are live in production?" without opening the Settings UI.
+        are live in production?" without opening Admin → System → Feature flags.
         """
         try:
             data = await api.get(api.path("/api/v1/feature-flags"))

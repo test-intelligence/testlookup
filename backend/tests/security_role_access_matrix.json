@@ -229,6 +229,7 @@
  "POST /api/v1/ai-eval/tier-comparison": ["QA_LEAD", "ADMIN"],
  "POST /api/v1/analytics/classify-uncategorized": ["QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "POST /api/v1/analytics/classify-uncategorized/preview": ["QA_ENGINEER", "QA_LEAD", "ADMIN"],
+ "POST /api/v1/analytics/classify-uncategorized/undo": ["QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "POST /api/v1/analytics/defects": ["QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "POST /api/v1/analytics/notify-owner": ["QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "POST /api/v1/analyze": ["QA_ENGINEER", "QA_LEAD", "ADMIN"],

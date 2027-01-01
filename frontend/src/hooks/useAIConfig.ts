@@ -106,7 +106,7 @@ export interface DeepInvestigationAvailability {
   message: string | null
 }
 
-export const DEEP_DISABLED_MESSAGE = 'Deep investigation is turned off in Settings › AI.'
+export const DEEP_DISABLED_MESSAGE = 'Deep investigation is turned off in Admin → AI → AI configuration.'
 
 /**
  * Whether the deep-investigation CTAs are offered, and the note that replaces

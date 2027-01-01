@@ -5,7 +5,8 @@
  * Stored model output is DATA: `outputText` turns it into text for a `<pre>` (JSON.stringify), never markup.
  */
 import { extractErrorMessage } from '@/services/apiErrors'
-import { EVAL_VERDICT_LABELS, type ShadowPairLabel, type ShadowPairSource } from '@/types/aiEval'
+import { EVAL_METRIC_INFO, evalVerdictLabel } from '@/content/labels'
+import type { ShadowPairLabel, ShadowPairSource } from '@/types/aiEval'
 
 /** The two shadow-mode agents, their G2 capability and its sample floor (`agent_eval_samples.py:19-20`). */
 export const TIER_AGENTS = [
@@ -59,10 +60,10 @@ export function samplesLine(sampleCount: number | null | undefined, live: number
   return `${n} paired samples · ${l} live labels`
 }
 
-/** The server's verdict in the page's words; an unknown string renders as itself. */
+/** The server's verdict in the page's words (the one label map); an unknown one reads in words, never as stored. */
 export function verdictText(verdict: string | null | undefined): string {
   if (!verdict) return '—'
-  return EVAL_VERDICT_LABELS[verdict] ?? verdict
+  return evalVerdictLabel(verdict)
 }
 
 export type Tone = 'success' | 'danger' | 'warning' | 'info' | 'muted'
@@ -92,15 +93,11 @@ export function rateText(value: number | null | undefined, signed = false): stri
   return signed && value > 0 ? `+${text}` : text
 }
 
-/** The G2 metric names in the page's words (an unknown name renders as itself). */
-export const METRIC_LABELS: Record<string, string> = {
-  incumbent_accuracy: 'Incumbent accuracy',
-  candidate_accuracy: 'Candidate accuracy',
-  paired_accuracy_delta: 'Paired accuracy Δ',
-  candidate_validity: 'Candidate validity',
-  cost_delta_usd: 'Cost Δ per sample',
-  latency_delta_ms: 'Latency Δ',
-}
+/** The G2 metric names in the page's words: the one label map's (`content/labels.ts`, issue 998). */
+export const METRIC_LABELS: Record<string, string> = Object.fromEntries(
+  ['incumbent_accuracy', 'candidate_accuracy', 'paired_accuracy_delta', 'candidate_validity', 'cost_delta_usd', 'latency_delta_ms']
+    .map((name) => [name, EVAL_METRIC_INFO[name].label]),
+)
 
 function signed(value: number | null | undefined, format: (abs: number) => string): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '—'

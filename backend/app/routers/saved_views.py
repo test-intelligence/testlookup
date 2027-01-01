@@ -25,6 +25,9 @@ logger = logging.getLogger("routers.saved_views")
 
 router = APIRouter(prefix="/api/v1/saved-views", tags=["Saved Views"])
 
+#: A personal view opened or changed by someone other than its owner, or a view that is not shared.
+VIEW_NOT_YOURS_DETAIL = "You do not have access to this saved view. Its owner can share it with the project."
+
 
 async def _require_view_project_access(
     db: AsyncSession,
@@ -36,7 +39,7 @@ async def _require_view_project_access(
         if view.user_id != current_user.id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Access denied",
+                detail=VIEW_NOT_YOURS_DETAIL,
             )
         return
     from app.core.deps import resolve_project_scope  # noqa: PLC0415
@@ -315,7 +318,7 @@ async def get_saved_view(
 
     # Access check: owner or shared
     if view.user_id != current_user.id and not view.is_shared:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=VIEW_NOT_YOURS_DETAIL)
 
     # The active project is a caller-supplied id like any other, so it is
     # access-checked before it is used — otherwise passing someone else's

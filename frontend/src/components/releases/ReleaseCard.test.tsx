@@ -95,7 +95,7 @@ describe('the verdict cluster', () => {
     expect(tile('Evidence')).toHaveTextContent('Evidence40of 42 in scope')
     expect(tile('Runs')).toHaveTextContent('Runs3in the last verdict')
     const value = tile('Pass rate')?.children[1] as HTMLElement
-    expect(value.style.color).toBe('var(--status-passed)')
+    expect(value.style.color).toBe('var(--status-passed-ink)')
     expect(screen.getByText('Go')).toBeInTheDocument()
     const age = screen.getByText('Evaluated 2h ago')
     expect(age).toHaveAttribute('title', TWO_HOURS_AGO)
@@ -105,7 +105,7 @@ describe('the verdict cluster', () => {
 
   it('NO_GO: the pass rate is red, whatever its value', () => {
     renderCard({ release: release({ gate: gate({ verdict: 'NO_GO', pass_rate: 99.9, blocking_reasons: ['a (s) is FAILED'], blocking_total: 1 }) }) })
-    expect((tile('Pass rate')?.children[1] as HTMLElement).style.color).toBe('var(--status-failed)')
+    expect((tile('Pass rate')?.children[1] as HTMLElement).style.color).toBe('var(--status-failed-ink)')
     expect(screen.getByText('No-Go')).toBeInTheDocument()
   })
 
@@ -275,7 +275,24 @@ describe('phases', () => {
 describe('the pass/fail bar follows the verdict status counts', () => {
   it('passed / failed / broken / skipped', () => {
     renderCard({ release: release({ gate: gate({ status_counts: { PASSED: 30, FAILED: 3, BROKEN: 2, SKIPPED: 1, UNKNOWN: 1 } }) }) })
-    expect(document.querySelector('[data-pass-fail-bar]')).toHaveTextContent(/30 3 2 2 ?\/ 37/)
+    // Issue 986: each count sits beside its word; four dots and four bare numbers left the colour as the only sign.
+    expect(document.querySelector('[data-pass-fail-bar]')).toHaveTextContent(/30 passed ?3 failed ?2 broken ?2 skipped ?\/ 37/)
+  })
+
+  // Issue 986: a figure is text (the theme's ink, >= 4.5:1), a legend dot is a solid mark beside a word.
+  it('the pass rate figure takes the ink of its verdict, and every legend dot is solid and has its word', () => {
+    const { unmount } = renderCard({ release: release({ gate: gate({ status_counts: { PASSED: 30, FAILED: 3, BROKEN: 2, SKIPPED: 4 } }) }) })
+    const figure = (label: string) => document.querySelector<HTMLElement>(`[data-gate-tile="${label}"] > div:nth-child(2)`)
+    expect(figure('Pass rate')?.style.color).toBe('var(--status-passed-ink)')
+    expect(figure('Evidence')?.style.color).toBe('var(--color-text)')
+    const counts = Array.from(document.querySelectorAll<HTMLElement>('[data-pass-fail-count]'))
+    expect(counts.map((c) => c.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['30 passed', '3 failed', '2 broken', '4 skipped'])
+    expect(counts.map((c) => c.querySelector<HTMLElement>('[data-status-dot]')?.style.background)).toEqual([
+      'var(--status-passed)', 'var(--status-failed)', 'var(--status-broken)', 'var(--status-skipped)',
+    ])
+    unmount()
+    renderCard({ release: release({ gate: gate({ verdict: 'NO_GO' }) }) })
+    expect(figure('Pass rate')?.style.color).toBe('var(--status-failed-ink)')
   })
 
   // W29a UIX-03: skipped is a RESULT, so it is the skipped hue (was a hard-coded grey).
@@ -286,7 +303,7 @@ describe('the pass/fail bar follows the verdict status counts', () => {
     expect(segments.map((s) => s.style.background)).toEqual([
       'var(--status-passed)', 'var(--status-failed)', 'var(--status-broken)', 'var(--status-skipped)',
     ])
-    const dot = bar.querySelector<HTMLElement>('span[title="skipped"]')
+    const dot = bar.querySelector<HTMLElement>('[data-pass-fail-count="skipped"] [data-status-dot]')
     expect(dot?.style.background).toBe('var(--status-skipped)')
     expect(bar.innerHTML).not.toMatch(/#[0-9a-f]{3,8}\b/i)
   })

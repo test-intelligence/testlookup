@@ -39,7 +39,7 @@ for (const theme of THEMES) {
     await visualRegion(page, 'run-ai-previous-card', theme, card)
 
     const picker = page.locator('[data-ai-version-picker]')
-    await expect(picker.locator('[data-ai-version-meta]')).toContainText('v2 · LLM llama3.1')
+    await expect(picker.locator('[data-ai-version-meta]')).toContainText('v2 · LLM (AI Agent) llama3.1')
     await visualRegion(page, 'run-ai-version-picker', theme, picker)
 
     // v1 (its stored snapshot) compared with v2: the drawer sits right under the control.

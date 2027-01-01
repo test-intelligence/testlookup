@@ -59,9 +59,9 @@ describe('reasonLink', () => {
   })
 
   it('Settings › GitHub (a scoped link) for what the project\'s GitHub settings fix, whatever the role', () => {
-    expect(reasonLink('no_integration', false)).toEqual({ to: '/settings/github', label: 'Connect GitHub in Settings › GitHub', scoped: true })
+    expect(reasonLink('no_integration', false)).toEqual({ to: '/settings/github', label: 'Connect GitHub in Admin → Integrations → GitHub', scoped: true })
     for (const reason of ['integration_disabled', 'repo_mismatch', 'no_token']) {
-      expect(reasonLink(reason, false)).toEqual({ to: '/settings/github', label: 'Settings › GitHub', scoped: true })
+      expect(reasonLink(reason, false)).toEqual({ to: '/settings/github', label: 'Admin → Integrations → GitHub', scoped: true })
     }
   })
 

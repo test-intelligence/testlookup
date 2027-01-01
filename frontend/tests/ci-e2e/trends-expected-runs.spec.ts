@@ -64,7 +64,7 @@ test('no cadence, a QA lead: "Run gap in this window", Silent days only, the Con
 
 test('no cadence, a QA engineer: the plain sentence, no link', async ({ page }) => {
   const { api, errors } = await openTrends(page, { role: 'QA_ENGINEER' })
-  await expect(callout(page)).toContainText('No expected cadence configured — a QA lead can set one in Settings')
+  await expect(callout(page)).toContainText('No expected cadence configured — a QA lead can set one in Admin → Project → Expected runs')
   await expect(callout(page).getByRole('link', { name: 'Configure' })).toHaveCount(0)
   assertHermetic(api, errors)
 })

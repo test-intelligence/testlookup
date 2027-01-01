@@ -15,8 +15,8 @@ Why auto-detection and not an explicit operator setting?
 * Volume bursts are spiky — a CI matrix run can push 5K events/min
   for 5 minutes and then go quiet. A static "this project is heavy"
   flag would over-sample on the heavy project's quiet days.
-* Operator override is still available via the Settings → Project
-  Data page (forces ``high_volume=true|false`` regardless of detector).
+* Operator override is still available via the Admin → Project →
+  Project data page (forces ``high_volume=true|false`` regardless of detector).
 
 Implementation
 --------------
@@ -142,7 +142,7 @@ async def _maybe_flip_flag(redis, project_id: str) -> None:
 async def is_high_volume(project_id: str) -> bool:
     """Read-side check used by the sampler. Returns True when the
     project is currently flagged. Respects operator overrides (set
-    in Settings → Project Data) before falling back to the detector.
+    in Admin → Project → Project data) before falling back to the detector.
 
     Override key takes precedence so an operator can force-disable
     sampling for a project that the detector thinks is high-volume,

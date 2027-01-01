@@ -79,7 +79,7 @@ The failure views themselves are described in [Find out why tests failed](failur
 
 ## 3. Track a workflow run
 
-Open **Pipeline runs** (`/agents`). A QA Lead or Admin finds it under **Admin**. Other roles open `/agents` directly. Pick a run in **Test suite & build**. The list shows every pipeline for that run with its type, start time, duration and status.
+Open **Pipeline runs** (`/agents`). It is in the sidebar: a tab of **Ask AI**, or its own item when Ask AI is not available. Pick a run in **Test suite & build**. The list shows every pipeline for that run with its type, start time, duration and status.
 
 ![The Pipeline runs page for build ag-101. Three pipelines are listed: Investigation Pipeline, completed and awaiting review, and Deep Pipeline and Offline Pipeline, both passed. Below, the Agent stages panel shows cost $0.0000 of a $5.00 budget, 0 LLM calls, 2 fallbacks and 0 stage errors, with Graph, Audit and Compare tabs.](images/agents-and-assistants-pipeline-runs.png)
 

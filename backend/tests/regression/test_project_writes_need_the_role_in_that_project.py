@@ -49,7 +49,7 @@ RUN = uuid.UUID("33333333-3333-4333-8333-333333333333")
 RELEASE = uuid.UUID("44444444-4444-4444-8444-444444444444")
 CASE = uuid.UUID("55555555-5555-4555-8555-555555555555")
 
-FOR_THIS_PROJECT = "role for this project"
+FOR_THIS_PROJECT = "in this project. Your role in this project is lower"
 
 
 class _Result:
@@ -290,7 +290,7 @@ def test_an_instance_lead_with_a_lower_project_role_does_not_act_as_a_lead(metho
     response = _client("QA_LEAD", {PROJECT: project_role}).request(method, path)
 
     assert response.status_code == 403
-    assert "QA_LEAD" in response.json()["detail"] and FOR_THIS_PROJECT in response.json()["detail"]
+    assert "QA Lead role" in response.json()["detail"] and FOR_THIS_PROJECT in response.json()["detail"]
 
 
 @READ_OR_WRITE
@@ -361,7 +361,7 @@ def test_a_test_case_id_is_held_to_the_role_in_its_project(method):
 def test_a_named_project_is_held_to_the_role_in_that_project(ask):
     refused = ask(_client("QA_LEAD", {PROJECT: "VIEWER"}))
     assert refused.status_code == 403
-    assert "QA_ENGINEER" in refused.json()["detail"] and FOR_THIS_PROJECT in refused.json()["detail"]
+    assert "QA Engineer role" in refused.json()["detail"] and FOR_THIS_PROJECT in refused.json()["detail"]
 
     allowed = ask(_client("QA_LEAD", {PROJECT: "QA_ENGINEER"}))
     assert allowed.status_code == 200 and allowed.json()["project_id"] == str(PROJECT)

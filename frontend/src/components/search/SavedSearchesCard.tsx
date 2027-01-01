@@ -18,6 +18,7 @@ import InlineFormSection from '@/components/ui/inPage/InlineFormSection'
 import { useInlineSlot, type InlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import { createSavedSearch, deleteSavedSearch, updateSavedSearch } from '@/hooks/useSavedSearches'
 import type { SavedView } from '@/services/savedViewsService'
+import { searchModeLabel, searchScopeLabel } from '@/content/labels'
 import { Kbd, QUERY_CHIP, SearchCardShell, SearchListRow } from './RecentSearchesCard'
 import { errorSentence } from './searchModel'
 import {
@@ -104,7 +105,7 @@ export function SaveSearchForm({
             onChange={(event) => setName(event.target.value)}
           />
           <p className="m-0 text-xs text-[var(--color-text-muted)]">
-            Saves <code className="font-mono">{search.q}</code> · {search.scope} · {search.mode}
+            Saves <code className="font-mono">{search.q}</code> · {searchScopeLabel(search.scope)} · {searchModeLabel(search.mode)}
           </p>
         </div>
         {projectId !== null && (
@@ -264,13 +265,13 @@ export default function SavedSearchesCard({
                   Shared
                 </span>
               ) : undefined}
-              metaTitle={`${search.scope} · ${search.mode} · ${search.q}`}
+              metaTitle={`${searchScopeLabel(search.scope)} · ${searchModeLabel(search.mode)} · ${search.q}`}
               // The query chip is the line's last flex item and carries its own
               // `max-w-full truncate`: its border, padding and ellipsis stay
               // whole (a parent's overflow used to cut its outline at 1280).
               meta={
                 <span className="flex min-w-0 items-center">
-                  <span className="flex-none whitespace-pre">{`${search.scope} · ${search.mode} · `}</span>
+                  <span className="flex-none whitespace-pre">{`${searchScopeLabel(search.scope)} · ${searchModeLabel(search.mode)} · `}</span>
                   <code className={QUERY_CHIP} data-saved-search-query="">{search.q}</code>
                 </span>
               }

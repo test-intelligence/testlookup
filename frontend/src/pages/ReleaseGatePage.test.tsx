@@ -1039,7 +1039,10 @@ describe('ReleaseGatePage — verdict first (P4 item 6)', () => {
     expect(within(primary()).getByRole('heading', { name: 'QA Lead Override' })).toBeInTheDocument()
     fireEvent.click(within(primary()).getByRole('button', { name: 'Go' }))
     fireEvent.change(within(primary()).getByRole('textbox', { name: 'Reason for override' }), { target: { value: 'Known flake' } })
-    // Issue 992: the button is named after the outcome it sets.
+    // Issue 992: the button is named after the outcome it sets, and it is the only one with that name:
+    // "Override decision" is not drawn while its form is open.
+    expect(screen.getAllByRole('button', { name: /^Set / }).map((b) => b.textContent)).toEqual(['Set Go'])
+    expect(screen.queryByRole('button', { name: 'Override decision' })).toBeNull()
     fireEvent.click(within(primary()).getByRole('button', { name: 'Set Go' }))
     await waitFor(() => expect(override).toHaveBeenCalledWith('run-1', 'GO', 'Known flake'))
     await waitFor(() => expect(refresh).toHaveBeenCalled())
@@ -1065,7 +1068,7 @@ describe('ReleaseGatePage — verdict first (P4 item 6)', () => {
     useAuthStore.setState({ user: { id: 'lead', role: 'QA_LEAD' } as never })
     aiModeState.current = { analysis_mode: 'auto', ai_offline_mode: false, deep_investigation_enabled: false }
     await renderAt('/release-gate/run-1', flooredDecision({ synthesized: true }))
-    const sentence = 'There is no stored release decision to override, and deep investigation, which stores one, is turned off in Settings › AI.'
+    const sentence = 'There is no stored release decision to override, and deep investigation, which stores one, is turned off in Admin → AI → AI configuration.'
     const button = within(primary()).getByRole('button', { name: 'Override decision' })
     expect(button).toBeDisabled()
     expect(button).toHaveAttribute('title', sentence)

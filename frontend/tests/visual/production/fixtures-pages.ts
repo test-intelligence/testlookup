@@ -861,7 +861,8 @@ export function libraryHealthOf(cases: readonly HealthCase[], now: Date, target 
     older_than_180_days: ages.filter((a) => a > 180).length,
     older_than_180_pct: total ? (ages.filter((a) => a > 180).length / total) * 100 : null,
     score,
-    tag: score === null ? null : score >= 85 ? 'Healthy' : score >= 70 ? 'Needs attention' : 'At risk',
+    // Issue 992: the bands of every health score (`core/score_scale.py`).
+    tag: score === null ? null : score >= 66 ? 'Healthy' : score >= 33 ? 'At risk' : 'Blocked',
     components: keys.map((key) => ({
       key, label: labels[key], weight: weights[key], measured: total > 0, value: values ? values[key] : null,
       numerator: total ? numerators[key] : null, denominator: total ? (key === 'review_freshness' ? 14 : total) : 0,

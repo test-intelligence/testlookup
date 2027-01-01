@@ -15,6 +15,7 @@ import { useEvalRuns } from '@/hooks/useAiEval'
 import { type EvalBaseline, type EvalGateResult, runPreReleaseGate } from '@/services/aiEvalService'
 import { DEFAULT_GATES } from '@/types/aiEval'
 import { formatMonthDay } from '@/utils/formatters'
+import { agentNameLabel, evalMetricHint } from '@/content/labels'
 import GateResultCard from './GateResultCard'
 import {
   CHIP_CLASS,
@@ -23,6 +24,7 @@ import {
   type GateSpec,
   metricChip,
   percent,
+  taskLabel,
   tierLabel,
   refusalText,
 } from './aiEvalModel'
@@ -66,10 +68,11 @@ function GateRow({ gate, isAdmin, running, disabled, onRun }: GateRowProps) {
         {running && <LoadingSpinner size="sm" />}
         Gate: {gate.label}
       </button>
-      <label htmlFor={selectId} className="text-xs text-[var(--color-text-secondary)]">Candidate run</label>
+      {/* The label names the option's parts, so the closed select shows all four in the column's width. */}
+      <label htmlFor={selectId} className="text-xs text-[var(--color-text-secondary)]">Candidate run (engine, accuracy, date, id)</label>
       <select
         id={selectId}
-        className="input w-72 text-xs"
+        className="input w-full text-xs"
         value={candidate}
         onChange={(event) => setCandidate(event.target.value)}
       >
@@ -89,16 +92,17 @@ function BaselineRow({ baseline }: { baseline: EvalBaseline }) {
   return (
     <li data-baseline={baseline.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2 text-sm">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="text-[var(--color-text)]">{baseline.agent_name}</span>
-        <span className="text-xs text-[var(--color-text-muted)]">
-          {baseline.task_type} / {baseline.prompt_version}
+        {/* Issue 998: the agent and the task in words (their stored names in the titles); the prompt version named. */}
+        <span title={baseline.agent_name} className="text-[var(--color-text)]">{agentNameLabel(baseline.agent_name)}</span>
+        <span data-baseline-subject="" title={baseline.task_type} className="text-xs text-[var(--color-text-muted)]">
+          {taskLabel(baseline.task_type)} · prompt version {baseline.prompt_version}
         </span>
         <span title={chip.title} className={clsx(CHIP_CLASS, TONE_CLASS[chip.tone])}>{chip.label}</span>
       </div>
       <div className="flex gap-3 text-xs text-[var(--color-text-muted)]">
-        <span>Acc: {percent(baseline.baseline_accuracy)}</span>
-        <span>Min: {(baseline.min_accuracy * 100).toFixed(0)}%</span>
-        <span>Max drop: {baseline.max_regression_pct.toFixed(1)}%</span>
+        <span title={evalMetricHint('accuracy')}>Accuracy: {percent(baseline.baseline_accuracy)}</span>
+        <span title="A candidate below this accuracy fails the gate.">Lowest accuracy: {(baseline.min_accuracy * 100).toFixed(0)}%</span>
+        <span title="A candidate whose accuracy falls further than this below the baseline fails the gate.">Largest drop: {baseline.max_regression_pct.toFixed(1)}%</span>
       </div>
     </li>
   )
@@ -126,7 +130,7 @@ export default function EvalGateTab({ baselines, loading, isAdmin, result, onRes
     <div className="space-y-4" data-testid="ai-eval-gate-tab">
       <Panel
         title="Run pre-release gate"
-        subtitle="Compare a candidate with the active baseline. Do not release a prompt, model or routing change on FAIL."
+        subtitle="Compare a candidate with the active baseline. Do not release a prompt, model or routing change when the gate fails."
       >
         <div className="grid grid-cols-2 gap-3 p-4">
           {gates.map((gate) => (

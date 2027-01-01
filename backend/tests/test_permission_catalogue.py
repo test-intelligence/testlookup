@@ -239,8 +239,11 @@ def test_nobody_grants_agent_here_and_admin_grants_everything_else():
 def test_refusal_detail_names_the_permission_and_its_holders():
     detail = perms.permission_refusal_detail(Permission.RELEASE_WRITE, in_project=True)
     assert "'release.write' permission in this project" in detail
-    assert "QA_LEAD" in detail and "ADMIN" in detail and "RELEASE_MANAGER" in detail
-    assert "VIEWER" not in detail and "AGENT" not in detail
+    # Issue 983: the roles by the names the web app shows, never as they are stored.
+    assert "QA Lead" in detail and "Admin" in detail and "Release Manager" in detail
+    assert "Viewer" not in detail and "Agent" not in detail
+    assert "QA_LEAD" not in detail and "RELEASE_MANAGER" not in detail and "ADMIN" not in detail
+    assert "create, edit and activate releases" in detail, "what the permission allows is said in words"
 
 
 # -- extra job roles (E00-S05, D-16) -------------------------------------------------------------

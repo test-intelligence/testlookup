@@ -14,6 +14,8 @@ ROUTES = {
 }
 REFUSALS = {
     "Knowledge RAG feature is not enabled": "paused",
+    "Knowledge RAG feature is not enabled. Enable it from Admin → AI → AI configuration.": "paused",
+    # The sentence of a deployment from before issue 991, when the menu path read "Settings".
     "Knowledge RAG feature is not enabled. Enable it from Settings > AI Configuration.": "paused",
     "provider returned no test cases": "empty",
     "test case generation provider is unavailable": "model_unavailable",

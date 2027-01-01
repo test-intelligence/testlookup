@@ -103,7 +103,7 @@ Email Trends Report
 
 Email the Trends report of one project (the page's window, releases and
 suites) to project members and up to 5 typed addresses, through the relay
-saved in Settings › Notifications. Each recipient receives an individual
+saved in Admin → Integrations → Email (SMTP) & channels. Each recipient receives an individual
 message. Project members receive their selected sections. Unmatched
 addresses receive a neutral notification.
 
@@ -195,8 +195,8 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 
 Email Trends Availability
 
-Can the Trends report be emailed right now? The relay saved in Settings ›
-Notifications must be enabled, have a host, and pass the offline egress
+Can the Trends report be emailed right now? The relay saved in Admin →
+Integrations → Email (SMTP) & channels must be enabled, have a host, and pass the offline egress
 gate (the recipients are judged when sending). Reads nothing of a project.
 
 Source: [backend/app/routers/reports.py:268](../../../backend/app/routers/reports.py#L268).

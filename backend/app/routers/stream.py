@@ -33,6 +33,7 @@ from app.core.deps import (
     get_streaming_api_key_context,
     resolve_project_scope,
 )
+from app.core.refusal_wording import ACCOUNT_DEACTIVATED_DETAIL
 from app.core.session_tokens import (
     REASON_REVOCATION_UNAVAILABLE,
     SessionTokenRefused,
@@ -121,7 +122,7 @@ async def create_session(
     current_user, bound_project_id = auth
 
     if not current_user.is_active:
-        raise HTTPException(status_code=403, detail="Inactive user account")
+        raise HTTPException(status_code=403, detail=ACCOUNT_DEACTIVATED_DETAIL)
     ensure_ingest_role(current_user)
 
     # Project-scoped API key enforcement moved into stream_service.create_session
@@ -441,7 +442,7 @@ def sse_bearer_token(request: Request) -> str:
     if scheme.lower() != "bearer" or not credential:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Not authenticated",
+            detail="This stream needs a sign-in: send the access token in an Authorization: Bearer header.",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return credential

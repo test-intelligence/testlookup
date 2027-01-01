@@ -8,6 +8,7 @@
  * unmeasured library each say what they are, never `0`.
  */
 import type { BannerState } from '@/components/ui/StatusBanner'
+import { healthBand, scoreBandName, type ScoreBand } from '@/components/charts/scoreScale'
 import type { LibraryHealth, LibraryHealthComponent } from '@/types/test-library'
 
 /** = the server's `HEALTH_NEEDS_PROJECT_SENTENCE` (All Projects asks nothing). */
@@ -29,13 +30,37 @@ export const GETTING_STARTED_TAG = 'Getting started'
 /** = the server's `HEALTH_GETTING_STARTED_SENTENCE`, without its full stop. */
 export const GETTING_STARTED_TEXT = 'Not enough cases to rate yet'
 
-const TAG_STATE: Record<string, BannerState> = {
-  Healthy: 'ok', 'Needs attention': 'warn', 'At risk': 'fail', [GETTING_STARTED_TAG]: 'pending',
+/**
+ * Issue 992: library health is banded like every other health score (`scoreScale.ts`: higher is better, edges
+ * 33 and 66, the bands named Blocked / At risk / Healthy). It had its own edges (85 / 70) and its own words, so
+ * an 80 read "Needs attention" here and "Healthy" on every other page, and "At risk" named its LOW band.
+ *
+ * The band is read from the SCORE through the shared scale, so the word and the colour cannot differ from the
+ * other pages'. The server bands the same score with the same edges (`core/score_scale.py`; a test on each side
+ * reads the other's file), so its `tag` says the same word; the tag still decides the fourth state, "Getting
+ * started", which is not a band.
+ */
+const BAND_STATE: Record<ScoreBand, BannerState> = { good: 'ok', warn: 'warn', bad: 'fail' }
+
+export interface LibraryBand {
+  /** `good` from 66, `warn` from 33, else `bad`: the shared health bands. */
+  band: ScoreBand
+  /** The band's name on the shared scale: "Healthy", "At risk" or "Blocked". */
+  name: string
+  /** The banner state that paints it. */
+  state: BannerState
+}
+
+/** The band of a rated library, or null (not measured, or too small to rate). */
+export function libraryBand(health: LibraryHealth | undefined): LibraryBand | null {
+  if (!health?.measured || health.score == null || !health.tag || health.tag === GETTING_STARTED_TAG) return null
+  const band = healthBand(health.score)
+  return { band, name: scoreBandName(health.score, 'health'), state: BAND_STATE[band] }
 }
 
 export interface HealthBanner {
   state: BannerState
-  /** The tag in the pill ("AT RISK", not the state's "Failing"); none while pending. */
+  /** The band's name in the pill ("BLOCKED", not the state's "Failing"); none while pending. */
   pillLabel?: string
   title: string
   /**
@@ -70,8 +95,8 @@ export function automatedPctText(health: LibraryHealth | undefined): string {
 
 /**
  * The banner: `pending` with no facts while there is no answer (no project,
- * loading, failed) or nothing to grade; else the server's tag and score, and
- * four facts read straight from the answer.
+ * loading, failed) or nothing to grade; else the server's score in its shared
+ * band, and four facts read straight from the answer.
  */
 export function bannerFor({ projectId, health, error }: HealthReadState): HealthBanner {
   if (!projectId) return { state: 'pending', title: HEALTH_NEEDS_PROJECT_TEXT, factsFrom: null }
@@ -90,9 +115,10 @@ export function bannerFor({ projectId, health, error }: HealthReadState): Health
       factsFrom: health,
     }
   }
+  const band = libraryBand(health)
   return {
-    state: TAG_STATE[health.tag] ?? 'pending',
-    pillLabel: health.tag.toUpperCase(),
+    state: band?.state ?? 'pending',
+    pillLabel: (band?.name ?? health.tag).toUpperCase(),
     title: `Library health ${health.score}/100`,
     factsFrom: health,
   }

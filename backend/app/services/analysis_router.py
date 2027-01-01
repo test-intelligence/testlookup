@@ -51,7 +51,7 @@ class AnalysisMode:
 
 class ConfiguredMode(NamedTuple):
     """The CONFIGURED analysis mode (before ``auto`` is resolved) and where it
-    came from: ``"ai_config"`` (stored on Settings > AI) | ``"env_default"``."""
+    came from: ``"ai_config"`` (stored on Admin → AI → AI configuration) | ``"env_default"``."""
 
     mode: str
     source: str
@@ -422,7 +422,7 @@ async def _probe_ollama_model_async(
 ) -> bool | None:
     """Async, non-blocking probe for Ollama model availability.
 
-    Probes the EFFECTIVE provider/model (Settings > AI over env): the explicit
+    Probes the EFFECTIVE provider/model (Admin → AI → AI configuration over env): the explicit
     arguments, else the module caches refresh_analysis_mode_from_cache() writes,
     else env. Returns True if the model is installed, False if it cannot be
     used, None only when the provider is not Ollama.

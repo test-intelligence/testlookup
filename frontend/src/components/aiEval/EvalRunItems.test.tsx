@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useEvalRunItems } from '@/hooks/useAiEval'
 import { ITEMS_FIXTURE, REPLAY_RUN_ID, idleAiEvalSwr } from '@/test/aiEvalMocks'
+import { expectNoStoredValues } from '@/test/storedValues'
 import type { EvalItemList } from '@/types/aiEval'
 import EvalRunItems from './EvalRunItems'
 
@@ -33,9 +34,14 @@ describe('the items table', () => {
     expect(rows).toHaveLength(4)
     const wrong = rows[1] as HTMLElement
     expect(within(wrong).getByText('Incorrect')).toBeInTheDocument()
-    expect(within(wrong).getByText('INFRASTRUCTURE')).toBeInTheDocument()
-    expect(within(wrong).getByText('FLAKY')).toBeInTheDocument()
-    expect(within(wrong).getByText('Rules')).toBeInTheDocument()
+    // Issue 998: the categories and the engine by their labels; the stored values are the cells' titles.
+    expect(within(wrong).getByText('Infrastructure')).toHaveAttribute('title', 'INFRASTRUCTURE')
+    expect(within(wrong).getByText('Flaky')).toHaveAttribute('title', 'FLAKY')
+    expect(within(wrong).getByText('Rules-Based')).toHaveAttribute('title', 'rules')
+    expect(wrong.textContent).not.toMatch(/INFRASTRUCTURE|FLAKY/)
+    expect(screen.getByRole('columnheader', { name: 'Time' })).toBeInTheDocument()
+    // Every row, every status chip and every header: no stored state, category or engine.
+    expectNoStoredValues(document.body)
     expect(items).toHaveBeenLastCalledWith(REPLAY_RUN_ID, { limit: 25, offset: 0 }, true)
   })
 

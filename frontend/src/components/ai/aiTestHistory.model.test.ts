@@ -72,16 +72,16 @@ const version = (n: number, trigger: string, over: Partial<AITestVersion> = {}):
 
 describe('versionLabel — every trigger', () => {
   it.each([
-    [version(1, 'pipeline', { analysis_mode: 'rules' }), 'v1 rules'],
-    [version(2, 'pipeline', { analysis_mode: 'llm' }), 'v2 LLM'],
-    [version(2, 'pipeline', { analysis_mode: 'ml' }), 'v2 ML'],
-    [version(2, 'pipeline', { analysis_mode: 'mixed' }), 'v2 mixed'],
+    [version(1, 'pipeline', { analysis_mode: 'rules' }), 'v1 Rules-Based'],
+    [version(2, 'pipeline', { analysis_mode: 'llm' }), 'v2 LLM (AI Agent)'],
+    [version(2, 'pipeline', { analysis_mode: 'ml' }), 'v2 Machine Learning'],
+    [version(2, 'pipeline', { analysis_mode: 'mixed' }), 'v2 Mixed engines'],
     [version(4, 'pipeline', { analysis_mode: null }), 'v4 pipeline'],
     [version(3, 'human_correction', { actor: { user_id: 'u', name: 'anna' } }), 'v3 human correction (anna)'],
     [version(3, 'human_correction', { actor: null }), 'v3 human correction'],
     [version(2, 'manual_analyze', { actor: { user_id: 'u', name: 'anna' } }), 'v2 manual analysis'],
     [version(2, 'bulk_reclassify', { actor: { user_id: 'u', name: 'anna' } }), 'v2 bulk reclassify (anna)'],
-    [version(1, 'backfill', { analysis_mode: 'rules' }), 'v1 rules (backfilled)'],
+    [version(1, 'backfill', { analysis_mode: 'rules' }), 'v1 Rules-Based (backfilled)'],
     [version(1, 'backfill', { analysis_mode: null }), 'v1 backfilled'],
     [version(0, 'current'), 'current'],
     // A trigger this client does not know keeps its own word (shown, not hidden).
@@ -96,7 +96,7 @@ describe('versionLabel — every trigger', () => {
       version(1, 'pipeline', { analysis_mode: 'rules' }),
       version(2, 'pipeline', { analysis_mode: 'llm' }),
     ]
-    expect(versionSummary(versions)).toBe('v1 rules · v2 LLM · v3 human correction (anna)')
+    expect(versionSummary(versions)).toBe('v1 Rules-Based · v2 LLM (AI Agent) · v3 human correction (anna)')
   })
 })
 
@@ -105,10 +105,12 @@ describe('the words for missing values', () => {
     expect(confidenceText(null)).toBe('confidence not reported')
     expect(confidenceText(0)).toBe('0%')
     expect(engineText(null, null)).toBe('engine not reported')
-    expect(engineText('llm', 'llama3.1')).toBe('LLM llama3.1')
+    expect(engineText('llm', 'llama3.1')).toBe('LLM (AI Agent) llama3.1')
     expect(engineText(null, 'llama3.1')).toBe('llama3.1')
-    expect(engineWord('RULES')).toBe('rules')
-    expect(engineWord('quantum')).toBe('quantum')
+    // Issue 998: one name per engine; an engine no map names reads in words, never as stored.
+    expect(engineWord('RULES')).toBe('Rules-Based')
+    expect(engineWord('quantum')).toBe('Quantum')
+    expect(engineWord('tiered_root_cause')).toBe('Tiered root cause')
     expect(engineWord('')).toBeNull()
   })
 })
@@ -149,8 +151,8 @@ describe('buildStripModel', () => {
     expect(model.chips.map((c) => c.runLabel)).toEqual(['Run #1', 'Run #3', 'Run #5'])
     expect(model.chips.map((c) => c.testId)).toEqual(['t1', 't3', 't5'])
     expect(model.chips.map((c) => c.text)).toEqual(['uncategorized', 'INFRASTRUCTURE 40%', 'PRODUCT_BUG 85%'])
-    expect(model.chips[1].title).toBe('Run #3 - INFRASTRUCTURE 40% - rules')
-    expect(model.chips[0].title).toBe('Run #1 - uncategorized confidence not reported - LLM llama3.1')
+    expect(model.chips[1].title).toBe('Run #3 - INFRASTRUCTURE 40% - Rules-Based')
+    expect(model.chips[0].title).toBe('Run #1 - uncategorized confidence not reported - LLM (AI Agent) llama3.1')
     expect(model.chips.map((c) => c.isCurrentRun)).toEqual([false, false, true])
   })
 

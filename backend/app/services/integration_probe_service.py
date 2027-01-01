@@ -7,7 +7,7 @@ Records auth validity, latency, payload correctness.
 Alerts on sustained failures (consecutive_failures >= threshold).
 
 Per-project probes (W10 INT-04). GitHub / GitHub Enterprise and GitLab are
-configured per project (Settings > GitHub / GitLab), so each enabled
+configured per project (Admin → Integrations → GitHub or GitLab), so each enabled
 integration is probed against ITS OWN base with ITS OWN token and stored under
 ``(provider, scope_key = str(project_id))``; a deployment-wide row keeps
 ``scope_key = ''``. ``run_project_probes`` reads every target on ONE session,
@@ -284,7 +284,7 @@ async def probe_github(config: dict | None = None) -> ProbeResult:
         return ProbeResult(
             "github",
             "skipped",
-            message="No instance-wide GITHUB_TOKEN; GitHub is configured per project (Settings > GitHub)",
+            message="No instance-wide GITHUB_TOKEN; GitHub is configured per project (Admin → Integrations → GitHub)",
         )
     refused = _offline_hard_gate("github")
     if refused:
@@ -398,7 +398,7 @@ async def probe_teams(config: dict | None = None) -> ProbeResult:
 
 async def probe_smtp() -> ProbeResult:
     """Probe SMTP: attempt connection and auth, with the configuration the
-    sender uses -- Settings -> Notifications (``smtp_config``), else the
+    sender uses -- Admin → Integrations → Email (SMTP) & channels (``smtp_config``), else the
     environment. Reading the environment alone, the probe reported
     "SMTP_ENABLED=false" for a relay configured in the UI that was delivering
     mail (reference K3s install, 2026-10-10)."""
@@ -410,7 +410,7 @@ async def probe_smtp() -> ProbeResult:
     except Exception as exc:  # noqa: BLE001 -- a probe reports, it does not raise
         return ProbeResult("smtp", "down", 0, f"SMTP configuration unavailable: {type(exc).__name__}")
     if not cfg.get("enabled"):
-        return ProbeResult("smtp", "skipped", message="SMTP is not enabled (Settings -> Notifications or SMTP_ENABLED)")
+        return ProbeResult("smtp", "skipped", message="SMTP is not enabled (Admin → Integrations → Email (SMTP) & channels or SMTP_ENABLED)")
     host = email_service.smtp_host(cfg)
     refused = await _offline_refusal("SMTP", host)
     if refused:

@@ -8,7 +8,7 @@ QA_LEAD "because the report leaves the system".
 
 The rule this file pins:
 
-* VIEWER, TESTER and QA_ENGINEER members get 403 ``Requires at least QA_LEAD
+* VIEWER, TESTER and QA_ENGINEER members get 403 ``This needs the QA Lead role
   role`` and no link is created, no audit row staged, nothing committed;
 * a QA_LEAD member gets 201 and the token;
 * the run guard still decides tenancy: a QA_LEAD who is not a member of the
@@ -124,7 +124,7 @@ def test_a_member_below_qa_lead_cannot_create_a_share_link(world, role):
     resp = _share(world)
 
     assert resp.status_code == 403, resp.text
-    assert resp.json()["detail"] == "Requires at least QA_LEAD role"
+    assert resp.json()["detail"] == "This needs the QA Lead role or higher. Ask an administrator to change your role."
     _assert_no_link(world)
 
 

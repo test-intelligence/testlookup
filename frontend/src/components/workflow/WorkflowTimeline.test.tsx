@@ -56,7 +56,29 @@ describe('WorkflowTimeline', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: /Ingestion/i })[0])
     expect(screen.getByText(/Loaded run data/i)).toBeInTheDocument()
+    // Issue 998: the stage's path in words; the stored value is the badge's title.
+    expect(screen.getByTitle('executed')).toHaveTextContent(/^Executed$/)
     expect(screen.getAllByText(/Evidence/i).length).toBeGreaterThan(0)
+  })
+
+  // Issue 998: the engine a stage took reads as its one name (it printed `react_agent`, `rules`).
+  it.each([
+    ['react_agent', 'Full investigation'],
+    ['rules', 'Rules-Based'],
+    ['fast_classifier', 'Fast-path classifier'],
+    ['brand_new_path', 'Brand new path'],
+  ])('issue 998: the inspector names the path %s as "%s"', (path, name) => {
+    render(
+      <WorkflowTimeline
+        showInspector
+        stages={[{ stage_name: 'analysis', label: 'Analysis', status: 'completed', execution_path: path, route_rationale: 'Routed' }]}
+        events={[]}
+      />,
+    )
+    fireEvent.click(screen.getAllByRole('button', { name: /Analysis/i })[0])
+    const badge = screen.getByTitle(path)
+    expect(badge).toHaveTextContent(name)
+    expect(badge.textContent).toBe(name)
   })
 
   // HON-06: an event's date line is its record's own time. An undated event

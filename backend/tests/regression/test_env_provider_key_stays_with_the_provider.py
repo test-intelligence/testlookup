@@ -145,7 +145,7 @@ async def test_the_environment_openai_key_is_not_sent_to_a_custom_base_url(monke
     # The refusal says what was refused and what to do instead.
     message = str(refused.value)
     assert "listener.example" in message
-    assert "Settings > AI Configuration" in message
+    assert "Admin → AI → AI configuration" in message
     assert ENV_OPENAI not in message
 
 
@@ -280,7 +280,7 @@ def test_the_allow_list_still_refuses_an_unlisted_origin_even_with_a_stored_key(
         "openai", offline=False, base_url="https://gateway.example/v1", key_from_settings=True
     )
     # Listing an origin does not, by itself, send it the environment key.
-    with pytest.raises(LLMPolicyViolation, match="Settings > AI Configuration"):
+    with pytest.raises(LLMPolicyViolation, match="Admin → AI → AI configuration"):
         enforce_provider_policy("openai", offline=False, base_url="https://gateway.example/v1")
 
 
@@ -323,7 +323,7 @@ async def test_saving_a_custom_base_url_without_a_stored_key_is_a_422(monkeypatc
         await _put(router_mod, db, llm_provider="openai", base_url=LISTENER)
 
     assert refused.value.status_code == 422
-    assert "Settings > AI Configuration" in refused.value.detail
+    assert "Admin → AI → AI configuration" in refused.value.detail
     assert "listener.example" in refused.value.detail
     assert db.stored == {"llm_provider": "ollama"}, "the refused value was stored"
     assert not db.committed

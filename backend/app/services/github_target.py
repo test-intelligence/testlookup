@@ -1,6 +1,6 @@
 """The per-project GitHub / GitHub Enterprise target: ONE resolver (W10 FAIL-09, INT-04).
 
-A project's GitHub integration (Settings > GitHub) names an API base
+A project's GitHub integration (Admin → Integrations → GitHub) names an API base
 (``https://api.github.com``, or ``https://ghe.corp.example.com/api/v3``), a
 repository and a PAT stored in ``secret_service``. Every caller that talks to
 that project's GitHub reads the target through here, as plain values, on a

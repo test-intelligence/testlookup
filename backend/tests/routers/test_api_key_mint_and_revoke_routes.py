@@ -118,7 +118,7 @@ async def test_only_an_administrator_creates_keys_for_other_people_or_for_a_proj
 
     for body in (for_person, for_project):
         refused = await client.post(KEYS, headers=auth(lead), json=body)
-        assert refused.status_code == 403 and "Only ADMIN" in refused.json()["detail"]
+        assert refused.status_code == 403 and "Only an administrator" in refused.json()["detail"]
     assert await _names(sessions) == set()
 
     for body in (for_person, for_project):

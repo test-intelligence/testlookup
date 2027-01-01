@@ -17,10 +17,12 @@ function under(prefix: string, pathname: string): boolean {
 
 /**
  * `/settings` and every page under it, and the admin pages the sidebar's Admin
- * item owns (`/projects`, `/users`, `/ownership`, `/activity`, `/agents`,
+ * item owns (`/projects`, `/users`, `/ownership`, `/activity`,
  * `/agents/workflows`). Not `/policies`: its home is Releases (the sidebar's
  * Releases item owns it, with its section tabs); the settings sub-nav links
- * there rather than draw a second set of chrome around it. A prefix needs its
+ * there rather than draw a second set of chrome around it. Not `/agents`
+ * either (issue 991): Pipeline runs is where the AI features are used, so it
+ * belongs to the sidebar's own entry for them. A prefix needs its
  * separator: `/settingsfoo` is not under `/settings`.
  */
 export function isSettingsAreaPath(pathname: string): boolean {

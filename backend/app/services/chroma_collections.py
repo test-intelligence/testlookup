@@ -1,7 +1,7 @@
 """The ONE naming function and registry for every ChromaDB collection (W12 SRCH-02).
 
-A **generation** is ``(prefix, embedder)``: the Collection prefix (Settings ->
-Storage, ``chroma_collection``) and the embedder key (``default`` = ChromaDB's
+A **generation** is ``(prefix, embedder)``: the Collection prefix (Admin → System →
+Data & storage, ``chroma_collection``) and the embedder key (``default`` = ChromaDB's
 bundled MiniLM, ``ollama:<model>``, ``openai:<model>``). Every read and every
 write uses the ACTIVE generation, which is durable state in ``app_settings``
 row ``embedding_index`` (``services/embedding_index_state.py``); an absent row

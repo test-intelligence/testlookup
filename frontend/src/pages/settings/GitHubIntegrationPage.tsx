@@ -404,7 +404,7 @@ function GitHubIntegrationForProject({ projectId }: { projectId: string }) {
         </p>
         <p>
           <strong>Feature flag:</strong> check runs and run summaries use{' '}
-          <code>github_checks</code> in <em>Settings → Feature Flags</em>.
+          <code>github_checks</code> in <em>Admin → System → Feature flags</em>.
           Requires a Personal Access Token with <code>repo</code> scope (or{' '}
           <code>checks:write</code> on a fine-grained token).
         </p>

@@ -47,7 +47,7 @@ test('the History tab shows the AI category per run and where the category chang
   ])
   await expect(chip(page, RUN_ID)).toHaveAttribute('data-changed', 'category')
   await expect(chip(page, RUN_ID)).toHaveAttribute('data-current-run', '')
-  await expect(chip(page, RUN_ID)).toHaveAttribute('title', 'Run #60 - PRODUCT_BUG 85% - LLM llama3')
+  await expect(chip(page, RUN_ID)).toHaveAttribute('title', 'Run #60 - PRODUCT_BUG 85% - LLM (AI Agent) llama3')
 
   const markers = strip(page).locator('[data-test-ai-change]')
   await expect(markers).toHaveText([
@@ -79,7 +79,7 @@ test('a chip opens that run\'s stored versions: v1 rules · v2 LLM · v3 human c
   await chip(page, RUN_ID).click()
   const popover = page.locator('[data-test-ai-popover]')
   await expect(popover).toBeVisible()
-  await expect(popover.locator('[data-test-ai-version-summary]')).toHaveText('v1 rules · v2 LLM · v3 human correction (anna)')
+  await expect(popover.locator('[data-test-ai-version-summary]')).toHaveText('v1 Rules-Based · v2 LLM (AI Agent) · v3 human correction (anna)')
   await expect(popover.locator('[data-test-ai-version]')).toHaveCount(3)
   await expect(popover.locator('[data-test-ai-version][data-version="1"]')).toContainText('INFRASTRUCTURE')
   await expect(popover.locator('[data-test-ai-version][data-version="3"]')).toContainText('latest')
@@ -94,7 +94,7 @@ test('a chip opens that run\'s stored versions: v1 rules · v2 LLM · v3 human c
 
   // #53: its own test result's versions (a backfilled rules version).
   await chip(page, historyRunId(7)).click()
-  await expect(popover.locator('[data-test-ai-version-summary]')).toHaveText('v1 rules (backfilled)')
+  await expect(popover.locator('[data-test-ai-version-summary]')).toHaveText('v1 Rules-Based (backfilled)')
   await expect(popover.locator('[data-test-ai-open-run]')).toHaveAttribute(
     'href',
     `/runs/${historyRunId(7)}/tests/${historyTestId(7)}`,

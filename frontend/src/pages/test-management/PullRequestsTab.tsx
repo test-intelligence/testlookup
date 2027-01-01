@@ -312,7 +312,7 @@ function ProjectRequests({ projectId, initialQuery }: { projectId: string; initi
           ) : (
             <>
               <h3 className="font-semibold">No {name}s yet</h3>
-              <p>Connect a repository in Settings → {providerLabel(host)} and enable {lab ? 'MR' : 'PR'} drafting for this project.
+              <p>Connect a repository in Admin → Integrations → {providerLabel(host)} and enable {lab ? 'MR' : 'PR'} drafting for this project.
                 A QA lead or administrator can set it up. {lab ? 'Merge requests' : 'Pull requests'} appear after a successful poll or webhook refresh.</p>
               {canViewSettings && <Link to={settingsPathFor(host) ?? '/settings/integrations'} className="underline">Open {providerLabel(host)} settings</Link>}
               <p>For isolated installations, report a snapshot from CI with <code>testlookup upload change</code>.</p>

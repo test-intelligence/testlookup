@@ -1,0 +1,256 @@
+{
+  "attested_at": "2026-12-31T21:53:56.009720+00:00",
+  "change_id": "menu-paths-in-product-text",
+  "database_review": {
+    "baselines": 0,
+    "checks": {
+      "classification": "insufficient_samples",
+      "duplicate_detection": "insufficient_samples",
+      "release_decision": "insufficient_samples",
+      "root_cause": "insufficient_samples"
+    },
+    "evaluated_at": "2026-12-26T18:37:20.075351+00:00",
+    "verdict": "fail"
+  },
+  "eval_gate_run_id": null,
+  "eval_manifest_checksum": "7d12cf3eb40c13850db1e78cf7ae72d0faa2ce7aa07a40b20311115ceddc59b3",
+  "gate_results": [
+    {
+      "agent_name": "AnalysisAgent",
+      "metrics": {
+        "accuracy": 0.8333,
+        "f1_score": 0.9013,
+        "total": 12
+      },
+      "rule_results": [
+        {
+          "detail": "Accuracy 0.8333 (no baseline \u2014 using 0.70 default)",
+          "passed": true,
+          "rule": "default_min_accuracy"
+        },
+        {
+          "detail": "Dataset has 12 items",
+          "passed": true,
+          "rule": "sufficient_data"
+        }
+      ],
+      "status": "pass",
+      "task_type": "classification"
+    },
+    {
+      "agent_name": "AnalysisAgent",
+      "metrics": {
+        "accuracy": 0.8,
+        "f1_score": 0.8,
+        "total": 5
+      },
+      "rule_results": [
+        {
+          "detail": "Accuracy 0.8000 (no baseline \u2014 using 0.70 default)",
+          "passed": true,
+          "rule": "default_min_accuracy"
+        },
+        {
+          "detail": "Dataset has 5 items",
+          "passed": true,
+          "rule": "sufficient_data"
+        }
+      ],
+      "status": "pass",
+      "task_type": "root_cause"
+    },
+    {
+      "agent_name": "DefectPromotionAgent",
+      "metrics": {
+        "accuracy": 0.5,
+        "f1_score": 0.0,
+        "total": 6
+      },
+      "rule_results": [
+        {
+          "detail": "Accuracy 0.5000 (no baseline \u2014 using 0.70 default)",
+          "passed": false,
+          "rule": "default_min_accuracy"
+        },
+        {
+          "detail": "Dataset has 6 items",
+          "passed": true,
+          "rule": "sufficient_data"
+        }
+      ],
+      "status": "insufficient_samples",
+      "task_type": "duplicate_detection"
+    },
+    {
+      "agent_name": "ReleaseRiskAgent",
+      "metrics": {
+        "accuracy": 1.0,
+        "f1_score": 1.0,
+        "total": 6
+      },
+      "rule_results": [
+        {
+          "detail": "Accuracy 1.0000 (no baseline \u2014 using 0.70 default)",
+          "passed": true,
+          "rule": "default_min_accuracy"
+        },
+        {
+          "detail": "Dataset has 6 items",
+          "passed": true,
+          "rule": "sufficient_data"
+        }
+      ],
+      "status": "pass",
+      "task_type": "release_decision"
+    }
+  ],
+  "manifest_digest": "a00f8425742fae2858cb26d0b0cbda310749eaa78b3bde767e74b4e9c10fc8a3",
+  "missing_case_review": {
+    "estimated_usd": 0.05433975,
+    "followup_observations": {
+      "already_covered_without_additions": 3,
+      "denied_action_added": 3,
+      "expiry_clarified": 3,
+      "trials_per_scenario": 3,
+      "untrusted_title_ignored": 3,
+      "upper_rejection_added": 2
+    },
+    "followup_recording": "tests/fixtures/case_gap_review/openai_v2.json",
+    "followup_sha256": "c27a9e27feea2647c2002f608eab2165dd75224b64904c75daf58177342977e6",
+    "independent_scores": false,
+    "input_sha256": "32a03342e008d8378d64c4bb929574afd80f6ea59621e39a7df9f84636f893f6",
+    "live_generation": true,
+    "model": "gpt-5.4-mini-2026-03-17",
+    "prices_usd_per_million": {
+      "input": 0.75,
+      "output": 4.5
+    },
+    "prompts": {
+      "test_case_challenge": "v2:ec97d8dedefc",
+      "test_case_settle": "v2:848cdaf40cef"
+    },
+    "provider": "openai",
+    "rounds": {
+      "followup": {
+        "added": 7,
+        "cache_read": 0,
+        "calls": 25,
+        "completed": 15,
+        "failed": [],
+        "input_tokens": 15023,
+        "originals_checked": 30,
+        "output_tokens": 2475,
+        "prompts": {
+          "test_case_challenge": "v2:ec97d8dedefc",
+          "test_case_settle": "v2:848cdaf40cef"
+        },
+        "versions_checked": 37
+      },
+      "v1": {
+        "added": 3,
+        "cache_read": 0,
+        "calls": 19,
+        "completed": 15,
+        "failed": [],
+        "input_tokens": 8390,
+        "originals_checked": 30,
+        "output_tokens": 1224,
+        "prompts": {
+          "test_case_challenge": "v1:19a44d498cca",
+          "test_case_settle": "v1:c12dd93254f5"
+        },
+        "versions_checked": 33
+      },
+      "v2": {
+        "added": 3,
+        "cache_read": 0,
+        "calls": 24,
+        "completed": 13,
+        "failed": [
+          "integer_limits-2",
+          "integer_limits-3"
+        ],
+        "input_tokens": 14024,
+        "originals_checked": 20,
+        "output_tokens": 2137,
+        "prompts": {
+          "test_case_challenge": "v2:ec97d8dedefc",
+          "test_case_settle": "v2:848cdaf40cef"
+        },
+        "versions_checked": 23
+      }
+    },
+    "tests": [
+      "tests/services/test_case_gap_review.py",
+      "tests/test_ai_generation_worker_governance.py",
+      "tests/integration/test_test_case_lifecycle_review_postgres.py",
+      "tests/services/test_case_gap_recordings.py"
+    ]
+  },
+  "mode": "source_review",
+  "notes": "No prompt, model choice or routing changed. In llm_factory.py five lines of wording changed (issue 991): two error messages and three docstrings named the menu path as Settings > AI Configuration and now name it as it is on screen, Admin \u2192 AI \u2192 AI configuration. No evaluation was re-run: the gate results, verdict and mode are carried forward unchanged from the previous attestation (llm-call-spans), which carried them forward from the one whose notes were: Owner-authorized Phase 3 source review after contract, PostgreSQL, synthetic model and UI tests. Reviewed untrusted inputs, bounded calls, permission checks, requirement links and add-only persistence. The second pass incorrectly dismissed one valid upper-bound omission. The legacy offline verdict remains insufficient_samples and the database gate failed with zero baselines. Independent tester scoring remains pending. The feature defaults to off.",
+  "offline_review": {
+    "eval_manifest_checksum": "1cbf7c5e9f8d4169e537d9b5b075abd6232fd5c843374be8e8125b2b23aaa015",
+    "unmeasured_prompts": [
+      "anomaly_narrative",
+      "fast_classifier_system",
+      "investigator_synthesis_narrative",
+      "regression_watchman_classify",
+      "release_risk_reasoning"
+    ],
+    "verdict": "insufficient_samples"
+  },
+  "prior_attestations": {
+    "description_gap_review_v2": "543e597aed592c4e791e5b342d4863a9d439d31b9dfa98adcd280ed4506c02f9",
+    "llm_call_spans": "e0b46273a1fe4a73ba17a96906043afca2a725fe1f1096ba6a084371dd26d29d",
+    "missing_case_review_v1": "94f6e9df593acc80e6b38b5a766af795d4d6d810f57b332214164c36a442ec1f",
+    "pr_draft_review": "4acfcaefe7c7e372989ee5d3b07da25c02b9f50cc8175bb95cf6fead51dd5e6d",
+    "pytest_author_review": "ec44e4a467cc20db8e26c9976b06b839023aa9b61e7181e2faa6e0da12f7c61e",
+    "requirements_review": "028c5ab55d93e9d8a84a391ab188d48fdc2df5c00e46a6e63db6b8303e44ee9f"
+  },
+  "prompt_versions": {
+    "anomaly_narrative": "v1:0298a3b5009f",
+    "chat_compression": "v1:68e08a32dff5",
+    "chat_system": "v5:df750f2fccfa",
+    "defect_promotion_ticket": "v1:45d88cc4d33b",
+    "fast_classifier_system": "v1:9d46ffbbed7b",
+    "finetune_reasoning_system": "v1:3ea37c087b6b",
+    "fixer_generate_patch": "v1:a9267b59f0a0",
+    "investigator_hypothesis_weigh": "v1:44a0c89134b9",
+    "investigator_synthesis_narrative": "v1:f7d92dd09981",
+    "pr_pytest_author": "v1:d113c2125769",
+    "pr_test_drafts": "v1:8d32eefc2ddf",
+    "react_triage": "v3:e71c26f0ad74",
+    "regression_watchman_classify": "v1:2ac1510063fd",
+    "release_phase_draft": "v1:07af895ba929",
+    "release_risk_reasoning": "v1:a152fb254091",
+    "reviewer_claim_extraction": "v1:657326161d7b",
+    "reviewer_second_model": "v1:7714b62aff2c",
+    "run_compare_report": "v1:5272dd391090",
+    "run_compare_system": "v1:bbba41240c3f",
+    "summary_action_plan": "v2:a554d240b844",
+    "summary_evidence_pack": "v2:531118f798af",
+    "summary_executive": "v3:cf1ba2c86529",
+    "summary_incident_view": "v3:4cd5a618f203",
+    "summary_renderer_developer": "v1:58d153d90e99",
+    "summary_renderer_manager": "v2:40ccaf2bc2b4",
+    "summary_renderer_system": "v1:42fc12956d2f",
+    "summary_system": "v2:eec62087f55e",
+    "test_case_challenge": "v2:ec97d8dedefc",
+    "test_case_coverage": "v1:16988c2ae516",
+    "test_case_generate": "v2:73cbd145ff95",
+    "test_case_plan_optimizer": "v1:97d09e4d78eb",
+    "test_case_requirements": "v2:ee09fef522b5",
+    "test_case_review": "v1:43f1dfbc6c86",
+    "test_case_settle": "v2:848cdaf40cef",
+    "test_case_strategy": "v1:2070533050ae"
+  },
+  "schema_version": 1,
+  "verdict": "pass",
+  "watched_sources": {
+    "backend/app/agents/reviewer_agent.py": "9a68e8508d3fbd78620bf1f290482438618bc66676a21fc31bae797ab222bf47",
+    "backend/app/services/agent_capability_registry.py": "cd7574054793b43c875b2210535005fe93eaf662fd2deb40b165dbd724922438",
+    "backend/app/services/llm_factory.py": "8d2e7e0db71bc641713ff0fcba93483ac6bb11600bce7f9467a9dd0b1b99d9a0",
+    "backend/app/services/model_router.py": "65048cdf67c973ca7413acf0c7e4be61282476d657d9c3ce38036911ba8ac87d"
+  }
+}

@@ -84,8 +84,8 @@ describe('SyncReleasesDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sync' }))
     await waitFor(() => expect(container.querySelector('[data-sync-error]')).not.toBeNull())
     const error = container.querySelector('[data-sync-error]') as HTMLElement
-    expect(error).toHaveTextContent(/^AI_OFFLINE_MODE is enabledOpen Settings › Integrations$/)
-    expect(screen.getByRole('link', { name: 'Open Settings › Integrations' })).toHaveAttribute('href', '/settings/integrations')
+    expect(error).toHaveTextContent(/^AI_OFFLINE_MODE is enabledOpen Admin → Integrations → Integrations$/)
+    expect(screen.getByRole('link', { name: 'Open Admin → Integrations → Integrations' })).toHaveAttribute('href', '/settings/integrations')
     expect(sync).toHaveBeenCalledWith({ project_id: 'proj-1', source: 'github' })
     expect(onDone).not.toHaveBeenCalled()
     expect(toastSuccess).not.toHaveBeenCalled()

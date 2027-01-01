@@ -229,6 +229,7 @@
  "POST /api/v1/ai-eval/tier-comparison": {"role": "QA_LEAD"},
  "POST /api/v1/analytics/classify-uncategorized": {"role": "QA_ENGINEER"},
  "POST /api/v1/analytics/classify-uncategorized/preview": {"role": "QA_ENGINEER"},
+ "POST /api/v1/analytics/classify-uncategorized/undo": {"role": "QA_ENGINEER"},
  "POST /api/v1/analytics/defects": {"role": "QA_ENGINEER"},
  "POST /api/v1/analytics/notify-owner": {"role": "QA_ENGINEER"},
  "POST /api/v1/analyze": {"role": "QA_ENGINEER"},

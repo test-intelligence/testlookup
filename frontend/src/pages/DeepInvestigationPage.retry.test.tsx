@@ -216,12 +216,12 @@ describe('the FAILED card retries the deep pipeline', () => {
 
   it('the retry is not hidden when deep investigation is switched off (a resume is not a new investigation)', async () => {
     aiMode.current = { analysis_mode: 'auto', ai_offline_mode: false, deep_investigation_enabled: false }
-    retryPipeline.mockRejectedValue(httpError(422, 'Deep investigation is disabled in Settings › AI. Ask an administrator to enable it.'))
+    retryPipeline.mockRejectedValue(httpError(422, 'Deep investigation is disabled in Admin → AI → AI configuration. Ask an administrator to enable it.'))
     const verdict = await renderPage()
     fireEvent.click(within(verdict).getByTestId('deep-retry'))
     // A rerun the gate refuses: the server's words, not silence.
     expect(await within(verdict).findByTestId('deep-retry-note')).toHaveTextContent(
-      'Deep investigation is disabled in Settings › AI. Ask an administrator to enable it.',
+      'Deep investigation is disabled in Admin → AI → AI configuration. Ask an administrator to enable it.',
     )
   })
 })

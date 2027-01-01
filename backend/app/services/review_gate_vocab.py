@@ -4,7 +4,7 @@ The instance-wide enforcement date of the AI-report review gate lives in one
 ``app_settings`` row (key ``review_gate``); no row = unset = audit only (the
 owner's D17 upgrade default). ``review_gate_setting`` reads and writes it and
 feeds the synchronous ``report_distribution_policy.gate_enforced()``; the
-Settings › AI › Review gate page reads ``GET /api/v1/settings/review-gate``.
+Admin → AI → Review gate page reads ``GET /api/v1/settings/review-gate``.
 
 Accepting a run's AI report re-posts the run's existing PR / MR marker comment
 through two ``run_downstream_outbox`` kinds (``REPOST_KINDS``); each terminal

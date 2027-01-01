@@ -263,7 +263,7 @@ def count_triageable_analyses(analyses: Any, threshold: float) -> int:
 
 
 def _frozen_confidence_threshold(state: Mapping[str, Any]) -> int | None:
-    """The Settings > AI threshold the pipeline froze at start, if it carries one."""
+    """The Admin → AI → AI configuration threshold the pipeline froze at start, if it carries one."""
     value = state.get("confidence_threshold")
     if isinstance(value, bool) or not isinstance(value, int):
         return None

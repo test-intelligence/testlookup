@@ -256,7 +256,7 @@ async def _call_llm_generate(prompt: str, config: Optional[dict], *, project_id:
     ``config`` may contain ``test_type``, ``priority``, ``count`` or
     other generation preferences — appended as instructions when present.
 
-    The LLM call is wrapped in ``asyncio.wait_for`` with the Settings > AI
+    The LLM call is wrapped in ``asyncio.wait_for`` with the Admin → AI → AI configuration
     "Timeout (seconds)" (AIC-02: the live effective value, DB over env) so a
     slow or unreachable Ollama instance cannot hang the request beyond it.
     """

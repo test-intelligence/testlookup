@@ -22,7 +22,13 @@
  */
 import { ALL_ROLES } from '@/types/permissions'
 import { TIER_ORDER } from '@/types/agentOps'
-import { INVOCATION_STATUSES } from '@/types/agentInvoke'
+import { FAILURE_CATEGORIES, INVOCATION_STATUSES } from '@/types/agentInvoke'
+import {
+  CANDIDATE_TIERS, DEFAULT_GATES, EVAL_VERDICT_LABELS, ITEM_STATUSES, METRIC_KINDS, RUN_STATUSES as EVAL_RUN_STATUSES,
+  SHADOW_LABEL_STATUSES,
+} from '@/types/aiEval'
+import { RUN_STATUSES } from '@/types/retention'
+import { ENGINE_NAME } from '@/content/labels'
 import {
   DEFAULT_HARD_CAPS, DEFAULT_PASS_RATE_BANDS, DEFAULT_THRESHOLDS, DEFAULT_WEIGHTS,
 } from '@/services/policyService'
@@ -31,6 +37,10 @@ import agentConfigSource from '@/types/agentConfig.ts?raw'
 import deepSource from '@/types/deep-investigation.ts?raw'
 import releasesSource from '@/types/releases.ts?raw'
 import activitySource from '@/services/activityService.ts?raw'
+import appSettingsSource from '@/services/appSettingsService.ts?raw'
+import searchServiceSource from '@/services/searchService.ts?raw'
+import searchSource from '@/types/search.ts?raw'
+import statusVocabularySource from '@/components/ui/statusVocabulary.ts?raw'
 
 /** The string members of `export type Name = 'a' | 'b'` in a source file. */
 export function unionOf(source: string, typeName: string): string[] {
@@ -63,6 +73,23 @@ export const STORED_VOCABULARIES = {
     ...Object.keys(DEFAULT_THRESHOLDS), ...Object.keys(DEFAULT_PASS_RATE_BANDS), ...Object.keys(DEFAULT_HARD_CAPS),
     ...Object.keys(DEFAULT_WEIGHTS),
   ],
+  // The three places PR 1003 left (search results, engine names, the evaluation page).
+  /** What a search result is, how a search was answered. */
+  searchKinds: unionOf(searchSource, 'SearchEntityType'),
+  searchModes: unionOf(searchServiceSource, 'SearchType'),
+  /** A test's or a run's status as it is stored (`FAILED`, `IN_PROGRESS`): what a result's second line carried. */
+  resultStatuses: [...new Set([...unionOf(statusVocabularySource, 'ResultStatus').map((status) => status.toUpperCase()), ...RUN_STATUSES])],
+  failureCategories: [...FAILURE_CATEGORIES],
+  /**
+   * The engine that produced a result: the modes an administrator chooses, a replay's candidate tiers, and every
+   * path or source the label map names (`react_agent`, `human_corrected`): a name given there is checked here.
+   */
+  analysisEngines: [...new Set([...unionOf(appSettingsSource, 'AnalysisMode'), ...CANDIDATE_TIERS, ...Object.keys(ENGINE_NAME)])],
+  /** The evaluation page: tasks, the agents' class names, verdicts, a run's / an item's / a label's state. */
+  evalTasks: DEFAULT_GATES.map((gate) => gate.task_type),
+  evalAgents: [...new Set(DEFAULT_GATES.map((gate) => gate.agent_name))],
+  evalVerdicts: Object.keys(EVAL_VERDICT_LABELS),
+  evalStates: [...new Set([...EVAL_RUN_STATUSES, ...ITEM_STATUSES, ...SHADOW_LABEL_STATUSES, ...METRIC_KINDS])],
 } as const
 
 /** Every stored value the check knows by name. */
@@ -76,6 +103,13 @@ export const STORED_VALUES: readonly string[] = [...new Set(Object.values(STORED
 export const ORDINARY_WORDS: ReadonlySet<string> = new Set([
   'auto', 'deterministic', 'completed', 'failed', 'passed', 'user', 'system', 'agent', 'runs', 'analysis',
   'release', 'quality', 'configuration', 'membership', 'integration', 'reproducibility',
+  // Search: a result's kind and how it was found.
+  'suite', 'defect', 'keyword', 'semantic', 'hybrid',
+  // Engines: the words the analysis router stores that are also prose ("the rules", "a hint", "blocked").
+  'rules', 'mixed', 'hint', 'manual', 'blocked', 'unknown', 'embedding', 'investigator',
+  // Evaluation: a verdict, a run's or an item's state, a task.
+  'pass', 'fail', 'queued', 'running', 'partial', 'correct', 'incorrect', 'unscored', 'error', 'pending', 'replay',
+  'classification',
 ])
 
 /**

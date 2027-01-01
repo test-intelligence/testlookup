@@ -65,7 +65,7 @@ describe('SavedSearchesCard — rows', () => {
     const { onRun } = renderCard()
     expect(document.querySelectorAll('[data-saved-search]')).toHaveLength(5)
     expect(row('a')).toHaveTextContent('Search a')
-    expect(row('a')).toHaveTextContent('tests · hybrid · status:failed checkout')
+    expect(row('a')).toHaveTextContent('Tests · Hybrid · status:failed checkout')
     expect(within(row('a')).getByText('Shared')).toBeInTheDocument()
     expect(within(row('a')).getByText('⌘1')).toBeInTheDocument()
     expect(within(row('c')).getByText('⌘3')).toBeInTheDocument()
@@ -86,7 +86,7 @@ describe('SavedSearchesCard — rows', () => {
     expect(badge.parentElement?.className).toContain('flex-none')
     // The query line truncates instead, its full text on hover.
     const meta = Array.from(row('a').querySelectorAll('.truncate')).find((el) => el.textContent?.includes('status:failed checkout')) as HTMLElement
-    expect(meta).toHaveAttribute('title', 'tests · hybrid · status:failed checkout')
+    expect(meta).toHaveAttribute('title', 'Tests · Hybrid · status:failed checkout')
     expect(meta).not.toHaveTextContent('Shared')
     const stop = within(row('a')).getByRole('button', { name: 'Stop sharing' })
     expect(stop.className).toContain('whitespace-nowrap')
@@ -107,7 +107,7 @@ describe('SavedSearchesCard — rows', () => {
     expect(line.className).toContain('min-w-0')
     expect(line.lastElementChild).toBe(chip)
     expect(line.firstElementChild?.className).toContain('flex-none')
-    expect(line.firstElementChild?.textContent).toBe('tests · hybrid · ')
+    expect(line.firstElementChild?.textContent).toBe('Tests · Hybrid · ')
   })
 
   it('the shortcuts are the first three runnable rows, in the server order', () => {

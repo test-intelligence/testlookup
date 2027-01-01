@@ -242,7 +242,7 @@ async def test_approving_an_effect_with_act_off_is_refused(live):
     db = _Session(_row())
     status, code, message = await _refused(db, _user(), status="approved")
     assert (status, code) == (409, "act_mode_required")
-    assert "Settings › AI agents › Investigator › Act" in message
+    assert "Admin → AI → AI agents → Investigator → Act" in message
     assert _wrote_nothing(db)
 
 

@@ -262,10 +262,10 @@ describe('Retry', () => {
     expect(await screen.findByTestId('pipeline-action-note')).toHaveTextContent('Another pipeline for this run is already in progress')
     expect(screen.queryByTestId('pipeline-start-new-run')).toBeNull()
 
-    agent.retryPipeline.mockRejectedValueOnce(httpError(422, 'Deep investigation is disabled in Settings › AI. Ask an administrator to enable it.'))
+    agent.retryPipeline.mockRejectedValueOnce(httpError(422, 'Deep investigation is disabled in Admin → AI → AI configuration. Ask an administrator to enable it.'))
     fireEvent.click(screen.getByTestId('pipeline-retry'))
     await waitFor(() => expect(screen.getByTestId('pipeline-action-note')).toHaveTextContent(
-      'Deep investigation is disabled in Settings › AI. Ask an administrator to enable it.',
+      'Deep investigation is disabled in Admin → AI → AI configuration. Ask an administrator to enable it.',
     ))
   })
 

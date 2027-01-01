@@ -703,7 +703,7 @@ class BudgetedChatModel(BaseChatModel):
     all of them apply.
 
     No ``temperature`` or ``n`` field, on purpose: Ragas sets them on the model
-    when it finds them. The judge keeps the Settings > AI temperature, and
+    when it finds them. The judge keeps the Admin → AI → AI configuration temperature, and
     ``n`` completions arrive as ``n`` separate gated calls.
     """
 
@@ -793,7 +793,7 @@ def _stamped_timeout(effective: dict) -> int:
 def llm_call_timeout(llm: Any, *, cap: Optional[int] = None) -> int:
     """The timeout a caller that already holds a model should wait on it.
 
-    A ``BudgetedLLM`` from ``get_llm`` carries the Settings > AI timeout it was
+    A ``BudgetedLLM`` from ``get_llm`` carries the Admin → AI → AI configuration timeout it was
     built with (frozen pipeline value, else the effective config): that value,
     tightened by ``cap``, with no second config read. Any other model (a test
     double) gets the pipeline scope's value or the env default. No I/O.
@@ -811,7 +811,7 @@ async def live_llm_timeout_seconds(*, cap: Optional[int] = None) -> int:
     """The LLM call timeout for a caller with no pipeline state in hand.
 
     Inside a pipeline: the value frozen at its start (``pipeline_ai_scope``).
-    Outside one (RAG generation): the live Settings > AI value
+    Outside one (RAG generation): the live Admin → AI → AI configuration value
     (``get_effective_ai_config``, 60 s cache). Tightened by ``cap``. Never
     raises; an unreadable config falls back to the env default. A caller that
     already holds a model from ``get_llm`` uses :func:`llm_call_timeout`
@@ -1037,7 +1037,7 @@ async def get_llm(
             raise ValueError("AI_OFFLINE_MODE=true but LLM_PROVIDER=anthropic — refusing to call external API")
         _api_key = _effective.get("anthropic_api_key") or getattr(settings, "ANTHROPIC_API_KEY", None)
         if not _api_key:
-            raise ValueError("Anthropic API key not configured. Set it in Settings > AI Configuration.")
+            raise ValueError("Anthropic API key not configured. Set it in Admin → AI → AI configuration.")
         from langchain_anthropic import ChatAnthropic
         return _budgeted(ChatAnthropic(  # type: ignore
             model=_model,
@@ -1054,7 +1054,7 @@ async def get_llm(
         if not _api_key:
             raise ValueError(
                 "OpenRouter API key not configured. Set OPENROUTER_API_KEY "
-                "(or configure it in Settings > AI Configuration)."
+                "(or configure it in Admin → AI → AI configuration)."
             )
         # OpenRouter is OpenAI-wire-compatible, so ChatOpenAI drives it with a
         # different base URL. The two extra headers are how OpenRouter

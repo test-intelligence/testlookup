@@ -7,6 +7,7 @@
  * `$0.00` IS a measured answer ("local model — no charge"). Then the four slowest stages, the last analysis's
  * actual cost (the decision trail) and the project's real spend against its budget.
  */
+import { adminMenuPath } from '@/components/layout/adminMenuPath'
 import MetricCard from '@/components/ui/MetricCard'
 import type { DeepEstimate } from '@/types/agentOps'
 import {
@@ -108,7 +109,7 @@ export default function DeepEstimateCard({
         </div>
       ) : (
         <div className="mt-1 text-2xs text-[var(--color-text-muted)]">
-          ${spendMtdDollars.toFixed(2)} spent this month · no budget set — configure in Settings → Billing
+          ${spendMtdDollars.toFixed(2)} spent this month · no budget set — configure in {adminMenuPath('billing')}
         </div>
       )}
     </div>

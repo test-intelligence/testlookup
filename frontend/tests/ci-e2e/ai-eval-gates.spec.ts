@@ -108,10 +108,12 @@ test('an admin runs the agent-stack gate: a verdict per gate, a history row, its
 
   await stack.getByRole('button', { name: 'Run gate' }).click()
   const result = stack.getByTestId('agent-stack-result')
-  await expect(gateRow(result, 'classification').locator('[data-verdict]')).toHaveText('PASS')
-  await expect(gateRow(result, 'root_cause').locator('[data-verdict]')).toHaveText('PASS')
-  await expect(gateRow(result, 'duplicate_detection').locator('[data-verdict]')).toHaveText('FAIL')
-  await expect(gateRow(result, 'duplicate_detection')).toContainText('DefectPromotionAgent')
+  await expect(gateRow(result, 'classification').locator('[data-verdict]')).toHaveText('Pass')
+  await expect(gateRow(result, 'root_cause').locator('[data-verdict]')).toHaveText('Pass')
+  await expect(gateRow(result, 'duplicate_detection').locator('[data-verdict]')).toHaveText('Fail')
+  // Issue 998: the agent in words; its stored class name is the title.
+  await expect(gateRow(result, 'duplicate_detection')).toContainText('Defect promotion agent')
+  await expect(gateRow(result, 'duplicate_detection').getByTitle('DefectPromotionAgent')).toHaveCount(1)
   await expect(gateRow(result, 'release_decision').locator('[data-verdict]')).toHaveText('Not enough evidence')
   await expect(result).toContainText('Blocking: Duplicate Detection, Release Decision')
 
@@ -122,7 +124,7 @@ test('an admin runs the agent-stack gate: a verdict per gate, a history row, its
   await rows.first().getByRole('button', { expanded: false }).click()
   const manifest = stack.locator('[data-manifest]')
   await expect(manifest).toContainText('Required gates')
-  await expect(manifest).toContainText('Duplicate Detection · DefectPromotionAgent')
+  await expect(manifest).toContainText('Duplicate Detection · Defect promotion agent')
 
   await networkQuiet(page, api)
   expect(world.writes.map((w) => w.line)).toEqual([`POST ${AI_EVAL_PATHS.agentStackGate}`])
@@ -137,10 +139,10 @@ test('an admin evaluates a Rules candidate: queued → running → completed, th
   const row = datasetRow(page, DATASET_IDS.classification)
   await row.getByRole('button', { name: 'Evaluate candidate' }).click()
   const form = row.getByRole('region', { name: 'Evaluate candidate' })
-  await expect(form.getByRole('radio', { name: 'Rules', exact: true })).toBeChecked()
-  await expect(form.getByRole('radio', { name: /^ML/ })).toBeDisabled()
+  await expect(form.getByRole('radio', { name: 'Rules-Based', exact: true })).toBeChecked()
+  await expect(form.getByRole('radio', { name: /^Machine Learning/ })).toBeDisabled()
   await expect(form).toContainText('No ML model is trained yet; the ML tier would answer with the rules engine.')
-  await expect(form.getByRole('radio', { name: 'Local model · ollama · llama3.1:8b-instruct' })).toBeEnabled()
+  await expect(form.getByRole('radio', { name: 'Local model · Ollama · llama3.1:8b-instruct' })).toBeEnabled()
   await expect(form.getByRole('spinbutton')).toHaveValue('12')
   await form.getByRole('button', { name: 'Start' }).click()
   await expect(form).toHaveCount(0)
@@ -150,7 +152,7 @@ test('an admin evaluates a Rules candidate: queued → running → completed, th
   await expect(run).toHaveAttribute('data-run-status', 'running', { timeout: 15_000 })
   await expect(run.locator('[data-run-progress]')).toContainText('of 12 items')
   await expect(run).toHaveAttribute('data-run-status', 'completed', { timeout: 15_000 })
-  await expect(run).toContainText('Replay · Rules')
+  await expect(run).toContainText('Replay · Rules-Based')
   await expect(run).toContainText(/\d+ scored · \d+ unscored · \d+ errors?/)
 
   await run.getByRole('button', { name: 'Items' }).click()
@@ -185,9 +187,9 @@ test('a completed run set as the baseline gates PASS; a second, worse run gates 
   await row.getByRole('button', { name: 'Runs' }).click()
   await runRow(page, GOOD_RUN).getByRole('button', { name: 'Set as baseline' }).click()
   const confirm = page.getByTestId('run-baseline-confirm')
-  await expect(confirm).toContainText('Make this run the Classification baseline for AnalysisAgent?')
+  await expect(confirm).toContainText('Make this run the Classification baseline for Analysis agent?')
   await confirm.getByRole('button', { name: 'Set as baseline' }).click()
-  await expect(runRow(page, GOOD_RUN).getByRole('status')).toHaveText('Baseline set for AnalysisAgent.')
+  await expect(runRow(page, GOOD_RUN).getByRole('status')).toHaveText('Baseline set for Analysis agent.')
 
   // The Gate tab: Classification, with that run as the candidate → PASS against itself.
   await tab(page, 'Gate').click()
@@ -195,7 +197,7 @@ test('a completed run set as the baseline gates PASS; a second, worse run gates 
   await gateTab.locator('#gate-candidate-classification').selectOption(GOOD_RUN)
   await gateTab.getByRole('button', { name: 'Gate: Classification' }).click()
   const card = gateTab.getByTestId('gate-result')
-  await expect(card.locator('[data-verdict]')).toHaveText('PASS')
+  await expect(card.locator('[data-verdict]')).toHaveText('Pass')
   await expect(card).toContainText('Replay')
 
   // A second, worse candidate on the same dataset, then the gate with it → FAIL, no_regression failed.
@@ -207,7 +209,7 @@ test('a completed run set as the baseline gates PASS; a second, worse run gates 
   await tab(page, 'Gate').click()
   await gateTab.locator('#gate-candidate-classification').selectOption(createdRunId(1))
   await gateTab.getByRole('button', { name: 'Gate: Classification' }).click()
-  await expect(card.locator('[data-verdict]')).toHaveText('FAIL')
+  await expect(card.locator('[data-verdict]')).toHaveText('Fail')
   await expect(card.locator('[data-rule="no_regression"]')).toHaveAttribute('data-passed', 'false')
 
   await networkQuiet(page, api)

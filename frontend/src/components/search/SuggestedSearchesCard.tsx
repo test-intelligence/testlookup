@@ -7,6 +7,7 @@
  * current project. Labels are React text.
  */
 import { AlertTriangle, Package, ShieldCheck, Sparkles } from 'lucide-react'
+import { storedWordsIn } from '@/content/labels'
 import type { SearchSuggestion, SearchSuggestions } from '@/types/search'
 import { Kbd, SearchCardShell, SearchListRow } from './RecentSearchesCard'
 
@@ -37,7 +38,7 @@ function Group({
           iconFg={iconFg}
           label={label ? label(row) : row.label}
           title={row.label}
-          meta={row.detail ?? undefined}
+          meta={row.detail ? storedWordsIn(row.detail) : undefined}
           trailing={<Kbd>↵</Kbd>}
           onClick={() => onPick(row)}
           dataAttributes={{ 'data-suggested-search': row.kind }}

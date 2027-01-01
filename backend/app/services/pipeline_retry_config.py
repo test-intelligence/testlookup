@@ -40,7 +40,7 @@ mode, the provider, the model, and the offline flag. Deliberately excluded:
   ``rules``, and forcing a rerun between them would burn a full pipeline for
   no behavioural difference.
 
-W04 (AIC-02/AIC-03): a pipeline also freezes the Settings > AI confidence
+W04 (AIC-02/AIC-03): a pipeline also freezes the Admin → AI → AI configuration confidence
 threshold and LLM timeout (``execution_metadata["ai_config_snapshot"]``). When
 the caller passes the live values (``current_ai_config``) and the row carries
 a snapshot, those two fields join the fingerprint: an operator who raises the

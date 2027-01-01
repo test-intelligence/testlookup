@@ -225,7 +225,7 @@ async def test_below_qa_lead_is_refused_before_the_pair_is_read(client, role):
         label = await http.post(_label_path(uuid.uuid4()), json=VERDICT)
         listing = await http.get("/api/v1/ai-eval/shadow-pairs", params={"project_id": str(PROJECT_A)})
     assert label.status_code == listing.status_code == 403
-    assert "Requires at least QA_LEAD" in label.text
+    assert "This needs the QA Lead role" in label.text
     assert session.statements == []
 
 

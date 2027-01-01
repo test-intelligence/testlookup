@@ -63,11 +63,11 @@ export function reasonLink(reason: string | null | undefined, isAdmin: boolean):
     case 'github_checks_off':
       return isAdmin ? { to: '/settings/feature-flags', label: 'Feature flags', scoped: false } : null
     case 'no_integration':
-      return { to: '/settings/github', label: 'Connect GitHub in Settings › GitHub', scoped: true }
+      return { to: '/settings/github', label: 'Connect GitHub in Admin → Integrations → GitHub', scoped: true }
     case 'integration_disabled':
     case 'repo_mismatch':
     case 'no_token':
-      return { to: '/settings/github', label: 'Settings › GitHub', scoped: true }
+      return { to: '/settings/github', label: 'Admin → Integrations → GitHub', scoped: true }
     default:
       return null
   }

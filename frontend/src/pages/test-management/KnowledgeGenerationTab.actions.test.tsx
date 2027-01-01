@@ -232,7 +232,7 @@ describe('Knowledge generation: which project', () => {
     service.getStatus.mockResolvedValue({ enabled: false } as RagStatus)
     render(<SWRConfig value={{ provider: () => new Map() }}><MemoryRouter><KnowledgeGenerationTab /></MemoryRouter></SWRConfig>)
     expect(await screen.findByText('Knowledge RAG is not enabled')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /AI Configuration/ })).toHaveAttribute('href', '/settings/ai')
+    expect(screen.getByRole('link', { name: 'Admin → AI → AI configuration' })).toHaveAttribute('href', '/settings/ai')
     expect(service.getStatus).toHaveBeenCalledWith('project-1')
     expect(screen.queryByRole('button', { name: GENERATE })).toBeNull()
   })

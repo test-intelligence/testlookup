@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Optional
 
+from app.core.refusal_wording import role_label
 from app.models.postgres import UserRole
 
 # ── Ranks ────────────────────────────────────────────────────────────────────
@@ -492,10 +493,27 @@ def roles_holding(permission: Permission) -> list[UserRole]:
     return [role for role in UserRole if permission in ROLE_PERMISSIONS.get(role, frozenset())]
 
 
+def _as_clause(description: str) -> str:
+    """A permission's description as it reads inside a sentence: no capital on an ordinary first word."""
+    first, _, rest = description.partition(" ")
+    return description if first.isupper() else f"{first[:1].lower()}{first[1:]}{' ' if rest else ''}{rest}"
+
+
 def permission_refusal_detail(permission: Permission, *, in_project: bool = False) -> str:
-    holders = ", ".join(role.value for role in roles_holding(permission) if role != UserRole.AGENT)
+    """The 403 sentence for a caller whose roles do not hold ``permission``.
+
+    The permission keeps its stored name, in quotes: it is the name the
+    role matrix and an API key's scopes use. What it allows is beside it in
+    words, and the roles are named as the web app names them.
+    """
+    holders = ", ".join(role_label(role) for role in roles_holding(permission) if role != UserRole.AGENT)
     where = " in this project" if in_project else ""
-    return f"Requires the '{permission.value}' permission{where} (held by: {holders})"
+    spec = PERMISSION_SPECS.get(permission)
+    allows = f" ({_as_clause(spec.description)})" if spec is not None else ""
+    return (
+        f"This needs the '{permission.value}' permission{where}{allows}, which your role does not "
+        f"include. Roles that include it: {holders}."
+    )
 
 
 # ── Granting roles ───────────────────────────────────────────────────────────

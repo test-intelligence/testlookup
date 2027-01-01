@@ -96,6 +96,7 @@ import type { TestRun } from '@/types/runs'
 import SuiteBadge from '@/components/ui/SuiteBadge'
 import { formatRunWhen, runName, shortAgo } from '@/utils/formatters'
 import { isPipelineInProgress } from '@/types/agent'
+import { engineName } from '@/content/labels'
 
 /** The page's help topic (the header's **?**): `topic#anchor` for the route. */
 const HELP_TOPIC = helpTopicParam('/deep-investigate')
@@ -1242,7 +1243,7 @@ function EvidenceSourcesCard({
             ? 'Integration health (Jira, GitHub, Splunk and more) is shown to QA leads and admins.'
             : isError
               ? 'Could not load integration health.'
-              : 'No integrations configured — connect Jira, GitHub, Splunk and more under Settings → Integration Health.'}
+              : 'No integrations configured — connect Jira, GitHub, Splunk and more under Admin → Integrations → Integration health.'}
         </div>
       )}
       <div className="px-4 py-3 flex flex-col gap-2">
@@ -1289,26 +1290,23 @@ function EvidenceSourcesCard({
 // and no fabricated per-token rates: when the run has no trail yet, an
 // explanatory empty state renders instead.
 /**
- * D-156: the words for a stage's split, in the order it is printed. Only the first three are engines
+ * D-156: the order a stage's split is printed in. Only the first three are engines
  * (the backend's `_ANSWERING_ENGINES`); a QA lead's hint, a human correction and an unrecorded engine are
  * printed in the split but never make a stage mixed (review F6).
  */
-const ENGINE_WORDS: Record<string, string> = {
-  llm: 'model', ml: 'ML', rules: 'rules', hint: 'hint', human_corrected: 'corrected', unknown: 'unknown',
-}
 const ENGINE_ORDER = ['llm', 'ml', 'rules', 'hint', 'human_corrected', 'unknown']
 const ANSWERING_ENGINES = new Set(['llm', 'ml', 'rules'])
 
 /**
- * D-156: "1 model · 3 rules" for a stage whose tests ran on more than one engine, else null (the stage
- * prints its one engine as before).
+ * D-156: "1 LLM (AI Agent) · 3 Rules-Based" for a stage whose tests ran on more than one engine, else null
+ * (the stage prints its one engine as before). Issue 998: each engine by its one name (`content/labels.ts`).
  */
 function engineSplit(dist: Record<string, number> | null | undefined): string | null {
   const entries = Object.entries(dist ?? {}).filter(([, n]) => n > 0)
   if (entries.filter(([m]) => ANSWERING_ENGINES.has(m)).length < 2) return null
   const rank = (m: string) => (ENGINE_ORDER.includes(m) ? ENGINE_ORDER.indexOf(m) : ENGINE_ORDER.length)
   entries.sort(([a], [b]) => rank(a) - rank(b))
-  return entries.map(([m, n]) => `${n} ${ENGINE_WORDS[m] ?? m.replace(/_/g, ' ')}`).join(' · ')
+  return entries.map(([m, n]) => `${n} ${engineName(m)}`).join(' · ')
 }
 
 function ModelRoutingCard({
@@ -1322,7 +1320,7 @@ function ModelRoutingCard({
       ) : stages.length === 0 ? (
         <div className="px-4 py-4 text-xs text-[var(--color-text-muted)]">
           Routing appears once an investigation runs — each stage records the
-          engine it actually used (rules / ML / LLM) in the decision trail.
+          engine it actually used ({engineName('rules')}, {engineName('ml')} or {engineName('llm')}) in the decision trail.
         </div>
       ) : (
         <div className="px-4 py-3 flex flex-col gap-1.5">
@@ -1340,14 +1338,21 @@ function ModelRoutingCard({
                     style={{ background: 'color-mix(in srgb, var(--status-broken) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--status-broken) 25%, transparent)', color: 'var(--status-broken-ink)' }}
                     title={s.fallback_reason ?? 'Fallback engine used'}
                   >
-                    fallback
+                    Fallback
                   </span>
                 )}
-                <code className="font-mono text-2xs px-1.5 py-px rounded" style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)', border: '1px solid var(--color-border)' }}>
-                  {split ?? s.analysis_mode ?? s.execution_path}
-                </code>
+                {/* Issue 998: the engine by its one name, as text (it was the stored mode in a code chip); the
+                    stored mode and path stay in the title. */}
+                <span
+                  data-routing-engine=""
+                  title={[s.analysis_mode, s.execution_path].filter(Boolean).join(' / ') || undefined}
+                  className="text-2xs px-1.5 py-px rounded"
+                  style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)', border: '1px solid var(--color-border)' }}
+                >
+                  {split ?? engineName(s.analysis_mode ?? s.execution_path)}
+                </span>
                 {s.analysis_mode && s.execution_path && s.execution_path !== s.analysis_mode && (
-                  <span className="text-2xs text-[var(--color-text-muted)]">{s.execution_path}</span>
+                  <span className="text-2xs text-[var(--color-text-muted)]">{engineName(s.execution_path)}</span>
                 )}
               </span>
             </div>

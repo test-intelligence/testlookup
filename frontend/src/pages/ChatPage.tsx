@@ -268,8 +268,8 @@ export default function ChatPage() {
             <div className="flex items-center gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-4 py-3 text-sm text-[var(--color-text-muted)]">
               <Bot className="w-4 h-4 shrink-0" />
               {aiConfig?.analysis_mode === 'ml'
-                ? 'Chat is unavailable in ML mode. Switch to LLM or Auto mode in Settings > AI Configuration.'
-                : 'Chat is unavailable in Rules mode. Switch to LLM or Auto mode in Settings > AI Configuration.'}
+                ? 'Chat is unavailable in ML mode. Switch to LLM or Auto mode in Admin → AI → AI configuration.'
+                : 'Chat is unavailable in Rules mode. Switch to LLM or Auto mode in Admin → AI → AI configuration.'}
             </div>
           ) : (
             <div className="max-w-3xl mx-auto w-full">

@@ -95,7 +95,7 @@ describe('RunChangesTab — why the commit list is empty (W10)', () => {
     await renderWith({ ...BASE, commit_range_status: status({ reason: 'no_integration' }) })
     const line = reasonEl() as HTMLElement
     expect(line.textContent).toContain('Commit list unavailable: this project has no GitHub integration.')
-    const link = within(line).getByRole('link', { name: 'Connect GitHub in Settings › GitHub' })
+    const link = within(line).getByRole('link', { name: 'Connect GitHub in Admin → Integrations → GitHub' })
     expect(link.getAttribute('href')).toBe('/settings/github')
     // A ScopedLink: with All Projects active it says a project is asked for first.
     expect(link.getAttribute('title')).toBe('This page shows one project at a time — you will be asked to choose one.')

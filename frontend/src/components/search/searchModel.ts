@@ -8,6 +8,7 @@
  * Tests never stand together: choosing one switches the other, and the page
  * says so in one line.
  */
+import { searchModeLabel } from '@/content/labels'
 import type { SearchType } from '@/services/searchService'
 import type {
   GlobalSearchResponse, GlobalSearchResult, IndexStatus, SearchResponse, SearchResult,
@@ -30,7 +31,10 @@ export const SEMANTIC_SCOPE_HINT = 'Covers test results only: choosing it switch
 /** A disabled semantic chip's hint when the server sent no reason sentence. */
 export const SEMANTIC_UNAVAILABLE_HINT = 'The semantic index status could not be read.'
 
-const MODE_LABELS: Record<RetrievalMode, string> = { keyword: 'Keyword', hybrid: 'Hybrid', semantic: 'Semantic' }
+// Issue 998: the words come from the one label map, so a chip, a recent row and a saved row say the same.
+const MODE_LABELS: Record<RetrievalMode, string> = {
+  keyword: searchModeLabel('keyword'), hybrid: searchModeLabel('hybrid'), semantic: searchModeLabel('semantic'),
+}
 const MODE_ORDER: readonly RetrievalMode[] = ['keyword', 'hybrid', 'semantic']
 
 export function isSemanticMode(mode: string | null | undefined): mode is 'semantic' | 'hybrid' {

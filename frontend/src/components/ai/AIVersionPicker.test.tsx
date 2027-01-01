@@ -31,24 +31,24 @@ describe('AIVersionPicker', () => {
 
   it('names the latest version as current and lists Current, then versions newest first', () => {
     const { container } = renderPicker()
-    expect(container.querySelector('[data-ai-version-meta]')).toHaveTextContent('v2 · LLM llama3.1 (current)')
+    expect(container.querySelector('[data-ai-version-meta]')).toHaveTextContent('v2 · LLM (AI Agent) llama3.1 (current)')
     const select = screen.getByRole('combobox', { name: 'Analysis version' })
     expect(select).toHaveValue('')
-    expect(options(select)).toEqual([['', 'Current'], ['2', 'v2 · LLM llama3.1'], ['1', 'v1 · rules']])
+    expect(options(select)).toEqual([['', 'Current'], ['2', 'v2 · LLM (AI Agent) llama3.1'], ['1', 'v1 · Rules-Based']])
     // Viewing Current: every stored version can be compared with it; "Current data" would compare it with itself.
     expect(options(screen.getByRole('combobox', { name: 'Compare with' }))).toEqual([
-      ['', 'Compare with…'], ['2', 'v2 · LLM llama3.1'], ['1', 'v1 · rules'],
+      ['', 'Compare with…'], ['2', 'v2 · LLM (AI Agent) llama3.1'], ['1', 'v1 · Rules-Based'],
     ])
     expect(container.querySelector('[data-ai-version-deterministic]')).toBeNull()
   })
 
   it('a stored version shown: its meta, a deterministic chip for a rules version, and "Current data" to compare with', () => {
     const { container } = renderPicker({ selected: 1 })
-    expect(container.querySelector('[data-ai-version-meta]')).toHaveTextContent(/^v1 · rules$/)
+    expect(container.querySelector('[data-ai-version-meta]')).toHaveTextContent(/^v1 · Rules-Based$/)
     expect(container.querySelector('[data-ai-version-deterministic]')).toHaveTextContent('deterministic')
     expect(screen.getByRole('combobox', { name: 'Analysis version' })).toHaveValue('1')
     expect(options(screen.getByRole('combobox', { name: 'Compare with' }))).toEqual([
-      ['', 'Compare with…'], ['2', 'v2 · LLM llama3.1'], ['live', 'Current data'],
+      ['', 'Compare with…'], ['2', 'v2 · LLM (AI Agent) llama3.1'], ['live', 'Current data'],
     ])
   })
 

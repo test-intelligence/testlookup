@@ -9,16 +9,18 @@
  *    links to the routes that already exist, so related pages read as one
  *    place without being merged.
  *
- * With Ask AI shown: 11 items for a viewer or tester, 12 for a QA engineer
- * (Releases), 13 for a QA lead or admin (Admin). Ask AI is conditional, so
- * each count is one lower without it. The
+ * 11 items for a viewer or tester, 12 for a QA engineer (Releases), 13 for a
+ * QA lead or admin (Admin). The last item of the list is the one entry for
+ * USING the AI features (issue 991): "Ask AI", with the tabs Ask AI and
+ * Pipeline runs, where the chat can run; "Pipeline runs" alone where it cannot
+ * (no model, so no chat). Their configuration is under Admin, AI. The
  * routes that left the nav keep working: Documentation and Getting started
  * are in the Help menu, Search is the top bar, Upload is the primary button
  * on Runs, everything else is a section tab or under Admin.
  */
 import {
   Bug, ClipboardList, FileText, FolderTree, GitBranch, HeartPulse, Inbox, LayoutDashboard,
-  MessageSquare, Package, Settings, Shield, TrendingUp, type LucideIcon,
+  MessageSquare, Package, Settings, Shield, TrendingUp, Workflow, type LucideIcon,
 } from 'lucide-react'
 import type { RouteTabItem } from '@/components/ui/RouteTabs'
 
@@ -37,7 +39,10 @@ export interface NavItem {
   section?: NavSection
   /** `management`: QA lead and admin only (`usePermissions().canAccessManagement`). */
   requires?: 'management' | 'qa_engineer'
-  /** Shown only when the Ask-AI chat can run (its flag on, and an LLM mode). */
+  /**
+   * `true`: shown only where the Ask AI chat can run (its flag on, and an LLM
+   * mode). `false`: shown only where it cannot. Unset: always.
+   */
   needsChat?: boolean
   /** The section's pages, as route tabs at the top of each of them. */
   tabs?: readonly RouteTabItem[]
@@ -139,7 +144,21 @@ export const NAV_ITEMS: readonly NavItem[] = [
       { to: '/policies', label: 'Gate policies' },
     ],
   },
-  { id: 'ask-ai', label: 'Ask AI', icon: MessageSquare, to: '/chat', section: 'ASSIST', owns: ['/chat'], needsChat: true },
+  {
+    id: 'ask-ai',
+    label: 'Ask AI',
+    icon: MessageSquare,
+    to: '/chat',
+    section: 'ASSIST',
+    owns: ['/chat', '/agents'],
+    needsChat: true,
+    tabs: [
+      { to: '/chat', label: 'Ask AI' },
+      { to: '/agents', label: 'Pipeline runs' },
+    ],
+  },
+  // The same place where the chat cannot run: one page, so no tabs, and its own name.
+  { id: 'pipeline-runs', label: 'Pipeline runs', icon: Workflow, to: '/agents', section: 'ASSIST', owns: ['/agents'], needsChat: false },
 ]
 
 /** The footer item: settings and the admin pages, QA lead and admin only. */
@@ -148,7 +167,8 @@ export const ADMIN_ITEM: NavItem = {
   label: 'Admin',
   icon: Settings,
   to: '/settings',
-  owns: ['/settings', '/projects', '/users', '/ownership', '/activity', '/agents'],
+  // The Workflow editor is configuration; Pipeline runs (`/agents`) belongs to the AI entry.
+  owns: ['/settings', '/projects', '/users', '/ownership', '/activity', '/agents/workflows'],
   requires: 'management',
 }
 
@@ -167,7 +187,7 @@ export function visibleNavItems(access: NavAccess): NavItem[] {
     (item) =>
       (item.requires !== 'management' || access.canAccessManagement) &&
       (item.requires !== 'qa_engineer' || access.canReadReleases) &&
-      (!item.needsChat || access.chatEnabled),
+      (item.needsChat === undefined || item.needsChat === access.chatEnabled),
   )
 }
 
@@ -183,13 +203,15 @@ function ownership(item: NavItem, pathname: string): number {
 /**
  * The item that owns `pathname`, among every item (the admin footer item
  * included); `null` for a path no item owns (`/search`, `/docs`, a personal
- * page). The longest owned prefix wins.
+ * page). The longest owned prefix wins. With `chatEnabled` given, an item
+ * this install does not show (`needsChat`) owns nothing.
  */
-export function owningNavItem(pathname: string): NavItem | null {
+export function owningNavItem(pathname: string, chatEnabled?: boolean): NavItem | null {
   if (PERSONAL_PATHS.some((p) => ownsPath(p, pathname))) return null
   let best: NavItem | null = null
   let bestLength = 0
   for (const item of [...NAV_ITEMS, ADMIN_ITEM]) {
+    if (chatEnabled !== undefined && item.needsChat === !chatEnabled) continue
     const length = ownership(item, pathname)
     if (length > bestLength) {
       best = item

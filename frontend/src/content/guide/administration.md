@@ -366,7 +366,7 @@ The server setting `REVIEW_GATE_ENFORCED=true` enforces the gate whatever the da
 
 ### Workflow editor and pipeline runs
 
-**Workflow editor** and **Pipeline runs** are listed here too; see [AI agents and the pipeline](/docs/ai-agents#pipeline-runs).
+**Workflow editor** is listed here too. **Pipeline runs** is not a settings page: it is in the sidebar, as a tab of **Ask AI**, or as its own item when Ask AI is not available. See [AI agents and the pipeline](/docs/ai-agents#pipeline-runs).
 
 ### AI evaluation
 

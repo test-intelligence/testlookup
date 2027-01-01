@@ -55,7 +55,7 @@ export interface EmailReportDialogProps {
 /** The server's caps (`EmailTrendsRequest`): 5 typed addresses, 10 recipients in all. */
 export const MAX_TYPED_ADDRESSES = 5
 export const MAX_RECIPIENTS = 10
-export const NOT_CONFIGURED_TEXT = 'Email is not configured — Settings › Notifications.'
+export const NOT_CONFIGURED_TEXT = 'Email is not configured — Admin → Integrations → Email (SMTP) & channels.'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -232,7 +232,7 @@ export default function EmailReportDialog({
               <>
                 {' '}
                 <Link to="/settings/notifications" className="font-medium underline" onClick={onClose}>
-                  Open Settings › Notifications
+                  Open Admin → Integrations → Email (SMTP) & channels
                 </Link>
               </>
             ) : null}

@@ -227,7 +227,7 @@ async def create_api_key(
         if current_user.role != UserRole.ADMIN.value and current_user.role != UserRole.ADMIN:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only ADMIN can create keys for other users",
+                detail="Only an administrator can create an API key for another person. Create one for yourself, or ask an administrator.",
             )
         target_result = await db.execute(select(User).where(User.id == payload.target_user_id))
         target_user = target_result.scalar_one_or_none()
@@ -244,7 +244,7 @@ async def create_api_key(
         if current_user.role != UserRole.ADMIN.value and current_user.role != UserRole.ADMIN:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only ADMIN can create project-scoped API keys",
+                detail="Only an administrator can create an API key bound to one project. Leave the project out, or ask an administrator for the key.",
             )
         project_result = await db.execute(
             select(Project.id).where(Project.id == payload.project_id)

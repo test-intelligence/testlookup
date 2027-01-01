@@ -55,7 +55,7 @@ function KnowledgeGenerationProject({ projectId }: { projectId: string | null })
           <p className="text-xs text-[var(--status-broken-ink)]/70 mt-0.5">
             An admin can enable this feature from{' '}
             <Link to="/settings/ai" className="underline text-[var(--status-broken-ink)] hover:text-[var(--status-broken-ink)] inline-flex items-center gap-1">
-              <Settings className="h-3 w-3" />Settings &gt; AI Configuration
+              <Settings className="h-3 w-3" />Admin → AI → AI configuration
             </Link>.
           </p>
         </div>

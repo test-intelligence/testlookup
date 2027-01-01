@@ -28,7 +28,7 @@ import { useAIConfig } from '@/hooks/useAIConfig'
 
 /** D-114: said before Sync is pressed, not only in the 503 after it. */
 export const SYNC_OFFLINE_COPY =
-  'Offline mode is on, so releases cannot be synced from GitHub, GitLab or Jira. An administrator can turn offline mode off in Settings › AI.'
+  'Offline mode is on, so releases cannot be synced from GitHub, GitLab or Jira. An administrator can turn offline mode off in Admin → AI → AI configuration.'
 
 export interface SyncReleasesDialogProps {
   projectId: string
@@ -175,7 +175,7 @@ export default function SyncReleasesDialog({ projectId, onClose, onDone, slot }:
                 onClick={onClose}
                 className="mt-1 inline-block font-medium text-[var(--color-accent)] hover:underline"
               >
-                Open Settings › Integrations
+                Open Admin → Integrations → Integrations
               </Link>
             )}
           </div>

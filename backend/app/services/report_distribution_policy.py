@@ -25,7 +25,7 @@ changes; each refusal that WOULD have happened is recorded in
 can be measured before the switch is thrown.
 
 W23c AGT-10: the switch is also an instance enforcement DATE an administrator
-sets on Settings › AI › Review gate (``review_gate_setting``; unset = audit
+sets on Admin → AI → Review gate (``review_gate_setting``; unset = audit
 only). The env flag stays the hard override.
 """
 from __future__ import annotations

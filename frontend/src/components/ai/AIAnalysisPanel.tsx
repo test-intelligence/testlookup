@@ -25,6 +25,7 @@ import AISuggestion, {
 import CorrectClassificationModal from '@/components/ai/CorrectClassificationModal'
 import { aiFeedbackService } from '@/services/aiFeedbackService'
 import { confidenceLevel, confidenceText } from '@/components/charts/scoreScale'
+import { engineName, llmProviderLabel, plainLabel } from '@/content/labels'
 
 interface Props {
   testCaseId: string
@@ -83,10 +84,11 @@ function categoryBadgeStyle(category: string | null | undefined): CSSProperties 
   }
 }
 
+// Issue 998: the depth in the words the engine names use ("Fast-path classifier", "Full investigation").
 const DEPTH_LABEL: Record<string, { label: string; colour: string }> = {
-  fast_path: { label: 'Fast-path classifier',         colour: 'text-[var(--color-text)]' },
-  standard:  { label: 'Standard ReAct investigation', colour: 'text-[var(--status-passed-ink)]' },
-  deep:      { label: 'Deep ReAct investigation',     colour: 'text-[var(--status-flaky-ink)]' },
+  fast_path: { label: engineName('fast_path'),  colour: 'text-[var(--color-text)]' },
+  standard:  { label: 'Standard investigation', colour: 'text-[var(--status-passed-ink)]' },
+  deep:      { label: 'Deep investigation',     colour: 'text-[var(--status-flaky-ink)]' },
 }
 
 // ── Confidence + Why sub-component ──────────────────────────────────────────
@@ -131,7 +133,7 @@ function ConfidencePanel({ score, why }: { score: number; why: ConfidenceWhy }) 
         )}
         {why.data_sources.map(src => (
           <span key={src} className="text-xs px-2 py-0.5 rounded-full bg-[var(--color-bg-hover)] text-[var(--color-text-secondary)]">
-            {sourceLabels[src] ?? src}
+            {sourceLabels[src] ?? plainLabel(src)}
           </span>
         ))}
         {why.evidence_count === 0 && why.data_sources.length === 0 && (
@@ -170,9 +172,9 @@ function InvestigationTrail({
   const steps = toolsUsed.length > 0
     ? toolsUsed.map((tool, index) => ({
         id: `${tool}-${index}`,
-        label: TOOL_LABELS[tool] ?? tool.replace(/_/g, ' '),
+        label: TOOL_LABELS[tool] ?? plainLabel(tool),
       }))
-    : [{ id: 'fast-path', label: 'Fast-path classifier' }]
+    : [{ id: 'fast-path', label: engineName('fast_path') }]
 
   steps.push({
     id: 'evidence',
@@ -428,12 +430,13 @@ export default function AIAnalysisPanel({
   // D-13: the subtitle names the engine that answered; the provider / model only when a language
   // model did, and never "unknown · unknown" (S-A-1: the read fills a missing value with "unknown").
   const modeUsed = provenance?.modeUsed ?? null
-  const modelBits = isModelEngine(modeUsed)
-    ? [result.llm_provider, result.llm_model].filter(v => isKnownValue(v))
-    : []
+  // Issue 998: the provider by its product name ("Ollama"), the model as it is named.
+  const knownModel = [isKnownValue(result.llm_provider) ? llmProviderLabel(result.llm_provider) : null, result.llm_model]
+    .filter(v => isKnownValue(v))
+  const modelBits = isModelEngine(modeUsed) ? knownModel : []
   const modelLine = modeUsed
     ? [`Produced by ${engineLabel(modeUsed)}`, ...modelBits].join(' · ')
-    : [result.llm_provider, result.llm_model].filter(v => isKnownValue(v)).join(' · ')
+    : knownModel.join(' · ')
   const lowConfidence = result.low_confidence ?? result.requires_human_review
   const evidenceLinks = (result.evidence_references ?? []).map(ev => ({
     label: ev.source,

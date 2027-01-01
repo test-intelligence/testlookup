@@ -126,7 +126,7 @@ def _stored_extras(value) -> list[str]:
     return [role.value for role in job_roles_in(value)]
 
 
-AGENT_ACCOUNT_DETAIL = "This is an AI agent: manage it under Settings > AI agents"
+AGENT_ACCOUNT_DETAIL = "This is an AI agent: manage it under Admin → AI → AI agents"
 
 
 def _refuse_agent_account(user: User) -> None:

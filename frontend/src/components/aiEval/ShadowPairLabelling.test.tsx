@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useLabelShadowPair, useShadowPairs } from '@/hooks/useAiEval'
 import { PROJECT_FIXTURE_ID, SHADOW_PAIRS_FIXTURE } from '@/test/aiEvalMocks'
+import { expectNoStoredValues } from '@/test/storedValues'
 import type { ShadowPair, ShadowPairList } from '@/types/aiEval'
 import ShadowPairLabelling from './ShadowPairLabelling'
 
@@ -50,8 +51,9 @@ describe('the queue', () => {
     expect(screen.getByRole('heading', { name: 'Label live pairs (2)' })).toBeTruthy()
 
     const first = within(card('spA1b2C3d4'))
-    expect(first.getByText('Incumbent · llm')).toBeTruthy()
-    expect(first.getByText('Candidate · slm')).toBeTruthy()
+    // Issue 998: the tiers by their labels, never the stored `llm` / `slm`.
+    expect(first.getByText('Incumbent · Large model')).toBeTruthy()
+    expect(first.getByText('Candidate · Small model')).toBeTruthy()
     const link = first.getByRole('link', { name: 'Run #b-118' }) as HTMLAnchorElement
     expect(link.getAttribute('href')).toBe('/runs/trA1b2C3d4?tab=tests')
     expect(first.getByText('test_checkout_total')).toBeTruthy()
@@ -61,6 +63,11 @@ describe('the queue', () => {
 
     expect(within(card('spB2c3D4e5')).getByText('Source no longer available.')).toBeTruthy()
     expect(within(card('spB2c3D4e5')).queryByRole('link')).toBeNull()
+    // Issue 998: outside the two recorded outputs (set in code type) no tier, state or category is printed as
+    // stored; the test's own name is data.
+    expect(Array.from(first.getByRole('combobox', { name: 'Failure category' }).querySelectorAll('option'), (o) => o.textContent))
+      .toEqual(expect.arrayContaining(['Product bug', 'Test data', 'Infrastructure']))
+    expectNoStoredValues(document.body, { allow: ['test_checkout_total'] })
   })
 
   it('renders a markup string in an output as text, never as an element', () => {

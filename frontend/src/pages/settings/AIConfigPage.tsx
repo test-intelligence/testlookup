@@ -857,7 +857,7 @@ export default function AIConfigPage() {
                   Not in use: the <code>rag_faithfulness_gate</code> feature flag is off, so generated
                   cases are not scored. Turn it on in{' '}
                   <Link to="/settings/feature-flags" className="text-[var(--color-accent)] hover:underline">
-                    Feature Flags
+                    Admin → System → Feature flags
                   </Link>{' '}
                   to choose the evaluator.
                 </p>
