@@ -6,10 +6,11 @@ message: "If you use TestLookup in your work, please cite it using the metadata 
 type: software
 title: "TestLookup"
 abstract: >-
-  Self-hosted, offline-first test-result intelligence: collects results from
-  test frameworks and CI systems, classifies and clusters failures, and turns
-  the evidence into an auditable release recommendation (GO / CONDITIONAL_GO /
-  NO_GO). Includes a web app, REST API, CLI, client SDKs and an MCP server.
+  TestLookup is open-source, self-hosted software for test reporting and
+  test management. It collects automated test results from CI/CD pipelines,
+  groups failures, detects flaky tests and evaluates release readiness using
+  test results and open defects. Teams can query the evidence through the web
+  app, REST API, CLI and Model Context Protocol (MCP) server.
 authors:
   - name: "TestLookup Contributors"
 repository-code: "https://github.com/test-intelligence/testlookup"
@@ -18,7 +19,11 @@ license: Apache-2.0
 version: "0.2.0"
 date-released: "2026-12-30"
 keywords:
-  - testing
+  - software-testing
+  - test-reporting
+  - test-management
+  - test-intelligence
+  - test-automation
   - test-results
   - test-failure-analysis
   - flaky-tests
