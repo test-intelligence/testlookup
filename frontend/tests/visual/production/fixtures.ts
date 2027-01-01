@@ -1243,15 +1243,18 @@ export const DEFECT_ID = {
 /** One `DefectItem` (`analytics_service.list_defects`, contract §1.2). */
 export type DefectRowFixture = ReturnType<typeof defectRows>[number]
 
+const SEVERITY_OF_PRIORITY: Record<string, string> = { P0: 'CRITICAL', P1: 'HIGH', P2: 'MEDIUM', P3: 'LOW' }
+
 /** The nine rows, fresh per call (a spec that changes one never changes the next spec's). */
 export function defectRows() {
   return DEFECT_SPECS.map((d, i) => ({
     id: defectId(i),
     project_id: PROJECT_ID,
     title: null as string | null,
-    severity: null as string | null,
+    // The P-level is the stored severity's (issue 1098), so the row carries both, as the server sends them.
+    severity: SEVERITY_OF_PRIORITY[d.priority] as string | null,
     component: null as string | null,
-    priority: d.priority,
+    priority: d.priority as string | null,
     jira_ticket_id: d.jira ?? null,
     jira_ticket_url: d.jira ? `https://jira.example.test/browse/${d.jira}` : null,
     jira_status: d.jira ? (d.status === 'OPEN' ? 'To Do' : 'Done') : null,

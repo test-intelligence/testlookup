@@ -229,7 +229,7 @@ async def test_priority_sql_agrees_with_priority_of_on_the_shared_table(world):
             text(f"SELECT d.id, {priority_sql('d')} FROM defects d WHERE d.project_id = :p"), {"p": table},
         )).all())
     for did, (severity, category, confidence, expected) in zip(ids, CASES):
-        assert got[did] == expected == priority_of(severity, category, confidence), (severity, category, confidence)
+        assert got[did] == expected == priority_of(severity), (severity, category, confidence)
 
 
 async def test_the_model_is_not_vacuous():

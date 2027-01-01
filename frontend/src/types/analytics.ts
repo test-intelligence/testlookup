@@ -412,8 +412,8 @@ export interface DefectItem {
   // W06 (all optional: a fixture or a cached payload from before the wave has none of them).
   /** The defect's project: the row menu PATCHes `/projects/{project_id}/defects/{id}`. */
   project_id?: string
-  /** 'P0'..'P3', derived server-side (`defect_status.priority_sql`); the page's
-   *  `classifySeverity` is only the fallback for a row without it. */
+  /** 'P0'..'P3' from the stored severity, or null when nobody set one
+   *  (`defect_status.priority_sql`). Never guessed from the category (issue 1098). */
   priority?: string | null
   /** DEF-02: the defect's own team, else the one the project's ownership rules give it; null = none. */
   owner_team?: string | null

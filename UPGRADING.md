@@ -114,6 +114,7 @@ Nothing here needs a migration. Each item is a default or a name that a script, 
 - **`POST /ws/events/{run_id}` refuses what it does not know.** A client that sends another event type or status, or a `test_result` without a status, now gets 422 where it got 202 and lost the result.
 - **Audit records are kept 2,557 days by default** (2,555 before), as compliance packs are. A number you saved yourself does not change.
 - **`GOVERNANCE_REQUIRES_INTERACTIVE_SESSION` and `QUARANTINE_APPROVER_MUST_DIFFER` now cover defects.** If either is on, an API key can no longer approve or reject a defect, or the person who raised a defect can no longer approve it. Defects raised before the upgrade have no recorded person.
+- **Defects without a severity have no P-level.** `priority` in `GET /api/v1/analytics/defects` is now null for them, and the P0 and P1 counts of the defect trend fall by the number of such defects. Until now the level was guessed from the AI's category and confidence. The release gate did not use the guess and does not change.
 - **Finished backup and restore Jobs are removed after three days** on Kubernetes. Read their logs before then.
 
 ### Kubernetes: the API asks for more memory
