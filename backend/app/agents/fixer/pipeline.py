@@ -390,7 +390,9 @@ def apply_unified_diff(base_text: str, file_diff: str) -> Optional[str]:
         if not m:
             idx += 1
             continue
-        old_start = int(m.group(1)) - 1
+        old_start_num = int(m.group(1))
+        old_count = int(m.group(2)) if m.group(2) is not None else 1
+        old_start = 0 if (old_start_num == 0 and old_count == 0) else old_start_num - 1
         if old_start < cursor:
             return None
         out.extend(base_lines[cursor:old_start])
@@ -425,17 +427,93 @@ def split_per_file_diffs(patch: str) -> dict[str, str]:
     current_path: Optional[str] = None
     buf: list[str] = []
     for line in _git_lines(patch or ""):
-        if line.startswith("+++ "):
-            p = line[4:].strip()
-            current_path = p[2:] if p.startswith("b/") else p
         if line.startswith("diff --git") and buf and current_path:
             result[current_path] = "\n".join(buf)
             buf = []
             current_path = None
+        elif line.startswith("--- ") and buf and current_path:
+            result[current_path] = "\n".join(buf)
+            buf = []
+            current_path = None
+        if line.startswith("+++ "):
+            p = line[4:].strip()
+            current_path = p[2:] if p.startswith("b/") else p
         buf.append(line)
     if current_path and buf:
         result[current_path] = "\n".join(buf)
     return result
+
+
+def extract_candidate_file_path(
+    candidate: FixCandidate, diagnosis: dict[str, Any]
+) -> Optional[str]:
+    """Best-effort repo-relative test file path from diagnosis or test identity."""
+    candidates: list[str] = []
+    for raw in (
+        (diagnosis or {}).get("file_path"),
+        (candidate.test_name or "").split("::", 1)[0],
+        candidate.suite_name,
+    ):
+        text = str(raw or "").strip().replace("\\", "/")
+        if text and ("/" in text or "." in text):
+            candidates.append(text)
+    for path in candidates:
+        if unsafe_diff_path(path) is None:
+            return path
+    return None
+
+
+async def fetch_test_source(
+    *,
+    api_base_url: str,
+    repo_owner: str,
+    repo_name: str,
+    pat: str,
+    ref: str,
+    file_path: str,
+    max_bytes: int = 32_000,
+) -> str:
+    """Fetch a repo-relative test file via GitHub Contents API for patch grounding.
+
+    Best-effort: returns ``""`` on any validation, SSRF, or HTTP failure.
+    """
+    from app.core.http_client import create_integration_http_client
+    from app.services.github_checks_service import _ssrf_block_reason
+    from app.services.untrusted_input import wrap_untrusted
+
+    if not file_path or unsafe_diff_path(file_path) is not None:
+        return ""
+    repo_url = f"{api_base_url.rstrip('/')}/repos/{repo_owner}/{repo_name}"
+    if await _ssrf_block_reason(repo_url, scope=IntegrationScope.GITHUB):
+        return ""
+    contents_url = f"{repo_url}/contents/" + "/".join(
+        quote(segment, safe="") for segment in file_path.split("/")
+    )
+    try:
+        async with create_integration_http_client(
+            scope=IntegrationScope.GITHUB, timeout=15.0
+        ) as client:
+            resp = await client.get(
+                contents_url,
+                headers={
+                    "Authorization": f"Bearer {pat}",
+                    "Accept": _GH_HEADERS_ACCEPT,
+                    "User-Agent": "TestLookup/1.0",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                },
+                params={"ref": ref or "main"},
+            )
+        if resp.status_code != 200:
+            return ""
+        meta = resp.json() or {}
+        raw_content = meta.get("content")
+        if not isinstance(raw_content, str) or not raw_content:
+            return ""
+        decoded = base64.b64decode(raw_content)[:max_bytes].decode("utf-8", "replace")
+        return wrap_untrusted(decoded, limit=max_bytes)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("fixer_test_source_fetch_failed", error=str(exc))
+        return ""
 
 
 # ── Draft-PR opener (suggest mode only; validated only) ───────────────────────
@@ -590,6 +668,15 @@ async def open_draft_pr(
             else:
                 return {"error": f"{_MAX_FIX_BRANCHES} earlier fix branches exist for this test"}
 
+            async def _cleanup_branch() -> None:
+                try:
+                    await client.delete(
+                        f"{repo_url}/git/refs/heads/{quote(branch, safe='')}",
+                        headers=headers,
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
+
             # Reconstruct + commit each touched (test) file on the branch.
             for path, file_diff in file_diffs.items():
                 # Each segment is quoted so no character of a path can change
@@ -602,6 +689,7 @@ async def open_draft_pr(
                     headers=headers, params={"ref": default_branch},
                 )
                 if content_resp.status_code != 200:
+                    await _cleanup_branch()
                     return {"error": f"content GET {path} HTTP {content_resp.status_code}"}
                 meta = content_resp.json() or {}
                 # "surrogateescape" gives every byte back as it was, also in a file
@@ -609,6 +697,7 @@ async def open_draft_pr(
                 base_text = base64.b64decode(meta.get("content", "")).decode("utf-8", "surrogateescape")
                 new_text = apply_unified_diff(base_text, file_diff)
                 if new_text is None:
+                    await _cleanup_branch()
                     return {"error": f"patch context mismatch on {path}"}
                 put = await client.put(
                     contents_url, headers=headers,
@@ -620,6 +709,7 @@ async def open_draft_pr(
                     },
                 )
                 if put.status_code not in (200, 201):
+                    await _cleanup_branch()
                     return {"error": f"content PUT {path} HTTP {put.status_code}"}
 
             body = _pr_body(

@@ -301,9 +301,9 @@ async def classify_root_cause_tiered(
         step_budget=step_budget,
     )
     if decision.action != "escalate" or decision.choice.endpoint is None:
-        if trigger != "low_confidence":
-            # The small model was sure: without the large one the test lacks the
-            # fuller explanation, not a verdict.
+        if decision.action == "accept" or trigger != "low_confidence":
+            # Either the escalation policy explicitly accepted the SLM verdict
+            # or the small model was already sure (multi-artifact explanation only).
             classification["_routing"] = {
                 **classifier_routing,
                 "escalation_trigger": trigger,

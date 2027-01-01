@@ -338,7 +338,7 @@ class BudgetedLLM:
         # Re-audit M13: reserve this call's worst case against the project's
         # monthly cap atomically, BEFORE the provider is called. Raises
         # CostCapExceeded (no request made) when the cap cannot absorb it.
-        input_tokens = cost.estimate_input_tokens(args, kwargs)
+        input_tokens = cost.estimate_input_tokens(args, self._estimate_kwargs(kwargs))
         reservation = await cost.reserve(
             self._provider,
             self._model,
@@ -370,9 +370,10 @@ class BudgetedLLM:
                 except BaseException as exc:
                     call_span.fail(exc)
                     self._observe(self._status_for(exc), time.perf_counter() - started)
-                    await LLMCircuitBreaker.record_failure(
-                        self._provider, self._base_url, exc
-                    )
+                    if not tools_unsupported_error(exc):
+                        await LLMCircuitBreaker.record_failure(
+                            self._provider, self._base_url, exc
+                        )
                     # QA-B45-A1: a failure after the request was sent (read
                     # timeout, cancellation, 5xx) may still be billed. Keep
                     # the worst case, and meter it: no stage records a
@@ -1029,6 +1030,7 @@ async def get_llm(
             model=_model,
             google_api_key=_api_key,
             temperature=_temperature,
+            max_output_tokens=_max_tokens,
             max_retries=_retries,
         ), provider=_provider, model_name=_model, base_url=_base_url, default_timeout_seconds=_timeout)
 
@@ -1112,7 +1114,11 @@ def get_embedding_model():
     else:
         # Fallback: use Ollama with default embedding model
         from langchain_ollama import OllamaEmbeddings
-        return OllamaEmbeddings(model="nomic-embed-text", base_url=settings.OLLAMA_BASE_URL)
+        embeddings = OllamaEmbeddings(model="nomic-embed-text", base_url=settings.OLLAMA_BASE_URL)
+        if settings.AI_OFFLINE_MODE:
+            from app.services.llm_egress import pin_ollama_clients
+            pin_ollama_clients(embeddings)
+        return embeddings
 
 
 async def _async_get_active_model(track: str) -> Optional[str]:

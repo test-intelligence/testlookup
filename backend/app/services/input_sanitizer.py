@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 import re
 
-from app.services.redaction_service import _AUTHORIZATION_HEADER
+from app.services.redaction_service import _AUTHORIZATION_HEADER, redact_text
 logger = logging.getLogger("services.input_sanitizer")
 
 # ── Length budgets (characters) ──────────────────────────────────────────────
@@ -63,8 +63,8 @@ _SENSITIVE_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     # Passwords
     (re.compile(r"(password\s*[=:]\s*)[^\s,;\"']+", re.I), r"\1[REDACTED]"),
     (re.compile(r"(secret\s*[=:]\s*)[^\s,;\"']+", re.I), r"\1[REDACTED]"),
-    # Connection strings with embedded credentials
-    (re.compile(r"(://[^:]+:)[^@]+(@)", re.I), r"\1[REDACTED]\2"),
+    # Connection strings with embedded credentials (bounded to prevent quadratic ReDoS)
+    (re.compile(r"(://[^:@/\s]{0,255}:)[^@\s]{1,512}(@)", re.I), r"\1[REDACTED]\2"),
     # AWS-style keys
     (re.compile(r"(AKIA[0-9A-Z]{16})", re.I), "[REDACTED_AWS_KEY]"),
     # JWT tokens (three base64 segments separated by dots)
@@ -76,8 +76,9 @@ _SENSITIVE_PATTERNS: list[tuple[re.Pattern[str], str]] = [
 # For service names and identifiers: allow only safe characters
 _SAFE_IDENTIFIER_RE = re.compile(r"[^a-zA-Z0-9\-_./: ]")
 
-# For Splunk query parameters: strip injection-enabling characters
-_SPLUNK_UNSAFE_RE = re.compile(r"[|`;$(){}[\]\\]")
+# For Splunk query parameters: strip injection-enabling characters including
+# quotes, wildcards, and line breaks so values cannot break out of quoted SPL literals.
+_SPLUNK_UNSAFE_RE = re.compile(r"""[|`;$(){}[\]\\"'*\r\n]""")
 
 # Control characters (except newline/tab which are legitimate in stack traces)
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -179,7 +180,7 @@ def _strip_control_chars(value: str) -> str:
 def _redact_sensitive(value: str) -> str:
     for pattern, replacement in _SENSITIVE_PATTERNS:
         value = pattern.sub(replacement, value)
-    return value
+    return redact_text(value)
 
 
 def _neutralise_injections(value: str) -> str:
