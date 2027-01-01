@@ -196,10 +196,10 @@ def match_error_shape(error_message: Optional[str]) -> Optional[tuple[str, str]]
     text = (error_message or "").lower()
     if not text.strip():
         return None
-    from app.services.rules_engine import _PATTERNS
+    from app.services.rules_engine import _PATTERNS, matches_keyword
 
     for rule_id, keywords, category, _summary in _PATTERNS:
-        if any(kw in text for kw in keywords):
+        if matches_keyword(text, keywords):
             return rule_id, category
     return None
 

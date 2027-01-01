@@ -134,7 +134,7 @@ def _infra_keyword_hits(failures: list[dict[str, Any]]) -> tuple[int, list[dict[
     lists (US-9.4 patterns in ``rules_engine._PATTERNS``). Read-only keyword
     scan — classification itself stays behind ``analysis_router``."""
     try:
-        from app.services.rules_engine import _PATTERNS
+        from app.services.rules_engine import _PATTERNS, matches_keyword
 
         infra_keywords = [
             (rule_id, keywords)
@@ -150,7 +150,7 @@ def _infra_keyword_hits(failures: list[dict[str, Any]]) -> tuple[int, list[dict[
         if not text:
             continue
         for rule_id, keywords in infra_keywords:
-            if any(kw in text for kw in keywords):
+            if matches_keyword(text, keywords):
                 matched += 1
                 if len(hits) < 5:
                     hits.append({"rule_id": rule_id, "test_name": failure.get("test_name")})

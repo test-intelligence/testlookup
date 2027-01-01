@@ -13,8 +13,12 @@ Usage:
     result = await RulesEngine.classify_test(test_case, history, run_context)
     summary = RulesEngine.generate_summary(run_data, classifications)
 """
-import structlog
+import re
+from collections.abc import Iterable
+from functools import lru_cache
 from typing import Any
+
+import structlog
 
 from app.core.pass_rate import failing_count, no_failure_text
 from app.services.confidence_bands import (
@@ -35,7 +39,7 @@ _PATTERNS: list[tuple[str, list[str], str, str]] = [
     # (rule_id, keywords, category, summary_template)
     (
         "pattern.oom",
-        ["oomkilled", "out of memory", "memory limit", "oom", "killed process"],
+        ["oomkill", "oomerror", "out of memory", "memory limit", "oom", "killed process"],
         "INFRASTRUCTURE",
         "Container/process ran out of memory (OOMKilled). Check resource limits and memory leaks.",
     ),
@@ -107,7 +111,7 @@ _PATTERNS: list[tuple[str, list[str], str, str]] = [
     ),
     (
         "pattern.tls",
-        ["certificate", "ssl", "tls", "handshake failure"],
+        ["certificate", "ssl", "openssl", "tls", "mtls", "handshake failure"],
         "INFRASTRUCTURE",
         "TLS/SSL certificate or handshake failure. Check certificate validity and trust chain.",
     ),
@@ -160,6 +164,37 @@ _PATTERNS: list[tuple[str, list[str], str, str]] = [
         "Authentication or authorization failure. Check test credentials and access permissions.",
     ),
 ]
+
+
+#: Keywords that are also parts of ordinary words, each with the boundary it needs (issue 1099: "oom" matched
+#: "room", "zoom" and "boom", so a failed assertion about a room read as out of memory). Every other keyword is
+#: matched anywhere in the text.
+#:
+#: * a whole word: nothing but a letter or digit may touch it ("oom", "oom-killer", "exit_oom"; HTTP "401", not
+#:   "order 14013");
+#: * the start of a word: names that begin with it still count ("SSLError", "TLSv1.3", "javax.net.ssl").
+_WHOLE_WORDS: frozenset[str] = frozenset({"oom", "401", "403"})
+_WORD_STARTS: frozenset[str] = frozenset({"ssl", "tls"})
+
+
+@lru_cache(maxsize=None)
+def _bounded_keyword(keyword: str) -> re.Pattern[str]:
+    end = "(?![a-z0-9])" if keyword in _WHOLE_WORDS else ""
+    return re.compile(f"(?<![a-z0-9]){re.escape(keyword)}{end}")
+
+
+def matches_keyword(text_lower: str, keywords: Iterable[str]) -> bool:
+    """Whether ``text_lower`` (already lower-cased) contains one of a rule's ``keywords``.
+
+    The ONE matcher for :data:`_PATTERNS`: the rules engine, the kind evidence and the investigator read the same
+    table, so they must agree on what a match is.
+    """
+    return any(
+        _bounded_keyword(kw).search(text_lower) is not None
+        if kw in _WHOLE_WORDS or kw in _WORD_STARTS
+        else kw in text_lower
+        for kw in keywords
+    )
 
 
 # ── Classification ──────────────────────────────────────────────────────────
@@ -300,7 +335,7 @@ class RulesEngine:
 
         # ── 5. Keyword pattern matching ─────────────────────────────────
         for rule_id, keywords, category, summary in _PATTERNS:
-            if any(kw in error_lower for kw in keywords):
+            if matches_keyword(error_lower, keywords):
                 return _build_result(
                     category=category,
                     summary=summary,
