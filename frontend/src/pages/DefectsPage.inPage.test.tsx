@@ -128,6 +128,7 @@ describe('/defects New defect by role (issue 1013)', () => {
 describe('/defects row forms open under their row (W27 PAN-04)', () => {
   it.each([
     ['Change status…', 'Change status', 'defect-status-dialog'],
+    ['Change severity…', 'Change severity', 'defect-severity-dialog'],
     ['Assign…', 'Assign defect', 'assign-defect-dialog'],
     ['Link Jira issue…', 'Link a Jira issue', 'link-jira-dialog'],
   ])('%s renders its form in td[colspan="8"] right under the row, not in the Actions cell', async (item, name, testId) => {

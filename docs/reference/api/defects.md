@@ -307,7 +307,9 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 
 Update Defect
 
-Triage a defect: status, assignee, owner team, Jira link (DEF-01). QA_ENGINEER+.
+Update defect status, severity, assignee, owner team or Jira link (DEF-01). QA_ENGINEER+.
+
+Severity changes apply only in TestLookup. Send ``null`` to clear the severity.
 
 Only the fields SENT change. Each step's failure leaves nothing written:
 the Jira lookup (online only) runs with the request's connection handed
@@ -424,7 +426,7 @@ Cluster Epic Status
 
 The cluster list's one status read (reads only; no Jira call while Jira is unavailable).
 
-Source: [backend/app/routers/defect_jira.py:267](../../../backend/app/routers/defect_jira.py#L267).
+Source: [backend/app/routers/defect_jira.py:269](../../../backend/app/routers/defect_jira.py#L269).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -509,7 +511,7 @@ File one Jira epic for a recurring cluster (QA_ENGINEER+, the project's opt-in o
 already stored for this member set (nothing is sent to Jira). The router owns the unit of work:
 the link row and its activity row commit together.
 
-Source: [backend/app/routers/defect_jira.py:299](../../../backend/app/routers/defect_jira.py#L299).
+Source: [backend/app/routers/defect_jira.py:301](../../../backend/app/routers/defect_jira.py#L301).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -611,7 +613,7 @@ Cluster Epic Preview
 The epic this person would file for this cluster (its description names them as the filer).
 404 gone, 422 ``not_recurring``.
 
-Source: [backend/app/routers/defect_jira.py:282](../../../backend/app/routers/defect_jira.py#L282).
+Source: [backend/app/routers/defect_jira.py:284](../../../backend/app/routers/defect_jira.py#L284).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 

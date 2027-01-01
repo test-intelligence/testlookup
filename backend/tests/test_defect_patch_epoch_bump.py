@@ -72,8 +72,8 @@ def _bumps(journal):
 
 @pytest.mark.parametrize(
     "body",
-    [{"resolution_status": "RESOLVED"}, {"owner_team": "Payments"}, {"jira_key": "ABC-1"}],
-    ids=["status", "team", "link"],
+    [{"resolution_status": "RESOLVED"}, {"severity": "CRITICAL"}, {"owner_team": "Payments"}, {"jira_key": "ABC-1"}],
+    ids=["status", "severity", "team", "link"],
 )
 async def test_a_change_bumps_its_project_after_the_commit(world, body):
     db, _row, journal, patch = world

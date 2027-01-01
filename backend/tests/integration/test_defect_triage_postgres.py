@@ -143,7 +143,7 @@ async def world():
     async def ledger(defect_id):
         async with sessions() as db:
             rows = await db.execute(text(
-                "SELECT event_type, summary, context, diff FROM project_activity_events "
+                "SELECT event_type, actor_id, summary, context, diff FROM project_activity_events "
                 "WHERE entity_type = 'defect' AND entity_id = :e ORDER BY occurred_at"), {"e": str(defect_id)})
             return [dict(r._mapping) for r in rows]
 
@@ -192,6 +192,60 @@ async def test_ineligible_assignees_share_one_422(world, who):
     assert response.status_code == 422
     assert response.json()["detail"] == "That user cannot be assigned defects in this project."
     assert (await world.load(target)).assignee_user_id is None
+
+
+async def test_severity_needs_an_engineer_and_logs_each_change_only_once(world):
+    target = await world.new_defect(severity=None)
+    for person in (world.people.viewer, world.people.stranger):
+        refused = await world.patch(target, {"severity": "HIGH"}, principal=person)
+        assert refused.status_code == 403
+    assert (await world.load(target)).severity is None
+    assert await world.ledger(target) == []
+
+    changes = [(None, "HIGH"), ("HIGH", "LOW"), ("LOW", None)]
+    for index, (old, new) in enumerate(changes, 1):
+        response = await world.patch(target, {"severity": new})
+        assert response.status_code == 200, response.text
+        assert response.json()["changed_fields"] == ["severity"]
+        assert response.json()["defect"]["severity"] == new
+        assert (await world.load(target)).severity == new
+        events = await world.ledger(target)
+        assert len(events) == index
+        event = events[-1]
+        assert event["event_type"] == "defect.updated" and event["actor_id"] == world.people.engineer.id
+        assert event["diff"]["before"] == {"severity": old}
+        assert event["diff"]["after"] == {"severity": new}
+
+
+async def test_two_editors_setting_the_same_severity_only_log_one_change(world):
+    from app.models.schemas import DefectPatchRequest
+    from app.services.defect_triage_service import update_defect
+
+    target = await world.new_defect(severity="HIGH")
+    async with world.sessions() as holder:
+        await update_defect(
+            holder, project_id=world.pid, defect_id=target, actor=world.people.engineer,
+            patch=DefectPatchRequest(severity="CRITICAL"), jira_cfg=None, jira_issue=None,
+        )
+        pid = await holder.scalar(text("SELECT pg_backend_pid()"))
+        second = asyncio.create_task(world.patch(target, {"severity": "CRITICAL"}))
+        # Wait for the other transaction to reach THIS row before committing.
+        for _ in range(100):
+            async with world.engine.connect() as probe:
+                waiting = await probe.scalar(text(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE :pid = ANY(pg_blocking_pids(pid)))"
+                ), {"pid": pid})
+            if waiting or second.done():
+                break
+            await asyncio.sleep(0.05)
+        await holder.commit()
+
+    response = await asyncio.wait_for(second, timeout=10)
+    assert waiting and response.status_code == 200, response.text
+    assert response.json()["changed_fields"] == []
+    (event,) = await world.ledger(target)
+    assert event["diff"]["before"] == {"severity": "HIGH"}
+    assert event["diff"]["after"] == {"severity": "CRITICAL"}
 
 
 async def test_assigning_a_member_lands_on_the_row_the_page_renders(world):

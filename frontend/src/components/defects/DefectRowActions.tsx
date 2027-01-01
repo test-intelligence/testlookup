@@ -1,6 +1,6 @@
 /**
  * W06 DEF-01: a defect row's **⋯ Defect actions** menu: Change status…,
- * Assign…, Link Jira issue… (Change Jira issue… once linked), each opening its
+ * Change severity…, Assign…, Link Jira issue… (Change Jira issue… once linked), each opening its
  * form. Every change goes through `PATCH /projects/{project_id}/defects/{id}`
  * and is recorded in the activity log; `onUpdated` receives the row as the
  * server reads it afterwards, so the page replaces it without a reload.
@@ -12,8 +12,7 @@
  * `onAction` the menu keeps rendering the form right after itself.
  *
  * QA engineers and above only (the route is `require_role(QA_ENGINEER)`): a
- * viewer or a tester gets no menu at all rather than three actions that
- * answer 403. A row without its `project_id` (an older payload) has no project
+ * viewer or a tester gets no menu. A row without its `project_id` (an older payload) has no project
  * to change it in, so it gets no menu either.
  */
 import { useState } from 'react'
@@ -23,10 +22,11 @@ import { usePermissions } from '@/hooks/usePermissions'
 import type { DefectItem } from '@/types/analytics'
 import AssignDefectDialog from './AssignDefectDialog'
 import DefectStatusDialog from './DefectStatusDialog'
+import DefectSeverityDialog from './DefectSeverityDialog'
 import LinkJiraIssueDialog from './LinkJiraIssueDialog'
 
-/** The three row actions (the menu's items, in order). */
-export type DefectAction = 'status' | 'assign' | 'link'
+/** The row actions in menu order. */
+export type DefectAction = 'status' | 'severity' | 'assign' | 'link'
 
 export interface DefectRowActionsProps {
   /** Reads id, project_id, resolution_status, assignee_user_id, assignee_name, owner_team, jira_ticket_id. */
@@ -48,9 +48,10 @@ export interface DefectActionFormProps {
   slot?: InlineSlot
 }
 
-/** The form of one row action (W06 DEF-01's three forms), wherever its row puts it. */
+/** The form of one row action, wherever its row puts it. */
 export function DefectActionForm({ defect, action, onClose, onUpdated, slot }: DefectActionFormProps) {
   if (action === 'status') return <DefectStatusDialog defect={defect} onClose={onClose} onUpdated={onUpdated} slot={slot} />
+  if (action === 'severity') return <DefectSeverityDialog defect={defect} onClose={onClose} onUpdated={onUpdated} slot={slot} />
   if (action === 'assign') return <AssignDefectDialog defect={defect} onClose={onClose} onUpdated={onUpdated} slot={slot} />
   return <LinkJiraIssueDialog defect={defect} onClose={onClose} onUpdated={onUpdated} slot={slot} />
 }
@@ -64,6 +65,7 @@ export default function DefectRowActions({ defect, onUpdated, action, onAction }
   const choose = (next: DefectAction | null) => (controlled ? onAction(next) : setOwn(next))
   const items: OverflowItem[] = [
     { label: 'Change status…', onClick: () => choose('status') },
+    { label: 'Change severity…', onClick: () => choose('severity') },
     { label: 'Assign…', onClick: () => choose('assign') },
     { label: defect.jira_ticket_id ? 'Change Jira issue…' : 'Link Jira issue…', onClick: () => choose('link') },
   ]

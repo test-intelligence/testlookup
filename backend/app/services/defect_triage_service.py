@@ -1,4 +1,4 @@
-"""Defect triage: change a defect's status, assignee, owner team and Jira link (DEF-01).
+"""Defect triage: change a defect's status, severity, assignee, owner team and Jira link (DEF-01).
 
 ``PATCH /api/v1/projects/{project_id}/defects/{defect_id}`` (``routers/defect_jira.py``)
 is the only caller of :func:`update_defect`; the review route's rejection
@@ -58,7 +58,7 @@ UNASSIGNED_LABEL = "Unassigned"
 NO_TEAM_LABEL = "none"
 
 #: The ``changed_fields`` names a PATCH can report.
-CHANGEABLE = ("resolution_status", "assignee", "owner_team", "jira")
+CHANGEABLE = ("resolution_status", "severity", "assignee", "owner_team", "jira")
 
 
 @dataclass(frozen=True)
@@ -105,14 +105,15 @@ def _team_of(value: Optional[str]) -> Optional[str]:
 
 
 async def get_defect_in_project(
-    db: AsyncSession, project_id: uuid.UUID, defect_id: uuid.UUID
+    db: AsyncSession, project_id: uuid.UUID, defect_id: uuid.UUID, *, for_update: bool = False,
 ) -> Defect:
     """The defect, or 404 :data:`DEFECT_NOT_FOUND` (missing and foreign alike)."""
-    defect = (
-        await db.execute(
-            select(Defect).where(Defect.id == defect_id, Defect.project_id == project_id)
-        )
-    ).scalar_one_or_none()
+    query = select(Defect).where(Defect.id == defect_id, Defect.project_id == project_id)
+    if for_update:
+        # FOR NO KEY UPDATE. Read the last editor's value even if the router
+        # already loaded an older copy into this session before a Jira lookup.
+        query = query.with_for_update(key_share=True).execution_options(populate_existing=True)
+    defect = (await db.execute(query)).scalar_one_or_none()
     if defect is None:
         raise HTTPException(status_code=404, detail=DEFECT_NOT_FOUND)
     return defect
@@ -231,8 +232,10 @@ async def update_defect(
     Jira lookup, which detaches what it loaded). Only the fields SENT are
     applied; re-sending a current value is not a change and records nothing.
     """
-    defect = await get_defect_in_project(db, project_id, defect_id)
     fields = patch_fields(patch)
+    # Serialize concurrent severity edits here, after any external lookup.
+    # Identical edits then write one activity row with the true prior value.
+    defect = await get_defect_in_project(db, project_id, defect_id, for_update="severity" in fields)
     now = datetime.now(timezone.utc)
     reason = availability_reason(jira_cfg) if jira_cfg is not None else None
     label = defect_label(defect)
@@ -276,6 +279,14 @@ async def update_defect(
             parts.append(f"status → {defect_status.STATUS_LABELS[target]}")
             before["status"] = _status_label(current)
             after["status"] = defect_status.STATUS_LABELS[target]
+
+    # Severity is local. Only a status change can trigger a Jira transition.
+    if "severity" in fields and defect.severity != patch.severity:
+        before["severity"] = defect.severity
+        after["severity"] = patch.severity
+        defect.severity = patch.severity
+        changed.append("severity")
+        parts.append(f"severity → {patch.severity or 'Not set'}")
 
     # ── assignee ──────────────────────────────────────────────────────────
     if "assignee_user_id" in fields and new_assignee != defect.assignee_user_id:
