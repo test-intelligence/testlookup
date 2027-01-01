@@ -186,7 +186,7 @@ async def test_finalize_run_invalidates_the_cache_before_and_after_poststeps(
     project_id = uuid.uuid4()
     run_id = uuid.uuid4()
     run_row = SimpleNamespace(
-        id=run_id, project_id=project_id, build_number="b1", total_tests=1,
+        id=run_id, project_id=project_id, build_number="b1", total_tests=1, ingestion_source="sdk",
         passed_tests=1, failed_tests=0, skipped_tests=0, duration_ms=1,
         jenkins_job=None, primary_release_id=None,
     )
@@ -1664,7 +1664,7 @@ async def test_canonical_sync_and_retirement_steps_precede_finalize_invalidation
     from app.services import test_suite_service
 
     project_id = uuid.uuid4()
-    run_row = SimpleNamespace(id=uuid.uuid4(), project_id=project_id)
+    run_row = SimpleNamespace(id=uuid.uuid4(), project_id=project_id, ingestion_source="sdk")
 
     class _StepSession(_Session):
         async def execute(self, stmt, *_a, **_k):

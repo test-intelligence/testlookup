@@ -9,6 +9,7 @@ matchLabels / matchExpressions, numeric ports, and the union of the allows.
 from __future__ import annotations
 
 import pathlib
+import re
 from collections.abc import Iterable
 from typing import Any
 
@@ -41,6 +42,16 @@ def selects(selector: dict[str, Any] | None, labels: dict[str, str]) -> bool:
         if op == "DoesNotExist" and key in labels:
             return False
     return True
+
+
+def migration_job_pod_labels() -> dict[str, str]:
+    """Pod labels of the Job scripts/run-k8s-migrations.sh creates (a heredoc)."""
+    text = (REPO / "scripts" / "run-k8s-migrations.sh").read_text(encoding="utf-8")
+    match = re.search(r'cat <<EOF \| "\$KCLI" create -f -\n(.*?)\nEOF\n', text, re.DOTALL)
+    assert match, "the migration Job heredoc moved; update this test"
+    job = yaml.safe_load(re.sub(r"\$\{[A-Za-z_]+\}", "x", match.group(1)))
+    assert job["kind"] == "Job"
+    return job["spec"]["template"]["metadata"]["labels"]
 
 
 def template_labels(paths: Iterable[pathlib.Path]) -> dict[str, dict[str, str]]:

@@ -115,6 +115,8 @@ async def ingest(world, results: list[dict]):
 
 
 async def test_a_test_without_a_suite_is_shown_under_the_projects_default_suite(world):
+    from app.models.postgres import TestSuite
+
     sent = [{"test_name": "a", "status": "passed"}, {"test_name": "b", "status": "failed", "suite_name": "  "},
             {"test_name": "c", "status": "passed", "suite_name": "Checkout"}]
     before = [dict(case) for case in sent]
@@ -124,6 +126,20 @@ async def test_a_test_without_a_suite_is_shown_under_the_projects_default_suite(
     assert (stored, rows) == (3, [("a", "Default Suite (Ours)", "PASSED"), ("b", "Default Suite (Ours)", "FAILED"),
                                   ("c", "Checkout", "PASSED")])
     assert sent == before, "the caller could no longer tell that the report named no suite"
+    async with world.maker() as db:
+        suite = (await db.scalars(select(TestSuite).where(TestSuite.project_id == world.ours))).one()
+        assert suite.is_default and suite.name == "Default Suite (Ours)"
+
+
+async def test_uploads_without_a_suite_use_the_chosen_default_even_after_renaming_the_project(world):
+    from app.models.postgres import Project, TestSuite
+
+    async with world.maker.begin() as db:
+        db.add(TestSuite(project_id=world.ours, name="Chosen by QA", is_default=True))
+        project = await db.get(Project, world.ours)
+        project.name = "New name"
+    stored, _run, rows = await ingest(world, [{"test_name": "a", "status": "passed"}])
+    assert (stored, rows) == (1, [("a", "Chosen by QA", "PASSED")])
 
 
 async def test_an_outcome_nobody_knows_is_stored_and_counted_as_unknown(world):

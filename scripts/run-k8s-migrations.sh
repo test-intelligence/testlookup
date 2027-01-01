@@ -62,6 +62,35 @@ show_failure() {
   "$KCLI" -n "$NAMESPACE" logs "job/$JOB_NAME" --all-containers=true >&2 || true
 }
 
+# Upgrades run this Job BEFORE applying the new overlay. A previous release's
+# default-deny would block the new pod label. Create only missing grants so
+# that a retry preserves any existing policy, including a custom database port.
+grants=(allow-migration-to-postgres allow-migration-egress)
+if ! policies="$("$KCLI" -n "$NAMESPACE" get networkpolicy default-deny-all "${grants[@]}" \
+  --ignore-not-found -o name)"; then
+  # A standalone Job runner may lack the deployer's policy permissions.
+  echo "WARN: cannot check migration policies. Ensure they are installed before upgrading." >&2
+elif [[ "$policies" == *"/default-deny-all"* ]]; then
+  root="$(dirname "$0")"
+  # The offline bundle puts this runner next to k8s/, the repo under scripts/.
+  [[ -d "$root/k8s/base" ]] || root="$root/.."
+  for grant in "${grants[@]}"; do
+    [[ "$policies" == *"/$grant"* ]] && continue
+    "$KCLI" -n "$NAMESPACE" create --save-config -l "testlookup.io/migration-policy=$grant" \
+      -f "$root/k8s/base/migration-networkpolicy.yaml"
+  done
+fi
+
+# Retained pods can outlive the policy upgrade. Preserve their logs and
+# ownership while removing them from the API's immutable selector on retries
+# too. Never touch a running migration.
+for phase in Succeeded Failed; do
+  "$KCLI" -n "$NAMESPACE" label pods --overwrite \
+    -l app=testlookup-backend,app.kubernetes.io/name=testlookup,app.kubernetes.io/component=migration,job-name \
+    --field-selector="status.phase=$phase" app=testlookup-migrate \
+    || echo "WARN: retained migration pods may delay API scale-down until their Jobs expire." >&2
+done
+
 echo "==> Creating migration Job $JOB_NAME for $BACKEND_IMAGE"
 cat <<EOF | "$KCLI" create -f -
 apiVersion: batch/v1
@@ -70,7 +99,7 @@ metadata:
   name: ${JOB_NAME}
   namespace: ${NAMESPACE}
   labels:
-    app: testlookup-backend
+    app: testlookup-migrate
     app.kubernetes.io/name: testlookup
     app.kubernetes.io/component: migration
 spec:
@@ -80,7 +109,7 @@ spec:
   template:
     metadata:
       labels:
-        app: testlookup-backend
+        app: testlookup-migrate
         app.kubernetes.io/name: testlookup
         app.kubernetes.io/component: migration
     spec:
@@ -134,14 +163,6 @@ spec:
           image: ${BACKEND_IMAGE}
           imagePullPolicy: IfNotPresent
           command: ["alembic", "upgrade", "head"]
-          # Never ready: the pod carries the API's label for its network
-          # policies, so the API's Service would send it live requests for as
-          # long as the migrations run, and nothing here answers them.
-          readinessProbe:
-            exec:
-              command: ["false"]
-            initialDelaySeconds: 3600
-            periodSeconds: 3600
           envFrom:
             - secretRef:
                 name: testlookup-secrets

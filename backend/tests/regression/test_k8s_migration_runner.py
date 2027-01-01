@@ -5,6 +5,7 @@ import shutil
 import subprocess
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -37,7 +38,7 @@ def test_migration_job_is_bounded_observable_and_uses_requested_image() -> None:
     assert 'command: ["alembic", "upgrade", "head"]' in runner
     assert "name: testlookup-config" not in runner
     assert "name: testlookup-secrets" in runner
-    assert "app: testlookup-backend" in runner
+    assert runner.count("app: testlookup-migrate") == 2
     assert "PG_PROCESS_ROLE" in runner
     assert "value: operation" in runner
     assert "Complete=True" in runner
@@ -123,6 +124,17 @@ def _fake_kubectl(tmp_path: Path) -> tuple[Path, Path]:
 set -eu
 printf '%s\\n' "$*" >> "$FAKE_KUBECTL_LOG"
 args=" $* "
+if [[ "$args" == *" label pods "* && "${FAKE_RELABEL_DENIED:-}" == yes ]]; then
+  exit 1
+fi
+if [[ "$args" == *" get networkpolicy "* ]]; then
+  printf '%s\\n' "${FAKE_POLICIES:-}"
+  exit 0
+fi
+if [[ "$args" == *" create --save-config "* ]]; then
+  test -f "${!#}"
+  exit 0
+fi
 if [[ "$args" == *" create -f -"* ]]; then
   payload="$(cat)"
   printf '%s\\n' "$payload" >> "$FAKE_KUBECTL_LOG"
@@ -247,3 +259,45 @@ def test_runner_failed_condition_exits_promptly_with_diagnostics(tmp_path: Path)
     assert calls.count("status.conditions") == 1
     assert " describe job " in calls
     assert " logs job/" in calls
+
+
+MIGRATION_POLICIES = {"allow-migration-to-postgres", "allow-migration-egress"}
+
+
+@pytest.mark.parametrize("installed", [set(), {"allow-migration-egress"}, {"allow-migration-to-postgres"},
+                                       MIGRATION_POLICIES], ids=["legacy", "egress", "ingress", "installed"])
+def test_upgrades_add_only_missing_policies_and_relabel_retained_migration_pods(tmp_path, monkeypatch, installed):
+    # The Job runs before the new overlay. Preserve customized policies and
+    # repair only the missing grants, including after a partial upgrade.
+    policies = "\n".join(f"networkpolicy.networking.k8s.io/{name}" for name in {"default-deny-all"} | installed)
+    monkeypatch.setenv("FAKE_POLICIES", policies)
+    result, log = _run_runner(tmp_path, "registry.example/backend:v1", "b" * 40, attempt_id="upgrade")
+    assert result.returncode == 0, result.stderr
+    calls = log.read_text(encoding="utf-8")
+    query = next(line for line in calls.splitlines() if " get networkpolicy " in line)
+    assert MIGRATION_POLICIES <= set(query.split())
+    assert "apply -f " not in calls
+    manifest = list(yaml.safe_load_all(_text("k8s/base/migration-networkpolicy.yaml")))
+    created = []
+    for line in calls.splitlines():
+        if "create --save-config" in line:
+            assert line.endswith("migration-networkpolicy.yaml")
+            key, value = line.split(" -l ")[1].split()[0].split("=")
+            [policy] = [p for p in manifest if p["metadata"]["labels"].get(key) == value]
+            created.append(policy["metadata"]["name"])
+            _assert_order(calls, line, "create -f -")
+    assert sorted(created) == sorted(MIGRATION_POLICIES - installed)
+    relabels = [line for line in calls.splitlines() if "label pods" in line]
+    assert len(relabels) == 2
+    for line, phase in zip(relabels, ("Succeeded", "Failed"), strict=True):
+        assert "app=testlookup-backend" in line and "app.kubernetes.io/component=migration" in line
+        assert f"--field-selector=status.phase={phase}" in line and "app=testlookup-migrate" in line
+
+
+def test_deployer_without_pod_patch_permission_can_still_migrate(tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_POLICIES", "networkpolicy/default-deny-all")
+    monkeypatch.setenv("FAKE_RELABEL_DENIED", "yes")
+    result, log = _run_runner(tmp_path, "registry.example/backend:v1", "b" * 40, attempt_id="no-patch")
+    assert result.returncode == 0, result.stderr
+    assert "may delay API scale-down" in result.stderr
+    assert "create -f -" in log.read_text(encoding="utf-8")

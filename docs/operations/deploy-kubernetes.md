@@ -132,7 +132,7 @@ What it does, in order. A failed step stops the deploy.
 2. Rewrites images and namespace in a temporary copy of `k8s/` when you pass `--registry`, `--image-tag`, `--release-manifest` or another `--namespace`. This needs the standalone `kustomize` binary. CI renders and deploys with Kustomize 5.7.1; the overlays give the same output on 5.4.2, 5.5.0 and 5.6.0, which some older `kubectl` and `oc` releases have built in (`kubectl version --client` shows yours).
 3. Renders the overlay and lists the example values left in it. It refuses to continue while any remain, except that `dev` and `staging` may keep their example hosts.
 4. Creates the namespace if needed, and stops when `testlookup-secrets` is missing (it prints a `kubectl create secret` template).
-5. Runs the migration Job with the new backend image. Nothing else has changed at this point, so a failed migration leaves the running release as it was.
+5. Installs any missing migration policies on an older deployment and runs the migration Job with the new backend image. A failed migration leaves the application on its running release.
 6. Runs `scripts/prepare-live-fanout-cutover.sh`, a one-time live-protocol cutover that does nothing once complete, and applies the overlay.
 7. Waits for every application Deployment: API, UI, MCP, the five workers and beat. With a release manifest it also checks each one's image against it.
 8. On a first install, creates the admin user.
@@ -146,6 +146,10 @@ scripts/run-k8s-migrations.sh <namespace> <backend-image> [release-id]
 ```
 
 Runs `alembic upgrade head` as one Kubernetes Job (`backoffLimit: 0`, kept for 7 days after it finishes) using the target backend image with `testlookup-secrets`, and waits for it. Environment: `KCLI` (default `kubectl`; set `oc` on OpenShift), `MIGRATION_TIMEOUT_SECONDS` (default 600), `MIGRATION_POLL_SECONDS` (default 2), `MIGRATION_ATTEMPT_ID`, `MIGRATION_RUN_AS_USER` (default 1000; `none` lets the cluster assign the UID, which OpenShift's `restricted-v2` SCC requires). Always migrate with the image you are about to roll out, before the new pods start serving.
+
+The Job uses `app=testlookup-migrate`, separate from the API Service, autoscaler and disruption budget. On upgrade the runner checks the namespace's NetworkPolicies. If default deny is active, the runner creates any missing [migration policies](../../k8s/base/migration-networkpolicy.yaml) before starting the Job. It preserves any existing grants. On every run it tries to relabel completed and failed migration pods that still carry the API label. This preserves their logs. If the deployer cannot patch pods, the autoscaler can still count them until their Jobs expire (up to seven days).
+
+The policies allow PostgreSQL on TCP 5432, including external databases. For a different database port, apply the adjusted migration policies to the namespace before migrating and keep that port in your overlay. A separate namespace-wide rule permits DNS.
 
 To try the migrations on a copy first, run `scripts/rehearse-k8s-upgrade.sh <namespace> <new-backend-image> <archive>` with an archive of the [backup component](#backups). It restores the archive into a second database on the same server, upgrades it there in a Job of its own and says whether the upgrade is safe. [Upgrade test management from 0.1.1](upgrade-test-management.md) has the options, also for managed databases.
 
@@ -176,7 +180,7 @@ components:
   - ../../components/colocated-data-stores
 ```
 
-Its `allow-data-stores` policy admits the backend and the workers to each store on that store's port (5432, 27017, 6379, 9000), and beat to Redis only. The migration Job carries the backend's label, so it reaches PostgreSQL too. Without the component, `default-deny-all` leaves the stores unreachable. An in-namespace ChromaDB is covered by the base `allow-chromadb`, which admits only the backend and the workers on port 8000.
+Its `allow-data-stores` policy admits the backend and the workers to each store on that store's port (5432, 27017, 6379, 9000), and beat to Redis only. The migration Job has a separate allow to PostgreSQL. Without the component, `default-deny-all` leaves the stores unreachable to the application. An in-namespace ChromaDB is covered by the base `allow-chromadb`, which admits only the backend and the workers on port 8000.
 
 If your ingress controller runs in a namespace with another name (Traefik in `kube-system`, for example) or sends traffic straight to pod IPs (AWS ALB `target-type: ip`, GKE container-native load balancing), add a matching `from` rule to `allow-frontend` and `allow-backend` in your overlay. For AWS, use `deploy-k8s.sh --alb-subnet-cidrs=...`; it adds the validated sources to frontend, backend and MCP without widening model or datastore policies. The GKE overlay already carries Google's ranges for the frontend, backend and MCP.
 

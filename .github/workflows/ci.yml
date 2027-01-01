@@ -1236,6 +1236,7 @@ jobs:
           tests/integration/test_exec_finalize_wiring_postgres.py
           tests/integration/test_execution_metrics_postgres.py
           tests/integration/test_ai_analysis_versions_postgres.py
+          tests/integration/test_anomaly_suite_baseline_postgres.py
           tests/integration/test_ai_run_versions_mongo.py
           tests/integration/test_ai_history_routes_postgres.py
           tests/integration/test_ai_history_retention_postgres.py
@@ -1504,6 +1505,7 @@ jobs:
           tests/integration/test_migration_0308_postgres.py
           tests/integration/test_migration_0315_postgres.py
           tests/integration/test_migration_0324_postgres.py
+          tests/integration/test_migration_0326_postgres.py
           tests/integration/test_migration_0230_postgres.py
           tests/integration/test_workflow_default_service_postgres.py
           tests/integration/test_pipeline_compare_postgres.py

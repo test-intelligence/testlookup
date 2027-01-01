@@ -251,6 +251,63 @@ async def test_the_summary_names_the_category_that_the_tests_tab_shows(message, 
     assert sentence.endswith(FALLBACK_SENTENCES["budget"])
 
 
+async def test_model_gets_no_withheld_category_and_its_counts_match_tests(stage, asked):  # noqa: F811
+    from tests.agents.test_summary_agent_run import GOOD, Model
+
+    cases = await failing_run(stage, orders())
+    analyses = await analyse(stage, cases)
+    assert len(asked.tests) == 1
+    for case in cases:
+        assert (await stage.label(case))[0] == "UNKNOWN"
+    model = Model(
+        executive="Four tests failed. The category is uncertain. Review the order service.",
+        incident={**GOOD["incident"], "likely_cause": "Unconfirmed",
+                  "failure_breakdown": {"infrastructure": 4}},
+    )
+    built = await SummaryAgent()._generate_structured_report(
+        {"total_tests": 20, "passed_tests": 15, "failed_tests": 4, "skipped_tests": 1, "pass_rate": 78.95},
+        "", [], analyses, llm=model,
+    )
+    assert "INFRASTRUCTURE" not in model.prompts[0][1]
+    assert SAID not in model.prompts[0][1]
+    assert built["layer1_executive_summary"] == model.answers["executive"]
+    incident = built["layer2_incident_view"]
+    assert incident["failure_breakdown"]["infrastructure"] == 0
+    assert incident["failure_breakdown"]["unknown"] == 4
+
+
+async def test_an_unreadable_answer_is_saved_for_review_without_a_verdict(stage, asked):  # noqa: F811
+    asked.default = {**model_answer(), **_parse_agent_output("no valid JSON"),
+                     "failure_category": "PRODUCT_BUG", "confidence_score": 95}
+    case = await stage.failing(1, "expected 200 but got 503")
+    analyses = await analyse(stage, [case])
+    row = await stage.stored(case)
+    assert (row.failure_category, row.confidence_score, row.requires_human_review) == ("UNKNOWN", 0, True)
+    assert row.routing_metadata["threshold_check"]["passed"] is False
+    assert (await stage.label(case))[0] == "UNKNOWN"
+    assert "No failure category was determined" in report(analyses)[0]
+
+
+async def test_invalid_escalated_explanation_does_not_restart_triage_for_every_duplicate(stage, asked):  # noqa: F811
+    asked.default = {
+        **_parse_agent_output("bad JSON"),
+        "_routing": {"mode_used": None, "fallback_from": "llm", "fallback_reason": "invalid_explanation",
+                     "execution_path": "tiered_root_cause"},
+    }
+    cases = await failing_run(stage, orders())
+    analyses = await analyse(stage, cases)
+    assert len(asked.tests) == 1
+    for case in cases:
+        row = await stage.stored(case)
+        assert (row.failure_category, row.confidence_score, row.requires_human_review) == ("UNKNOWN", 0, True)
+        if "same_failure_as" in row.routing_metadata:
+            assert "invalid_json" not in row.root_cause_summary
+            assert row.llm_model is None
+            assert row.evidence_references[0]["source"] == "same_failure"
+    assert stage.ended[0]["same_failure_reused"] == 3
+    assert "No failure category was determined" in report(analyses)[0]
+
+
 def test_a_summary_built_from_the_stored_results_carries_no_models_name():
     settings = {"summary_provenance": {"model_config_snapshot": {"provider": "openrouter", "model": "mistral-nemo"}}}
     written = ai_history_core.provenance_from_summary({**settings, "fallback_used": False})
