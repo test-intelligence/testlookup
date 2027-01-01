@@ -8,6 +8,8 @@
  * 2. A TESTER is sent to `/overview` from every path of `managementRoutes` (`frontend/src/App.tsx`): the redirect
  *    was asserted for 4 of the 33, and nothing pinned it for `/releases/:releaseId`, `/settings` and
  *    `/policies/:policyId`. The page never mounts, so none of its reads is made.
+ * 3. Two paths open for a TESTER instead: one release's link shows its verdict on the gate page (issue 953), and
+ *    Digests & views offers an email digest (issue 967).
  *
  * Harness: `tests/lib/rollout.ts` (fail closed, pinned clock) for part 1; for part 2 the same fail-closed router
  * (`tests/lib/production-pages.ts`) opened step by step, because `openProductionPage` fails on any redirect.
@@ -25,10 +27,11 @@ import {
 import { networkQuiet, observed, openRollout, requestsTo } from '../lib/rollout'
 import { LAYOUT, NOW, OVERVIEW_ON, PROJECT_ID, USER } from '../visual/production/fixtures'
 import { embeddingWorld } from '../visual/production/fixtures-search'
-import { notificationsWorld } from '../visual/production/fixtures-notify-flaky'
+import { digestsWorld, notificationsWorld } from '../visual/production/fixtures-notify-flaky'
 import { aiAgentsWorld } from '../visual/production/fixtures-agent-actions'
 import { integrationsWorld } from '../visual/production/fixtures-integrations-runtime'
 import { TESTER } from '../visual/production/fixtures-defects'
+import { RELEASE_ACTIVE_ID, releaseGateFollowsWorld } from '../visual/production/fixtures-release-planning'
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
@@ -133,7 +136,6 @@ test.describe('a QA lead opens the management pages no crawl loaded as a QA lead
 const MANAGEMENT_PATHS = [
   '/projects',
   '/releases',
-  '/releases/33333333-3333-4333-8333-0000000000r1',
   '/activity',
   '/users',
   '/settings',
@@ -144,7 +146,6 @@ const MANAGEMENT_PATHS = [
   '/settings/integrations',
   '/settings/storage',
   '/settings/sso',
-  '/settings/digests',
   '/settings/integration-health',
   '/settings/system-health',
   '/settings/audit',
@@ -168,9 +169,9 @@ const MANAGEMENT_PATHS = [
   '/ownership',
 ]
 
-test('the list above has the 35 management paths', () => {
-  expect(MANAGEMENT_PATHS).toHaveLength(35)
-  expect(new Set(MANAGEMENT_PATHS).size).toBe(35)
+test('the list above has the 33 management paths that send a tester home', () => {
+  expect(MANAGEMENT_PATHS).toHaveLength(33)
+  expect(new Set(MANAGEMENT_PATHS).size).toBe(33)
 })
 
 test.describe('a TESTER is sent to /overview from every management path', () => {
@@ -192,4 +193,33 @@ test.describe('a TESTER is sent to /overview from every management path', () => 
       assertHermetic(api, errors)
     })
   }
+})
+
+test.describe('two paths that were management only open for a TESTER', () => {
+  test('a link to one release shows its verdict on the gate page (issue 953)', async ({ page }) => {
+    const errors = watchPageErrors(page)
+    await seedSession(page, { theme: 'signal', user: TESTER, projectId: P })
+    await freezeClock(page, NOW)
+    await stillMotion(page)
+    const api = await mockApi(page, TESTER, [...releaseGateFollowsWorld().handlers, ...LAYOUT])
+    await page.goto(`/releases/${RELEASE_ACTIVE_ID}`)
+    await expect(page.getByRole('meter', { name: 'Risk score' })).toBeVisible({ timeout: 20_000 })
+    await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/release-gate\/[0-9a-f-]{36}$/)
+    const strip = page.locator('[data-release-verdict-strip]')
+    await expect(strip).toContainText('Release 2026.11')
+    await expect(strip).toContainText('release gate: No-Go · 2 blockers')
+    await expect(strip.getByRole('link', { name: /Open release/ }), 'the Releases page is not a tester\'s').toHaveCount(0)
+    await networkQuiet(page, api)
+    await expect(toasts(page)).toHaveCount(0)
+    assertHermetic(api, errors)
+  })
+
+  test('/settings/digests offers an email digest only (issue 967)', async ({ page }) => {
+    const { api, errors } = await openRollout(page, '/settings/digests', { handlers: digestsWorld().handlers, ready: h1('Digests & views'), user: TESTER })
+    await networkQuiet(page, api)
+    await expect(page.locator('[data-subscription-form]')).toBeVisible()
+    await expect(page.getByLabel('Channel', { exact: true }).locator('option')).toHaveText(['Email'])
+    await expect(toasts(page)).toHaveCount(0)
+    assertHermetic(api, errors)
+  })
 })
