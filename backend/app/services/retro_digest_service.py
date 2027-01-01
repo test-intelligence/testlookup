@@ -147,16 +147,16 @@ async def _compose_narrative(
             f"{numbers['top_clusters']} highlighted failure cluster(s)."
         )
 
-    prompt = (
-        "Write a single short paragraph (2-3 sentences) summarising a QA "
-        "week for an engineering manager. Numbers you must stick to:\n\n"
-        f"- Project: {project_name}\n"
-        f"- Total runs: {numbers['runs_total']}\n"
-        f"- Pass rate: {rate_text}\n"
-        f"- New regressions vs. last week: {numbers['new_regressions']}\n"
-        f"- Flaky tests recovered from quarantine: {numbers['released_flaky']}\n"
-        f"- Highlighted failure clusters: {numbers['top_clusters']}\n\n"
-        "Be concrete. No marketing language. No bullet points."
+    from app.services.input_sanitizer import sanitize_free_text
+    from app.services.prompt_registry import get_prompt_text
+
+    prompt = get_prompt_text("retro_digest_narrative").format(
+        project_name=sanitize_free_text(project_name, max_length=200),
+        runs_total=numbers["runs_total"],
+        rate_text=rate_text,
+        new_regressions=numbers["new_regressions"],
+        released_flaky=numbers["released_flaky"],
+        top_clusters=numbers["top_clusters"],
     )
 
     try:
