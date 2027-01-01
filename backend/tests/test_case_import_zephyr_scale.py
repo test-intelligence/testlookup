@@ -17,6 +17,15 @@ The picture does not show the start of the file, so ``fixtures/zephyr_scale/expo
 known to hold beside them and no published example shows: the project's key and folders, a case's ``key``,
 ``<folder>``, ``<customFields>``, a script of type ``plain`` and ``bdd``. Those were not checked against a file
 from a Zephyr Scale installation.
+
+``fixtures/zephyr_scale/converter.xml`` is a file as SmartBear's own converter builds one for Zephyr Scale to
+import (github.com/SmartBear/zephyr-scale-file-converter, ``app/xmlCreator.js``, read on 2027-01-01), with other
+words in it: ``<modelVersion>`` and ``<exportDate>`` before the cases, ``<component>``, ``<customFields>`` with
+a ``<customField name type>`` and its ``<value>``, steps counted from 0 with their data before what is expected,
+and a script of type ``plain`` in ``<details>``. Its README says that the converter can write one ``<testCases>``
+for each case and one ``<customFields>`` for each field, so the fixture does. That checks those parts against the
+vendor's writer; the project's key and folders, a case's ``key``, ``<folder>`` and a script of type ``bdd`` are
+still as unchecked as before.
 """
 from __future__ import annotations
 
@@ -39,6 +48,7 @@ from app.worker import test_case_import_runner as runner
 FIXTURES = Path(__file__).parent / "fixtures"
 DOCUMENTED = (FIXTURES / "zephyr_scale" / "documented.xml").read_bytes()
 EXPORT = (FIXTURES / "zephyr_scale" / "export.xml").read_bytes()
+CONVERTER = (FIXTURES / "zephyr_scale" / "converter.xml").read_bytes()
 TESTRAIL = (FIXTURES / "testrail" / "export.xml").read_bytes()
 NAME = "atm-exporter.xml"
 #: A Maven project of the old kind, which names no namespace: its outermost element is the one of an export.
@@ -174,6 +184,57 @@ def test_a_script_written_as_one_text_is_a_step_for_each_of_its_lines():
     assert [step["action"] for step in json.loads(rows["Sign in with a wrong password"]["steps_json"])] == [
         "Given a customer with an account", "When they sign in with a wrong password",
         "Then the page says that the e-mail or the password is wrong"]
+
+
+def test_a_file_as_smartbears_converter_writes_it_is_read_whole():
+    """What the file says about itself (its model version, its date) is no part of a case, and nothing is left out."""
+    sheet = zephyr.read(CONVERTER)
+    header, *found = list(sheet.rows)
+    assert sheet.left_out == []
+    assert header == ["Name", "Status", "Priority", "Component", "Labels", "Coverage", "Objective", "Precondition",
+                      "Steps", "Test Data", "Owner (Zephyr Scale)", "Field: Automation", "Field: Browsers"]
+    first, second = ({column: text for column, text in zip(header, row) if text} for row in found)
+    assert first == {
+        "Name": "Return an order", "Status": "Draft", "Priority": "Normal", "Component": "Orders",
+        "Labels": "Returns; Regression", "Coverage": "SHOP-88; SHOP-91",
+        "Objective": "A customer can send an order back within 30 days.",
+        "Precondition": "An order that was delivered last week",
+        "Steps": json.dumps([{"action": "Open the order", "expected_result": "The order has a Return button"},
+                             {"action": "Choose Return and a reason", "expected_result": "A return label is shown"}]),
+        "Test Data": "Step 1: Order 7731", "Owner (Zephyr Scale)": "JIRAUSER10100",
+        "Field: Automation": "Manual", "Field: Browsers": "Firefox, Safari",
+    }
+    # A script of type ``plain`` is in ``<details>``: a step for each of its lines.
+    assert second == {"Name": "A return after 30 days is refused", "Status": "Draft", "Priority": "High", "Steps": json.dumps([
+        {"action": "Open an order that was delivered 31 days ago.", "expected_result": ""},
+        {"action": "The page says that the order can no longer be returned.", "expected_result": ""}])}
+    assert sheet.notes == {}
+
+
+def test_the_import_takes_the_converters_file_as_any_export():
+    parsed = parse(CONVERTER)
+    assert parsed.tool == zephyr.LABEL and parsed.ignored == ["Status"]      # no "Model Version" beside it
+    rows = by_title(parsed)
+    assert rows["Return an order"] == {
+        "title": "Return an order", "status": "Draft", "priority": "medium", "feature_area": "Orders",
+        "tags": "Returns; Regression", "requirements": "SHOP-88; SHOP-91",
+        "objective": "A customer can send an order back within 30 days.",
+        "preconditions": "An order that was delivered last week",
+        "steps_json": json.dumps([{"action": "Open the order", "expected_result": "The order has a Return button"},
+                                  {"action": "Choose Return and a reason", "expected_result": "A return label is shown"}]),
+        "test_data": "Step 1: Order 7731",
+    }
+    assert rows["A return after 30 days is refused"]["priority"] == "High"
+
+
+def test_every_list_of_cases_and_of_fields_in_a_file_is_read():
+    """The converter can write a ``<testCases>`` for each case and a ``<customFields>`` for each field of a case."""
+    lists = project(case("First"), after="<testCases>" + case("Second") + case("Third") + "</testCases>")
+    header, *found = list(zephyr.read(lists.encode()).rows)
+    assert [row[header.index("Name")] for row in found] == ["First", "Second", "Third"]
+    fields = "".join(f'<customFields><customField name="{name}" type="SINGLE_LINE_TEXT"><value>{value}</value></customField>'
+                     "</customFields>" for name, value in (("Team", "Blue"), ("Area", "North")))
+    assert cells(project(case(inside=fields))) == {"Name": "A case", "Field: Team": "Blue", "Field: Area": "North"}
 
 
 def test_the_columns_are_zephyr_scales_own_and_say_what_each_is_read_as():
@@ -366,7 +427,8 @@ def test_folders_that_no_case_is_in_are_named_in_the_report():
 
 
 def test_what_the_file_holds_outside_its_cases_is_named_in_the_report():
-    around = "<projectId>10400</projectId><projectKey>SHOP</projectKey><exportDate>2026-11-03</exportDate>"
+    around = ("<modelVersion>1.0</modelVersion><projectId>10400</projectId><projectKey>SHOP</projectKey>"
+              "<exportDate>2026-11-03 10:02:11 UTC</exportDate>")
     assert zephyr.read(project(case(), before=around).encode()).left_out == []
     more = '<testRuns><testRun key="SHOP-R1"><name>Sprint 4</name></testRun></testRuns><testPlans/><note>kept by hand</note>'
     assert zephyr.read(project(case(), before=around, after=more).encode()).left_out == ["Test Runs", "Note"]

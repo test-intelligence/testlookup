@@ -1,0 +1,62 @@
+<?xml version="1.0"?>
+<project>
+  <modelVersion>1.0</modelVersion>
+  <exportDate>2026-12-28 09:15:02 UTC</exportDate>
+  <testCases>
+    <testCase>
+      <name><![CDATA[Return an order]]></name>
+      <objective><![CDATA[A customer can send an order back within 30 days.]]></objective>
+      <precondition><![CDATA[An order that was delivered last week]]></precondition>
+      <status><![CDATA[Draft]]></status>
+      <priority><![CDATA[Normal]]></priority>
+      <labels>
+        <label>Returns</label>
+        <label>Regression</label>
+      </labels>
+      <owner><![CDATA[JIRAUSER10100]]></owner>
+      <component><![CDATA[Orders]]></component>
+      <issues>
+        <issue>
+          <key>SHOP-88</key>
+        </issue>
+        <issue>
+          <key>SHOP-91</key>
+        </issue>
+      </issues>
+      <testScript type="steps">
+        <steps>
+          <step index="0">
+            <description><![CDATA[<p>Open the order</p>]]></description>
+            <testData><![CDATA[<p>Order 7731</p>]]></testData>
+            <expectedResult><![CDATA[<p>The order has a <strong>Return</strong> button</p>]]></expectedResult>
+          </step>
+          <step index="1">
+            <description><![CDATA[<p>Choose Return and a reason</p>]]></description>
+            <expectedResult><![CDATA[<p>A return label is shown</p>]]></expectedResult>
+          </step>
+        </steps>
+      </testScript>
+      <customFields>
+        <customField name="Automation" type="SINGLE_LINE_TEXT">
+          <value><![CDATA[Manual]]></value>
+        </customField>
+      </customFields>
+      <customFields>
+        <customField name="Browsers" type="SINGLE_LINE_TEXT">
+          <value><![CDATA[Firefox, Safari]]></value>
+        </customField>
+      </customFields>
+    </testCase>
+  </testCases>
+  <testCases>
+    <testCase>
+      <name><![CDATA[A return after 30 days is refused]]></name>
+      <status><![CDATA[Draft]]></status>
+      <priority><![CDATA[High]]></priority>
+      <testScript type="plain">
+        <details><![CDATA[<p>Open an order that was delivered 31 days ago.</p>
+<p>The page says that the order can no longer be returned.</p>]]></details>
+      </testScript>
+    </testCase>
+  </testCases>
+</project>
