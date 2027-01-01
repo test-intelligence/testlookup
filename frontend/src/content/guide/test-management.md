@@ -294,7 +294,7 @@ The check also lists the columns it does not import: **Owner (Zephyr Scale)**, *
 
 **Importing again.** The import knows a case by its Zephyr Scale key, so the file needs no **ID** or **Version** column. **Add new cases** skips a case that was imported before, and **Update existing cases** updates its test case in the columns the file has, as for a [TestRail export](#testrail-exports).
 
-The reader follows SmartBear's documentation of the export. If a file from your Zephyr Scale is read differently from what this section says, the check shows it before anything is imported: every part of a case that the import has no rule for is listed as a column that was not imported.
+The reader follows SmartBear's documentation of the export and the files that SmartBear's own converter writes for Zephyr Scale. If a file from your Zephyr Scale is read differently from what this section says, the check shows it before anything is imported: every part of a case that the import has no rule for is listed as a column that was not imported.
 
 ### Large files
 
