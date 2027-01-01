@@ -67,7 +67,7 @@ export function DocLink({ href, children }: { href?: string; children?: React.Re
   const navigate = useNavigate()
   const follow = useContext(DocLinkFollowContext)
   const className = 'underline underline-offset-2'
-  const style = { color: 'var(--color-accent)' }
+  const style = { color: 'var(--color-accent-ink)' }
   const internal = href != null && (href.startsWith('/') || href.startsWith('#'))
   if (!internal) {
     return (

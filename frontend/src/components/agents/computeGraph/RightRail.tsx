@@ -28,9 +28,9 @@ interface RightRailProps {
 }
 
 const STATUS_TONE: Record<ComputeStage['status'], { dot: string; pillBg: string; pillText: string; label: string }> = {
-  done:    { dot: 'var(--status-passed)',          pillBg: 'color-mix(in srgb, var(--status-passed) 14%, transparent)',  pillText: 'var(--status-passed)', label: 'DONE' },
-  running: { dot: 'var(--color-accent)', pillBg: 'var(--color-accent-muted)', pillText: 'var(--color-accent)', label: 'RUNNING' },
-  failed:  { dot: 'var(--status-failed)',          pillBg: 'color-mix(in srgb, var(--status-failed) 14%, transparent)',  pillText: 'var(--status-failed)', label: 'FAILED' },
+  done:    { dot: 'var(--status-passed)',          pillBg: 'color-mix(in srgb, var(--status-passed) 14%, transparent)',  pillText: 'var(--status-passed-ink)', label: 'DONE' },
+  running: { dot: 'var(--color-accent)', pillBg: 'var(--color-accent-muted)', pillText: 'var(--ui-info-ink)', label: 'RUNNING' },
+  failed:  { dot: 'var(--status-failed)',          pillBg: 'color-mix(in srgb, var(--status-failed) 14%, transparent)',  pillText: 'var(--status-failed-ink)', label: 'FAILED' },
   skipped: { dot: 'var(--color-text-muted)', pillBg: 'var(--color-bg-secondary)', pillText: 'var(--color-text-muted)', label: 'SKIPPED' },
   pending: { dot: 'var(--color-text-muted)', pillBg: 'var(--color-bg-secondary)', pillText: 'var(--color-text-muted)', label: 'PENDING' },
 }
@@ -52,8 +52,8 @@ function Blob({ children }: { children: React.ReactNode }) {
 
 function KV({ k, v, tone }: { k: string; v: React.ReactNode; tone?: 'ok' | 'bad' }) {
   const valueColor =
-    tone === 'ok' ? 'var(--status-passed)'
-    : tone === 'bad' ? 'var(--status-failed)'
+    tone === 'ok' ? 'var(--status-passed-ink)'
+    : tone === 'bad' ? 'var(--status-failed-ink)'
     : 'var(--color-text)'
   return (
     <div className="flex gap-3 text-xs py-1">
@@ -217,7 +217,7 @@ function DecisionBody({ decision }: { decision: ComputeDecision }) {
             style={{
               background: 'var(--color-accent-muted)',
               borderColor: 'color-mix(in srgb, var(--color-accent) 40%, transparent)',
-              color: 'var(--color-accent)',
+              color: 'var(--color-accent-ink)',
             }}
           >
             <span>taken</span>

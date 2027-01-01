@@ -627,7 +627,7 @@ async def test_a_read_and_a_write_both_take_the_lower_of_the_two_roles(world):
 
 async def test_a_correction_needs_the_role_in_the_project_on_a_new_one_and_on_an_edit(world):
     """The correction check read the instance role only, so this caller rewrote P's analyses."""
-    from app.services.feedback_service import CORRECTION_PROJECT_ROLE_DETAIL
+    from app.services.feedback_service import CORRECTION_PROJECT_ROLE_DETAIL, CORRECTION_ROLE_DETAIL
 
     w, who = world, "engineer_viewer_here"
     mine = w.own[who]
@@ -655,7 +655,7 @@ async def test_a_correction_needs_the_role_in_the_project_on_a_new_one_and_on_an
 
     # Too low on the instance is still told so in the earlier words, and a QA engineer of P may edit.
     assert await ask(w, "feedback_correction", "viewer") == (
-        403, "Correcting an AI analysis requires at least QA_ENGINEER role",
+        403, CORRECTION_ROLE_DETAIL,
     )
     path, correction = _request(w, "feedback_correction", "engineer")
     target = f"/api/v1/feedback/{path['analysis_id']}"  # its test has no error text: nothing cached to evict
@@ -698,10 +698,12 @@ async def test_a_scoped_key_reads_with_project_read_and_writes_with_project_writ
 
 
 async def test_a_key_of_another_project_a_dead_key_and_a_removed_members_key_get_nothing(world):
+    from app.core.refusal_wording import API_KEY_EXPIRED_DETAIL, API_KEY_INACTIVE_DETAIL
+
     w = world
     for route in ROUTES:
-        assert await ask(w, route, "key_revoked") == (401, "API key is inactive"), route
-        assert await ask(w, route, "key_expired") == (401, "API key has expired"), route
+        assert await ask(w, route, "key_revoked") == (401, API_KEY_INACTIVE_DETAIL), route
+        assert await ask(w, route, "key_expired") == (401, API_KEY_EXPIRED_DETAIL), route
         # Refused everywhere, though not always for the binding or the membership: evaluating a gate
         # needs a QA lead first, and stream/ingest takes its project from the key and wants stream:write.
         for who in ("key_bound_elsewhere", "key_of_removed_member"):
@@ -727,6 +729,8 @@ async def test_an_agent_key_ranks_as_a_viewer_whatever_scope_it_holds(world):
 
 
 async def test_an_ingest_agent_streams_but_cannot_upload_and_an_agent_rates_but_cannot_correct(world):
+    from app.services.feedback_service import CORRECTION_ROLE_DETAIL
+
     w = world
     role_refusal = (403, "This needs the QA Engineer role or higher to submit test results. Ask an administrator to change your role.")
     assert await ask(w, "stream_ingest", "agent_stream") == (422, "invalid run_id")  # admitted: the service answered
@@ -741,7 +745,7 @@ async def test_an_ingest_agent_streams_but_cannot_upload_and_an_agent_rates_but_
         assert await ask(w, "stream_ingest", who) == (403, "API key lacks the 'stream:write' scope"), who
     assert await ask(w, "feedback_rating", "agent_write") == (201, None)
     assert await ask(w, "feedback_correction", "agent_write") == (
-        403, "Correcting an AI analysis requires at least QA_ENGINEER role",
+        403, CORRECTION_ROLE_DETAIL,
     )
 
 

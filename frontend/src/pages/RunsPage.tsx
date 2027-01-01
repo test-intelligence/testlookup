@@ -21,7 +21,7 @@
  *             `/intelligence` list's job; the verdict opens the run's
  *             Analysis tab), per-row Trigger / Deep / Compare, bulk actions;
  *             a failed row's signature opens the signatures section.
- *   Below   → two collapsed Disclosures: "How this verdict is computed" (the
+ *   Below   → two collapsed Disclosures: "How this score is computed" (the
  *             composite pipeline-health gauge and its four weighted dimensions:
  *             Build success 40 % / Signature diversity 15 % / Fix velocity
  *             25 % / Metadata coverage 20 %; a dimension that is not measured
@@ -196,21 +196,21 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     banner: 'fail',
     pillBg: 'color-mix(in srgb, var(--status-failed) 16%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-failed) 30%, transparent)',
-    pillFg: 'var(--status-failed)',
+    pillFg: 'var(--status-failed-ink)',
     meter:  'var(--status-failed)',
   },
   MIXED: {
     banner: 'warn',
     pillBg: 'color-mix(in srgb, var(--status-broken) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-broken) 30%, transparent)',
-    pillFg: 'var(--status-broken)',
+    pillFg: 'var(--status-broken-ink)',
     meter:  'var(--status-broken)',
   },
   HEALTHY: {
     banner: 'ok',
     pillBg: 'color-mix(in srgb, var(--status-passed) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-passed) 30%, transparent)',
-    pillFg: 'var(--status-passed)',
+    pillFg: 'var(--status-passed-ink)',
     meter:  'var(--status-passed)',
   },
   PENDING: {
@@ -645,7 +645,7 @@ function runsBannerFacts(model: PipelineModel): BannerFact[] {
 }
 
 /**
- * "How this verdict is computed" (a Disclosure below the table): the composite
+ * "How this score is computed" (a Disclosure below the table): the composite
  * pipeline-health gauge, its four weighted dimensions, and — when the reporter
  * sends no branch / release / duration — the gap the Metadata coverage
  * dimension scores.
@@ -908,7 +908,7 @@ function SignatureGroupHeader({ group, isPrimary }: { group: SignatureGroup; isP
         <code
           className="min-w-0 font-mono text-xs [overflow-wrap:anywhere]"
           title={group.key}
-          style={{ color: isPrimary ? 'var(--status-failed)' : 'var(--status-broken)' }}
+          style={{ color: isPrimary ? 'var(--status-failed-ink)' : 'var(--status-broken-ink)' }}
         >
           {group.title}
         </code>
@@ -930,7 +930,7 @@ function SignatureGroupHeader({ group, isPrimary }: { group: SignatureGroup; isP
 }
 
 const passRateColor = (pct: number) =>
-  pct >= 80 ? 'var(--status-passed)' : pct >= 50 ? 'var(--status-broken)' : 'var(--status-failed)'
+  pct >= 80 ? 'var(--status-passed-ink)' : pct >= 50 ? 'var(--status-broken-ink)' : 'var(--status-failed-ink)'
 
 /**
  * A run's pass rate in the table, or "—" when it has none yet (OD-18,
@@ -980,7 +980,7 @@ function ClusterRow({
       </div>
       <span
         className="text-sm font-semibold tabular-nums text-right"
-        style={{ color: pct === null ? 'var(--color-text-muted)' : isPrimary ? passRateColor(pct) : 'var(--status-broken)' }}
+        style={{ color: pct === null ? 'var(--color-text-muted)' : isPrimary ? passRateColor(pct) : 'var(--status-broken-ink)' }}
       >
         {pct === null ? '—' : `${pct.toFixed(1)}%`}
       </span>
@@ -1187,7 +1187,7 @@ function RunsTable({
                       <button
                         type="button"
                         onClick={onClearFilters}
-                        className="ml-1 text-[var(--color-accent)] hover:underline"
+                        className="ml-1 text-[var(--color-accent-ink)] hover:underline"
                       >
                         Clear filters
                       </button>
@@ -1239,7 +1239,7 @@ function RunsTable({
                     <Link
                       to={`/runs/${r.id}`}
                       title={[runBuildLabel(r), r.jenkins_job, r.branch ? `branch ${r.branch}` : null].filter(Boolean).join(' · ')}
-                      className="inline-block max-w-[10rem] truncate align-bottom text-[var(--color-text)] hover:text-[var(--color-accent)] hover:underline"
+                      className="inline-block max-w-[10rem] truncate align-bottom text-[var(--color-text)] hover:text-[var(--color-accent-ink)] hover:underline"
                       data-run-build-label=""
                     >
                       {runBuildLabel(r)}
@@ -2163,7 +2163,7 @@ export default function RunsPage() {
       </div>
 
       <Disclosure
-        title="How this verdict is computed"
+        title="How this score is computed"
         summary={verdict === 'PENDING' ? 'not measured' : `pipeline health ${model.composite} / 100`}
       >
         <VerdictDetails model={model} verdict={verdict} />

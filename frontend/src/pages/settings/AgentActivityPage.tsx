@@ -138,7 +138,7 @@ function LedgerRow({ entry }: { entry: AgentRunEntry }) {
                 <Link
                   to={entry.details_path}
                   className="ml-auto font-medium hover:underline"
-                  style={{ color: 'var(--color-accent)' }}
+                  style={{ color: 'var(--color-accent-ink)' }}
                   onClick={(e) => e.stopPropagation()}
                 >
                   Open details →

@@ -19,6 +19,11 @@ from fastapi import HTTPException
 from app.models.postgres import UserRole
 from app.services import test_case_lifecycle_service as lifecycle
 
+REVIEW_REFUSAL = (
+    "This needs the QA Engineer role or higher in this project to review test cases. Your role in this project "
+    "is lower; ask a project QA lead or an administrator to raise it."
+)
+
 P, OTHER = uuid.uuid4(), uuid.uuid4()
 
 
@@ -138,7 +143,7 @@ async def test_what_is_offered_follows_the_role_in_the_project(member, monkeypat
     ]
     availability = {row["action"]: row for row in lifecycle.transition_availability_for(draft_here, lead)}
     assert availability["deprecate"] == {
-        "action": "deprecate", "allowed": False, "blocked_reason": "Requires QA_LEAD or ADMIN",
+        "action": "deprecate", "allowed": False, "blocked_reason": "Needs the QA Lead role or higher in this project",
         "requires_reason": True,
     }
 
@@ -147,10 +152,10 @@ async def test_what_is_offered_follows_the_role_in_the_project(member, monkeypat
 @pytest.mark.parametrize(
     ("status", "action", "kwargs", "code", "detail"),
     [
-        ("review_requested", "claim_review", {}, 403, "Insufficient permissions to review"),
+        ("review_requested", "claim_review", {}, 403, REVIEW_REFUSAL),
         ("review_requested", "withdraw_review", {}, 403, "Only the author or a lead may withdraw this review"),
         ("under_review", "unclaim", {}, 403, "Only the current claimant or a lead may unclaim"),
-        ("under_review", "approve", {}, 403, "Insufficient permissions to review"),
+        ("under_review", "approve", {}, 403, REVIEW_REFUSAL),
         ("draft", "deprecate", {"reason": "obsolete"}, 403, lifecycle.RETIRE_REFUSAL),
         ("deprecated", "archive", {"reason": "kept"}, 403, lifecycle.RETIRE_REFUSAL),
         ("deprecated", "reinstate", {"reason": "needed"}, 403, lifecycle.RETIRE_REFUSAL),

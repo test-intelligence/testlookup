@@ -2738,7 +2738,7 @@ _AI_WORD_ALLOWED: dict[tuple[str, str], str] = {
         'generation, review and plan creation run only on a language model (row 17 keeps "AI Create Plan")',
     ('frontend/src/pages/TestManagementPage.tsx', 'AI Score:'):
         'generation, review and plan creation run only on a language model (row 17 keeps "AI Create Plan")',
-    ('frontend/src/pages/TestManagementPage.tsx', 'Run AI analysis to score this test case and get improvement suggestions.'):
+    ('frontend/src/pages/TestManagementPage.tsx', 'Run an AI review to score this test case and get improvement suggestions.'):
         'generation, review and plan creation run only on a language model (row 17 keeps "AI Create Plan")',
     ('frontend/src/pages/TestManagementPage.tsx', 'Run AI Review'):
         'generation, review and plan creation run only on a language model (row 17 keeps "AI Create Plan")',

@@ -678,7 +678,7 @@ export default function RetentionPage() {
           <span
             className={`ml-auto text-2xs px-2 py-0.5 rounded border ${
               policy.source === 'custom'
-                ? 'border-[var(--color-accent)]/40 text-[var(--color-accent)] bg-[var(--color-accent)]/10'
+                ? 'border-[var(--color-accent)]/40 text-[var(--color-accent-ink)] bg-[var(--color-accent)]/10'
                 : 'border-[var(--color-border)] text-[var(--color-text-muted)]'
             }`}
           >

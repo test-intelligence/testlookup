@@ -22,6 +22,7 @@ from app.core.deps import (
     require_project_access,
     require_role,
 )
+from app.core.refusal_wording import role_label, role_labels
 from app.core.security import get_password_hash
 from app.db.postgres import get_db
 from app.core.permissions import (
@@ -105,7 +106,7 @@ def _refuse_agent_role(role: UserRole | str | None) -> None:
     if is_agent:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="The AGENT role is given to AI agents through agent registration, not to people",
+            detail=f"The {role_label(UserRole.AGENT)} role is given to AI agents through agent registration, not to people",
         )
 
 
@@ -218,7 +219,7 @@ def _enforce_grant_ceiling(
     if admin_only and not missing:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Only an administrator can give the {', '.join(admin_only)} role",
+            detail=f"Only an administrator can give the {role_labels(admin_only, last='and')} role",
         )
     if missing:
         named = []
@@ -227,8 +228,8 @@ def _enforce_grant_ceiling(
                 continue
             shown = ", ".join(perms[:_MAX_NAMED_PERMISSIONS])
             more = len(perms) - _MAX_NAMED_PERMISSIONS
-            named.append(f"{role} needs {shown}" + (f" and {more} more" if more > 0 else ""))
-        named.extend(f"{role} is given only by an administrator" for role in admin_only)
+            named.append(f"{role_label(role)} needs {shown}" + (f" and {more} more" if more > 0 else ""))
+        named.extend(f"{role_label(role)} is given only by an administrator" for role in admin_only)
         detail = "You cannot grant a project role higher than your own"
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

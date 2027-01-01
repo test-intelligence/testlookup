@@ -97,11 +97,11 @@ test('compare v1 with v2: the engine change first, then the verdict change and t
   await expect(sections.first()).toHaveAttribute('data-ai-diff-section', 'provenance')
   await expect(sections.first()).toContainText('The analysis engine changed between these versions (Rules-Based → LLM (AI Agent)).')
   await expect(diff.locator('[data-ai-diff-section="verdict"]')).toContainText('Verdict Conditional -> No-Go')
-  await expect(diff.locator('[data-ai-diff-category="PRODUCT_BUG"]')).toHaveText('PRODUCT_BUG +3')
+  await expect(diff.locator('[data-ai-diff-category="PRODUCT_BUG"]')).toHaveText('Product bug +3')
   await expect(diff.locator(`[data-ai-diff-row="test"][data-test-fingerprint]`).first()).toContainText(
     `${TEST_CASE_NAME}`,
   )
-  await expect(diff).toContainText('INFRASTRUCTURE -> PRODUCT_BUG (confidence 40 -> 85)')
+  await expect(diff).toContainText('Infrastructure -> Product bug (confidence 40 -> 85)')
   await networkQuiet(page, api)
   // Oldest first, whatever order the two were picked in.
   expect(requestsTo(api, AI_DIFF_PATH).some((line) => line.includes(`from=${V1_ID}`) && line.includes(`to=${V2_ID}`))).toBe(true)
@@ -132,7 +132,7 @@ test('"vs previous run": #58 on main, verdict GO -> NO_GO, new / resolved / pers
   await expect(previous.getByRole('link', { name: 'Open Run Compare' })).toHaveAttribute('href', /left=44444444-4444-4444-8444-100000000002&right=33333333/)
 
   const changed = previous.locator(`[data-previous-tests-changed] [data-test-fingerprint]`).filter({ hasText: TEST_CASE_NAME })
-  await expect(changed).toContainText('INFRASTRUCTURE -> PRODUCT_BUG (confidence 40 -> 85)')
+  await expect(changed).toContainText('Infrastructure -> Product bug (confidence 40 -> 85)')
   await changed.click()
   await expect(page).toHaveURL(new RegExp(`${TEST_CASE_PATH}$`))
   await expect(page.getByRole('heading', { level: 1, name: TEST_CASE_NAME })).toBeVisible()

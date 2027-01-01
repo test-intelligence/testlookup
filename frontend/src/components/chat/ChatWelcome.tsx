@@ -69,7 +69,7 @@ export default function ChatWelcome({
         ) : runsError != null && runs.length === 0 ? (
           <p role="alert" className="text-sm text-[var(--color-text-muted)]" data-testid="chat-runs-unavailable">
             {describeLoadError(runsError).message}{' '}
-            <button type="button" onClick={onRetryRuns} className="text-[var(--color-accent)] hover:underline">Retry</button>
+            <button type="button" onClick={onRetryRuns} className="text-[var(--color-accent-ink)] hover:underline">Retry</button>
           </p>
         ) : runs.length === 0 ? (
           <p className="text-sm text-[var(--color-text-muted)]">No runs in the last 5 days.</p>

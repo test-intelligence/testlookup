@@ -202,7 +202,7 @@ function KnowledgeGenerationProject({ projectId }: { projectId: string | null })
         </div>
       </section>
 
-      {inputError && <p role="alert" className="text-sm text-[var(--ui-danger)]">{inputError}</p>}
+      {inputError && <p role="alert" className="text-sm text-[var(--ui-danger-ink)]">{inputError}</p>}
       {retrievedChunks?.length === 0 && (
         <p role="status" className="text-sm text-[var(--color-text-muted)]">
           No usable evidence was retrieved. Check whether your sources are synced and select them again.

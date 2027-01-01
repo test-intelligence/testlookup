@@ -175,9 +175,9 @@ export default function AcceptInvitePage() {
             <label htmlFor="invite-confirm" className="block text-sm text-[var(--color-text-muted)] mb-1">Confirm password</label>
             <input id="invite-confirm" type="password" required value={confirm}
               onChange={(e) => setConfirm(e.target.value)} className={INPUT} autoComplete="new-password" />
-            {mismatch && <p className="mt-1 text-xs text-[var(--ui-danger)]">Passwords do not match.</p>}
+            {mismatch && <p className="mt-1 text-xs text-[var(--ui-danger-ink)]">Passwords do not match.</p>}
           </div>
-          {formError && <p role="alert" className="text-sm text-[var(--ui-danger)]">{formError}</p>}
+          {formError && <p role="alert" className="text-sm text-[var(--ui-danger-ink)]">{formError}</p>}
           <button type="submit" disabled={submitting || mismatch} className="btn-primary w-full flex justify-center">
             {submitting ? <LoadingSpinner size="sm" /> : 'Create account and sign in'}
           </button>

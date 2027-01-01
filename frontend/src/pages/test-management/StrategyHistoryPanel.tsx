@@ -47,7 +47,7 @@ export const STRATEGY_HISTORY_FAILED = "This strategy's history could not be rea
 const STALE_TEXT = 'This strategy changed since you opened it.'
 const SOURCE_CHIPS: Record<string, string> = { ai: 'AI', api: 'API' }
 const CHIP = 'rounded-full border border-[var(--color-border-light)] bg-[var(--color-bg-hover)] px-1.5 py-0.5 text-2xs font-semibold text-[var(--color-text-secondary)]'
-const LINK_BUTTON = 'text-xs text-[var(--color-accent)] hover:underline disabled:opacity-50 disabled:no-underline'
+const LINK_BUTTON = 'text-xs text-[var(--color-accent-ink)] hover:underline disabled:opacity-50 disabled:no-underline'
 
 interface Notice {
   version: number
@@ -164,7 +164,7 @@ export default function StrategyHistoryPanel({ strategy, canRestore, onChanged }
               )}
               {chip && <span className={CHIP} data-history-source={v.source ?? ''}>{chip}</span>}
               {isApproved && (
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ui-success)]" data-strategy-approved-version="">
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ui-success-ink)]" data-strategy-approved-version="">
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Approved version
                 </span>
               )}

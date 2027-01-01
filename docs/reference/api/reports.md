@@ -107,7 +107,7 @@ saved in Admin → Integrations → Email (SMTP) & channels. Each recipient rece
 message. Project members receive their selected sections. Unmatched
 addresses receive a neutral notification.
 
-Source: [backend/app/routers/reports.py:174](../../../backend/app/routers/reports.py#L174).
+Source: [backend/app/routers/reports.py:175](../../../backend/app/routers/reports.py#L175).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -199,7 +199,7 @@ Can the Trends report be emailed right now? The relay saved in Admin →
 Integrations → Email (SMTP) & channels must be enabled, have a host, and pass the offline egress
 gate (the recipients are judged when sending). Reads nothing of a project.
 
-Source: [backend/app/routers/reports.py:268](../../../backend/app/routers/reports.py#L268).
+Source: [backend/app/routers/reports.py:269](../../../backend/app/routers/reports.py#L269).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -272,7 +272,7 @@ Generate and download a ZIP evidence bundle for the given run.
 
 It holds the same AI report as the PDF, so the same review rule decides it.
 
-Source: [backend/app/routers/reports.py:412](../../../backend/app/routers/reports.py#L412).
+Source: [backend/app/routers/reports.py:415](../../../backend/app/routers/reports.py#L415).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -382,7 +382,7 @@ E8.4: an AI report nobody has accepted is refused (409) once the review gate
 is enforced, unless the project allows drafts or a QA lead passes
 ``include_unreviewed``; either way it is watermarked and audited.
 
-Source: [backend/app/routers/reports.py:354](../../../backend/app/routers/reports.py#L354).
+Source: [backend/app/routers/reports.py:357](../../../backend/app/routers/reports.py#L357).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -498,7 +498,7 @@ Create Share Link Endpoint
 
 Create a time-limited, public share link for the run report (QA_LEAD).
 
-Source: [backend/app/routers/reports.py:504](../../../backend/app/routers/reports.py#L504).
+Source: [backend/app/routers/reports.py:507](../../../backend/app/routers/reports.py#L507).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `require_run_access.<locals>._check`.
 
@@ -612,7 +612,7 @@ List Share Links Endpoint
 
 List share-link metadata and the caller's per-link revoke capability.
 
-Source: [backend/app/routers/reports.py:619](../../../backend/app/routers/reports.py#L619).
+Source: [backend/app/routers/reports.py:622](../../../backend/app/routers/reports.py#L622).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -697,7 +697,7 @@ Revoke Share Link Endpoint
 
 Revoke a link as its creator or an authorized owning-project manager.
 
-Source: [backend/app/routers/reports.py:657](../../../backend/app/routers/reports.py#L657).
+Source: [backend/app/routers/reports.py:660](../../../backend/app/routers/reports.py#L660).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_link_access.<locals>._check`.
 
@@ -762,7 +762,7 @@ Export Trends Report Pdf
 The Trends report as a PDF (any member): the page's KPIs, verdict, daily
 series and suite table for its window, releases and suites. Audited.
 
-Source: [backend/app/routers/reports.py:287](../../../backend/app/routers/reports.py#L287).
+Source: [backend/app/routers/reports.py:288](../../../backend/app/routers/reports.py#L288).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

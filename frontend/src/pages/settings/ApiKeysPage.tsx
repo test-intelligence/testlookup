@@ -394,7 +394,7 @@ function ApiKeysPageContent({ isAdmin }: { isAdmin: boolean }) {
 
       <p data-my-api-keys-pointer="" className="text-xs text-[var(--color-text-muted)]">
         Keys you own yourself, for your own scripts and pipelines, are under{' '}
-        <Link to={MY_API_KEYS_HREF} className="text-[var(--color-accent)] hover:underline">My API keys</Link>.
+        <Link to={MY_API_KEYS_HREF} className="text-[var(--color-accent-ink)] hover:underline">My API keys</Link>.
       </p>
 
       {!isAdmin && (

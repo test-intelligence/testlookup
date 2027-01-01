@@ -15160,7 +15160,7 @@ List Strategies
 
 
 
-Source: [backend/app/routers/test_management_strategies.py:67](../../../backend/app/routers/test_management_strategies.py#L67).
+Source: [backend/app/routers/test_management_strategies.py:68](../../../backend/app/routers/test_management_strategies.py#L68).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -15252,7 +15252,7 @@ Ai Generate Strategy
 
 
 
-Source: [backend/app/routers/test_management_strategies.py:93](../../../backend/app/routers/test_management_strategies.py#L93).
+Source: [backend/app/routers/test_management_strategies.py:94](../../../backend/app/routers/test_management_strategies.py#L94).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -15333,7 +15333,7 @@ Ai Generate Strategy Async
 
 
 
-Source: [backend/app/routers/test_management_strategies.py:110](../../../backend/app/routers/test_management_strategies.py#L110).
+Source: [backend/app/routers/test_management_strategies.py:111](../../../backend/app/routers/test_management_strategies.py#L111).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -15414,7 +15414,7 @@ Get Strategy
 
 
 
-Source: [backend/app/routers/test_management_strategies.py:123](../../../backend/app/routers/test_management_strategies.py#L123).
+Source: [backend/app/routers/test_management_strategies.py:124](../../../backend/app/routers/test_management_strategies.py#L124).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -15496,7 +15496,7 @@ Update Strategy
 Edit the strategy. In a project that requires electronic signatures, setting the status to ``approved``
 without a ``signature`` answers 403 with the code ``signature_required``.
 
-Source: [backend/app/routers/test_management_strategies.py:176](../../../backend/app/routers/test_management_strategies.py#L176).
+Source: [backend/app/routers/test_management_strategies.py:177](../../../backend/app/routers/test_management_strategies.py#L177).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -15780,7 +15780,7 @@ Get Strategy History
 The strategy's newest versions, newest first (``limit``, at most 100): each whole document, who saved it
 and what it changed. A version whose ``change_type`` is ``approved`` is an approval.
 
-Source: [backend/app/routers/test_management_strategies.py:139](../../../backend/app/routers/test_management_strategies.py#L139).
+Source: [backend/app/routers/test_management_strategies.py:140](../../../backend/app/routers/test_management_strategies.py#L140).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -15879,7 +15879,7 @@ Bring the strategy's text back to an older version, saved as a new version (TM-3
 
 The status, the label and the approval record stay as they are.
 
-Source: [backend/app/routers/test_management_strategies.py:153](../../../backend/app/routers/test_management_strategies.py#L153).
+Source: [backend/app/routers/test_management_strategies.py:154](../../../backend/app/routers/test_management_strategies.py#L154).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 

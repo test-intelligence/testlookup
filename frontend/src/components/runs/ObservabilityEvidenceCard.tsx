@@ -140,7 +140,7 @@ export default function ObservabilityEvidenceCard({ runId }: { runId: string }) 
       {data && view ? (
         <Body data={data} view={view} />
       ) : isError ? (
-        <p data-observability-state="error" className="m-0 mt-3 text-sm text-[var(--ui-danger)]">
+        <p data-observability-state="error" className="m-0 mt-3 text-sm text-[var(--ui-danger-ink)]">
           {LOAD_ERROR}
         </p>
       ) : (

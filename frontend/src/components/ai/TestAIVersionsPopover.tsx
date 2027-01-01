@@ -193,7 +193,7 @@ export default function TestAIVersionsPopover({
         <Link
           to={`/runs/${runId}/tests/${ai.test_id}`}
           data-test-ai-open-run=""
-          className="inline-block text-[var(--color-accent)] hover:underline"
+          className="inline-block text-[var(--color-accent-ink)] hover:underline"
         >
           Open this run&apos;s result
         </Link>

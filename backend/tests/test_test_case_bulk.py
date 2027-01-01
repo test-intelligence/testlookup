@@ -42,6 +42,11 @@ from app.services.test_case_editing_service import (
     apply_bulk_action,
 )
 
+RETIRE_REFUSAL = (
+    "This needs the QA Lead role or higher in this project. Your role in this project is lower; ask a project "
+    "QA lead or an administrator to raise it."
+)
+
 PROJECT = uuid.UUID("aaaaaaaa-0000-4000-8000-000000000001")
 OTHER_PROJECT = uuid.UUID("aaaaaaaa-0000-4000-8000-000000000002")
 _TRACKED = (
@@ -312,7 +317,7 @@ def test_a_retire_move_below_qa_lead_is_refused_for_the_whole_request(client_as,
         URL, json=_body(action="transition", transition=move, reason="retired", case_ids=[str(uuid.uuid4()) for _ in range(3)])
     )
     assert resp.status_code == 403
-    assert resp.json()["detail"] == "This action requires QA_LEAD or ADMIN"
+    assert resp.json()["detail"] == RETIRE_REFUSAL
     client_as.scope.assert_awaited_once()
     client_as.service.assert_not_awaited()
     assert client_as.db.commit.await_count == 0
@@ -421,7 +426,7 @@ async def test_the_service_refuses_a_retire_move_below_qa_lead_too():
             db, request(list(db.cases), transition="deprecate", reason="gone"),
             actor("QA_ENGINEER"), review_required=False,
         )
-    assert (exc.value.status_code, exc.value.detail) == (403, "This action requires QA_LEAD or ADMIN")
+    assert (exc.value.status_code, exc.value.detail) == (403, RETIRE_REFUSAL)
     assert db.statements == []
 
 

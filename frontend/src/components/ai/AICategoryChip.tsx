@@ -1,8 +1,9 @@
 /**
  * W03 AIH-05: the AI category chip and confidence used by the test History AI
  * strip's popover and the canonical page's "AI category" column. The category is
- * shown as the API names it ("uncategorized" for null); a missing confidence
- * reads "confidence not reported", never 0. Rendered as React text only.
+ * shown in words ("Product bug"; "Uncategorized" for null; issue 1075) with the
+ * stored value in the chip's title; a missing confidence reads "confidence not
+ * reported", never 0. Rendered as React text only.
  *
  * W29a UIX-02: the category's colour is a MARK (the one taxonomy map) beside
  * neutral words; the words stay the API's own (a stored analysis as recorded).
@@ -15,7 +16,8 @@ export function AICategoryChip({ category }: { category: string | null }) {
   return (
     <span
       data-ai-category={category ?? ''}
-      className="inline-flex items-center gap-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-1.5 py-0.5 font-mono text-2xs text-[var(--color-text-secondary)]"
+      title={category ?? undefined}
+      className="inline-flex items-center gap-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-1.5 py-0.5 text-2xs text-[var(--color-text-secondary)]"
     >
       <FailureCategoryMark category={category} size={8} />
       {categoryText(category)}

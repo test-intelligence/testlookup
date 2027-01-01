@@ -119,7 +119,7 @@ export default function DecisionReportFeedbackControls({ runId, reportVersion, c
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <span className="text-2xs text-[var(--color-text-muted)]">Correct a claim:</span>
           {claims.slice(0, 8).map(claim => (
-            <button key={claim.claim_id} type="button" className="text-2xs font-semibold text-[var(--color-accent)] hover:underline" onClick={() => {
+            <button key={claim.claim_id} type="button" className="text-2xs font-semibold text-[var(--color-accent-ink)] hover:underline" onClick={() => {
               setSelectedClaim(claim)
               setEvidenceId(refId(claim.evidence[0] ?? claim.counter_evidence[0] ?? {}))
               setError(null)

@@ -84,7 +84,7 @@ export default function ForgotPasswordPage() {
           </button>
         </form>
       )}
-      <Link to="/login" className="block text-center text-sm text-[var(--color-accent)] hover:underline">
+      <Link to="/login" className="block text-center text-sm text-[var(--color-accent-ink)] hover:underline">
         Back to sign in
       </Link>
     </LinkPageShell>

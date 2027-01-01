@@ -298,7 +298,7 @@ async def merge_duplicate_candidate(
     }:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Deprecating a duplicate merge loser requires QA_LEAD or ADMIN",
+            detail=dup_svc.DEPRECATE_LOSER_ROLE_DETAIL,
         )
     try:
         cand, deprecated_id = await dup_svc.merge_candidate(

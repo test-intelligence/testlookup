@@ -29,7 +29,7 @@ Any other filter means nothing is searched, and ``parsed.notes`` says so.
 search after the response (a recent + a usage row, no query text in the
 row).
 
-Source: [backend/app/routers/search.py:569](../../../backend/app/routers/search.py#L569).
+Source: [backend/app/routers/search.py:570](../../../backend/app/routers/search.py#L570).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -236,7 +236,7 @@ Notes:
     flagged as flaky", not just live quarantines. Released rows are
     excluded since those are no longer flagged-as-flaky.
 
-Source: [backend/app/routers/search.py:370](../../../backend/app/routers/search.py#L370).
+Source: [backend/app/routers/search.py:371](../../../backend/app/routers/search.py#L371).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -350,7 +350,7 @@ for each. A ``release:`` value is resolved only inside the caller's
 scope. ``record=true`` (the /search page's own page-1 searches) records
 the search after the response.
 
-Source: [backend/app/routers/search.py:787](../../../backend/app/routers/search.py#L787).
+Source: [backend/app/routers/search.py:788](../../../backend/app/routers/search.py#L788).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -541,7 +541,7 @@ W12 SRCH-01/-02: also the active collection / generation / embedder (from
 ``semantic_available``, ``semantic_reason`` and its sentence
 (``core/search_vocab.semantic_availability``). Every key is always present.
 
-Source: [backend/app/routers/search.py:229](../../../backend/app/routers/search.py#L229).
+Source: [backend/app/routers/search.py:230](../../../backend/app/routers/search.py#L230).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -634,7 +634,7 @@ Clear Recent Searches
 
 Forget the caller's recent searches (their own Redis list only).
 
-Source: [backend/app/routers/search.py:931](../../../backend/app/routers/search.py#L931).
+Source: [backend/app/routers/search.py:932](../../../backend/app/routers/search.py#L932).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -709,7 +709,7 @@ projects the reader can access NOW: an entry of a project they lost is
 left out of the answer (this GET writes nothing, so it is filtered, not
 deleted). A Redis fault answers an empty list.
 
-Source: [backend/app/routers/search.py:907](../../../backend/app/routers/search.py#L907).
+Source: [backend/app/routers/search.py:908](../../../backend/app/routers/search.py#L908).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -792,7 +792,7 @@ project memberships could queue an instance-wide rebuild.
 * No project named means *every* tenant's index, so that variant is
   ADMIN-only — otherwise a lead in one project rebuilds everyone else's.
 
-Source: [backend/app/routers/search.py:286](../../../backend/app/routers/search.py#L286).
+Source: [backend/app/routers/search.py:287](../../../backend/app/routers/search.py#L287).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -806,9 +806,9 @@ Direct handler error branches (dependency/service errors can add others):
 
 ```python
 HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='Invalid project ID')
-HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='An instance-wide reindex requires an instance ADMIN, not a project-bound API key. Pass project_id to reindex one project.')
-HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Triggering a reindex requires QA_LEAD or higher in this project')
-HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Triggering a reindex requires QA_LEAD or higher')
+HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f'A reindex of every project needs the {role_label(UserRole.ADMIN)} role, and cannot be started with a project-bound API key. Pass project_id to reindex one project.')
+HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=role_needed_detail(UserRole.QA_LEAD, in_project=True, to='start a reindex'))
+HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=role_needed_detail(UserRole.QA_LEAD, to='start a reindex'))
 ```
 
 ### Declared wire contract
@@ -912,7 +912,7 @@ relevance order. ``semantic_status`` says whether the index answered:
 ``ok``, ``not_configured`` (no ChromaDB server answers) or ``unavailable``
 -- an outage is never shown as "nothing similar".
 
-Source: [backend/app/routers/search.py:483](../../../backend/app/routers/search.py#L483).
+Source: [backend/app/routers/search.py:484](../../../backend/app/routers/search.py#L484).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1015,7 +1015,7 @@ The tests failing most in the last 7 days (top 5, each with its failure
 count), the newest open defects with a Jira key (top 5) and the active
 release. The project is authorised FIRST (400 / 403).
 
-Source: [backend/app/routers/search.py:943](../../../backend/app/routers/search.py#L943).
+Source: [backend/app/routers/search.py:944](../../../backend/app/routers/search.py#L944).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1107,7 +1107,7 @@ QA lead and up. The project is authorised FIRST; without one a QA lead
 sees the projects they belong to and an ADMIN the whole deployment. No
 search in the window answers ``measured: false`` (never ``0 %``).
 
-Source: [backend/app/routers/search.py:964](../../../backend/app/routers/search.py#L964).
+Source: [backend/app/routers/search.py:965](../../../backend/app/routers/search.py#L965).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 

@@ -9,11 +9,17 @@ from __future__ import annotations
 
 import client as api  # type: ignore[import]
 import untrusted
+from engine_labels import engine_name  # type: ignore[import]
 
 # D-156 (review F6): the per-test engines that answer (backend
 # analysis_agent._ANSWERING_ENGINES). "hint", "human_corrected" and "unknown"
 # are not engines.
 _ANSWERING_ENGINES = frozenset({"llm", "ml", "rules"})
+
+
+def _engine(value) -> str:  # noqa: ANN001
+    """An engine by the name the web app shows (issue 998); a value no map names, cleaned as before."""
+    return engine_name(value) or untrusted.short(value)
 
 
 def register(mcp) -> None:  # noqa: ANN001
@@ -62,7 +68,7 @@ def register(mcp) -> None:  # noqa: ANN001
         if modes:
             lines.append("")
             lines.append("**Engine distribution:** " + ", ".join(
-                f"{m}×{c}" for m, c in modes.items()
+                f"{_engine(m)}×{untrusted.short(c)}" for m, c in modes.items()
             ))
         fallbacks = int(data.get("fallback_count") or 0)
         if fallbacks:
@@ -111,7 +117,12 @@ def register(mcp) -> None:  # noqa: ANN001
                     if isinstance(split, dict) and len(
                         [m for m, c in split.items() if m in _ANSWERING_ENGINES and c]
                     ) > 1:
-                        mode = f"mixed ({', '.join(f'{m}×{c}' for m, c in split.items())})"
+                        mode = (
+                            f"{_engine('mixed')} "
+                            f"({', '.join(f'{_engine(m)}×{untrusted.short(c)}' for m, c in split.items())})"
+                        )
+                    else:
+                        mode = _engine(mode)
                     lines.append(f"- **Mode:** {mode}")
                 if stage.get("fallback_used"):
                     lines.append(
@@ -164,8 +175,8 @@ def register(mcp) -> None:  # noqa: ANN001
                 for t in fallback_tests[:15]:
                     lines.append(
                         f"- {untrusted.inline(t.get('test_name'), limit=200, missing=str(t.get('test_case_id', '?')))}: "
-                        f"**{untrusted.short(t.get('fallback_from'))}** → "
-                        f"**{untrusted.short(t.get('analysis_mode'))}** — "
+                        f"**{_engine(t.get('fallback_from'))}** → "
+                        f"**{_engine(t.get('analysis_mode'))}** — "
                         f"{untrusted.inline(t.get('fallback_reason'), limit=300, missing='unspecified')}"
                     )
                 if len(fallback_tests) > 15:

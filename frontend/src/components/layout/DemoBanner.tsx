@@ -53,7 +53,7 @@ export default function DemoBanner({ refreshing = false }: { refreshing?: boolea
         href={GET_TESTLOOKUP_URL}
         target="_blank"
         rel="noopener noreferrer"
-        className="ml-auto font-medium text-[var(--color-accent)] hover:underline"
+        className="ml-auto font-medium text-[var(--color-accent-ink)] hover:underline"
       >
         Get TestLookup
       </a>

@@ -187,7 +187,7 @@ export default function TeamChannelsPage() {
               <tr>
                 <td colSpan={4} className="px-4 py-6 text-center text-[var(--color-text-muted)]">
                   No teams yet. Teams come from the ownership rules:{' '}
-                  <ScopedLink to="/ownership" hintInTitleOnly className="text-[var(--color-accent)] hover:underline">add a rule on Ownership</ScopedLink>.
+                  <ScopedLink to="/ownership" hintInTitleOnly className="text-[var(--color-accent-ink)] hover:underline">add a rule on Ownership</ScopedLink>.
                 </td>
               </tr>
             ) : (
@@ -268,10 +268,10 @@ export default function TeamChannelsPage() {
 
       <p className="text-xs text-[var(--color-text-muted)] leading-relaxed">
         A test&apos;s team is the one its{' '}
-        <ScopedLink to="/ownership" hintInTitleOnly className="text-[var(--color-accent)] hover:underline">ownership rules</ScopedLink>{' '}
+        <ScopedLink to="/ownership" hintInTitleOnly className="text-[var(--color-accent-ink)] hover:underline">ownership rules</ScopedLink>{' '}
         name; a cluster goes to the team that owns more than half of its tests. A team without a channel, a paused one, an
         unowned test and a cluster of mixed ownership go out through each person&apos;s own{' '}
-        <Link to="/settings/my-notifications" className="text-[var(--color-accent)] hover:underline">notification settings</Link>{' '}
+        <Link to="/settings/my-notifications" className="text-[var(--color-accent-ink)] hover:underline">notification settings</Link>{' '}
         instead, and so does a delivery to a team&apos;s channel that fails.
       </p>
     </div>

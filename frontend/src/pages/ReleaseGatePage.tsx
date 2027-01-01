@@ -565,10 +565,10 @@ export default function ReleaseGatePage() {
               </p>
             )}
             {hasEvidence && bandHold && !decidingRule && (
-              <p data-band-hold="" className="text-xs text-[var(--ui-warning)] mt-1">{bandHold}</p>
+              <p data-band-hold="" className="text-xs text-[var(--ui-warning-ink)] mt-1">{bandHold}</p>
             )}
             {analysisChanged && (
-              <p data-analysis-changed="" className="text-xs text-[var(--ui-warning)] mt-1">
+              <p data-analysis-changed="" className="text-xs text-[var(--ui-warning-ink)] mt-1">
                 A test&apos;s category was corrected after this decision
                 {changed.analysis_changed_at ? ` (${formatCompactDateTime(changed.analysis_changed_at)})` : ''}.{' '}
                 <Link to={analysisHref} className="underline hover:no-underline">Re-evaluate</Link> to include it.
@@ -592,7 +592,7 @@ export default function ReleaseGatePage() {
           {hasEvidence && scorerFailed && (
             <p
               data-risk-not-scored=""
-              className="max-w-[12rem] text-right text-sm font-medium text-[var(--ui-warning)]"
+              className="max-w-[12rem] text-right text-sm font-medium text-[var(--ui-warning-ink)]"
             >
               Not scored: the risk model failed
             </p>
@@ -606,7 +606,7 @@ export default function ReleaseGatePage() {
             published `verdict_driver` in `input_snapshot` all along and no code
             read it — the value-nothing-consumes pattern. */}
         {hasEvidence && floorApplied && (
-          <p className="text-xs text-[var(--ui-warning)] mt-3">
+          <p className="text-xs text-[var(--ui-warning-ink)] mt-3">
             Risk score raised to the No-Go floor because the pass rate is below{' '}
             {floorPct != null ? `${floorPct}%` : 'the floor'} — not derived from the
             dimension breakdown in Why.
@@ -630,7 +630,7 @@ export default function ReleaseGatePage() {
               <button
                 type="button"
                 onClick={() => setTab('why')}
-                className="mt-1 text-xs text-[var(--color-accent)] hover:underline"
+                className="mt-1 text-xs text-[var(--color-accent-ink)] hover:underline"
               >
                 {cardList.items.length - TOP_BLOCKERS} more in Why →
               </button>

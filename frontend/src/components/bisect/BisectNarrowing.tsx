@@ -26,7 +26,7 @@ import {
 } from './bisectModel'
 
 const MUTED_XS = 'm-0 text-xs text-[var(--color-text-muted)]'
-const BUILD_LINK = 'font-medium text-[var(--color-accent)] hover:underline'
+const BUILD_LINK = 'font-medium text-[var(--color-accent-ink)] hover:underline'
 
 export default function BisectNarrowing({
   runId,
@@ -139,7 +139,7 @@ function CiLink({ refRun }: { refRun: BisectRunRef | null | undefined }) {
   const href = safeCommitHref(refRun?.ci_run_url)
   if (!refRun || !href) return null
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" data-bisect-ci-link="" className="text-[var(--color-accent)] hover:underline">
+    <a href={href} target="_blank" rel="noopener noreferrer" data-bisect-ci-link="" className="text-[var(--color-accent-ink)] hover:underline">
       CI build #{refRun.build_number} ↗
     </a>
   )

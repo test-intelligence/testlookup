@@ -30,6 +30,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import _api_key_bound_project
+from app.core.refusal_wording import role_labels
 from app.models.postgres import (
     ProjectMember,
     TestCase,
@@ -137,7 +138,7 @@ async def update_triage_status(
     if not await _actor_can_triage(db, actor_user, tc, project_id):
         raise TriageError(
             403,
-            "Only the assigned user or a QA_LEAD/ADMIN on the project "
+            f"Only the assigned user or a {role_labels((UserRole.QA_LEAD, UserRole.ADMIN))} of the project "
             "can update triage status",
         )
 

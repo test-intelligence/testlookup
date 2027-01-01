@@ -365,7 +365,7 @@
             }
           },
           "engine_only": false,
-          "note": "The analysis engine changed between these versions (rules -> llm)."
+          "note": "The analysis engine changed between these versions (Rules-Based -> LLM (AI Agent))."
         },
         "verdict": {
           "changed": true,

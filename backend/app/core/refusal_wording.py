@@ -25,6 +25,7 @@ so the two still cannot be told apart.
 from __future__ import annotations
 
 import http
+from collections.abc import Iterable
 
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -73,6 +74,14 @@ def role_needed_detail(floor: UserRole, *, in_project: bool = False, to: str | N
     return f"{_ROLE_NEEDED_START}{role_label(floor)} role{higher}{where}{action}. {ask}"
 
 
+def role_labels(roles: Iterable[UserRole | str], *, last: str = "or") -> str:
+    """The names of ``roles`` as a person lists them: "QA Lead or Admin", "Viewer, Tester or QA Engineer"."""
+    names = [role_label(role) for role in roles]
+    if len(names) < 2:
+        return "".join(names)
+    return f"{', '.join(names[:-1])} {last} {names[-1]}"
+
+
 def is_role_refusal(detail: object) -> bool:
     """Whether ``detail`` is a sentence :func:`role_needed_detail` wrote."""
     return isinstance(detail, str) and detail.startswith(_ROLE_NEEDED_START) and " role" in detail
@@ -96,6 +105,26 @@ API_KEY_OWNER_DEACTIVATED_DETAIL = (
     "The account that owns this API key has been deactivated. Ask an administrator to turn the account "
     "back on, or use a key that belongs to an active account."
 )
+
+#: The three ways an API key is refused before anything else is asked. Each starts with what happened, as
+#: it always did, and now ends with the next step (issue 1075). ``e2e-runner/live/conftest.py`` and the
+#: guide's troubleshooting page hold the same words; ``tests/test_api_key_and_scope_sentences.py`` keeps
+#: them together.
+_NEW_API_KEY_STEP = (
+    "Create a new key under Admin → Account → My API keys, or ask whoever gave you this one for a new key."
+)
+API_KEY_INVALID_DETAIL = (
+    "Invalid API key. Check that the whole key was sent in the X-API-Key header. If it was, the key no "
+    "longer exists: create a new one under Admin → Account → My API keys."
+)
+API_KEY_INACTIVE_DETAIL = (
+    f"API key is inactive. It was revoked or turned off and cannot be used again. {_NEW_API_KEY_STEP}"
+)
+API_KEY_EXPIRED_DETAIL = f"API key has expired. {_NEW_API_KEY_STEP}"
+
+#: How every scope refusal ends: the next step, in the words the web app uses for making a key.
+SCOPE_NEXT_STEP = "Create an API key that has that scope, or sign in and use your session instead of a key."
+SCOPE_NEXT_STEP_ONE_OF = "Create an API key that has one of them, or sign in and use your session instead of a key."
 
 #: The caller is signed in but is not a member of the project the request names. The sentence the
 #: project guards in ``app.core.deps`` already use.

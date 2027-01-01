@@ -48,7 +48,7 @@ import java.util.logging.Logger;
  *     session.record("checkout test", TestStatus.FAILED, 340,
  *         RecordOptions.builder().error("AssertionError: expected 200").build());
  * }
- * // session.close() is called automatically; triggers AI analysis pipeline
+ * // session.close() is called automatically; starts the analysis pipeline
  * }</pre>
  *
  * <h3>Quick start (JWT token)</h3>
@@ -297,7 +297,7 @@ public class TestLookupReporter {
     }
 
     /**
-     * Mark a session as complete and trigger the AI analysis pipeline.
+     * Mark a session as complete and start the analysis pipeline.
      * Called automatically by {@link LiveSession#close()}.
      */
     public void closeSession(String sessionId) {
@@ -837,7 +837,7 @@ public class TestLookupReporter {
 
         /**
          * Flush remaining events, stop the background scheduler, and close the session
-         * on the server (triggering the AI analysis pipeline).
+         * on the server (starting the analysis pipeline).
          * Called automatically by try-with-resources.
          */
         @Override

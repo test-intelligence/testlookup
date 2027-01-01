@@ -16,6 +16,10 @@ from app.models.postgres import AccessAuditLog, ApiKey, Project, ProjectMember, 
 from tests.routers.router_app import auth, database, make_project, make_user, running_app, save
 
 KEY = "example-stream-key"
+INVALID_KEY = (
+    "Invalid API key. Check that the whole key was sent in the X-API-Key header. If it was, the key no "
+    "longer exists: create a new one under Admin → Account → My API keys."
+)
 
 
 @pytest.fixture
@@ -92,8 +96,8 @@ async def test_no_key_an_unknown_key_and_an_archived_project_are_all_401(session
     await save(sessions, ProjectMember(user_id=owner.id, project_id=archived.id, role=UserRole.QA_ENGINEER.value))
     await _key(sessions, owner, archived)
     assert (await _refusal(sessions, ""))[0] == 401
-    assert await _refusal(sessions, "someone-elses") == (401, "Invalid API key")
-    assert await _refusal(sessions) == (401, "Invalid API key")
+    assert await _refusal(sessions, "someone-elses") == (401, INVALID_KEY)
+    assert await _refusal(sessions) == (401, INVALID_KEY)
     async with sessions() as db:
         (await db.get(Project, archived.id)).is_active = True
         await db.commit()

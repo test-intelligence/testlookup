@@ -64,7 +64,7 @@ export default function RecentActivityPanel({ days = 30 }: { days?: number }) {
         {canAccessManagement && (
           <ScopedLink
             to="/activity"
-            className="text-2xs text-[var(--color-accent)] hover:underline"
+            className="text-2xs text-[var(--color-accent-ink)] hover:underline"
           >
             View all
           </ScopedLink>

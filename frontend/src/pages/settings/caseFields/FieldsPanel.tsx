@@ -24,7 +24,7 @@ import {
 } from './caseFieldsModel'
 import FieldForm from './FieldForm'
 
-export const ACTION = 'block text-left text-xs font-medium text-[var(--color-accent)] hover:underline disabled:opacity-50'
+export const ACTION = 'block text-left text-xs font-medium text-[var(--color-accent-ink)] hover:underline disabled:opacity-50'
 export const DANGER_ACTION = 'block text-left text-xs font-medium text-[var(--ui-danger-ink)] hover:underline disabled:opacity-50'
 const MOVE = 'inline-flex h-6 w-6 items-center justify-center rounded-md text-[var(--color-text-secondary)] ' +
   'hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)] disabled:opacity-30 disabled:pointer-events-none'

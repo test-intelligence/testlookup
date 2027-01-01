@@ -89,7 +89,7 @@ export default function LinkJiraIssueDialog({ defect, onClose, onUpdated, slot }
               href={currentUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-mono text-[var(--color-accent)] hover:underline"
+              className="inline-flex items-center gap-1 font-mono text-[var(--color-accent-ink)] hover:underline"
             >
               {currentKey}
               <ExternalLink aria-hidden="true" className="h-3 w-3" />

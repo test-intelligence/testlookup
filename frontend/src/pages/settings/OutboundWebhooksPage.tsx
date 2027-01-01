@@ -371,7 +371,7 @@ function WebhooksForProject({ projectId }: { projectId: string }) {
                     <button
                       type="button"
                       onClick={() => test(sub)}
-                      className="text-[var(--color-accent)] hover:underline flex items-center gap-0.5"
+                      className="text-[var(--color-accent-ink)] hover:underline flex items-center gap-0.5"
                     >
                       <Send className="h-3 w-3" /> Test
                     </button>
@@ -629,7 +629,7 @@ function DeliveryHistoryPanel({
               <button
                 type="button"
                 onClick={() => { void onReplay(d.id) }}
-                className="text-2xs px-1.5 py-0.5 rounded border border-[var(--color-accent)]/40 text-[var(--color-accent)] hover:bg-[var(--color-accent)]/10 inline-flex items-center gap-1"
+                className="text-2xs px-1.5 py-0.5 rounded border border-[var(--color-accent)]/40 text-[var(--color-accent-ink)] hover:bg-[var(--color-accent)]/10 inline-flex items-center gap-1"
                 title="Replay this failed delivery as a fresh attempt"
               >
                 <RefreshCw className="h-2.5 w-2.5" /> Replay

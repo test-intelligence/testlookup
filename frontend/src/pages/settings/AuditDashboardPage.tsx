@@ -36,7 +36,7 @@ type Tab = 'events' | 'observability';
 const SOURCE_COLORS: Record<string, string> = {
   access: 'bg-[var(--color-bg-secondary)]/60 text-[var(--color-text)]',
   settings: 'bg-[var(--status-flaky-bg)]/40 text-[var(--status-flaky-ink)]',
-  test_management: 'bg-[var(--color-accent-muted)]/40 text-[var(--color-accent)]',
+  test_management: 'bg-[var(--color-accent-muted)]/40 text-[var(--color-accent-ink)]',
   identity: 'bg-[var(--status-skipped-bg)]/40 text-[var(--status-skipped-ink)]',
   report: 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed-ink)]',
   notification: 'bg-[var(--color-bg-card)] text-[var(--color-text-secondary)]',
@@ -195,7 +195,7 @@ export default function AuditDashboardPage() {
                 <div className="text-xs text-[var(--color-text-muted)] mt-1">Release Decisions</div>
               </div>
               <div className="bg-[var(--color-bg-secondary)] rounded-lg p-4 text-center">
-                <div className="text-2xl font-bold text-[var(--color-accent)]">{obs.total_tests}</div>
+                <div className="text-2xl font-bold text-[var(--color-accent-ink)]">{obs.total_tests}</div>
                 <div className="text-xs text-[var(--color-text-muted)] mt-1">Total Tests</div>
               </div>
               <div className="bg-[var(--color-bg-secondary)] rounded-lg p-4 text-center">

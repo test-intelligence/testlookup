@@ -80,7 +80,7 @@ function KeySentence() {
   return (
     <p className="text-sm text-[var(--color-text-muted)]" data-testid="cli-upload-key">
       <code className="font-mono">testlookup init</code> asks for an API key and checks it before it saves anything.{' '}
-      <Link to="/settings/my-api-keys" className="text-[var(--color-accent)] hover:underline">
+      <Link to="/settings/my-api-keys" className="text-[var(--color-accent-ink)] hover:underline">
         {canAccessManagement ? 'Admin → Account → My API keys' : 'My profile → My API keys'}
       </Link>
       : create a key there and paste it when <code className="font-mono">testlookup init</code> asks. The key is shown once.

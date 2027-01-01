@@ -568,7 +568,7 @@ def upload_file(
     charts and windows; it is checked here before anything is sent.
 
     The file is parsed and ingested asynchronously on the server.
-    AI analysis is triggered automatically after ingestion completes.
+    The analysis pipeline starts automatically after ingestion completes.
     ``--wait`` waits for that outcome and exits non-zero when the server
     refuses the report (over the result cap, unparseable, empty), and says
     what became of the commit range (stored, ignored, not stored). While it

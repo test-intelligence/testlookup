@@ -172,11 +172,11 @@ export default function IntegrationHealthPage() {
               {trends.map(t => (
                 <div key={t.provider} className="bg-[var(--color-bg-secondary)] rounded-lg px-4 py-3 grid grid-cols-8 gap-2 items-center text-sm">
                   <span className="text-[var(--color-text)] capitalize font-medium">{t.provider}</span>
-                  <span className={clsx('font-mono', t.uptime_pct >= 99 ? 'text-[var(--status-passed-ink)]' : t.uptime_pct >= 90 ? 'text-[var(--ui-warning)]' : 'text-[var(--status-failed-ink)]')}>
+                  <span className={clsx('font-mono', t.uptime_pct >= 99 ? 'text-[var(--status-passed-ink)]' : t.uptime_pct >= 90 ? 'text-[var(--ui-warning-ink)]' : 'text-[var(--status-failed-ink)]')}>
                     {t.uptime_pct}%
                   </span>
                   <span className="text-[var(--status-passed-ink)] text-xs">{t.healthy}</span>
-                  <span className="text-[var(--ui-warning)] text-xs">{t.degraded}</span>
+                  <span className="text-[var(--ui-warning-ink)] text-xs">{t.degraded}</span>
                   <span className="text-[var(--status-failed-ink)] text-xs">{t.down}</span>
                   <span className="text-[var(--status-broken-ink)] text-xs">{t.timeout ?? 0}</span>
                   <span className="text-[var(--status-broken-ink)] text-xs">{t.auth_error ?? 0}</span>

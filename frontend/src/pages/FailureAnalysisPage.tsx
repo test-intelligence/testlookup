@@ -321,7 +321,7 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     banner: 'fail',
     pillBg: 'color-mix(in srgb, var(--status-failed) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-failed) 30%, transparent)',
-    pillFg: 'var(--status-failed)',
+    pillFg: 'var(--status-failed-ink)',
     meter:  'var(--status-failed)',
     meaning: 'The same tests failed on every observed run in the window: a deterministic regression, not a flake. Re-running will not fix it; bisect against the last green commit.',
   },
@@ -330,7 +330,7 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     banner: 'warn',
     pillBg: 'color-mix(in srgb, var(--status-broken) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-broken) 30%, transparent)',
-    pillFg: 'var(--status-broken)',
+    pillFg: 'var(--status-broken-ink)',
     meter:  'var(--status-broken)',
     meaning: 'Tests show pass/fail oscillation on the same SHA. Re-runs may pass without fixing the underlying race or fixture issue.',
   },
@@ -339,7 +339,7 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     banner: 'warn',
     pillBg: 'color-mix(in srgb, var(--status-broken) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-broken) 30%, transparent)',
-    pillFg: 'var(--status-broken)',
+    pillFg: 'var(--status-broken-ink)',
     meter:  'var(--status-broken)',
     meaning: 'A new failure landed in this window with no prior history. Check the recent merges and the failure category before deciding to gate.',
   },
@@ -348,7 +348,7 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     banner: 'ok',
     pillBg: 'color-mix(in srgb, var(--color-accent) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--color-accent) 30%, transparent)',
-    pillFg: 'var(--color-accent)',
+    pillFg: 'var(--ui-info-ink)',
     meter:  'var(--color-accent)',
     meaning: 'Previously failing tests have started passing again. Confirm with one more run before declaring resolution.',
   },
@@ -357,7 +357,7 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     banner: 'ok',
     pillBg: 'color-mix(in srgb, var(--status-passed) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-passed) 30%, transparent)',
-    pillFg: 'var(--status-passed)',
+    pillFg: 'var(--status-passed-ink)',
     meter:  'var(--status-passed)',
     meaning: 'Every test in the window passed. No regressions, no flakes: nothing to triage.',
   },
@@ -1017,7 +1017,7 @@ function TopFailingTable({
       </div>
       {rows.length > TABLE_PAGE_ROWS && (
         <div className="px-4 py-2 text-xs" style={{ borderTop: '1px solid var(--color-border)' }}>
-          <button type="button" onClick={() => setShowAll(v => !v)} className="text-[var(--color-accent)] hover:underline">
+          <button type="button" onClick={() => setShowAll(v => !v)} className="text-[var(--color-accent-ink)] hover:underline">
             {showAll ? `Show the first ${TABLE_PAGE_ROWS}` : `Show all ${rows.length}`}
           </button>
         </div>
@@ -1156,7 +1156,7 @@ function FailingRowEl({
           <Link
             to={testSearchHref(test.test_name)}
             data-failure-find-runs=""
-            className="mt-2 inline-block text-xs font-medium text-[var(--color-accent)] hover:underline"
+            className="mt-2 inline-block text-xs font-medium text-[var(--color-accent-ink)] hover:underline"
           >
             Find this test&apos;s runs
           </Link>
@@ -1193,7 +1193,7 @@ function FailureDetail({ test }: { test: TopFailingItem }) {
           Latest failure{at ? ` ${shortAgo(at)}` : ''}{test.last_failed_build ? ` · build ${test.last_failed_build}` : ''}
         </span>
         {runHref && (
-          <Link to={runHref} data-failure-open-run="" className="whitespace-nowrap font-medium text-[var(--color-accent)] hover:underline">
+          <Link to={runHref} data-failure-open-run="" className="whitespace-nowrap font-medium text-[var(--color-accent-ink)] hover:underline">
             Open in run
           </Link>
         )}
@@ -1315,7 +1315,7 @@ function RowSuspects({
           Commits leading up to this test&apos;s {firstFailure ? 'first' : 'last'} failure, in run{' '}
           <Link
             to={`/runs/${encodeURIComponent(runId)}`}
-            className="font-mono text-[var(--color-accent)] hover:underline"
+            className="font-mono text-[var(--color-accent-ink)] hover:underline"
           >
             {build || runId.slice(0, 8)}
           </Link>
@@ -1411,7 +1411,7 @@ export function SuspectsPanel({
                               href={s.commit_url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="font-mono text-sm font-medium text-[var(--color-accent)] hover:underline"
+                              className="font-mono text-sm font-medium text-[var(--color-accent-ink)] hover:underline"
                             >
                               {(s.sha || '').slice(0, 8)}
                             </a>
@@ -1691,7 +1691,7 @@ function FailureCategoryCard({ categories, totalFailures, uncategorizedPct, onCo
                 <button
                   type="button"
                   onClick={onCorrect}
-                  className="text-[var(--color-accent)] hover:underline"
+                  className="text-[var(--color-accent-ink)] hover:underline"
                 >
                   Correct the classification →
                 </button>
@@ -1703,7 +1703,7 @@ function FailureCategoryCard({ categories, totalFailures, uncategorizedPct, onCo
                   <button
                     type="button"
                     onClick={onClassify}
-                    className="text-[var(--color-accent)] hover:underline"
+                    className="text-[var(--color-accent-ink)] hover:underline"
                   >
                     Classify them so owners can be auto-routed →
                   </button>
@@ -1776,7 +1776,7 @@ function FailureCategoryCard({ categories, totalFailures, uncategorizedPct, onCo
                 </div>
                 <div
                   className={clsx('text-sm font-semibold tabular-nums text-right', empty && 'text-[var(--color-text-muted)]')}
-                  style={empty ? undefined : { color: c.id === 'unknown' ? 'var(--ui-warning)' : 'var(--color-text)' }}
+                  style={empty ? undefined : { color: c.id === 'unknown' ? 'var(--ui-warning-ink)' : 'var(--color-text)' }}
                 >
                   {empty ? '—' : `${pct}%`}
                 </div>
@@ -1808,8 +1808,8 @@ function ComparisonStrip({
   // ``deltaColour`` returns CSS values rather than Tailwind classes so the
   // direction-vs-good logic stays explicit at each call site — a higher
   // failure count is bad, a higher pass rate is good.
-  const RED   = 'var(--status-failed)'
-  const GREEN = 'var(--status-passed)'
+  const RED   = 'var(--status-failed-ink)'
+  const GREEN = 'var(--status-passed-ink)'
   const NEUTRAL = 'var(--color-text-muted)'
   const colourForFailureDelta = (delta: number): string =>
     delta === 0 ? NEUTRAL : (delta > 0 ? RED : GREEN)
@@ -2953,7 +2953,7 @@ export default function FailureAnalysisPage() {
                   ? (
                     <span role="alert">
                       {describeLoadError(compareError).message}{' '}
-                      <button type="button" onClick={() => void retryCompare()} className="text-[var(--color-accent)] hover:underline">Retry</button>
+                      <button type="button" onClick={() => void retryCompare()} className="text-[var(--color-accent-ink)] hover:underline">Retry</button>
                     </span>
                   )
                   : 'Not enough trend data to compare against the prior window yet.'}

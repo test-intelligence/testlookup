@@ -68,6 +68,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.refusal_wording import role_needed_detail
 from app.models.postgres import (
     DismissedDuplicatePair,
     DuplicateTestCaseCandidate,
@@ -77,6 +78,12 @@ from app.models.postgres import (
     UserRole,
 )
 from app.services.test_case_lifecycle_service import LifecycleAction, transition
+
+#: What a caller whose role is too low to merge duplicates, or to deprecate the case a merge leaves out, is told.
+DUPLICATE_REVIEW_ROLE_DETAIL = role_needed_detail(UserRole.QA_ENGINEER, to="review duplicate test cases")
+DEPRECATE_LOSER_ROLE_DETAIL = role_needed_detail(
+    UserRole.QA_LEAD, to="deprecate the test case that a merge of duplicates leaves out"
+)
 
 logger = structlog.get_logger("services.duplicate_detection")
 
@@ -1075,14 +1082,14 @@ async def merge_candidate(
         UserRole.QA_LEAD.value,
         UserRole.ADMIN.value,
     }:
-        raise HTTPException(status_code=403, detail="Duplicate review requires QA_ENGINEER or higher")
+        raise HTTPException(status_code=403, detail=DUPLICATE_REVIEW_ROLE_DETAIL)
     if deprecate_loser and actor_role not in {
         UserRole.QA_LEAD.value,
         UserRole.ADMIN.value,
     }:
         raise HTTPException(
             status_code=403,
-            detail="Deprecating a duplicate merge loser requires QA_LEAD or ADMIN",
+            detail=DEPRECATE_LOSER_ROLE_DETAIL,
         )
 
     cand = (

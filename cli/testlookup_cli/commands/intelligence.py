@@ -1,5 +1,6 @@
 """Intelligence commands — show, refresh, history (= ``testlookup ai-history``)."""
 import asyncio
+import functools
 
 import typer
 
@@ -79,5 +80,12 @@ def refresh(
 
 
 # AIH-07: ``testlookup intelligence history <run>`` is ``testlookup ai-history``. One name is
-# shown (issue 991): this one still works and is left out of help.
-intelligence_app.command("history", hidden=True, epilog=AI_HISTORY_EXAMPLES)(ai_history)
+# shown (issue 991): this one still works, is left out of help, and says on stderr which name help shows
+# (stdout stays what ``ai-history`` prints).
+@functools.wraps(ai_history)
+def _history_alias(*args, **kwargs):
+    options.note("`intelligence history` is another name of `ai-history`: use `testlookup ai-history`.")
+    return ai_history(*args, **kwargs)
+
+
+intelligence_app.command("history", hidden=True, epilog=AI_HISTORY_EXAMPLES)(_history_alias)

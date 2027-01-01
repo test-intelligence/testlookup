@@ -780,7 +780,7 @@ function SuiteTable({ rows }: { rows: SummarySuiteRow[] }) {
               <td className="px-4 py-2.5 text-xs truncate max-w-[260px]" title={s.suite_name}>
                 <Link
                   to={`/coverage/suite?name=${encodeURIComponent(s.suite_name)}&days=${storedDays}`}
-                  className="font-medium text-[var(--color-accent)] hover:underline"
+                  className="font-medium text-[var(--color-accent-ink)] hover:underline"
                 >
                   {s.suite_name}
                 </Link>

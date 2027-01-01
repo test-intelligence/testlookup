@@ -381,7 +381,7 @@ function Slowest({ timing, onSelect }: { timing: RunTiming; onSelect: (testId: s
                       <button
                         type="button"
                         onClick={() => onSelect(test.test_id)}
-                        className="block max-w-full truncate text-left text-[var(--color-text)] hover:text-[var(--color-accent)] hover:underline"
+                        className="block max-w-full truncate text-left text-[var(--color-text)] hover:text-[var(--color-accent-ink)] hover:underline"
                         title={test.test_name}
                       >
                         {test.test_name}
@@ -513,7 +513,7 @@ export default function RunTimingTab({ runId }: { runId: string }) {
               openTestId !== null && (
                 <Link
                   to={`/runs/${runId}/tests/${openTestId}`}
-                  className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-[var(--color-accent)] hover:underline"
+                  className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-[var(--color-accent-ink)] hover:underline"
                 >
                   Open full page <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 </Link>

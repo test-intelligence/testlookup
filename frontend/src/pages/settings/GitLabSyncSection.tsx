@@ -39,7 +39,7 @@ export function GitLabSyncSection({ projectId, canEdit }: { projectId: string; c
       <p className="text-xs text-[var(--color-text-muted)]">
         Runs whose repository is this GitLab project get their commit range and changed files from GitLab (shown on
         the run&apos;s Changes tab and as failure suspects). Milestones can be pulled into{' '}
-        <Link to="/releases" className="text-[var(--color-accent)] hover:underline">Releases</Link>; each keeps its GitLab link.
+        <Link to="/releases" className="text-[var(--color-accent-ink)] hover:underline">Releases</Link>; each keeps its GitLab link.
       </p>
       {canEdit && (
         <div className="flex items-center gap-3">
@@ -47,7 +47,7 @@ export function GitLabSyncSection({ projectId, canEdit }: { projectId: string; c
             <RefreshCw className="h-3.5 w-3.5" /> {busy ? 'Syncing…' : 'Sync milestones now'}
           </button>
           {result && <span className="text-xs text-[var(--color-text-secondary)]" data-testid="gitlab-sync-result">{result}</span>}
-          {error && <span role="alert" className="text-xs text-[var(--ui-danger)]">{error}</span>}
+          {error && <span role="alert" className="text-xs text-[var(--ui-danger-ink)]">{error}</span>}
         </div>
       )}
     </section>

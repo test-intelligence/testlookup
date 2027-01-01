@@ -323,9 +323,9 @@ def test_compare_never_sends_none(backend):
 def test_history_answers_with_one_row_per_version_and_the_body(backend):
     result = _call("get_ai_history", run_id=RUN)
     summary = result["summary"]
-    assert "| v3 | 2026-10-13 10:00 | llm | llama3.1 | NO_GO | 72 | 7 | fallback, latest, decision report v3 |" \
+    assert "| v3 | 2026-10-13 10:00 | LLM (AI Agent) | llama3.1 | NO_GO | 72 | 7 | fallback, latest, decision report v3 |" \
         in summary
-    assert "| v1 | 2026-10-11 10:00 | rules | — | — | — | 8 | deterministic, backfilled |" in summary
+    assert "| v1 | 2026-10-11 10:00 | Rules-Based | — | — | — | 8 | deterministic, backfilled |" in summary
     assert "3 stored version(s), latest v3" in summary
     assert "**review_state:** `pending_review`" in summary
     assert result["history"] == _list_body(), "the REST body verbatim"
@@ -341,10 +341,10 @@ def test_an_empty_history_says_so(backend):
 
 def test_the_diff_puts_provenance_first(backend):
     summary = _call("diff_ai_versions", run_id=RUN, from_version=1)["summary"]
-    assert summary.startswith("## AI diff — run #1234 · v1 → v3\n**Engines:** rules → llm llama3.1")
+    assert summary.startswith("## AI diff — run #1234 · v1 → v3\n**Engines:** Rules-Based → LLM (AI Agent) llama3.1")
     provenance = summary.index("### Provenance (read first)")
     assert provenance < summary.index("### Verdict") < summary.index("### Tests")
-    assert "- engine: rules → llm" in summary
+    assert "- engine: Rules-Based → LLM (AI Agent)" in summary
     assert "GO → NO_GO (worse); risk 35 → 72 (+37)" in summary
     assert "| test_pay | checkout¦'rm -rf' second line | category INFRASTRUCTURE → PRODUCT_BUG; " \
         "confidence 40 → 85 |" in summary
@@ -457,3 +457,41 @@ def test_a_connection_failure_is_a_structured_result(monkeypatch):
                          ("compare_ai_with_previous", {"run_id": RUN})):
         result = _call(name, **kwargs)
         assert result["ok"] is False and "status_code" not in result, name
+
+
+# ── issue 998: engine names in the text, stored keys in the structured fields ──
+
+_ENGINE_NAMES = ("Rules-Based", "LLM (AI Agent)", "Machine Learning", "Small model")
+
+
+def test_the_text_names_the_engines_and_the_structured_fields_keep_the_stored_keys(backend):
+    import json
+
+    for tool, kwargs, field, body in (
+        ("get_ai_history", {}, "history", _list_body()),
+        ("diff_ai_versions", {"from_version": 1}, "diff", _diff_body()),
+        ("compare_ai_with_previous", {}, "compare", _compare_body()),
+    ):
+        result = _call(tool, run_id=RUN, **kwargs)
+        assert result[field] == body, f"{tool}: the REST body verbatim"
+        structured = json.dumps({key: value for key, value in result.items() if key != "summary"})
+        assert not [name for name in _ENGINE_NAMES if name in structured], tool
+        assert '"llm"' in structured and '"rules"' in structured, tool
+        assert "Rules-Based" in result["summary"] and "LLM (AI Agent)" in result["summary"], tool
+
+
+def test_the_compare_text_names_the_engines_in_a_note_an_older_server_stored(backend):
+    summary = _call("compare_ai_with_previous", run_id=RUN)["summary"]
+    assert "Baseline analysed by Rules-Based; current by LLM (AI Agent)." in summary
+    assert "analysed by rules; current by llm" not in summary
+
+
+def test_tests_per_engine_and_an_engine_no_map_names(backend):
+    _, state = backend
+    body = _diff_body()
+    body["diff"]["provenance"]["engine"] = {"from": "quantum|oracle", "to": "slm"}
+    body["diff"]["provenance"]["mode_counts"] = {"from": {"rules": 8}, "to": {"llm": 5, "ml": 2, "hint": 1}}
+    state["bodies"][DIFF_PATH] = body
+    summary = _call("diff_ai_versions", run_id=RUN, from_version=1)["summary"]
+    assert "- engine: quantum¦oracle → Small model" in summary, "an unnamed engine is still cleaned, as before"
+    assert "- tests per engine: Rules-Based 8 → Project hint 1, LLM (AI Agent) 5, Machine Learning 2" in summary

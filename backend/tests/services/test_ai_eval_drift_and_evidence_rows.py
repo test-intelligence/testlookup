@@ -449,10 +449,10 @@ async def test_a_version_page_says_whether_it_is_the_latest(db):
 
 
 @pytest.mark.parametrize(("diff", "sentence"), [
-    ({"verdict": {"changed": True, "from": "GO", "to": "NO_GO"}}, "verdict GO -> NO_GO"),
-    ({"verdict": {"changed": True, "to": "GO"}}, "verdict unknown -> GO"),
+    ({"verdict": {"changed": True, "from": "GO", "to": "NO_GO"}}, "verdict Go -> No-Go"),
+    ({"verdict": {"changed": True, "to": "GO"}}, "verdict unknown -> Go"),
     ({"verdict": {"to": "GO"}, "provenance": {"engine_only": True}},
-     "verdict GO (unchanged), only the analysis engine changed"),
+     "verdict Go (unchanged), only the analysis engine changed"),
     ({"clusters": {"counts": {"added": 2, "removed": 1}},
       "tests": {"counts": {"material_changed": 3, "added": 4, "removed": 5}}},
      "2 new root cause(s), 1 resolved, 3 test(s) changed category, confidence or flakiness, "

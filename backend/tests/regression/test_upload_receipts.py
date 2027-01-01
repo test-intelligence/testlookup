@@ -446,7 +446,10 @@ async def test_paused_jenkins_writer_leaves_pending_upload_recoverable(world, mo
             "/api/v1/ingest/file", headers=writer, data={**form, "build_number": "refused"}, files=report,
         )
         assert refused.status_code == 401
-        assert refused.json()["detail"] == "API key is inactive"
+        assert refused.json()["detail"] == (
+            "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key "
+            "under Admin → Account → My API keys, or ask whoever gave you this one for a new key."
+        )
         assert (await client.get(receipt_path, headers=writer)).status_code == 401
         assert list(world.rows) == [task_id]
         assert list(world.storage.objects) == [row.storage_key]

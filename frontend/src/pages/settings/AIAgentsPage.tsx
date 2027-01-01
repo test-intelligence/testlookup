@@ -272,7 +272,7 @@ function PolicyCard({ policy, projectId, onSaved }: { policy: AgentPolicy; proje
           })}
         </div>
         {budgetErrors.length > 0 && (
-          <p className="text-xs m-0 mt-1.5" style={{ color: 'var(--gate-no-go)' }}>
+          <p className="text-xs m-0 mt-1.5" style={{ color: 'var(--ui-danger-ink)' }}>
             Budgets must be positive whole numbers.
           </p>
         )}
@@ -332,7 +332,7 @@ export default function AIAgentsPage() {
           style={{ borderColor: 'var(--gate-conditional-border)', background: 'var(--gate-conditional-bg)' }}
         >
           <ShieldAlert className="h-4 w-4 flex-shrink-0" style={{ color: 'var(--gate-conditional)' }} />
-          <p className="text-sm m-0" style={{ color: 'var(--gate-conditional)' }}>
+          <p className="text-sm m-0" style={{ color: 'var(--ui-warning-ink)' }}>
             Agent policies are per-project — select a specific project from the top bar to manage them.
           </p>
         </div>

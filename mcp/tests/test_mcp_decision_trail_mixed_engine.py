@@ -53,7 +53,7 @@ def test_a_mixed_stage_prints_its_split(monkeypatch):
         "stage_name": "root_cause_analysis", "status": "completed",
         "analysis_mode": "mixed", "mode_distribution": {"llm": 1, "rules": 3},
     })
-    assert "- **Mode:** mixed (llm×1, rules×3)" in out
+    assert "- **Mode:** Mixed engines (LLM (AI Agent)×1, Rules-Based×3)" in out
 
 
 def test_a_hint_or_a_correction_is_not_a_second_engine(monkeypatch):
@@ -62,7 +62,7 @@ def test_a_hint_or_a_correction_is_not_a_second_engine(monkeypatch):
         "stage_name": "root_cause_analysis", "status": "completed",
         "analysis_mode": "rules", "mode_distribution": {"rules": 8, "hint": 1, "human_corrected": 1},
     })
-    assert "- **Mode:** rules\n" in out + "\n"
+    assert "- **Mode:** Rules-Based\n" in out + "\n"
     assert "mixed" not in out
 
 
@@ -71,7 +71,7 @@ def test_a_mixed_split_still_lists_the_correction(monkeypatch):
         "stage_name": "root_cause_analysis", "status": "completed",
         "analysis_mode": "mixed", "mode_distribution": {"llm": 1, "rules": 2, "human_corrected": 1},
     })
-    assert "- **Mode:** mixed (llm×1, rules×2, human_corrected×1)" in out
+    assert "- **Mode:** Mixed engines (LLM (AI Agent)×1, Rules-Based×2, Human review×1)" in out
 
 
 def test_a_single_engine_stage_prints_that_engine(monkeypatch):
@@ -79,5 +79,5 @@ def test_a_single_engine_stage_prints_that_engine(monkeypatch):
         "stage_name": "root_cause_analysis", "status": "completed",
         "analysis_mode": "rules", "mode_distribution": {"rules": 4},
     })
-    assert "- **Mode:** rules\n" in out + "\n"
+    assert "- **Mode:** Rules-Based\n" in out + "\n"
     assert "rules×4)" not in out
