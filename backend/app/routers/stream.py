@@ -265,13 +265,7 @@ async def ingest_via_api_key(
         request=payload,
     )
     await db.commit()
-    has_run_complete = any(
-        (
-            event.model_dump() if hasattr(event, "model_dump") else dict(event)
-        ).get("event_type") == "run_complete"
-        for event in payload.events
-    )
-    if has_run_complete:
+    if stream_service.completes_run(payload.events):
         # VIZ-212: a run_complete closed the session inside the service call,
         # so the commit above wrote the run analytics reads.
         from app.services.cache_service import bump_analytics_epoch

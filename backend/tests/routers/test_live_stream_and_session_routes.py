@@ -165,7 +165,7 @@ def intake(monkeypatch):
         if intake.refuse == "budget":
             raise HTTPException(429, "Too many batches")
 
-    async def _store(*, session_id, run_id, events, batch_id):
+    async def _store(*, session_id, run_id, events, batch_id, project_id, session_closed):
         intake.stored.append((session_id, [event.test_name for event in events]))
         return len(events)
 

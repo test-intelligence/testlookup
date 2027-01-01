@@ -8099,7 +8099,10 @@ class IngestResponse(BaseModel):
     status: str = "accepted"
     run_id: str
     task_id: str
-    total_results: int
+    total_results: int = Field(description=(
+        "Submitted row count for a JSON batch. For an unparsed file, 0 means the count is pending. "
+        "Poll GET /api/v1/ingest/uploads/{task_id} for result.total after processing."
+    ))
 
 
 class UploadStatusResponse(BaseModel):

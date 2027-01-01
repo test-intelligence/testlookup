@@ -38,6 +38,28 @@ backup taken in step 2 together with the previous version's images.
 
 ## Unreleased
 
+### Live runs and report identities
+
+Before updating or rolling back, pause new reports, finish active live
+sessions and wait for pending live events and the dispatch outbox to drain.
+Update the API, consumers and workers together. The Redis outcome sets and
+the IDs used to store live results have changed. Mixing versions during a run
+can double-count a test or make a link to it point to the wrong ID.
+
+New live results use the same class and test name fingerprint as uploads.
+The new .NET readers keep display names and theory arguments. When several
+tests in one report share a class and name, the reader uses the suite,
+example or parameter identity supplied by the format to separate them. A
+partial report containing only one of those tests can still use the original
+fingerprint. Send a complete report for consistent comparisons.
+
+Existing runs keep their original IDs. Earlier live histories can stay
+separate from upload histories, and an old result shared by multiple tests
+cannot be split reliably. After a complete new run, compare the affected
+tests with the source report and review active quarantines, assignments
+and managed test links. Reapply them only to the intended tests. No database
+migration rewrites these links. (#1111, #1112, #1119)
+
 ### Kubernetes migration pods have a separate label
 
 The migration Job now uses `app=testlookup-migrate`. On the first upgrade,

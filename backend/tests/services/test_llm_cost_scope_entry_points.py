@@ -110,7 +110,7 @@ async def test_the_run_compare_report_runs_inside_its_projects_scope(monkeypatch
             seen.append(current_cost_scope())
             return {"fallback_used": False}
 
-    monkeypatch.setattr(service, "mark_queued", AsyncMock())
+    monkeypatch.setattr(service, "mark_queued", AsyncMock(return_value=None))
     monkeypatch.setattr(service, "_get_row", AsyncMock(return_value=None))
     monkeypatch.setattr(service, "RunCompareAgent", Agent)
 

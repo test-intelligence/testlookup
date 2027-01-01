@@ -227,7 +227,6 @@ def _parse(content: str, test_run_id: str) -> tuple[List[dict], ReportTimings]:
     defs = _definitions(root)
 
     for result_el in _iter_local(root, "UnitTestResult"):
-        test_name = result_el.get("testName") or "Unknown"
         status = _map_outcome(result_el.get("outcome"))
         class_name, method_name = defs.get(_clean(result_el.get("testId")), (None, None))
         message, trace = _error_info(result_el)
@@ -243,11 +242,14 @@ def _parse(content: str, test_run_id: str) -> tuple[List[dict], ReportTimings]:
                 status, "error" if status == "BROKEN" else "failure", message, trace,
             ))
 
-        short_name = method_name or test_name
+        # A TestMethod can have many DataRows. Only the result names the row.
+        test_name = _clean(result_el.get("testName")) or method_name or "Unknown"
+        prefix = f"{class_name}." if class_name else ""
+        short_name = test_name.removeprefix(prefix) if method_name else test_name
         case = {
             "test_run_id": test_run_id,
-            "test_name": short_name,
-            "full_name": f"{class_name}.{short_name}" if class_name else test_name,
+            "test_name": short_name or test_name,
+            "full_name": test_name if test_name.startswith(prefix) else prefix + test_name,
             "suite_name": class_name or "Unknown Suite",
             "class_name": class_name,
             "package_name": class_name.rsplit(".", 1)[0] if class_name and "." in class_name else None,

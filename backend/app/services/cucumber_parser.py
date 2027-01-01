@@ -43,7 +43,7 @@ Feature objects, each with ``elements`` (scenarios):
 Key nuances:
 
 * ``duration`` is **nanoseconds** (cucumber-jvm/js). Converted to ms here.
-* A scenario has no status of its own — it is DERIVED from its steps:
+* A scenario has no status of its own — it is derived from its steps and hook failures:
   any ``failed`` → FAILED; else any ``undefined``/``ambiguous`` → BROKEN
   (a missing/ambiguous step definition is an automation bug, not a product
   failure — same FAILED-vs-BROKEN vocabulary the TestNG parser preserves);
@@ -185,13 +185,37 @@ def _plus(a: Optional[int], b: Optional[int]) -> Optional[int]:
     return a + b
 
 
-def _derive_status(step_statuses: List[str], raw_statuses: List[str]) -> str:
-    """Scenario verdict from its steps (see module docstring for the rules)."""
-    if not step_statuses:
-        return "UNKNOWN"
-    if "FAILED" in step_statuses:
+def _hook_failures(owner: dict, kind: str) -> List[dict]:
+    """A failing hook can decide the scenario. Successful hooks alone cannot pass it."""
+    hooks = owner.get(kind)
+    if not isinstance(hooks, list):
+        return []
+    failed = []
+    for hook in hooks:
+        result = hook.get("result") if isinstance(hook, dict) else None
+        if isinstance(result, dict) and str(result.get("status")).lower() in ("failed", "undefined", "ambiguous"):
+            failed.append({"keyword": f"{kind.title()} hook", "result": result})
+    return failed
+
+
+def _scenario_outcomes(element: dict, steps: list) -> List[dict]:
+    """In execution order, independent of the stored step tree's size cap."""
+    outcomes = _hook_failures(element, "before")
+    for step in steps:
+        if isinstance(step, dict):
+            outcomes.extend(_hook_failures(step, "before"))
+            if isinstance(step.get("result"), dict):
+                outcomes.append(step)
+            outcomes.extend(_hook_failures(step, "after"))
+    outcomes.extend(_hook_failures(element, "after"))
+    return outcomes
+
+
+def _derive_status(raw_statuses: List[str]) -> str:
+    """Scenario verdict from its steps and hooks (see module docstring for the rules)."""
+    if "failed" in raw_statuses:
         return "FAILED"
-    if "BROKEN" in step_statuses:
+    if any(s in ("undefined", "ambiguous") for s in raw_statuses):
         return "BROKEN"
     if not raw_statuses:
         # Steps present but none carried a result object — no verdict basis.
@@ -203,8 +227,8 @@ def _derive_status(step_statuses: List[str], raw_statuses: List[str]) -> str:
     return "UNKNOWN"
 
 
-def _scenario_error(steps: list) -> tuple[Optional[str], Optional[str]]:
-    """(error_message, stack_trace) from the first non-passing step."""
+def _scenario_error(steps: list, status: str) -> tuple[Optional[str], Optional[str]]:
+    """Take the first cause of the verdict, even when a pending step preceded a hook failure."""
     for step in steps:
         if not isinstance(step, dict):
             continue
@@ -212,7 +236,7 @@ def _scenario_error(steps: list) -> tuple[Optional[str], Optional[str]]:
         if not isinstance(result, dict):
             continue
         raw_status = str(result.get("status") or "").lower()
-        if raw_status in ("failed", "undefined", "ambiguous", "pending"):
+        if _STEP_STATUS_MAP.get(raw_status) == status and raw_status in ("failed", "undefined", "ambiguous", "pending"):
             step_label = f"{str(step.get('keyword') or '').strip()} {step.get('name') or ''}".strip()
             raw_error = result.get("error_message")
             if raw_error:
@@ -297,14 +321,11 @@ def _parse(content: str, test_run_id: str) -> Tuple[List[dict], ReportTimings]:
             pending_background_steps = []
 
             name = str(element.get("name") or "").strip() or "Unnamed scenario"
-            raw_statuses = [
-                str((s.get("result") or {}).get("status") or "").lower()
-                for s in all_steps
-                if isinstance(s, dict) and isinstance(s.get("result"), dict)
-            ]
+            outcomes = _scenario_outcomes(element, all_steps)
+            raw_statuses = [str(s["result"].get("status") or "").lower() for s in outcomes]
             common_steps = _step_dicts(all_steps)
-            status = _derive_status([s["status"] for s in common_steps], raw_statuses)
-            error_message, stack_trace = _scenario_error(all_steps)
+            status = _derive_status(raw_statuses)
+            error_message, stack_trace = _scenario_error(outcomes, status)
 
             step_durations = [s["duration_ms"] for s in common_steps if s["duration_ms"] is not None]
             call_ms: Optional[int] = sum(step_durations) if step_durations else None
@@ -320,6 +341,8 @@ def _parse(content: str, test_run_id: str) -> Tuple[List[dict], ReportTimings]:
             # ;example-row suffix that disambiguates full_name.
             element_id = str(element.get("id") or "").strip()
             full_name = f"{feature_name}.{element_id or name}"
+            if not element_id and element.get("line") is not None:
+                full_name += f":{element['line']}"
 
             case = {
                 "test_run_id": test_run_id,

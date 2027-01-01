@@ -28,7 +28,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.core import deps
-from app.models.postgres import LiveSession, User
+from app.models.postgres import LiveSession, Project, User
 from app.services import stream_service
 
 pytestmark = pytest.mark.regression
@@ -101,6 +101,8 @@ def world(monkeypatch):
     class _Lookup:
         async def __aenter__(self):
             async def _get(model, row_id):
+                if model is Project:
+                    return SimpleNamespace(id=row_id, is_active=True)
                 return {LiveSession: rows, User: accounts}[model].get(row_id)
 
             return SimpleNamespace(get=_get)

@@ -258,8 +258,10 @@ async def create_api_key(
     # commit between that and this INSERT. The FK's own KEY SHARE lock does
     # not conflict with the revoke's UPDATE, and the revoke's cascade cannot
     # see this uncommitted child, so the child used to commit active under a
-    # revoked parent. FOR SHARE on the parent does conflict with that UPDATE:
-    # either this mint holds it first -- the revoke waits for our commit, and
+    # revoked parent. FOR NO KEY UPDATE conflicts with that revoke and also
+    # serializes mints from this parent. Each request updates last_used_at
+    # at flush, so two FOR SHARE holders would deadlock upgrading their locks.
+    # Either this mint holds it first -- the revoke waits for our commit, and
     # its cascade then sees the child -- or the revoke does, and we read its
     # committed is_active = false and refuse. Lock order: a mint locks only
     # its parent, so it cannot close a cycle with a revoke.
@@ -562,7 +564,7 @@ async def _record_revocation_identity_event(
 
 
 _MINTING_PARENT = text(
-    "SELECT is_active FROM api_keys WHERE id = :parent FOR SHARE"
+    "SELECT is_active FROM api_keys WHERE id = :parent FOR NO KEY UPDATE"
 ).bindparams(bindparam("parent", type_=PG_UUID(as_uuid=True)))
 
 
@@ -585,7 +587,7 @@ async def _revoke_subtree(db: AsyncSession, root_id: uuid.UUID) -> list:
     """Revoke every active key below ``root_id``, repeating until a pass finds none.
 
     One pass is not enough (review R-B45-D-4). A pass that has to wait for a
-    descendant's row -- a mint holding it FOR SHARE -- resumes with the
+    descendant's row -- a mint holding it FOR NO KEY UPDATE -- resumes with the
     snapshot it started with, so the key that mint commits is invisible to
     it. Under READ COMMITTED each new statement takes a new snapshot, so the
     next pass sees it. Mints that reach the subtree later wait on the rows

@@ -15,7 +15,7 @@
 | Same `Idempotency-Key`, different content or metadata | 409 | Use a new key for a different upload | [upload receipts](../../backend/app/services/upload_receipts.py) |
 | 100 uploads of one project unresolved or awaiting cleanup | 503 and `Retry-After: 60`; no receipt | Resolve or clean up existing uploads | [upload receipts](../../backend/app/services/upload_receipts.py) |
 | Admission Redis probe unavailable | Those admission checks can fail open | Do not infer healthy capacity from acceptance | [backpressure](../../backend/app/services/ingestion_backpressure.py) |
-| Duplicate source identity | Reuse canonical run identity; duplicate test rows collapse with worst outcome | Send specific CI identity to distinguish different jobs | [pipeline](../../backend/app/services/ingestion_pipeline.py) |
+| Duplicate source identity | Reuse canonical run identity. In one uploaded report, the worst outcome wins for a repeated test. In a live run, the last result for each test wins at both session close and `run_complete`. | Send specific CI identity to distinguish different jobs | [pipeline](../../backend/app/services/ingestion_pipeline.py), [live ingestion](../../backend/app/services/stream_service.py) |
 | Finalized run has no executed tests | `STOPPED` | Treat as no usable validation, inspect skipped/parse failures | [status](../../backend/app/services/run_status.py) |
 | Unknown outcomes without known failures | `STOPPED`; known failed/broken cases still make run `FAILED` | Inspect unsupported result mapping | [status](../../backend/app/services/run_status.py) |
 | Missing optional evidence or deadline-limited stage | Explicit skip/degraded metadata | Read stage quality and reasons | [workflow](../../backend/app/agents/workflow.py) |

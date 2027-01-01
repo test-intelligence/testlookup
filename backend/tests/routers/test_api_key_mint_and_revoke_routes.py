@@ -36,7 +36,7 @@ async def client(sessions, monkeypatch, fake_redis):
 def statements_sqlite_can_parse(monkeypatch):
     """The router's two hand-written statements, less the row lock and the alias before a RETURNING column."""
     uid = PG_UUID(as_uuid=True)
-    parent = str(routes._MINTING_PARENT).replace("FOR SHARE", "")
+    parent = str(routes._MINTING_PARENT).replace("FOR NO KEY UPDATE", "")
     head, returned = str(routes._REVOKE_DESCENDANTS).split("RETURNING")
     revoke = f"{head} RETURNING {returned.replace('k.', '')}"
     monkeypatch.setattr(routes, "_MINTING_PARENT", text(parent).bindparams(bindparam("parent", type_=uid)))

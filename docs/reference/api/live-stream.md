@@ -10,7 +10,7 @@ List Active Sessions
 
 
 
-Source: [backend/app/routers/stream.py:346](../../../backend/app/routers/stream.py#L346).
+Source: [backend/app/routers/stream.py:340](../../../backend/app/routers/stream.py#L340).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -216,7 +216,7 @@ session's project, and the body ``run_id`` must be the session's own. The
 exchanges were already cut and redacted by the model; the store redacts
 them again (idempotent) and never fails the request on a Mongo error.
 
-Source: [backend/app/routers/stream.py:288](../../../backend/app/routers/stream.py#L288).
+Source: [backend/app/routers/stream.py:282](../../../backend/app/routers/stream.py#L282).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_db`.
 
@@ -635,7 +635,7 @@ Sse Stream
 
 
 
-Source: [backend/app/routers/stream.py:451](../../../backend/app/routers/stream.py#L451).
+Source: [backend/app/routers/stream.py:445](../../../backend/app/routers/stream.py#L445).
 
 Dependency chain: `sse_bearer_token`.
 

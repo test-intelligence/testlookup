@@ -10,6 +10,10 @@ Ingest test results (JSON batch)
 
 Accept a JSON batch of test results and queue for async processing.
 
+For direct submissions, limit each ``run_context.env`` value to 200
+characters. Longer values are refused with HTTP 422. If ``executed_at``
+is more than 365 days old, the receipt includes ``result.executed_at_warning``.
+
 The batch is dispatched to a Celery worker which creates the TestRun,
 upserts test cases, runs post-ingestion tagging, and triggers the
 AI analysis pipeline.
@@ -147,6 +151,11 @@ Upload test result file (JUnit/TestNG XML, Allure/Cypress/Playwright JSON)
 
 Upload a test result file for async parsing and ingestion.
 
+At acceptance ``total_results`` is 0 because parsing is pending. Read
+``result.total`` on the completed upload receipt for the stored count.
+If a supplied ``executed_at`` is more than 365 days old, the new run
+uses the upload time and the receipt includes ``result.executed_at_warning``.
+
 Supported formats: ``junit`` | ``testng`` | ``allure`` | ``cypress`` |
 ``playwright`` | ``pytest`` | ``robot`` | ``cucumber`` | ``nunit`` |
 ``trx`` | ``xunit``. Use
@@ -155,7 +164,7 @@ The Cypress and Playwright parsers are gated behind the ``cypress_ingest``
 and ``playwright_ingest`` feature flags respectively — 503 is returned if
 a disabled format is requested.
 
-Source: [backend/app/routers/ingest.py:511](../../../backend/app/routers/ingest.py#L511).
+Source: [backend/app/routers/ingest.py:515](../../../backend/app/routers/ingest.py#L515).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_current_user_or_api_key`, `get_db`.
 
@@ -303,7 +312,7 @@ upload does not remove the receipt. A scoped key needs
 ``project:read``/``project:admin``, ``project:write``, or a project-bound
 ``stream:write`` grant; this polling exception grants no other reads.
 
-Source: [backend/app/routers/ingest.py:801](../../../backend/app/routers/ingest.py#L801).
+Source: [backend/app/routers/ingest.py:812](../../../backend/app/routers/ingest.py#L812).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_current_user_or_api_key`, `get_db`.
 
@@ -390,7 +399,7 @@ Remove a terminal upload's temporary queued payload
 
 
 
-Source: [backend/app/routers/ingest.py:937](../../../backend/app/routers/ingest.py#L937).
+Source: [backend/app/routers/ingest.py:948](../../../backend/app/routers/ingest.py#L948).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_current_user_or_api_key`, `get_db`.
 
@@ -483,7 +492,7 @@ Resume a retained upload using its original identity
 
 
 
-Source: [backend/app/routers/ingest.py:883](../../../backend/app/routers/ingest.py#L883).
+Source: [backend/app/routers/ingest.py:894](../../../backend/app/routers/ingest.py#L894).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_current_user_or_api_key`, `get_db`.
 

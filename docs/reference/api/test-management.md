@@ -5076,7 +5076,7 @@ reads them back; prepending would renumber the pinned columns).
 Holds at most 10,000 cases: more is ``422`` ``export_too_large`` (TM-2 E4;
 ``POST /case-exports/cases`` exports them in the background).
 
-Source: [backend/app/routers/test_management_exports.py:101](../../../backend/app/routers/test_management_exports.py#L101).
+Source: [backend/app/routers/test_management_exports.py:102](../../../backend/app/routers/test_management_exports.py#L102).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5380,7 +5380,7 @@ row, to read.
 Holds at most 10,000 cases: more is ``422`` ``export_too_large`` (TM-2 E4;
 ``POST /case-exports/cases`` exports them in the background).
 
-Source: [backend/app/routers/test_management_exports.py:277](../../../backend/app/routers/test_management_exports.py#L277).
+Source: [backend/app/routers/test_management_exports.py:278](../../../backend/app/routers/test_management_exports.py#L278).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -12851,7 +12851,7 @@ Export Test Plan Pdf
 
 Export a test plan to a PDF document.
 
-Source: [backend/app/routers/test_management_exports.py:541](../../../backend/app/routers/test_management_exports.py#L541).
+Source: [backend/app/routers/test_management_exports.py:542](../../../backend/app/routers/test_management_exports.py#L542).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -12944,7 +12944,7 @@ Export Test Plan Word
 
 Export a test plan to a Word (.docx) document.
 
-Source: [backend/app/routers/test_management_exports.py:446](../../../backend/app/routers/test_management_exports.py#L446).
+Source: [backend/app/routers/test_management_exports.py:447](../../../backend/app/routers/test_management_exports.py#L447).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -15609,7 +15609,7 @@ Export Test Strategy Pdf
 
 Export a test strategy to a PDF document.
 
-Source: [backend/app/routers/test_management_exports.py:783](../../../backend/app/routers/test_management_exports.py#L783).
+Source: [backend/app/routers/test_management_exports.py:784](../../../backend/app/routers/test_management_exports.py#L784).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -15702,7 +15702,7 @@ Export Test Strategy Word
 
 Export a test strategy to a Word (.docx) document.
 
-Source: [backend/app/routers/test_management_exports.py:666](../../../backend/app/routers/test_management_exports.py#L666).
+Source: [backend/app/routers/test_management_exports.py:667](../../../backend/app/routers/test_management_exports.py#L667).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -16664,7 +16664,7 @@ summary of the analytics envelope (ids and counts, no names, <= 2 KB;
 ``analytics_meta.header_summary``) travels in the ``X-Analytics-Meta``
 header (VIZ-204).
 
-Source: [backend/app/routers/test_management_exports.py:912](../../../backend/app/routers/test_management_exports.py#L912).
+Source: [backend/app/routers/test_management_exports.py:913](../../../backend/app/routers/test_management_exports.py#L913).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -16802,12 +16802,11 @@ Get Suite Test Cases
 Paginated test cases for a suite, merging automation runs +
 managed cases. Returns ``{items, total, page, pages, size}``.
 
-Suite-match semantics: per-row ``tc.suite_name`` OR run-level
-``tr.primary_suite_name`` — both contribute, so a SDK that stamps
-the Java class as the per-row name but ``testlookup.suite`` at the
-run level still surfaces the case under the run-level suite.
+Each automated test belongs to one suite, as in the suite catalogue.
+An explicit live session label takes precedence. Otherwise the test's
+own suite wins, with the run label as a fallback for missing suites.
 
-Source: [backend/app/routers/test_management_exports.py:1417](../../../backend/app/routers/test_management_exports.py#L1417).
+Source: [backend/app/routers/test_management_exports.py:1416](../../../backend/app/routers/test_management_exports.py#L1416).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -16952,7 +16951,7 @@ Get Suite Changes
 
 Return suite membership change events, optionally filtered by run.
 
-Source: [backend/app/routers/test_management_exports.py:1677](../../../backend/app/routers/test_management_exports.py#L1677).
+Source: [backend/app/routers/test_management_exports.py:1665](../../../backend/app/routers/test_management_exports.py#L1665).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -17086,7 +17085,7 @@ Get Suite Deleted
 
 Return deleted/needs_review members from the <suite>-deleted bucket.
 
-Source: [backend/app/routers/test_management_exports.py:1728](../../../backend/app/routers/test_management_exports.py#L1728).
+Source: [backend/app/routers/test_management_exports.py:1716](../../../backend/app/routers/test_management_exports.py#L1716).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -17191,7 +17190,7 @@ Get Suite Membership
 
 Return current suite membership records from the traceability model.
 
-Source: [backend/app/routers/test_management_exports.py:1623](../../../backend/app/routers/test_management_exports.py#L1623).
+Source: [backend/app/routers/test_management_exports.py:1611](../../../backend/app/routers/test_management_exports.py#L1611).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -17317,7 +17316,7 @@ Per-day trend points for one suite over the time window.
 suite is the path segment; a ``suite_name`` query parameter cannot widen
 or narrow it and is reported in ``meta.ignored_filters``.
 
-Source: [backend/app/routers/test_management_exports.py:1324](../../../backend/app/routers/test_management_exports.py#L1324).
+Source: [backend/app/routers/test_management_exports.py:1323](../../../backend/app/routers/test_management_exports.py#L1323).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

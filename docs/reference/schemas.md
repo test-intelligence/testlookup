@@ -27657,6 +27657,7 @@ These are the full generated JSON Schema definitions, including required fields,
       "type": "string"
     },
     "total_results": {
+      "description": "Submitted row count for a JSON batch. For an unparsed file, 0 means the count is pending. Poll GET /api/v1/ingest/uploads/{task_id} for result.total after processing.",
       "title": "Total Results",
       "type": "integer"
     }
