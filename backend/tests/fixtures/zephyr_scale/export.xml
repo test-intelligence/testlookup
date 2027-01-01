@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<project>
+    <projectId>10400</projectId>
+    <projectKey>SHOP</projectKey>
+    <exportDate>2026-11-03 09:14:27 UTC</exportDate>
+    <folders>
+        <folder fullPath="Checkout" index="0"/>
+        <folder fullPath="Checkout/Payments" index="1"/>
+        <folder fullPath="Accounts" index="2"/>
+        <folder fullPath="Returns" index="3"/>
+    </folders>
+    <testCases>
+        <testCase id="88101" key="SHOP-T1">
+            <attachments/>
+            <createdBy>admin</createdBy>
+            <createdOn>2026-08-19 13:02:11 UTC</createdOn>
+            <customFields>
+                <customField name="Automation" type="SINGLE_CHOICE_SELECT_LIST">
+                    <value><![CDATA[Planned]]></value>
+                </customField>
+                <customField name="Browsers" type="MULTI_CHOICE_SELECT_LIST">
+                    <value><![CDATA[Chrome]]></value>
+                    <value><![CDATA[Firefox]]></value>
+                </customField>
+            </customFields>
+            <estimatedTime>1800</estimatedTime>
+            <folder><![CDATA[/Checkout/Payments]]></folder>
+            <issues>
+                <issue>
+                    <key>SHOP-41</key>
+                    <summary><![CDATA[Customers can pay by card]]></summary>
+                </issue>
+                <issue>
+                    <key>SHOP-57</key>
+                    <summary><![CDATA[A declined card is explained]]></summary>
+                </issue>
+            </issues>
+            <labels>
+                <label><![CDATA[Checkout]]></label>
+                <label><![CDATA[Smoke]]></label>
+            </labels>
+            <name><![CDATA[Pay an order by card]]></name>
+            <objective><![CDATA[<p>A card payment <strong>completes</strong> the order.</p><p>Fees &amp; taxes are shown before paying.</p>]]></objective>
+            <owner>admin</owner>
+            <parameters/>
+            <precondition><![CDATA[<ul><li>A basket with one item</li><li>A signed-in customer</li></ul>]]></precondition>
+            <priority><![CDATA[High]]></priority>
+            <status><![CDATA[Approved]]></status>
+            <component><![CDATA[Payments]]></component>
+            <testScript type="steps">
+                <steps>
+                    <step index="0">
+                        <description><![CDATA[Open the basket <br/><br/><img src="https://attachments.example.invalid/embedded/0f6d1c" class="fr-fil fr-dib">]]></description>
+                        <expectedResult><![CDATA[The basket lists one item]]></expectedResult>
+                        <testData><![CDATA[Item 4410]]></testData>
+                    </step>
+                    <step index="1">
+                        <description><![CDATA[Pay with the test card<br/><br/>]]></description>
+                        <expectedResult><![CDATA[The order is confirmed:<br/>a number is shown, and an e-mail is sent]]></expectedResult>
+                        <testData><![CDATA[Card ending 4242<br/>Expiry 12/30]]></testData>
+                    </step>
+                    <step index="2">
+                        <description><![CDATA[Open <a href="https://shop.example.invalid/orders">My orders</a>]]></description>
+                        <expectedResult><![CDATA[]]></expectedResult>
+                        <testData><![CDATA[]]></testData>
+                    </step>
+                </steps>
+            </testScript>
+            <updatedBy>admin</updatedBy>
+            <updatedOn>2026-10-30 08:40:02 UTC</updatedOn>
+        </testCase>
+        <testCase id="88102" key="SHOP-T2">
+            <createdBy>j.okafor</createdBy>
+            <createdOn>2026-08-20 10:11:00 UTC</createdOn>
+            <folder><![CDATA[/Checkout/Payments]]></folder>
+            <labels/>
+            <name><![CDATA[A declined card is explained]]></name>
+            <objective><![CDATA[]]></objective>
+            <owner>j.okafor</owner>
+            <precondition><![CDATA[]]></precondition>
+            <priority><![CDATA[Normal]]></priority>
+            <status><![CDATA[Draft]]></status>
+            <testScript type="plain">
+                <details><![CDATA[Pay with the card that is always declined.<br/>The page says that the card was declined and keeps the basket.]]></details>
+            </testScript>
+        </testCase>
+        <testCase id="88103" key="SHOP-T3">
+            <folder><![CDATA[/Accounts]]></folder>
+            <labels>
+                <label><![CDATA[Accounts]]></label>
+            </labels>
+            <name><![CDATA[Sign in with a wrong password]]></name>
+            <owner>j.okafor</owner>
+            <priority><![CDATA[Low]]></priority>
+            <status><![CDATA[Deprecated]]></status>
+            <testScript type="bdd">
+                <details><![CDATA[Given a customer with an account
+When they sign in with a wrong password
+Then the page says that the e-mail or the password is wrong]]></details>
+            </testScript>
+        </testCase>
+        <testCase id="88104" key="SHOP-T4">
+            <name><![CDATA[Pay an order twice]]></name>
+            <priority><![CDATA[Normal]]></priority>
+            <status><![CDATA[Draft]]></status>
+            <testScript type="steps">
+                <steps>
+                    <step index="0">
+                        <testCaseKey>SHOP-T1</testCaseKey>
+                    </step>
+                    <step index="1">
+                        <description><![CDATA[Press Pay again]]></description>
+                        <expectedResult><![CDATA[Nothing is charged a second time]]></expectedResult>
+                    </step>
+                </steps>
+            </testScript>
+        </testCase>
+    </testCases>
+</project>

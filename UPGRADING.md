@@ -67,6 +67,17 @@ Migration `0322` lets `test_case_imports.format` also be `xml`. No row is rewrit
 - **Update the CLI with the server.** `testlookup cases import export.xml` needs this version of the server. An older server answers the `400`.
 - Nothing is installed: the reader uses `defusedxml`, which the backend already has.
 
+### Test case imports read a Zephyr Scale XML export
+
+No migration: `test_case_imports.format` already allows `xml`.
+
+- **Restart the workers with the API.** A worker of the version before answers a Zephyr Scale export in the background with "This XML file is not a TestRail export of test cases…".
+- **Two sentences changed**, for a client that compares them. The `400` for a file of no kind that is read: "Upload a .csv, .xlsx or .feature file, an .xml export of TestRail or Zephyr Scale, or a .zip of feature files." The `422` for an XML file that is no export the import reads: "This XML file is not an export of test cases that the import reads. Of XML files, it reads the ones that Export to XML writes in TestRail and in Zephyr Scale."
+- **An `.xml` file whose outermost element is `<project>` is no longer refused at its first bytes** by the background route (`POST /api/v1/test-management/case-imports`), because a Zephyr Scale export starts that way. A Maven project that names no namespace is therefore stored, and its check ends as `failed` with the `422` sentence above; the stored file is removed with the failed check. The direct route answers the `422` as before.
+- **`mapping_report` has a new key, `tool`**, for an import of a tool's export: `TestRail` or `Zephyr Scale`. It is absent for every other file and in the stored report of an import made before this version; the page then says "Each case of the export is one row…" without a tool's name.
+- **Update the CLI with the server.** `testlookup cases import` against an older server gets the refusal for a Zephyr Scale export. A newer CLI with an older server prints no line about the tool.
+- Nothing is installed: the reader uses `defusedxml` and Python's own HTML parser.
+
 ### A key limited to one project can export that project's version history
 
 Nothing to migrate. `GET /api/v1/test-management/cases/history/export` and `POST /api/v1/test-management/case-exports/history` used to answer `403` to every API key bound to one project. They now serve such a key for its own project, when its owner is a QA lead, by the role of the account and in that project (or is an administrator), and the key has no scope list or holds `project:admin`.

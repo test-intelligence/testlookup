@@ -90,7 +90,7 @@ export function testrailAnswer(mode: 'create' | 'upsert', applied = false) {
   const upsert = mode === 'upsert'
   return {
     project_id: PROJECT_ID, dry_run: !applied, file_name: TESTRAIL_FILE, format: 'xml', mode,
-    mapping_report: { columns: COLUMNS, targets: TARGETS, values: VALUES },
+    mapping_report: { tool: 'TestRail', columns: COLUMNS, targets: TARGETS, values: VALUES },
     headers: {
       recognised: COLUMNS.filter((one) => one.reads_as).map((one) => one.name), ignored: [],
       unknown: COLUMNS.filter((one) => !one.reads_as).map((one) => one.name),

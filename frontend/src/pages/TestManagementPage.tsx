@@ -1727,7 +1727,7 @@ export function TestCasesTab({
                       type="button"
                       onClick={() => topSlot.open('import')}
                       className="btn-secondary btn-sm inline-flex items-center gap-1.5"
-                      title="Import test cases from CSV, Excel, Gherkin feature files or a TestRail export"
+                      title="Import test cases from CSV, Excel, Gherkin feature files or an export of TestRail or Zephyr Scale"
                       aria-label="Import"
                     >
                       <Upload className="h-3.5 w-3.5" />{!activeCase && ' Import'}

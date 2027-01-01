@@ -68,7 +68,7 @@ The list of test cases, filtered and searched from the bar above it (see [Filter
   - Answer questions marked **Needs an answer**, or explicitly choose to continue without answering. The draft results show your decision. Finding requirements and generating cases each use one request from the hourly limit.
   - **Generate test cases** saves drafts and shows which ones relate to each requirement. Check **Must check** in the expected result. A draft link does not count as verified document coverage.
   - Testers can open drafts. A QA engineer or higher can accept or reject a generation. Accepted cases still follow the project’s review process.
-- **Import** reads test cases from a CSV, Excel or Gherkin feature file, or from a TestRail XML export (`TESTER` or higher, one project; see [Importing cases](#importing-cases)).
+- **Import** reads test cases from a CSV, Excel or Gherkin feature file, or from an XML export of TestRail or Zephyr Scale (`TESTER` or higher, one project; see [Importing cases](#importing-cases)).
 - **Export** downloads the cases the list shows (its filters and search apply). It opens four formats: **Excel**, a workbook for reading and sharing; and **Excel, all fields**, **CSV, all fields** and **JSON**, which add the case's ID, each step's expected result and the parameters (see [Updating cases from a file](#updating-cases-from-a-file)). A QA lead of the selected project also sees **Version history** at the foot of the menu: **History, CSV** and **History, Excel** write every saved version of the same cases, one row per version with what changed, who changed it and when. A direct download holds at most 10,000 cases, or 50,000 versions. For more, the page prepares the file in the background: the **Export** button shows that an export is being prepared, you can keep working, and the file downloads when it is ready. Until then, and for 24 hours afterwards, the top of the **Export** menu shows it under **Background export** with a **Download** button, also after a reload. A large **Excel** export is written as **Excel, all fields**. One background export of a project runs at a time and it holds at most 100,000 rows; narrow the filters for more. With **All projects** selected, choose one project first.
 
 Click a case to open it: **Details**, **Timeline** (see [A case's timeline](#a-cases-timeline)), **Lifecycle**, **History**, **Reviews**, **Comments** and **AI Review** (an advisory review by the AI, recorded separately; it never counts as a human review). A viewer reads all of it but changes nothing: there is no **New test case**, **AI Generate**, **Edit**, status move, selection box, comment box or **Run AI Review** below `TESTER`, and the API refuses those writes too.
@@ -170,7 +170,7 @@ The score is banded like every other health score, higher is better: **Healthy**
 
 ### Importing cases
 
-**Import** (beside **Export**; `TESTER` or higher, one project selected) reads a CSV file (UTF-8) or an Excel workbook (`.xlsx`, its first sheet), up to 50 MB and 50,000 rows. It also reads Gherkin `.feature` files and the XML export of TestRail; see [Gherkin feature files](#gherkin-feature-files) and [TestRail exports](#testrail-exports). A file above 5 MB or 2,000 rows is imported in the background; see [large files](#large-files). **Download the CSV template** gives the columns it reads: **Title** (required, 3 to 500 characters), **Type**, **Priority**, **Severity**, **Feature Area**, **Objective**, **Preconditions**, **Steps**, **Expected Result**, **Automated**, **Automation Status**, **Tags**, **Suite**, **Description** and **Test Data**. It also reads **Owner** (a username or an email address) and **External Ref**, the case's ID in another system, such as `testrail:C1234`. A project with requirement links also has **Requirements**: `REQ-1; REQ-2 (partially verifies); REQ-3 (related)`. While the project has folders it also reads **Folder path** (`Checkout/Payments`) and adds the folders that are missing; the check lists them first. While the project has its own fields it reads a column for each of them, such as **Field: Browser**; a new test case needs a value for every required field. Headers are matched without regard to case. An **Export** file imports as it is: its other columns (**Status**, **AI Generated**, **AI Quality Score**, **Last Execution Status**, **Version**, **Created At**, **ID**) are listed as ignored, and any column the import does not know is listed as unknown and not imported, unless you [map it](#files-with-other-column-names).
+**Import** (beside **Export**; `TESTER` or higher, one project selected) reads a CSV file (UTF-8) or an Excel workbook (`.xlsx`, its first sheet), up to 50 MB and 50,000 rows. It also reads Gherkin `.feature` files and the XML exports of TestRail and Zephyr Scale; see [Gherkin feature files](#gherkin-feature-files), [TestRail exports](#testrail-exports) and [Zephyr Scale exports](#zephyr-scale-exports). A file above 5 MB or 2,000 rows is imported in the background; see [large files](#large-files). **Download the CSV template** gives the columns it reads: **Title** (required, 3 to 500 characters), **Type**, **Priority**, **Severity**, **Feature Area**, **Objective**, **Preconditions**, **Steps**, **Expected Result**, **Automated**, **Automation Status**, **Tags**, **Suite**, **Description** and **Test Data**. It also reads **Owner** (a username or an email address) and **External Ref**, the case's ID in another system, such as `testrail:C1234`. A project with requirement links also has **Requirements**: `REQ-1; REQ-2 (partially verifies); REQ-3 (related)`. While the project has folders it also reads **Folder path** (`Checkout/Payments`) and adds the folders that are missing; the check lists them first. While the project has its own fields it reads a column for each of them, such as **Field: Browser**; a new test case needs a value for every required field. Headers are matched without regard to case. An **Export** file imports as it is: its other columns (**Status**, **AI Generated**, **AI Quality Score**, **Last Execution Status**, **Version**, **Created At**, **ID**) are listed as ignored, and any column the import does not know is listed as unknown and not imported, unless you [map it](#files-with-other-column-names).
 
 Choosing a file runs a check first and writes nothing: a summary (`20 rows: 17 to create · 0 duplicates · 3 invalid`), then every row with what would happen to it. **Import 17 cases** then creates the valid rows, each as a **Draft** at version 1, owned by you, with its own version and audit entry; one entry in the project's activity log records the import (`Imported 17 test cases from cases.csv`). A row that fails while saving is reported and the others are still created.
 
@@ -260,7 +260,41 @@ The check also lists the columns it does not import: **Template**, **Assigned To
 
 A deprecated or archived test case is not updated; reinstate it first. A case that you delete in TestRail keeps its test case. After you [undo an import](#earlier-imports-and-undo), the same file is imported as new.
 
-An XML file that is not a TestRail export of test cases is refused, and so is one with a document type definition. The exports of Zephyr Scale, Xray and qTest have no reader of their own yet: export from those tools as CSV or Excel and map the columns.
+An XML file that is neither a TestRail nor a Zephyr Scale export of test cases is refused, and so is one with a document type definition. The exports of Xray and qTest have no reader of their own yet: export from those tools as CSV or Excel and map the columns.
+
+### Zephyr Scale exports
+
+**Import** reads the `.xml` file that **Export to XML** writes on the list of test cases in Zephyr Scale, up to 50 MB and 50,000 cases. SmartBear now calls the product Zephyr; Zephyr Squad is another product, and its files are not read. Use the XML export: the Excel export has a row for each step of a case, so a case would be imported once for each of its steps.
+
+Each case of the export is one row of the check, in the order of the file. The check says that the file is a Zephyr Scale export and what its columns were read as:
+
+| In the Zephyr Scale export | In the test case |
+|---|---|
+| The key of the case, such as `SHOP-T12` | **External Ref**, as `zephyr-scale:SHOP-T12` |
+| **Name** | **Title** |
+| **Folder** | Its **folder**, such as `Checkout / Payments`. A folder that is not there yet is made. In a project without folders, the **Suite** |
+| **Priority** | **Priority**. **Normal** is read as **Medium**, and the check says so |
+| **Component** | **Feature Area** |
+| **Labels** | **Tags** |
+| **Coverage**, the issues the case covers | **Requirements**, when the project has requirement links |
+| **Objective** and **Precondition** | **Objective** and **Preconditions** |
+| The steps of the test script | **Steps**, each with its expected result |
+| A script written as one text (plain text or BDD) | **Steps**, one for each line |
+| The test data of the steps | **Test Data**, a line for each step, such as `Step 2: Card ending 4242` |
+
+The check also lists the columns it does not import: **Owner (Zephyr Scale)**, **Created By**, **Created On**, **Estimated Time** and the like, and the fields your Zephyr Scale project added, each named like `Field: Automation`. A field with the name of one of [your project's own fields](#your-projects-own-fields) is imported into it. For any other column, open **Map columns and values** and choose what it is imported as.
+
+- **Owner.** The owner of a case in Zephyr Scale is a Jira user, so it is not imported by itself. If the names are the usernames or e-mail addresses of people here, map **Owner (Zephyr Scale)** to **Owner**. A name that is nobody's here is a warning on its row, and the case is imported without an owner.
+- **Formatted text.** Zephyr Scale keeps bold text, lists, tables and links in the objective, the precondition and the steps. They are imported as plain text: a list as lines that start with `-` or a number, a link as its text with its address in brackets.
+- **Pictures and attachments.** The file holds only the address of a picture, so a picture in a text is left out, and its row says so. Attachments are not in the file. Attach them to the test case afterwards.
+- **Priority.** High, Normal and Low are read as High, Medium and Low. To read Normal as another priority, or for a priority your project added, open **Map columns and values**.
+- **Status.** Every case is imported as a Draft, and a row whose case has another status in Zephyr Scale says so. An administrator can turn on **Set the status from the file**, and each case then takes its status in Zephyr Scale, such as Approved or Deprecated; see **Moving from another tool** under [Updating cases from a file](#updating-cases-from-a-file).
+- **A step that calls another test case** is imported as one step whose text names that case, such as `Test Case Key: SHOP-T1`.
+- **Folders with no test case** are not made. The check names them under **Not imported**.
+
+**Importing again.** The import knows a case by its Zephyr Scale key, so the file needs no **ID** or **Version** column. **Add new cases** skips a case that was imported before, and **Update existing cases** updates its test case in the columns the file has, as for a [TestRail export](#testrail-exports).
+
+The reader follows SmartBear's documentation of the export. If a file from your Zephyr Scale is read differently from what this section says, the check shows it before anything is imported: every part of a case that the import has no rule for is listed as a column that was not imported.
 
 ### Large files
 

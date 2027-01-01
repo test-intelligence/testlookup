@@ -121,6 +121,33 @@ def read_under_another_name(report: dict) -> Optional[str]:
     return f"Read: {_listed(pairs)}." if pairs else None
 
 
+def whose_export(report: dict) -> Optional[str]:
+    """The tool whose export the server took the file for (an ``.xml`` file is told by what it holds)."""
+    tool = (report.get("mapping_report") or {}).get("tool")
+    if not isinstance(tool, str) or not tool.strip():
+        return None
+    return f"The file is an export of {tool.strip()}: each of its cases is one row."
+
+
+def read_as_another_word(report: dict) -> Optional[str]:
+    """The priorities of another tool's export that were read as another word, without anybody mapping them.
+
+    Zephyr Scale's ``Normal as medium``: a priority is one of four, so the tool's own word for one is said.
+    A type is kept as the tool names it, and a spreadsheet's values are read by their own words."""
+    mapping = report.get("mapping_report") or {}
+    if not mapping.get("tool"):
+        return None
+    found = [
+        one for one in mapping.get("values") or []
+        if isinstance(one, dict) and one.get("column") == "Priority" and not one.get("mapped") and one.get("reads_as")
+        and _key(str(one.get("value") or "")) != _key(str(one["reads_as"]))
+    ]
+    if not found:
+        return None
+    pairs = [f"{one['value']} as {one['reads_as']}" for one in found]
+    return f"Read values: {_listed(pairs)}. --map-value \"Priority:{found[0]['value']}=...\" reads one as something else."
+
+
 def unread_columns(report: dict) -> Optional[str]:
     """The file's columns that nothing was read from."""
     names = [str(one) for one in (report.get("headers") or {}).get("unknown") or []]

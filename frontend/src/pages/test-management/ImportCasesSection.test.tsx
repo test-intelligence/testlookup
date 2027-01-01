@@ -28,7 +28,7 @@ vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: (
 import ImportCasesSection from './ImportCasesSection'
 import {
   FEATURE_TEXT, FEATURE_TEXT_UPSERT, IMPORT_LIMITS_TEXT, IMPORT_LIMITS_TEXT_STATUS, IMPORT_STATUS_LABEL, IMPORT_TEMPLATE_HEADERS, TESTRAIL_TEXT,
-  TESTRAIL_TEXT_UPSERT, UTF8_BOM,
+  TESTRAIL_TEXT_UPSERT, UTF8_BOM, ZEPHYR_SCALE_TEXT, ZEPHYR_SCALE_TEXT_UPSERT,
 } from './importCasesModel'
 import { useAuthStore } from '@/store/authStore'
 
@@ -100,7 +100,7 @@ describe('ImportCasesSection', () => {
     const section = screen.getByRole('region', { name: 'Import test cases' })
     expect(section.querySelector('#tm-import-title')).not.toBeNull()
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.getByText('CSV (UTF-8), Excel or a TestRail XML export, up to 50 MB and 50,000 rows, or Gherkin feature files: one, several, a folder or a .zip, up to 5 MB a file and 20 MB together. A large file is imported in the background. Every case is imported as a Draft.')).toBeInTheDocument()
+    expect(screen.getByText('CSV (UTF-8), Excel or an XML export of TestRail or Zephyr Scale, up to 50 MB and 50,000 rows, or Gherkin feature files: one, several, a folder or a .zip, up to 5 MB a file and 20 MB together. A large file is imported in the background. Every case is imported as a Draft.')).toBeInTheDocument()
     const input = document.querySelector('input[type="file"]') as HTMLInputElement
     expect([input.accept, input.multiple]).toEqual(['.csv,.xlsx,.xml,.feature,.zip', true])
     expect(screen.getByRole('button', { name: 'Choose a folder' })).toBeEnabled()
@@ -161,6 +161,7 @@ describe('ImportCasesSection', () => {
       project_id: 'p-1', dry_run: true, file_name: FILE_XML.name, format: 'xml', mode,
       headers: { recognised: ['TestRail ID', 'Title', 'Section', 'Priority', 'Steps'], ignored: ['Section descriptions'], unknown: ['Assigned To', 'Estimate', 'Field: Browsers'] },
       mapping_report: {
+        tool: 'TestRail',
         columns: [
           column('TestRail ID', 'read', 'External Ref'), column('Title', 'read', 'Title'), column('Section', 'read', 'Folder path'),
           column('Priority', 'read', 'Priority'), column('Assigned To', 'unknown'), column('Estimate', 'unknown'), column('Steps', 'read', 'Steps JSON'),
@@ -222,13 +223,70 @@ describe('ImportCasesSection', () => {
       expect(screen.getByText('3 rows: 0 to create · 2 to update · 1 unchanged · 0 conflicts · 0 duplicates · 0 invalid')).toBeInTheDocument()
     })
 
-    it('shows the sentence of a file that is not a TestRail export', async () => {
-      const sentence = "This XML file is not a TestRail export of test cases. Of XML files, the import reads the one that TestRail's Export to XML writes."
+    it('shows the sentence of a file that is no export the import reads', async () => {
+      const sentence = 'This XML file is not an export of test cases that the import reads. Of XML files, it reads the ones that Export to XML writes in TestRail and in Zephyr Scale.'
       importCases.mockRejectedValueOnce({ response: { status: 422, data: { detail: sentence } } })
       render(<Harness />)
       chooseFile(new File(['<testsuites/>'], 'junit.xml'))
       expect(await screen.findByRole('alert')).toHaveTextContent(sentence)
       expect(screen.queryByRole('button', { name: /^Import \d/ })).toBeNull()
+    })
+  })
+
+  describe('a Zephyr Scale export (TM-1 I5)', () => {
+    const FILE_XML = new File(['<project><testCases/></project>'], 'atm-exporter.xml', { type: 'text/xml' })
+    const column = (name: string, state: string, reads_as: string | null = null) => ({ name, state, reads_as })
+    const answer = (mode = 'create', over: Partial<TestCaseImportResponse> = {}): TestCaseImportResponse => ({
+      project_id: 'p-1', dry_run: true, file_name: FILE_XML.name, format: 'xml', mode,
+      headers: { recognised: ['Key', 'Name', 'Folder', 'Priority', 'Steps'], ignored: ['Status', 'Folders with no test case'], unknown: ['Owner (Zephyr Scale)', 'Field: Browsers'] },
+      mapping_report: {
+        tool: 'Zephyr Scale',
+        columns: [
+          column('Key', 'read', 'External Ref'), column('Name', 'read', 'Title'), column('Folder', 'read', 'Folder path'), column('Status', 'ignored'),
+          column('Priority', 'read', 'Priority'), column('Steps', 'read', 'Steps JSON'), column('Owner (Zephyr Scale)', 'unknown'), column('Field: Browsers', 'unknown'),
+        ],
+        targets: ['Title', 'Priority', 'Owner', 'Tags'],
+        values: [
+          { column: 'Priority', value: 'High', rows: 1, mapped: false, reads_as: 'high' },
+          { column: 'Priority', value: 'Normal', rows: 2, mapped: false, reads_as: 'medium' },
+        ],
+      },
+      summary: { rows: 3, create: 3, duplicate: 0, invalid: 0, created: 0 },
+      rows: [row(1, 'create', { warnings: ['A picture in the text of the case was left out: the file has only its address.'] }), row(2, 'create'), row(3, 'create')],
+      ...over,
+    })
+
+    it('says whose export it is, what its columns and its word for a priority were read as, and what was left out', async () => {
+      importCases.mockResolvedValueOnce(answer())
+      render(<Harness />)
+      chooseFile(FILE_XML)
+      expect(await screen.findByText('3 rows: 3 to create · 0 duplicates · 0 invalid')).toBeInTheDocument()
+      const said = [...(document.querySelector('[data-import-headers]') as HTMLElement).querySelectorAll('p')].map((one) => one.textContent)
+      expect(said).toEqual([
+        ZEPHYR_SCALE_TEXT,
+        'Read: Key as External Ref, Name as Title, Folder as Folder path, Steps as Steps JSON',
+        'Read values: Normal as Medium',
+        'Not imported: Status, Folders with no test case',
+        'Columns not imported: Owner (Zephyr Scale), Field: Browsers',
+      ])
+      expect(screen.getByText('A picture in the text of the case was left out: the file has only its address.')).toBeInTheDocument()
+      // The owner of a case is a Jira user: it is imported when somebody maps it, as any column.
+      fireEvent.click(document.querySelector('[data-import-map-open]') as HTMLElement)
+      expect(await screen.findByLabelText('Import the column Owner (Zephyr Scale) as')).toBeInTheDocument()
+    })
+
+    it('says that an update finds a case by its Zephyr Scale key, instead of the ID and Version help', async () => {
+      importCases.mockResolvedValueOnce(answer())
+        .mockResolvedValueOnce(answer('upsert', { summary: { rows: 3, create: 0, update: 1, unchanged: 2, conflict: 0, duplicate: 0, invalid: 0, created: 0 }, rows: [row(1, 'update', { changed_fields: ['steps'] }), row(2, 'unchanged'), row(3, 'unchanged')] }))
+      render(<Harness />)
+      chooseFile(FILE_XML)
+      expect(await screen.findByText(ZEPHYR_SCALE_TEXT)).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('radio', { name: /^Update existing cases/ }))
+      expect(await screen.findByText(ZEPHYR_SCALE_TEXT_UPSERT)).toBeInTheDocument()
+      expect(importCases).toHaveBeenLastCalledWith('p-1', FILE_XML, true, 'upsert', false)
+      expect(document.querySelector('[data-import-upsert-help]')).toBeNull()
+      expect(screen.queryByText(ZEPHYR_SCALE_TEXT)).toBeNull()
+      expect(screen.queryByText(TESTRAIL_TEXT_UPSERT)).toBeNull()
     })
   })
 
@@ -402,7 +460,7 @@ describe('ImportCasesSection', () => {
 
   it.each([
     [422, { code: 'import_conflict', message: 'The cases changed while the file was being imported: check it again.' }],
-    [400, 'Upload a .csv, .xlsx or .feature file, a TestRail .xml export, or a .zip of feature files.'],
+    [400, 'Upload a .csv, .xlsx or .feature file, an .xml export of TestRail or Zephyr Scale, or a .zip of feature files.'],
   ])('renders the server sentence of a %i in the section', async (status, detail) => {
     const sentence = typeof detail === 'string' ? detail : detail.message
     importCases.mockRejectedValueOnce(httpError(status, detail))

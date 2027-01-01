@@ -5,7 +5,9 @@ import {
   EMPTY_MAPPING, LEAVE_OUT, columnRows, headerKey, isEmptyMapping, mappedLines, mappingArgument, mappingFilters, needsMapping, readAsLines,
   readUnderAnotherName, refusedReport, sameMapping, savedMapping, valueRows, withColumn, withValue,
 } from './importMappingModel'
-import { FEATURE_TEXT, FEATURE_TEXT_UPSERT, TESTRAIL_TEXT, TESTRAIL_TEXT_UPSERT } from './importCasesModel'
+import {
+  FEATURE_TEXT, FEATURE_TEXT_UPSERT, TESTRAIL_TEXT, TESTRAIL_TEXT_UPSERT, toolText, ZEPHYR_SCALE_TEXT, ZEPHYR_SCALE_TEXT_UPSERT,
+} from './importCasesModel'
 
 const column = (name: string, state: string, reads_as: string | null = null) => ({ name, state, reads_as })
 const value = (name: string, text: string, reads_as: string | null, mapped = false, rows = 1) => ({ column: name, value: text, rows, mapped, reads_as })
@@ -134,6 +136,7 @@ it('finds the columns in a refusal', () => {
 
 describe('what a file was read as (TM-1 I5)', () => {
   const TESTRAIL: ImportMappingReport = {
+    tool: 'TestRail',
     columns: [
       column('TestRail ID', 'read', 'External Ref'), column('Title', 'read', 'Title'), column('Section', 'read', 'Folder path'),
       column('priority', 'read', 'Priority'), column('Assigned To', 'mapped', 'Owner'), column('Estimate', 'unknown'),
@@ -159,7 +162,49 @@ describe('what a file was read as (TM-1 I5)', () => {
     expect(readAsLines({ format: 'xml', mode: 'upsert', mapping_report: TESTRAIL }, false)).toEqual([TESTRAIL_TEXT_UPSERT, ...lines])
     expect(readAsLines({ format: 'xml', mapping_report: TESTRAIL }, false)[0]).toBe(TESTRAIL_TEXT)
     expect(readAsLines({ format: 'xml', mode: 'upsert', mapping_report: TESTRAIL }, true)).toEqual(lines.slice(1))
-    expect(readAsLines({ format: 'xml', mapping_report: null }, false)).toEqual([TESTRAIL_TEXT])
+  })
+
+  const ZEPHYR: ImportMappingReport = {
+    tool: 'Zephyr Scale',
+    columns: [column('Key', 'read', 'External Ref'), column('Name', 'read', 'Title'), column('Priority', 'read', 'Priority'), column('Owner (Zephyr Scale)', 'unknown')],
+    targets: ['Title', 'Priority', 'Owner'],
+    values: [
+      value('Priority', 'High', 'high'), value('Priority', 'Normal', 'medium', false, 2), value('Priority', 'Blocker', null),
+      value('Priority', 'Minor', 'low', true), value('Type', 'Smoke & Sanity', 'smoke and sanity'),
+    ],
+  }
+
+  it('says whose export the file is, and how a case of that tool is found again', () => {
+    expect(TESTRAIL_TEXT).toBe('Each case of the TestRail export is one row, in the order of the file. A case that was imported before is left as it is: choose Update existing cases to update its test case.')
+    expect(TESTRAIL_TEXT_UPSERT).toBe('Each case of the TestRail export is one row, in the order of the file. A case that was imported before updates its test case, found by its TestRail ID, in the columns the file has. The rest of the test case stays.')
+    expect(ZEPHYR_SCALE_TEXT).toBe('Each case of the Zephyr Scale export is one row, in the order of the file. A case that was imported before is left as it is: choose Update existing cases to update its test case.')
+    expect(ZEPHYR_SCALE_TEXT_UPSERT).toBe('Each case of the Zephyr Scale export is one row, in the order of the file. A case that was imported before updates its test case, found by its Zephyr Scale key, in the columns the file has. The rest of the test case stays.')
+    expect(readAsLines({ format: 'xml', mode: 'create', mapping_report: ZEPHYR }, false)[0]).toBe(ZEPHYR_SCALE_TEXT)
+    expect(readAsLines({ format: 'xml', mode: 'upsert', mapping_report: ZEPHYR }, false)[0]).toBe(ZEPHYR_SCALE_TEXT_UPSERT)
+    // A check that was stored before the server named the tool, and a tool this page has never heard of, name no ID of a tool.
+    for (const none of [null, undefined, { ...TESTRAIL, tool: undefined }, { ...TESTRAIL, tool: null }, { ...TESTRAIL, tool: '' }]) {
+      expect(readAsLines({ format: 'xml', mode: 'create', mapping_report: none }, false)[0])
+        .toBe('Each case of the export is one row, in the order of the file. A case that was imported before is left as it is: choose Update existing cases to update its test case.')
+      expect(readAsLines({ format: 'xml', mode: 'upsert', mapping_report: none }, false)[0])
+        .toBe('Each case of the export is one row, in the order of the file. A case that was imported before updates its test case, found by its ID in the tool that exported it, in the columns the file has. The rest of the test case stays.')
+    }
+    expect(toolText('Xray', true)).toContain('Each case of the Xray export is one row')
+    expect(toolText('Xray', true)).toContain('found by its ID in the tool that exported it,')
+    // The sentence is the XML file's: a spreadsheet is never said to be a tool's export.
+    expect(readAsLines({ format: 'csv', mode: 'upsert', mapping_report: { ...REPORT, tool: 'Zephyr Scale' } }, false).filter((line) => line.startsWith('Each case'))).toEqual([])
+  })
+
+  it("names a tool's own word for a priority that was read as another one", () => {
+    // Not the word that is TestLookup's own, not the one nothing was made of, not a mapped one (said as mapped), no type.
+    expect(readUnderAnotherName(ZEPHYR)).toEqual(['Read: Key as External Ref, Name as Title', 'Read values: Normal as Medium'])
+    expect(readAsLines({ format: 'xml', mode: 'create', mapping_report: ZEPHYR }, false)).toEqual([
+      ZEPHYR_SCALE_TEXT, 'Read: Key as External Ref, Name as Title', 'Read values: Normal as Medium', 'Mapped values: Minor as Low',
+    ])
+    // The same values in a spreadsheet are read by the words anybody writes: "P1" needs no line of its own.
+    const sheet = { ...REPORT, values: [value('Priority', 'P1', 'high'), value('Priority', 'Normal', 'medium')] }
+    expect(readUnderAnotherName(sheet)).toEqual([])
+    expect(readUnderAnotherName({ ...ZEPHYR, values: [value('Priority', 'normal', 'Normal'), value('Priority', ' MEDIUM ', 'medium')] }))
+      .toEqual(['Read: Key as External Ref, Name as Title'])
   })
 
   it('leaves a spreadsheet and a feature file as they were', () => {

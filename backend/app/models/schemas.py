@@ -6839,6 +6839,7 @@ class ImportMappingReport(BaseModel):
     columns: List[ImportFileColumn]            # the first 200
     targets: List[str]                         # the columns that this import reads, the project's own fields included
     values: List[ImportFileValue]              # the first 200 different ones of each column
+    tool: Optional[str] = None                 # TM-1 I5: whose export an XML file is: "TestRail" or "Zephyr Scale"
 
 
 class ImportDuplicateOf(BaseModel):

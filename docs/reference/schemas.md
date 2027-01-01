@@ -27168,6 +27168,17 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Targets",
       "type": "array"
     },
+    "tool": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Tool"
+    },
     "values": {
       "items": {
         "$ref": "#/components/schemas/ImportFileValue"

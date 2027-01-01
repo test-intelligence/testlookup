@@ -209,10 +209,26 @@ async def import_test_cases(
     ``smoke and sanity``); a priority it does not know needs ``mapping``.
     Section descriptions are not imported, and the answer says so.
 
-    A TestRail case is found again by its TestRail ID. With ``mode=create`` a
-    case that was imported before is a ``duplicate``. With ``mode=upsert`` its
+    A Zephyr Scale XML export (what Export to XML writes on its list of test
+    cases) is read the same way, with Zephyr Scale's own columns. ``Priority``,
+    ``Objective`` and ``Test Data`` are read by their names. ``Key`` is read as
+    External Ref (``zephyr-scale:SHOP-T12``), ``Name`` as Title, ``Folder`` as
+    Folder path with folders on and as Suite without them, ``Component`` as
+    Feature Area, ``Labels`` as Tags, ``Precondition`` as Preconditions,
+    ``Steps`` as Steps JSON (the steps with their expected results, or a step
+    for each line of a script written as one text) and ``Coverage`` (the keys of
+    the issues a case covers) as Requirements while requirement links are on.
+    The data of the steps comes as one text in ``Test Data``. A custom field
+    comes as ``Field: <name>``; anything else a case holds is a column of its
+    own, listed as unknown. Zephyr Scale keeps its texts as HTML: they are read
+    as plain text, and a picture is left out with a warning on its row. Its
+    priority ``Normal`` is read as ``medium`` unless ``mapping`` says otherwise.
+
+    A case of either tool is found again by its ID there. With ``mode=create``
+    a case that was imported before is a ``duplicate``. With ``mode=upsert`` its
     test case is updated with what the file says now, in the columns the file
-    has; it needs no ``ID`` or ``Version``.
+    has; it needs no ``ID`` or ``Version``. ``mapping_report.tool`` says whose
+    export the file is.
     """
     await resolve_project_scope(db, current_user, str(project_id))   # FIRST: before the body is read
     mode = mode.strip().lower() if isinstance(mode, str) else "create"
