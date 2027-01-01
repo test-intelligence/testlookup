@@ -248,7 +248,8 @@ def test_a_replacement_key_finds_the_first_upload(admin, lead, project, new_pers
         "file": accepted(send_file(old, project, raw, "ci-7", commit_hash="c0ffee")),
         "batch": accepted(send_batch(old, project, results, "ci-8", commit_hash="c0ffee")),
     }
-    assert admin.http.delete("keys/" + old.key_id).status_code == 204, "Revoking a key failed"
+    answer = admin.http.delete("keys/" + old.key_id)
+    assert answer.status_code == 204, "Revoking a key failed"
     new = issue(robot, project, ["project:write"])
     for kind, send, content, changed, delivery in (
         ("file", send_file, raw, raw.replace(b"_passed_1", b"_passed_9"), "ci-7"),

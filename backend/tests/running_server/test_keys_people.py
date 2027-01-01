@@ -343,7 +343,8 @@ def test_each_sees_and_revokes_only_their_own_keys(admin, lead, new_project, new
         ("administrator", admin, mine[1]),
         ("administrator", admin, bound),
     ):
-        assert caller.http.delete("keys/" + key.key_id).status_code == 204, f"The {by} may revoke"
+        answer = caller.http.delete("keys/" + key.key_id)
+        assert answer.status_code == 204, f"The {by} may revoke"
         for what, answer in {
             "auth/me": key.get("auth/me"),
             "runs": key.get("runs"),
@@ -388,7 +389,8 @@ def test_a_key_ends_with_its_owners_place_in_the_project(admin, lead, new_projec
                 "batch": send_batch(key, place, batch(PASSED=1)[0]),
             }.items():
                 assert answer.status_code == 403, f"A {role}'s key, {what}: {answer.status_code}"
-    assert admin.http.patch(f"users/{owner.id}/role", json={"role": "QA_ENGINEER"}).status_code == 200, "Restore"
+    answer = admin.http.patch(f"users/{owner.id}/role", json={"role": "QA_ENGINEER"})
+    assert answer.status_code == 200, "Restore"
     assert (runs(lead, project), runs(lead, second)) == ([run], []), "A lowered owner left a run"
 
     gone = admin.http.delete(f"projects/{project}/members/{owner.id}").status_code
@@ -404,7 +406,8 @@ def test_a_key_ends_with_its_owners_place_in_the_project(admin, lead, new_projec
     assert works(far), "A key bound to another project was stopped"
     assert outcomes(other, run) == expected, "Another member's key was stopped"
 
-    assert lead.http.delete("projects/" + project).status_code == 204, "Archiving failed"
+    answer = lead.http.delete("projects/" + project)
+    assert answer.status_code == 204, "Archiving failed"
     try:
         for path in ("auth/me", "runs", "runs/" + run):
             answer = other.get(path).status_code

@@ -59,8 +59,12 @@ class Api:
     """One caller: a signed-in person or a project key."""
 
     def __init__(self, http, key_id=None):
-        self.http = http
+        self.session = http
         self.key_id = key_id
+
+    @property
+    def http(self):
+        return self.session
 
     def get(self, path, **params):
         return self.http.get(path, params=params)

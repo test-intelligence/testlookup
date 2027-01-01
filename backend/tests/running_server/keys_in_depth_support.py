@@ -45,7 +45,7 @@ class Human(Person):
     @property
     def http(self):
         with self.lock:
-            return Person.http.fget(self)
+            return super().http
 
 
 class Crew:
@@ -189,7 +189,7 @@ class Crew:
             (self.made, lambda one: send.patch(f"users/{one}/status", json={"is_active": False})),
         ):
             for _ in range(3):
-                answers = many([lambda one=one: end(one) for one in ones])  # noqa: B023
+                answers = many([lambda one=one, end=end: end(one) for one in ones])
                 ones = [one for one, answer in zip(ones, answers, strict=True) if answer.status_code >= 500]
         self.wire.close()
 

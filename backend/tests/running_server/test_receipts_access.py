@@ -84,7 +84,8 @@ def test_a_revoked_key_leaves_its_uploads_to_the_project(admin, lead, project, n
     assert key.get("ingest/uploads/" + sent[0]["task_id"]).status_code == 200, (
         "A key cannot read the receipt of its own upload"
     )
-    assert admin.http.delete("keys/" + key.key_id).status_code == 204, "Revoking a key failed"
+    answer = admin.http.delete("keys/" + key.key_id)
+    assert answer.status_code == 204, "Revoking a key failed"
     for upload in sent:
         path = "ingest/uploads/" + upload["task_id"]
         for what, answer in {

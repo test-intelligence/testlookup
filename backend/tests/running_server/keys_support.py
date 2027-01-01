@@ -32,7 +32,8 @@ class Person(Api):
     """Someone who signs in with their first request; many only own keys or agents."""
 
     def __init__(self, connect, made, temporary):
-        self.connect, self.session, self.key_id = connect, None, None
+        super().__init__(None)
+        self.connect = connect
         self.id, self.name, self.role = made["id"], made["username"], made["role"]
         self.secret = temporary
 

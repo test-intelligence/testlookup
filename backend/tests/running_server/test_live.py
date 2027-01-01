@@ -292,7 +292,8 @@ def test_a_finished_live_run_holds_everything_that_was_sent(team):
         session.send(*events[start : start + 85])
     wanted = tally(events)
     assert live_counts(team.viewer, team.project, session.run) == wanted, "The last live totals differ from the results"
-    assert session.close().status_code == 204, "Closing a session failed"
+    answer = session.close()
+    assert answer.status_code == 204, "Closing a session failed"
     check_finished(team.viewer, session.run, events, "FAILED", "The finished live run")
 
     # All the views agree.
@@ -388,9 +389,11 @@ def test_a_repeated_batch_is_stored_once(team):
         ]
         for turn, events in enumerate(sent):
             for _ in range(2):
-                assert session.post(events, batches[turn]).status_code in (200, 202), "A batch sent again was refused"
+                answer = session.post(events, batches[turn])
+                assert answer.status_code in (200, 202), "A batch sent again was refused"
         # A late retry of the first batch, after others.
-        assert session.post(sent[0], batches[0]).status_code in (200, 202), "A late retry of a batch was refused"
+        answer = session.post(sent[0], batches[0])
+        assert answer.status_code in (200, 202), "A late retry of a batch was refused"
         everything = sum(sent, [])
         assert live_counts(team.viewer, team.project, session.run) == tally(everything), (
             "A repeated batch shows in the live totals"

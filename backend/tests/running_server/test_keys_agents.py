@@ -356,10 +356,12 @@ def test_an_agent_acts_only_while_grant_and_sponsor_allow(admin, lead, new_proje
         acts(f"while the sponsor is a {role}", False, False)
     answer = other.http.post("stream/ingest", json=event()).status_code
     assert answer == 202, f"The sponsor still holds the grant in another project: {answer}"
-    assert admin.http.patch(member, json={"role": "QA_ENGINEER"}).status_code == 200, "Restore"
+    answer = admin.http.patch(member, json={"role": "QA_ENGINEER"})
+    assert answer.status_code == 200, "Restore"
     acts("after the sponsor's role is back", True, None)
 
-    assert admin.http.delete(member).status_code == 204, "Removing the sponsor failed"
+    answer = admin.http.delete(member)
+    assert answer.status_code == 204, "Removing the sponsor failed"
     for what, answer in {
         "reading": key.get("runs/" + left),
         "listing": key.get("runs", project_id=project),
