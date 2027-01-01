@@ -25,6 +25,9 @@
  *    not imported; "Update existing cases" updates the case that an earlier import made, with no ID or Version help;
  *    an XML file that is no TestRail export says so in the section. A Zephyr Scale XML export is shown the same way,
  *    under its own name: its key finds a case again, and its word for a priority is said with what it was read as.
+ *    Jira's export of Xray's tests is shown as Xray's, with the issues that are no tests counted as left out; its
+ *    Jira key finds a case again. A qTest workbook, which is an Excel file like any other, is shown as qTest's once
+ *    the check says so: each case with the sheet and row it starts on, and its qTest ID finds a case again.
  *
  * Harness: `tests/lib/rollout.ts` (fail closed, pinned clock). Fixtures: `importWorld()` (`fixtures-test-library.ts`).
  */
@@ -51,6 +54,14 @@ import {
   WRONG_PASSWORD_CASE_ID, ZEPHYR_CASE_DIFFERS, ZEPHYR_FILE, ZEPHYR_FOLDERS, ZEPHYR_LEFT_OUT, ZEPHYR_NOT_IMPORTED, ZEPHYR_PICTURE, ZEPHYR_READ,
   ZEPHYR_READ_VALUES, ZEPHYR_TEXT, ZEPHYR_TEXT_UPSERT, ZEPHYR_XML, zephyrAnswer,
 } from '../visual/production/fixtures-zephyr-scale-import'
+import {
+  LATE_RETURN_CASE_ID, XRAY_FILE, XRAY_FOLDERS, XRAY_LEFT_OUT, XRAY_NO_STEP_TEXT, XRAY_NOT_IMPORTED, XRAY_PICTURE, XRAY_READ,
+  XRAY_READ_VALUES, XRAY_SAME_CASE, XRAY_TEXT, XRAY_TEXT_UPSERT, XRAY_XML, xrayAnswer,
+} from '../visual/production/fixtures-xray-import'
+import {
+  PAY_BY_CARD_CASE_ID, QTEST_BYTES, QTEST_FILE, QTEST_FOLDERS, QTEST_LEFT_OUT, QTEST_NO_STEP_TEXT, QTEST_NOT_IMPORTED, QTEST_PLACES,
+  QTEST_READ, QTEST_READ_VALUES, QTEST_SAME_CASE, QTEST_TEXT, QTEST_TEXT_UPSERT, QTEST_TYPE, qtestAnswer,
+} from '../visual/production/fixtures-qtest-import'
 import {
   CASE_IMPORTS_API,
   CASES_API,
@@ -333,7 +344,7 @@ test('TM-1 I5 a Zephyr Scale export is shown under its own name, with its word f
   const { world, api, errors } = await open(page, 'TESTER', { answer: (mode, applied) => zephyrAnswer(mode, applied) })
   await importButton(page).click()
   const form = section(page)
-  await expect(form).toContainText('CSV (UTF-8), Excel or an XML export of TestRail or Zephyr Scale, up to 50 MB and 50,000 rows')
+  await expect(form).toContainText('CSV (UTF-8), Excel (a qTest export too) or an XML export of TestRail, Zephyr Scale or Xray, up to 50 MB and 50,000 rows')
   await form.locator('[data-import-file]').setInputFiles({ name: ZEPHYR_FILE, mimeType: 'text/xml', buffer: Buffer.from(ZEPHYR_XML, 'utf8') })
   await expect(form.locator('[data-import-summary]')).toHaveText('4 rows: 3 to create · 1 duplicate · 0 invalid')
   await expect(form.locator('[data-import-headers] p')).toHaveText([ZEPHYR_TEXT, ZEPHYR_READ, ZEPHYR_READ_VALUES, ZEPHYR_LEFT_OUT, ZEPHYR_NOT_IMPORTED])
@@ -362,8 +373,81 @@ test('TM-1 I5 a Zephyr Scale export is shown under its own name, with its word f
   assertHermetic(api, errors)
 })
 
+test("TM-1 I5 Jira's export of Xray's tests is shown as Xray's, with the other issues left out, and updates the case it made before", async ({ page }) => {
+  const { world, api, errors } = await open(page, 'TESTER', { answer: (mode, applied) => xrayAnswer(mode, applied) })
+  await importButton(page).click()
+  const form = section(page)
+  await form.locator('[data-import-file]').setInputFiles({ name: XRAY_FILE, mimeType: 'text/xml', buffer: Buffer.from(XRAY_XML, 'utf8') })
+  await expect(form.locator('[data-import-summary]')).toHaveText('3 rows: 2 to create · 1 duplicate · 0 invalid')
+  // The story, the precondition and the test set of the search are counted in the line of what was not imported.
+  await expect(form.locator('[data-import-headers] p')).toHaveText([XRAY_TEXT, XRAY_READ, XRAY_READ_VALUES, XRAY_LEFT_OUT, XRAY_NOT_IMPORTED])
+  await expect(form.locator('[data-import-folders]')).toHaveText(XRAY_FOLDERS)
+  await expect(form.locator('[data-import-row="2"]')).toContainText(XRAY_SAME_CASE)
+  await expect(form.locator('[data-import-row="3"]')).toContainText(XRAY_PICTURE)
+  await expect(form.locator('[data-import-row="3"]')).toContainText(XRAY_NO_STEP_TEXT)
+  // A test has no line in the file to show: only a row of a workbook or of several feature files has a place.
+  await expect(form.locator('[data-import-source]')).toHaveCount(0)
+  // Highest is Jira's word: the step shows what it is read as, and the assignee can be made the owner.
+  await form.getByRole('button', { name: 'Map columns and values' }).click()
+  await expect(form.getByLabel('Import the column Assignee as')).toBeVisible()
+  await form.getByRole('button', { name: 'Show all columns and values', exact: true }).click()
+  await expect(form.getByLabel('Import the priority Highest as').locator('option:checked')).toHaveText('Critical')
+  await form.locator('[data-import-mapping]').getByRole('button', { name: 'Hide', exact: true }).click()
+
+  await form.getByRole('radio', { name: /^Update existing cases/ }).check()
+  await expect(form.locator('[data-import-summary]')).toHaveText('3 rows: 2 to create · 1 to update · 0 unchanged · 0 conflicts · 0 duplicates · 0 invalid')
+  await expect(form.locator('[data-import-headers] p').first()).toHaveText(XRAY_TEXT_UPSERT)
+  await expect(form.locator('[data-import-upsert-help]')).toHaveCount(0)
+  await expect(form.locator('[data-import-row="2"]')).toContainText("Status 'Done' is not applied: the case keeps the status it has.")
+
+  await form.getByRole('button', { name: 'Update 1 and add 2 cases', exact: true }).click()
+  await expect(form.locator('[data-import-summary]')).toHaveText('2 cases imported as Draft. 1 case updated.')
+  await expect(form.locator('[data-import-headers] p')).toHaveText([XRAY_LEFT_OUT, XRAY_NOT_IMPORTED])
+  await networkQuiet(page, api)
+  expect(importPosts(world).map((one) => (one.body as { fileName: string }).fileName)).toEqual(Array(3).fill(XRAY_FILE))
+  await form.getByRole('button', { name: 'A return after 30 days is refused', exact: true }).click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('case')).toBe(LATE_RETURN_CASE_ID)
+  assertHermetic(api, errors)
+})
+
+test('TM-1 I5 a qTest workbook is shown as qTest\'s once it is checked, each case with its sheet and row, and updates the cases it made before', async ({ page }) => {
+  const { world, api, errors } = await open(page, 'TESTER', { answer: (mode, applied) => qtestAnswer(mode, applied) })
+  await importButton(page).click()
+  const form = section(page)
+  await form.locator('[data-import-file]').setInputFiles({ name: QTEST_FILE, mimeType: QTEST_TYPE, buffer: Buffer.from(QTEST_BYTES, 'latin1') })
+  await expect(form.locator('[data-import-summary]')).toHaveText('4 rows: 2 to create · 2 duplicates · 0 invalid')
+  await expect(form.locator('[data-import-headers] p')).toHaveText([QTEST_TEXT, QTEST_READ, QTEST_READ_VALUES, QTEST_LEFT_OUT, QTEST_NOT_IMPORTED])
+  await expect(form.locator('[data-import-folders]')).toHaveText(QTEST_FOLDERS)
+  // A case is several rows of a sheet: each row of the check says where its case starts.
+  await expect(form.locator('[data-import-source]')).toHaveText(QTEST_PLACES)
+  await expect(form.locator('[data-import-row="1"]')).toContainText(QTEST_NO_STEP_TEXT)
+  await expect(form.locator('[data-import-row="3"]')).toContainText(QTEST_SAME_CASE)
+  await form.getByRole('button', { name: 'Map columns and values' }).click()
+  await expect(form.getByLabel('Import the column Assigned To as')).toBeVisible()
+  await form.getByRole('button', { name: 'Show all columns and values', exact: true }).click()
+  await expect(form.getByLabel('Import the priority Urgent as').locator('option:checked')).toHaveText('Critical')
+  await expect(form.getByLabel('Import the priority Undecided as').locator('option:checked')).toHaveText('Medium')
+  await form.locator('[data-import-mapping]').getByRole('button', { name: 'Hide', exact: true }).click()
+
+  // The file needs no ID or Version column: the help for a spreadsheet is not shown for it.
+  await form.getByRole('radio', { name: /^Update existing cases/ }).check()
+  await expect(form.locator('[data-import-summary]')).toHaveText('4 rows: 2 to create · 1 to update · 1 unchanged · 0 conflicts · 0 duplicates · 0 invalid')
+  await expect(form.locator('[data-import-headers] p').first()).toHaveText(QTEST_TEXT_UPSERT)
+  await expect(form.locator('[data-import-upsert-help]')).toHaveCount(0)
+  await expect(form.locator('[data-import-source]')).toHaveText(QTEST_PLACES)
+
+  await form.getByRole('button', { name: 'Update 1 and add 2 cases', exact: true }).click()
+  await expect(form.locator('[data-import-summary]')).toHaveText('2 cases imported as Draft. 1 case updated. 1 row had no changes.')
+  await expect(form.locator('[data-import-headers] p')).toHaveText([QTEST_LEFT_OUT, QTEST_NOT_IMPORTED])
+  await networkQuiet(page, api)
+  expect(importPosts(world).map((one) => (one.body as { fileName: string }).fileName)).toEqual(Array(3).fill(QTEST_FILE))
+  await form.getByRole('button', { name: 'Pay by card', exact: true }).click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('case')).toBe(PAY_BY_CARD_CASE_ID)
+  assertHermetic(api, errors)
+})
+
 test('TM-1 I5 an XML file that is no export the import reads says so in the section', async ({ page }) => {
-  const sentence = 'This XML file is not an export of test cases that the import reads. Of XML files, it reads the ones that Export to XML writes in TestRail and in Zephyr Scale.'
+  const sentence = "This XML file is not an export of test cases that the import reads. Of XML files, it reads the ones that Export to XML writes in TestRail and in Zephyr Scale, and the one that Jira's XML export writes of Xray's tests."
   const { api, errors } = await open(page, 'TESTER', { refuse: { status: 422, detail: sentence } })
   await importButton(page).click()
   const form = section(page)

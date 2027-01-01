@@ -396,18 +396,22 @@ def _count(number: Any, one: str, many: str) -> str:
     "testlookup cases import cases.csv -p Payments --update --partial -o json",
     "testlookup cases import testrail-export.xml -p Payments --update",
     "testlookup cases import zephyr-scale-export.xml -p Payments --dry-run",
+    "testlookup cases import xray-export.xml -p Payments --dry-run",
+    "testlookup cases import qtest-export.xlsx -p Payments --update",
 ))
 def import_cases(
     file: Path = typer.Argument(
         ..., exists=True, readable=True,
-        help="A .csv, .xlsx or Gherkin .feature file, or the .xml export of TestRail or Zephyr Scale, as the page's Import takes it; "
+        help="A .csv, .xlsx or Gherkin .feature file, the .xml export of TestRail, Zephyr Scale or Xray, or the .xlsx export of qTest, "
+             "as the page's Import takes it; "
              "or a folder of feature files, or a .zip of them.",
     ),
     project: str = typer.Option(..., "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name (required)."),
     update: bool = typer.Option(
         False, "--update",
         help="Also update the case that a row's ID column names, when its Version column is the case's version. "
-             "A scenario of a feature file, or a case of a TestRail or Zephyr Scale export, updates the case that an earlier import made of it. "
+             "A scenario of a feature file, or a case of a TestRail, Zephyr Scale, Xray or qTest export, updates the case that an earlier "
+             "import made of it. "
              "Without it every row is a new case.",
     ),
     apply_status: bool = typer.Option(
@@ -442,7 +446,7 @@ def import_cases(
     legacy_format: Optional[str] = _LEGACY_FORMAT,
     profile_name: str = _PROFILE,
 ):
-    """Import test cases from a CSV or Excel file, an XML export of TestRail or Zephyr Scale, or Gherkin feature files (one, a folder or a .zip). New cases are drafts unless --apply-status is given; a row whose case the project already has is skipped."""
+    """Import test cases from a CSV or Excel file, an export of TestRail, Zephyr Scale, Xray or qTest, or Gherkin feature files (one, a folder or a .zip). New cases are drafts unless --apply-status is given; a row whose case the project already has is skipped."""
     output_format = options.resolve_output(output_format, as_json, legacy_format)
     _check_format(output_format)
     upload = file                                          # a folder is sent as one .zip of its feature files

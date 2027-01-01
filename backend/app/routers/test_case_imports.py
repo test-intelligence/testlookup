@@ -185,8 +185,8 @@ async def start_case_import(
 
     The columns, ``mode``, ``apply_status`` and ``mapping`` are those of ``POST /cases/import``;
     the import that follows the check uses the same mapping. A Gherkin file can be at most 5 MB, and
-    the feature files of a ``.zip`` at most 20 MB together. An XML export of TestRail or Zephyr Scale is read as there;
-    an ``.xml`` file that is something else is refused at once (422).
+    the feature files of a ``.zip`` at most 20 MB together. An XML export of TestRail, Zephyr Scale or Xray and a
+    qTest workbook are read as there; an ``.xml`` file that is something else is refused at once (422).
     The answer is the check. Read it until ``status`` is ``checked``, look at its
     rows, then apply it. A check that nobody applies is removed after 24 hours.
     """

@@ -6,7 +6,7 @@ import {
   readUnderAnotherName, refusedReport, sameMapping, savedMapping, valueRows, withColumn, withValue,
 } from './importMappingModel'
 import {
-  FEATURE_TEXT, FEATURE_TEXT_UPSERT, TESTRAIL_TEXT, TESTRAIL_TEXT_UPSERT, toolText, ZEPHYR_SCALE_TEXT, ZEPHYR_SCALE_TEXT_UPSERT,
+  FEATURE_TEXT, FEATURE_TEXT_UPSERT, ofTool, TESTRAIL_TEXT, TESTRAIL_TEXT_UPSERT, toolText, ZEPHYR_SCALE_TEXT, ZEPHYR_SCALE_TEXT_UPSERT,
 } from './importCasesModel'
 
 const column = (name: string, state: string, reads_as: string | null = null) => ({ name, state, reads_as })
@@ -188,10 +188,24 @@ describe('what a file was read as (TM-1 I5)', () => {
       expect(readAsLines({ format: 'xml', mode: 'upsert', mapping_report: none }, false)[0])
         .toBe('Each case of the export is one row, in the order of the file. A case that was imported before updates its test case, found by its ID in the tool that exported it, in the columns the file has. The rest of the test case stays.')
     }
-    expect(toolText('Xray', true)).toContain('Each case of the Xray export is one row')
-    expect(toolText('Xray', true)).toContain('found by its ID in the tool that exported it,')
-    // The sentence is the XML file's: a spreadsheet is never said to be a tool's export.
-    expect(readAsLines({ format: 'csv', mode: 'upsert', mapping_report: { ...REPORT, tool: 'Zephyr Scale' } }, false).filter((line) => line.startsWith('Each case'))).toEqual([])
+    expect(toolText('PractiTest', true)).toContain('Each case of the PractiTest export is one row')
+    expect(toolText('PractiTest', true)).toContain('found by its ID in the tool that exported it,')
+    // A test of Xray or of Zephyr Squad is a Jira issue, whichever name the file is given.
+    for (const tool of ['Xray', 'Zephyr Squad', 'Jira']) {
+      expect(toolText(tool, true)).toBe(`Each case of the ${tool} export is one row, in the order of the file. A case that was imported before updates its test case, found by its Jira key, in the columns the file has. The rest of the test case stays.`)
+    }
+    expect(toolText('qTest', true)).toContain('found by its qTest ID,')
+    // A qTest export is a workbook: the tool the server names is what says that it is one.
+    expect(readAsLines({ format: 'xlsx', mode: 'create', mapping_report: { ...REPORT, tool: 'qTest' } }, false)[0]).toBe(toolText('qTest', false))
+    expect(readAsLines({ format: 'xlsx', mode: 'upsert', mapping_report: { ...REPORT, tool: 'qTest' } }, false)[0]).toBe(toolText('qTest', true))
+    expect(readAsLines({ format: 'xlsx', mode: 'upsert', mapping_report: { ...REPORT, tool: 'qTest' } }, true).filter((line) => line.startsWith('Each case'))).toEqual([])
+    // A spreadsheet that names no tool is never said to be a tool's export.
+    for (const none of [REPORT, { ...REPORT, tool: null }, { ...REPORT, tool: '' }, null]) {
+      for (const format of ['csv', 'xlsx']) {
+        expect(readAsLines({ format, mode: 'upsert', mapping_report: none }, false).filter((line) => line.startsWith('Each case'))).toEqual([])
+      }
+    }
+    expect([ofTool('xml', null), ofTool('xlsx', 'qTest'), ofTool('xlsx', null), ofTool('xlsx', ''), ofTool('csv', undefined), ofTool(undefined, undefined)]).toEqual([true, true, false, false, false, false])
   })
 
   it("names a tool's own word for a priority that was read as another one", () => {

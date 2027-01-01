@@ -6,6 +6,7 @@ column names its columns and the option that says which one is the title; column
 
 TM-1 I5: the columns of a TestRail export that were read under a TestLookup name are said, with what each was read as.
 So is the tool whose export the file is, and a priority of Zephyr Scale that was read as another word.
+An export of Xray's tests and a qTest workbook are said the same way; a qTest case is named by its sheet and row.
 """
 from __future__ import annotations
 
@@ -67,8 +68,8 @@ def server(monkeypatch):
             if state["direct"]:
                 return httpx.Response(422, json={"detail": state["direct"]})
             dry = request.url.params["dry_run"] == "true"
-            return httpx.Response(200, json={"dry_run": dry, "summary": _summary(create=2, created=0 if dry else 2), "rows": [], "headers": state["headers"],
-                                             "mapping_report": state.get("report")})
+            return httpx.Response(200, json={"dry_run": dry, "summary": _summary(create=2, created=0 if dry else 2), "rows": state.get("rows") or [],
+                                             "headers": state["headers"], "mapping_report": state.get("report"), **state.get("answer", {})})
         if (method, path) == ("POST", JOBS):
             state["sent"].append(_mapping(request.content))
             return httpx.Response(202, json=state["jobs"].pop(0))
@@ -254,12 +255,71 @@ def test_a_zephyr_scale_export_says_whose_it_is_and_which_priority_was_read_as_a
     assert "This column is not imported: Owner (Zephyr Scale)." in said
 
 
+XRAY = {"tool": "Xray", "targets": ["Title"], "columns": [
+    {"name": "Key", "state": "read", "reads_as": "External Ref"}, {"name": "Summary", "state": "read", "reads_as": "Title"},
+    {"name": "Priority", "state": "read", "reads_as": "Priority"}, {"name": "Test Type", "state": "read", "reads_as": "Type"},
+    {"name": "Steps", "state": "read", "reads_as": "Steps JSON"}, {"name": "Assignee", "state": "unknown", "reads_as": None},
+], "values": [
+    {"column": "Priority", "value": "Highest", "rows": 1, "mapped": False, "reads_as": "critical"},
+    {"column": "Priority", "value": "Medium", "rows": 1, "mapped": False, "reads_as": "medium"},
+    {"column": "Priority", "value": "Minor", "rows": 2, "mapped": False, "reads_as": "low"},
+]}
+
+
+def test_an_export_of_xrays_tests_says_whose_it_is_and_what_jiras_words_were_read_as(server, tmp_path):
+    server["report"] = XRAY
+    server["headers"] = {"ignored": ["Status", "Issues that are not tests: 2 (Bug, Story)"], "unknown": ["Assignee"]}
+    export = tmp_path / "SearchRequest.xml"
+    export.write_text("<rss><channel/></rss>", encoding="utf-8")
+    result = CliRunner().invoke(app, ["cases", "import", str(export), "-p", P1, "--dry-run"])
+    said = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", result.output).split())
+    assert result.exit_code == 0, said
+    assert "The file is an export of Xray: each of its cases is one row." in said
+    assert "Read: Key as External Ref, Summary as Title, Test Type as Type, Steps as Steps JSON." in said
+    assert 'Read values: Highest as critical, Minor as low. --map-value "Priority:Highest=..." reads one as something else.' in said
+    assert "This column is not imported: Assignee." in said
+
+
+QTEST = {"tool": "qTest", "targets": ["Title"], "columns": [
+    {"name": "Name", "state": "read", "reads_as": "Title"}, {"name": "Id", "state": "read", "reads_as": "External Ref"},
+    {"name": "Priority", "state": "read", "reads_as": "Priority"}, {"name": "Test Steps", "state": "read", "reads_as": "Steps JSON"},
+    {"name": "Module", "state": "read", "reads_as": "Folder path"}, {"name": "Assigned To", "state": "unknown", "reads_as": None},
+], "values": [
+    {"column": "Priority", "value": "Urgent", "rows": 1, "mapped": False, "reads_as": "critical"},
+    {"column": "Priority", "value": "Low", "rows": 1, "mapped": False, "reads_as": "low"},
+]}
+
+
+def test_a_qtest_workbook_says_whose_it_is_and_names_the_sheet_and_row_of_a_case(server, tmp_path):
+    """It is an .xlsx like any spreadsheet: that it is qTest's, and where each case starts, is the server's to say."""
+    server["report"], server["headers"] = QTEST, {"unknown": ["Assigned To"]}
+    server["answer"] = {"format": "xlsx", "mode": "upsert"}
+    server["rows"] = [
+        {"row": 1, "outcome": "update", "title": "Open the home page", "reasons": [], "warnings": [], "changed_fields": ["priority"],
+         "changes": [{"field": "priority", "label": "Priority", "before": "medium", "after": "critical"}],
+         "source_file": "MD-2 Homepage, row 2", "source_line": None},
+        {"row": 2, "outcome": "invalid", "title": None, "reasons": ["Title is required."], "warnings": [],
+         "source_file": "MD-3 Checkout, row 9", "source_line": None},
+    ]
+    workbook = tmp_path / "Test Cases.xlsx"
+    workbook.write_bytes(b"PK")
+    result = CliRunner().invoke(app, ["cases", "import", str(workbook), "-p", P1, "--update", "--dry-run"])
+    said = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", result.output).split())
+    assert "The file is an export of qTest: each of its cases is one row." in said
+    assert "Read: Name as Title, Id as External Ref, Test Steps as Steps JSON, Module as Folder path." in said
+    assert 'Read values: Urgent as critical. --map-value "Priority:Urgent=..." reads one as something else.' in said
+    # A case is several rows of a sheet: it is named by where it starts there, not by its number in the file.
+    assert "MD-2 Homepage, row 2 (Open the home page): Priority: medium -> critical" in said
+    assert "MD-3 Checkout, row 9: Title is required." in said
+    assert "Row 1" not in said and "Row 2" not in said
+
+
 def test_the_tool_of_an_export_is_said_as_the_server_names_it(server, run):
     """The name is the server's: a tool this version has never heard of is still named, and a file of no tool has none."""
     server["report"] = {**TESTRAIL, "tool": "TestRail"}
     assert "The file is an export of TestRail: each of its cases is one row." in run()[1]
-    server["report"] = {**TESTRAIL, "tool": "Xray"}
-    assert "The file is an export of Xray: " in run()[1]
+    server["report"] = {**TESTRAIL, "tool": "PractiTest"}
+    assert "The file is an export of PractiTest: " in run()[1]
     for absent in ({**TESTRAIL, "tool": None}, {**TESTRAIL, "tool": "  "}, {**TESTRAIL, "tool": 7}, TESTRAIL):
         server["report"] = absent
         assert "The file is an export" not in run()[1]

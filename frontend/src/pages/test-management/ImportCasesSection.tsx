@@ -30,10 +30,11 @@
  * Several feature files, or a folder of them, are packed into one `.zip` here
  * (`featureArchive`) and go the same way; their rows say which file and line they are from.
  *
- * TM-1 I5: the `.xml` export of TestRail or Zephyr Scale is read by the server as a sheet whose rows are the
- * export's cases. The preview says whose export it is, what the tool's columns were read as and which were not
- * imported; those can be mapped like any column. An update finds a case by its ID in that tool, so the ID and
- * Version help is not shown for it.
+ * TM-1 I5: the `.xml` export of TestRail, Zephyr Scale or Xray is read by the server as a sheet whose rows are the
+ * export's cases, and so is a qTest workbook. The preview says whose export it is, what the tool's columns were
+ * read as and which were not imported; those can be mapped like any column. An update finds a case by its ID in
+ * that tool, so the ID and Version help is not shown for it: for an `.xml` file from the start, for a workbook once
+ * its check has said that it is qTest's.
  *
  * TM-1 I7: under the form, the project's earlier imports with their report and
  * **Undo** (`EarlierImports`).
@@ -287,6 +288,9 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
   const busy = phase === 'checking' || phase === 'uploading' || phase === 'applying' || jobLive || stepping
   // A check found on return has no file here: it says what it was started with, and is not checked again.
   const adopted = job && !file ? job : null
+  // Whose export a check took the chosen file for. A workbook is only known as a tool's once it was checked; the
+  // report of that check stays while the same file is checked again under another mode.
+  const checkedTool = (adopted ? adopted.mapping_report?.tool : report?.tool) ?? null
   const shownMode = adopted ? modeOf(adopted) : mode
   const shownStatus = adopted ? adopted.apply_status : applyStatus
 
@@ -365,7 +369,7 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
             </label>
           ))}
         </fieldset>
-        {shownMode === 'upsert' && !isFeatureFile(file?.name ?? adopted?.file_name) && !isToolExport(file?.name ?? adopted?.file_name) && (
+        {shownMode === 'upsert' && !isFeatureFile(file?.name ?? adopted?.file_name) && !isToolExport(file?.name ?? adopted?.file_name, checkedTool) && (
           <p data-import-upsert-help="" className="mx-0 text-xs text-[var(--color-text-muted)]">{IMPORT_UPSERT_TEXT}</p>
         )}
         {isAdmin && (
@@ -463,6 +467,7 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
             <ImportRows
               format={result.format}
               archive={isArchive(result.file_name)}
+              tool={result.mapping_report?.tool}
               headers={result.headers}
               mapped={readAsLines(result, applied)}
               mapping={mapButton}

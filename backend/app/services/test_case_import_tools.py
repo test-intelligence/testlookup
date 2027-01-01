@@ -10,7 +10,9 @@ them (:attr:`Sheet.reads`), and what the file holds that no column does.
 A tool's file is told by what it holds, not by its name: an ``.xml`` file is
 the export of the tool whose outermost element it has (:data:`ROOTS`). An
 adapter refuses a file that has its outermost element and is another
-program's (:class:`NotThisTool`).
+program's (:class:`NotThisTool`). A workbook is a tool's when the columns of
+its first sheet say so (:func:`open_workbook`); any other workbook is read as
+the spreadsheet it is.
 
 Pure: nothing here reads or writes the database, and no log line is written.
 """
@@ -21,7 +23,7 @@ import io
 import re
 from dataclasses import dataclass, field, replace
 from types import ModuleType
-from typing import Iterator, Mapping, Optional
+from typing import Any, Callable, Iterator, Mapping, Optional, Sequence
 
 from defusedxml import ElementTree
 from fastapi import HTTPException
@@ -29,7 +31,7 @@ from fastapi import HTTPException
 from app.core.test_library_vocab import IMPORT_XML_NO_CASE, IMPORT_XML_UNKNOWN, IMPORT_XML_UNREADABLE
 
 #: The outermost element of an XML file -> the adapter that reads it.
-ROOTS: dict[str, str] = {"suite": "testrail", "sections": "testrail", "project": "zephyr_scale"}
+ROOTS: dict[str, str] = {"suite": "testrail", "sections": "testrail", "project": "zephyr_scale", "rss": "xray"}
 #: What a parser raises for a file that is no XML, has a document type definition or an entity, or names an
 #: encoding nobody knows.
 PARSE_ERRORS = (SyntaxError, ValueError, LookupError)
@@ -66,6 +68,9 @@ class Sheet:
     label: str = ""
     #: Column -> one of the tool's own words in it (``header_key``) -> what it is read as when nobody maps it.
     words: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    #: Case number -> where in the file it is, when its number does not say (a workbook's sheet and row). Filled
+    #: as the rows are read.
+    places: dict[int, str] = field(default_factory=dict)
 
 
 def type_like(text: str) -> Optional[str]:
@@ -110,6 +115,10 @@ def _adapter(root: Optional[str]) -> Optional[ModuleType]:
         from app.services import test_case_import_zephyr_scale
 
         return test_case_import_zephyr_scale
+    if tool == "xray":
+        from app.services import test_case_import_xray
+
+        return test_case_import_xray
     return None
 
 
@@ -150,6 +159,15 @@ def _guarded(rows: Iterator[list[str]]) -> Iterator[list[str]]:
         yield from rows
     except Unreadable:
         raise HTTPException(status_code=422, detail=IMPORT_XML_UNREADABLE) from None
+
+
+def open_workbook(sheets: Sequence[tuple[str, Callable[[], Any]]]) -> Optional[Sheet]:
+    """A workbook that a tool wrote as a sheet of its cases; ``None`` for any other workbook, which is read as it is.
+
+    ``sheets``: each sheet's name, and a call that gives its rows from the first one, as texts."""
+    from app.services import test_case_import_qtest
+
+    return test_case_import_qtest.read(sheets)
 
 
 def no_case() -> HTTPException:

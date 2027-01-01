@@ -739,6 +739,9 @@ testlookup cases import testrail-export.xml --project "Checkout Service" --dry-r
 testlookup cases import testrail-export.xml --project "Checkout Service" --update --map "Assigned To=Owner"
 # A Zephyr Scale export (Export to XML), read the same way
 testlookup cases import zephyr-scale-export.xml --project "Checkout Service" --dry-run
+# Xray's tests (Jira's Export, XML on a list of issues) and a qTest workbook (Test Case Detail report, unzipped)
+testlookup cases import xray-export.xml --project "Checkout Service" --dry-run
+testlookup cases import qtest-export.xlsx --project "Checkout Service" --update
 ```
 
 - **`create`** takes `--title`, `--objective`, `--description`, `--preconditions`, `--step`, `--expected-result`,
@@ -751,8 +754,8 @@ testlookup cases import zephyr-scale-export.xml --project "Checkout Service" --d
 - An edit never changes the status. Review requests, approvals, status changes and deleting stay on the page.
 - **`--file`** also takes `external_ref`, the case's ID in another system, such as `testrail:C1234`. `cases get`
   prints it.
-- **`import`** reads the `.csv`, `.xlsx` or Gherkin `.feature` file, or the `.xml` export of TestRail or Zephyr Scale,
-  that the page's **Import** reads, or a folder or `.zip` of feature files. It checks the whole file first. If a row cannot be saved it lists the rows with their reasons, imports nothing and exits `2`;
+- **`import`** reads the `.csv`, `.xlsx` or Gherkin `.feature` file, the `.xml` export of TestRail, Zephyr Scale or Xray,
+  or the `.xlsx` export of qTest, that the page's **Import** reads, or a folder or `.zip` of feature files. It checks the whole file first. If a row cannot be saved it lists the rows with their reasons, imports nothing and exits `2`;
   `--partial` imports the others. A case the project already has is skipped. With `--update`, a row whose **ID**
   names a case changes that case if its **Version** is still the current one, and `--dry-run` prints the old and the
   new value of each field that would change.
@@ -785,6 +788,24 @@ testlookup cases import zephyr-scale-export.xml --project "Checkout Service" --d
   row. Not imported unless `--map` names them: `Owner (Zephyr Scale)` (a Jira user, who is seldom a TestLookup
   user), the project's own fields (`Field: ...`) and every other element of a case, each a column of its own.
   `--update` finds a case again by its key. The Excel export has a row for each step: use the XML export.
+- **Xray's tests** are Jira issues: search for them in Jira Server or Data Center and choose **Export**, **XML**. The
+  command says whose tests the file holds (`Xray`, `Zephyr Squad`, or `Jira`). It reads `Key` as External Ref
+  (`jira:SHOP-12`), `Summary` as Title, `Test Repository Path` as Folder path (as Suite in a project without folders),
+  `Test Type` as Type, `Component` as Feature Area, `Labels` as Tags, `Coverage` (the issues the test is linked to as
+  **tests**) as Requirements and `Steps` as Steps JSON. Jira's priorities are read as TestLookup's (`Highest` and
+  `Blocker` as critical, `Major` as high, `Minor`, `Trivial` and `Lowest` as low), and the command says so. Issues that
+  are not tests are left out and counted. Not imported unless `--map` names them: `Assignee` and `Reporter` (the
+  username, where the file has one; `--map "Assignee=Owner"` works when it is a username or e-mail address here),
+  `Environment`, the versions, the other links and Jira's own fields (`Field: ...`). Xray for Jira Cloud keeps the steps
+  outside the issue, so its tests are imported without steps. `--update` finds a test again by its key.
+- **A qTest workbook** is the `.xlsx` of qTest Manager's **Test Case Detail** report. qTest downloads it in a `.zip`:
+  unzip it first, and save an `.xls` file as `.xlsx`. A case is several rows there, one for each step; the command reads
+  them as one case and names a case by its sheet and row (`MD-2 Homepage, row 5`). It reads `Id` as External Ref
+  (`qtest:TC-7`), `Name` as Title, the module of the sheet as Folder path (as Suite in a project without folders),
+  `Precondition` as Preconditions and the step rows as Steps JSON. The priority `Urgent` is read as critical and
+  `Undecided` as medium. Not imported unless `--map` names them: `Assigned To`, `Attachments`, `Version (qTest)` and
+  the qTest project's own fields (`Field: ...`). `--update` finds a case again by its qTest ID. Any other workbook is
+  read as before: its first sheet, a row for each case.
 - A file above 2,000 rows or 5 MB, or feature files above 1 MB together, is **imported in the background**, up to 50,000 rows and 50 MB: the command says so,
   waits for the check and the import (`--timeout`, 1800 seconds) and prints the same result. `--background` does it for
   a smaller file. If the time is up during the import, the command exits `6` and the import goes on; **Import** on the
