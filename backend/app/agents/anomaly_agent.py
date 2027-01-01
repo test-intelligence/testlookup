@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import structlog
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.base import BaseAgent
@@ -35,6 +35,7 @@ from app.models.agent_contracts import (
     validate_agent_contract,
 )
 from app.models.postgres import LaunchStatus, TestCase, TestCaseHistory, TestRun, TestStatus
+from app.services.analytics_scope import same_primary_suite_clause
 from app.services.flaky_signals import count_flips
 from app.services.llm_factory import get_llm
 from app.services.prompt_registry import get_prompt_text
@@ -345,15 +346,7 @@ class AnomalyDetectionAgent(BaseAgent):
         Requires ANOMALY_MIN_HISTORY_RUNS prior runs before flagging anything.
         """
         limit = settings.ANOMALY_MIN_HISTORY_RUNS
-        # A pass rate covers the entire run. A single test in common with
-        # another run's secondary suite does not make its totals comparable.
-        # Blank and absent labels have no baseline, just like the Analysis tab.
-        label = func.lower(func.trim(TestRun.primary_suite_name))
-        current_suite = (
-            select(func.nullif(label, ""))
-            .where(TestRun.project_id == project_id, TestRun.id == current_run_id)
-            .scalar_subquery()
-        )
+        same_suite = same_primary_suite_clause(project_id, current_run_id)
 
         async def _query(with_branch: bool) -> list:
             q = (
@@ -362,7 +355,7 @@ class AnomalyDetectionAgent(BaseAgent):
                     TestRun.project_id == project_id,
                     TestRun.id != current_run_id,
                     TestRun.status != LaunchStatus.IN_PROGRESS,
-                    label == current_suite,
+                    same_suite,
                     TestRun.pass_rate.is_not(None),
                     # PRIOR runs only. Without this bound a pipeline that ran
                     # late (a queued AI backlog, a re-trigger, a bulk re-run)
