@@ -165,7 +165,7 @@ async def semantic_cache_lookup(
 
     try:
         collection = await _get_or_create_collection(project_id)
-        signature = _build_signature(test_name, error_message, stack_trace)
+        signature, _ = _entry_of(test_name, error_message, stack_trace)
 
         results = await asyncio.to_thread(
             collection.query,
