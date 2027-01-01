@@ -1553,6 +1553,7 @@ jobs:
           tests/integration/test_a_read_needs_the_role_in_that_project_postgres.py
           tests/integration/test_scoped_key_writes_postgres.py
           tests/integration/test_narrow_key_scopes_postgres.py
+          tests/integration/test_project_key_history_export_postgres.py
           tests/integration/test_mcp_test_case_writes_postgres.py
           tests/integration/test_outbox_requeue_audit_postgres.py
           tests/integration/test_jira_webhook_signature_postgres.py

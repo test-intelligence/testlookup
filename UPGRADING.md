@@ -67,6 +67,13 @@ Migration `0322` lets `test_case_imports.format` also be `xml`. No row is rewrit
 - **Update the CLI with the server.** `testlookup cases import export.xml` needs this version of the server. An older server answers the `400`.
 - Nothing is installed: the reader uses `defusedxml`, which the backend already has.
 
+### A key limited to one project can export that project's version history
+
+Nothing to migrate. `GET /api/v1/test-management/cases/history/export` and `POST /api/v1/test-management/case-exports/history` used to answer `403` to every API key bound to one project. They now serve such a key for its own project, when its owner is a QA lead, by the role of the account and in that project (or is an administrator), and the key has no scope list or holds `project:admin`.
+
+- **A pipeline key that should not read the version history** needs a scope list without `project:admin`, for example `project:read`. Such a key is refused as before.
+- The key is refused every other project (`403`), and each download is recorded in the settings audit log under the key's owner.
+
 ### Defaults, names and addresses that changed (issues 981 to 1000)
 
 Nothing here needs a migration. Each item is a default or a name that a script, a bookmark or an assistant's configuration may rely on.
