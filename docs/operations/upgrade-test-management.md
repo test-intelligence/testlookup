@@ -65,6 +65,8 @@ REHEARSAL_DB=testlookup_rehearsal scripts/rehearse-k8s-upgrade.sh testlookup <ne
 
 That copy stays; remove it yourself.
 
+**An install that is already past 0.1.1.** An install that follows `main`, or that ran a pre-release, has applied some of these migrations already, and its backup holds rows that the newer version wrote. The rehearsal takes such a copy back to 0.1.1's schema first (`alembic downgrade 0282`, on the copy only) and then rehearses the upgrade from there. Its first lines say so. Going back removes from the copy what the newer version stored, so the rehearsal then proves that the data from 0.1.1 and earlier survives the upgrade; it does not compare what was stored since. If the copy cannot be taken back, it stops at `Go back to release 0.1.1 (0282)` and nothing is rehearsed: use a backup from before the upgrade.
+
 The answer comes last: `REHEARSAL VERDICT: PASS` on Compose, `Rehearsal passed` on Kubernetes. After a failure, the lines above say which step stopped and why. **Do not upgrade after a failure.** Open an [issue](https://github.com/test-intelligence/testlookup/issues) with the output. Read it first: it can name plans and test cases.
 
 ## 3. Upgrade
