@@ -10,7 +10,7 @@ List Webhook Subscriptions
 
 
 
-Source: [backend/app/routers/webhooks_outbound.py:114](../../../backend/app/routers/webhooks_outbound.py#L114).
+Source: [backend/app/routers/webhooks_outbound.py:115](../../../backend/app/routers/webhooks_outbound.py#L115).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -106,7 +106,7 @@ Create a new webhook subscription. QA_LEAD+.
 isolation check can fire before the body is validated against the
 subscription table.
 
-Source: [backend/app/routers/webhooks_outbound.py:133](../../../backend/app/routers/webhooks_outbound.py#L133).
+Source: [backend/app/routers/webhooks_outbound.py:134](../../../backend/app/routers/webhooks_outbound.py#L134).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -198,7 +198,7 @@ List Webhook Events
 Return the supported event types — shown on Admin → Integrations →
 Outbound webhooks so users can pick which events to subscribe to.
 
-Source: [backend/app/routers/webhooks_outbound.py:99](../../../backend/app/routers/webhooks_outbound.py#L99).
+Source: [backend/app/routers/webhooks_outbound.py:100](../../../backend/app/routers/webhooks_outbound.py#L100).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_user_or_api_key`, `get_db`.
 
@@ -269,7 +269,7 @@ Delete Webhook Subscription
 
 
 
-Source: [backend/app/routers/webhooks_outbound.py:211](../../../backend/app/routers/webhooks_outbound.py#L211).
+Source: [backend/app/routers/webhooks_outbound.py:212](../../../backend/app/routers/webhooks_outbound.py#L212).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -343,7 +343,7 @@ Get Webhook Subscription
 
 
 
-Source: [backend/app/routers/webhooks_outbound.py:178](../../../backend/app/routers/webhooks_outbound.py#L178).
+Source: [backend/app/routers/webhooks_outbound.py:179](../../../backend/app/routers/webhooks_outbound.py#L179).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -424,7 +424,7 @@ Update Webhook Subscription
 
 
 
-Source: [backend/app/routers/webhooks_outbound.py:189](../../../backend/app/routers/webhooks_outbound.py#L189).
+Source: [backend/app/routers/webhooks_outbound.py:190](../../../backend/app/routers/webhooks_outbound.py#L190).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -516,7 +516,7 @@ List Webhook Deliveries
 Delivery history for one subscription. QA_LEAD+: each row carries the
 event payload and the start of the receiver's response.
 
-Source: [backend/app/routers/webhooks_outbound.py:272](../../../backend/app/routers/webhooks_outbound.py#L272).
+Source: [backend/app/routers/webhooks_outbound.py:273](../../../backend/app/routers/webhooks_outbound.py#L273).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -529,7 +529,7 @@ subscription_id: uuid.UUID, limit: int=Query(50, ge=1, le=200), db: AsyncSession
 Direct handler error branches (dependency/service errors can add others):
 
 ```python
-HTTPException(status_code=403, detail="Managing this project's webhooks requires QA_LEAD.")
+HTTPException(status_code=403, detail=role_needed_detail(UserRole.QA_LEAD, in_project=True, to='manage its webhooks'))
 ```
 
 ### Declared wire contract
@@ -627,7 +627,7 @@ already in-flight (``PENDING``) or succeeded (``SUCCESS``), and 503
 when the ``outbound_webhooks`` feature flag is off or offline mode
 is enabled.
 
-Source: [backend/app/routers/webhooks_outbound.py:292](../../../backend/app/routers/webhooks_outbound.py#L292).
+Source: [backend/app/routers/webhooks_outbound.py:294](../../../backend/app/routers/webhooks_outbound.py#L294).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -729,7 +729,7 @@ the customer can verify their receiver without waiting for a real
 run. Creates a real ``WebhookDelivery`` row so history reflects the
 test alongside production deliveries.
 
-Source: [backend/app/routers/webhooks_outbound.py:225](../../../backend/app/routers/webhooks_outbound.py#L225).
+Source: [backend/app/routers/webhooks_outbound.py:226](../../../backend/app/routers/webhooks_outbound.py#L226).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
