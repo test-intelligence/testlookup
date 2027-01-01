@@ -155,6 +155,10 @@ Send JSON as UTF-8. A byte order mark is accepted. For XML, use UTF-8 or declare
 
 > **Tip.** Joining a run adds the new results to it; it does not replace the run's other fields. A value the first delivery did not send (a CI link, a pull request number) is filled in; one it did send is kept.
 
+In GitHub Actions, sending the same workflow URL for `unit` and `e2e` joins their results. Send the two job URLs in `ci_run_url` for separate runs.
+
+For the same account and project, an `Idempotency-Key` belongs to one request across both upload routes. A change to the file, batch or metadata requires a new key. Reusing the key for a different request returns HTTP 409.
+
 ### When the tests ran
 
 Both routes take an optional `executed_at` (ISO-8601, for example `2026-11-20T08:15:00Z`): the time the tests ran. Send it when you upload results some time after the run, such as a backfill or a report sent the next morning. Without it, the time the results arrive is used. The same applies to times in the future or more than 365 days old. For an older time, the upload receipt includes `result.executed_at_warning` with the time used.

@@ -62,7 +62,7 @@ async def get_receipt(db: AsyncSession, task_id: str | uuid.UUID) -> UploadDispa
 async def reserve_receipt(db: AsyncSession, *, task_id: str, run_id: str, project_id: str,
                           actor_id: str, kind: str, key_digest: str | None,
                           content_digest: str, payload_sha256: str, storage_key: str,
-                          task_kwargs: dict[str, Any]) -> UploadDispatchReceipt:
+                          task_kwargs: dict[str, Any], legacy_digest: str | None = None) -> UploadDispatchReceipt:
     actor_digest = hashlib.sha256(actor_id.encode()).hexdigest()
     await db.execute(text("SELECT set_config('statement_timeout', '1000', true)"))
     project = (await db.execute(select(Project).where(Project.id == uuid.UUID(project_id)).with_for_update(read=True))).scalar_one_or_none()
@@ -72,15 +72,30 @@ async def reserve_receipt(db: AsyncSession, *, task_id: str, run_id: str, projec
     # query cannot scan an unbounded backlog and a reused key consumes no slot.
     await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": advisory_key("upload-admission", project_id)})
     if key_digest is not None:
+        # The per-project transaction lock above covers both endpoints, including
+        # simultaneous first submissions. Old installations could issue a key
+        # once per kind. Keep both receipts readable and prefer an exact retry.
         prior = (await db.execute(select(UploadDispatchReceipt).where(
             UploadDispatchReceipt.project_id == uuid.UUID(project_id),
             UploadDispatchReceipt.actor_digest == actor_digest,
-            UploadDispatchReceipt.kind == kind,
+            UploadDispatchReceipt.kind.in_(TASK_NAMES),
             UploadDispatchReceipt.idempotency_digest == key_digest,
-        ))).scalar_one_or_none()
+        ).order_by((UploadDispatchReceipt.kind == kind).desc()).limit(1))).scalar_one_or_none()
         if prior is not None:
-            if prior.request_digest != content_digest:
-                raise UploadIdentityConflict("Idempotency-Key already identifies different upload content or metadata")
+            if prior.kind != kind or prior.request_digest not in (content_digest, legacy_digest):
+                raise UploadIdentityConflict(
+                    "Idempotency-Key already identifies a different upload type, content or metadata. "
+                    "Use a new key for a different upload."
+                )
+            # A retry may have to write the original queued object. The
+            # consumer verifies its bytes against the first reservation,
+            # even if a new API version normalizes the request differently.
+            if (prior.state not in TERMINAL_STATES and prior.payload_ready_at is None
+                    and prior.payload_sha256 != payload_sha256):
+                raise UploadIdentityConflict(
+                    "The normalized payload differs from the interrupted upload. "
+                    "Check its receipt before starting a new upload."
+                )
             return prior
     occupied = (await db.execute(select(UploadDispatchReceipt.task_id).where(
         UploadDispatchReceipt.project_id == uuid.UUID(project_id),

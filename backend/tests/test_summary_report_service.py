@@ -376,3 +376,17 @@ async def test_suite_row_helper_computes_evaluated_pass_rate():
     assert out["pass_rate_pct"] == 70.0
     # Skipped excluded → 70 / 90 ≈ 77.8 %
     assert out["weighted_pass_rate_pct"] == pytest.approx(77.8, abs=0.1)
+
+
+def test_summary_openapi_explains_the_empty_response_without_a_project():
+    from fastapi import FastAPI
+
+    from app.routers.summary_report import router
+
+    app = FastAPI()
+    app.include_router(router)
+    params = app.openapi()["paths"]["/api/v1/reports/summary"]["get"]["parameters"]
+    project = next(p for p in params if p["name"] == "project_id")
+    assert not project["required"]
+    assert "empty" in project["description"]
+    assert "every project" not in project["description"]

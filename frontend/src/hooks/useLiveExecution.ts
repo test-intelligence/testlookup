@@ -40,7 +40,9 @@ export interface LiveEvent {
   failed?: number
   skipped?: number
   broken?: number
+  unknown?: number
   total?: number
+  planned_tests?: number | null
   pass_rate?: number | null
   status?: string
   suite_name?: string | null

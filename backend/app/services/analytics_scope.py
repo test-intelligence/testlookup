@@ -409,7 +409,9 @@ def parse_suite_filter(values: Any) -> Union[None, str, tuple[str, ...]]:
     return _single_or_tuple(parse_suite_names(values))
 
 
-def analytics_scope(policy: ScopePolicy) -> Callable[..., Awaitable[AnalyticsScope]]:
+def analytics_scope(
+    policy: ScopePolicy, *, project_description: str | None = None,
+) -> Callable[..., Awaitable[AnalyticsScope]]:
     """The FastAPI dependency for one route's policy.
 
     The signature FastAPI reads is built from the policy, so a route declares
@@ -446,7 +448,7 @@ def analytics_scope(policy: ScopePolicy) -> Callable[..., Awaitable[AnalyticsSco
             annotation=str if policy.project_required else Optional[str],
             default=Query(
                 ... if policy.project_required else None,
-                description=(
+                description=project_description or (
                     "One project (single-valued). Omit for every project you can read."
                     if not policy.project_required
                     else "Project to read. Single-valued. Required: without it the request is "

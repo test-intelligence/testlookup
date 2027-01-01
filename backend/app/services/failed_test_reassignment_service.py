@@ -146,7 +146,7 @@ async def get_reassignment_options(
         ).scalar_one_or_none()
         if owner_row is not None:
             user_row = await db.get(User, owner_row)
-            if user_row is not None:
+            if user_row is not None and user_row.is_active:
                 suite_owner_payload = _user_payload(user_row)
 
     # QA_ENGINEER members of the project, de-duplicated against the
@@ -158,6 +158,7 @@ async def get_reassignment_options(
             .where(
                 ProjectMember.project_id == tc.project_id,
                 ProjectMember.role.in_(_REASSIGN_ELIGIBLE_ROLES),
+                User.is_active.is_(True),
             )
             .order_by(User.full_name.asc(), User.email.asc())
         )
@@ -243,7 +244,7 @@ async def reassign_failure(
         raise ReassignmentError(
             422,
             f"New assignee must be the test suite owner or a {role_label(UserRole.QA_ENGINEER)} "
-            "member of the project",
+            "member of the project and have an active account.",
         )
 
     # No-op short-circuit: assigning to the existing owner is wasteful
@@ -310,14 +311,15 @@ async def _is_eligible_assignee(
     suite_name: Optional[str],
     candidate_user_id: uuid.UUID,
 ) -> bool:
-    """Return True iff ``candidate_user_id`` is either the suite owner
+    """Return True iff the active candidate is either the suite owner
     or a QA_ENGINEER project member."""
     if suite_name:
         suite_owner_id = (
             await db.execute(
-                select(TestSuiteOwner.owner_user_id).where(
+                select(TestSuiteOwner.owner_user_id).join(User, User.id == TestSuiteOwner.owner_user_id).where(
                     TestSuiteOwner.project_id == project_id,
                     TestSuiteOwner.suite_name == suite_name,
+                    User.is_active.is_(True),
                 )
             )
         ).scalar_one_or_none()
@@ -326,9 +328,10 @@ async def _is_eligible_assignee(
 
     member_role = (
         await db.execute(
-            select(ProjectMember.role).where(
+            select(ProjectMember.role).join(User, User.id == ProjectMember.user_id).where(
                 ProjectMember.project_id == project_id,
                 ProjectMember.user_id == candidate_user_id,
+                User.is_active.is_(True),
             )
         )
     ).scalar_one_or_none()

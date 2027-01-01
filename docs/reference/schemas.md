@@ -7477,7 +7477,7 @@ These are the full generated JSON Schema definitions, including required fields,
           "type": "null"
         }
       ],
-      "description": "Bind key to a single project (ADMIN only)",
+      "description": "An administrator can bind a new key. A project key can only reuse its own project.",
       "title": "Project Id"
     },
     "scopes": {
@@ -7515,6 +7515,13 @@ These are the full generated JSON Schema definitions, including required fields,
 {
   "description": "Returned ONCE at creation — includes the plaintext key.",
   "properties": {
+    "active_descendants": {
+      "default": 0,
+      "description": "Other active keys that revoking this key would also revoke, at any depth.",
+      "minimum": 0.0,
+      "title": "Active Descendants",
+      "type": "integer"
+    },
     "created_at": {
       "format": "date-time",
       "title": "Created At",
@@ -7604,6 +7611,13 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "active_descendants": {
+      "default": 0,
+      "description": "Other active keys that revoking this key would also revoke, at any depth.",
+      "minimum": 0.0,
+      "title": "Active Descendants",
+      "type": "integer"
+    },
     "created_at": {
       "format": "date-time",
       "title": "Created At",
@@ -21095,6 +21109,17 @@ These are the full generated JSON Schema definitions, including required fields,
     "identity": {
       "$ref": "#/components/schemas/TestCaseIdentitySection"
     },
+    "is_flaky_run": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Is Flaky Run"
+    },
     "links": {
       "items": {
         "additionalProperties": {
@@ -21145,8 +21170,30 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Package Name"
     },
+    "previous_status": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/TestStatus"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Earlier contrary result observed for this test in the same run."
+    },
     "provenance": {
       "$ref": "#/components/schemas/TestCaseProvenanceSection"
+    },
+    "retry_count": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Retry Count"
     },
     "schema_version": {
       "default": 1,
@@ -32407,6 +32454,18 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Passed",
       "type": "integer"
     },
+    "planned_tests": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Runner's estimate while a live run is in progress.",
+      "title": "Planned Tests"
+    },
     "project_id": {
       "title": "Project Id",
       "type": "string"
@@ -32479,7 +32538,13 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Test Run Id"
     },
     "total": {
+      "description": "Distinct tests with reported results, including skipped and unknown.",
       "title": "Total",
+      "type": "integer"
+    },
+    "unknown": {
+      "default": 0,
+      "title": "Unknown",
       "type": "integer"
     }
   },
@@ -62556,6 +62621,16 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Parameters",
       "type": "array"
     },
+    "previous_status": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/TestStatus"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "retry_count": {
       "anyOf": [
         {
@@ -63695,6 +63770,38 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Finished At"
+    },
+    "is_flaky_run": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Is Flaky Run"
+    },
+    "previous_status": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/TestStatus"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "retry_count": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Retry Count"
     },
     "run_id": {
       "anyOf": [
@@ -64979,6 +65086,39 @@ These are the full generated JSON Schema definitions, including required fields,
       "format": "uuid",
       "title": "Id",
       "type": "string"
+    },
+    "is_flaky_run": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Is Flaky Run"
+    },
+    "previous_status": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/TestStatus"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Earlier contrary result observed for this test in the same run."
+    },
+    "retry_count": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Retry Count"
     },
     "severity": {
       "anyOf": [

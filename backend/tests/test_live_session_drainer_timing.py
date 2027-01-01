@@ -130,7 +130,7 @@ class _RecordingDb:
 
     async def execute(self, statement, params=None):
         self.calls.append((statement, params))
-        return SimpleNamespace(scalar_one_or_none=lambda: None)
+        return SimpleNamespace(scalar_one_or_none=lambda: None, mappings=lambda: [])
 
 
 def _item(index: int, event_type: str, payload: dict) -> dict:

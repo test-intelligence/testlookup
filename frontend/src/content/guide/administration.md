@@ -7,7 +7,7 @@ Every page in the settings index, who can open it, and what it changes. Settings
 - **Your own pages** — **Profile** and **My notifications** — are open to every role, from the account menu. **My assistants** is open to every role too, in the side navigation of those pages. **My API keys** is for `QA_ENGINEER` and above.
 - **Job roles** — release manager, project manager, product manager and developer — open what a viewer opens, unless the person's role is a rank that opens more. What each role may do is in [Roles and permissions](/docs/roles).
 - **Admin** in the sidebar, the settings index (`/settings`), and every other settings page need **`QA_LEAD` or `ADMIN`**. Anyone else who opens one is sent to Home.
-- On several of those pages a QA lead can **look** but only an **administrator** can **change** things: AI configuration, Jira and the other integrations, email (SMTP), data and storage, gate policies, LLM cost budgets, and the audit export. A few pages are **administrator only** altogether: **SSO & identity**, **Feature flags**, **MFA & lockout**, **Retention & purge**, **System health**, the import and reset of **Project data** (a QA lead can export) and creating streaming API keys.
+- On several of those pages a QA lead can **look** but only an **administrator** can **change** things: AI configuration, Jira and the other integrations, email (SMTP), data and storage, gate policies, LLM cost budgets, and the audit export. A few pages are **administrator only** altogether: **SSO & identity**, **Feature flags**, **MFA & lockout**, **Retention & purge**, **System health**, the import and reset of **Project data** (a QA lead can export) and binding new API keys to a project.
 
 The sections below follow the groups of the settings index.
 
@@ -54,7 +54,7 @@ This section is the main source for API keys. Other pages give one line and link
 Every key starts with `qai_`, is sent in the `X-API-Key` header and is shown **once**, when it is created. The reporters use the prefix to tell a key from a sign-in token. There are two kinds, each with its own page:
 
 - **Personal key.** Created under **Admin → Account → My API keys** (`/settings/my-api-keys`, `QA_ENGINEER` and above). If you do not see **Admin** in the sidebar (it is shown to QA leads and administrators), open **My profile** from the account menu and choose **My API keys** in the side navigation. The key acts as you: your role and your projects, narrowed by its scopes. **Generate key** asks for a name, an optional expiry (1–365 days; blank never expires) and optional scopes (`project:read` for reads only, `stream:write`, `project:write`, `project:admin`, `ai`, `testcase:write`, `testplan:execute`; none means full access). The form says what each scope you choose allows. For a pipeline that only writes test cases, choose `testcase:write` and `project:read`; for one that only starts test plan runs and records results, `testplan:execute` and `project:read`. Neither key can approve a test case, delete anything or change a plan.
-- **Project key** (also called a [streaming key](/docs/concepts#s)). Created under **Admin → Project → Streaming API keys** (`/settings/api-keys`), with one project selected. Only an **administrator** can generate one. The key is bound to that project, has one scope, chosen under **Access**: **Upload results from CI** (`stream:write`: it sends results and reads nothing) or **Read only** (`project:read`, for a dashboard or a security review). It expires after 90 days by default. An administrator sees every key bound to the project, anyone else sees their own.
+- **Project key** (also called a [streaming key](/docs/concepts#s)). Created under **Admin → Project → Streaming API keys** (`/settings/api-keys`), with one project selected. Only an **administrator** can bind a key to a project for the first time. The key is bound to that project, has one scope, chosen under **Access**: **Upload results from CI** (`stream:write`: it sends results and reads nothing) or **Read only** (`project:read`, for a dashboard or a security review). It expires after 90 days by default. An administrator sees every key bound to the project, anyone else sees their own.
 
 Which key for which client:
 
@@ -64,7 +64,13 @@ Which key for which client:
 | Reporters (pytest, TestNG and JUnit 5, Jest and Mocha, Go) | Project key | Streaming accepts only a key bound to a project. A personal key is refused with `Streaming requires a project-scoped API key. Re-issue the key with a project binding.` |
 | MCP server and assistants | Personal key with the scope `project:read`; add `project:write` or `ai` only for what the assistant should do | The assistant then acts as you and cannot change anything. An assistant that signs in with OAuth needs no key, and a registered agent gets its own key under **Admin → AI → AI agents → Agent identities** |
 
-A key carries the permissions of the user who created it, narrowed by its scopes. Revoke it immediately on suspicion of exposure: you can revoke the keys you own. API keys are never asked for a second factor, so treat issuing one as a sensitive grant.
+A key uses its owner's current permissions, narrowed by its scopes. API keys are never asked for a second factor. Revoke a key immediately if you suspect exposure.
+
+**Revoking a key** also stops every key it created, including keys those keys created, at any depth. You can revoke your own keys. Before you confirm, **My API keys** and **Streaming API keys** show how many other active keys will stop. The count reflects the last refresh and includes keys created for other owners.
+
+**Replacing a CI key.** To revoke the old key after switching CI, create an independent replacement while signed in. For a project key, ask an administrator to do this. Update the CI secret store and verify a run before revoking the old key.
+
+A project key can also create its own replacement by sending just a name to `POST /api/v1/keys`. Unless the owner is an administrator, they must still be a QA engineer or above both on the instance and in the project. The replacement keeps the same project and owner, with the same or fewer scopes and no later expiry. For routine rotation this way, let the old key expire. Revoking it would also stop the replacement.
 
 ### My assistants
 

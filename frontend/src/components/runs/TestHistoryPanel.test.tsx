@@ -50,6 +50,15 @@ describe('TestHistoryPanel — partial payloads', () => {
     expect(screen.getByText(EMPTY)).toBeInTheDocument()
   })
 
+  it('keeps the earlier failure in the label of the passing run', () => {
+    historyState.data = {
+      history: [{ run_label: 'Build 42', status: 'PASSED', previous_status: 'FAILED' }],
+      flakiness: { classification: 'HEALTHY' }, metadata: {},
+    }
+    render(<TestHistoryPanel runId="r1" testId="t1" />)
+    expect(screen.getByLabelText(/Build 42 · PASSED · Earlier in this run FAILED/)).toBeInTheDocument()
+  })
+
   it('renders real content when both sections are present', () => {
     // The counterpart: the guard must not swallow a healthy payload, or the
     // panel would show "no history" forever and every test above would pass.

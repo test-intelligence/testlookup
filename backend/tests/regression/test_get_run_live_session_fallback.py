@@ -80,7 +80,9 @@ async def test_get_run_falls_back_to_live_session_when_test_run_missing():
         _scalar_result(live),     # LiveSession found
     ])
 
-    with patch("app.services.runs_service.fetch_release_map",
+    with patch("app.streams.live_run_state.RedisLiveRunState.for_runs", AsyncMock(return_value={})), \
+         patch("app.services.runs_service._run_rerun_counts", AsyncMock(return_value={})), \
+         patch("app.services.runs_service.fetch_release_map",
                AsyncMock(return_value={})), \
          patch("app.services.runs_service.fetch_project_name_map",
                AsyncMock(return_value={str(project_id): "GoogleSearch"})), \
@@ -98,6 +100,8 @@ async def test_get_run_falls_back_to_live_session_when_test_run_missing():
     assert result.get("release_name") is None
     assert result["project_name"] == "GoogleSearch"
     assert result["run_seq"] == 7
+    assert result["total_tests"] == 0
+    assert result["planned_tests"] == 10
     # Aggregates start at zero — the drainer will overwrite them once
     # it fires. A non-zero default would confuse the UI into showing
     # fake pass/fail counts.
@@ -132,7 +136,8 @@ async def test_get_run_prefers_real_test_run_over_live_session():
         _scalar_result(real_run),  # First lookup hits — no fallback fires.
     ])
 
-    with patch("app.services.runs_service.fetch_release_map",
+    with patch("app.services.runs_service._run_rerun_counts", AsyncMock(return_value={})), \
+         patch("app.services.runs_service.fetch_release_map",
                AsyncMock(return_value={})), \
          patch("app.services.runs_service.fetch_project_name_map",
                AsyncMock(return_value={})), \

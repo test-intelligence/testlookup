@@ -1380,6 +1380,7 @@ async def test_list_active_sessions_names_a_fallback_run_by_its_live_session_id(
     project_id = uuid.uuid4()
     fallback_run = SimpleNamespace(
         id=uuid.uuid4(), project_id=project_id, build_number="ci-42",
+        status="IN_PROGRESS",
         total_tests=5, passed_tests=5, failed_tests=0, skipped_tests=0, broken_tests=0,
         pass_rate=100.0, start_time=datetime(2026, 1, 3, tzinfo=timezone.utc),
         end_time=datetime(2026, 1, 3, tzinfo=timezone.utc),
@@ -1388,7 +1389,7 @@ async def test_list_active_sessions_names_a_fallback_run_by_its_live_session_id(
         FakeExecuteResult(scalars=[project_id]),
         FakeExecuteResult(scalars=[]),
         FakeExecuteResult(scalars=[fallback_run]),
-        FakeExecuteResult(rows=[(fallback_run.id, "ci-build-42")]),
+        FakeExecuteResult(rows=[(fallback_run.id, "ci-build-42", "active", 9)]),
     ])
     live_state_module = SimpleNamespace(RedisLiveRunState=SimpleNamespace(get_all_active=AsyncMock(return_value=[])))
     with patch.dict(sys.modules, {"app.streams.live_run_state": live_state_module}), \
@@ -1396,6 +1397,7 @@ async def test_list_active_sessions_names_a_fallback_run_by_its_live_session_id(
         result = await stream_service.list_active_sessions(db, str(project_id))
 
     assert [(s.run_id, s.test_run_id) for s in result.sessions] == [("ci-build-42", str(fallback_run.id))]
+    assert (result.sessions[0].total, result.sessions[0].planned_tests) == (5, 9)
 
 
 @pytest.mark.asyncio

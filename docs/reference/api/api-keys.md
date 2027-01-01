@@ -13,8 +13,10 @@ ADMIN can filter by project_id to see all keys bound to a project.
 
 A caller authenticated with a project-bound key sees only keys bound to
 that project, and naming another project is a 403 (re-audit N20).
+Each key includes the number of other active keys its revocation
+would stop, including keys created indirectly.
 
-Source: [backend/app/routers/api_keys.py:337](../../../backend/app/routers/api_keys.py#L337).
+Source: [backend/app/routers/api_keys.py:352](../../../backend/app/routers/api_keys.py#L352).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -117,9 +119,11 @@ Generate a new scoped API key. The raw key is only shown once.
 ADMIN can supply ``project_id`` to restrict the key to a single project
 and ``target_user_id`` to create a key on behalf of another user.
 
-A caller authenticated with a project-bound key may mint only a key bound
-to that same project, for its own owner (re-audit N20). That is what CI
-needs to rotate its key, and nothing wider.
+A project key can create a replacement for the same project and owner.
+A non-admin owner must still be a QA engineer or above both on the
+instance and in that project. Revoking the old key also revokes every
+key it created, directly or indirectly. To revoke the old key after
+switching CI, have an administrator create an independent project key.
 
 A caller authenticated with an API key also grants no more than it holds
 (QA-R3-11):
@@ -141,7 +145,7 @@ project-administration routes a project-bound key may use (run deletion,
 project reset, retention and deletion jobs, member removal, release/phase
 deletion, compliance packs, release-gate policies).
 
-Source: [backend/app/routers/api_keys.py:66](../../../backend/app/routers/api_keys.py#L66).
+Source: [backend/app/routers/api_keys.py:68](../../../backend/app/routers/api_keys.py#L68).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -156,6 +160,7 @@ Direct handler error branches (dependency/service errors can add others):
 ```python
 HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Only an administrator can create an API key bound to one project. Leave the project out, or ask an administrator for the key.')
 HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Only an administrator can create an API key for another person. Create one for yourself, or ask an administrator.')
+HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Replacing a project key requires the QA engineer role or above in that project.')
 HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='This API key can grant only the scopes it holds (' + ', '.join(grant.scopes) + '); it does not hold: ' + ', '.join(beyond))
 HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='This API key is bound to one project; it can only create keys bound to that same project. Set project_id to it.')
 HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='This API key is bound to one project; it can only create keys for its own owner')
@@ -239,7 +244,10 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 
 Revoke Api Key
 
-Revoke (soft-delete) an API key: your own, or -- as an ADMIN -- anyone's.
+Revoke an API key and all keys it created, directly or indirectly.
+
+The key list shows the current number of other active keys affected.
+Revocation applies to every descendant at the time of the request.
 
 An ADMIN revokes another user's key for incident response: a leaked CI key
 has to stop working now, whoever minted it. The Streaming API keys page
@@ -256,7 +264,7 @@ to that project; ``require_api_key_owner`` refuses the rest (re-audit N20).
 Every revocation is written to the identity trail naming the actor and the
 key's owner, so "who killed this key" has an answer when they differ.
 
-Source: [backend/app/routers/api_keys.py:377](../../../backend/app/routers/api_keys.py#L377).
+Source: [backend/app/routers/api_keys.py:417](../../../backend/app/routers/api_keys.py#L417).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_api_key_owner.<locals>._check`, `require_role.<locals>._check`.
 

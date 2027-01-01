@@ -103,7 +103,7 @@ describe('PersonalKeysPage — "My API keys"', () => {
 // ── W27b PAN-06: the form and the Revoke question are in the page ──────────
 
 describe('PersonalKeysPage in the page (W27b)', () => {
-  const KEY = { id: 'k1', name: 'ci-runner', key_prefix: 'qai_abcd', scopes: [], expires_at: null, last_used_at: null }
+  const KEY = { active_descendants: 3, id: 'k1', name: 'ci-runner', key_prefix: 'qai_abcd', scopes: [], expires_at: null, last_used_at: null }
 
   it('Generate my API key opens right under the intro row, above the table (no dialog)', () => {
     renderPage()
@@ -115,6 +115,13 @@ describe('PersonalKeysPage in the page (W27b)', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.querySelector('[aria-modal]')).toBeNull()
     expect(within(section).getByLabelText('Key name'), 'focus moves to the first field').toHaveFocus()
+  })
+
+  it('warns about dependent keys when an older API omits the count', () => {
+    keysState.data = [{ ...KEY, active_descendants: undefined }]
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke key ci-runner' }))
+    expect(document.querySelector('[data-inline-confirm]')).toHaveTextContent('Keys created through it will also stop working.')
   })
 
   it('Revoke key asks in a row under the key; the trigger sends nothing, the strip\'s Revoke sends once; no native confirm', async () => {
@@ -130,7 +137,7 @@ describe('PersonalKeysPage in the page (W27b)', () => {
     expect(cell).toHaveAttribute('colspan', '6')
     expect(cell.closest('tr')).toHaveAttribute('data-in-page-row')
     const strip = cell.querySelector('[data-inline-confirm]') as HTMLElement
-    expect(strip.querySelector('p')?.textContent).toBe('Revoke your key "ci-runner"? This cannot be undone.')
+    expect(strip.querySelector('p')?.textContent).toBe('Revoke your key "ci-runner"? 3 other keys created through it will stop working. This cannot be undone.')
 
     fireEvent.click(within(strip).getByRole('button', { name: 'Cancel' }))
     expect(document.querySelector('[data-inline-confirm]')).toBeNull()

@@ -7,6 +7,7 @@ from typing import Annotated, Any, ClassVar, Dict, List, Literal, Optional, Unio
 
 from pydantic import (
     AliasChoices,
+    AliasPath,
     AwareDatetime,
     BaseModel,
     BeforeValidator,
@@ -29,6 +30,7 @@ from app.core.password_policy import check_new_password
 from app.services import project_export_vocab as _pdv
 from app.services import shared_step_vocab as _shared_step_vocab
 from app.services import test_signature_vocab as _signature_vocab
+from app.services.rerun_evidence import PREVIOUS_STATUS
 # TM-1 I4: one reader for a mapping, sent with an import or saved as a view.
 from app.core.case_import_mapping import (
     MAPPING_KIND,
@@ -1599,6 +1601,7 @@ class TestRunSummary(BaseModel):
     branch: Optional[str] = None
     status: LaunchStatus
     total_tests: int
+    planned_tests: Optional[int] = Field(None, description="Runner's estimate while a live run is in progress.")
     passed_tests: int
     failed_tests: int
     skipped_tests: int
@@ -1665,6 +1668,13 @@ class TestCaseSummary(BaseModel):
     suite_name: Optional[str] = None
     class_name: Optional[str] = None
     status: TestStatus
+    previous_status: Optional[TestStatus] = Field(
+        None,
+        validation_alias=AliasChoices("previous_status", AliasPath("source_extensions", PREVIOUS_STATUS)),
+        description="Earlier contrary result observed for this test in the same run.",
+    )
+    retry_count: Optional[int] = None
+    is_flaky_run: Optional[bool] = None
     duration_ms: Optional[int] = None
     # severity / failure_category are stored as String(20) in Postgres, not as
     # real enums. Historical rows (seeded mock data, raw Allure labels) can
@@ -1837,6 +1847,7 @@ class TestCaseExecutionSection(BaseModel):
     """Outcome and bounded execution metadata for the result snapshot."""
 
     status: TestStatus
+    previous_status: Optional[TestStatus] = None
     duration_ms: Optional[int] = None
     retry_count: Optional[int] = None
     is_flaky_run: Optional[bool] = None
@@ -8148,11 +8159,13 @@ class LiveSessionState(BaseModel):
     project_id: str
     build_number: str
     status: str
-    total: int
+    total: int = Field(description="Distinct tests with reported results, including skipped and unknown.")
+    planned_tests: Optional[int] = Field(None, description="Runner's estimate while a live run is in progress.")
     passed: int
     failed: int
     skipped: int
     broken: int
+    unknown: int = 0
     # None when no test has passed or failed yet: not 0.0, which Live printed
     # as a "0.0%" outcome for a run at 10 passed, 1 failed.
     pass_rate: Optional[float] = None
@@ -8899,7 +8912,7 @@ class ApiKeyCreate(BaseModel):
     name: str = Field(..., min_length=2, max_length=100)
     scopes: List[str] = Field(default_factory=list)
     expires_days: Optional[int] = Field(None, ge=1, le=365)
-    project_id: Optional[uuid.UUID] = Field(None, description="Bind key to a single project (ADMIN only)")
+    project_id: Optional[uuid.UUID] = Field(None, description="An administrator can bind a new key. A project key can only reuse its own project.")
     target_user_id: Optional[uuid.UUID] = Field(None, description="Create key for another user (ADMIN only)")
 
 
@@ -8912,6 +8925,9 @@ class ApiKeyResponse(BaseModel):
     is_active: bool
     expires_at: Optional[datetime] = None
     last_used_at: Optional[datetime] = None
+    active_descendants: int = Field(
+        default=0, ge=0, description="Other active keys that revoking this key would also revoke, at any depth."
+    )
     created_at: datetime
     model_config = ConfigDict(from_attributes=True)
 
@@ -9237,6 +9253,9 @@ class TestCaseHistoryPointResponse(BaseModel):
     build_number: Optional[str] = None
     run_seq: Optional[int] = None
     status: str
+    previous_status: Optional[TestStatus] = None
+    retry_count: Optional[int] = None
+    is_flaky_run: Optional[bool] = None
     duration_ms: Optional[int] = None
     created_at: Optional[datetime] = None
     # EXEC-03: the execution timing of this run's row (all null when the

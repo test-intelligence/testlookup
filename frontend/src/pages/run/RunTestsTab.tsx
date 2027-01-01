@@ -71,6 +71,7 @@ interface TestCase {
   // ``retry_count`` is the number of RETRIES, so attempts = retries + 1.
   retry_count?: number | null
   is_flaky_run?: boolean | null
+  previous_status?: string | null
 }
 
 const PAGE_SIZE = 25
@@ -287,6 +288,9 @@ export default function RunTestsTab({
             >
               <span>All {run.total_tests}</span>
             </button>
+            {run.status === 'IN_PROGRESS' && run.planned_tests != null && (
+              <span className="text-sm tabular-nums text-[var(--color-text-muted)]">{run.planned_tests} planned</span>
+            )}
             {statusChips(run).map((chip) => {
               const active = statusFilter === chip.value
               return (
@@ -327,6 +331,15 @@ export default function RunTestsTab({
           onChange={e => onSuiteFilter(e.target.value)}
         />
       </div>
+
+      {run && ((run.passed_after_failure_tests ?? 0) > 0 || (run.failed_after_pass_tests ?? 0) > 0) && (
+        <p className="flex flex-wrap items-center gap-2 text-sm text-[var(--status-flaky-ink)]">
+          <RotateCcw aria-hidden className="h-4 w-4" />
+          <strong>Reruns</strong>
+          {(run.passed_after_failure_tests ?? 0) > 0 && <span>{run.passed_after_failure_tests} passed after failing</span>}
+          {(run.failed_after_pass_tests ?? 0) > 0 && <span>{run.failed_after_pass_tests} failed after passing</span>}
+        </p>
+      )}
 
       {/* The test table: the page's primary content; an open test docks beside it. */}
       <MasterDetail
@@ -496,18 +509,20 @@ export default function RunTestsTab({
                           </td>
                           <td className="td text-[var(--color-text-muted)] text-sm truncate max-w-[160px]">{tc.suite_name ?? '—'}</td>
                           <td className="td">
-                            <span className="inline-flex items-center gap-1.5">
+                            <span className="inline-flex flex-wrap items-center gap-1.5">
                               <StatusBadge status={tc.status} />
                               {/* A retry is evidence, not a way to make the build
                                   green. A bare tick on a test that only passed on
                                   attempt 3 erases the one fact that mattered. */}
                               {retryAttempts(tc) > 1 && (
                                 <span
-                                  title={`Passed on attempt ${retryAttempts(tc)} — this test needed ${retryAttempts(tc) - 1} retry${retryAttempts(tc) === 2 ? '' : 'ies'} to reach its final status`}
+                                  title={tc.previous_status
+                                    ? `Earlier in this run the result was ${tc.previous_status}. The latest result counts.`
+                                    : `Final result on attempt ${retryAttempts(tc)}`}
                                   className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs font-medium tabular-nums flex-shrink-0 bg-[var(--color-bg-secondary)] text-[var(--status-flaky-ink)]"
                                 >
                                   <RotateCcw className="h-3 w-3" />
-                                  attempt {retryAttempts(tc)}
+                                  {tc.previous_status ? `${tc.previous_status.toLowerCase()} earlier` : `attempt ${retryAttempts(tc)}`}
                                 </span>
                               )}
                             </span>

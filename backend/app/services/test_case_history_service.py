@@ -40,6 +40,7 @@ from app.models.postgres import (
     TestRun,
 )
 from app.services.analytics_service import _effective_suite_sql
+from app.services.rerun_evidence import PREVIOUS_STATUS
 from app.services.test_health_coach_service import (
     _compute_impact_score,
     _compute_quarantine_recommendation,
@@ -245,6 +246,9 @@ async def _point_timings(db: AsyncSession, test_case_ids: list) -> dict:
                 TestCase.teardown_ms,
                 TestCase.worker_id,
                 TestCase.timing_source,
+                TestCase.retry_count,
+                TestCase.is_flaky_run,
+                TestCase.source_extensions[PREVIOUS_STATUS].as_string().label("previous_status"),
             ).where(TestCase.id.in_(ids))
         )
     ).all()
@@ -257,6 +261,9 @@ async def _point_timings(db: AsyncSession, test_case_ids: list) -> dict:
             "teardown_ms": row.teardown_ms,
             "worker_id": row.worker_id,
             "timing_source": row.timing_source,
+            "retry_count": getattr(row, "retry_count", None),
+            "is_flaky_run": getattr(row, "is_flaky_run", None),
+            "previous_status": getattr(row, "previous_status", None),
         }
         for row in rows
     }

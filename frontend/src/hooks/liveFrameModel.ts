@@ -49,7 +49,8 @@ export function sessionKey(s: Pick<LiveSessionState, 'run_id' | 'test_run_id'>):
 
 /** The row an event is about: the same SDK id, or the same canonical run id when the event names one. */
 function isSameRun(s: LiveSessionState, event: Pick<LiveEvent, 'run_id' | 'test_run_id'>): boolean {
-  return s.run_id === event.run_id || (!!event.test_run_id && s.test_run_id === event.test_run_id)
+  if (s.test_run_id && event.test_run_id) return s.test_run_id === event.test_run_id
+  return s.run_id === event.run_id || (!!s.test_run_id && s.test_run_id === event.run_id)
 }
 
 /**
@@ -152,7 +153,8 @@ function applyLiveUpdate(prev: LiveSessionState[], event: LiveEvent): LiveSessio
         build_number: event.build_number ?? '',
         status: 'running',
         total: 0, passed: 0, failed: 0, skipped: 0, broken: 0,
-        pass_rate: 0,
+        planned_tests: event.planned_tests,
+        pass_rate: null,
         started_at: new Date(event.timestamp).toISOString(),
       },
       ...prev,
@@ -167,8 +169,10 @@ function applyLiveUpdate(prev: LiveSessionState[], event: LiveEvent): LiveSessio
             failed:     event.failed  ?? s.failed,
             skipped:    event.skipped ?? s.skipped,
             broken:     event.broken  ?? s.broken,
+            unknown:    event.unknown ?? s.unknown,
             total:      event.total   ?? s.total,
-            pass_rate:  event.pass_rate ?? s.pass_rate,
+            planned_tests: event.planned_tests ?? s.planned_tests,
+            pass_rate:  event.pass_rate === undefined ? s.pass_rate : event.pass_rate,
             current_test: event.last_test ?? s.current_test,
             last_event_at: new Date(event.timestamp).toISOString(),
             status: 'running',
@@ -182,11 +186,18 @@ function applyLiveUpdate(prev: LiveSessionState[], event: LiveEvent): LiveSessio
         ? {
             ...s,
             status: 'completed',
+            planned_tests: undefined,
+            total: event.total ?? s.total,
+            passed: event.passed ?? s.passed,
+            failed: event.failed ?? s.failed,
+            skipped: event.skipped ?? s.skipped,
+            broken: event.broken ?? s.broken,
+            unknown: event.unknown ?? s.unknown,
             // Stamp the completion time so the SWR-merge race-window bridge
             // (mergeBridgedSessions) can time-box this row. Without it the
             // bridge can't tell a just-completed run from a stale one.
             completed_at: s.completed_at ?? new Date().toISOString(),
-            pass_rate: event.pass_rate ?? s.pass_rate,
+            pass_rate: event.pass_rate === undefined ? s.pass_rate : event.pass_rate,
           }
         : s,
     )

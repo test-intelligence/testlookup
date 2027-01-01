@@ -63,7 +63,9 @@ async def get_summary_report(
         "window",
         description="``window`` aggregates every run in the window; ``latest`` takes the most recent run per suite.",
     ),
-    scope: AnalyticsScope = Depends(analytics_scope(_REPORT_SCOPE)),
+    scope: AnalyticsScope = Depends(analytics_scope(
+        _REPORT_SCOPE, project_description="Select one project. Omitting project_id returns an empty summary.",
+    )),
     db: AsyncSession = Depends(get_db),
 ):
     """Return the summary report payload for the active project."""

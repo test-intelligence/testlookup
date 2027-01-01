@@ -90,6 +90,7 @@ def _execute_result(scalar_value=None, all_value=None) -> MagicMock:
     # even when the e-mail and the username clash with two different accounts).
     r.first.return_value = scalar_value
     r.scalars.return_value.all.return_value = all_value or []
+    r.all.return_value = all_value or []
     return r
 
 
@@ -217,7 +218,7 @@ class TestListApiKeys:
         key.created_at = datetime.now(timezone.utc)
 
         db = AsyncMock()
-        db.execute.return_value = _execute_result(all_value=[key])
+        db.execute.return_value = _execute_result(all_value=[(key, 0)])
 
         result = await list_api_keys(db=db, current_user=user)
         assert len(result) == 1
@@ -253,7 +254,7 @@ class TestListApiKeys:
         key.created_at = datetime.now(timezone.utc)
 
         db = AsyncMock()
-        db.execute.return_value = _execute_result(all_value=[key])
+        db.execute.return_value = _execute_result(all_value=[(key, 0)])
 
         result = await list_api_keys(db=db, current_user=user)
         assert len(result) == 1

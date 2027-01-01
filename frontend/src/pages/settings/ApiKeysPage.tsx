@@ -9,6 +9,7 @@ import ProjectRequiredEmptyState from '@/components/ui/ProjectRequiredEmptyState
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import DataUnavailable from '@/components/ui/DataUnavailable'
 import InlineConfirm from '@/components/ui/inPage/InlineConfirm'
+import { revocationImpact } from './keyRevocation'
 import InlineFormSection from '@/components/ui/inPage/InlineFormSection'
 import InlineRowSection from '@/components/ui/inPage/InlineRowSection'
 import { useInlineSlot, type InlineSlot } from '@/components/ui/inPage/useInlineSlot'
@@ -525,7 +526,7 @@ function ApiKeysPageContent({ isAdmin }: { isAdmin: boolean }) {
                 {confirmingRevoke === key.id && (
                   <InlineRowSection colSpan={7}>
                     <InlineConfirm
-                      message={<>Revoke &quot;<strong>{key.name}</strong>&quot;? Active clients using this key will start failing immediately.</>}
+                      message={<>Revoke &quot;<strong>{key.name}</strong>&quot;? Clients using this key will fail immediately. {revocationImpact(key.active_descendants)}</>}
                       confirmLabel="Revoke"
                       tone="danger"
                       onConfirm={() => { setConfirmingRevoke(null); void onRevoke(key) }}

@@ -14,6 +14,7 @@ from app.models.postgres import (
     TestCase,
     TestRun,
     TestSuiteOwner,
+    User,
     UserRole,
 )
 from app.services import runs_service
@@ -136,6 +137,26 @@ async def test_a_lead_hands_a_failure_to_an_engineer(client, sessions, project, 
     assert (entry.event_type, entry.context["from_name"], entry.context["to_name"]) == (
         "failure.reassigned", "Lee Lead", "Eve Engineer")
     assert (await _reassign(client, lead, failure.id, owner)).status_code == 200
+
+
+@pytest.mark.parametrize("owns_suite", [False, True])
+async def test_inactive_accounts_are_neither_offered_nor_assigned(client, sessions, project, lead, engineer, owns_suite):
+    failure = await _failure(sessions, await _run(sessions, project), lead)
+    if owns_suite:
+        await save(sessions, TestSuiteOwner(
+            id=uuid.uuid4(), project_id=project.id, suite_name="API", owner_user_id=engineer.id,
+        ))
+    async with sessions.begin() as db:
+        (await db.get(User, engineer.id)).is_active = False
+    options = await client.get(f"{INBOX}/{failure.id}/reassign-options", headers=auth(lead))
+    assert options.status_code == 200
+    assert options.json()["suite_owner"] is None
+    assert options.json()["qa_engineers"] == []
+    refused = await _reassign(client, lead, failure.id, engineer)
+    assert refused.status_code == 422
+    assert "active account" in refused.json()["detail"]
+    async with sessions() as db:
+        assert (await db.get(TestCase, failure.id)).assigned_to_user_id == lead.id
 
 
 async def test_a_failure_is_not_handed_on_without_the_role_or_to_just_anyone(client, sessions, project, lead, engineer):

@@ -33,13 +33,10 @@ UNKNOWN) — the granular ``test_steps.status`` column is fronted by a strict en
 that silently 422s the read endpoint on any value outside it.
 
 Timing (EXEC-01, contract in ``report_timings``), only what each shape says:
-  * native: ``test-method@started-at`` / ``@finished-at`` per test; the
-    ``@BeforeMethod`` / ``@AfterMethod`` config methods' ``duration-ms`` become
-    the ``setup_ms`` of the next test / the ``teardown_ms`` of the previous test
-    in the same class (the method's own ``duration-ms`` is then its
-    ``call_ms``); class-, test-, group- and suite-level config time is the
-    suite's ``setup_ms`` / ``teardown_ms``; ``<suite started-at finished-at
-    duration-ms>`` is the suite timing. Config methods are still not tests.
+  * native: TestNG supplies start, finish and duration for tests and suites.
+    Its XML reporter marks hooks with ``is-config`` only, so their scope and
+    phase are unknown. Only extended reports with explicit before/after
+    flags can split setup and teardown. Config methods never count as tests.
   * surefire / JUnit: no per-test clock in the schema — only the non-standard
     ``<testcase timestamp>`` some writers add (finish then derived from
     ``time``); ``<testsuite timestamp time>`` and ``<testsuites timestamp time>``
@@ -266,7 +263,7 @@ def _parse_testng_results(root, test_run_id: str) -> tuple[List[dict], ReportTim
                 previous: Optional[dict] = None  # the test an @AfterMethod follows
                 for method in _in_run_order(klass.findall("test-method")):
                     if _is_config_method(method):
-                        # Not a test (it is never counted), but its time is.
+                        # Only explicit phase flags justify charging a hook.
                         config_ms = non_negative_ms(method.get("duration-ms"))
                         if config_ms is None:
                             continue

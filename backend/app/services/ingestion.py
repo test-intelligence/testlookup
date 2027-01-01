@@ -31,6 +31,7 @@ from app.models.postgres import (
 from app.models.schemas import SentinelFile
 from app.services.allure_parser import allure_history_key, parse_allure_result
 from app.services.report_timings import ReportTimings, case_timing_columns, empty_timings, merge_timings
+from app.services.rerun_evidence import rerun_fields
 from app.services.run_status import terminal_run_status
 from app.services.testng_parser import parse_testng_xml_with_timings
 from app.services.upload_limits import (
@@ -710,6 +711,13 @@ async def _upsert_test_case(
     # non-JSON value, and a parser's ``started_at`` is a datetime.
     timing = case_timing_columns(case_data)
 
+    # Snapshot before the winning result replaces the previous execution.
+    previous = {
+        "status": existing.status,
+        "source_extensions": getattr(existing, "source_extensions", None),
+        "retry_count": getattr(existing, "retry_count", None),
+        "is_flaky_run": getattr(existing, "is_flaky_run", None),
+    } if existing else None
     if existing:
         existing.status = status
         existing.duration_ms = case_data.get("duration_ms")
@@ -828,8 +836,11 @@ async def _upsert_test_case(
         if isinstance(raw_attachments, list)
         else []
     )
-    tc.retry_count = case_data.get("retry_count")
-    tc.is_flaky_run = case_data.get("is_flaky") if case_data.get("is_flaky") is not None else None
+    for field, value in rerun_fields(
+        previous, status, retry_count=case_data.get("retry_count"),
+        is_flaky=case_data.get("is_flaky"), extensions=getattr(tc, "source_extensions", None),
+    ).items():
+        setattr(tc, field, value)
     tc.stack_trace = _safe_case.get("stack_trace") or None
     tc.step_count = len(raw_steps) if "steps" in case_data else None
     tc.steps_present = bool(raw_steps)

@@ -83,9 +83,9 @@ class _FakeSession:
         self.commit = AsyncMock()
 
     async def execute(self, *_a, **_k):
-        # both the TestRun SELECT (→ None) and the TestCase INSERT land here
+        # The TestRun and prior outcome lookups both start empty.
         from types import SimpleNamespace
-        return SimpleNamespace(scalar_one_or_none=lambda: None)
+        return SimpleNamespace(scalar_one_or_none=lambda: None, mappings=lambda: [])
 
     def add(self, obj):
         self.added.append(obj)

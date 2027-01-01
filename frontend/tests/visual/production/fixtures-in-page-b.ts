@@ -837,6 +837,7 @@ const keyRow = (id: string, name: string, projectId: string | null, scopes: stri
   id,
   name,
   key_hint: `qai_${id.slice(0, 4)}...`,
+  active_descendants: 0,
   scopes,
   project_id: projectId,
   is_active: true,
@@ -844,7 +845,10 @@ const keyRow = (id: string, name: string, projectId: string | null, scopes: stri
   last_used_at: null,
   created_at: '2026-09-01T10:00:00Z',
 })
-export const STREAMING_KEY = keyRow('k1000000-0000-4000-8000-000000000001', 'ci-runner-prod', PROJECT_ID, ['stream:write'])
+export const STREAMING_KEY = {
+  ...keyRow('k1000000-0000-4000-8000-000000000001', 'ci-runner-prod', PROJECT_ID, ['stream:write']),
+  active_descendants: 2,
+}
 export const PERSONAL_KEY = keyRow('k2000000-0000-4000-8000-000000000002', 'my-laptop-script', null, [])
 
 /**

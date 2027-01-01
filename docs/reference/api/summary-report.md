@@ -17,7 +17,7 @@ Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`,
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-mode: SummaryMode=Query('window', description='``window`` aggregates every run in the window; ``latest`` takes the most recent run per suite.'), scope: AnalyticsScope=Depends(analytics_scope(_REPORT_SCOPE)), db: AsyncSession=Depends(get_db)
+mode: SummaryMode=Query('window', description='``window`` aggregates every run in the window; ``latest`` takes the most recent run per suite.'), scope: AnalyticsScope=Depends(analytics_scope(_REPORT_SCOPE, project_description='Select one project. Omitting project_id returns an empty summary.')), db: AsyncSession=Depends(get_db)
 ```
 
 ### Declared wire contract
@@ -45,7 +45,7 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       }
     },
     {
-      "description": "One project (single-valued). Omit for every project you can read.",
+      "description": "Select one project. Omitting project_id returns an empty summary.",
       "in": "query",
       "name": "project_id",
       "required": false,
@@ -58,7 +58,7 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
             "type": "null"
           }
         ],
-        "description": "One project (single-valued). Omit for every project you can read.",
+        "description": "Select one project. Omitting project_id returns an empty summary.",
         "title": "Project Id"
       }
     },
@@ -169,7 +169,7 @@ List Summary Report Exports
 
 The reader's own background exports for the project that have not expired, newest first.
 
-Source: [backend/app/routers/summary_report.py:217](../../../backend/app/routers/summary_report.py#L217).
+Source: [backend/app/routers/summary_report.py:219](../../../backend/app/routers/summary_report.py#L219).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -315,7 +315,7 @@ was queued; poll ``GET /exports/{id}`` and download from ``download_url``
 when it completes. ``dispatched: false`` means the worker could not be
 reached: the job stays queued (it is not failed) and can be retried.
 
-Source: [backend/app/routers/summary_report.py:182](../../../backend/app/routers/summary_report.py#L182).
+Source: [backend/app/routers/summary_report.py:184](../../../backend/app/routers/summary_report.py#L184).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -492,7 +492,7 @@ Get Summary Report Export
 
 One background export's status (any member of its project).
 
-Source: [backend/app/routers/summary_report.py:236](../../../backend/app/routers/summary_report.py#L236).
+Source: [backend/app/routers/summary_report.py:238](../../../backend/app/routers/summary_report.py#L238).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_report_export_access.<locals>._check`.
 
@@ -575,7 +575,7 @@ The finished file, through the API (no storage URL leaves the server).
 
 409 until the export has completed; 410 once it has expired.
 
-Source: [backend/app/routers/summary_report.py:246](../../../backend/app/routers/summary_report.py#L246).
+Source: [backend/app/routers/summary_report.py:248](../../../backend/app/routers/summary_report.py#L248).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_report_export_access.<locals>._check`.
 
@@ -669,7 +669,7 @@ Retry Summary Report Export
 
 Re-queue a failed export, or one whose message or worker was lost. 409 otherwise.
 
-Source: [backend/app/routers/summary_report.py:284](../../../backend/app/routers/summary_report.py#L284).
+Source: [backend/app/routers/summary_report.py:286](../../../backend/app/routers/summary_report.py#L286).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_report_export_access.<locals>._check`.
 
@@ -756,7 +756,7 @@ Export Summary Report Pdf
 
 Return the summary report as a downloadable PDF, charts included (VIZ-607).
 
-Source: [backend/app/routers/summary_report.py:120](../../../backend/app/routers/summary_report.py#L120).
+Source: [backend/app/routers/summary_report.py:122](../../../backend/app/routers/summary_report.py#L122).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -913,7 +913,7 @@ Export Summary Report Xlsx
 VIZ-607: the summary report as an Excel workbook: a context sheet, then
 one sheet per part of the report, each with a native chart over its data.
 
-Source: [backend/app/routers/summary_report.py:136](../../../backend/app/routers/summary_report.py#L136).
+Source: [backend/app/routers/summary_report.py:138](../../../backend/app/routers/summary_report.py#L138).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

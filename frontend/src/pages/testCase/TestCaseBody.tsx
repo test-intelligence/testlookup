@@ -184,6 +184,7 @@ export default function TestCaseBody({ runId, testId, compact = false }: TestCas
         {tc.suite_name && <Chip label="Suite" value={tc.suite_name} />}
         {tc.class_name && <Chip label="Class" value={tc.class_name} />}
         <StatusBadge status={tc.status} />
+        {execution?.previous_status && <Chip label="Earlier in this run" value={execution.previous_status} />}
         {tc.duration_ms != null && <Chip label="Duration" value={formatDuration(tc.duration_ms)} />}
         {tags.map(tag => (
           <span key={tag} className="badge bg-[var(--color-bg-secondary)] text-[var(--color-text-muted)] border border-[var(--color-border)]">

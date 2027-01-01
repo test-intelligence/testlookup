@@ -35,10 +35,13 @@ export interface LiveSessionState {
   build_number: string
   status: string
   total: number
+  /** Runner estimate, separate from the distinct results received so far. */
+  planned_tests?: number | null
   passed: number
   failed: number
   skipped: number
   broken: number
+  unknown?: number
   /** None until a test has passed or failed (it was sent as 0). */
   pass_rate: number | null
   current_test?: string

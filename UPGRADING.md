@@ -60,6 +60,21 @@ tests with the source report and review active quarantines, assignments
 and managed test links. Reapply them only to the intended tests. No database
 migration rewrites these links. (#1111, #1112, #1119)
 
+### Live counts and upload retries
+
+For a running session, `total_tests` counts tests with results. Read
+`planned_tests` for the runner's estimate when available. A changed
+outcome on a rerun now retains retry evidence. Without a producer count,
+the retry count is a lower bound. Earlier overwritten results cannot be
+recovered. (#1135–#1137)
+
+Pause uploads until every API replica has been updated. Each account now
+uses one upload key namespace per project across the batch and file routes.
+Retry on the original route with the same fields and file bytes. A receipt
+issued by an older server can compare only the fields it originally kept
+in its digest. Older replicas cannot check the new digest or enforce the
+shared namespace. (#1140)
+
 ### Kubernetes migration pods have a separate label
 
 The migration Job now uses `app=testlookup-migrate`. On the first upgrade,
