@@ -8,9 +8,9 @@ suite is a class name (its effective suite is the run's label) -- and a
 ``release:`` naming another tenant's release finds nothing, with the same
 sentence as an unknown one.
 
-The handler is called directly (plain defaults) on a real session, with a
-real non-admin user who is a member of project A only, so the project scope
-and the release resolution run for real.
+The filter tests call the handler directly. The defect tests also send HTTP
+requests through the search router. Both use a real session and a non-admin
+user who belongs to project A only.
 
 Requires ``TESTLOOKUP_POSTGRES_TEST_DSN`` and a disposable database migrated to head.
 """
@@ -21,10 +21,12 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.models.postgres import User, UserRole
+from app.models.postgres import Defect, User, UserRole
 
 pytestmark = pytest.mark.integration
 
@@ -138,6 +140,89 @@ async def _search(factory, user, q, *, project_id=None, entity_types=None):
             q=q, project_id=project_id, entity_types=entity_types, days=None, page=1, size=50,
             db=db, current_user=user,
         )
+
+
+@pytest.fixture
+async def defect_search(world):
+    """Keep the new defects inside this session's transaction, rolled back at teardown."""
+    from app.routers import search
+
+    w, factory = world
+    app = FastAPI()
+    app.include_router(search.router)
+    app.dependency_overrides[search.get_current_active_user] = w.member
+    async with factory() as db:
+        app.dependency_overrides[search.get_db] = lambda: db
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            yield w, db, client
+
+
+async def test_global_search_finds_local_defects_in_member_projects(defect_search):
+    w, db, client = defect_search
+    title = "GN Defect <script>alert(1)</script>"
+    for pid, defect_id in ((w.project_a, w.defect), (w.project_b, uuid.uuid4())):
+        db.add(Defect(
+            id=defect_id, project_id=pid, title=title, description="Created in GN-2027-01",
+            component="Payments", jira_ticket_id=None,
+        ))
+    await db.flush()
+
+    # The default All scope and an unpinned membership search must agree.
+    for params in ({"project_id": str(w.project_a)}, {}):
+        response = await client.get("/api/v1/search/global", params={"q": "gn defect", **params})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["total"] == 1 and body["entity_counts"] == {"defect": 1}
+        assert body["counts_are_exact"] is True
+        [item] = body["items"]
+        assert item["entity_id"] == str(w.defect) and item["project_id"] == str(w.project_a)
+        assert item["title"] == title
+        assert item["match_reasons"] == ["Matched defect title"]
+
+    denied = await client.get("/api/v1/search/global", params={"q": "GN Defect", "project_id": str(w.project_b)})
+    assert denied.status_code == 403
+
+
+async def test_global_search_defect_filters_and_literal_text(defect_search):
+    w, db, client = defect_search
+    now = datetime.now(timezone.utc)
+    literal = r"50%_off\gateway"
+    db.add(Defect(
+        id=w.defect, project_id=w.project_a, description=literal, owner_team="Payments", created_at=now,
+    ))
+    for description, team, created in (
+        (r"50any_off\gateway", "Payments", now),
+        (r"50%Xoff\gateway", "Payments", now),
+        ("50%_offgateway", "Payments", now),
+        (literal, "Support", now),
+        (literal, "Payments", now - timedelta(days=10)),
+    ):
+        db.add(Defect(project_id=w.project_a, description=description, owner_team=team, created_at=created))
+    db.add(Defect(
+        project_id=w.project_a, jira_ticket_id="OPS-42", title="Receipt missing",
+        description="Receipt missing after retry", component="Receipt service",
+    ))
+    db.add(Defect(project_id=w.project_a, owner_team="Fulfillment"))
+    await db.flush()
+
+    async def hit(query):
+        response = await client.get("/api/v1/search/global", params={"q": query, "entity_types": "defect"})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["total"] == 1 and body["entity_counts"] == {"defect": 1}
+        return body["items"][0]
+
+    local = await hit(f"owner:pay since:7d {literal}")
+    assert local["entity_id"] == str(w.defect)
+    assert local["match_reasons"] == ["Matched defect description"]
+    assert local["title"] == f"Defect {local['entity_id'][:8]}"
+    linked = await hit("receipt")
+    assert linked["title"] == "OPS-42: Receipt missing"
+    assert linked["match_reasons"] == [
+        "Matched defect title", "Matched defect description", "Matched defect component",
+    ]
+    assert (await hit("ops-42"))["match_reasons"] == ["Matched Jira ticket ID"]
+    assert (await hit("owner:fulfillment"))["match_reasons"] == []
 
 
 async def test_status_suite_since_and_text_together(world):

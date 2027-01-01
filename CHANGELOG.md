@@ -136,7 +136,13 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 - Settings → Agent activity: a link to the fix attempts followed from outside the page (the Fixer's pull requests link there) now ends on the fix attempts. The section was scrolled to before the ledger above it had loaded, and the ledger's rows then pushed it off the screen.
 - Settings → Seed data (development builds): a refused or failed Load, Reset or Delete shows the server's reason once. It was shown twice, by the page and by the shared error handler.
 
+- Release and phase gate evaluations now return readable test names alongside the original audit reasons, including previews. A failed evaluation shows its first readable blocker in the notification. (#1105)
+- Global search finds defects by title, description, component or Jira ID, including defects filed without a Jira ticket. Results show the title and identify which fields matched. (#1106)
+
 ### Tests
+
+- #1105 covers recorded and preview decisions in `test_post_gate_evaluate_displays_test_names_beside_raw_reasons` and `test_post_gate_evaluate_resolves_fingerprints_in_the_release_project`. `ReleasesPage.gate.test.tsx` and `exploratory-release-gate.spec.ts` check the notification after evaluation.
+- #1106 covers each field in `test_search_defects_matches_each_field`, project scope in `test_global_search_finds_local_defects_in_member_projects`, and filters in `test_global_search_defect_filters_and_literal_text`. `test_search_defects_frontend_fixture_matches_adapter` checks the search response used in `exploratory-search-defects.spec.ts` against the backend.
 
 - Browser tests without a server for pages that had none: invitation, forgotten and reset passwords, the forced password change, the second step of sign-in and its refusals, the single sign-on return, the consent page for assistants (`/oauth/authorize`), two-factor set-up and the MFA policy page, the in-app guide with its deep links, and background exports of test cases.
 - Browser tests without a server for two Settings pages that had none. Seed data: the three status lines, each action's request, the page while an action runs, and a refusal. Agent activity: the ledger's columns, an opened line, the agent filter, paging, "All Projects", the fix attempts and an opened attempt, the 5-second refresh while an attempt is in progress, and the link to the fix attempts.

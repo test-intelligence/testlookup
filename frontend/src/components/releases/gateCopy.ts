@@ -32,6 +32,14 @@ export function signed(value: number, digits = 0): string {
 
 const items = (n: number) => `${n} blocking item${n === 1 ? '' : 's'}`
 
+// Retention can remove a test before its name is resolved. Keep the count
+// in that case and leave the audit fingerprint out of the notification.
+export function blockerHint(result: { blocking_reasons_display?: string[] }): string {
+  const first = result.blocking_reasons_display?.[0]?.trim()
+  if (!first || /::[0-9a-f]{16}\b/i.test(first)) return ''
+  return ` · ${first.length > 160 ? first.slice(0, 159) + '…' : first}`
+}
+
 /** The toast after one release was evaluated, quoting the recorded verdict. */
 export function evaluationToast(name: string, result: ReleaseGateEvaluationResult): string {
   const blocking = result.blocking_reasons ?? []
@@ -39,9 +47,9 @@ export function evaluationToast(name: string, result: ReleaseGateEvaluationResul
     case 'go':
       return `${name}: Go — pass rate ${percent(result.scorecard?.pass_rate)} over ${result.scorecard?.evidence_count ?? 0} tests`
     case 'no_go':
-      return `${name}: No-Go — ${items(blocking.length)}`
+      return `${name}: No-Go — ${items(blocking.length)}${blockerHint(result)}`
     case 'conditional':
-      return `${name}: ${DECISION_LABEL.conditional} — ${items(blocking.length)}`
+      return `${name}: ${DECISION_LABEL.conditional} — ${items(blocking.length)}${blockerHint(result)}`
     default: {
       const reason = result.scorecard?.insufficient_reason || blocking[0] || 'the server gave no reason'
       return `${name}: Not evaluated — ${reason}`

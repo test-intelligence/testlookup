@@ -111196,7 +111196,7 @@
     },
     "/api/v1/releases/{release_id}/gate/evaluate": {
       "post": {
-        "description": "Evaluate the gate and, by default, record the verdict.\n\nQA_LEAD, not plain membership. Recording appends to an append-only audit\ntrail that a release decision is later justified by, so it is a privileged\nwrite even though it computes rather than edits.\n\nThe router owns the commit, per the repo's transaction-boundary rule, so the\ndemote of the previous verdict and the insert of the new one land as one\nunit of work — a failure cannot leave a release with two current verdicts or\nnone.",
+        "description": "Evaluate the gate and, by default, record the verdict.\n\nBoth previews and recorded evaluations keep the full ``blocking_reasons``\nlist. When blockers exist, ``blocking_reasons_display`` gives the first\n200 reasons with test names where the project can resolve them.\n\nQA_LEAD, not plain membership. Recording appends to an append-only audit\ntrail that a release decision is later justified by, so it is a privileged\nwrite even though it computes rather than edits.\n\nThe router owns the commit, per the repo's transaction-boundary rule, so the\ndemote of the previous verdict and the insert of the new one land as one\nunit of work — a failure cannot leave a release with two current verdicts or\nnone.",
         "operationId": "evaluate_release_gate_api_v1_releases__release_id__gate_evaluate_post",
         "parameters": [
           {
@@ -112056,7 +112056,7 @@
     },
     "/api/v1/releases/{release_id}/phases/{phase_id}/gate/evaluate": {
       "post": {
-        "description": "Evaluate ONE phase and, by default, record the verdict.\n\n``record=false`` previews without appending. The history is the point of\nthat table, so writing to it is a deliberate act rather than a side effect\nof looking — which is also why the read endpoint above never records.",
+        "description": "Evaluate ONE phase and, by default, record the verdict.\n\nBoth previews and recorded evaluations keep the full ``blocking_reasons``\nlist. When blockers exist, ``blocking_reasons_display`` gives the first\n200 reasons with test names where the project can resolve them.\n\n``record=false`` previews without appending. The history is the point of\nthat table, so writing to it is a deliberate act rather than a side effect\nof looking — which is also why the read endpoint above never records.",
         "operationId": "evaluate_release_phase_gate_api_v1_releases__release_id__phases__phase_id__gate_evaluate_post",
         "parameters": [
           {

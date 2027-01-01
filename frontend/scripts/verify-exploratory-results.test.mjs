@@ -9,7 +9,7 @@ function report() {
   return { suites: [{ specs }], errors: [], stats: { expected: specs.length, unexpected: 0, flaky: 0, skipped: 0 } }
 }
 
-test('accepts the complete first-attempt inventory', () => assert.equal(verify(report()), 45))
+test('accepts the complete first-attempt inventory', () => assert.equal(verify(report()), 47))
 for (const [name, change] of [
   ['missing file', r => { r.suites[0].specs = r.suites[0].specs.filter(s => s.file !== 'exploratory-analytics.spec.ts'); r.stats.expected -= 7 }],
   ['skipped case', r => { r.suites[0].specs[0].tests[0].results[0].status = 'skipped'; r.stats.skipped = 1 }],

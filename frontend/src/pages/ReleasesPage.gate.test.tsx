@@ -166,6 +166,25 @@ describe('REL-01: Evaluate gate on a card', () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Search 1.4: No-Go — 3 blocking items'))
   })
 
+  it('shows the first readable blocker, counts all blockers and withholds unresolved fingerprints', async () => {
+    svc.evaluateGate.mockResolvedValueOnce({
+      ...NO_GO_RESULT,
+      blocking_reasons_display: ['test_fail_1 (Rel6Cond) is FAILED'],
+    } as never).mockResolvedValueOnce({
+      ...NO_GO_RESULT,
+      blocking_reasons_display: ['Rel6Cond::64607f64368e3519 is FAILED'],
+    } as never)
+    renderAt('/releases')
+    const button = within(card(/^Search 1\.4 1\.4\.0/)).getByTestId('release-evaluate')
+    fireEvent.click(button)
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
+      'Search 1.4: No-Go — 3 blocking items · test_fail_1 (Rel6Cond) is FAILED',
+    ))
+    await waitFor(() => expect(button).toBeEnabled())
+    fireEvent.click(button)
+    await waitFor(() => expect(toast.success).toHaveBeenLastCalledWith('Search 1.4: No-Go — 3 blocking items'))
+  })
+
   it('a failed evaluation adds no toast of its own (the interceptor shows the server sentence)', async () => {
     svc.evaluateGate.mockRejectedValue(httpError(500, 'boom'))
     renderAt('/releases')
@@ -325,7 +344,12 @@ describe('REL-01: phase rows on the detail', () => {
         phases: [{ phase_id: 'ph-1', phase_name: 'Regression', verdict: 'NO_GO', blocking_reasons: ['checkout::a is FAILED'], may_exit: false, recorded: false, scorecard: null }],
       },
     } as never)
-    svc.evaluatePhaseGate.mockResolvedValue({ phase_id: 'ph-1', phase_name: 'Regression', verdict: 'NO_GO', blocking_reasons: [], may_exit: false, recorded: true, scorecard: null } as never)
+    svc.evaluatePhaseGate.mockResolvedValue({
+      phase_id: 'ph-1', phase_name: 'Regression', verdict: 'NO_GO',
+      blocking_reasons: ['Rel6Cond::64607f64368e3519 is FAILED'],
+      blocking_reasons_display: ['test_fail_1 (Rel6Cond) is FAILED'],
+      may_exit: false, recorded: true, scorecard: null,
+    } as never)
     renderAt('/releases/rel-a')
     const row = document.getElementById('phase-ph-1') as HTMLElement
     const chip = within(row).getByTestId('phase-gate-chip')
@@ -333,7 +357,9 @@ describe('REL-01: phase rows on the detail', () => {
     expect(chip).toHaveAttribute('data-verdict', 'NO_GO')
     fireEvent.click(within(row).getByRole('button', { name: 'Record gate verdict' }))
     await waitFor(() => expect(svc.evaluatePhaseGate).toHaveBeenCalledWith('rel-a', 'ph-1'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Recorded the gate verdict for "Regression": No-Go'))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
+      'Recorded the gate verdict for "Regression": No-Go · test_fail_1 (Rel6Cond) is FAILED',
+    ))
     expect(appMutate).toHaveBeenCalledWith(['release-phase-gates', 'rel-a'])
   })
 })

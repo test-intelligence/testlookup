@@ -14,8 +14,7 @@ Structured filters (W12 SRCH-04): the router hands ``global_search`` the
 adapters match; its filters become one :class:`AdapterFilters`, and each
 adapter ANDs the filters it supports INSIDE its own statement -- inside EACH
 half of the test-case UNION, never as an OR across tables (re-audit H9: a
-cross-table OR defeats every trigram index). With no filter given, every
-statement is byte-identical to the one built before W12. An entity type that
+cross-table OR defeats every trigram index). An entity type that
 cannot apply a given filter (``core/search_vocab.FILTER_SUPPORT``) is NOT
 searched, and the ``parsed`` block says so.
 """
@@ -31,6 +30,7 @@ import structlog
 from sqlalchemy import any_, bindparam, case, cast, func, select, or_, String, Text, tuple_, union
 from sqlalchemy.dialects.postgresql import ARRAY, UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from app.core.search_vocab import FILTER_SUPPORT, RUN_STATUS_VALUES
 from app.models.postgres import (
@@ -698,35 +698,47 @@ async def _search_defects(
     filters: AdapterFilters | None = None,
 ) -> list[dict]:
     pattern = like_contains(q)
+    # Ask the database which fields matched using the same escaped predicates
+    # as the search. Browsing without text also includes untitled defects.
+    matches = {
+        "Matched Jira ticket ID": Defect.jira_ticket_id.ilike(pattern, escape="\\"),
+        "Matched defect title": Defect.title.ilike(pattern, escape="\\"),
+        "Matched defect description": Defect.description.ilike(pattern, escape="\\"),
+        "Matched defect component": Defect.component.ilike(pattern, escape="\\"),
+    } if q else {}
     stmt = (
-        select(Defect)
+        select(Defect, *matches.values())
+        .options(load_only(
+            Defect.id, Defect.project_id, Defect.jira_ticket_id, Defect.title,
+            Defect.failure_category, Defect.resolution_status,
+        ))
         .join(Project, Project.id == Defect.project_id)
-        .where(or_(
-            Defect.jira_ticket_id.ilike(pattern, escape="\\"),
-        ), Project.is_active.is_(True))
         .order_by(Defect.created_at.desc())
         .limit(override_limit or 20)
     )
+    if matches:
+        stmt = stmt.where(or_(*matches.values()))
+    stmt = stmt.where(Project.is_active.is_(True))
     stmt = _apply_tenant_filter(stmt, Defect.project_id, project_id, allowed_project_ids)
     if period_start:
         stmt = stmt.where(Defect.created_at >= period_start)
     if filters is not None and filters.owners:
         stmt = stmt.where(_contains_any(Defect.owner_team, filters.owners))
 
-    defects = (await db.execute(stmt)).scalars().all()
+    defects = (await db.execute(stmt)).all()
     return [
         {
             "entity_type": "defect",
             "entity_id": str(d.id),
-            "title": d.jira_ticket_id or f"Defect {str(d.id)[:8]}",
+            "title": ": ".join(part for part in (d.jira_ticket_id, d.title) if part) or f"Defect {str(d.id)[:8]}",
             "subtitle": f"{d.failure_category or 'Unknown'} · {d.resolution_status or 'Open'}",
             "project_id": str(d.project_id) if d.project_id else None,
             "navigation_url": "/defects",
             "relevance_score": 0.65,
-            "match_reasons": ["Matched Jira ticket ID"],
+            "match_reasons": [reason for reason, hit in zip(matches, hits, strict=True) if hit],
             "metadata": {"resolution_status": d.resolution_status, "failure_category": d.failure_category},
         }
-        for d in defects
+        for d, *hits in defects
     ]
 
 
