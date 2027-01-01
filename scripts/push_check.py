@@ -197,6 +197,22 @@ KNOWN_LOCAL_FAILURES: dict[str, str] = {
             "test_gcp_release_requires_and_stages_the_complete_digest_merge",
         )
     },
+    # 2026-12-31: the same checksum mismatch stops install.sh in this file too. All nine cases fail alone on
+    # Windows on main's code (7e7ddef13), and main CI passed them on Linux for that commit (run 53034423862).
+    **{
+        f"tests/regression/test_installer_first_upload_steps.py::{name}": (
+            "install.sh under Git Bash reports a checksum mismatch for the "
+            "fixture's docker-compose.demo-images.yml; passes on Linux CI"
+        )
+        for name in (
+            "test_a_deployment_without_a_cli_download_points_to_the_app",
+            "test_a_stack_that_does_not_answer_is_said_so_and_the_install_still_succeeds",
+            "test_a_started_stack_is_reported_ready_and_ends_with_the_first_upload_steps",
+            "test_a_wait_that_is_not_a_number_is_refused_with_the_way_to_check_the_stack",
+            "test_only_a_plain_wheel_path_from_the_app_is_ever_printed",
+            "test_without_up_nothing_is_waited_for_and_no_steps_are_printed",
+        )
+    },
     "tests/regression/test_fixer_repository_acquisition.py::"
     "test_archive_preserves_symlink_that_stays_inside_final_root": (
         "the symlink archive case raises tarfile.StreamError on Windows; "
