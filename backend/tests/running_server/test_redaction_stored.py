@@ -1,8 +1,8 @@
 """Run contexts, pasted agent input, settings history and personal exports hold no secret."""
 
-import hashlib
 import io
 import json
+import re
 import zipfile
 
 from api_client import SetupFailed, expect
@@ -18,6 +18,8 @@ from reports_support import (
     until,
 )
 
+CHECKSUMS = ("manifest.json", "signature.json")
+SHA256 = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
 VARIABLES = (
     "LANG",
     "LC_ALL",
@@ -284,7 +286,8 @@ def test_a_personal_export_holds_no_credential(admin, lead, connect, project):
         )
         assert job["status"] == "succeeded", f"A personal export ended {job['status']}"
         archive = zipfile.ZipFile(io.BytesIO(expect(http.get(f"subject-data-jobs/{job['id']}/download"), 200).content))
-        text = "\n".join(archive.read(each).decode("utf-8", "replace") for each in archive.namelist())
+        files = {each: archive.read(each).decode("utf-8", "replace") for each in archive.namelist()}
+        text = "\n".join(files.values())
         assert name in text, "The export does not hold the person's own account"
         plain = {"the first password": person["temp_password"], "the password": own, "the API key": key["raw_key"]}
         for which, session in (("first", first), ("current", second)):
@@ -292,9 +295,11 @@ def test_a_personal_export_holds_no_credential(admin, lead, connect, project):
                 f"the {which} access token": session["access_token"],
                 f"the {which} refresh token": session["refresh_token"],
             }
-        hashed = {f"the SHA-256 of {kind}": hashlib.sha256(value.encode()).hexdigest() for kind, value in plain.items()}
-        found = leaks(text, plain | hashed)
+        found = leaks(text, plain)
         assert not found, f"A personal export holds {found[0]}"
+        # Keys and sessions are stored as SHA-256. Only the checksums of the files themselves may look like one.
+        hashed = [each for each, held in files.items() if each not in CHECKSUMS and SHA256.search(held)]
+        assert not hashed, f"A personal export holds a stored hash in {hashed}"
         for shape in (
             "$2b$",
             "$2a$",
