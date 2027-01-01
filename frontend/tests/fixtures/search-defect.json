@@ -1,0 +1,19 @@
+{
+  "query": "CHECKOUT",
+  "items": [
+    {
+      "entity_type": "defect",
+      "title": "Checkout failed",
+      "subtitle": "PRODUCT_BUG · OPEN",
+      "navigation_url": "/defects",
+      "relevance_score": 0.65,
+      "match_reasons": [
+        "Matched defect title"
+      ],
+      "metadata": {
+        "resolution_status": "OPEN",
+        "failure_category": "PRODUCT_BUG"
+      }
+    }
+  ]
+}

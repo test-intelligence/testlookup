@@ -372,9 +372,9 @@ function VerdictRibbon({
         </h2>
         {/* Exactly the columns global_search_service.py matches with ILIKE. */}
         <p className="text-sm m-0" style={{ color: 'var(--color-text-secondary)', lineHeight: 1.5, maxWidth: '80ch' }} data-testid="search-matched-fields">
-          Case-insensitive substring match on test names, suite names, error messages and tags;
-          run build numbers, branches, jobs and tags; defect Jira IDs; flaky test names; and
-          release names and versions.
+          Keyword search ignores case and matches parts of words. It checks test names, suite names, error messages
+          and tags, run build numbers, branches, jobs and tags, flaky test names, and release names and versions.
+          For defects, search by title, description, component or Jira ID.
         </p>
       </div>
 

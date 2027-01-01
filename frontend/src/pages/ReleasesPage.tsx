@@ -92,7 +92,7 @@ import OwnerSelect from '@/components/releases/OwnerSelect'
 import { ALL_EXECUTIONS_LABEL, ALL_EXECUTIONS_NOTE } from '@/components/releases/passRateLabels'
 import { measuredRunPassRate, noPassRateReason } from '@/utils/runPassRate'
 import {
-  evaluateAllPartialToast, evaluateAllToast, evaluationToast, verdictWord,
+  blockerHint, evaluateAllPartialToast, evaluateAllToast, evaluationToast, verdictWord,
 } from '@/components/releases/gateCopy'
 
 // ── Constants ───────────────────────────────────────────────────────────────
@@ -668,7 +668,7 @@ function ReleaseDetailPanel({ releaseId, onEvaluate, evaluating = false, slot, i
     setRecordingPhaseId(phase.id)
     try {
       const result = await releasesService.evaluatePhaseGate(releaseId, phase.id)
-      toast.success(`Recorded the gate verdict for "${phase.name}": ${verdictWord(result.verdict)}`)
+      toast.success(`Recorded the gate verdict for "${phase.name}": ${verdictWord(result.verdict)}${blockerHint(result)}`)
       void appMutate(['release-phase-gates', releaseId])
     } catch {
       // The interceptor toasted the server's detail.

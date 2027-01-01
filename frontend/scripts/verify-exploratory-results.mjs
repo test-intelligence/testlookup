@@ -8,6 +8,8 @@ import console from 'node:console'
 export const requiredFiles = {
   'exploratory-administration.spec.ts': 4,
   'exploratory-analytics.spec.ts': 7,
+  'exploratory-release-gate.spec.ts': 1,
+  'exploratory-search-defects.spec.ts': 1,
   'exploratory-test-management.spec.ts': 3,
   'qa-mobile-failure-detail.spec.ts': 2,
   'getting-started-journey.spec.ts': 3,

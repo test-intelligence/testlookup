@@ -26,6 +26,9 @@ from __future__ import annotations
 import asyncio
 import uuid
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
 
 from app.services import release_gate_service as gate
 
@@ -86,6 +89,40 @@ class _Session:
 
 
 class TestEvaluateRecordsOrPreviews:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("phase", [False, True], ids=["release", "phase"])
+    @pytest.mark.parametrize("record", [False, True], ids=["preview", "record"])
+    async def test_post_gate_evaluate_displays_test_names_beside_raw_reasons(
+        self, monkeypatch, phase, record
+    ):
+        from app.routers import releases
+
+        release_id = uuid.uuid4()
+        raw = [f"Rel6Cond::{i:016x} is FAILED" for i in range(gate.GATE_DETAIL_REASON_CAP + 1)]
+        shown = [f"test_fail_{i} (Rel6Cond) is FAILED" for i in range(gate.GATE_DETAIL_REASON_CAP)]
+        result = {"verdict": "NO_GO", "blocking_reasons": raw.copy()}
+        evaluate = AsyncMock(return_value=result)
+        display = AsyncMock(return_value=shown)
+        monkeypatch.setattr(releases.release_gate_reasons, "display_reasons_for_release", display)
+        db = AsyncMock()
+        user = SimpleNamespace(id=uuid.uuid4())
+        if phase:
+            monkeypatch.setattr(releases.release_phase_gate_service, "evaluate_phase", evaluate)
+            response = await releases.evaluate_release_phase_gate(
+                str(release_id), str(uuid.uuid4()), record=record, db=db, current_user=user
+            )
+        else:
+            monkeypatch.setattr(gate, "evaluate_release", evaluate)
+            response = await releases.evaluate_release_gate(
+                str(release_id), record=record, db=db, current_user=user
+            )
+
+        assert response["blocking_reasons"] == raw
+        assert response["blocking_reasons_display"] == shown
+        display.assert_awaited_once_with(db, release_id, raw[:gate.GATE_DETAIL_REASON_CAP])
+        assert evaluate.await_args.kwargs["record"] is record
+        assert result == {"verdict": "NO_GO", "blocking_reasons": raw}
+
     def test_a_preview_does_not_append_to_the_history(self, monkeypatch):
         recorded = []
 
