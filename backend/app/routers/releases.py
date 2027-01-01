@@ -913,6 +913,10 @@ async def evaluate_release_gate(
 ):
     """Evaluate the gate and, by default, record the verdict.
 
+    Both previews and recorded evaluations keep the full ``blocking_reasons``
+    list. When blockers exist, ``blocking_reasons_display`` gives the first
+    200 reasons with test names where the project can resolve them.
+
     QA_LEAD, not plain membership. Recording appends to an append-only audit
     trail that a release decision is later justified by, so it is a privileged
     write even though it computes rather than edits.
@@ -1290,6 +1294,10 @@ async def evaluate_release_phase_gate(
     __: User = Depends(require_release_access()),
 ):
     """Evaluate ONE phase and, by default, record the verdict.
+
+    Both previews and recorded evaluations keep the full ``blocking_reasons``
+    list. When blockers exist, ``blocking_reasons_display`` gives the first
+    200 reasons with test names where the project can resolve them.
 
     ``record=false`` previews without appending. The history is the point of
     that table, so writing to it is a deliberate act rather than a side effect
