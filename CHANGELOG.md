@@ -137,6 +137,7 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ### Tests
 
+- 170 API tests that ask a running server and worker over HTTP (2027-01-01, `claude/optimistic-fermi-3f3bgy`): runs, live runs, receipts, report formats, keys, agents, roles and redaction, and sweeps of every route in the API reference by people and keys outside a project. They are in `backend/tests/running_server`, and the new CI job **Backend — API tests on a running server** runs them on every pull request. [How to run them](docs/operations/testing.md#api-tests-on-a-running-server).
 - Browser tests without a server for pages that had none: invitation, forgotten and reset passwords, the forced password change, the second step of sign-in and its refusals, the single sign-on return, the consent page for assistants (`/oauth/authorize`), two-factor set-up and the MFA policy page, the in-app guide with its deep links, and background exports of test cases.
 - Browser tests without a server for two Settings pages that had none. Seed data: the three status lines, each action's request, the page while an action runs, and a refusal. Agent activity: the ledger's columns, an opened line, the agent filter, paging, "All Projects", the fix attempts and an opened attempt, the 5-second refresh while an attempt is in progress, and the link to the fix attempts.
 - CLI: the 14 commands that once took only `--format` or only `--json` are tested with `--output`. (#634, #635)

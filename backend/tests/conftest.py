@@ -10,6 +10,9 @@ from uuid import UUID
 import pytest
 import structlog
 
+# These need a running server and have settings of their own: docs/operations/testing.md.
+collect_ignore = ["running_server"]
+
 os.environ.setdefault("TESTING", "true")
 os.environ.setdefault("OTEL_ENABLED", "false")
 # The suite runs with no environment variables, so in development mode with the
