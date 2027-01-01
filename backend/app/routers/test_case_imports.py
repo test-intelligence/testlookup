@@ -37,7 +37,7 @@ from app.core.deps import (
     resolve_project_scope,
     takes_narrow_scope,
 )
-from app.core.test_library_vocab import IMPORT_MODE_INVALID, IMPORT_MODES, IMPORT_NOT_A_FILE, IMPORT_STATUS_ADMIN
+from app.core.test_library_vocab import IMPORT_MODE_INVALID, IMPORT_MODES, IMPORT_NOT_A_FILE, IMPORT_STATUS_ADMIN, XML
 from app.db.postgres import get_db
 from app.models.postgres import TestCaseImport, User, UserRole
 from app.models.schemas import ImportHeaderReport, ImportMappingReport, ImportRowResult, ImportSummary
@@ -55,6 +55,7 @@ from app.services.test_case_import_file import (
     safe_file_name,
     starts_as_zip,
 )
+from app.services.test_case_import_tools import HEAD_BYTES as XML_HEAD_BYTES, refuse_unknown
 from app.services.test_case_lifecycle_service import LEAD_ROLES, load_acting_role
 from app.services.test_management_metrics_service import emit_staged_test_management_metrics
 from app.worker import test_case_import_runner as runner
@@ -184,7 +185,8 @@ async def start_case_import(
 
     The columns, ``mode``, ``apply_status`` and ``mapping`` are those of ``POST /cases/import``;
     the import that follows the check uses the same mapping. A Gherkin file can be at most 5 MB, and
-    the feature files of a ``.zip`` at most 20 MB together.
+    the feature files of a ``.zip`` at most 20 MB together. A TestRail XML export is read as there;
+    an ``.xml`` file that is something else is refused at once (422).
     The answer is the check. Read it until ``status`` is ``checked``, look at its
     rows, then apply it. A check that nobody applies is removed after 24 hours.
     """
@@ -205,6 +207,10 @@ async def start_case_import(
         await file.seek(0)
         if not is_zip:
             raise HTTPException(status_code=400, detail=IMPORT_NOT_A_FILE)
+    if fmt == XML:                                         # another tool's export: its start says whose
+        head = await file.read(XML_HEAD_BYTES)
+        await file.seek(0)
+        refuse_unknown(head)
     job = await jobs.create_check(db, project_id, current_user, file_name=name, fmt=fmt, mode=mode,
                                   apply_status=apply_status, file_bytes=size, mapping=read_by)
     job_id, key = job.id, job.storage_key

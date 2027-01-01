@@ -108,6 +108,19 @@ def missing_title(detail: Any) -> Optional[str]:
     return f"Its other columns: {_listed(names)}. Say which one is the title, for example --map \"{names[0]}=Title\"."
 
 
+def read_under_another_name(report: dict) -> Optional[str]:
+    """The columns that were read as a TestLookup column of another name, without anybody mapping them.
+
+    Those of another tool's export: ``TestRail ID as External Ref``. A spreadsheet's columns are read by their own names."""
+    columns = (report.get("mapping_report") or {}).get("columns") or []
+    pairs = [
+        f"{one['name']} as {one['reads_as']}" for one in columns
+        if isinstance(one, dict) and one.get("state") == "read" and one.get("reads_as")
+        and _key(str(one.get("name") or "")) != _key(str(one["reads_as"]))
+    ]
+    return f"Read: {_listed(pairs)}." if pairs else None
+
+
 def unread_columns(report: dict) -> Optional[str]:
     """The file's columns that nothing was read from."""
     names = [str(one) for one in (report.get("headers") or {}).get("unknown") or []]

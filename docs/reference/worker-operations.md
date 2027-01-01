@@ -50,7 +50,7 @@ True
 
 ## queue_delivery_probe
 
-[backend/app/worker/celery_app.py:71](../../backend/app/worker/celery_app.py#L71)
+[backend/app/worker/celery_app.py:72](../../backend/app/worker/celery_app.py#L72)
 
 Return transport attribution for the release queue-consumption proof.
 

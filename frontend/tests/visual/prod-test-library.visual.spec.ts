@@ -9,6 +9,8 @@
  *  - `/test-management` Insights (a QA lead): `tm-strategy-gap-list` (Strategy gaps with Flaky and active's first
  *    five open);
  *  - `/test-management` Import (a tester): `tm-import-preview` (the dry run: create, duplicate and invalid rows);
+ *  - `/test-management` Import (a tester): `tm-import-testrail` (a TestRail XML export: what its columns were read as,
+ *    the ones not imported, the folders its sections become, and a case that an earlier import made);
  *  - `/test-management` Import (a tester): `tm-import-mapping` (a file with its own column names and priorities, half
  *    mapped: a changed choice, a word nobody knows, and the form that saves the mapping);
  *  - `/test-management` Import (a QA lead): `tm-import-list` (a large file checked in the background, and the earlier
@@ -32,6 +34,7 @@ import { networkQuiet, openRollout } from '../lib/rollout'
 import { bigCheck, caseImportsWorld, earlierImports, importId } from './production/fixtures-case-imports'
 import { FEATURE, FEATURE_FILE, FEATURES_ZIP, featureDryRun, featuresAnswer } from './production/fixtures-feature-import'
 import { TOOL_FILE, importMappingWorld, savedMappingRow, toolCsv } from './production/fixtures-import-mapping'
+import { TESTRAIL_FILE, TESTRAIL_XML, testrailAnswer } from './production/fixtures-testrail-import'
 import {
   caseFiltersWorld,
   EMPTY_SUITE_NAME,
@@ -160,6 +163,19 @@ for (const theme of THEMES_WITH_PAPER) {
     await networkQuiet(page, api)
     await blur(page)
     await visualRegion(page, 'tm-import-features', theme, section)
+    assertHermetic(api, errors)
+  })
+
+  test(`the Import preview of a TestRail export — ${theme}`, async ({ page }) => {
+    const world = importWorld({ role: 'TESTER', answer: (mode, applied) => testrailAnswer(mode, applied) })
+    const { api, errors } = await openTm(page, { theme, handlers: world.handlers, role: 'TESTER' })
+    await page.getByRole('button', { name: 'Import', exact: true }).click()
+    const section = page.locator('[data-tm-import]')
+    await section.locator('[data-import-file]').setInputFiles({ name: TESTRAIL_FILE, mimeType: 'text/xml', buffer: Buffer.from(TESTRAIL_XML, 'utf8') })
+    await expect(section.locator('[data-import-summary]')).toHaveText('6 rows: 5 to create · 1 duplicate · 0 invalid')
+    await networkQuiet(page, api)
+    await blur(page)
+    await visualRegion(page, 'tm-import-testrail', theme, section)
     assertHermetic(api, errors)
   })
 

@@ -5,7 +5,8 @@
    cases holds is what the import made of them.
 3. A scenario that cannot be imported is reported by its line, and the others are imported.
 4. An import of a feature file is undone as any other.
-5. Migration 0320 can be taken back while such an import is stored, and applied again.
+5. Migration 0320 can be taken back while such an import is stored, and applied again (0322, which came
+   after it and lists the formats anew, is taken back first and applied last, as a downgrade does it).
 6. With ``mode=upsert`` a scenario that was imported before updates its case: what the file says is the file's,
    everything else stays. An update is undone as any other.
 7. Several feature files come as one ``.zip``, in the request and in the background: each row says its file and line,
@@ -44,7 +45,10 @@ from tests.integration.plan_run_world import call, edit
 pytest.importorskip("asyncpg")
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
-MIGRATION = Path(__file__).resolve().parents[2] / "migrations/versions/0320_test_case_import_gherkin.py"
+VERSIONS = Path(__file__).resolve().parents[2] / "migrations/versions"
+MIGRATION = VERSIONS / "0320_test_case_import_gherkin.py"
+#: It replaces the same CHECK: a downgrade takes it back before 0320.
+LATER_MIGRATION = VERSIONS / "0322_test_case_import_xml.py"
 NAME = "checkout.feature"
 FEATURE = """\
 @payments
@@ -195,29 +199,37 @@ async def test_the_migration_is_taken_back_with_such_an_import_stored_and_applie
     from alembic.operations import Operations
     from alembic.runtime.migration import MigrationContext
 
-    spec = importlib.util.spec_from_file_location("m_0320_pg", MIGRATION)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    def load(path: Path):
+        spec = importlib.util.spec_from_file_location(f"m_{path.name[:4]}_pg", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    module, later = load(MIGRATION), load(LATER_MIGRATION)
     done = await direct(world, FEATURE.encode(), name=NAME)
 
     async with world.factory() as db:                          # one transaction, never committed: others use the table
         conn = await db.connection()
 
-        def step(name: str) -> None:
+        def step(of, name: str):
             def run(sync_conn) -> None:
-                module.op = Operations(MigrationContext.configure(sync_conn))
-                getattr(module, name)()
+                of.op = Operations(MigrationContext.configure(sync_conn))
+                getattr(of, name)()
             return run
 
         async def allowed() -> str:
             return await db.scalar(text("select pg_get_constraintdef(oid) from pg_constraint where conname = 'ck_tci_format'"))
 
         before = await allowed()
-        await conn.run_sync(step("downgrade"))
+        await conn.run_sync(step(later, "downgrade"))
+        assert "gherkin" in await allowed()
+        await conn.run_sync(step(module, "downgrade"))
         assert "gherkin" not in await allowed()
         kept = await db.scalar(text("select format from test_case_imports where project_id = :p"), {"p": world.project.id})
         assert kept == "csv"
-        await conn.run_sync(step("upgrade"))
+        await conn.run_sync(step(module, "upgrade"))
+        assert "gherkin" in await allowed() and "xml" not in await allowed()
+        await conn.run_sync(step(later, "upgrade"))
         assert await allowed() == before and "gherkin" in before
         await db.rollback()
     assert done["summary"]["created"] == 2

@@ -1090,6 +1090,12 @@ def test_the_ci_locks_hold_what_their_jobs_install() -> None:
 
     _lock_pins(ROOT / "backend" / "requirements-ragas-lock.txt")
     assert set(_lock_pins(ROOT / "backend" / "requirements-profiling-lock.txt")) == {"pyroscope-io"}
+    # The extra installs on top of the main lock: a different urllib3 or
+    # certifi here would replace the one the application was tested with.
+    extra = _lock_pins(ROOT / "backend" / "requirements-error-tracking-lock.txt")
+    assert set(extra) == {"sentry-sdk", "urllib3", "certifi"}
+    main = _lock_pins(ROOT / "backend" / "requirements-lock.txt")
+    assert all(extra[name] == main[name] for name in ("urllib3", "certifi"))
 
 
 def test_the_backend_test_extras_agree_with_the_backend_lock() -> None:

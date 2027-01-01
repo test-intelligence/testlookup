@@ -2818,7 +2818,7 @@ The imports that changed a test case of the project, newest first, each with its
 ``check`` is the caller's own check that is in progress or waits to be applied, so a page that was closed
 can go on with it.
 
-Source: [backend/app/routers/test_case_imports.py:246](../../../backend/app/routers/test_case_imports.py#L246).
+Source: [backend/app/routers/test_case_imports.py:252](../../../backend/app/routers/test_case_imports.py#L252).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -2924,11 +2924,12 @@ Check a file of up to 50 MB and 50,000 rows in the background; no test case is w
 
 The columns, ``mode``, ``apply_status`` and ``mapping`` are those of ``POST /cases/import``;
 the import that follows the check uses the same mapping. A Gherkin file can be at most 5 MB, and
-the feature files of a ``.zip`` at most 20 MB together.
+the feature files of a ``.zip`` at most 20 MB together. A TestRail XML export is read as there;
+an ``.xml`` file that is something else is refused at once (422).
 The answer is the check. Read it until ``status`` is ``checked``, look at its
 rows, then apply it. A check that nobody applies is removed after 24 hours.
 
-Source: [backend/app/routers/test_case_imports.py:172](../../../backend/app/routers/test_case_imports.py#L172).
+Source: [backend/app/routers/test_case_imports.py:173](../../../backend/app/routers/test_case_imports.py#L173).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -3046,7 +3047,7 @@ Get Case Import
 
 One import or the caller's own check: how far it is, and what came of it.
 
-Source: [backend/app/routers/test_case_imports.py:265](../../../backend/app/routers/test_case_imports.py#L265).
+Source: [backend/app/routers/test_case_imports.py:271](../../../backend/app/routers/test_case_imports.py#L271).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_import`.
 
@@ -3127,7 +3128,7 @@ Apply Case Import
 
 Import the checked file. Each row is judged again as its turn comes, against the library as it is then.
 
-Source: [backend/app/routers/test_case_imports.py:311](../../../backend/app/routers/test_case_imports.py#L311).
+Source: [backend/app/routers/test_case_imports.py:317](../../../backend/app/routers/test_case_imports.py#L317).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_import`, `require_role.<locals>._check`.
 
@@ -3208,7 +3209,7 @@ Cancel Case Import
 
 Stop a check, an import or the undo of one. A running one stops after the rows it is on; what it did stays.
 
-Source: [backend/app/routers/test_case_imports.py:330](../../../backend/app/routers/test_case_imports.py#L330).
+Source: [backend/app/routers/test_case_imports.py:336](../../../backend/app/routers/test_case_imports.py#L336).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_import`, `require_role.<locals>._check`.
 
@@ -3289,7 +3290,7 @@ Download Case Import Report
 
 The import's report as CSV: one line per row of the file, with why a row was left out.
 
-Source: [backend/app/routers/test_case_imports.py:290](../../../backend/app/routers/test_case_imports.py#L290).
+Source: [backend/app/routers/test_case_imports.py:296](../../../backend/app/routers/test_case_imports.py#L296).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_import`.
 
@@ -3376,7 +3377,7 @@ Get Case Import Rows
 
 What became of each row of the file, in its order; ``after`` is the last row number of the page before.
 
-Source: [backend/app/routers/test_case_imports.py:274](../../../backend/app/routers/test_case_imports.py#L274).
+Source: [backend/app/routers/test_case_imports.py:280](../../../backend/app/routers/test_case_imports.py#L280).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_import`.
 
@@ -3500,7 +3501,7 @@ Take an import back: the cases it created are deprecated and the cases it change
 A case that was changed after the import stays as it is; the report says which. An undo that was
 cancelled can be started again and goes on with the cases that are left.
 
-Source: [backend/app/routers/test_case_imports.py:351](../../../backend/app/routers/test_case_imports.py#L351).
+Source: [backend/app/routers/test_case_imports.py:357](../../../backend/app/routers/test_case_imports.py#L357).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_import`, `require_role.<locals>._check`.
 
@@ -6047,6 +6048,29 @@ kept as the case's External Ref (``gherkin:Checkout / Pay by card``). With
 description, steps, parameters, test data and tags are what the file says
 now, and everything else on the case stays.
 
+A TestRail XML export (``.xml``, TM-1 I5; what TestRail's Export to XML
+writes) is read as a sheet with TestRail's own columns, a row for each
+case. ``Title``, ``Type``, ``Priority``, ``Preconditions`` and ``Expected
+Result`` are read by their names. ``TestRail ID`` is read as External Ref
+(``testrail:C3863``), ``Section`` (the path of the case's sections,
+``Administration/Users``) as Folder path with folders on and as Suite
+without them, ``Suite`` as Suite, ``Steps`` as Steps JSON (separated steps
+with their expected results, or a step for each line of steps written as
+one text), ``Mission`` as Objective, ``Goals`` as Description and
+``References`` as Requirements while requirement links are on. A field of
+the TestRail project comes as ``Field: <name>`` and is read when the project
+has a custom field of that name. Every other column is listed as unknown,
+and ``mapping`` can say what to read it as, as for any file. Only a column
+that some case has something in is there. A type TestLookup cannot keep as
+written is read without the characters that stop it (``Smoke & Sanity`` as
+``smoke and sanity``); a priority it does not know needs ``mapping``.
+Section descriptions are not imported, and the answer says so.
+
+A TestRail case is found again by its TestRail ID. With ``mode=create`` a
+case that was imported before is a ``duplicate``. With ``mode=upsert`` its
+test case is updated with what the file says now, in the columns the file
+has; it needs no ``ID`` or ``Version``.
+
 Source: [backend/app/routers/test_management_library.py:131](../../../backend/app/routers/test_management_library.py#L131).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
@@ -8027,7 +8051,7 @@ List Case Requirements
 
 The case's manual requirement links, oldest first.
 
-Source: [backend/app/routers/test_management_library.py:224](../../../backend/app/routers/test_management_library.py#L224).
+Source: [backend/app/routers/test_management_library.py:247](../../../backend/app/routers/test_management_library.py#L247).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -8108,7 +8132,7 @@ Add Case Requirement
 
 Link a requirement key to the case (TESTER+); records ``test_case.requirement_linked``.
 
-Source: [backend/app/routers/test_management_library.py:237](../../../backend/app/routers/test_management_library.py#L237).
+Source: [backend/app/routers/test_management_library.py:260](../../../backend/app/routers/test_management_library.py#L260).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -8199,7 +8223,7 @@ Remove Case Requirement
 
 Unlink one of THIS case's requirement links (TESTER+); records ``test_case.requirement_unlinked``.
 
-Source: [backend/app/routers/test_management_library.py:258](../../../backend/app/routers/test_management_library.py#L258).
+Source: [backend/app/routers/test_management_library.py:281](../../../backend/app/routers/test_management_library.py#L281).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -17559,7 +17583,7 @@ Get Traceability Gaps
 
 The project's uncovered requirements, paged, and the cases linking none.
 
-Source: [backend/app/routers/test_management_library.py:275](../../../backend/app/routers/test_management_library.py#L275).
+Source: [backend/app/routers/test_management_library.py:298](../../../backend/app/routers/test_management_library.py#L298).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

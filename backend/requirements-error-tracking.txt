@@ -1,0 +1,13 @@
+# Optional: error tracking for unhandled API errors and failed tasks
+# (docs/operations/error-tracking.md).
+#
+# NOT installed by default. Build the backend image with
+#   --build-arg INSTALL_ERROR_TRACKING=1
+# Without it, ERROR_TRACKING_ENABLED=true logs `error_tracking_not_started`
+# (reason `client_not_installed`) once per process and nothing else changes.
+#
+# The client speaks the Sentry event protocol, which GlitchTip accepts. MIT.
+# Its two dependencies, urllib3 and certifi, are already in requirements.txt;
+# the lock is compiled against requirements-lock.txt so it pins the same
+# versions and installing the extra replaces nothing.
+sentry-sdk==3.1.0

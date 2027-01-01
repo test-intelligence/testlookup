@@ -57,6 +57,16 @@ Migration `0321` adds the empty column `test_baselines.source_content_digest`. N
 - **An import checks every attached file again.** What the archive says about a file's type is not relied on, and its scan result is not in the archive. Each file must have a type that can be attached, content that matches the type, and a size within this install's `EVIDENCE_MAX_FILE_BYTES`. When `MALWARE_SCAN_ADDRESS` is set, the scanner checks it too; when it is not, the file is stored as not scanned, like an upload. A file that fails is left out and listed in the import report, and its test case or result arrives without it. When the scanner is set and does not answer, the import stops before it writes anything. The files are written to the object store under `test-case-files/<project>/` and `test-evidence/<project>/` after all rows are in; when an import fails after that, they are removed again.
 - **Still not in an archive:** the links from a result to a defect, and the files attached to results when the export has the test plan runs without the attached files. The archive says how many there were (`left_out` in `manifest.json`), and the import report has a line for each.
 
+### Test case imports read a TestRail XML export
+
+Migration `0322` lets `test_case_imports.format` also be `xml`. No row is rewritten. The downgrade keeps the imports of TestRail exports, with their report and **Undo**, and calls their format `csv`.
+
+- **Restart the workers with the API.** A worker of the version before cannot read a TestRail export in the background.
+- **An `.xml` file gets another answer.** The import routes used to answer `400` for every `.xml` file. They now import a TestRail export, and answer `422` with a sentence for an XML file that is not one, that cannot be read, or that has no test case.
+- **The sentence of that `400` changed** for the files that still get it: "Upload a .csv, .xlsx or .feature file, a TestRail .xml export, or a .zip of feature files."
+- **Update the CLI with the server.** `testlookup cases import export.xml` needs this version of the server. An older server answers the `400`.
+- Nothing is installed: the reader uses `defusedxml`, which the backend already has.
+
 ### Defaults, names and addresses that changed (issues 981 to 1000)
 
 Nothing here needs a migration. Each item is a default or a name that a script, a bookmark or an assistant's configuration may rely on.
@@ -71,7 +81,7 @@ Nothing here needs a migration. Each item is a default or a name that a script, 
 
 ### Smaller changes to check
 
-- **Migration `0322`** adds the empty column `dismissed_at` to the table of follow-up work. No row is rewritten, and the downgrade drops the column.
+- **Migration `0323`** adds the empty column `dismissed_at` to the table of follow-up work. No row is rewritten, and the downgrade drops the column.
 - **Alerts for old failures end when you dismiss the failure.** A dead letter or failed follow-up work from before the upgrade keeps its alert until an administrator retries it or dismisses it with a reason: `POST /api/v1/admin/dlq/{entry_id}/dismiss`, `POST /api/v1/admin/maintenance/outbox/dismiss`. The web UI has no button for it.
 - **`POST /ws/events/{run_id}` refuses what it does not know.** A client that sends another event type or status, or a `test_result` without a status, now gets 422 where it got 202 and lost the result.
 - **Audit records are kept 2,557 days by default** (2,555 before), as compliance packs are. A number you saved yourself does not change.

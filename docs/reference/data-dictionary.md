@@ -6796,7 +6796,7 @@ for it, a recorded import by every member of the project.
 
 Constraints and indexes:
 
-- `CheckConstraint` `ck_tci_format`: `format IN ('csv', 'xlsx', 'gherkin')`
+- `CheckConstraint` `ck_tci_format`: `format IN ('csv', 'xlsx', 'gherkin', 'xml')`
 - `CheckConstraint` `ck_tci_kind`: `kind IN ('check', 'import', 'undo')`
 - `CheckConstraint` `ck_tci_mode`: `mode IN ('create', 'upsert')`
 - `CheckConstraint` `ck_tci_status`: `status IN ('queued', 'running', 'checked', 'succeeded', 'cancelled', 'failed')`

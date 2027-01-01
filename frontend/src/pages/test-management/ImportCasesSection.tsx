@@ -30,6 +30,10 @@
  * Several feature files, or a folder of them, are packed into one `.zip` here
  * (`featureArchive`) and go the same way; their rows say which file and line they are from.
  *
+ * TM-1 I5: a TestRail `.xml` export is read by the server as a sheet whose rows are the export's cases. The
+ * preview says what TestRail's columns were read as and which were not imported; those can be mapped like any
+ * column. An update finds a case by its TestRail ID, so the ID and Version help is not shown for it.
+ *
  * TM-1 I7: under the form, the project's earlier imports with their report and
  * **Undo** (`EarlierImports`).
  *
@@ -69,6 +73,7 @@ import {
   importToast,
   isArchive,
   isFeatureFile,
+  isToolExport,
   outcomeChips,
   resultLine,
   serverSentence,
@@ -359,7 +364,7 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
             </label>
           ))}
         </fieldset>
-        {shownMode === 'upsert' && !isFeatureFile(file?.name ?? adopted?.file_name) && (
+        {shownMode === 'upsert' && !isFeatureFile(file?.name ?? adopted?.file_name) && !isToolExport(file?.name ?? adopted?.file_name) && (
           <p data-import-upsert-help="" className="mx-0 text-xs text-[var(--color-text-muted)]">{IMPORT_UPSERT_TEXT}</p>
         )}
         {isAdmin && (

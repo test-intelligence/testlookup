@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<suite>
+	<id>S39</id>
+	<name>Master</name>
+	<description></description>
+	<sections>
+		<section>
+		<name>Administration</name>
+		<description></description>
+						<cases>
+												<case>
+				<id>C3863</id>
+				<title>Sign in with an account from the company directory</title>
+												<template>Exploratory Session</template>
+																<type>Other</type>
+																<priority>Medium</priority>
+								<assignedto>Dana</assignedto>
+												<estimate>600</estimate>
+																								<references>DH-22</references>
+																				<custom>
+										<automation_type><id>2</id><value> Cypress</value></automation_type>
+										<mission>Find out how the sign-in page treats an account from the company directory:
+
+		h1 {
+			font-size: 20px;
+			margin-top: 0.5em;
+		}
+		
+Try a name with **an accent** and one with &lt;angle brackets&gt;.</mission>
+										<goals>The page never shows a password, and a wrong one says so within a second.
+
+1. Sign in
+2. Sign out</goals>
+									</custom>
+							</case>
+								</cases>
+	<sections>
+		<section>
+		<name>Users &amp; Roles</name>
+		<description></description>
+						<cases>
+												<case>
+				<id>C3848</id>
+				<title>A new user gets the default role</title>
+												<template>Exploratory Session</template>
+																<type>Acceptance</type>
+																<priority>Medium</priority>
+																				<estimate></estimate>
+																								<references>DH-7</references>
+																				<custom>
+										<automation_type><id>0</id><value> None</value></automation_type>
+										<mission>Find out how the role list treats an account from the company directory:
+
+		h1 {
+			font-size: 20px;
+			margin-top: 0.5em;
+		}
+		
+Try a name with **an accent** and one with &lt;angle brackets&gt;.</mission>
+									</custom>
+							</case>
+								</cases>
+	<sections>
+		<section>
+		<name>Permissions</name>
+		<description></description>
+						<cases>
+												<case>
+				<id>C3852</id>
+				<title>A viewer cannot change the margins of a shared document</title>
+												<template>Test Case (Steps)</template>
+																<type>Other</type>
+																<priority>Low</priority>
+																				<estimate></estimate>
+																								<references></references>
+																				<custom>
+										<automation_type><id>0</id><value> None</value></automation_type>
+									</custom>
+							</case>
+												<case>
+				<id>C3853</id>
+				<title>An editor can share a document with a group</title>
+												<template>Exploratory Session</template>
+																<type>Security</type>
+																<priority>Critical</priority>
+																				<estimate></estimate>
+																								<references>DH-44, DH-28</references>
+																				<custom>
+										<automation_type><id>1</id><value> Ranorex</value></automation_type>
+										<goals>The page never shows a password, and a wrong one says so within a second.
+
+1. Sign in
+2. Sign out</goals>
+									</custom>
+							</case>
+								</cases>
+			</section>
+		<section>
+		<name>Groups</name>
+		<description></description>
+						<cases>
+												<case>
+				<id>C3861</id>
+				<title>A group with no members is listed</title>
+												<template>Exploratory Session</template>
+																<type>Smoke &amp; Sanity</type>
+																<priority>High</priority>
+																				<estimate>1800</estimate>
+																								<references></references>
+																				<custom>
+										<automation_type><id>0</id><value> None</value></automation_type>
+									</custom>
+							</case>
+								</cases>
+			</section>
+	</sections>
+			</section>
+	</sections>
+			</section>
+		<section>
+		<name>Prerequisites</name>
+		<description></description>
+						<cases>
+												<case>
+				<id>C3870</id>
+				<title>The installer checks the version of the database</title>
+												<template>Exploratory Session</template>
+																<type>Compatibility</type>
+																<priority>Medium</priority>
+																				<estimate></estimate>
+																								<references></references>
+																				<custom>
+										<automation_type><id>0</id><value> None</value></automation_type>
+									</custom>
+							</case>
+								</cases>
+			</section>
+	</sections>
+</suite>

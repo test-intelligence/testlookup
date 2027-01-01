@@ -10,6 +10,7 @@ from celery.signals import (
     before_task_publish,
     celeryd_init,
     setup_logging,
+    task_failure,
     task_postrun,
     task_prerun,
     worker_process_init,
@@ -1279,6 +1280,16 @@ from app.worker.profiling import start_worker_profiling, stop_worker_profiling  
 
 worker_process_init.connect(start_worker_profiling, weak=False)
 worker_process_shutdown.connect(stop_worker_profiling, weak=False)
+
+# Opt-in error tracking (off by default). task_failure fires once, when a task
+# ends in an error it will not retry.
+from app.worker.error_tracking import (  # noqa: E402
+    report_task_failure, start_worker_error_tracking, stop_worker_error_tracking,
+)
+
+worker_process_init.connect(start_worker_error_tracking, weak=False)
+task_failure.connect(report_task_failure, weak=False)
+worker_process_shutdown.connect(stop_worker_error_tracking, weak=False)
 
 # Queue delay sampling is independent of tracing and uses a single reserved
 # scalar header. Runtime histogram_count remains the completion-attempt signal.

@@ -345,6 +345,10 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `PROFILING_ENABLED` | `bool` | `False` |
 | `PROFILING_SERVER_ADDRESS` | `str` | `''` |
 | `PROFILING_SAMPLE_RATE` | `int` | `Field(default=100, ge=1, le=250)` |
+| `ERROR_TRACKING_ENABLED` | `bool` | `False` |
+| `ERROR_TRACKING_DSN` | `str` | `''` |
+| `ERROR_TRACKING_SAMPLE_RATE` | `float` | `Field(default=1.0, ge=0.0, le=1.0)` |
+| `ERROR_TRACKING_SEND_MESSAGES` | `bool` | `True` |
 | `API_KEY_MAX_LIFETIME_DAYS` | `int` | `Field(default=0, ge=0, le=3650)` |
 | `API_KEY_REQUIRE_SCOPES` | `bool` | `False` |
 | `API_KEY_AI_SCOPE_REQUIRED` | `bool` | `False` |

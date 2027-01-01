@@ -32,7 +32,7 @@ vi.mock('./caseImportModel', async (original) => ({ ...(await original<typeof im
 
 import ImportCasesSection from './ImportCasesSection'
 import { DIRECT_MAX_BYTES, LEAVE_CHECK_TEXT, LEAVE_IMPORT_TEXT, UNDO_ADMIN_TEXT } from './caseImportModel'
-import { FEATURE_TEXT } from './importCasesModel'
+import { FEATURE_TEXT, TESTRAIL_TEXT_UPSERT } from './importCasesModel'
 
 const onClose = vi.fn()
 const onImported = vi.fn()
@@ -216,6 +216,38 @@ describe('a large file', () => {
     expect(jobs.cancel).toHaveBeenCalledWith('imp-1')
     expect(summary()).toBeUndefined()
     expect(screen.getByRole('radio', { name: /^Add new cases/ })).toBeEnabled()
+  })
+
+  it('comes back with the check of a TestRail export as one, without the ID and Version help (TM-1 I5)', async () => {
+    const report = {
+      columns: [
+        { name: 'TestRail ID', state: 'read', reads_as: 'External Ref' }, { name: 'Title', state: 'read', reads_as: 'Title' },
+        { name: 'Section', state: 'read', reads_as: 'Folder path' }, { name: 'Estimate', state: 'unknown', reads_as: null },
+      ],
+      targets: ['Title', 'External Ref', 'Folder path'], values: [],
+    } as CaseImport['mapping_report']
+    const left = (over: Partial<CaseImport>) => checked({
+      mode: 'upsert', summary: { ...ZERO, rows: 12000, create: 1, update: 11999 },
+      headers: { recognised: ['TestRail ID', 'Title', 'Section'], ignored: ['Section descriptions'], unknown: ['Estimate'] }, ...over,
+    })
+    jobs.list.mockResolvedValueOnce({ items: [], total: 0, check: left({ file_name: 'Master.XML', format: 'xml', mapping_report: report }) })
+    const { unmount } = render(<Harness />)
+    expect(await screen.findByRole('button', { name: 'Update 11,999 and add 1 case' })).toBeEnabled()
+    expect(screen.getByRole('radio', { name: /^Update existing cases/ })).toBeChecked()
+    expect(screen.getByText(TESTRAIL_TEXT_UPSERT)).toBeInTheDocument()
+    expect(screen.getByText('Read: TestRail ID as External Ref, Section as Folder path')).toBeInTheDocument()
+    expect(screen.getByText('Not imported: Section descriptions')).toBeInTheDocument()
+    expect(screen.getByText('Columns not imported: Estimate')).toBeInTheDocument()
+    // A case is found by its TestRail ID: nothing about ID and Version columns.
+    expect(document.querySelector('[data-import-upsert-help]')).toBeNull()
+    unmount()
+
+    // The same check of a spreadsheet keeps the help.
+    jobs.list.mockResolvedValueOnce({ items: [], total: 0, check: left({ file_name: 'big.csv', format: 'csv' }) })
+    render(<Harness />)
+    expect(await screen.findByRole('button', { name: 'Update 11,999 and add 1 case' })).toBeEnabled()
+    expect(document.querySelector('[data-import-upsert-help]')).toHaveTextContent('Keep the ID and Version columns as exported')
+    expect(screen.queryByText(TESTRAIL_TEXT_UPSERT)).toBeNull()
   })
 
   it('reads the rows page by page, and one outcome at a time', async () => {

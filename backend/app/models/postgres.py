@@ -1001,7 +1001,7 @@ class RunDownstreamOutbox(Base):
     )
     completion_detail: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     last_error: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
-    # 0322: an admin said this failed work is not to run again. The row stays ``failed``.
+    # 0323: an admin said this failed work is not to run again. The row stays ``failed``.
     dismissed_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -10581,7 +10581,7 @@ class TestCaseImport(Base):
             "status IN ('queued', 'running', 'checked', 'succeeded', 'cancelled', 'failed')",
             name="ck_tci_status",
         ),
-        CheckConstraint("format IN ('csv', 'xlsx', 'gherkin')", name="ck_tci_format"),
+        CheckConstraint("format IN ('csv', 'xlsx', 'gherkin', 'xml')", name="ck_tci_format"),
         CheckConstraint("mode IN ('create', 'upsert')", name="ck_tci_mode"),
         CheckConstraint("(kind = 'undo') = (undoes_id IS NOT NULL)", name="ck_tci_undoes"),
         # one queued / running import per project (409 import_running)

@@ -734,6 +734,9 @@ testlookup cases import old-tool.csv --project "Checkout Service" --mapping "Old
 # The scenarios of a Gherkin feature file, or of every feature file in a folder
 testlookup cases import features/checkout.feature --project "Checkout Service" --dry-run
 testlookup cases import features/ --project "Checkout Service" --update
+# A TestRail export (Export to XML); --update when the export is imported again
+testlookup cases import testrail-export.xml --project "Checkout Service" --dry-run
+testlookup cases import testrail-export.xml --project "Checkout Service" --update --map "Assigned To=Owner"
 ```
 
 - **`create`** takes `--title`, `--objective`, `--description`, `--preconditions`, `--step`, `--expected-result`,
@@ -746,8 +749,8 @@ testlookup cases import features/ --project "Checkout Service" --update
 - An edit never changes the status. Review requests, approvals, status changes and deleting stay on the page.
 - **`--file`** also takes `external_ref`, the case's ID in another system, such as `testrail:C1234`. `cases get`
   prints it.
-- **`import`** reads the `.csv`, `.xlsx` or Gherkin `.feature` file that the page's **Import** reads, or a folder or
-  `.zip` of feature files. It checks the whole file first. If a row cannot be saved it lists the rows with their reasons, imports nothing and exits `2`;
+- **`import`** reads the `.csv`, `.xlsx` or Gherkin `.feature` file or the TestRail `.xml` export that the page's
+  **Import** reads, or a folder or `.zip` of feature files. It checks the whole file first. If a row cannot be saved it lists the rows with their reasons, imports nothing and exits `2`;
   `--partial` imports the others. A case the project already has is skipped. With `--update`, a row whose **ID**
   names a case changes that case if its **Version** is still the current one, and `--dry-run` prints the old and the
   new value of each field that would change.
@@ -762,6 +765,14 @@ testlookup cases import features/ --project "Checkout Service" --update
   skipped; with `--update` it updates its test case, and what the file cannot say stays (priority, owner, status,
   the expected results of the steps). A renamed scenario is added as a new test case. The `--map` options have
   nothing to map. A feature file can be at most 5 MB, and the files of one import 20 MB together.
+- **A TestRail `.xml` export** (TestRail's **Export to XML**) gives a test case for each case. The command says what
+  TestRail's columns were read as: `TestRail ID` as External Ref (`testrail:C3863`), `Section` as Folder path (as
+  Suite in a project without folders), `Steps` as Steps JSON, `Mission` as Objective, `Goals` as Description and
+  `References` as Requirements. It lists the columns it did not import, such as `Assigned To`, `Estimate` and the
+  TestRail project's own fields (`Field: ...`); `--map` imports one, and `--map-value` says what a priority means
+  that TestLookup does not know. A case that was imported before is skipped; with `--update` it updates its test
+  case, found by its TestRail ID, in the columns the file has. No **ID** or **Version** column is needed. TestRail's
+  CSV and Excel exports are ordinary spreadsheets: import them with `--map`.
 - A file above 2,000 rows or 5 MB, or feature files above 1 MB together, is **imported in the background**, up to 50,000 rows and 50 MB: the command says so,
   waits for the check and the import (`--timeout`, 1800 seconds) and prints the same result. `--background` does it for
   a smaller file. If the time is up during the import, the command exits `6` and the import goes on; **Import** on the
