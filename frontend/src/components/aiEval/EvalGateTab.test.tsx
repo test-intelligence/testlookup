@@ -64,11 +64,21 @@ describe('the four gates come from DEFAULT_GATES', () => {
       { task_type: 'classification', metric_kind: 'replay', status: 'completed', limit: 20 },
       true,
     )
-    fireEvent.change(screen.getByLabelText('Candidate run', { selector: '#gate-candidate-classification' }), {
+    fireEvent.change(screen.getByLabelText('Candidate run (engine, accuracy, date, id)', { selector: '#gate-candidate-classification' }), {
       target: { value: REPLAY_RUN_ID },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Gate: Classification' }))
     await waitFor(() => expect(runGate).toHaveBeenCalledWith('classification', 'AnalysisAgent', undefined, REPLAY_RUN_ID))
+  })
+
+  it('keeps a candidate option short enough for its column: four parts, named by the label', () => {
+    render(<Harness />)
+    const select = screen.getByLabelText('Candidate run (engine, accuracy, date, id)', { selector: '#gate-candidate-classification' })
+    const option = within(select).getByRole('option', { name: new RegExp(REPLAY_RUN_ID.slice(0, 8)) })
+    // engine · percent · day · the run id's first eight characters; no word a label already says.
+    expect(option.textContent).toMatch(new RegExp(`^[^·]+ · \\d+(\\.\\d)?% · [A-Z][a-z]{2} \\d{1,2} · ${REPLAY_RUN_ID.slice(0, 8)}$`))
+    expect((option.textContent ?? '').length).toBeLessThanOrEqual(44)
+    expect(select.className).toContain('w-full')
   })
 })
 

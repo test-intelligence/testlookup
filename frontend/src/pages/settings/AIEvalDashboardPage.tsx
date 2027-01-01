@@ -372,8 +372,9 @@ export default function AIEvalDashboardPage() {
                     {dashboard.recent_eval_runs.map(run => {
                       const chip = metricChip(run);
                       return (
-                      <div key={run.id} data-eval-run-row={run.id} className="bg-[var(--color-bg)]/50 rounded px-3 py-2 flex justify-between items-center text-sm">
-                        <div className="flex items-center gap-3">
+                      <div key={run.id} data-eval-run-row={run.id} className="bg-[var(--color-bg)]/50 rounded px-3 py-2 flex flex-wrap justify-between items-center gap-x-4 gap-y-1 text-sm">
+                        {/* Each part stays on one line; when the labels are long the figures move to a second line. */}
+                        <div className="flex items-center gap-3 whitespace-nowrap">
                           {/* Issue 998: an agent or an engine in words (the stored name is the title); a model's own name as it is. */}
                           <span data-eval-run-model="" title={run.model_name} className={clsx('text-[var(--color-text-secondary)] text-xs', evalModelLabel(run.model_name) === run.model_name && 'font-mono')}>{evalModelLabel(run.model_name)}</span>
                           <span className="text-[var(--color-text-muted)] text-xs" title={evalTaskHint(run.task_type) ?? run.task_type}>{evalTaskLabel(run.task_type)}</span>
@@ -381,7 +382,7 @@ export default function AIEvalDashboardPage() {
                             {chip.label}
                           </span>
                         </div>
-                        <div className="flex items-center gap-4 text-xs">
+                        <div className="flex items-center gap-4 whitespace-nowrap text-xs">
                           {run.accuracy != null && <span className="text-[var(--status-passed-ink)]" title={evalMetricHint('accuracy')}>Accuracy: {(run.accuracy * 100).toFixed(1)}%</span>}
                           {run.f1_score != null && <span className="text-[var(--color-text)]" title={evalMetricHint('f1_score')}>F1 score: {(run.f1_score * 100).toFixed(1)}%</span>}
                           <span className="text-[var(--color-text-muted)]">{run.total_items} items</span>

@@ -68,17 +68,18 @@ function GateRow({ gate, isAdmin, running, disabled, onRun }: GateRowProps) {
         {running && <LoadingSpinner size="sm" />}
         Gate: {gate.label}
       </button>
-      <label htmlFor={selectId} className="text-xs text-[var(--color-text-secondary)]">Candidate run</label>
+      {/* The label names the option's parts, so the closed select shows all four in the column's width. */}
+      <label htmlFor={selectId} className="text-xs text-[var(--color-text-secondary)]">Candidate run (engine, accuracy, date, id)</label>
       <select
         id={selectId}
-        className="input w-72 text-xs"
+        className="input w-full text-xs"
         value={candidate}
         onChange={(event) => setCandidate(event.target.value)}
       >
         <option value="">Legacy label agreement</option>
         {runs.map((run) => (
           <option key={run.id} value={run.id}>
-            {tierLabel(run.candidate?.tier)} · {percent(run.accuracy)} accuracy · {formatMonthDay(run.completed_at ?? run.evaluated_at)} · run {run.id.slice(0, 8)}
+            {tierLabel(run.candidate?.tier)} · {percent(run.accuracy)} · {formatMonthDay(run.completed_at ?? run.evaluated_at)} · {run.id.slice(0, 8)}
           </option>
         ))}
       </select>

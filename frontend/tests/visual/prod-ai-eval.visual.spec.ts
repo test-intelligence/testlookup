@@ -63,6 +63,17 @@ for (const theme of THEMES_WITH_PAPER) {
     const { api, errors } = await open(page, '/settings/ai-eval', world, theme)
     await expect(page.locator('[data-eval-run-row] [data-metric-kind="replay"]').first()).toHaveText('Replay · Rules-Based')
     await expect(page.locator('[data-eval-run-row] [data-metric-kind="label_agreement"]').first()).toHaveText('Legacy label agreement')
+    // The names and the figures of a row never share a column's width: each part is one line high and the
+    // chip ends before the figures begin, or sits on the line above them.
+    const crowded = await page.locator('[data-eval-run-row]').evaluateAll((rows) => rows.flatMap((row) => {
+      const [names, figures] = Array.from(row.children) as HTMLElement[]
+      const chip = (names.querySelector('[data-metric-kind]') as HTMLElement).getBoundingClientRect()
+      const first = (figures.firstElementChild as HTMLElement).getBoundingClientRect()
+      const oneLine = [...Array.from(names.children), ...Array.from(figures.children)].every((part) => part.getBoundingClientRect().height < 30)
+      const apart = chip.bottom <= first.top || chip.right + 8 <= first.left
+      return oneLine && apart ? [] : [row.getAttribute('data-eval-run-row')]
+    }))
+    expect(crowded).toEqual([])
     await blur(page)
     await visualRegion(page, 'ai-eval-tabs', theme, tabBar(page).locator('xpath=..'))
     expect(world.writes).toEqual([])
