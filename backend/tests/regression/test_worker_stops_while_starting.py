@@ -12,6 +12,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -165,22 +166,28 @@ def test_a_worker_that_is_up_still_shuts_down_warm(start):
     assert worker.has("warm-shutdown")
 
 
-@pytest.mark.skipif(not hasattr(signal, "pthread_sigmask"), reason="POSIX signals")
-def test_the_launcher_holds_the_signal_and_stops_before_celery(monkeypatch):
-    before = signal.pthread_sigmask(signal.SIG_BLOCK, ())
+@pytest.fixture
+def unheld_signal():
+    """SIGTERM not blocked, and the mask and handler as they were afterwards."""
+    if not hasattr(signal, "pthread_sigmask"):
+        pytest.skip("POSIX signals")
+    before = signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
     old = signal.signal(signal.SIGTERM, lambda *_: None)
-    monkeypatch.setattr(lifecycle, "prepare_startup", lambda **_: os.kill(os.getpid(), signal.SIGTERM))
+    yield
+    signal.pthread_sigmask(signal.SIG_SETMASK, before)
+    signal.signal(signal.SIGTERM, old)
+
+
+def test_the_launcher_holds_the_signal_and_stops_before_celery(monkeypatch, unheld_signal):
+    # To this thread: another thread of the test process would take one sent to the process. The launcher has one.
+    monkeypatch.setattr(lifecycle, "prepare_startup",
+                        lambda **_: signal.pthread_kill(threading.get_ident(), signal.SIGTERM))
     monkeypatch.setattr(lifecycle.os, "execvpe", lambda *_: pytest.fail("Celery was started"))
-    try:
-        assert lifecycle.main(["celery", "worker"]) == 128 + signal.SIGTERM
-        assert lifecycle.stop_signal_waiting()
-    finally:
-        signal.pthread_sigmask(signal.SIG_SETMASK, before)
-        signal.signal(signal.SIGTERM, old)
+    assert lifecycle.main(["celery", "worker"]) == 128 + signal.SIGTERM
+    assert lifecycle.stop_signal_waiting()
 
 
-@pytest.mark.skipif(not hasattr(signal, "pthread_sigmask"), reason="POSIX signals")
-def test_only_the_launched_worker_takes_the_signal(monkeypatch):
+def test_only_the_launched_worker_takes_the_signal(monkeypatch, unheld_signal):
     old = signal.getsignal(signal.SIGTERM)
     monkeypatch.setattr(lifecycle, "prepared", lambda *_: False)
     assert not lifecycle.accept_stop_signal()  # the API imports the same module

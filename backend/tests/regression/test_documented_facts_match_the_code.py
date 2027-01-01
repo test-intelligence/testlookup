@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -66,6 +67,6 @@ def test_a_guide_whose_mcp_server_is_not_published_gives_its_local_address(guide
 def test_the_k3s_guide_forwards_the_port_the_mcp_service_has():
     guide = (ROOT / "docs/operations/deploy-k3s.md").read_text(encoding="utf-8")
     (service, port) = re.findall(r"kubectl -n testlookup port-forward svc/(\S+) 8002:(\d+)", guide)[0]
-    manifests = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "k8s/base").rglob("*.y*ml"))
-    (block,) = [d for d in manifests.split("\n---") if "kind: Service\n" in d and f"name: {service}\n" in d]
-    assert f"port: {port}" in block
+    documents = [d for p in (ROOT / "k8s/base").rglob("*.y*ml") for d in yaml.safe_load_all(p.read_text(encoding="utf-8")) if d]
+    (found,) = [d for d in documents if d.get("kind") == "Service" and d["metadata"]["name"] == service]
+    assert int(port) in [p["port"] for p in found["spec"]["ports"]]
