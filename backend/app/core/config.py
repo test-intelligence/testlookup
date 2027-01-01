@@ -1224,6 +1224,18 @@ class Settings(BaseSettings):
     PROFILING_SERVER_ADDRESS: str = ""
     # Stack samples per second, per process. 100 is the client's default.
     PROFILING_SAMPLE_RATE: int = Field(default=100, ge=1, le=250)
+    # Error tracking (opt-in; docs/operations/error-tracking.md). Needs all
+    # three: this switch, a DSN, and an image built with
+    # INSTALL_ERROR_TRACKING=1. The DSN names a project on a server that
+    # accepts the Sentry event protocol (the reference profile runs GlitchTip):
+    # "http://<public key>@glitchtip:8000/<project id>".
+    ERROR_TRACKING_ENABLED: bool = False
+    ERROR_TRACKING_DSN: str = ""
+    # Share of errors reported, 0.0-1.0. Lower it only for a flood.
+    ERROR_TRACKING_SAMPLE_RATE: float = Field(default=1.0, ge=0.0, le=1.0)
+    # False sends an exception's type and stack without its message, for an
+    # installation where a message may quote data that must not leave it.
+    ERROR_TRACKING_SEND_MESSAGES: bool = True
     # Prometheus metrics endpoint
     # ── Opt-in hardening switches (all off by default: no behaviour changes
     #    until an operator turns one on) ─────────────────────────────────────

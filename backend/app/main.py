@@ -264,8 +264,14 @@ async def lifespan(app: fastapi.FastAPI):
 
     setup_profiling("api")
 
+    # Opt-in error tracking (off by default), started here for the same reason.
+    from app.core.error_tracking import setup_error_tracking, shutdown_error_tracking
+
+    setup_error_tracking("api")
+
     yield  # Application runs here
 
+    shutdown_error_tracking()
     shutdown_profiling()
 
     # Shutdown consumer

@@ -1,0 +1,25 @@
+{
+  "images": [
+    {
+      "image": "glitchtip/glitchtip:7.0.3@sha256:c25e1eb4cfdab78e58a9a32e6a91e2ba883151c3424ae82673b275318436150a",
+      "upstream_source": "https://gitlab.com/glitchtip/glitchtip-backend",
+      "digest_source": "https://registry-1.docker.io/v2/glitchtip/glitchtip/manifests/7.0.3",
+      "digest_kind": "multi-platform manifest index",
+      "verified_at": "2026-12-31",
+      "license": "MIT",
+      "image_user": "app (5000)",
+      "bundle": "telemetry-external"
+    },
+    {
+      "image": "postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93",
+      "upstream_source": "https://github.com/docker-library/postgres",
+      "digest_source": "https://registry-1.docker.io/v2/library/postgres/manifests/16-alpine",
+      "digest_kind": "multi-platform manifest index",
+      "verified_at": "2026-12-31",
+      "license": "PostgreSQL",
+      "image_user": "postgres (70), set by the overlay",
+      "bundle": "telemetry-external"
+    }
+  ],
+  "reason": "Opt-in error-tracking server and its own database. Prerequisites of docker-compose.error-tracking.yml alone: listed by a telemetry archive, not carried in it."
+}

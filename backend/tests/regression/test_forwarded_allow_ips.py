@@ -506,6 +506,7 @@ NON_PRODUCTION_COMPOSE = (
     "docker-compose.trace-sampling.yml",  # collector arguments only, no app services
     "docker-compose.probes.yml",  # optional blackbox exporter, no app services
     "docker-compose.profiling.yml",  # profiler env and private networks only
+    "docker-compose.error-tracking.yml",  # error-tracking env and private networks only
 )
 
 

@@ -121,3 +121,9 @@ docker.io/prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd92
 # Opt-in continuous profiling (docker-compose.profiling.yml). AGPLv3 like the
 # Grafana and Loki rows above, so it stays external to distributed archives.
 grafana/pyroscope:2.5.1@sha256:ffa320ec820b7d0b3c4f043d50c322172a7efad3c66a2eb3e2b3d18b9f58ecbd infra telemetry telemetry-external
+# Opt-in error tracking (docker-compose.error-tracking.yml): GlitchTip (MIT)
+# and its own PostgreSQL, pinned by digest apart from the application's. Both
+# are prerequisites of that overlay alone, so a telemetry archive lists them
+# and does not carry them.
+glitchtip/glitchtip:7.0.3@sha256:c25e1eb4cfdab78e58a9a32e6a91e2ba883151c3424ae82673b275318436150a infra telemetry telemetry-external
+postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93 infra telemetry telemetry-external

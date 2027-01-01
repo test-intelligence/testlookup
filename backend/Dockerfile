@@ -72,6 +72,15 @@ ARG INSTALL_PROFILING=0
 COPY requirements-profiling.txt requirements-profiling-lock.txt ./
 RUN if [ "$INSTALL_PROFILING" = "1" ]; then pip install --no-cache-dir --require-hashes -r requirements-profiling-lock.txt; fi
 
+# Optional: the error-tracking client (docs/operations/error-tracking.md).
+# Off by default: one pure-Python package that only does anything with
+# ERROR_TRACKING_ENABLED=true. --build-arg INSTALL_ERROR_TRACKING=1 adds it
+# from its own hashed lock, which pins urllib3 and certifi at the versions the
+# main lock already installed.
+ARG INSTALL_ERROR_TRACKING=0
+COPY requirements-error-tracking.txt requirements-error-tracking-lock.txt ./
+RUN if [ "$INSTALL_ERROR_TRACKING" = "1" ]; then pip install --no-cache-dir --require-hashes -r requirements-error-tracking-lock.txt; fi
+
 # ── Development stage ────────────────────────────────────────
 FROM base AS development
 
