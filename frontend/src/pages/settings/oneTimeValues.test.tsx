@@ -375,7 +375,7 @@ describe('Reset QA Lead password (D-15): the new password is shown once in the c
     svc.listUsers.mockResolvedValue([])
     svc.listProjectMembers.mockResolvedValue([LEAD])
     svc.resetQaLead.mockResolvedValue({ email: EMAIL, password: SECRET })
-    renderApp(<ProjectMembersTab isAdmin canManageUsers />)
+    renderApp(<ProjectMembersTab isAdmin canManageMembers />)
     await screen.findByRole('option', { name: 'Checkout' })
     fireEvent.change(screen.getByLabelText('Select Project:'), { target: { value: 'p-1' } })
     fireEvent.click(await screen.findByRole('button', { name: 'Reset QA Lead password' }))

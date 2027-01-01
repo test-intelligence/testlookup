@@ -359,6 +359,7 @@ These endpoints are for instance administrators: ADMIN through a user session or
 
 - `GET /api/v1/admin/dlq?limit=50` lists the newest entries of both dead-letter stores in Valkey/Redis: `persist_live_session` (live-session persistence that exhausted its retries; written while `INGESTION_DLQ_ENABLED=true`) and the stream store (Celery tasks that failed for good). Counts are included. A store that cannot be read is a 503, never an empty list. `GET /api/v1/admin/maintenance/dlq` returns the same view.
 - `POST /api/v1/admin/dlq/{entry_id}/replay` re-dispatches one stream entry and removes it once the broker accepts the task (202). Only `ingest_test_run`, `run_agent_pipeline` and `generate_run_compare_report` entries can be replayed; others answer 409, as does a replay already in progress.
+- `POST /api/v1/admin/dlq/{entry_id}/dismiss` with `{"reason": "..."}` marks an entry that cannot or should not be replayed. The entry stays in the list with its `dismissed` mark, is not counted any more and cannot be replayed. `entry_id` is a stream entry's `id` or a `persist_live_session` entry's `task_id`. The reason goes to the settings audit log.
 - `/health/ingestion` reports DLQ depth for alerting.
 
 **Run outbox.** A finished run's follow-up work (`persist_live_session`, `run_notifications`, `transition_notifications`, `agent_pipeline`, `ai_summary_notifications`, `suite_comparison`, `run_completed_webhook`) is published from a durable outbox. An intent that keeps failing is marked `failed` and not retried. To put such intents back:
@@ -375,6 +376,8 @@ curl -X POST "$TL_URL/api/v1/admin/maintenance/outbox/requeue" \
 ```
 
 `last_error` is required and must match exactly, so a requeue never re-runs notifications or webhooks that failed for their own reasons; `run_id` narrows it to one run. Each requeued `agent_pipeline` intent starts an AI pipeline (and spends LLM budget). A pipeline still marked running refuses the retry until the stale-pipeline reaper fails it (every 10 minutes, after 30). Every requeue, dry runs included, is written to the access audit log.
+
+To give up on failed intents instead, send the same filters with a `reason` to `POST /api/v1/admin/maintenance/outbox/dismiss` (a dry run by default too). The rows stay `failed`, and neither the failed-work alert nor a later requeue counts them.
 
 **Manual beat tasks and backfills** (`POST`, ADMIN):
 

@@ -1,0 +1,12 @@
+{
+  "name": "testlookup-jest-smoke",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Smallest possible Jest project that streams to TestLookup live",
+  "scripts": {
+    "test": "jest"
+  },
+  "devDependencies": {
+    "jest": "30.5.2"
+  }
+}

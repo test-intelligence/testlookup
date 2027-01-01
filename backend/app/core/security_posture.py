@@ -174,7 +174,7 @@ def evaluate(settings: Any) -> list[Check]:
     checks.append(_switch(
         "api.docs", bool(settings.API_DOCS_ENABLED) and production_like, safe_when=False,
         good="The interactive API documentation is off, or this is not a production instance.",
-        bad="API_DOCS_ENABLED is on: the full route list and schemas are served to signed-in users.",
+        bad="API_DOCS_ENABLED is on: the full route list and schemas are served, without signing in, to anyone who can reach the API.",
         fix="Set API_DOCS_ENABLED=false unless the documentation is needed on this instance.",
         strict=True,
     ))
@@ -220,8 +220,8 @@ def evaluate(settings: Any) -> list[Check]:
          "One person can override a release decision alone.",
          "Set RELEASE_OVERRIDE_REQUIRED_APPROVALS, or required_approvals in a gate policy's override_rules."),
         ("governance.second_approver", settings.QUARANTINE_APPROVER_MUST_DIFFER,
-         "A quarantine request is approved by someone other than its author.",
-         "The author of a quarantine request can approve it.", "Set QUARANTINE_APPROVER_MUST_DIFFER=true."),
+         "A quarantine request or a defect is approved by someone other than its author.",
+         "The author of a quarantine request or a defect can approve it.", "Set QUARANTINE_APPROVER_MUST_DIFFER=true."),
         ("privacy.erasure_ledger", bool((settings.ERASURE_LEDGER_DIR or "").strip()),
          "Completed erasures are recorded outside the database.",
          "Restoring a backup brings erased people back with no record that they were erased.",

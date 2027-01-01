@@ -97,10 +97,13 @@ spec:
           resources:
             requests:
               cpu: 250m
-              memory: 512Mi
+              # Four gunicorn workers of about 390 MiB each when idle: 1.55 GiB
+              # measured, 1.8 GiB after some days (issue 1005). Change it with
+              # `workers` in backend/gunicorn_conf.py.
+              memory: 1600Mi
             limits:
               cpu: 1000m
-              memory: 2Gi
+              memory: 3Gi
           livenessProbe:
             httpGet:
               path: /health/live

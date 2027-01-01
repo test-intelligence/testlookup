@@ -68,7 +68,10 @@ At least one row of post-ingestion work (the `operation` label) has used all its
 
 1. Read the failed rows' recorded error in the `run_downstream_outbox` table to find the cause.
 2. Fix the cause first. Replaying before that only fails again.
-3. Use the authorized replay to complete the rows. Do not delete failed rows.
+3. Complete the rows with `POST /api/v1/admin/maintenance/outbox/requeue`. It sends their notifications and starts their AI pipelines now, even for an old run.
+4. When the work should not run any more, dismiss the rows with `POST /api/v1/admin/maintenance/outbox/dismiss` and a reason. Do not delete failed rows. Both calls are in [integrations.md](integrations.md).
+
+Rows of an archived project and dismissed rows are not counted.
 
 ### TestLookupDownstreamOutboxOverdue
 
@@ -141,13 +144,14 @@ The oldest analysis in progress is past its configured deadline plus grace. The 
 At least one task or live event used all its retries and is waiting in the dead-letter store.
 
 1. An instance administrator lists the entries with `GET /api/v1/admin/dlq`. Each entry has the task and the last error.
-2. Fix the cause, then replay with `POST /api/v1/admin/dlq/{entry_id}/replay`. Which tasks can be replayed is in [integrations.md](integrations.md).
+2. Fix the cause, then replay with `POST /api/v1/admin/dlq/{entry_id}/replay`. Only these can be replayed: `ingest_test_run`, `run_agent_pipeline` and `generate_run_compare_report`.
+3. Everything else can only be dismissed: a live event (its entry has a `source_stream`) and a live-session save (`persist_live_session`). Use `POST /api/v1/admin/dlq/{entry_id}/dismiss` with a reason. It also serves for a task that should not run again. For a `persist_live_session` entry, `entry_id` is its `task_id`.
 
-The alert clears when the store is empty.
+The alert clears when every entry is replayed or dismissed.
 
 ### TestLookupPendingReviewStale
 
-The oldest AI report waiting for a person's review is more than 24 hours old. Nothing is broken; work is waiting.
+The oldest AI report waiting for a person's review is more than 24 hours old. Nothing is broken; work is waiting. Reports of archived projects are not counted.
 
 1. Open the review queue in the app and see how many reports are waiting and for which projects.
 2. Check that those projects have a reviewer who is available.

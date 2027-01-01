@@ -39,7 +39,7 @@ The **Upload report** button is controlled by the `manual_upload` feature flag. 
 
 Main source: [API keys](/docs/administration#api-keys), which defines the two kinds of key and says which one each client uses.
 
-Scripts, CI jobs and SDKs authenticate with an API key in the `X-API-Key` header. A **personal key** (**Admin → Account → My API keys**) acts as you and suits the CLI and your own scripts. A **project key** (**Admin → Project → Streaming API keys**) is bound to one project and can only send results: by streaming, file upload or JSON batch. The reporters need a project key. `POST /api/v1/keys` creates either kind. A key is shown **once**; store it in your CI secret store straight away.
+Scripts, CI jobs and SDKs authenticate with an API key in the `X-API-Key` header. A **personal key** (**Admin → Account → My API keys**) acts as you and suits the CLI and your own scripts. A **project key** (**Admin → Project → Streaming API keys**) is bound to one project and, unless it was made **Read only**, can only send results: by streaming, file upload or JSON batch. The reporters need a project key. `POST /api/v1/keys` creates either kind. A key is shown **once**; store it in your CI secret store straight away.
 
 ## Streaming while tests run
 

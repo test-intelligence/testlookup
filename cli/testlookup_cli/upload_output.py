@@ -45,6 +45,10 @@ def tests_sentence(result: Any) -> str:
     rejected = result.get("rejected")
     if type(rejected) is int and rejected > 0:
         said += f" ({rejected} more rejected by the server)"
+    changed = result.get("names_changed")
+    if type(changed) is int and changed > 0:
+        held = "1 name" if changed == 1 else f"{changed} names"
+        said += f"; {held} stored with [REDACTED] in place of what looks like a credential"
     return said
 
 

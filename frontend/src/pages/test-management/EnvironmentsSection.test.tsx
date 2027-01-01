@@ -37,6 +37,8 @@ describe('EnvironmentsSection', () => {
     granted.list = ['testplan.write', 'testplan.execute']
     show()
     expect(await screen.findByText(ENVIRONMENTS_READ_ONLY)).toBeInTheDocument()
+    // Issue 954: the check is `testplan.schedule`, which the three manager roles hold too.
+    expect(ENVIRONMENTS_READ_ONLY).toMatch(/QA lead.*release, project or product manager/)
     expect(row('env-1')).toHaveTextContent('ChromeBrowser0')
     expect(screen.queryByLabelText('Name')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()

@@ -369,6 +369,32 @@ async def test_a_slow_or_broken_lookup_never_costs_the_summary(where, fault, sta
     assert answer["structured_summary"]["layer3_evidence_pack"]["similar_historical_failures"] == []
 
 
+@pytest.mark.parametrize("fault", [TimeoutError(), AttributeError("no attribute 'enable_truncation'")])
+@pytest.mark.parametrize("where", ["memories", "found"])
+async def test_a_search_that_did_not_happen_is_not_reported_as_nothing_found(where, fault, stage):
+    """Issue 1009: with the embedder broken, every run read as if no failure had a precedent."""
+    setattr(stage, where, fault)
+    answer = await stage.run()
+    [stored] = stage.stored
+    assert stored["layer3_evidence_pack"]["similar_failures_status"] == "unavailable"
+    assert answer["summary_provenance"]["similar_failures_status"] == "unavailable"
+    assert "not searched, because the search index did not answer" in answer["summary_markdown"]
+    assert all(asked["raise_on_provider_error"] is True for _source, asked in stage.searches)
+
+
+async def test_a_search_that_found_nothing_or_was_answered_elsewhere_reports_no_outage(stage):
+    answer = await stage.run()
+    assert "similar_failures_status" not in answer["structured_summary"]["layer3_evidence_pack"]
+    assert "similar_failures_status" not in answer["summary_provenance"]
+    assert "not searched" not in answer["summary_markdown"]
+
+    # The memory collection failed, and the test search named a past failure all the same.
+    stage.memories, stage.found = ValueError("memory collection gone"), [{"test_name": "test_pay_twice"}]
+    pack = (await stage.run())["structured_summary"]["layer3_evidence_pack"]
+    assert pack["similar_historical_failures"] == ["test_pay_twice"]
+    assert "similar_failures_status" not in pack
+
+
 async def test_nothing_is_looked_up_for_a_run_without_a_usable_root_cause(stage):
     failed = "AI analysis could not complete. Reason: Could not parse structured output from agent"
     await stage.run(analyses={"t-1": {**ANALYSES["t-1"], "root_cause_summary": failed},

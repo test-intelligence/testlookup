@@ -797,6 +797,51 @@ async def requeue_failed_outbox_operations(
     }
 
 
+class OutboxDismissRequest(OutboxRequeueRequest):
+    """Which failed run-outbox intents are not to be run again."""
+
+    reason: str = Field(..., min_length=3, max_length=500, description="Why, for the audit log.")
+    dry_run: bool = Field(True, description="List what would be dismissed, and change nothing. The default.")
+
+
+@router.post("/outbox/dismiss", dependencies=[Depends(require_instance_admin())])
+async def dismiss_failed_outbox_operations(
+    body: OutboxDismissRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Mark failed post-ingestion work as not to be run again.
+
+    A requeue sends the notifications and starts the AI pipelines of runs that
+    may be months old. This keeps each row as ``failed``, takes it out of the
+    failed-work metric and its alert, and out of what a requeue matches. It takes
+    the filters of ``/outbox/requeue``, is a dry run unless ``dry_run`` is false,
+    and writes the reason to the access audit log.
+    """
+    from app.services.access_audit_service import log_access_change  # noqa: PLC0415
+    from app.services.run_downstream_outbox import dismiss_failed_downstream_operations  # noqa: PLC0415
+
+    run_project_id = await _check_run_scope(db, current_user, body.run_id) if body.run_id is not None else None
+    try:
+        rows = await dismiss_failed_downstream_operations(
+            db, operation=body.operation, last_error=body.last_error, run_id=body.run_id,
+            limit=body.limit, dry_run=body.dry_run,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    done = 0 if body.dry_run else len(rows)
+    await log_access_change(
+        db, "admin.outbox_dismiss", current_user, project_id=run_project_id,
+        after_value={
+            "operation": body.operation, "last_error": body.last_error, "reason": body.reason,
+            "run_id": str(body.run_id) if body.run_id is not None else None, "limit": body.limit,
+            "dry_run": body.dry_run, "matched": len(rows), "dismissed": done,
+            "outbox_ids": [str(row["id"]) for row in rows],
+        },
+    )
+    return {"operation": body.operation, "dry_run": body.dry_run, "matched": len(rows), "dismissed": done, "rows": rows}
+
+
 # ── W25a HYG-04: the suite-membership parity harness (the 7-day cutover clock) ─
 #
 # The two GETs read ``suite_membership_parity_runs`` (+ ``users.username`` and

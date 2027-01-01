@@ -536,3 +536,74 @@ async def test_the_upgrade_switch_admits_a_model_published_before_signatures(sto
     assert await model_store.sync_down(force=True) == []
     monkeypatch.setattr(settings, "ML_MODEL_ALLOW_UNSIGNED", True, raising=False)
     assert await model_store.sync_down(force=True) == [SIGNED]
+
+
+# ── a refused model is remembered (issue 1016) ───────────────────────────────
+
+
+@pytest.fixture
+def watched(store, monkeypatch):
+    """The store, with what was fetched from it and the refusals that were logged."""
+    fetched: list[str] = []
+    refused: list[dict] = []
+    original = store.get_object_content
+
+    async def spy(key, bucket=None):
+        fetched.append(key)
+        return await original(key, bucket)
+
+    monkeypatch.setattr(store, "get_object_content", spy)
+    monkeypatch.setattr(model_store.logger, "warning", lambda event, **fields: refused.append({"event": event, **fields}))
+    return fetched, refused
+
+
+@pytest.mark.asyncio
+async def test_a_refused_model_is_fetched_and_reported_once(store, watched, tmp_path, monkeypatch):
+    fetched, refused = watched
+    await store.put_object(f"ml-models/{VERSION}", b"unsigned")
+    pod = _pod(tmp_path, "pod", monkeypatch)
+    for _ in range(5):  # each stands for another process too: nothing is kept in memory
+        assert await model_store.sync_down(force=True) == []
+    assert fetched.count(f"ml-models/{VERSION}") == 1
+    assert [entry["event"] for entry in refused] == ["ml_model_signature_refused"]
+    assert "ML_MODEL_ALLOW_UNSIGNED" in refused[0]["action"]
+    assert not (pod / VERSION).exists()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["the model", "its signature", "the setting", "the secret"])
+async def test_a_refused_model_is_looked_at_again_when_something_changed(
+    change, store, watched, tmp_path, monkeypatch,
+):
+    fetched, _refused = watched
+    await store.put_object(f"ml-models/{VERSION}", b"unsigned")
+    pod = _pod(tmp_path, "pod", monkeypatch)
+    await model_store.sync_down(force=True)
+    if change == "the model":
+        await store.put_object(f"ml-models/{VERSION}", b"another model, unsigned")
+    elif change == "its signature":
+        await _put_signed(store, VERSION, b"unsigned")
+    elif change == "the setting":
+        monkeypatch.setattr(settings, "ML_MODEL_ALLOW_UNSIGNED", True)
+    else:
+        monkeypatch.setattr(settings, "APP_SECRET_KEY", "another-secret-for-this-test-only-000000")
+    written = await model_store.sync_down(force=True)
+    assert fetched.count(f"ml-models/{VERSION}") == 2
+    assert (written == [VERSION]) is (change in ("its signature", "the setting")) is (pod / VERSION).exists()
+
+
+@pytest.mark.asyncio
+async def test_a_signature_that_cannot_be_read_now_is_tried_again(store, tmp_path, monkeypatch):
+    await _put_signed(store, VERSION, b"signed")
+    _pod(tmp_path, "pod", monkeypatch)
+    original = store.get_object_content
+
+    async def flaky(key, bucket=None):
+        if key.endswith(model_store.SIGNATURE_SUFFIX):
+            raise ConnectionError("object store restarting")
+        return await original(key, bucket)
+
+    with monkeypatch.context() as outage:
+        outage.setattr(store, "get_object_content", flaky)
+        assert await model_store.sync_down(force=True) == []
+    assert await model_store.sync_down(force=True) == [VERSION]

@@ -41,7 +41,7 @@ INGRESSES = (
 # the four itself, so an endpoint added under /health/ later is not published
 # by accident (/health/ingestion is not meant for callers outside the cluster).
 HEALTH_PREFIX = "/health/"
-PUBLISHED_HEALTH_ENDPOINTS = ("/health/live", "/health/ready", "/health/version", "/health/details")
+PUBLISHED_HEALTH_ENDPOINTS = ("/health/live", "/health/ready", "/health/version", "/health/details", "/health/ingestion")
 K3S_INGRESS = INGRESSES[1]
 # Paths that carry real traffic. These must stay behind the strict gate: if the
 # backend cannot serve, routing at it produces errors instead of a clean 503.
@@ -105,7 +105,7 @@ def test_health_is_routed_at_a_service_that_publishes_notready_pods(ingress):
     )
 
 
-def test_the_k3s_ingress_publishes_the_four_health_endpoints_by_name():
+def test_the_k3s_ingress_publishes_the_health_endpoints_by_name():
     """Exact entries, not the prefix: a request for any other /health/ path
     (/health/ingestion today) falls through to the frontend route and never
     reaches the backend. All four keep the diagnostics Service and its port."""

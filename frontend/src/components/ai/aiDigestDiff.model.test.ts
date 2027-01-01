@@ -146,6 +146,9 @@ describe('the words of the AI history UI', () => {
     expect(engineLabel({ analysis_mode: 'llm', llm_model: 'llama3.1' })).toBe('LLM (AI Agent) llama3.1')
     expect(engineLabel({ analysis_mode: 'rules', llm_model: 'none' })).toBe('Rules-Based')
     expect(versionLabel({ version: 3, analysis_mode: 'llm', llm_model: 'llama3.1', generated_at: null })).toBe('v3 · LLM (AI Agent) llama3.1')
+    // Issue 1010: the model analysed the tests and did not write the summary under the line.
+    expect(versionLabel({ version: 1, analysis_mode: 'llm', llm_model: 'm', generated_at: null, summary_fallback_used: true }))
+      .toBe('v1 · LLM (AI Agent) m · summary from the stored results')
     expect(versionLabel({ version: 2, analysis_mode: 'llm', llm_model: 'm', generated_at: new Date(Date.now() - 2 * 3_600_000).toISOString() }))
       .toBe('v2 · LLM (AI Agent) m · about 2 hours ago')
   })

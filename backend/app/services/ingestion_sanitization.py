@@ -1,6 +1,8 @@
 """Shared privacy normalization for persisted test-result failure evidence."""
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import math
 import ipaddress
@@ -345,6 +347,36 @@ def scrub_label_text(value: str, *, emails: bool = True) -> str:
     return redact_credential_shapes(label_token_pass(value), emails=emails)
 
 
+_LABEL_TAG_CONTEXT = b"testlookup-scrubbed-label-v1"
+#: The shortest column an identity label is stored in (``environment``); a tagged label never outgrows it
+#: unless the uploaded one already did.
+_SHORTEST_LABEL_COLUMN = 100
+
+
+def scrub_identity_label(value: str) -> str:
+    """A name or a run label without its credentials, still different from every other one.
+
+    :func:`scrub_label_text` alone turned distinct names into one: a test named by a digest, a 64-character
+    generated id and a build labelled with its commit SHA all became ``[REDACTED]``. Two tests of a run then
+    could not be told apart, and two builds of one job were stored as one run. A value the scrub changes
+    therefore ends in a short tag of what was uploaded (``test_sha_[REDACTED] #5f2a91bc``); a value it does
+    not change is stored as it came.
+
+    The tag is keyed with the deployment's secret, so a reader of the label cannot use it to test guesses at
+    a short password. Deterministic and idempotent: the same upload stores the same label, and scrubbing a
+    stored label again changes nothing.
+    """
+    scrubbed = scrub_label_text(value, emails=False)
+    if scrubbed == value:
+        return value
+    from app.core.config import settings  # noqa: PLC0415
+
+    key = hmac.new((settings.APP_SECRET_KEY or "").encode("utf-8"), _LABEL_TAG_CONTEXT, hashlib.sha256).digest()
+    tag = f" #{hmac.new(key, value.encode('utf-8', 'surrogatepass'), hashlib.sha256).hexdigest()[:8]}"
+    room = max(len(value), _SHORTEST_LABEL_COLUMN) - len(tag)
+    return scrubbed[:room] + tag
+
+
 #: The name-like fields of an uploaded result. They are shown, searched, grouped on and sent to notifications,
 #: Jira and reports, and a test framework fills them from whatever the test was parametrised with.
 DISPLAY_NAME_FIELDS: tuple[str, ...] = (
@@ -357,15 +389,15 @@ def display_names(case_data: Mapping[str, Any]) -> dict[str, Any]:
 
     A parametrised test can carry a credential in its name (``test_login[https://user:token@host]``,
     ``test_api[sk-...]``). Failure text was redacted before it was stored; the names were not. Each present
-    string field goes through :func:`scrub_label_text` with e-mail addresses left alone: the high-precision
-    credential shapes only, so ordinary names are not rewritten and two tests that differ by an address stay
-    distinguishable.
+    string field goes through :func:`scrub_identity_label`: the high-precision credential shapes only, with
+    e-mail addresses left alone, so ordinary names are not rewritten, and a rewritten name keeps a tag that
+    tells it from the next one.
 
     The test's fingerprint is NOT computed from these: it is a hash of the name as uploaded, so history,
     flaky detection and re-ingest matching are unaffected by what the display name hides.
     """
     return {
-        field: scrub_label_text(value, emails=False) if isinstance(value, str) else value
+        field: scrub_identity_label(value) if isinstance(value, str) else value
         for field, value in ((name, case_data.get(name)) for name in DISPLAY_NAME_FIELDS)
     }
 
@@ -380,9 +412,10 @@ def scrub_run_label(value: Any) -> Any:
 
     The same high-precision rules as test names (:func:`display_names`), e-mail addresses left alone. It is
     applied before the run is looked up or created, so the stored label and the key that matches a re-upload
-    to its run are the same scrubbed value: a build that is uploaded twice still lands on one run.
+    to its run are the same scrubbed value: a build that is uploaded twice still lands on one run, and two
+    builds labelled with different commit SHAs stay two runs (:func:`scrub_identity_label`).
     """
-    return scrub_label_text(value, emails=False) if isinstance(value, str) else value
+    return scrub_identity_label(value) if isinstance(value, str) else value
 
 
 def sanitize_test_result_payload(payload: object, *, keep_server_tags: bool = False) -> dict[str, Any]:

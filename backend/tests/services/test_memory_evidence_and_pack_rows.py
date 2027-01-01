@@ -207,7 +207,7 @@ def matches(monkeypatch):
     """Vector matches by entity type, as the index would rank them."""
     found: dict[str, list] = {}
 
-    async def query(signature, project_id, entity_type, limit):
+    async def query(signature, project_id, entity_type, limit, *, raise_on_provider_error=False):
         return found.get(entity_type, [])
 
     monkeypatch.setattr(memory, "_query_similar_vectors", query)

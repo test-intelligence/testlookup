@@ -117,9 +117,12 @@ def _error_signature(error_message: Any) -> str:
         return ""
     # First line, denoised, lower-cased, capped — captures the error *kind*
     # while collapsing run-specific values that would inflate diversity.
-    first_line = stripped.splitlines()[0]
-    denoised = _NOISE.sub("#", first_line).lower()
-    return denoised[:80]
+    return without_run_values(stripped.splitlines()[0])[:80]
+
+
+def without_run_values(text: str) -> str:
+    """``text`` with the values that change from run to run replaced by ``#``, lower-cased."""
+    return _NOISE.sub("#", text).lower()
 
 
 # Public, stable aliases of the signature helpers so other flaky modules

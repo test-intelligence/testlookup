@@ -23,10 +23,10 @@ Four **job roles** for the rest of a release team, and one for AI agents:
 
 | Role | For |
 |---|---|
-| **Release Manager** (`RELEASE_MANAGER`) | Owns each release end to end: readiness, sign-offs, the go / no-go call |
-| **Project Manager** (`PROJECT_MANAGER`) | Owns the schedule: phase dates, plan assignees, risks, status reports |
-| **Product Manager** (`PRODUCT_MANAGER`) | Owns requirements and acceptance: acceptance criteria, UAT, acceptance sign-off |
-| **Developer** (`DEVELOPER`) | Fixes what breaks: triages their own failures, proposes quarantine, links fixes |
+| **Release Manager** (`RELEASE_MANAGER`) | Assigns test plan runs, manages test environments and generates run comparison reports. Otherwise a Viewer; release changes need QA Lead |
+| **Project Manager** (`PROJECT_MANAGER`) | Assigns and reopens test plan runs and manages test environments. Otherwise a Viewer |
+| **Product Manager** (`PRODUCT_MANAGER`) | Writes requirements, assigns and runs test plan runs, and raises defects from failed results. Otherwise a Viewer |
+| **Developer** (`DEVELOPER`) | Generates run comparison reports. Otherwise a Viewer; sending results and triage need QA Engineer |
 | **AI Agent** (`AGENT`) | A registered AI agent acting for a person, its sponsor. Never given to a person |
 
 A job role is not a rank: wherever a page or action asks for a rank, a job role counts as a viewer.

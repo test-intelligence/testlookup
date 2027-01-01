@@ -495,7 +495,7 @@ Flags are database rows with a 30 s cache and global / project / role / percenta
 10. **My API keys.** Route `/settings/my-api-keys` is open to all roles; the settings index shows it to QA_ENGINEER+ only (`settingsNav.ts:55`).
 11. **Page names.** A page is titled as its sidebar item or tab is (sidebar "Home" opens a page titled "Home"); README and older docs say "Overview" or "Dashboard". Sidebar "Inbox" is route `/my-failures`. Use the sidebar labels in user-facing copy.
 12. **`flaky_test_detected`** is in the notification enum but is never produced or offered.
-13. **Digests.** The API is per user; the only UI is a QA_LEAD+ page. Do not say "every user can subscribe to digests in the app".
+13. **Digests.** Per user, on a page every role can open. Slack and Teams are offered to QA_LEAD+ only.
 
 ### B. Things not to claim
 - **Code coverage.** There is none: no line/branch/statement coverage, no JaCoCo/LCOV/Cobertura/Istanbul import. "Coverage" = which tests ran. `coverage_change` in Run compare = executed vs skipped.

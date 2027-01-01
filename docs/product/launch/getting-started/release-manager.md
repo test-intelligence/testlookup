@@ -145,13 +145,13 @@ For the Release Manager role the sections on offer are:
 
 A QA lead of the project can remove sections from a role under **Email report sections by role** in the notification settings. You can only turn off sections that are still on offer. If you hold a rank as well, you get the sections of both roles: QA Engineer plus Release Manager is offered all eight.
 
-A sample of the email for this role is in the repository: [release-manager.txt](../../../../samples/email-reports/roles/release-manager.txt) and [release-manager.html](../../../../samples/email-reports/roles/release-manager.html). The sample ends with a link to the release. At the Viewer rank that link sends you to **Home**, because the Releases page needs QA Engineer.
+A sample of the email for this role is in the repository: [release-manager.txt](../../../../samples/email-reports/roles/release-manager.txt) and [release-manager.html](../../../../samples/email-reports/roles/release-manager.html). The sample ends with a link to the release. At the Viewer rank that link opens the **Run gate** page with the release's recorded verdict.
 
 Role needed: any project member with an active account.
 
 ## 7. Read shared links and the Summary Report
 
-- **Share links.** A QA lead can create a link to one run's report on the **Run gate** page. The link opens without sign-in, so you can read one that is sent to you. You see **Share report** in the **⋯** menu too, but creating a link is refused below QA Lead. There is no share link for a release.
+- **Share links.** A QA lead can create a link to one run's report on the **Run gate** page. The link opens without sign-in, so you can read one that is sent to you. **Share report** in the **⋯** menu is disabled for you. There is no share link for a release.
 - **Summary Report.** Open **Reports**, then **Summary**. With a release chosen in the top bar, the report covers that release. Use **⋯** for **Export PDF** and **Export Excel**. The exported file carries the same release scope as the page.
 
 Role needed: any project member for the Summary Report. Nobody needs an account to open a share link.

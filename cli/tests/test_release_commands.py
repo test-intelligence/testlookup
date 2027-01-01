@@ -8,6 +8,7 @@ Frozen here (README: "Release gate exit codes"):
 from __future__ import annotations
 
 import json
+import re
 
 import httpx
 import pytest
@@ -239,3 +240,33 @@ def test_advisory_evidence_reads_scoped_build_and_never_evaluates(api, monkeypat
         "suite": ["checkout", "payment"], "max_age_hours": 24,
     })]
     assert api["calls"] == []
+
+
+@pytest.mark.parametrize("command", [
+    ("activity", "list", "--project", P1),
+    ("quarantine", "list", "--project", P1),
+    ("investigations", "list", "--project", P1),
+    ("investigations", "show", "inv1"),
+    ("release", "list", "--project", P1),
+])
+def test_a_command_that_took_only_format_takes_output(monkeypatch, command):
+    """Issue 634: the README's ``--output json`` was "No such option" on these five."""
+    async def _request(method, path, **_kw):
+        return {"items": [], "id": "inv1"} if "quarantine" not in path else []
+
+    monkeypatch.setattr(client, "request", _request)
+    answers = [_run(*command, flag, "json") for flag in ("--output", "-o", "--format")]
+    assert [a.exit_code for a in answers] == [0, 0, 0], answers[0].output
+    assert json.loads(answers[0].stdout) == json.loads(answers[1].stdout) == json.loads(answers[2].stdout)
+
+
+@pytest.mark.parametrize("command", [
+    ("activity", "show"), ("activity", "types"), ("compliance-pack", "verify"), ("compliance-pack", "list"),
+    ("compliance-pack", "generate"), ("defects", "jira", "preview"), ("defects", "jira", "create"),
+    ("investigations", "start"), ("release", "gate"),
+])
+def test_a_command_that_took_only_json_takes_output(command):
+    """Issue 635: the README says every command that prints data takes ``-o``; these nine did not."""
+    # Typer forces colours when GITHUB_ACTIONS is set, and they split the option name.
+    shown = re.sub(r"\x1b\[[0-9;]*m", "", _run(*command, "--help").output)
+    assert "--output" in shown and "--json" in shown

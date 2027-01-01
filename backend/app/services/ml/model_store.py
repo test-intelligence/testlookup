@@ -202,6 +202,31 @@ def _write_atomically(target: Path, content: bytes) -> None:
         raise
 
 
+_REFUSED_SUFFIX = ".refused"
+
+
+def _version(item: dict | None) -> str:
+    """What changes when the object is replaced: its ETag where the store has one, else size and date."""
+    if not item:
+        return "absent"
+    return ":".join(str(item.get(field) or "") for field in ("ETag", "Size", "size", "LastModified"))
+
+
+def _refusal(item: dict, signature: dict | None) -> str:
+    """Identify one refusal: these bytes, this signature and these signing settings (issue 1016)."""
+    settings_mark = hashlib.sha256(
+        b"".join(_signing_keys()) + bytes([bool(getattr(settings, "ML_MODEL_ALLOW_UNSIGNED", False))])
+    ).hexdigest()[:16]
+    return hashlib.sha256(f"{_version(item)}|{_version(signature)}|{settings_mark}".encode()).hexdigest()
+
+
+def _was_refused(target: Path, refusal: str) -> bool:
+    try:
+        return target.with_name(target.name + _REFUSED_SUFFIX).read_text(encoding="ascii") == refusal
+    except (OSError, ValueError):
+        return False
+
+
 def _is_current(target: Path, *, is_metadata: bool, size: int | None) -> bool:
     """A versioned file is immutable once written, so a size match is enough."""
     return target.exists() and not is_metadata and (size is None or target.stat().st_size == size)
@@ -211,16 +236,22 @@ def _same_content(target: Path, content: bytes) -> bool:
     return target.exists() and target.read_bytes() == content
 
 
-async def _signed_by_this_deployment(storage: object, key: str, name: str, content: bytes) -> bool:
+async def _signed_by_this_deployment(
+    storage: object, key: str, name: str, content: bytes, *, signed: bool = False,
+) -> bool:
     """Whether ``content`` carries a signature made with this deployment's secret.
 
     A model with no signature object, or one that does not verify, is not
     written (so never unpickled) unless ``ML_MODEL_ALLOW_UNSIGNED`` is on and
     the signature is merely ABSENT: a wrong signature is refused either way.
+    ``signed``: the store lists a signature, so one that cannot be read is an
+    error to try again, not a refusal to remember.
     """
     try:
         signature = await storage.get_object_content(key + SIGNATURE_SUFFIX)  # type: ignore[attr-defined]
-    except Exception:  # noqa: BLE001 -- absent (or unreadable): treated as unsigned
+    except Exception:  # noqa: BLE001 -- absent: treated as unsigned
+        if signed:
+            raise
         return bool(getattr(settings, "ML_MODEL_ALLOW_UNSIGNED", False))
     return signature_is_valid(name, content, signature)
 
@@ -249,6 +280,7 @@ async def sync_down(*, force: bool = False) -> list[str]:
         if swept:
             logger.info("ml_model_stale_downloads_removed", files=swept)
         objects = await storage.list_objects(prefix)
+        by_key = {str(item.get("key") or item.get("Key") or ""): item for item in objects}
         wanted: list[tuple[str, str, int | None]] = []
         for item in objects:
             key = str(item.get("key") or item.get("Key") or "")
@@ -270,11 +302,26 @@ async def sync_down(*, force: bool = False) -> list[str]:
                 is_metadata = name in _METADATA_NAMES
                 if await asyncio.to_thread(_is_current, target, is_metadata=is_metadata, size=size):
                     continue
+                # A refused model stays refused until it, its signature or the
+                # settings change. The note is a file, so every process that
+                # shares the directory reads it.
+                signature = by_key.get(key + SIGNATURE_SUFFIX)
+                refusal = _refusal(by_key[key], signature)
+                if not is_metadata and await asyncio.to_thread(_was_refused, target, refusal):
+                    continue
                 content = await storage.get_object_content(key)
                 if is_metadata and await asyncio.to_thread(_same_content, target, content):
                     continue
-                if not is_metadata and not await _signed_by_this_deployment(storage, key, name, content):
-                    logger.warning("ml_model_signature_refused", key=key)
+                if not is_metadata and not await _signed_by_this_deployment(
+                    storage, key, name, content, signed=signature is not None,
+                ):
+                    logger.warning(
+                        "ml_model_signature_refused", key=key,
+                        action="Retrain the model, or see ML_MODEL_ALLOW_UNSIGNED in the configuration reference.",
+                    )
+                    await asyncio.to_thread(
+                        _write_atomically, target.with_name(name + _REFUSED_SUFFIX), refusal.encode("ascii"),
+                    )
                     continue
                 # File IO off the event loop: this runs on the API's and the
                 # agents' async paths (R-B45-3).

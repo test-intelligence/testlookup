@@ -46,6 +46,9 @@ class StreamRedis(LockRedis):
         self._serve("delete")
         return await super().delete(*keys)
 
+    async def hgetall(self, _key):  # nobody dismissed anything
+        return {}
+
     async def xrange(self, _stream, *, min, max, count):  # noqa: A002 - redis-py's own names
         self._serve("xrange")
         return [(key, value) for key, value in self.entries.items() if min <= key <= max][:count]

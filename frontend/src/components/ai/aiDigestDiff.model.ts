@@ -147,9 +147,15 @@ export function whenLabel(instant: string | null | undefined): string {
   return Number.isNaN(at.getTime()) ? '' : fromNow(at)
 }
 
-/** The picker's header and option text: `v3 · LLM llama3.1 · about 2 hours ago`. */
-export function versionLabel(version: Pick<AIVersionSummary, 'version' | 'analysis_mode' | 'llm_model' | 'generated_at'>): string {
-  return [`v${version.version}`, engineLabel(version), whenLabel(version.generated_at)].filter(Boolean).join(' · ')
+/**
+ * The picker's header and option text: `v3 · LLM llama3.1 · about 2 hours ago`. The engine is what analysed the tests;
+ * when it did not write the summary that stands under this line, the line says so.
+ */
+export function versionLabel(
+  version: Pick<AIVersionSummary, 'version' | 'analysis_mode' | 'llm_model' | 'generated_at' | 'summary_fallback_used'>,
+): string {
+  const summary = version.summary_fallback_used ? 'summary from the stored results' : ''
+  return [`v${version.version}`, engineLabel(version), summary, whenLabel(version.generated_at)].filter(Boolean).join(' · ')
 }
 
 /** A run as people name it: `#58` (its sequence), else its build, else the start of its id. */

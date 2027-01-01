@@ -1001,6 +1001,10 @@ class RunDownstreamOutbox(Base):
     )
     completion_detail: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     last_error: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    # 0325: an admin said this failed work is not to run again. The row stays ``failed``.
+    dismissed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -5172,7 +5176,7 @@ class TestCaseAuditLog(Base):
 
     Rows ARE removed — deliberately — by the US-11.4 retention purge on the
     **audit clock** (``ProjectRetentionPolicy.audit_days``; floor 365 days,
-    default 2555 ≈ 7 years, and validated to be ≥ ``runs_days`` so audit rows
+    default 2557, seven years, and validated to be ≥ ``runs_days`` so audit rows
     outlive the runs they describe). Purges only run for projects that
     explicitly enable a policy, and every execute-mode purge writes its own
     ``settings_audit_log`` record.
@@ -6164,7 +6168,7 @@ class AccessAuditLog(Base):
 
     Rows ARE removed — deliberately — by the US-11.4 retention purge on the
     **audit clock** (``ProjectRetentionPolicy.audit_days``; floor 365 days,
-    default 2555 ≈ 7 years, validated ≥ ``runs_days``), and only for projects
+    default 2557, seven years, validated ≥ ``runs_days``), and only for projects
     that explicitly enabled a policy.
 
     Beyond that boundary, durability is the **operator's** responsibility:
@@ -9931,7 +9935,7 @@ class ProjectRetentionPolicy(Base):
     PER FIELD: the instance policy (``InstanceRetentionPolicy``) when it sets
     the field, else the code defaults in
     ``retention_service.EffectiveRetentionPolicy`` (disabled; raw events
-    90 d, runs 365 d, artifacts 180 d, audit 2555 d ≈ 7 y; keep 10; window
+    90 d, runs 365 d, artifacts 180 d, audit 2557 d (7 y); keep 10; window
     02:00 UTC) — no project-creation hook needed (``ValueMetricAssumptions``
     pattern). Explicit project values always win.
 

@@ -78,6 +78,9 @@ export function UnmatchedPath() {
   const key = pathname.length > 1 ? pathname.replace(/\/+$/, '').toLowerCase() : pathname
   const forward = UNROUTED_LINKS[key]
   if (forward) return <To pathname={forward.pathname} extra={forward.extra} />
+  // Issue 950: the link in every GitHub check, pull request comment and GitLab status posted before the links were corrected.
+  const postedRun = /^\/intelligence\/([0-9a-f-]{36})$/.exec(key)
+  if (postedRun) return <To pathname={`/runs/${postedRun[1]}`} extra={{ tab: 'analysis' }} />
   return <NotFoundPage />
 }
 

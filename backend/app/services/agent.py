@@ -926,9 +926,14 @@ def _stopped_on_the_time_limit(raw_output: Any, executor_steps: list) -> bool:
     )
 
 
+#: The most an answer is trusted that named several failure categories instead of one.
+UNDECIDED_CONFIDENCE = 50
+
+
 def _parse_agent_output(raw: str) -> dict:
     """Extract and parse JSON from agent final answer."""
     from app.models.llm_schemas import RootCauseAnalysis, validate_llm_output_with_error
+    from app.services.category_normalizer import categories_named
     from app.services.llm_json_parser import parse_llm_json
 
     expected_keys = [
@@ -955,6 +960,12 @@ def _parse_agent_output(raw: str) -> dict:
         fallback["schema_validated"] = False
         return fallback
 
+    given = parsed.get("failure_category")
+    named = categories_named(given)
+    if named and given != named[0]:
+        # The strict schema takes one exact name. "PRODUCT_BUG | INFRASTRUCTURE"
+        # threw the whole answer away and stored the test as UNKNOWN.
+        parsed = {**parsed, "failure_category": named[0]}
     validated, validation_error = validate_llm_output_with_error(
         RootCauseAnalysis,
         parsed,
@@ -966,6 +977,11 @@ def _parse_agent_output(raw: str) -> dict:
         validated["schema_validated"] = False
         return validated
     validated["schema_validated"] = True
+    if len(named) > 1:
+        # It named two and chose neither: the first is a lead for a person, not a verdict.
+        validated["_category_corrected_from"] = str(given)[:200]
+        validated["confidence_score"] = min(validated["confidence_score"], UNDECIDED_CONFIDENCE)
+        validated["requires_human_review"] = True
     return validated
 
 

@@ -40,3 +40,10 @@ curl -sS --fail-with-body -X POST ${baseUrl}/api/v1/stream/ingest \\
   }'`
   )
 }
+
+/** The `curl` shown for a read-only key: a request the key may make, to check it with. */
+export function readRunsCommand(apiKey: string, baseUrl: string, projectId: string): string {
+  return `# The newest runs of the project. A write with this key is refused (403).
+curl -sS --fail-with-body "${baseUrl}/api/v1/runs?project_id=${projectId}&size=5" \\
+  -H "X-API-Key: ${apiKey}"`
+}

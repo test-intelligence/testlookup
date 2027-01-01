@@ -565,6 +565,8 @@ def provenance_from_digest(digest: Mapping[str, Any]) -> dict:
         "llm_provider": prov.get("llm_provider"),
         "llm_model": prov.get("llm_model"),
         "fallback_used": bool(prov.get("fallback_used")),
+        # True: the paired summary is the stored-results one, whatever analysed the tests.
+        "summary_fallback_used": bool(prov.get("summary_fallback_used")),
         "deterministic": bool(prov.get("deterministic")),
         "prompt_versions": dict(prov.get("prompt_versions") or {}),
         "source": "stored",
@@ -581,8 +583,10 @@ def provenance_from_summary(payload: Mapping[str, Any]) -> dict:
     versions = summary_prov.get("prompt_versions")
     return {
         "analysis_mode": "deterministic" if fallback_used else "llm",
-        "llm_provider": snapshot.get("provider"),
-        "llm_model": snapshot.get("model"),
+        # The snapshot is the model in the settings. A summary no model wrote
+        # does not carry its name (issue 1010).
+        "llm_provider": None if fallback_used else snapshot.get("provider"),
+        "llm_model": None if fallback_used else snapshot.get("model"),
         "fallback_used": fallback_used,
         "deterministic": fallback_used,
         "prompt_versions": dict(versions) if isinstance(versions, Mapping) else {},

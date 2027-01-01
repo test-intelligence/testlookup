@@ -52,6 +52,7 @@ HEALTH_ROUTES = {
     "testlookup-api-health-ready": "/health/ready",
     "testlookup-api-health-version": "/health/version",
     "testlookup-api-health-details": "/health/details",
+    "testlookup-api-health-ingestion": "/health/ingestion",
 }
 
 

@@ -182,13 +182,17 @@ def refuse_unreadable(content: str, fmt: str) -> None:
     """
     import json
 
-    from defusedxml import ElementTree
+    from defusedxml import DefusedXmlException, ElementTree
 
     try:
         if fmt in _JSON_FORMATS:
             json.loads(content)
         else:
             ElementTree.fromstring(content)
+    except DefusedXmlException as exc:  # a ValueError too, but the file is whole (issue 1017)
+        raise UnreadableReport(
+            "it declares XML entities, which are not accepted. Remove the DOCTYPE and upload it again"
+        ) from exc
     except (ValueError, SyntaxError, RecursionError) as exc:
         raise UnreadableReport(f"the file is cut off or damaged ({exc})") from exc
 

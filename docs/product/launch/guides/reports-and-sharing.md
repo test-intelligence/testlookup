@@ -18,7 +18,8 @@ Sooner or later someone asks "how is testing going?" and wants the answer as a f
 | Accept or reject a run report in **Inbox**, **Approvals** | QA Lead | None |
 | **Share report** (a link that works without sign-in) | QA Lead | None. Without an analysis the report has counts only |
 | **Generate pack** (compliance pack) | QA Lead. Download and **Verify**: any member | Flag `release_compliance_pack` |
-| **Email report…** on Trends, digests, **Project notification policy** | QA Lead | An SMTP server. `SMTP_ENABLED` is off by default |
+| **Email report…** on Trends, **Project notification policy** | QA Lead | An SMTP server. `SMTP_ENABLED` is off by default |
+| Email digests | Any member, for themselves | An SMTP server |
 | Mail server on **Email (SMTP) & channels**, shared Slack and Teams channels on **Integrations** | Administrator | None |
 | Consolidated email report, own notification channels | Any member, on **My notifications** | An SMTP server, or a Slack or Teams webhook |
 | Outbound webhooks | QA Lead | Flag `outbound_webhooks` and `AI_OFFLINE_MODE=false` |
@@ -130,7 +131,7 @@ A QA engineer sees the queue without the **Accept** and **Reject** buttons. The 
 The share link is on the **Run gate** page, and only there.
 
 1. Open **Run gate** for the run. From a run page, use **⋯**, **Release gate**.
-2. Open **⋯** and choose **Share report**. A form opens under the page header. The menu shows this item to every role, but **Create link** needs QA Lead and shows the server's refusal otherwise. The same menu has **Export PDF**, which downloads the Executive layout.
+2. Open **⋯** and choose **Share report**. A form opens under the page header. The item is disabled below QA Lead. The same menu has **Export PDF**, which downloads the Executive layout.
 3. Choose the **Layout**: **Executive** or **Engineering**.
 4. Choose **Link expires after**: **1 day**, **7 days**, **14 days** or **30 days**.
 5. Press **Create link**, then **Copy**. Check that the link starts with an address the viewer can reach. The link is shown once. TestLookup stores only a hash of its token, so it cannot show the link again. If you lose it, revoke it and create another.
@@ -209,7 +210,7 @@ Email is off until an administrator configures a mail server on **Admin → Inte
 
 **Consolidated email report.** On **My notifications**, any member can send themselves one email that covers 2 to 10 of their projects over 1 to 90 days. It goes only to your own account address.
 
-**Digests.** Open **Admin → Integrations → Digests & views**. The page is in the Admin area, which QA leads and administrators see. The API behind it, `/api/v1/digests/subscriptions`, accepts any signed-in member. A digest subscription belongs to the person who creates it and is delivered to that person, so you cannot subscribe someone else.
+**Digests.** Open **Admin → Integrations → Digests & views**. Every member can open the page; below QA Lead, follow the link on **My notifications**. Slack and Teams are offered to QA leads and administrators. A digest subscription belongs to the person who creates it and is delivered to that person, so you cannot subscribe someone else.
 
 | Field | Choices |
 |---|---|
@@ -332,7 +333,7 @@ The CLI has no command for the Summary Report, the Trends PDF or the evidence bu
 
 - **Share links exist for one run's report only.** There is no share link for a release, the Summary Report, Trends, a dashboard or a chart.
 - **Nothing is delivered as PDF or Excel on a schedule.** Scheduled delivery is the digest, at 07:00 UTC, with an optional HTML attachment.
-- **Digests are set up in the Admin area only.** A subscription belongs to one person, but the form is on **Digests & views**, and the Admin area is shown to QA leads and administrators.
+- **A digest is personal.** You cannot subscribe someone else, and below QA Lead the page offers email only.
 - **The web app exports the Executive layout.** For an Engineering PDF use the CLI or the API, create a share link with that layout, or take the PDF inside the evidence bundle.
 - **Human approval of a run report is not required by default.** The review is recorded. It blocks exports only after an administrator enforces the review gate.
 - **A share link depends on its creator.** It stops when that account is deactivated or removed from the project, and it never outlives 30 days.

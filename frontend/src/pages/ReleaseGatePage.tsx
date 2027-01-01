@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useState } from 'react'
-import { useNavigate, useParams, Link } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
+import { isRestorableReleaseId } from '@/store/releaseStore'
 import {
   AlertTriangle, CheckCircle, HelpCircle, Shield, XCircle, Zap,
   History, ExternalLink, FileDown, Share2,
@@ -207,7 +208,8 @@ export default function ReleaseGatePage() {
   const [tab, setTab] = useTabParam<GateTab>(GATE_TABS, 'why')
   // Overriding the decision is QA lead on the API
   // (`POST /release-readiness/{run}/override`); every role was offered it.
-  const { isQaLead: canOverride } = usePermissions()
+  const { isQaLead } = usePermissions()
+  const canOverride = isQaLead
   const [overrideMode, setOverrideMode] = useState(false)
   // D-0007: an override needs a STORED decision (the API answers 404 without one); a quick-look
   // (synthesized) view has none, so the control is withheld and says why, as on the Analysis tab.
@@ -226,10 +228,17 @@ export default function ReleaseGatePage() {
   useReleaseChangeRedirect('/release-gate', Boolean(runId))
   // The top bar's release and its recorded release-level verdict (no read
   // while no release is selected: the key is null).
-  const releaseId = useReleaseScope()
+  // `?release=`: a link to a release, followed by someone who cannot open the Releases page (App's RoleGuard).
+  const [searchParams] = useSearchParams()
+  const linked = searchParams.get('release')
+  const linkedRelease = isRestorableReleaseId(linked) && linked !== 'unattributed' ? linked : null
+  const scopedRelease = useReleaseScope()
+  const releaseId = linkedRelease ?? scopedRelease
+  // The top bar keeps its own release in `?release=` too: that one is not a link's.
+  const fromLink = linkedRelease !== null && linkedRelease !== scopedRelease
   const { data: releaseGate, error: releaseGateError } = useReleaseGate(releaseId)
   const releaseStrip = releaseId ? (
-    <ReleaseVerdictStrip releaseId={releaseId} gate={releaseGate} error={releaseGateError} />
+    <ReleaseVerdictStrip releaseId={releaseId} linked={fromLink} gate={releaseGate} error={releaseGateError} />
   ) : null
 
   const { data: recentRunsData } = useRuns({ page: 1, size: 10 })
@@ -261,8 +270,8 @@ export default function ReleaseGatePage() {
     // flight has nothing to grade (browser E2E pass: the gate opened on one at
     // "NO GO, pass rate 0.0%"). All of them running: the newest, which waits.
     const target = recent.find(run => !isRunInProgress(run.status)) ?? recent[0]
-    if (target?.id) navigate(`/release-gate/${target.id}`, { replace: true })
-  }, [runId, isAllProjects, recentRunsData, navigate])
+    if (target?.id) navigate({ pathname: `/release-gate/${target.id}`, search: linkedRelease ? `?release=${linkedRelease}` : '' }, { replace: true })
+  }, [runId, isAllProjects, recentRunsData, navigate, linkedRelease])
 
   // All Projects overview
   if (!runId && isAllProjects) {
@@ -275,6 +284,7 @@ export default function ReleaseGatePage() {
           subtitle="Recent runs across all projects: pick a run to see its gate decision"
           helpTopic={HELP_TOPIC}
         />
+        {releaseStrip}
         {runs.length === 0 ? (
           <EmptyState
             icon={<Shield className="h-10 w-10" />}
@@ -488,6 +498,9 @@ export default function ReleaseGatePage() {
             label: 'Share report',
             icon: <Share2 className="h-3.5 w-3.5" />,
             onClick: () => setShareOpen(true),
+            // The link is public, so the server asks for a QA lead.
+            disabled: !isQaLead,
+            title: isQaLead ? undefined : 'QA Lead role required',
           },
         ]}
       />

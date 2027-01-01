@@ -8,6 +8,7 @@ so results are reproducible across runs.
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 from app.models.postgres import FailureCategory
@@ -58,6 +59,32 @@ CATEGORY_ALIASES: dict[str, str] = {
 }
 
 
+#: What a model puts between two categories it could not choose between.
+_BETWEEN_CATEGORIES = re.compile(r"\s*(?:[|/,;&+]|\bAND\b|\bOR\b)\s*")
+
+
+def categories_named(raw: Any) -> list[str]:
+    """The valid categories a model's value names, in its order; [] when any part is not one.
+
+    The prompt shows the choices as ``"PRODUCT_BUG | INFRASTRUCTURE | ..."`` and
+    a small model copies the shape: ``"PRODUCT_BUG | INFRASTRUCTURE"``. One name
+    is that category (an alias or another case included); several are an answer
+    that did not choose; all of them are the prompt's own line, so no answer.
+    """
+    named: list[str] = []
+    for part in _BETWEEN_CATEGORIES.split(str(getattr(raw, "value", raw) or "").strip().upper()):
+        key = "_".join(part.strip(" \"'<>[]().").split())
+        if not key:
+            continue
+        category = key if key in VALID_CATEGORIES else CATEGORY_ALIASES.get(key)
+        if category is None:
+            return []
+        if category not in named:
+            named.append(category)
+    choices = VALID_CATEGORIES - {FailureCategory.UNKNOWN.value}
+    return [] if len(choices & set(named)) >= len(choices) - 1 else named
+
+
 def normalize_category(raw: Any) -> str:
     """Normalize a raw category value to a valid ``FailureCategory`` string.
 
@@ -92,6 +119,12 @@ def normalize_category(raw: Any) -> str:
     if resolved:
         logger.info("Category normalized: '%s' → '%s' (alias)", raw_str, resolved)
         return resolved
+
+    # Several categories in one value: the first is the one the model led with.
+    named = categories_named(raw_str)
+    if named:
+        logger.info("Category normalized: '%s' → '%s' (first of several)", raw_str, named[0])
+        return named[0]
 
     # Fallback
     logger.warning("Unrecognized failure category '%s' — falling back to UNKNOWN", raw_str)

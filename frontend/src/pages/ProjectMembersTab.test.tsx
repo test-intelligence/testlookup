@@ -98,7 +98,7 @@ async function renderAndPickProject(opts: { isAdmin: boolean; project?: Project;
     mutate: vi.fn(),
   }))
 
-  render(<ProjectMembersTab isAdmin={opts.isAdmin} canManageUsers={true} />)
+  render(<ProjectMembersTab isAdmin={opts.isAdmin} canManageMembers={true} />)
 
   // Wait for the project list dropdown to populate, then pick the project.
   // The "Select Project" label isn't tied to the select via ``htmlFor``,

@@ -6,11 +6,12 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import toast from 'react-hot-toast'
 import { SWRConfig } from 'swr'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { projectsService } from '@/services/projectsService'
 import { userManagementService, type ProjectMember } from '@/services/userManagementService'
 import type { Project } from '@/types/projects'
+import { useAuthStore } from '@/store/authStore'
 import { copyTextToClipboard } from '@/utils/clipboard'
 import { ProjectMembersTab } from './ProjectMembersTab'
 
@@ -49,7 +50,7 @@ const pickProject = async (id: string) => {
 async function show(admin = true) {
   render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
-      <ProjectMembersTab isAdmin={admin} canManageUsers />
+      <ProjectMembersTab isAdmin={admin} canManageMembers />
     </SWRConfig>,
   )
   await pickProject('p1')
@@ -98,6 +99,31 @@ describe('ProjectMembersTab: the list', () => {
     await show()
     fireEvent.click(await screen.findByRole('button', { name: 'Add the first member' }))
     expect(await screen.findByText('No eligible users found.')).toBeInTheDocument()
+  })
+})
+
+describe('ProjectMembersTab: a QA lead (issue 962)', () => {
+  const before = useAuthStore.getState().user
+  beforeEach(() => useAuthStore.setState({ user: { id: 'lead', role: 'QA_LEAD' } as never }))
+  afterEach(() => useAuthStore.setState({ user: before }))
+
+  it('adds members and changes roles, up to the ones the server lets them give', async () => {
+    await show(false)
+    const offered = within(await roleOf('ann')).getAllByRole('option').map((option) => (option as HTMLOptionElement).value)
+    expect(offered).toContain('QA_LEAD')
+    expect(offered).not.toContain('ADMIN')
+    expect(offered).not.toContain('RELEASE_MANAGER')
+    expect(within(await row('ann')).getByRole('button', { name: 'Extra roles' })).toBeInTheDocument()
+    expect(within(await row('ann')).queryByTitle('Remove from project')).toBeNull()
+    click('Add Member')
+    expect(within(screen.getByLabelText('Project Role')).queryByRole('option', { name: 'Admin' })).toBeNull()
+  })
+
+  it('cannot change their own membership, which the server refuses', async () => {
+    await show(false)
+    const own = await row('lead')
+    expect(within(own).queryByRole('combobox')).toBeNull()
+    expect(within(own).queryByRole('button', { name: 'Extra roles' })).toBeNull()
   })
 })
 
@@ -209,7 +235,7 @@ it('a failed member read does not claim the project is empty', async () => {
 
 it('projects that cannot be read are not offered as an empty choice; Retry reads them', async () => {
   projects.list.mockRejectedValueOnce(new Error('503'))
-  render(<ProjectMembersTab isAdmin canManageUsers />)
+  render(<ProjectMembersTab isAdmin canManageMembers />)
   expect(await screen.findByRole('alert')).toBeInTheDocument()
   expect(screen.queryByText('Select a project to view and manage its members.')).toBeNull()
   click('Retry')

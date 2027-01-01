@@ -35,6 +35,13 @@ def _pick(count: int, alphabet: str) -> str:
     return "".join(_RNG.choice(alphabet) for _ in range(count))
 
 
+def _untagged(label: str) -> str:
+    """``label`` without the `` #<8 hex>`` tag a changed label ends in."""
+    body, tag = label.rsplit(" #", 1)
+    assert len(tag) == 8 and set(tag) <= set(_HEX), label
+    return body
+
+
 def _ids(count: int = 25) -> list[uuid.UUID]:
     """Random ids as the release harness makes them (``uuid4().hex`` and ``str(uuid4())``)."""
     return [uuid.UUID(int=_RNG.getrandbits(128), version=4) for _ in range(count)]
@@ -165,8 +172,8 @@ def test_a_random_token_in_a_label_is_still_removed(alphabet, length):
 def test_the_words_around_a_token_are_kept():
     token = _pick(64, _HEX)
 
-    assert scrub_run_label(f"nightly-{token}") == f"nightly-{REDACTED}"
-    assert scrub_run_label(f"release/{token}") == f"release/{REDACTED}"
+    assert _untagged(scrub_run_label(f"nightly-{token}")) == f"nightly-{REDACTED}"
+    assert _untagged(scrub_run_label(f"release/{token}")) == f"release/{REDACTED}"
     assert scrub_run_label("nightly-" + "gh" + "p_" + _pick(36, _ALNUM)).startswith("nightly-")
 
 
@@ -175,15 +182,15 @@ def test_a_piece_of_forty_or_more_characters_with_a_digit_is_replaced_whatever_s
     value = _pick(40, _HEX)
     assert any(char.isdigit() for char in value)
 
-    assert scrub_run_label(value) == REDACTED
-    assert scrub_run_label(f"main-{value}") == f"main-{REDACTED}"
-    assert scrub_run_label(f"{value}-1") == f"{REDACTED}-1"
+    assert _untagged(scrub_run_label(value)) == REDACTED
+    assert _untagged(scrub_run_label(f"main-{value}")) == f"main-{REDACTED}"
+    assert _untagged(scrub_run_label(f"{value}-1")) == f"{REDACTED}-1"
     # CamelCase letters alone are a name, however long. A digit in the same word, or no upper case at
     # all, and it is a possible key.
     word = "shouldReturnTheDiscountedPriceWhenTheCouponIsValidAndNotExpired"
     assert scrub_run_label(word) == word
-    assert scrub_run_label(word + "7") == REDACTED
-    assert scrub_run_label(word.lower()) == REDACTED
+    assert _untagged(scrub_run_label(word + "7")) == REDACTED
+    assert _untagged(scrub_run_label(word.lower())) == REDACTED
 
 
 @pytest.mark.parametrize(
@@ -195,7 +202,7 @@ def test_a_piece_of_forty_or_more_characters_with_a_digit_is_replaced_whatever_s
 )
 def test_a_name_with_a_piece_that_mixes_upper_case_and_digits_is_still_replaced(label):
     """Known and deliberate: such a piece is what random base62 looks like, so the run is not read as a name."""
-    assert scrub_run_label(label) == REDACTED
+    assert _untagged(scrub_run_label(label)) == REDACTED
 
 
 # ── only labels change ───────────────────────────────────────────────────────

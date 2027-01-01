@@ -18,11 +18,12 @@
  * Weekly digest and the preview may name one. Nothing new is asked on load.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import DigestsPage from './DigestsPage'
 import { deleteSubscription } from '../../services/digestService'
+import { useAuthStore } from '@/store/authStore'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 
 const mockFlags = vi.hoisted(() => ({ byKey: {} as Record<string, boolean> }))
@@ -679,5 +680,25 @@ describe('DigestsPage — the preview names the release-level verdict (W11 GATE-
     })
     expect(line?.querySelector('img')).toBeNull()
     expect(line).toHaveTextContent("Release <img src=x onerror=alert(1)> — Go · the project's active release")
+  })
+})
+
+describe('who a digest reaches (issue 967)', () => {
+  const channels = () => [...(screen.getByLabelText('Channel') as HTMLSelectElement).options].map((o) => o.value)
+  const as = (role: string) => useAuthStore.setState({ user: { id: 'u1', role } as never })
+  const before = useAuthStore.getState().user
+  afterEach(() => useAuthStore.setState({ user: before }))
+
+  it('a viewer subscribes by email, to their own address, and is not offered the shared channels', () => {
+    as('VIEWER')
+    render(<MemoryRouter><DigestsPage /></MemoryRouter>)
+    expect(channels()).toEqual(['email'])
+    expect(screen.getByText(/goes to your own account.s address/)).toBeInTheDocument()
+  })
+
+  it('a QA lead may also post to Slack and Teams', () => {
+    as('QA_LEAD')
+    render(<MemoryRouter><DigestsPage /></MemoryRouter>)
+    expect(channels()).toEqual(['email', 'slack', 'teams'])
   })
 })

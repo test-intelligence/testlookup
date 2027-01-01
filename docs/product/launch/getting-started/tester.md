@@ -125,7 +125,7 @@ One result can have several defects, and one defect can be on several results. Y
 
 **You can also**, in test plans:
 
-- Create and clone a test plan, change its status, add test cases to it (**New Plan**, **Link Suite**), and restore an earlier version in **History**. The API also lets a Tester take a test case out of a plan; the page has no button for that.
+- Create and clone a test plan, change its status, add test cases to it (**New Plan**, **Link Suite**), and restore an earlier version in **History**. **Remove** on a test case's row takes it out of the plan.
 - Create, clone and edit test cases (**New test case**).
 - Start a run, edit an open run, close it, and delete a run that has no results.
 - Record results, attach files, and raise or link defects, as described above.
@@ -149,7 +149,7 @@ One result can have several defects, and one defect can be on several results. Y
 | Propose or approve a quarantine | QA Lead |
 | Turn a feature flag on or off | Admin |
 
-In **Inbox**, **Approvals**, you do not see the defect you raised. The **Defects** list there is shown to QA leads only. Your defect is listed on **Failures**, **Defects** as an open defect while it waits. That page does not mark it as waiting.
+In **Inbox**, **Approvals**, you do not see the defect you raised. The **Defects** list there is shown to QA leads only. Your defect is listed on **Failures**, **Defects** as an open defect while it waits. Its row says **Waiting for approval**, and a tab of that name lists only such defects.
 
 ## If test plan runs are off
 

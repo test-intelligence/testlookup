@@ -17,6 +17,10 @@ Supported event types:
   - run_start:    {type, project_id, build_number, total_tests}
   - test_result:  {type, test_name, status, duration_ms, error_message, test_case_id?}
   - run_complete: {type}
+  - test_start, log, metric and live_heartbeat, as on the SDK stream
+
+``status`` is PASSED, FAILED, SKIPPED or BROKEN, in any case. Another
+status, a missing one, or another event type is refused with 422.
 
 Any event may carry an ``event_id`` (1-200 printable characters, unique
 within its run): a POST retried with the same one is counted once. Without
@@ -36,7 +40,7 @@ key server-side and a caller cannot name someone else's. Legacy: the shared
 it could previously inject fabricated results into ANY project. Set
 ``LIVE_EVENTS_REQUIRE_PROJECT_KEY=true`` to refuse it outright.
 
-Source: [backend/app/routers/live.py:997](../../../backend/app/routers/live.py#L997).
+Source: [backend/app/routers/live.py:1017](../../../backend/app/routers/live.py#L1017).
 
 Dependency chain: `get_db`.
 

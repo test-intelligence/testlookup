@@ -118,7 +118,7 @@ The CLI honours the options and environment variables only.
 
 - **Java/TestNG**: register the listener in your suite XML. The run's suite name comes from `testlookup.suite`, else `testlookup.launch`, else the TestNG `<suite name="…">` value, so parallel classes group under one logical suite.
 - **Python/pytest**: prefer the live reporter for streaming; `pytest --junitxml` plus `testlookup upload file` works when you only need post-run ingestion.
-- Working examples for Python and Java live in [client/examples/](../client/examples/README.md).
+- Working examples for Python, JavaScript (Jest) and Java live in [client/examples/](../client/examples/README.md).
 
 ## The MCP server
 

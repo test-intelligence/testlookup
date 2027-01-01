@@ -994,6 +994,26 @@ async def notify_ai_ready(project_id: str, test_id: str, confidence: int, catego
 # Called by test runners (e.g. pytest plugin, Allure listener) during execution
 
 
+# The SDK stream's vocabulary (``schemas.LiveEvent``) and the JSON batch's four
+# statuses. A typing mistake used to be answered 202 and stored as UNKNOWN, or
+# not at all (issue 1018).
+LIVE_EVENT_TYPES = ("run_start", "test_start", "test_result", "log", "metric", "run_complete", "live_heartbeat")
+LIVE_RESULT_STATUSES = ("PASSED", "FAILED", "SKIPPED", "BROKEN")
+
+
+def _refuse_unknown_event(event_type: object, result_status: object) -> None:
+    if event_type not in LIVE_EVENT_TYPES:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Unknown event type. Use one of: {', '.join(LIVE_EVENT_TYPES)}.",
+        )
+    if event_type == "test_result" and str(result_status or "").upper() not in LIVE_RESULT_STATUSES:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"A test_result needs a status. Use one of: {', '.join(LIVE_RESULT_STATUSES)}.",
+        )
+
+
 @router.post("/events/{run_id}", status_code=202)
 async def ingest_live_event(
     run_id: str,
@@ -1012,6 +1032,10 @@ async def ingest_live_event(
       - run_start:    {type, project_id, build_number, total_tests}
       - test_result:  {type, test_name, status, duration_ms, error_message, test_case_id?}
       - run_complete: {type}
+      - test_start, log, metric and live_heartbeat, as on the SDK stream
+
+    ``status`` is PASSED, FAILED, SKIPPED or BROKEN, in any case. Another
+    status, a missing one, or another event type is refused with 422.
 
     Any event may carry an ``event_id`` (1-200 printable characters, unique
     within its run): a POST retried with the same one is counted once. Without
@@ -1115,7 +1139,8 @@ async def ingest_live_event(
 
         await enforce_live_event_rate_limit(bound_project_id)
 
-    event_type = event.get("type", "test_result")
+    event_type = event.get("type") or "test_result"
+    _refuse_unknown_event(event_type, event.get("status"))
 
     # ── Bind the run to one project, and keep it there ─────────────────────
     if event_type == "run_start":

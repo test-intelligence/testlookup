@@ -63,6 +63,7 @@ from app.services.failure_category_sync import (
 )
 from app.services.kind_evidence import release_safe_analysis
 from app.services.prompt_registry import prompt_versions_used as _prompt_versions_used
+from app.services.same_failure import answer_for_same_failure, is_shareable, same_failure_key
 from app.services.step_llm_budget import StepLLMBudget
 
 import structlog
@@ -459,6 +460,22 @@ class AnalysisAgent(BaseAgent):
         #       long past the deadline. This is finer-grained than the per-batch
         #       check it replaces -- the stage stops taking on new work at the
         #       next freed slot, not the next batch boundary.
+        # Issue 1010: failures that are the same failure are put to the model
+        # once. The first of each kind (by priority) is analysed with the rest;
+        # the others then take its answer, which costs no call.
+        same_as = self._same_failures(prioritized_ids, test_meta, state)
+        state["_same_failure_as"] = same_as
+        state["_shared_answers"] = {}
+
+        async def analyse(ids: list[str]) -> list[Any]:
+            return list(await asyncio.gather(
+                *(
+                    self._analyse_with_retry(semaphore, tc_id, test_meta.get(tc_id, {}), state)
+                    for tc_id in ids
+                ),
+                return_exceptions=True,
+            ))
+
         deadline_ts = float(state.get("pipeline_deadline_ts") or 0.0)
         if deadline_ts and time.monotonic() >= deadline_ts:
             results_list = [
@@ -466,15 +483,11 @@ class AnalysisAgent(BaseAgent):
             ]
         else:
             try:
-                results_list = list(await asyncio.gather(
-                    *(
-                        self._analyse_with_retry(
-                            semaphore, tc_id, test_meta.get(tc_id, {}), state
-                        )
-                        for tc_id in prioritized_ids
-                    ),
-                    return_exceptions=True,
-                ))
+                first = [tc_id for tc_id in prioritized_ids if tc_id not in same_as]
+                by_id = dict(zip(first, await analyse(first)))
+                if same_as:
+                    by_id.update(zip(same_as, await analyse(list(same_as))))
+                results_list = [by_id[tc_id] for tc_id in prioritized_ids]
             except Exception as gather_exc:  # pragma: no cover - gather itself failing
                 logger.error("asyncio_gather_failed", error=str(gather_exc))
                 results_list = [gather_exc] * len(prioritized_ids)
@@ -502,6 +515,9 @@ class AnalysisAgent(BaseAgent):
                 ),
                 context={"analysed": analysed, "not_analysed": len(budget_skipped)},
             )
+        # Working notes of this stage, not part of the pipeline's state.
+        state.pop("_shared_answers", None)
+        state.pop("_same_failure_as", None)
         analyses: dict[str, dict] = {}
         errors: list[str] = []
         timed_out = 0
@@ -637,6 +653,9 @@ class AnalysisAgent(BaseAgent):
                 "budget_skipped": len(budget_skipped),
                 "config_skipped": len(threshold_skipped),
                 "not_saved": unsaved,
+                "same_failure_reused": sum(
+                    1 for a in analyses.values() if (a.get("_audit") or {}).get("same_failure_as")
+                ),
             },
             analysis_mode=stage_mode,
             fallback_reason=stage_fallback_reason,
@@ -713,6 +732,68 @@ class AnalysisAgent(BaseAgent):
             return (-severity_score, -hist_failures)
 
         return sorted(failed_ids, key=_priority_key)
+
+    @staticmethod
+    def _same_failures(ids: list[str], test_meta: dict[str, dict], state: dict) -> dict[str, str]:
+        """``{test: the test whose answer it takes}``, for the tests a model would be asked about.
+
+        A person's correction, a project hint and the rules or ML engine cost no
+        model call and answer for one test, so none of those is grouped.
+        """
+        from app.services.classification_hint_service import match_hint
+
+        mode = state.get("_cost_budget_mode_override") or state.get("analysis_mode_resolved") or "auto"
+        if str(mode).lower() in ("ml", "rules"):
+            return {}
+        corrected = state.get("_human_corrections") or {}
+        hints = state.get("_classification_hints") or []
+        leads: dict[tuple[str, ...], str] = {}
+        same_as: dict[str, str] = {}
+        for tc_id in ids:
+            meta = test_meta.get(tc_id) or {}
+            if corrected.get(meta.get("test_fingerprint")) or match_hint(meta, hints) is not None:
+                continue
+            try:
+                key = same_failure_key(meta)
+            except Exception as exc:  # noqa: BLE001 - an odd message is analysed on its own
+                logger.warning("same_failure_key_failed", error_type=type(exc).__name__)
+                key = None
+            if key is None:
+                continue
+            lead = leads.setdefault(key, tc_id)
+            if lead != tc_id:
+                same_as[tc_id] = lead
+        return same_as
+
+    async def _same_failure_answer(self, tc_id: str, meta: dict, state: dict) -> dict | None:
+        """The model's answer to the same failure of another test in this run, when there is one."""
+        lead_id = (state.get("_same_failure_as") or {}).get(tc_id)
+        shared = (state.get("_shared_answers") or {}).get(lead_id) if lead_id else None
+        if lead_id is None or shared is None:
+            return None
+        answer, lead_name = shared
+        await self.log_decision(
+            state.get("pipeline_run_id", ""),
+            decision_point="same_failure_reused",
+            chosen=str(answer.get("failure_category") or "UNKNOWN"),
+            rationale=f"This test failed with the same error as {lead_name or lead_id}; the model was asked once for both.",
+            test_case_id=tc_id,
+            context={"analysed_test_case_id": lead_id},
+        )
+        return answer_for_same_failure(answer, lead_id=lead_id, lead_name=lead_name, meta=meta)
+
+    @staticmethod
+    def _share_answer(tc_id: str, meta: dict, analysis: dict, state: dict) -> None:
+        """Keep a model's answer, as it was given, for the tests that failed the same way."""
+        answers = state.get("_shared_answers")
+        if answers is None or tc_id not in (state.get("_same_failure_as") or {}).values():
+            return
+        if not is_shareable(analysis):
+            return
+        kept = answers.get(tc_id)
+        # Asked twice (a low-confidence retry): the better answer, as for the test itself.
+        if kept is None or (analysis.get("confidence_score") or 0) > (kept[0].get("confidence_score") or 0):
+            answers[tc_id] = (copy.deepcopy(analysis), meta.get("test_name"))
 
     async def _resolve_adaptive_concurrency(self, state: dict, total_tests: int) -> dict:
         """Choose per-run analysis fan-out from engine, provider, latency, and circuit state."""
@@ -818,7 +899,7 @@ class AnalysisAgent(BaseAgent):
 
         audit = result.get("_audit") or {}
         routing = result.get("_routing") or {}
-        if routing.get("execution_path") == "tiered_root_cause":
+        if routing.get("execution_path") == "tiered_root_cause" or routing.get("same_failure_as"):
             return False
         analysis_mode = str(audit.get("analysis_mode") or result.get("analysis_engine") or "").lower()
         if analysis_mode in _DETERMINISTIC_ANALYSIS_ENGINES:
@@ -946,8 +1027,11 @@ class AnalysisAgent(BaseAgent):
                         context={"hint_id": hint.get("id")},
                     )
 
+            if analysis is None:
+                analysis = await self._same_failure_answer(tc_id, meta, state)
+
             if analysis is not None:
-                pass  # human correction or project hint applied — skip the classifier dispatch
+                pass  # a correction, a hint or the same failure's answer: skip the classifier dispatch
             elif mode in (AnalysisMode.ML, AnalysisMode.RULES):
                 # Non-LLM path: use analysis_router (no timeout needed, <5ms)
                 from app.services.analysis_router import classify_test
@@ -1086,6 +1170,8 @@ class AnalysisAgent(BaseAgent):
                         mode_resolved=mode,
                     )
 
+                self._share_answer(tc_id, meta, analysis, state)
+
             # Attach only server-loaded ordered history for P2-6 and release
             # consumers. The explicit empty value clears any model-supplied
             # flag/data when no fingerprint history was available.
@@ -1210,7 +1296,7 @@ class AnalysisAgent(BaseAgent):
                 # otherwise), read verbatim into AnalysisProvenance.hint_*.
                 **{
                     key: routing.get(key)
-                    for key in ("hint_id", "hint_match_field", "hint_pattern", "hint_set_by")
+                    for key in ("hint_id", "hint_match_field", "hint_pattern", "hint_set_by", "same_failure_as")
                     if routing.get(key) is not None
                 },
             }

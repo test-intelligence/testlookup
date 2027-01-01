@@ -119,6 +119,7 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.core.seven_years import SEVEN_YEARS_DAYS
 from app.db.mongo import Collections, get_mongo_db
 from app.db.storage import get_storage_provider
 from app.models.postgres import (
@@ -175,7 +176,7 @@ logger = structlog.get_logger(__name__)
 DEFAULT_RAW_EVENTS_DAYS = 90
 DEFAULT_RUNS_DAYS = 365
 DEFAULT_ARTIFACTS_DAYS = 180
-DEFAULT_AUDIT_DAYS = 2555  # ≈ 7 years — the compliance-pack retention floor
+DEFAULT_AUDIT_DAYS = SEVEN_YEARS_DAYS  # what a compliance pack is kept, so a pack never outlives its rows
 
 # (min_days, max_days) — mirrored by the Pydantic schema; the service
 # re-checks on MERGED values so a partial PUT can't sneak past the floor.

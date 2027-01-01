@@ -3023,6 +3023,11 @@
             ],
             "title": "Risk Score"
           },
+          "summary_fallback_used": {
+            "default": false,
+            "title": "Summary Fallback Used",
+            "type": "boolean"
+          },
           "summary_version": {
             "anyOf": [
               {
@@ -3240,6 +3245,11 @@
               }
             ],
             "title": "Risk Score"
+          },
+          "summary_fallback_used": {
+            "default": false,
+            "title": "Summary Fallback Used",
+            "type": "boolean"
           },
           "summary_version": {
             "anyOf": [
@@ -17756,6 +17766,22 @@
         "title": "DimensionScore",
         "type": "object"
       },
+      "DismissDeadLetterRequest": {
+        "properties": {
+          "reason": {
+            "description": "Why this work is not to be run again.",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "DismissDeadLetterRequest",
+        "type": "object"
+      },
       "DraftCaseEdit": {
         "additionalProperties": false,
         "description": "A full, version-checked edit submitted with a PR decision.",
@@ -24951,7 +24977,7 @@
             "type": "string"
           },
           "retention_days": {
-            "default": 2555,
+            "default": 2557,
             "maximum": 3650.0,
             "minimum": 365.0,
             "title": "Retention Days",
@@ -34700,6 +34726,64 @@
           "reason"
         ],
         "title": "OmittedFile",
+        "type": "object"
+      },
+      "OutboxDismissRequest": {
+        "description": "Which failed run-outbox intents are not to be run again.",
+        "properties": {
+          "dry_run": {
+            "default": true,
+            "description": "List what would be dismissed, and change nothing. The default.",
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "last_error": {
+            "description": "Only intents that failed with exactly this error, for example broker_TypeError. Required: a requeue without it re-ran every failed intent of the operation, including notifications and webhooks that had executed and failed for their own reasons (code review round 3).",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Last Error",
+            "type": "string"
+          },
+          "limit": {
+            "default": 100,
+            "description": "At most this many, oldest first.",
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "operation": {
+            "description": "The post-ingestion operation, for example agent_pipeline.",
+            "title": "Operation",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why, for the audit log.",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only this run's intents.",
+            "title": "Run Id"
+          }
+        },
+        "required": [
+          "operation",
+          "last_error",
+          "reason"
+        ],
+        "title": "OutboxDismissRequest",
         "type": "object"
       },
       "OutboxRequeueRequest": {
@@ -71152,6 +71236,78 @@
         ]
       }
     },
+    "/api/v1/admin/dlq/{entry_id}/dismiss": {
+      "post": {
+        "description": "Mark one dead letter as dealt with, so that the alert on the store can clear.\n\nFor an entry that cannot be replayed (a live event, a live-session save) or\nthat should not be. It stays in the list with a ``dismissed`` mark, is not\ncounted any more and can no longer be replayed. ``entry_id`` is the ``id`` of\na stream entry, or the ``task_id`` of a ``persist_live_session`` entry.",
+        "operationId": "dismiss_dead_letter_api_v1_admin_dlq__entry_id__dismiss_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "title": "Entry Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissDeadLetterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Dismiss Dead Letter",
+        "tags": [
+          "Admin DLQ"
+        ]
+      }
+    },
     "/api/v1/admin/dlq/{entry_id}/replay": {
       "post": {
         "description": "Replay one allowlisted Celery entry after the broker accepts it.",
@@ -72252,6 +72408,69 @@
           }
         ],
         "summary": "Trigger Drain Active Sessions",
+        "tags": [
+          "Admin Maintenance"
+        ]
+      }
+    },
+    "/api/v1/admin/maintenance/outbox/dismiss": {
+      "post": {
+        "description": "Mark failed post-ingestion work as not to be run again.\n\nA requeue sends the notifications and starts the AI pipelines of runs that\nmay be months old. This keeps each row as ``failed``, takes it out of the\nfailed-work metric and its alert, and out of what a requeue matches. It takes\nthe filters of ``/outbox/requeue``, is a dry run unless ``dry_run`` is false,\nand writes the reason to the access audit log.",
+        "operationId": "dismiss_failed_outbox_operations_api_v1_admin_maintenance_outbox_dismiss_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutboxDismissRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Dismiss Failed Outbox Operations",
         "tags": [
           "Admin Maintenance"
         ]
@@ -85357,7 +85576,7 @@
     },
     "/api/v1/deep-investigate/defects/{defect_id}/review": {
       "post": {
-        "description": "Approve or reject a defect that is pending review (QA Lead+ only).\n\nApprove (DEF-06): the approval is committed FIRST, so a slow or failing\nJira never undoes it. Then, when a Jira project key was given at\npromotion, the ticket is filed ON this defect (or linked to the open issue\nalready filed for the same failure) and committed; offline it says so.\n``defect.promoted`` (ledger + webhook) covers cluster promotions only, the\nwebhook after the last commit.\n\nReject (D-11): the defect is also closed as ``INVALID`` with the reason in\nthe activity ledger, so a rejected suggestion stops blocking the gate.",
+        "description": "Approve or reject a defect that is pending review (QA Lead+ only).\n\nApprove (DEF-06): the approval is committed FIRST, so a slow or failing\nJira never undoes it. Then, when a Jira project key was given at\npromotion, the ticket is filed ON this defect (or linked to the open issue\nalready filed for the same failure) and committed; offline it says so.\n``defect.promoted`` (ledger + webhook) covers cluster promotions only, the\nwebhook after the last commit.\n\nReject (D-11): the defect is also closed as ``INVALID`` with the reason in\nthe activity ledger, so a rejected suggestion stops blocking the gate.\n\nThe two rules for quarantine approvals hold here too, each off by default:\n``GOVERNANCE_REQUIRES_INTERACTIVE_SESSION`` refuses an API key, and\n``QUARANTINE_APPROVER_MUST_DIFFER`` refuses an approval by the person who\nraised the defect.",
         "operationId": "review_defect_api_v1_deep_investigate_defects__defect_id__review_post",
         "parameters": [
           {
@@ -116178,7 +116397,7 @@
     },
     "/api/v1/runs/{run_id}/intelligence/refresh": {
       "post": {
-        "description": "Force-refresh the intelligence snapshot for a run.\nInvalidates the cached snapshot and recomputes from live data.\nReturns the fresh intelligence payload.",
+        "description": "Force-refresh the intelligence snapshot for a run.\nInvalidates the cached snapshot and recomputes from live data.\nReturns the fresh intelligence payload.\n\nOpen to every member of the project, a viewer included: the caller supplies\nnothing, and a plain read rebuilds the same snapshot when it is stale. It is\nlimited to 10 calls a minute per person, over all their runs.",
         "operationId": "refresh_intelligence_api_v1_runs__run_id__intelligence_refresh_post",
         "parameters": [
           {
@@ -143704,7 +143923,7 @@
     },
     "/ws/events/{run_id}": {
       "post": {
-        "description": "Receive a live test execution event from a test runner.\nAfter authenticating the event, this endpoint enqueues it to Redis Streams\nand returns 202. The actual processing happens asynchronously in the\nLiveEventStreamConsumer background task.\n\nSupported event types:\n  - run_start:    {type, project_id, build_number, total_tests}\n  - test_result:  {type, test_name, status, duration_ms, error_message, test_case_id?}\n  - run_complete: {type}\n\nAny event may carry an ``event_id`` (1-200 printable characters, unique\nwithin its run): a POST retried with the same one is counted once. Without\none, ``run_start`` and ``run_complete`` are recognised by their content, and\nevery ``test_result`` is a new result.\n\nWith a project key the run is saved like an SDK run (re-audit N14). Its run\nid can be used again once the run completes: a ``run_start`` begins a new\nrun under it, and any other event for the finished run is refused with 409.\n``test_case_id``, and a ``test_result``'s ``total_tests``, are honoured only\non the legacy path: the SDK stream's events carry neither.\n\nAuthentication (re-audit H1). Preferred: a project-scoped ``X-API-Key``\ncarrying the ``stream:write`` scope — the project is then derived from the\nkey server-side and a caller cannot name someone else's. Legacy: the shared\n``X-Webhook-Secret``, which authenticates a caller but names no tenant, so\nit could previously inject fabricated results into ANY project. Set\n``LIVE_EVENTS_REQUIRE_PROJECT_KEY=true`` to refuse it outright.",
+        "description": "Receive a live test execution event from a test runner.\nAfter authenticating the event, this endpoint enqueues it to Redis Streams\nand returns 202. The actual processing happens asynchronously in the\nLiveEventStreamConsumer background task.\n\nSupported event types:\n  - run_start:    {type, project_id, build_number, total_tests}\n  - test_result:  {type, test_name, status, duration_ms, error_message, test_case_id?}\n  - run_complete: {type}\n  - test_start, log, metric and live_heartbeat, as on the SDK stream\n\n``status`` is PASSED, FAILED, SKIPPED or BROKEN, in any case. Another\nstatus, a missing one, or another event type is refused with 422.\n\nAny event may carry an ``event_id`` (1-200 printable characters, unique\nwithin its run): a POST retried with the same one is counted once. Without\none, ``run_start`` and ``run_complete`` are recognised by their content, and\nevery ``test_result`` is a new result.\n\nWith a project key the run is saved like an SDK run (re-audit N14). Its run\nid can be used again once the run completes: a ``run_start`` begins a new\nrun under it, and any other event for the finished run is refused with 409.\n``test_case_id``, and a ``test_result``'s ``total_tests``, are honoured only\non the legacy path: the SDK stream's events carry neither.\n\nAuthentication (re-audit H1). Preferred: a project-scoped ``X-API-Key``\ncarrying the ``stream:write`` scope — the project is then derived from the\nkey server-side and a caller cannot name someone else's. Legacy: the shared\n``X-Webhook-Secret``, which authenticates a caller but names no tenant, so\nit could previously inject fabricated results into ANY project. Set\n``LIVE_EVENTS_REQUIRE_PROJECT_KEY=true`` to refuse it outright.",
         "operationId": "ingest_live_event_ws_events__run_id__post",
         "parameters": [
           {

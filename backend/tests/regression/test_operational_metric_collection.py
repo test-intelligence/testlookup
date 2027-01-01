@@ -24,8 +24,11 @@ async def outbox_db(monkeypatch):
     async with engine.begin() as connection:
         await connection.execute(text(
             "CREATE TABLE run_downstream_outbox (operation VARCHAR(60), status VARCHAR(20), "
-            "created_at DATETIME, next_attempt_at DATETIME, lease_expires_at DATETIME)"
+            "created_at DATETIME, next_attempt_at DATETIME, lease_expires_at DATETIME, "
+            "dismissed_at DATETIME, project_id VARCHAR(32))"
         ))
+        await connection.execute(text("CREATE TABLE projects (id VARCHAR(32), is_active BOOLEAN)"))
+        await connection.execute(text("INSERT INTO projects VALUES ('p', 1)"))
     monkeypatch.setattr(postgres, "AsyncSessionLocal", async_sessionmaker(engine))
     yield engine
     await engine.dispose()
@@ -34,7 +37,7 @@ async def outbox_db(monkeypatch):
 async def _insert(engine, operation, status, created, due=None, *, lease=None):
     async with engine.begin() as connection:
         await connection.execute(text(
-            "INSERT INTO run_downstream_outbox VALUES (:operation, :status, :created, :due, :lease)"
+            "INSERT INTO run_downstream_outbox VALUES (:operation, :status, :created, :due, :lease, NULL, 'p')"
         ), {"operation": operation, "status": status, "created": created.isoformat(),
             "due": due.isoformat() if due else None,
             "lease": lease.isoformat() if lease else None})

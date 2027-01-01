@@ -489,6 +489,10 @@ describe('RunIntelligencePage', () => {
     )
     expect(screen.getByText(/awaiting evidence/i)).toBeInTheDocument()
     expect(document.querySelector('[data-verdict-unverified]')).toBeNull()
+    // Issue 1010: no decision was made, so there is no confidence in one ("Pending" stood next to "Confidence 96%").
+    const banner = screen.getByRole('region', { name: 'Release verdict' })
+    expect(banner).toHaveTextContent(/Confidence\s*—/)
+    expect(banner).not.toHaveTextContent('88%')
   })
 
   it('uses only terminal-report verdict provenance and ignores persona and legacy decision fields', () => {

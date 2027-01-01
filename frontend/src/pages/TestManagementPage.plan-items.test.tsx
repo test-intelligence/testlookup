@@ -25,7 +25,7 @@ vi.mock('@/services/testManagementService', async (importOriginal) => {
     ...real,
     testManagementService: {
       ...real.testManagementService,
-      listPlans: vi.fn(), getPlanItems: vi.fn(), executeItem: vi.fn(),
+      listPlans: vi.fn(), getPlanItems: vi.fn(), removePlanItem: vi.fn(), executeItem: vi.fn(),
       listSuites: vi.fn(), getSuiteCases: vi.fn(), addPlanItem: vi.fn(), addPlanItems: vi.fn(),
     },
   }
@@ -172,6 +172,33 @@ describe('an open plan: recording an execution', () => {
     service.getPlanItems.mockResolvedValue([item('i-1', 'Pay by card')])
     fireEvent.click(within(within(card).getByRole('alert')).getByRole('button', { name: 'Retry' }))
     expect(await within(card).findByText('Pay by card')).toBeInTheDocument()
+  })
+})
+
+describe('an open plan: taking a test case out (issue 964)', () => {
+  const remove = (title: string) => within(itemRow(title)).queryByRole('button', { name: `Remove ${title} from the plan` })
+  const confirm = () => screen.getByTestId('plan-item-remove-confirm')
+
+  it('asks first, then removes that case and reads the plan again', async () => {
+    service.removePlanItem.mockResolvedValue(undefined)
+    await openPlan()
+    fireEvent.click(remove('Pay by voucher') as HTMLElement)
+    expect(confirm()).toHaveTextContent('Remove Pay by voucher from the plan?')
+    expect(service.removePlanItem).not.toHaveBeenCalled()
+    service.getPlanItems.mockResolvedValue([item('i-1', 'Pay by card')])
+    fireEvent.click(within(confirm()).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(screen.queryByText('Pay by voucher')).toBeNull())
+    expect(service.removePlanItem).toHaveBeenCalledWith('plan-1', 'i-2')
+    expect(toast.success).toHaveBeenCalledWith('Removed from the plan')
+  })
+
+  it('a refusal keeps the case in the list and says so', async () => {
+    service.removePlanItem.mockRejectedValue(refusal(409))
+    await openPlan()
+    fireEvent.click(remove('Pay by voucher') as HTMLElement)
+    fireEvent.click(within(confirm()).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(itemRow('Pay by voucher')).toBeInTheDocument()
   })
 })
 

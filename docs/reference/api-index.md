@@ -13,6 +13,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/activity/event-types` | The activity event registry, grouped by category | [Activity](api/activity.md) |
 | GET | `/api/v1/activity/mine` | What I did and what involves me, across my projects (keyset paginated) | [Activity](api/activity.md) |
 | GET | `/api/v1/admin/dlq` | List Dead Letters | [Admin DLQ](api/admin-dlq.md) |
+| POST | `/api/v1/admin/dlq/{entry_id}/dismiss` | Dismiss Dead Letter | [Admin DLQ](api/admin-dlq.md) |
 | POST | `/api/v1/admin/dlq/{entry_id}/replay` | Replay Dead Letter | [Admin DLQ](api/admin-dlq.md) |
 | GET | `/api/v1/admin/log-levels` | List Log Level Overrides | [Admin log levels](api/admin-log-levels.md) |
 | DELETE | `/api/v1/admin/log-levels/{logger_name}` | Clear Log Level Override | [Admin log levels](api/admin-log-levels.md) |
@@ -31,6 +32,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/admin/maintenance/data-upgrades/check` | Trigger Data Upgrade Check | [Admin Maintenance](api/admin-maintenance.md) |
 | GET | `/api/v1/admin/maintenance/dlq` | Read Dead Letters | [Admin Maintenance](api/admin-maintenance.md) |
 | POST | `/api/v1/admin/maintenance/drain-active-live-sessions` | Trigger Drain Active Sessions | [Admin Maintenance](api/admin-maintenance.md) |
+| POST | `/api/v1/admin/maintenance/outbox/dismiss` | Dismiss Failed Outbox Operations | [Admin Maintenance](api/admin-maintenance.md) |
 | POST | `/api/v1/admin/maintenance/outbox/requeue` | Requeue Failed Outbox Operations | [Admin Maintenance](api/admin-maintenance.md) |
 | POST | `/api/v1/admin/maintenance/suite-membership-cutover` | Cut Over Suite Membership | [Admin Maintenance](api/admin-maintenance.md) |
 | GET | `/api/v1/admin/maintenance/suite-membership-parity` | Read Suite Membership Parity | [Admin Maintenance](api/admin-maintenance.md) |
@@ -966,4 +968,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **957 HTTP operations**, **804 paths**, **100 domain pages**.
+Total: **959 HTTP operations**, **806 paths**, **100 domain pages**.

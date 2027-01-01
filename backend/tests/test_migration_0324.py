@@ -4,7 +4,7 @@ The texts were written by 0251, 0267 and 0314 ("Settings > Storage", "Settings >
 "Settings > Audit"). 0324 rewrites each only while it is still the old text, and its downgrade
 puts the old text back only while the new one is still there. Pinned here:
 
-* the chain (0324 follows this tree's head and is the only head) and no application import;
+* the chain (0324 is in the one chain, whatever came after it) and no application import;
 * every "old" text is, word for word, what the old migration wrote (read from those files);
 * every "new" text names a path that is in the app's own menu files (``scripts/check_doc_menu_paths.py``),
   and the old ones are refused by the same check;
@@ -84,7 +84,7 @@ def test_it_is_the_only_head_and_forks_nothing():
     assert migration.down_revision in revisions
     assert parents.count(migration.down_revision) == 1, "another migration already follows its parent"
     heads = sorted(r for r in revisions if r not in set(parents))
-    assert heads == ["0324"], heads
+    assert len(heads) == 1, heads
 
 
 def test_it_imports_no_application_code_and_seeds_no_flag():

@@ -154,6 +154,7 @@ describe('settings sub-nav: who sees what', () => {
     const groups = settingsGroupsFor({ canAccessManagement: false, isAdmin: false, canOwnApiKeys: false, isDev: false })
     expect(groups.map((g) => [g.label, g.items.map((i) => i.id)])).toEqual([
       ['Account', ['profile', 'my-notifications', 'my-assistants']],
+      ['Integrations', ['digests']],
       // Pipeline runs is in the sidebar's own entry for using the AI features (issue 991), not here.
       ['AI', ['workflows']],
     ])

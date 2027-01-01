@@ -25,7 +25,7 @@ same scope, not the page length, so the Inbox badge never reads
 ``min(n, page_size)``. ``project_id`` pins one project (400 malformed, 403
 not accessible); soft-deleted projects' defects never wait for anyone.
 
-Source: [backend/app/routers/deep_investigation.py:722](../../../backend/app/routers/deep_investigation.py#L722).
+Source: [backend/app/routers/deep_investigation.py:739](../../../backend/app/routers/deep_investigation.py#L739).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -151,9 +151,14 @@ webhook after the last commit.
 Reject (D-11): the defect is also closed as ``INVALID`` with the reason in
 the activity ledger, so a rejected suggestion stops blocking the gate.
 
-Source: [backend/app/routers/deep_investigation.py:534](../../../backend/app/routers/deep_investigation.py#L534).
+The two rules for quarantine approvals hold here too, each off by default:
+``GOVERNANCE_REQUIRES_INTERACTIVE_SESSION`` refuses an API key, and
+``QUARANTINE_APPROVER_MUST_DIFFER`` refuses an approval by the person who
+raised the defect.
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+Source: [backend/app/routers/deep_investigation.py:536](../../../backend/app/routers/deep_investigation.py#L536).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `governance_by_a_person`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
@@ -164,6 +169,7 @@ defect_id: uuid.UUID, body: DefectApprovalRequest, current_user: User=Depends(re
 Direct handler error branches (dependency/service errors can add others):
 
 ```python
+HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='This deployment requires a defect to be approved by someone other than the person who raised it (QUARANTINE_APPROVER_MUST_DIFFER).')
 HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Defect not found or not in pending_review status.')
 HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="action must be 'approve' or 'reject'")
 HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail='Rejection reason is required.')
@@ -250,7 +256,7 @@ Get Deep History
 
 Per run of ONE project, its latest deep pipeline (VIEWER may read).
 
-Source: [backend/app/routers/deep_investigation.py:265](../../../backend/app/routers/deep_investigation.py#L265).
+Source: [backend/app/routers/deep_investigation.py:267](../../../backend/app/routers/deep_investigation.py#L267).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -368,7 +374,7 @@ Trigger the deep investigation pipeline for a completed test run.
 Uses workflow_type="deep" which adds failure clustering, flaky sentinel,
 test health analysis, and release risk on top of the standard 5-stage pipeline.
 
-Source: [backend/app/routers/deep_investigation.py:124](../../../backend/app/routers/deep_investigation.py#L124).
+Source: [backend/app/routers/deep_investigation.py:126](../../../backend/app/routers/deep_investigation.py#L126).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `require_run_access.<locals>._check`.
 
@@ -467,7 +473,7 @@ Get Failure Clusters
 
 Return semantic failure clusters for a test run.
 
-Source: [backend/app/routers/deep_investigation.py:319](../../../backend/app/routers/deep_investigation.py#L319).
+Source: [backend/app/routers/deep_investigation.py:321](../../../backend/app/routers/deep_investigation.py#L321).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -552,7 +558,7 @@ Get Ranked Clusters
 
 Return failure clusters ranked by impact score for triage prioritization.
 
-Source: [backend/app/routers/deep_investigation.py:463](../../../backend/app/routers/deep_investigation.py#L463).
+Source: [backend/app/routers/deep_investigation.py:465](../../../backend/app/routers/deep_investigation.py#L465).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -640,7 +646,7 @@ Get Cluster Defect Candidate
 
 Get a pre-assembled defect candidate for a failure cluster.
 
-Source: [backend/app/routers/deep_investigation.py:383](../../../backend/app/routers/deep_investigation.py#L383).
+Source: [backend/app/routers/deep_investigation.py:385](../../../backend/app/routers/deep_investigation.py#L385).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -738,7 +744,7 @@ Check if a cluster likely duplicates an existing open defect.
 Returns duplicate info without creating anything.
 P3-9: Business logic extracted to cluster_service.
 
-Source: [backend/app/routers/deep_investigation.py:511](../../../backend/app/routers/deep_investigation.py#L511).
+Source: [backend/app/routers/deep_investigation.py:513](../../../backend/app/routers/deep_investigation.py#L513).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -840,7 +846,7 @@ Promote Cluster To Defect
 
 Promote a failure cluster to a defect record (optionally with Jira ticket).
 
-Source: [backend/app/routers/deep_investigation.py:401](../../../backend/app/routers/deep_investigation.py#L401).
+Source: [backend/app/routers/deep_investigation.py:403](../../../backend/app/routers/deep_investigation.py#L403).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `require_run_access.<locals>._check`.
 
@@ -951,7 +957,7 @@ The measured time / cost of a deep run of this configuration, and the server's g
 The gate is DATA here (``gate.allowed``), never a 422: the page decides
 whether to offer Run from it.
 
-Source: [backend/app/routers/deep_investigation.py:294](../../../backend/app/routers/deep_investigation.py#L294).
+Source: [backend/app/routers/deep_investigation.py:296](../../../backend/app/routers/deep_investigation.py#L296).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -1101,7 +1107,7 @@ Get Deep Findings
 
 Return deep investigation findings per failure cluster for a test run.
 
-Source: [backend/app/routers/deep_investigation.py:347](../../../backend/app/routers/deep_investigation.py#L347).
+Source: [backend/app/routers/deep_investigation.py:349](../../../backend/app/routers/deep_investigation.py#L349).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -1186,7 +1192,7 @@ Get Deep Pre Scan
 
 The run's failing results grouped by error signature (offline; no ChromaDB).
 
-Source: [backend/app/routers/deep_investigation.py:282](../../../backend/app/routers/deep_investigation.py#L282).
+Source: [backend/app/routers/deep_investigation.py:284](../../../backend/app/routers/deep_investigation.py#L284).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 

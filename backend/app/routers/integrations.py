@@ -104,7 +104,7 @@ async def create_jira_defect(
             project_id=owning_project_id,
             ai_analysis=ai_analysis,
             request=request,
-            policy_result=policy_result,
+            policy_result={**policy_result, "proposed_by_user_id": str(current_user.id)},
             jira_project_key=jira_project_key,
         )
         await db.commit()

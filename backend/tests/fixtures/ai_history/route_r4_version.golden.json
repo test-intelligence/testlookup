@@ -10,6 +10,7 @@
   "llm_provider": null,
   "llm_model": null,
   "fallback_used": false,
+  "summary_fallback_used": false,
   "deterministic": true,
   "verdict": "CONDITIONAL_GO",
   "risk_score": 55,

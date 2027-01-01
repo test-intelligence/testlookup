@@ -1227,6 +1227,7 @@ jobs:
           tests/integration/test_evidence_artifact_authority_postgres.py
           tests/integration/test_ingestion_identity_postgres.py
           tests/integration/test_ingestion_savepoint_postgres.py
+          tests/integration/test_uploaded_names_postgres.py
           tests/integration/test_ingest_intelligence_defect_release_postgres.py
           tests/integration/test_current_cluster_snapshot_postgres.py
           tests/integration/test_run_duration_aggregate_postgres.py
@@ -1252,6 +1253,7 @@ jobs:
           tests/integration/test_run_downstream_outbox_postgres.py
           tests/integration/test_downstream_dispatch_postgres.py
           tests/integration/test_downstream_operational_metrics_postgres.py
+          tests/integration/test_alerts_leave_out_closed_work_postgres.py
           tests/integration/test_webhook_delivery_backfill_postgres.py
           tests/integration/test_outbox_requeue_postgres.py
           tests/integration/test_durable_agent_pipeline_postgres.py

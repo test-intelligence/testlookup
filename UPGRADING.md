@@ -107,6 +107,19 @@ Nothing here needs a migration. Each item is a default or a name that a script, 
 - **Migration `0324`** rewrites three stored texts and no data: the descriptions of the feature flags `suite_membership_legacy_writes` and `agent_principals`, and the hint of the audit protection's refusal, now "An administrator can turn the protection off under Admin > Security & access > Audit dashboard." A description an administrator changed is kept. If a script matches the old hint text ("Settings > Audit"), update it.
 - **CLI tables.** Scripts that parse the table output of `testlookup ai-history` or `compare-ai` should read `-o json`, where the engine keys are unchanged.
 
+### Smaller changes to check
+
+- **Migration `0325`** adds the empty column `dismissed_at` to the table of follow-up work. No row is rewritten, and the downgrade drops the column.
+- **Alerts for old failures end when you dismiss the failure.** A dead letter or failed follow-up work from before the upgrade keeps its alert until an administrator retries it or dismisses it with a reason: `POST /api/v1/admin/dlq/{entry_id}/dismiss`, `POST /api/v1/admin/maintenance/outbox/dismiss`. The web UI has no button for it.
+- **`POST /ws/events/{run_id}` refuses what it does not know.** A client that sends another event type or status, or a `test_result` without a status, now gets 422 where it got 202 and lost the result.
+- **Audit records are kept 2,557 days by default** (2,555 before), as compliance packs are. A number you saved yourself does not change.
+- **`GOVERNANCE_REQUIRES_INTERACTIVE_SESSION` and `QUARANTINE_APPROVER_MUST_DIFFER` now cover defects.** If either is on, an API key can no longer approve or reject a defect, or the person who raised a defect can no longer approve it. Defects raised before the upgrade have no recorded person.
+- **Finished backup and restore Jobs are removed after three days** on Kubernetes. Read their logs before then.
+
+### Kubernetes: the API asks for more memory
+
+Each API pod now requests 1600Mi (512Mi before) with a limit of 3Gi (2Gi before). That is what four idle API processes use; with the old request a node was filled with pods that did not fit. Check that your nodes have the room, or patch the value in your overlay together with `workers` in `backend/gunicorn_conf.py`. The autoscalers now follow CPU only, so an idle install goes down to its lowest replica count. Disruption budgets use `maxUnavailable: 1`; with one replica, a node drain now takes that pod down while its replacement starts.
+
 ## 0.2.0
 
 0.2.0 is a minor release and contains breaking changes. Take a backup and read
