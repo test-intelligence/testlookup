@@ -201,17 +201,13 @@ async def _evaluate_via_ollama(
     """
     if not citations:
         return (0.0, "no citations attached to the generated case")
+    from app.services.prompt_registry import get_prompt_text
+    from app.services.untrusted_input import wrap_untrusted
+
     joined_citations = "\n\n---\n\n".join(citations[:5])
-    prompt = (
-        "You are evaluating whether a generated test case is grounded in "
-        "the source material it cites.\n\n"
-        f"CITATIONS:\n{joined_citations}\n\n"
-        f"GENERATED TEST CASE:\n{generated_content}\n\n"
-        "Question: Is every claim in the generated test case supported "
-        "by the citations above? Answer with a JSON object containing "
-        "``score`` (float 0.0-1.0 where 1.0 = fully supported) and "
-        "``reason`` (one-line explanation). Example: "
-        '{"score": 0.75, "reason": "two of three assertions cite the source"}'
+    prompt = get_prompt_text("rag_faithfulness_judge").format(
+        citations=wrap_untrusted(joined_citations, limit=16_000),
+        generated_content=wrap_untrusted(generated_content, limit=8_000),
     )
 
     try:

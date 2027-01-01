@@ -208,6 +208,17 @@ async def _replace_grants(
         await db.execute(
             delete(ProjectMember).where(ProjectMember.user_id == agent.id, ProjectMember.project_id.in_(gone))
         )
+        # Deactivate any API keys scoped to removed projects so revoked grants
+        # take effect immediately rather than surviving until key expiry.
+        await db.execute(
+            update(ApiKey)
+            .where(
+                ApiKey.user_id == agent.id,
+                ApiKey.project_id.in_(gone),
+                ApiKey.is_active.is_(True),
+            )
+            .values(is_active=False)
+        )
     for pid in projects:
         if pid not in existing:
             db.add(ProjectMember(user_id=agent.id, project_id=pid, role=UserRole.AGENT.value, source=MEMBERSHIP_SOURCE))

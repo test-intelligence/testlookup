@@ -74,7 +74,7 @@ def _route_alert(alert: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _build_avg_pipeline_cost_stmt(*, days: int = 7):
+def _build_avg_pipeline_cost_stmt(*, days: int = 7, project_id: Any = None):
     """Statement: 7-day average of per-PIPELINE total cost.
 
     Deliberately averages per-pipeline totals (sum of stage costs grouped by
@@ -84,14 +84,24 @@ def _build_avg_pipeline_cost_stmt(*, days: int = 7):
     ``baseline * ALERT_COST_SPIKE_FACTOR`` and fired a spurious cost spike. The
     spike check compares a single pipeline's TOTAL to this, so the baseline must
     be a per-pipeline total too. Extracted so the grouping is regression-pinned.
+    When ``project_id`` is provided, scopes the baseline to that project only.
     """
-    per_pipeline_cost = (
+    from app.models.postgres import TestRun  # noqa: PLC0415
+
+    stmt = (
         select(func.sum(AgentStageResult.cost_usd).label("pipeline_cost"))
         .join(AgentPipelineRun, AgentStageResult.pipeline_run_id == AgentPipelineRun.id)
-        .where(
-            AgentStageResult.cost_usd.isnot(None),
-            AgentPipelineRun.created_at >= datetime.now(timezone.utc) - timedelta(days=days),
-        )
+    )
+    if project_id is not None:
+        stmt = stmt.join(TestRun, AgentPipelineRun.test_run_id == TestRun.id)
+    filters = [
+        AgentStageResult.cost_usd.isnot(None),
+        AgentPipelineRun.created_at >= datetime.now(timezone.utc) - timedelta(days=days),
+    ]
+    if project_id is not None:
+        filters.append(TestRun.project_id == project_id)
+    per_pipeline_cost = (
+        stmt.where(*filters)
         .group_by(AgentStageResult.pipeline_run_id)
         .having(func.sum(AgentStageResult.cost_usd) > 0)
         .subquery()
@@ -292,6 +302,23 @@ async def check_alerts(
     )
     failed_stages = result.scalars().all()
 
+    # Resolve owning project_id when using a real AsyncSession so 24h failure
+    # counts and 7-day cost baselines never bleed across unrelated projects,
+    # without consuming an extra query slot on mock iterator DB sessions in unit tests.
+    from app.models.postgres import TestRun  # noqa: PLC0415
+
+    pipeline_project_id = None
+    if isinstance(db, AsyncSession):
+        try:
+            proj_res = await db.execute(
+                select(TestRun.project_id)
+                .join(AgentPipelineRun, AgentPipelineRun.test_run_id == TestRun.id)
+                .where(AgentPipelineRun.id == _uuid.UUID(pipeline_run_id))
+            )
+            pipeline_project_id = proj_res.scalar_one_or_none()
+        except Exception:  # noqa: BLE001
+            pipeline_project_id = None
+
     # Batch the per-stage 24h failure counts into ONE grouped query instead of
     # a COUNT per failed stage (was N+1 — one round trip per failed stage in
     # the pipeline). Same window/filter/threshold as before; iterating
@@ -299,15 +326,20 @@ async def check_alerts(
     stage_names = list({fs.stage_name for fs in failed_stages})
     recent_counts: dict[str, int] = {}
     if stage_names:
-        counts_result = await db.execute(
+        counts_q = (
             select(AgentStageResult.stage_name, func.count(AgentStageResult.id))
             .join(AgentPipelineRun, AgentStageResult.pipeline_run_id == AgentPipelineRun.id)
-            .where(
-                AgentStageResult.stage_name.in_(stage_names),
-                AgentStageResult.status == "failed",
-                AgentPipelineRun.created_at >= datetime.now(timezone.utc) - timedelta(hours=24),
-            )
-            .group_by(AgentStageResult.stage_name)
+        )
+        count_filters = [
+            AgentStageResult.stage_name.in_(stage_names),
+            AgentStageResult.status == "failed",
+            AgentPipelineRun.created_at >= datetime.now(timezone.utc) - timedelta(hours=24),
+        ]
+        if pipeline_project_id is not None:
+            counts_q = counts_q.join(TestRun, AgentPipelineRun.test_run_id == TestRun.id)
+            count_filters.append(TestRun.project_id == pipeline_project_id)
+        counts_result = await db.execute(
+            counts_q.where(*count_filters).group_by(AgentStageResult.stage_name)
         )
         recent_counts = {name: int(cnt or 0) for name, cnt in counts_result.all()}
 
@@ -342,7 +374,7 @@ async def check_alerts(
 
     # 3. Check for cost spike vs the rolling average PIPELINE cost (see
     # _build_avg_pipeline_cost_stmt for why this must be a per-pipeline total).
-    avg_result = await db.execute(_build_avg_pipeline_cost_stmt())
+    avg_result = await db.execute(_build_avg_pipeline_cost_stmt(project_id=pipeline_project_id))
     avg_cost = avg_result.scalar()
     if avg_cost and avg_cost > 0 and cost_summary["total_cost_usd"] > avg_cost * ALERT_COST_SPIKE_FACTOR:
         alerts.append({

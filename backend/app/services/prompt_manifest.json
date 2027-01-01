@@ -73,6 +73,14 @@
       "content_hash": "8d32eefc2ddf",
       "version": 1
     },
+    "rag_faithfulness_judge": {
+      "content_hash": "685891cbc162",
+      "version": 1
+    },
+    "rag_grounded_case_instructions": {
+      "content_hash": "2a8fa8f466de",
+      "version": 1
+    },
     "react_triage": {
       "content_hash": "e71c26f0ad74",
       "version": 3
@@ -87,6 +95,10 @@
     },
     "release_risk_reasoning": {
       "content_hash": "a152fb254091",
+      "version": 1
+    },
+    "retro_digest_narrative": {
+      "content_hash": "de492639bb65",
       "version": 1
     },
     "reviewer_claim_extraction": {

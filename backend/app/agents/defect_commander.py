@@ -397,6 +397,26 @@ class DefectCommander(BaseAgent):
                 jira_blocked_reason = "tool_call_outcome_unknown"
             elif outcome is not None:
                 jira_ticket = outcome.result
+                if isinstance(jira_ticket, dict) and jira_ticket.get("key"):
+                    from sqlalchemy import update as sa_update  # noqa: PLC0415
+
+                    async with AsyncSessionLocal() as db:
+                        if hasattr(db, "commit"):
+                            await db.execute(
+                                sa_update(Defect)
+                                .where(Defect.id == defect_id)
+                                .values(
+                                    jira_ticket_id=str(jira_ticket.get("key")),
+                                    jira_ticket_url=(
+                                        str(jira_ticket.get("url"))
+                                        if jira_ticket.get("url")
+                                        else None
+                                    ),
+                                    approval_status=ActionStatus.EXECUTED.value,
+                                )
+                            )
+                            await db.commit()
+                    initial_status = ActionStatus.EXECUTED.value
 
         return {
             "defect_id": str(defect_id),
