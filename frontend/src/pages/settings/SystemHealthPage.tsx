@@ -42,7 +42,7 @@ import {
 const HELP_TOPIC = helpTopicParam('/settings/system-health')
 const HINT = 'm-0 text-xs text-[var(--color-text-muted)] [overflow-wrap:anywhere]'
 const SENTENCE = 'm-0 text-sm text-[var(--color-text)] [overflow-wrap:anywhere]'
-const LINK = 'inline-flex items-center gap-1 text-[var(--color-accent)] hover:underline'
+const LINK = 'inline-flex items-center gap-1 text-[var(--color-accent-ink)] hover:underline'
 
 export default function SystemHealthPage() {
   const { isAdmin } = usePermissions()

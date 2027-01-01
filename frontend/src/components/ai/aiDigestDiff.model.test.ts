@@ -75,9 +75,9 @@ describe('buildDiffModel — sections', () => {
 })
 
 describe('buildDiffModel — grouping and sorting', () => {
-  it('categories by the size of the change, then name: "PRODUCT_BUG +3"', () => {
+  it('categories by the size of the change, then name: "Product bug +3"', () => {
     const model = buildDiffModel(versionsDiff())
-    expect(model.categories.map((c) => c.text)).toEqual(['INFRASTRUCTURE -3', 'PRODUCT_BUG +3', 'FLAKY +1'])
+    expect(model.categories.map((c) => c.text)).toEqual(['Infrastructure -3', 'Product bug +3', 'Flaky +1'])
   })
 
   it('versions mode: clusters Added / Removed / Resized (an unchanged match is not a change), largest first', () => {
@@ -104,14 +104,14 @@ describe('buildDiffModel — grouping and sorting', () => {
     expect(model.tests.groups.map((g) => g.id)).toEqual(['added', 'removed', 'changed', 'reworded'])
     const changed = model.tests.groups.find((g) => g.id === 'changed')?.rows ?? []
     expect(changed.map((r) => r.fingerprint)).toEqual(['fp-pay', 'fp-hostile'])
-    expect(changed[0].detail).toBe('INFRASTRUCTURE -> PRODUCT_BUG (confidence 40 -> 85)')
+    expect(changed[0].detail).toBe('Infrastructure -> Product bug (confidence 40 -> 85)')
     expect(changed[0]).toMatchObject({ testId: 'tc-pay', side: 'to', category: 'PRODUCT_BUG', material: true })
     expect(changed[1].detail).toBe('confidence 60 -> 70')
     const reworded = model.tests.groups.find((g) => g.id === 'reworded')?.rows ?? []
     expect(reworded.map((r) => r.fingerprint)).toEqual(['fp-reworded'])
     expect(reworded[0]).toMatchObject({ material: false, detail: 'root cause reworded' })
     const removed = model.tests.groups.find((g) => g.id === 'removed')?.rows ?? []
-    expect(removed[0]).toMatchObject({ side: 'from', testId: 'old-tc-gone', detail: 'INFRASTRUCTURE (confidence 50)' })
+    expect(removed[0]).toMatchObject({ side: 'from', testId: 'old-tc-gone', detail: 'Infrastructure (confidence 50)' })
     expect(model.tests.persistingUnchanged).toBe(5)
   })
 

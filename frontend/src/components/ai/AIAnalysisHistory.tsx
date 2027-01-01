@@ -64,7 +64,7 @@ function DiffDrawer({ runId, versions, viewed, compare, onClose }: {
       ) : diff.error ? (
         <p className="m-0 flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
           The comparison could not be loaded.
-          <button type="button" onClick={() => void diff.mutate()} className="inline-flex items-center gap-1 text-[var(--color-accent)] underline underline-offset-2">
+          <button type="button" onClick={() => void diff.mutate()} className="inline-flex items-center gap-1 text-[var(--color-accent-ink)] underline underline-offset-2">
             <RefreshCw aria-hidden className="h-3 w-3" /> Retry
           </button>
         </p>
@@ -103,7 +103,7 @@ export default function AIAnalysisHistory({ runId }: { runId: string }) {
             <button
               type="button"
               onClick={() => void history.mutate()}
-              className="inline-flex items-center gap-1 text-[var(--color-accent)] underline underline-offset-2"
+              className="inline-flex items-center gap-1 text-[var(--color-accent-ink)] underline underline-offset-2"
             >
               <RefreshCw aria-hidden className="h-3 w-3" /> Retry
             </button>

@@ -117,16 +117,16 @@ describe('the words for missing values', () => {
 
 describe('changeText', () => {
   it('names the category change, with the confidence when both sides have one', () => {
-    expect(changeText(change(60))).toBe('Category changed on Run #60: INFRASTRUCTURE → PRODUCT_BUG (confidence 40% → 85%)')
-    expect(changeText(change(60, { from_confidence: null }))).toBe('Category changed on Run #60: INFRASTRUCTURE → PRODUCT_BUG')
-    expect(changeText(change(60, { from_category: null }))).toContain('uncategorized → PRODUCT_BUG')
+    expect(changeText(change(60))).toBe('Category changed on Run #60: Infrastructure → Product bug (confidence 40% → 85%)')
+    expect(changeText(change(60, { from_confidence: null }))).toBe('Category changed on Run #60: Infrastructure → Product bug')
+    expect(changeText(change(60, { from_category: null }))).toContain('Uncategorized → Product bug')
   })
 
   it('does not credit the AI (a person may have corrected it) nor print an unchanged confidence', () => {
     // Regression (W03 local walk): a QA lead's correction FLAKY -> PRODUCT_BUG read
     // "AI changed its mind on Run #14: ... (confidence 50% → 50%)".
     const text = changeText(change(14, { from_category: 'FLAKY', from_confidence: 50, to_confidence: 50 }))
-    expect(text).toBe('Category changed on Run #14: FLAKY → PRODUCT_BUG')
+    expect(text).toBe('Category changed on Run #14: Flaky → Product bug')
     expect(text).not.toMatch(/AI/)
   })
 
@@ -150,9 +150,9 @@ describe('buildStripModel', () => {
     const model = buildStripModel({ history, changes: [], runId: 'run-5' })
     expect(model.chips.map((c) => c.runLabel)).toEqual(['Run #1', 'Run #3', 'Run #5'])
     expect(model.chips.map((c) => c.testId)).toEqual(['t1', 't3', 't5'])
-    expect(model.chips.map((c) => c.text)).toEqual(['uncategorized', 'INFRASTRUCTURE 40%', 'PRODUCT_BUG 85%'])
-    expect(model.chips[1].title).toBe('Run #3 - INFRASTRUCTURE 40% - Rules-Based')
-    expect(model.chips[0].title).toBe('Run #1 - uncategorized confidence not reported - LLM (AI Agent) llama3.1')
+    expect(model.chips.map((c) => c.text)).toEqual(['Uncategorized', 'Infrastructure 40%', 'Product bug 85%'])
+    expect(model.chips[1].title).toBe('Run #3 - Infrastructure 40% - Rules-Based')
+    expect(model.chips[0].title).toBe('Run #1 - Uncategorized confidence not reported - LLM (AI Agent) llama3.1')
     expect(model.chips.map((c) => c.isCurrentRun)).toEqual([false, false, true])
   })
 

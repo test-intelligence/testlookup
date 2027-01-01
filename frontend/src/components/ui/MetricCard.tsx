@@ -127,8 +127,8 @@ export default function MetricCard({
   const judged = (dir === 'up' || dir === 'down') && positiveDirection !== 'none'
   const trendColor = judged
     ? dir === positiveDirection
-      ? 'text-[var(--ui-success)]'
-      : 'text-[var(--ui-danger)]'
+      ? 'text-[var(--ui-success-ink)]'
+      : 'text-[var(--ui-danger-ink)]'
     : 'text-[var(--color-text-muted)]'
   const trendText = metric?.trend_text ?? (metric?.trend != null ? `${Math.abs(metric.trend)}% vs prev period` : '')
   const word = dir && dir !== 'none' ? DIRECTION_WORD[dir] : null

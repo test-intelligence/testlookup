@@ -13,16 +13,17 @@ import { formatSuiteDate } from './format'
 
 /** A pass rate as a bar and a number, its hue by band (>= 90 passed, >= 70 broken, else failed). */
 export function PassRateBar({ rate }: { rate: number }) {
-  const color = rate >= 90 ? 'var(--status-passed)' : rate >= 70 ? 'var(--status-broken)' : 'var(--status-failed)'
+  const fill = rate >= 90 ? 'var(--status-passed)' : rate >= 70 ? 'var(--status-broken)' : 'var(--status-failed)'
+  const ink = rate >= 90 ? 'var(--status-passed-ink)' : rate >= 70 ? 'var(--status-broken-ink)' : 'var(--status-failed-ink)'
   return (
     <div className="flex items-center gap-2">
       <div className="flex-1 h-1.5 bg-[var(--color-bg-hover)] rounded-full overflow-hidden">
         <div
           className="h-full rounded-full transition-all"
-          style={{ width: `${Math.min(rate, 100)}%`, backgroundColor: color }}
+          style={{ width: `${Math.min(rate, 100)}%`, backgroundColor: fill }}
         />
       </div>
-      <span className="text-xs font-mono font-semibold w-12 text-right" style={{ color }}>
+      <span className="text-xs font-mono font-semibold w-12 text-right" style={{ color: ink }}>
         {Number(rate).toFixed(1)}%
       </span>
     </div>

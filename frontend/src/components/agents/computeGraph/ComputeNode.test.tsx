@@ -75,3 +75,27 @@ describe('ComputeNode — the card holds its content in every state (W40 F-4)', 
     expect(card).toHaveTextContent('retry 1/3 queued')
   })
 })
+
+// Issue 1075 (issue 986's remainder): the status pill's word reads an ink; the icon and the running dot are marks.
+describe('ComputeNode: the status pill is an ink word, its dot and the icon stay bright', () => {
+  function pillOf(card: HTMLElement): HTMLElement {
+    return card.querySelector('span.rounded-full.border') as HTMLElement
+  }
+
+  it.each([
+    ['done', 'var(--status-passed-ink)', 'var(--status-passed)'],
+    ['failed', 'var(--status-failed-ink)', 'var(--status-failed)'],
+    ['running', 'var(--ui-info-ink)', 'var(--color-accent)'],
+  ] as const)('%s: the word is %s and the icon is %s', (status, ink, hue) => {
+    const { card } = renderCard(stage(status, status === 'running' ? { startMs: 0, etaMs: 40 } : {}))
+    expect(pillOf(card).style.color).toBe(ink)
+    const icon = card.querySelector('svg')?.parentElement as HTMLElement
+    expect(icon.style.color).toBe(hue)
+  })
+
+  it('the running dot inside the pill is the bright accent, not the ink', () => {
+    const { card } = renderCard(stage('running', { startMs: 0, etaMs: 40 }))
+    const dot = pillOf(card).querySelector('span[aria-hidden]') as HTMLElement
+    expect(dot.style.background).toBe('var(--color-accent)')
+  })
+})

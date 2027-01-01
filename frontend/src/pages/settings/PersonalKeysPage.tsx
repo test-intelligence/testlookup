@@ -97,7 +97,7 @@ function ApiKeysTab({ canGenerateApiKeys }: { canGenerateApiKeys: boolean }) {
           CI keys are under{' '}
           {/* ScopedLink: that page shows one project at a time; "a project's"
               already says so, so the hint stays in the title. */}
-          <ScopedLink to="/settings/api-keys" hintInTitleOnly className="text-[var(--color-accent)] hover:underline">Streaming API keys</ScopedLink>.
+          <ScopedLink to="/settings/api-keys" hintInTitleOnly className="text-[var(--color-accent-ink)] hover:underline">Streaming API keys</ScopedLink>.
         </p>
         {canGenerateApiKeys && (
           <button onClick={() => slot.open('create')}

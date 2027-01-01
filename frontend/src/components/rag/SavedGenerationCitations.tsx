@@ -42,7 +42,7 @@ export default function SavedGenerationCitations({ caseId }: { caseId: string })
                         className="rounded border border-[var(--color-border)] p-2 break-words"
                       >
                         <p className="font-medium">{citation.section_heading || 'Source excerpt'}</p>
-                        {citation.is_stale && <p className="text-[var(--ui-warning)]">Source evidence is stale. Recheck before review.</p>}
+                        {citation.is_stale && <p className="text-[var(--ui-warning-ink)]">Source evidence is stale. Recheck before review.</p>}
                         {citation.chunk_text_preview && <p>{citation.chunk_text_preview}</p>}
                       </li>
                     ))}

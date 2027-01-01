@@ -37,7 +37,7 @@ type Recommendation = FlakyCoachEntry['quarantine_recommendation']
 // Investigate is the warning, Healthy the success (UI aliases; their text on
 // the tint reads the legible -ink, UIX-03).
 const QUARANTINE_CONFIG: Record<Recommendation, { label: string; colour: string; bg: string; icon: React.ElementType }> = {
-  QUARANTINE:  { label: 'Quarantine',  colour: 'text-[var(--state-quarantined)]', bg: 'bg-transparent border-[var(--state-quarantined-bd)]',                   icon: ShieldAlert },
+  QUARANTINE:  { label: 'Quarantine',  colour: 'text-[var(--status-flaky-ink)]',     bg: 'bg-transparent border-[var(--state-quarantined-bd)]',                   icon: ShieldAlert },
   INVESTIGATE: { label: 'Investigate', colour: 'text-[var(--ui-warning-ink)]',    bg: 'bg-[var(--ui-warning-bg)]/20 border-[var(--ui-warning-bd)]/30',         icon: AlertTriangle },
   MONITOR:     { label: 'Monitor',     colour: 'text-[var(--color-text)]',        bg: 'bg-[var(--color-bg-secondary)]/30 border-[var(--color-border-light)]', icon: Eye },
   HEALTHY:     { label: 'Healthy',     colour: 'text-[var(--ui-success-ink)]',    bg: 'bg-[var(--ui-success-bg)]/20 border-[var(--ui-success-bd)]/30',         icon: CheckCircle },

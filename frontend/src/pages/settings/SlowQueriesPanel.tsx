@@ -14,7 +14,7 @@ const ms = (v: number | null) => (v == null ? '—' : `${formatNumber(Math.round
 export function SlowQueriesPanel() {
   const { data, error, isLoading } = useSlowQueries(true)
   if (isLoading) return <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
-  if (error || !data) return <p className="text-sm text-[var(--ui-danger)]">Could not load slow queries.</p>
+  if (error || !data) return <p className="text-sm text-[var(--ui-danger-ink)]">Could not load slow queries.</p>
   const items = Array.isArray(data.items) ? data.items : []
 
   return (

@@ -95,7 +95,7 @@ function AggregateCells({ aggregate }: { aggregate: SuiteAggregate | undefined }
               to={`/runs/${aggregate.last_run_id}`}
               onClick={(e) => e.stopPropagation()}
               title={formatDateTime(aggregate.last_run_at)}
-              className="hover:text-[var(--color-accent)] hover:underline"
+              className="hover:text-[var(--color-accent-ink)] hover:underline"
             >
               {shortAgo(aggregate.last_run_at)}
             </Link>

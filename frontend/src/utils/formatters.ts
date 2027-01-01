@@ -114,9 +114,9 @@ export const statusColor = (status: string): string => ({
 
 /** A confidence score's colour: what it MEANS (good / doubtful / poor), on the UI tokens (same pixels). */
 export const confidenceColor = (score: number): string => {
-  if (score >= 80) return 'text-[var(--ui-success)]'
-  if (score >= 60) return 'text-[var(--ui-warning)]'
-  return 'text-[var(--ui-danger)]'
+  if (score >= 80) return 'text-[var(--ui-success-ink)]'
+  if (score >= 60) return 'text-[var(--ui-warning-ink)]'
+  return 'text-[var(--ui-danger-ink)]'
 }
 
 // formatCompactDateTime lives in its own module so the eager TopBar can use it

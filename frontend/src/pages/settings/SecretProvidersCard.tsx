@@ -31,11 +31,11 @@ export default function SecretProvidersCard() {
         Secrets are encrypted in the database. Any secret field also accepts a Vault reference,{' '}
         <code>vault:path#key</code>: the value then stays in Vault (HashiCorp Vault or OpenBao, KV v2).
       </p>
-      {error && <p role="alert" className="text-xs text-[var(--ui-danger)]">{error}</p>}
+      {error && <p role="alert" className="text-xs text-[var(--ui-danger-ink)]">{error}</p>}
       {providers?.map((p) => (
         <div key={p.name} className="text-sm text-[var(--color-text)]" data-testid={`secret-provider-${p.name}`}>
           <span className="font-medium">Vault</span>{' '}
-          <span className={p.healthy ? 'text-[var(--status-passed-ink)]' : p.configured ? 'text-[var(--ui-danger)]' : 'text-[var(--color-text-muted)]'}>
+          <span className={p.healthy ? 'text-[var(--status-passed-ink)]' : p.configured ? 'text-[var(--ui-danger-ink)]' : 'text-[var(--color-text-muted)]'}>
             {p.healthy ? 'healthy' : p.configured ? 'unhealthy' : 'not configured'}
           </span>
           {p.configured && <span className="text-xs text-[var(--color-text-muted)]"> · {p.address_host} · {p.auth_method} auth</span>}

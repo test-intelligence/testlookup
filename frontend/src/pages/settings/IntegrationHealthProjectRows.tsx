@@ -43,7 +43,7 @@ const CHIP: Record<string, string> = {
 const NEUTRAL_CHIP = 'bg-[var(--color-bg-secondary)] text-[var(--color-text-muted)]'
 
 const GRID = 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3'
-const LINK = 'text-xs text-[var(--color-accent)] hover:underline'
+const LINK = 'text-xs text-[var(--color-accent-ink)] hover:underline'
 
 function StatusChip({ row }: { row: IntegrationStatus }) {
   return (

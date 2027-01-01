@@ -19,7 +19,7 @@ import sys
 import httpx
 import pytest
 
-from conftest import connecting_transport
+from conftest import API_KEY_INACTIVE, connecting_transport
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fakes_config import APP_SETTINGS  # the runner folder is not a package
@@ -256,7 +256,7 @@ def test_stored_records_read_the_same_after_a_pause(project, role_client, receiv
             data={"project_id": pid, "build_number": name + "-paused", "format": "junit", "run_ai": "false"},
             files={"file": ("checkout.xml", b"<testsuite name='paused' tests='0'/>", "application/xml")},
         )
-        assert (blocked.status_code, blocked.json()["detail"]) == (401, "API key is inactive")
+        assert (blocked.status_code, blocked.json()["detail"]) == (401, API_KEY_INACTIVE)
         assert pipeline.get(f"runs/{release_run}/tests").status_code == 401
     finally:
         pipeline.close()

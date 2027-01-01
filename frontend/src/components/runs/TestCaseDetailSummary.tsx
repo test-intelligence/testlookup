@@ -122,7 +122,7 @@ export default function TestCaseDetailSummary({ detail }: { detail: NormalizedTe
             <ul className="space-y-1">
               {links.map((link, index) => (
                 <li key={`${link.url}-${index}`}>
-                  <a href={link.url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 text-xs text-[var(--color-accent)] hover:underline">
+                  <a href={link.url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 text-xs text-[var(--color-accent-ink)] hover:underline">
                     <span className="truncate">{link.name || link.url}</span><ExternalLink className="h-3 w-3 shrink-0" />
                   </a>
                   {link.type && <span className="ml-1 text-2xs text-[var(--color-text-muted)]">{link.type}</span>}

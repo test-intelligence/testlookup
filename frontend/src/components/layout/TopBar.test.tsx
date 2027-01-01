@@ -193,7 +193,7 @@ describe('TopBar', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: /Account menu$/ }))
     const signOut = screen.getByRole('menuitem', { name: /Sign out/ })
-    expect(signOut.className).toContain('text-[var(--ui-danger)]')
+    expect(signOut.className).toContain('text-[var(--ui-danger-ink)]')
     expect(signOut.className).not.toContain('--status-failed')
   })
 

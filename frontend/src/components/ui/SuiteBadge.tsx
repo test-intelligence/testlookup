@@ -33,7 +33,7 @@ export default function SuiteBadge({ primary, all, className, inline = false, li
     inline
       ? 'inline-flex items-center gap-1 text-[var(--color-text)]'
       : 'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-[var(--color-bg-secondary)] text-[var(--color-text)] border border-[var(--color-border-light)]',
-    linkTo && 'hover:text-[var(--color-accent)] hover:underline',
+    linkTo && 'hover:text-[var(--color-accent-ink)] hover:underline',
     className,
   )
 

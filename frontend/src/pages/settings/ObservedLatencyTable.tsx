@@ -30,7 +30,7 @@ function ObservedCell({ value, budget, measured }: { value: number | null; budge
   return (
     <span
       data-breach={over ? 'true' : 'false'}
-      className={over ? 'whitespace-nowrap font-semibold text-[var(--ui-danger)]' : 'whitespace-nowrap text-[var(--ui-success)]'}
+      className={over ? 'whitespace-nowrap font-semibold text-[var(--ui-danger-ink)]' : 'whitespace-nowrap text-[var(--ui-success-ink)]'}
       title={over ? `Over the ${budget} ms budget` : `Within the ${budget} ms budget`}
     >
       {ms(value)}
@@ -55,7 +55,7 @@ export function ObservedLatencyTable({ budgets }: { budgets: LatencyBudget[] }) 
             : data?.source === 'prometheus'
               ? `Observed values from Prometheus (${label}).`
               : `Observed values measured by TestLookup (${label}, all API pods).`}
-          {breaches > 0 && <span className="ml-2 font-medium text-[var(--ui-danger)]">{breaches} over budget</span>}
+          {breaches > 0 && <span className="ml-2 font-medium text-[var(--ui-danger-ink)]">{breaches} over budget</span>}
         </p>
         <label className="flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
           Window

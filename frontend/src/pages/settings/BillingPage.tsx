@@ -268,7 +268,7 @@ function ProjectRow({
         <button
           type="button"
           onClick={onEdit}
-          className="text-xs text-[var(--color-accent)] hover:underline"
+          className="text-xs text-[var(--color-accent-ink)] hover:underline"
         >
           {canEdit ? 'Edit' : 'View'}
         </button>

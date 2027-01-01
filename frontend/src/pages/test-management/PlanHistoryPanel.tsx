@@ -52,7 +52,7 @@ interface PlanHistoryPanelProps {
 }
 
 const SOURCE_CHIPS: Record<string, string> = { ai: 'AI', api: 'API' }
-const LINK_BUTTON = 'text-xs text-[var(--color-accent)] hover:underline disabled:opacity-50 disabled:no-underline'
+const LINK_BUTTON = 'text-xs text-[var(--color-accent-ink)] hover:underline disabled:opacity-50 disabled:no-underline'
 const NAMED_ENTRIES = 8
 
 export const PLAN_HISTORY_EMPTY_TITLE = 'No history yet'

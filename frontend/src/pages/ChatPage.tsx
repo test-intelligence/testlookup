@@ -181,7 +181,7 @@ export default function ChatPage() {
           ) : chat.sessionsError != null && chat.sessions.length === 0 ? (
             <p role="alert" className="text-xs text-[var(--color-text-muted)] text-center mt-4" data-testid="chat-sessions-unavailable">
               {describeLoadError(chat.sessionsError).message}{' '}
-              <button type="button" onClick={chat.reloadSessions} className="text-[var(--color-accent)] hover:underline">Retry</button>
+              <button type="button" onClick={chat.reloadSessions} className="text-[var(--color-accent-ink)] hover:underline">Retry</button>
             </p>
           ) : chat.sessions.length === 0 ? (
             <p className="text-xs text-[var(--color-text-muted)] text-center mt-4">No conversations in this project yet</p>
@@ -249,7 +249,7 @@ export default function ChatPage() {
               {unanswered && (
                 <div className="flex items-center gap-2 text-xs text-[var(--color-text-muted)] pl-10" data-testid="chat-unanswered">
                   <Bot className="w-3.5 h-3.5" /> This question has no answer yet.
-                  <button type="button" onClick={() => void chat.retry()} className="text-[var(--color-accent)] hover:underline">
+                  <button type="button" onClick={() => void chat.retry()} className="text-[var(--color-accent-ink)] hover:underline">
                     Answer it now
                   </button>
                 </div>

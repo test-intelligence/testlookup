@@ -113,7 +113,7 @@ function AttemptDetail({ attemptId }: { attemptId: string }) {
             target="_blank"
             rel="noopener noreferrer"
             className="ml-auto inline-flex items-center gap-1 font-medium hover:underline"
-            style={{ color: 'var(--color-accent)' }}
+            style={{ color: 'var(--color-accent-ink)' }}
             onClick={(e) => e.stopPropagation()}
           >
             Open draft PR <ExternalLink className="h-3 w-3" />
@@ -159,7 +159,7 @@ function AttemptRow({ attempt }: { attempt: FixAttempt }) {
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 hover:underline"
-              style={{ color: 'var(--color-accent)' }}
+              style={{ color: 'var(--color-accent-ink)' }}
               onClick={(e) => e.stopPropagation()}
             >
               draft PR <ExternalLink className="h-3 w-3" />
@@ -237,7 +237,7 @@ export default function FixAttemptsSection({
             <p className="text-sm text-[var(--color-text-muted)] m-0 max-w-[52ch]">
               No fixes will be attempted for this project until the Fixer is enabled. Turn it on — and pick a mode,
               runner, and budgets — under{' '}
-              <Link to="/settings/ai-agents" className="font-medium hover:underline" style={{ color: 'var(--color-accent)' }}>
+              <Link to="/settings/ai-agents" className="font-medium hover:underline" style={{ color: 'var(--color-accent-ink)' }}>
                 Admin → AI → AI agents
               </Link>.
             </p>
@@ -249,7 +249,7 @@ export default function FixAttemptsSection({
             <p className="text-sm text-[var(--color-text-muted)] m-0 max-w-[52ch]">
               The Fixer hasn&apos;t attempted any fixes yet — attempts land here as soon as a scheduled or manual run
               selects a failing test. Kick one off with Run now on the Fixer card under{' '}
-              <Link to="/settings/ai-agents" className="font-medium hover:underline" style={{ color: 'var(--color-accent)' }}>
+              <Link to="/settings/ai-agents" className="font-medium hover:underline" style={{ color: 'var(--color-accent-ink)' }}>
                 Admin → AI → AI agents
               </Link>.
             </p>

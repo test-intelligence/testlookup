@@ -82,7 +82,8 @@ describe('TestAIVersionsPopover', () => {
   it('heads with the current analysis from the history read, and closes', () => {
     const { container, onClose } = renderPopover()
     const current = container.querySelector('[data-test-ai-current]') as HTMLElement
-    expect(current.textContent).toContain('PRODUCT_BUG')
+    expect(current.textContent).toContain('Product bug')
+    expect(current.textContent).not.toContain('PRODUCT_BUG')
     expect(current.textContent).toContain('85%')
     expect(current.textContent).toContain('LLM (AI Agent) llama3.1')
     expect(current.textContent).toContain('needs human review')

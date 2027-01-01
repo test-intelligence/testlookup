@@ -203,7 +203,7 @@ export default function GatePanel({ releaseId, onEvaluate, evaluating = false }:
       ) : error ? (
         <p className="text-sm text-[var(--status-failed-ink)]">
           The release gate could not be loaded.{' '}
-          <button type="button" onClick={() => void mutate()} className="text-[var(--color-accent)] hover:underline">Retry</button>
+          <button type="button" onClick={() => void mutate()} className="text-[var(--color-accent-ink)] hover:underline">Retry</button>
         </p>
       ) : !gate ? (
         <p className="text-sm text-[var(--color-text-muted)]">This release has not been evaluated yet.</p>

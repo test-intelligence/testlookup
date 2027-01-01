@@ -1,7 +1,7 @@
 /**
  * Baselines of /runs (Wave 2.5, VIZ-104; UX redesign P3): the one-line
  * verdict banner above the table, the pipeline-health gauge with its four
- * dimensions (G3; "How this verdict is computed", a Disclosure below the
+ * dimensions (G3; "How this score is computed", a Disclosure below the
  * table since P3), and the 14-cell build-velocity strip (S5: red and green
  * builds and one empty cell, since the window holds 13 builds; "Build
  * history", a Disclosure since P3).
@@ -62,7 +62,7 @@ for (const theme of THEMES_WITH_PAPER) {
     await visualRegion(page, 'runs-table', theme, table)
 
     // The two Disclosures below the table, opened for their regions.
-    await page.getByRole('button', { name: /^How this verdict is computed/ }).click()
+    await page.getByRole('button', { name: /^How this score is computed/ }).click()
     const health = page.locator('[data-disclosure]').filter({ has: page.getByRole('meter', { name: 'Pipeline health' }) })
     await expect(health.locator('[data-dimension="signature_diversity"]')).toHaveAttribute('data-dimension-measured', 'true')
     await page.getByRole('button', { name: /^Build history/ }).click()

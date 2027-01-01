@@ -242,7 +242,7 @@ export default function CompliancePackPanel({ releaseId, releaseName }: Props) {
                       <button
                         type="button"
                         onClick={() => handleDownload(pack.id, pack.generated_at)}
-                        className="text-[var(--color-accent)] hover:underline whitespace-nowrap flex items-center gap-0.5"
+                        className="text-[var(--color-accent-ink)] hover:underline whitespace-nowrap flex items-center gap-0.5"
                       >
                         <Download className="h-3 w-3" /> ZIP
                       </button>

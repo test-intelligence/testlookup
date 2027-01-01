@@ -17,6 +17,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
+from app.core.refusal_wording import role_label
 from app.models.postgres import UserRole
 from app.routers.users import _enforce_grant_ceiling
 from app.services.mfa_service import MfaPolicy, policy_requires_mfa
@@ -46,7 +47,8 @@ def test_the_manager_roles_are_given_only_by_an_administrator(target):
     """D-17: whatever the granter holds (a QA lead holds every PROJECT_MANAGER / PRODUCT_MANAGER permission)."""
     with pytest.raises(HTTPException) as exc:
         _enforce_grant_ceiling(_user(UserRole.QA_LEAD), target, uuid.uuid4())
-    assert exc.value.detail == f"Only an administrator can give the {target.value} role"
+    assert exc.value.detail == f"Only an administrator can give the {role_label(target)} role"
+    assert target.value not in exc.value.detail
     _enforce_grant_ceiling(_user(UserRole.ADMIN), target, uuid.uuid4())  # no raise
 
 

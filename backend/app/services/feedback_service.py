@@ -14,7 +14,8 @@ from app.services.eval_label_provenance import checksum_from_analysis
 from app.services.failure_category_sync import apply_human_category
 from app.services.privacy_service import sanitize_for_persistence
 
-from app.models.postgres import AIAnalysis, AIFeedback, DecisionReportFeedback, Defect, FeedbackRating, ModelVersion, TestRun
+from app.core.refusal_wording import role_needed_detail
+from app.models.postgres import AIAnalysis, AIFeedback, DecisionReportFeedback, Defect, FeedbackRating, ModelVersion, TestRun, UserRole
 
 
 def _is_correction(body) -> bool:
@@ -28,9 +29,9 @@ def _is_correction(body) -> bool:
 
 
 #: What a QA engineer whose role in the analysis's project is lower is told.
-CORRECTION_PROJECT_ROLE_DETAIL = (
-    "Correcting an AI analysis requires at least QA_ENGINEER role in this project"
-)
+CORRECTION_PROJECT_ROLE_DETAIL = role_needed_detail(UserRole.QA_ENGINEER, in_project=True, to="correct an AI analysis")
+#: And one whose role on the instance is lower.
+CORRECTION_ROLE_DETAIL = role_needed_detail(UserRole.QA_ENGINEER, to="correct an AI analysis")
 
 
 def _holds_correction_role_on_instance(current_user) -> bool:
@@ -60,9 +61,7 @@ def _require_correction_role(body, current_user) -> None:
     if not _is_correction(body):
         return
     if not _holds_correction_role_on_instance(current_user):
-        raise HTTPException(
-            403, detail="Correcting an AI analysis requires at least QA_ENGINEER role"
-        )
+        raise HTTPException(403, detail=CORRECTION_ROLE_DETAIL)
 
 
 async def _stage_correction_version(db: AsyncSession, analysis, current_user) -> None:

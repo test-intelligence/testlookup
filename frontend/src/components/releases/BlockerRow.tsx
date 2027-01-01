@@ -97,7 +97,7 @@ export default function BlockerRow({ blocker }: BlockerRowProps) {
   )
 }
 
-const ACTION_CLASS = 'inline-flex items-center gap-1 text-xs text-[var(--color-accent)] hover:underline shrink-0'
+const ACTION_CLASS = 'inline-flex items-center gap-1 text-xs text-[var(--color-accent-ink)] hover:underline shrink-0'
 
 /** The link follows its own route; the card around it must not also open the side panel. */
 function stopToCard(e: MouseEvent) {

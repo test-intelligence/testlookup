@@ -270,7 +270,7 @@ export default function IntegrationsPage() {
                   {SLACK_CHANNEL_HELP_LEAD}
                   {/* ScopedLink: Team channels shows one project at a time; the
                       sentence already says "per team", so the hint stays in the title. */}
-                  <ScopedLink to={SLACK_CHANNEL_HELP_TO} hintInTitleOnly className="text-[var(--color-accent)] hover:underline">{SLACK_CHANNEL_HELP_LINK}</ScopedLink>.
+                  <ScopedLink to={SLACK_CHANNEL_HELP_TO} hintInTitleOnly className="text-[var(--color-accent-ink)] hover:underline">{SLACK_CHANNEL_HELP_LINK}</ScopedLink>.
                 </p>
               } />
           </div>
@@ -307,7 +307,7 @@ export default function IntegrationsPage() {
           GitHub checks and pull-request comments are set up per project in{' '}
           {/* ScopedLink: /settings/github shows one project at a time; the
               sentence already says "per project", so the hint stays in the title. */}
-          <ScopedLink to="/settings/github" hintInTitleOnly className="text-[var(--color-accent)] hover:underline">GitHub settings</ScopedLink>.
+          <ScopedLink to="/settings/github" hintInTitleOnly className="text-[var(--color-accent-ink)] hover:underline">GitHub settings</ScopedLink>.
         </p>
 
         {isAdmin && (

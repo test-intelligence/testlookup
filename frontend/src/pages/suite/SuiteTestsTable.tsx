@@ -155,7 +155,7 @@ export default function SuiteTestsTable({
                     <Link
                       to={detailHref}
                       onClick={e => e.stopPropagation()}
-                      className="font-medium text-[var(--color-text)] hover:text-[var(--color-accent)] hover:underline"
+                      className="font-medium text-[var(--color-text)] hover:text-[var(--color-accent-ink)] hover:underline"
                     >
                       {c.test_name}
                     </Link>

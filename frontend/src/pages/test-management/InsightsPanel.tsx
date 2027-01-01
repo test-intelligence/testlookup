@@ -387,7 +387,7 @@ export function RecentActivityCard({ events }: { events: RecentEvent[] }) {
                   {action.replace(/_/g, ' ')}
                   {' '}
                   {e.entity_id && (
-                    <code className="font-mono text-2xs" style={{ color: 'var(--color-accent)' }}>
+                    <code className="font-mono text-2xs" style={{ color: 'var(--color-accent-ink)' }}>
                       TC-{e.entity_id.slice(0, 6).toUpperCase()}
                     </code>
                   )}

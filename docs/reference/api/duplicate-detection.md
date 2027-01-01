@@ -371,7 +371,7 @@ Direct handler error branches (dependency/service errors can add others):
 ```python
 HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='candidate_id in body does not match the path')
 HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=msg)
-HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Deprecating a duplicate merge loser requires QA_LEAD or ADMIN')
+HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=dup_svc.DEPRECATE_LOSER_ROLE_DETAIL)
 HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=msg)
 ```
 

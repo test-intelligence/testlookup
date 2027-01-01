@@ -28,6 +28,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.core.config import settings
+from app.core.refusal_wording import API_KEY_EXPIRED_DETAIL
 from app.routers.live import ingest_live_event
 
 PROJECT_A = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
@@ -552,7 +553,7 @@ async def test_a_previously_valid_key_is_rechecked_before_the_next_event(
     checks = AsyncMock(
         side_effect=[
             _key_ctx(PROJECT_A),
-            HTTPException(401, detail="API key has expired"),
+            HTTPException(401, detail=API_KEY_EXPIRED_DETAIL),
         ]
     )
     monkeypatch.setattr("app.routers.live.get_live_event_api_key_context", checks)

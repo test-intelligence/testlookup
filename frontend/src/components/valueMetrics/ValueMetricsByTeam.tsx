@@ -86,7 +86,7 @@ export default function ValueMetricsByTeam({ projectId, days, canEditOwnership }
       <section aria-label="Value by team" data-value-by-team="no-rules" className={MESSAGE} style={{ borderColor: 'var(--color-border)' }}>
         <p className="m-0 font-semibold text-[var(--color-text)]">{NO_RULES_TITLE}</p>
         {canEditOwnership ? (
-          <ScopedLink to="/ownership" containerClassName="mt-2 inline-block" className="text-[var(--color-accent)] hover:underline">
+          <ScopedLink to="/ownership" containerClassName="mt-2 inline-block" className="text-[var(--color-accent-ink)] hover:underline">
             Set up ownership
           </ScopedLink>
         ) : (
@@ -140,7 +140,7 @@ export default function ValueMetricsByTeam({ projectId, days, canEditOwnership }
                 <tr key={row.team} data-team-row={row.team} style={{ borderBottom: '1px dashed var(--color-border)' }}>
                   <td className="truncate px-2 py-1.5" title={row.team}>
                     {canEditOwnership && !unassigned ? (
-                      <ScopedLink to={ownershipTeamHref(row.team)} className="text-[var(--color-accent)] hover:underline" hintInTitleOnly>
+                      <ScopedLink to={ownershipTeamHref(row.team)} className="text-[var(--color-accent-ink)] hover:underline" hintInTitleOnly>
                         {row.team}
                       </ScopedLink>
                     ) : (

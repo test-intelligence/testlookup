@@ -29,6 +29,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.display_labels import FAILURE_CATEGORY_LABELS
 from app.models.postgres import ClassificationHint, TestCase, TestRun, User
 from app.models.schemas import ClassificationHintCreate, ClassificationHintUpdate
 
@@ -62,12 +63,10 @@ FIELD_LABELS: Final[Mapping[str, str]] = {
     "suite_name": "suite",
     "class_name": "class",
 }
+#: The five categories a hint may set, by the one label map (``core/display_labels.py``).
 CATEGORY_LABELS: Final[Mapping[str, str]] = {
-    "PRODUCT_BUG": "Product bug",
-    "INFRASTRUCTURE": "Infrastructure",
-    "TEST_DATA": "Test data",
-    "AUTOMATION_DEFECT": "Automation defect",
-    "FLAKY": "Flaky",
+    category: FAILURE_CATEGORY_LABELS[category.lower()]
+    for category in ("PRODUCT_BUG", "INFRASTRUCTURE", "TEST_DATA", "AUTOMATION_DEFECT", "FLAKY")
 }
 #: The ``_routing`` keys a hint verdict carries for provenance
 #: (``AnalysisProvenance.hint_*``, read verbatim by ``routers/analyze.py``).

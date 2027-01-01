@@ -21,7 +21,7 @@ from sqlalchemy import func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_accessible_project_ids, require_role, resolve_project_scope
-from app.core.refusal_wording import is_role_refusal
+from app.core.refusal_wording import is_role_refusal, role_label
 from app.db.postgres import get_db, release_read_connection
 from app.models.postgres import (
     ChangeRequestSettings,
@@ -50,7 +50,7 @@ router = APIRouter(prefix="/api/v1/integration-health", tags=["Integration Healt
 #: and scoped-key refusals apply exactly as on any other ADMIN route.
 _require_admin = require_role(UserRole.ADMIN)
 PROBE_NEEDS_ADMIN = (
-    "Probing the deployment-wide integrations requires the ADMIN role. To probe one "
+    f"Probing the deployment-wide integrations needs the {role_label(UserRole.ADMIN)} role. To probe one "
     "project's GitHub or GitLab integration, pass project_id with provider=github or "
     "provider=gitlab."
 )

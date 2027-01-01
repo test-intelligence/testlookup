@@ -817,6 +817,12 @@ def _evaluate_rules(
                 "detail": f"Accuracy {accuracy:.4f} {'>='.rjust(2)} {min_acc:.2f} threshold" if passed
                 else f"Accuracy {accuracy:.4f} below {min_acc:.2f} threshold",
             })
+        elif min_acc is not None:
+            rules.append({
+                "rule": "min_accuracy",
+                "passed": False,
+                "detail": f"Accuracy metric missing (required >= {min_acc:.2f})",
+            })
 
         # Rule 2: Minimum F1 threshold
         min_f1 = baseline.min_f1
@@ -827,6 +833,12 @@ def _evaluate_rules(
                 "passed": passed,
                 "detail": f"F1 {f1:.4f} {'>='.rjust(2)} {min_f1:.2f} threshold" if passed
                 else f"F1 {f1:.4f} below {min_f1:.2f} threshold",
+            })
+        elif min_f1 is not None:
+            rules.append({
+                "rule": "min_f1",
+                "passed": False,
+                "detail": f"F1 metric missing (required >= {min_f1:.2f})",
             })
 
         # Rule 3: No regression from baseline

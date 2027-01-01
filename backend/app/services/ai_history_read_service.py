@@ -42,6 +42,7 @@ from app.models.postgres import (
     TestRun,
     User,
 )
+from app.core.display_labels import verdict_label
 from app.services import ai_history_core as core
 from app.services.ai_history_service import AIHistoryUnavailable, build_digest
 from app.services.review_envelope import (
@@ -747,9 +748,13 @@ def deterministic_sentence(diff: Mapping) -> str:
     parts: list[str] = []
     verdict = _mapping(diff.get("verdict"))
     if verdict.get("changed"):
-        parts.append(f"verdict {verdict.get('from') or 'unknown'} -> {verdict.get('to') or 'unknown'}")
+        # Issue 1075: the verdict by its label (Go / Conditional / No-Go), as the banner beside it reads.
+        parts.append(
+            f"verdict {verdict_label(verdict.get('from'), empty='unknown')} -> "
+            f"{verdict_label(verdict.get('to'), empty='unknown')}"
+        )
     elif verdict.get("to"):
-        parts.append(f"verdict {verdict.get('to')} (unchanged)")
+        parts.append(f"verdict {verdict_label(verdict.get('to'))} (unchanged)")
     clusters = _mapping(_mapping(diff.get("clusters")).get("counts"))
     if clusters.get("added"):
         parts.append(f"{clusters['added']} new root cause(s)")

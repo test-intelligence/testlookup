@@ -62,18 +62,18 @@ describe('formatters', () => {
   // poor), so it reads the --ui-* aliases (the same pixels as the status hues).
   describe('confidenceColor', () => {
     it('returns the success colour for high confidence (>=80)', () => {
-      expect(confidenceColor(80)).toBe('text-[var(--ui-success)]')
-      expect(confidenceColor(95)).toBe('text-[var(--ui-success)]')
-      expect(confidenceColor(100)).toBe('text-[var(--ui-success)]')
+      expect(confidenceColor(80)).toBe('text-[var(--ui-success-ink)]')
+      expect(confidenceColor(95)).toBe('text-[var(--ui-success-ink)]')
+      expect(confidenceColor(100)).toBe('text-[var(--ui-success-ink)]')
     })
     it('returns the warning colour for medium confidence (60-79)', () => {
-      expect(confidenceColor(60)).toBe('text-[var(--ui-warning)]')
-      expect(confidenceColor(75)).toBe('text-[var(--ui-warning)]')
-      expect(confidenceColor(79)).toBe('text-[var(--ui-warning)]')
+      expect(confidenceColor(60)).toBe('text-[var(--ui-warning-ink)]')
+      expect(confidenceColor(75)).toBe('text-[var(--ui-warning-ink)]')
+      expect(confidenceColor(79)).toBe('text-[var(--ui-warning-ink)]')
     })
     it('returns the danger colour for low confidence (<60)', () => {
-      expect(confidenceColor(0)).toBe('text-[var(--ui-danger)]')
-      expect(confidenceColor(59)).toBe('text-[var(--ui-danger)]')
+      expect(confidenceColor(0)).toBe('text-[var(--ui-danger-ink)]')
+      expect(confidenceColor(59)).toBe('text-[var(--ui-danger-ink)]')
     })
   })
 })

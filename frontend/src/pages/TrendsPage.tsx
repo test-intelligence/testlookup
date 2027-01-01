@@ -249,34 +249,34 @@ interface VerdictTheme {
 
 const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
   HEALTHY: {
-    gateText: 'var(--status-passed)',
+    gateText: 'var(--status-passed-ink)',
     pillBg: 'color-mix(in srgb, var(--status-passed) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-passed) 30%, transparent)',
-    pillFg: 'var(--status-passed)',
+    pillFg: 'var(--status-passed-ink)',
     meter:  'var(--status-passed)',
     label:  'Trend healthy',
   },
   MIXED: {
-    gateText: 'var(--status-broken)',
+    gateText: 'var(--status-broken-ink)',
     pillBg: 'var(--gate-conditional-bg)',
     pillBd: 'var(--gate-conditional-border)',
-    pillFg: 'var(--status-broken)',
+    pillFg: 'var(--status-broken-ink)',
     meter:  'var(--status-broken)',
     label:  'Trend mixed',
   },
   INSUFFICIENT: {
-    gateText: 'var(--status-broken)',
+    gateText: 'var(--status-broken-ink)',
     pillBg: 'var(--gate-conditional-bg)',
     pillBd: 'var(--gate-conditional-border)',
-    pillFg: 'var(--status-broken)',
+    pillFg: 'var(--status-broken-ink)',
     meter:  'var(--status-broken)',
     label:  'Insufficient data',
   },
   DECLINING: {
-    gateText: 'var(--status-failed)',
+    gateText: 'var(--status-failed-ink)',
     pillBg: 'color-mix(in srgb, var(--status-failed) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-failed) 30%, transparent)',
-    pillFg: 'var(--status-failed)',
+    pillFg: 'var(--status-failed-ink)',
     meter:  'var(--status-failed)',
     label:  'Trend declining',
   },
@@ -951,7 +951,7 @@ function SchedulePausedCallout({
             <li key={line.kind === 'configure' ? line.to : line.text} className="text-sm text-[var(--color-text-secondary)] break-words">
               {line.kind === 'configure'
                 // Settings › Expected runs is single-project (config/routeScope.ts): the scoped link.
-                ? <>{line.text}<ScopedLink to={line.to} className="text-[var(--color-accent)] hover:underline" hintInTitleOnly>{line.linkLabel}</ScopedLink></>
+                ? <>{line.text}<ScopedLink to={line.to} className="text-[var(--color-accent-ink)] hover:underline" hintInTitleOnly>{line.linkLabel}</ScopedLink></>
                 : line.text}
             </li>
           ))}
@@ -1060,7 +1060,7 @@ function SuiteRow({
   const evaluated = suite.passed + suite.failed
   const pct = Math.round(suite.pass_rate)
   const tone = pct >= 80 ? 'good' : pct >= 50 ? 'warn' : 'bad'
-  const pctColor = tone === 'good' ? 'var(--status-passed)' : tone === 'warn' ? 'var(--status-broken)' : 'var(--status-failed)'
+  const pctColor = tone === 'good' ? 'var(--status-passed-ink)' : tone === 'warn' ? 'var(--status-broken-ink)' : 'var(--status-failed-ink)'
   return (
     <div
       className={clsx('grid items-center gap-3', !isLast && 'pb-2.5 mb-2.5')}
@@ -1073,7 +1073,7 @@ function SuiteRow({
             to={suiteHrefByName(suite.suite_name)}
             className="font-mono text-sm truncate hover:underline"
             title={suite.suite_name}
-            style={{ color: tone === 'bad' ? 'var(--status-failed)' : 'var(--color-text)' }}
+            style={{ color: tone === 'bad' ? 'var(--status-failed-ink)' : 'var(--color-text)' }}
           >
             {suite.suite_name}
           </Link>

@@ -74,7 +74,7 @@ export default function InheritedMarker({
         type="button"
         onClick={current === 'inherit' ? onOverride : onReset}
         disabled={disabled}
-        className="text-xs text-[var(--color-accent)] hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+        className="text-xs text-[var(--color-accent-ink)] hover:underline disabled:cursor-not-allowed disabled:opacity-50"
       >
         {action}
       </button>

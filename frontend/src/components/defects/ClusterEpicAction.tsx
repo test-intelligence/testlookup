@@ -92,7 +92,7 @@ export default function ClusterEpicAction({ projectId, cluster }: ClusterEpicAct
     return (
       <p data-cluster-epic="linked" className="m-0 mt-1 text-xs">
         {view.jiraUrl ? (
-          <a href={view.jiraUrl} target="_blank" rel="noreferrer" className="font-medium text-[var(--color-accent)] underline">
+          <a href={view.jiraUrl} target="_blank" rel="noreferrer" className="font-medium text-[var(--color-accent-ink)] underline">
             Epic {view.jiraKey}
           </a>
         ) : (

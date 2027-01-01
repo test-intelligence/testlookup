@@ -326,7 +326,7 @@ export default function CanonicalDetailPage() {
                         <Link
                           to={href}
                           onClick={(e) => e.stopPropagation()}
-                          className="hover:text-[var(--color-accent)] hover:underline"
+                          className="hover:text-[var(--color-accent-ink)] hover:underline"
                         >
                           {r.test_run_id.slice(0, 8)}
                         </Link>

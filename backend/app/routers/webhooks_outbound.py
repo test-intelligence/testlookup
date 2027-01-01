@@ -40,6 +40,7 @@ from app.core.deps import (
     require_role,
     resolve_project_scope,
 )
+from app.core.refusal_wording import role_needed_detail
 from app.models.postgres import User, UserRole
 from app.models.schemas import (
     WebhookDeliveryRead,
@@ -285,7 +286,8 @@ async def list_webhook_deliveries(
     event payload and the start of the receiver's response."""
     row = await _load_and_scope(db, current_user, subscription_id)
     if not await holds_role_for_project_write(db, current_user, row.project_id, UserRole.QA_LEAD):
-        raise HTTPException(status_code=403, detail="Managing this project's webhooks requires QA_LEAD.")
+        raise HTTPException(status_code=403, detail=role_needed_detail(UserRole.QA_LEAD, in_project=True, to="manage its webhooks"),
+        )
     return await svc.list_deliveries(db, subscription_id, limit=limit)
 
 

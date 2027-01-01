@@ -36,6 +36,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import _api_key_bound_project
+from app.core.refusal_wording import role_label, role_needed_detail
 from app.models.postgres import (
     ProjectMember,
     TestCase,
@@ -47,6 +48,9 @@ from app.models.postgres import (
 )
 
 logger = structlog.get_logger(__name__)
+
+#: What a caller who is not a QA lead of the test's project is told.
+REASSIGN_ROLE_DETAIL = role_needed_detail(UserRole.QA_LEAD, in_project=True, to="reassign a failed test")
 
 UNASSIGNED_LABEL = "Unassigned"
 
@@ -124,7 +128,7 @@ async def get_reassignment_options(
 
     if not await _actor_has_authority(db, actor_user, tc.project_id):
         raise ReassignmentError(
-            403, "Reassignment requires QA_LEAD or ADMIN on this project",
+            403, REASSIGN_ROLE_DETAIL,
         )
 
     # Resolve the suite owner. Returns None when no explicit row exists;
@@ -218,7 +222,7 @@ async def reassign_failure(
 
     if not await _actor_has_authority(db, actor_user, project_id):
         raise ReassignmentError(
-            403, "Reassignment requires QA_LEAD or ADMIN on this project",
+            403, REASSIGN_ROLE_DETAIL,
         )
 
     # The auto-assigner only ever writes FAILED/BROKEN, so reassignment
@@ -238,7 +242,7 @@ async def reassign_failure(
     ):
         raise ReassignmentError(
             422,
-            "New assignee must be the test suite owner or a QA_ENGINEER "
+            f"New assignee must be the test suite owner or a {role_label(UserRole.QA_ENGINEER)} "
             "member of the project",
         )
 

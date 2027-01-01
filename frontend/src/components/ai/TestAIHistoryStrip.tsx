@@ -101,7 +101,7 @@ export default function TestAIHistoryStrip({
           type="button"
           data-test-ai-changes-toggle=""
           onClick={() => setShowAllChanges((v) => !v)}
-          className="text-xs text-[var(--color-accent)] hover:underline"
+          className="text-xs text-[var(--color-accent-ink)] hover:underline"
         >
           {showAllChanges ? 'Show fewer changes' : `Show ${hiddenChanges} more ${hiddenChanges === 1 ? 'change' : 'changes'}`}
         </button>

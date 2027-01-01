@@ -28,6 +28,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+from engine_labels import engine_name, engine_words_in  # type: ignore[import]
+
 MISSING = "—"
 MAX_NAME = 80
 #: Rows per table in a summary (the structured body keeps every row).
@@ -46,6 +48,20 @@ def name(value: Any, limit: int = MAX_NAME) -> str:
     if not text:
         return MISSING
     return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def engine(value: Any) -> str:
+    """An engine by the name the web app shows (issue 998: ``rules`` -> ``Rules-Based``). A value no map
+    names is printed as before, cleaned. Only the text uses this: the structured fields keep the stored key."""
+    return engine_name(value) or name(value)
+
+
+def _engine_sentence(sentence: Any, provenance: Any) -> Any:
+    """A note an older server stored around two engine keys, with the engines' names."""
+    pair = provenance.get("engine") if isinstance(provenance, dict) else None
+    if not isinstance(sentence, str) or not isinstance(pair, dict):
+        return sentence
+    return engine_words_in(sentence, pair.get("from"), pair.get("to"))
 
 
 def _int(value: Any) -> int | None:
@@ -128,7 +144,7 @@ def history_markdown(body: dict) -> str:
     for version in versions:
         lines.append(
             f"| v{_cell(version.get('version'))} | {when(version.get('generated_at') or version.get('created_at'))} "
-            f"| {name(version.get('analysis_mode'))} | {name(version.get('llm_model'))} "
+            f"| {engine(version.get('analysis_mode'))} | {name(version.get('llm_model'))} "
             f"| {name(version.get('verdict'))} | {_cell(version.get('risk_score'))} "
             f"| {_cell(version.get('failing_tests'))} | {_notes(version)} |"
         )
@@ -147,16 +163,18 @@ def history_markdown(body: dict) -> str:
 # ── the diff (diff_ai_versions, and the details of compare_ai_with_previous) ──
 
 
-def _pair(block: Any) -> str | None:
+def _pair(block: Any, *, engines: bool = False) -> str | None:
     if not isinstance(block, dict):
         return None
+    word = engine if engines else name
 
     def side(value: Any) -> str:
         if isinstance(value, bool):
             return "yes" if value else "no"
         if isinstance(value, dict):
-            return ", ".join(f"{name(k)} {v}" for k, v in sorted(value.items())) or MISSING
-        return name(value)
+            # ``mode_counts``: tests per engine, keyed by the engine.
+            return ", ".join(f"{engine(k)} {v}" for k, v in sorted(value.items())) or MISSING
+        return word(value)
 
     return f"{side(block.get('from'))} {ARROW} {side(block.get('to'))}"
 
@@ -175,11 +193,11 @@ def _provenance_lines(provenance: dict) -> list[str]:
     lines = ["### Provenance (read first)"]
     for key, label in (("engine", "engine"), ("model", "model"), ("fallback_used", "fallback"),
                        ("deterministic", "deterministic"), ("mode_counts", "tests per engine")):
-        pair = _pair(provenance.get(key))
+        pair = _pair(provenance.get(key), engines=key == "engine")
         if pair:
             lines.append(f"- {label}: {pair}")
     if provenance.get("note"):
-        lines.append(f"- **{name(provenance['note'], 240)}**")
+        lines.append(f"- **{name(_engine_sentence(provenance['note'], provenance), 240)}**")
     if provenance.get("engine_only"):
         lines.append("- Only the analysis engine changed: nothing else material differs.")
     return lines
@@ -294,7 +312,8 @@ def diff_markdown(body: dict) -> str:
     build = to.get("build_number")
     run = f"run #{name(build)}" if build else f"run `{str(body.get('run_id') or '')[:8]}`"
     engines = [
-        " ".join(name(ref.get(key)) for key in ("analysis_mode", "llm_model") if ref.get(key)) or MISSING
+        " ".join((engine if key == "analysis_mode" else name)(ref.get(key))
+                 for key in ("analysis_mode", "llm_model") if ref.get(key)) or MISSING
         for ref in (frm, to)
     ]
     lines = [
@@ -381,7 +400,8 @@ def compare_markdown(body: dict) -> str:
         lines += ["", f"### {narrative_label(narrative)}"]
         if narrative.get("executive_summary"):
             lines.append(name(narrative["executive_summary"], 600))
-        lines += [f"- {name(change, 240)}" for change in narrative.get("ai_changes") or []]
+        provenance = _dict(_dict(body.get("diff")).get("provenance"))
+        lines += [f"- {name(_engine_sentence(change, provenance), 240)}" for change in narrative.get("ai_changes") or []]
     if isinstance(body.get("diff"), dict):
         lines += [""] + diff_sections(body["diff"])
     elif baseline is not None:

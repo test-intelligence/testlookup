@@ -220,7 +220,7 @@ export default function CreateJiraIssueModal({
             Assembling the pre-filled payload…
           </p>
         ) : previewError || !preview ? (
-          <p className="mt-4 text-sm" style={{ color: 'var(--ui-danger)' }}>
+          <p className="mt-4 text-sm" style={{ color: 'var(--ui-danger-ink)' }}>
             Could not assemble the defect payload — the failure may not have
             per-test rows yet. Try again in a moment.
           </p>

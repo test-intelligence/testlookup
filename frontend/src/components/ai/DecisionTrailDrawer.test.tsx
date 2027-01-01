@@ -66,7 +66,7 @@ const ui = (open = true, runId: string | null = 'run-1') => (
 )
 const search = () => screen.getByRole('searchbox', { name: 'Search decision trail' })
 const stageNames = () => {
-  const names = ['triage', 'cluster', 'report']
+  const names = ['Triage', 'Cluster', 'Report']
   return within(screen.getByRole('region', { name: 'Decision trail' })).queryAllByText(
     (text, el) => el?.tagName === 'SPAN' && names.includes(text),
   ).map((el) => el.textContent)
@@ -107,11 +107,11 @@ describe('DecisionTrailDrawer', () => {
     expect(screen.getByText('12,345')).toBeInTheDocument()
     // Issue 998: the engine by its one name; the stored mode only in the title.
     expect(screen.getByTitle('2 tests answered by Rules-Based (rules)')).toHaveTextContent('Rules-Based×2')
-    expect(stageNames()).toEqual(['triage', 'cluster', 'report'])
+    expect(stageNames()).toEqual(['Triage', 'Cluster', 'Report'])
     expect(screen.getByText('2.35s')).toBeInTheDocument()
-    expect(screen.getByText('conf: 80')).toBeInTheDocument()
-    expect(screen.getByText('error: timeout')).toBeInTheDocument()
-    expect(screen.getByText('fallback: unspecified')).toBeInTheDocument()
+    expect(screen.getByText('Confidence: 80%')).toBeInTheDocument()
+    expect(screen.getByText('Error: Timeout')).toHaveAttribute('title', 'timeout')
+    expect(screen.getByText('Fallback: reason not recorded')).toBeInTheDocument()
     expect(screen.getByText('Skipped: Nothing to report')).toBeInTheDocument()
     // A zero cost earns no badge; the one stage that spent money has it.
     expect(screen.getByText('$0.0020')).toBeInTheDocument()
@@ -196,7 +196,7 @@ describe('DecisionTrailDrawer filters', () => {
     render(ui())
     await screen.findByText('$0.0123')
     fireEvent.change(search(), { target: { value: '  NOVEL ' } })
-    expect(stageNames()).toEqual(['triage'])
+    expect(stageNames()).toEqual(['Triage'])
     expect(screen.getByText('Stack trace is novel')).toBeInTheDocument()
     expect(screen.queryByText('Budget is low')).toBeNull()
     expect(screen.getByText(/1 stage · 0 workflow events · 0 per-test rows match the filter/)).toBeInTheDocument()
@@ -206,7 +206,7 @@ describe('DecisionTrailDrawer filters', () => {
     render(ui())
     await screen.findByText('$0.0123')
     fireEvent.change(search(), { target: { value: 'enough evidence' } })
-    expect(stageNames()).toEqual(['triage'])
+    expect(stageNames()).toEqual(['Triage'])
     expect(screen.getByText('Stack trace is novel')).toBeInTheDocument()
     expect(screen.getByText('Budget is low')).toBeInTheDocument()
   })
@@ -226,7 +226,7 @@ describe('DecisionTrailDrawer filters', () => {
     render(ui())
     await screen.findByText('$0.0123')
     fireEvent.change(screen.getByRole('combobox', { name: 'Stage filter' }), { target: { value: 'cluster' } })
-    expect(stageNames()).toEqual(['cluster'])
+    expect(stageNames()).toEqual(['Cluster'])
     expect(screen.getByText(/1 stage · 1 workflow event · 3 per-test rows match the filter/)).toBeInTheDocument()
   })
 
@@ -248,5 +248,71 @@ describe('DecisionTrailDrawer filters', () => {
     fireEvent.change(search(), { target: { value: 'checkout' } })
     expect(screen.queryByText('No pipeline has been executed for this run yet.')).toBeNull()
     expect(screen.getByText('No stage matches the filter.')).toBeInTheDocument()
+  })
+})
+
+// Issue 1075: the trail's pills and choices printed what the pipeline stores: the status pill `completed`, the
+// run kind `deep`, a decision point `triage_gate`, a choice `NO_GO` (as "No go"), a role `QA_LEAD` (as "Qa lead"),
+// a category `PRODUCT_BUG`, and the pills `conf: 80`, `error: classification_error`, `fallback: no_log_context`.
+describe('DecisionTrailDrawer: labels in place of stored values (issue 1075)', () => {
+  it('the status, the run kind, each decision point and each choice read in words; the stored value is the title', async () => {
+    get.mockResolvedValue(trail({
+      pipeline_status: 'completed', workflow_type: 'deep',
+      stages: [
+        stage({
+          stage_name: 'release_decision', confidence_score: 80, fallback_used: true, fallback_reason: 'no_log_context',
+          error_category: 'classification_error', skipped_reason: 'skip_no_failures',
+          decision_log: [
+            { at: '', decision_point: 'triage_gate', chosen: 'NO_GO', rationale: 'Two blockers are open', alternatives: ['GO', 'CONDITIONAL_GO'] },
+            { at: '', decision_point: 'sign_off_owner', chosen: 'QA_LEAD', rationale: 'Owns quality for the project', alternatives: ['RELEASE_MANAGER', 'auto'] },
+            { at: '', decision_point: 'classification_hint', chosen: 'PRODUCT_BUG', rationale: 'A project rule matched', alternatives: ['INFRASTRUCTURE'] },
+          ],
+        }),
+      ],
+      workflow_events: [
+        { at: '', decision_point: 'route_after_summary', chosen: 'CONDITIONAL_GO', rationale: 'Risk is moderate', alternatives: ['NO_GO'] },
+      ],
+      per_test: [],
+    }))
+    render(ui())
+    await screen.findByText('$0.0123')
+    const drawer = screen.getByRole('region', { name: 'Decision trail' })
+
+    expect(within(drawer).getByTitle('completed')).toHaveTextContent(/^Done$/)
+    expect(within(drawer).getByTitle('deep')).toHaveTextContent(/^Deep investigation$/)
+    expect(within(drawer).getByTitle('release_decision')).toHaveTextContent(/^Release decision$/)
+    expect(within(drawer).getByTitle('triage_gate')).toHaveTextContent(/^Triage gate$/)
+    // The shared verdict words and role labels, with the stored value one hover away.
+    expect(within(drawer).getByTitle('NO_GO')).toHaveTextContent(/^No-Go$/)
+    expect(within(drawer).getByText('Rejected: Go, Conditional')).toBeInTheDocument()
+    expect(within(drawer).getByTitle('QA_LEAD')).toHaveTextContent(/^QA Lead$/)
+    expect(within(drawer).getByText('Rejected: Release Manager, Auto')).toBeInTheDocument()
+    expect(within(drawer).getByTitle('PRODUCT_BUG')).toHaveTextContent(/^Product bug$/)
+    expect(within(drawer).getByText('Rejected: Infrastructure')).toBeInTheDocument()
+    expect(within(drawer).getByTitle('CONDITIONAL_GO')).toHaveTextContent(/^Conditional$/)
+    expect(within(drawer).getByText('Rejected: No-Go')).toBeInTheDocument()
+    // The pills.
+    expect(within(drawer).getByText('Confidence: 80%')).toBeInTheDocument()
+    expect(within(drawer).getByText('Error: Classification error')).toHaveAttribute('title', 'classification_error')
+    expect(within(drawer).getByText('Fallback: No log context')).toHaveAttribute('title', 'no_log_context')
+    expect(within(drawer).getByText('Skipped: Skip no failures')).toBeInTheDocument()
+    // The stage filter lists the stage by the same words and still filters by the stored name.
+    expect(within(screen.getByRole('combobox', { name: 'Stage filter' })).getByRole('option', { name: 'Release decision' })).toHaveValue('release_decision')
+    // Nothing is printed as stored, anywhere in the trail.
+    const found = findStoredValues(drawer, { also: ['completed', 'deep', 'triage_gate', 'release_decision', 'classification_error', 'no_log_context', 'No go', 'Qa lead'] })
+    expect(found, found.map((hit) => `${hit.value} in "${hit.where}"`).join('\n')).toEqual([])
+  })
+
+  it('a reason written as a sentence is kept as written, and the search still finds a stored word', async () => {
+    get.mockResolvedValue(trail({
+      stages: [stage({ stage_name: 'ownership', fallback_used: true, fallback_reason: 'No ownership rule matched. Configure rules in the Ownership Editor.' })],
+      workflow_events: [{ at: '', decision_point: 'triage_gate', chosen: 'NO_GO', rationale: 'Two blockers are open' }],
+      per_test: [],
+    }))
+    render(ui())
+    await screen.findByText('$0.0123')
+    expect(screen.getByText('Fallback: No ownership rule matched. Configure rules in the Ownership Editor.')).toBeInTheDocument()
+    fireEvent.change(search(), { target: { value: 'no_go' } })
+    expect(screen.getByText('Two blockers are open')).toBeInTheDocument()
   })
 })

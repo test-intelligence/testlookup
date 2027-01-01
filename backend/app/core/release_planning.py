@@ -58,7 +58,7 @@ DRAFT_WARNING_NO_HEADINGS = "No headings were found, so no phases were drafted. 
 #: The draft badge's second half: "Drafted by rules — <text>".
 FALLBACK_REASON_TEXT: dict[str, str] = {
     "offline_mode": "the deployment is offline (AI_OFFLINE_MODE)",
-    "rules_mode": "AI analysis mode is set to rules",
+    "rules_mode": "Analysis mode is set to Rules-Based",
     "llm_unavailable": "the AI model is not available",
     "llm_timeout": "the AI model did not answer in time",
     "llm_error": "the AI model call failed",

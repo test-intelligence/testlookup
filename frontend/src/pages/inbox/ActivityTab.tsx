@@ -100,7 +100,7 @@ export default function ActivityTab({ daysOptions }: { daysOptions: readonly num
             {(hasMore || error) && (
               <div className="flex items-center justify-end gap-3 border-t border-[var(--color-border)] px-4 py-3">
                 {error && (
-                  <span role="status" className="text-2xs text-[var(--ui-danger)]">
+                  <span role="status" className="text-2xs text-[var(--ui-danger-ink)]">
                     {LOAD_OLDER_ERROR}
                   </span>
                 )}

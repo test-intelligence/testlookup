@@ -173,7 +173,7 @@ function FlakyTests({ projectId }: { projectId: string }) {
         <button
           type="button"
           onClick={() => setTab(proposed ? 'proposed' : 'quarantined')}
-          className="text-xs text-[var(--color-accent)] hover:underline"
+          className="text-xs text-[var(--color-accent-ink)] hover:underline"
           title={`A quarantine request for this test is ${request.status.replace(/_/g, ' ').toLowerCase()}`}
         >
           {proposed ? 'Proposed' : 'Quarantined'} ›

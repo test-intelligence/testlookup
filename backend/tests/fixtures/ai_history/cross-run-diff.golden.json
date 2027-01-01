@@ -78,7 +78,7 @@
       "provider_to": "ollama",
       "to": "llama3.1"
     },
-    "note": "Baseline analysed by rules; current by llm. Category changes may reflect the engine, not the product."
+    "note": "Baseline analysed by Rules-Based; current by LLM (AI Agent). Category changes may reflect the engine, not the product."
   },
   "schema_version": 1,
   "tests": {

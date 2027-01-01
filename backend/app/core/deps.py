@@ -30,8 +30,13 @@ from app.core.agent_principals import (
 )
 from app.core.refusal_wording import (
     ACCOUNT_DEACTIVATED_DETAIL,
+    API_KEY_EXPIRED_DETAIL,
+    API_KEY_INACTIVE_DETAIL,
+    API_KEY_INVALID_DETAIL,
     API_KEY_OWNER_DEACTIVATED_DETAIL,
     ROLE_NOT_RECOGNISED_DETAIL,
+    SCOPE_NEXT_STEP,
+    SCOPE_NEXT_STEP_ONE_OF,
     SESSION_NOT_ACCEPTED_DETAIL,
     role_needed_detail,
 )
@@ -161,7 +166,7 @@ PROJECT_ADMIN_SCOPE = "project:admin"
 #: What a scoped key without :data:`PROJECT_ADMIN_SCOPE` is told on such a route.
 PROJECT_ADMIN_SCOPE_DETAIL = (
     f"This API key's scopes do not include {PROJECT_ADMIN_SCOPE!r}, which this "
-    "endpoint requires. Mint a key with that scope (or use a signed-in session)."
+    f"endpoint requires. {SCOPE_NEXT_STEP}"
 )
 
 #: Lets a scoped key WRITE (any method but GET/HEAD/OPTIONS) on a route gated
@@ -173,7 +178,7 @@ PROJECT_WRITE_SCOPE = "project:write"
 PROJECT_WRITE_SCOPE_DETAIL = (
     f"This API key's scopes do not include {PROJECT_WRITE_SCOPE!r} (or "
     f"{PROJECT_ADMIN_SCOPE!r}), which a write through this endpoint requires. "
-    "Mint a key with that scope (or use a signed-in session)."
+    + SCOPE_NEXT_STEP
 )
 
 #: Lets a key use the streaming ingest endpoints (``/api/v1/stream/*``).
@@ -187,7 +192,7 @@ PROJECT_READ_SCOPE = "project:read"
 PROJECT_READ_SCOPE_DETAIL = (
     f"This API key's scopes do not include {PROJECT_READ_SCOPE!r} (or "
     f"{PROJECT_ADMIN_SCOPE!r}), which a read through this endpoint requires. "
-    "Mint a key with that scope (or use a signed-in session)."
+    + SCOPE_NEXT_STEP
 )
 
 #: Lets a key use the routes that send a question or a generation request to a
@@ -200,7 +205,7 @@ AI_SCOPE = "ai"
 #: What a scoped key without :data:`AI_SCOPE` is told where it is required.
 AI_SCOPE_DETAIL = (
     f"This API key's scopes do not include {AI_SCOPE!r}, which this endpoint "
-    "requires. Mint a key with that scope (or use a signed-in session)."
+    f"requires. {SCOPE_NEXT_STEP}"
 )
 
 #: The two test-management scopes (TM-8 W3). Each lets a scoped key use the
@@ -369,6 +374,14 @@ def ensure_ingest_status_read_scope(
     _refuse_scoped_key_without_read_scope(user)
 
 
+def narrow_write_scope_detail(narrow: str) -> str:
+    """What a scoped key is told on a write whose route also takes the narrower scope ``narrow``."""
+    return (
+        f"This API key's scopes do not include {narrow!r}, {PROJECT_WRITE_SCOPE!r} or "
+        f"{PROJECT_ADMIN_SCOPE!r}, one of which this endpoint requires. {SCOPE_NEXT_STEP_ONE_OF}"
+    )
+
+
 def _refuse_scoped_key_without_write_scope(user: User, request=None) -> None:
     """403 when the request's API key is scoped and holds neither
     ``project:write`` nor ``project:admin`` (re-audit N32).
@@ -380,11 +393,7 @@ def _refuse_scoped_key_without_write_scope(user: User, request=None) -> None:
         narrow = _route_narrow_scope(request)
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=PROJECT_WRITE_SCOPE_DETAIL if narrow is None else (
-                f"This API key's scopes do not include {narrow!r}, {PROJECT_WRITE_SCOPE!r} or "
-                f"{PROJECT_ADMIN_SCOPE!r}, one of which this endpoint requires. "
-                "Mint a key with one of them (or use a signed-in session)."
-            ),
+            detail=PROJECT_WRITE_SCOPE_DETAIL if narrow is None else narrow_write_scope_detail(narrow),
         )
 
 
@@ -1087,13 +1096,13 @@ async def _validate_api_key(db: AsyncSession, raw_key: str) -> ApiKeyContext:
 
     if not api_key:
         _count_auth_failure("invalid_token")
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Invalid API key")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=API_KEY_INVALID_DETAIL)
     if not api_key.is_active:
         _count_auth_failure("inactive_user")
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="API key is inactive")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=API_KEY_INACTIVE_DETAIL)
     if api_key.expires_at and api_key.expires_at < datetime.now(timezone.utc):
         _count_auth_failure("expired_token")
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="API key has expired")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=API_KEY_EXPIRED_DETAIL)
 
     # Load the owning user
     user_result = await db.execute(select(User).where(User.id == api_key.user_id))
@@ -1457,13 +1466,13 @@ async def _authenticate_streaming_api_key(
     ).scalar_one_or_none()
     if not api_key:
         _count_auth_failure("invalid_token")
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Invalid API key")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=API_KEY_INVALID_DETAIL)
     if not api_key.is_active:
         _count_auth_failure("inactive_user")
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="API key is inactive")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=API_KEY_INACTIVE_DETAIL)
     if api_key.expires_at and api_key.expires_at < datetime.now(timezone.utc):
         _count_auth_failure("expired_token")
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="API key has expired")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=API_KEY_EXPIRED_DETAIL)
     if api_key.project_id is None:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
@@ -1791,7 +1800,7 @@ async def ensure_ingest_role_in_project(db: AsyncSession, user: User, project_id
 #: What a scoped key that holds no write scope is told by an ingest route.
 INGEST_SCOPE_REQUIRED_DETAIL = (
     f"This API key cannot submit test results: it holds none of the scopes {STREAM_WRITE_SCOPE!r}, "
-    f"{PROJECT_WRITE_SCOPE!r} or {PROJECT_ADMIN_SCOPE!r}. Mint a key with {STREAM_WRITE_SCOPE!r} for a pipeline."
+    f"{PROJECT_WRITE_SCOPE!r} or {PROJECT_ADMIN_SCOPE!r}. Create an API key with {STREAM_WRITE_SCOPE!r} for a pipeline."
 )
 
 

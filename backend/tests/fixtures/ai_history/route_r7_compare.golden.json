@@ -133,7 +133,7 @@
         }
       },
       "engine_only": false,
-      "note": "Baseline analysed by rules; current by llm. Category changes may reflect the engine, not the product."
+      "note": "Baseline analysed by Rules-Based; current by LLM (AI Agent). Category changes may reflect the engine, not the product."
     },
     "verdict": {
       "changed": true,
@@ -267,13 +267,13 @@
     "source": "deterministic",
     "label": "deterministic summary",
     "fallback_used": true,
-    "executive_summary": "Compared with the baseline run: verdict GO -> NO_GO, 1 new root cause(s), 1 resolved, 1 test(s) changed category, confidence or flakiness, 1 new failing test(s), 1 resolved test(s).",
+    "executive_summary": "Compared with the baseline run: verdict Go -> No-Go, 1 new root cause(s), 1 resolved, 1 test(s) changed category, confidence or flakiness, 1 new failing test(s), 1 resolved test(s).",
     "ai_changes": [
-      "Baseline analysed by rules; current by llm. Category changes may reflect the engine, not the product.",
-      "Verdict GO -> NO_GO (risk 35 -> 72)",
+      "Baseline analysed by Rules-Based; current by LLM (AI Agent). Category changes may reflect the engine, not the product.",
+      "Verdict Go -> No-Go (risk 35 -> 72)",
       "New root cause: Timeout waiting for payment-gateway (1 tests)",
       "Resolved: DB connection refused (1 tests)",
-      "test_pay: INFRASTRUCTURE -> AUTOMATION_DEFECT (confidence 40 -> 85)"
+      "test_pay: Infrastructure -> Automation defect (confidence 40 -> 85)"
     ],
     "risk_level": null,
     "prompt_version": "run_compare_v2",

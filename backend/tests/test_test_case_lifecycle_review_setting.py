@@ -24,6 +24,11 @@ from fastapi import HTTPException
 from app.models.postgres import TestCaseVersion as VersionRow
 from app.services import test_case_lifecycle_service as lifecycle
 
+RETIRE_REFUSAL = (
+    "This needs the QA Lead role or higher in this project. Your role in this project is lower; ask a project "
+    "QA lead or an administrator to raise it."
+)
+
 # ── 1. the tables ────────────────────────────────────────────────────────────
 
 REVIEW_ON = {
@@ -383,7 +388,7 @@ async def test_deprecate_stays_lead_only(locked, role):
             _Session(), case.id, "deprecate", _actor(role), reason="obsolete", review_required=False
         )
     assert exc.value.status_code == 403
-    assert exc.value.detail == "This action requires QA_LEAD or ADMIN"
+    assert exc.value.detail == RETIRE_REFUSAL
     assert case.status == "active"
 
 
@@ -559,7 +564,7 @@ def test_availability_blocked_reasons_and_requires_reason():
     assert on["activate"] == (False, "Review is required in this project: request a review first", False)
     assert on["request_review"] == (True, None, False)
     assert on["approve"] == (False, "Not available from draft", False)
-    assert on["deprecate"] == (False, "Requires QA_LEAD or ADMIN", True)
+    assert on["deprecate"] == (False, "Needs the QA Lead role or higher in this project", True)
     assert on["flag_stale"] == (False, "Not available from draft", True)
 
     off = _availability(_case("draft"), tester, False)
@@ -570,8 +575,8 @@ def test_availability_blocked_reasons_and_requires_reason():
     assert _availability(_case("active"), tester, True)["request_review"][1] == "Not available from active"
 
     requested = _availability(_case("review_requested"), tester, True)
-    assert requested["claim_review"] == (False, "Insufficient permissions", False)
-    assert requested["withdraw_review"] == (False, "Insufficient permissions", False)
+    assert requested["claim_review"] == (False, "Your role in this project does not allow this action", False)
+    assert requested["withdraw_review"] == (False, "Your role in this project does not allow this action", False)
 
     engineer = _actor("QA_ENGINEER")
     claimed_by_other = _availability(_case("under_review", reviewer_id=uuid.uuid4()), engineer, True)
