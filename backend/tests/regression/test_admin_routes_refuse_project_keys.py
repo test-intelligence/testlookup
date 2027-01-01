@@ -67,6 +67,7 @@ BINDING_CHECKS: frozenset[str] = frozenset({
     # Router-local helpers that call one of the above on the resource's project:
     "_load_and_scope",          # routers/webhooks_outbound.py -> resolve_project_scope
     "_enforce_project_access",  # routers/suites.py, test_management_suite_reviews.py -> get_accessible_project_ids
+    "_scope_then_start",        # routers/test_case_export_jobs.py -> resolve_project_scope, before anything is read
 })
 
 #: (file, handler) -> (binding check, one-line reason). Read the route before adding.
@@ -243,6 +244,12 @@ REVIEWED_OPT_INS: dict[tuple[str, str], tuple[str, str]] = {
     # W07 FAIL-08: the project's source roots.
     ("app/routers/ownership.py", "put_source_roots"): (
         "require_project_access", "path {project_id}; the roots are written for that project only"),
+    # The version history of one project as a file (a key bound to project P: 200 on P, 403 on another,
+    # 422 without a project -- tests/integration/test_project_key_history_export_postgres.py).
+    ("app/routers/test_management_data_exports.py", "export_test_case_history_bulk"): (
+        "resolve_project_scope", "query project_id, required; the versions are read WHERE project_id"),
+    ("app/routers/test_case_export_jobs.py", "start_case_history_export"): (
+        "_scope_then_start", "query project_id, required; the job is staged for that project and read as its requester"),
 }
 
 #: (file, function) -> why its hand-written ADMIN check is not a bypass.

@@ -156,10 +156,13 @@ def _read(job: TestCaseExportJob) -> CaseExportJobRead:
 # ── start an export ──────────────────────────────────────────────────────────
 
 
-async def _start(
+async def _scope_then_start(
     db: AsyncSession, user: User, *, kind: str, project_id: Optional[uuid.UUID], fmt: str, given: Callable[[], dict],
 ) -> CaseExportJobRead:
-    """Count, stage, commit, THEN send: the worker is never handed a job it cannot see."""
+    """Scope, count, stage, commit, THEN send: the worker is never handed a job it cannot see.
+
+    The scope check is the first thing done, and it is what confines an API key limited to one project
+    to that project (``tests/regression/test_admin_routes_refuse_project_keys.py`` names this function)."""
     from app.worker import test_case_export_runner as runner  # noqa: PLC0415
 
     # Scope first (F-042): a non-member naming a project is refused before anything is read.
@@ -206,7 +209,7 @@ async def start_case_export(
     is: ``VIEWER``, the lowest). 409 ``export_running`` while this account
     has another export of the project in progress; 422 ``job_too_large`` above 100,000 cases.
     """
-    return await _start(
+    return await _scope_then_start(
         db, current_user, kind=vocab.KIND_CASES, project_id=project_id, fmt=payload.format, given=payload.model_dump,
     )
 
@@ -217,11 +220,14 @@ async def start_case_history_export(
     payload: CaseExportRequest,
     project_id: Optional[uuid.UUID] = None,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_role(UserRole.QA_LEAD)),
+    current_user: User = Depends(require_role(UserRole.QA_LEAD, allow_project_key=True)),
 ) -> CaseExportJobRead:
     """Export every saved version of the cases the list's filters select, in the background (``QA_LEAD`` or
-    higher; ``csv``, ``xlsx`` or ``json``). The refusals of ``POST /case-exports/cases``, counted in versions."""
-    return await _start(
+    higher; ``csv``, ``xlsx`` or ``json``). The refusals of ``POST /case-exports/cases``, counted in versions.
+
+    Open to an API key limited to one project, for that project only, like the direct export
+    (``GET /cases/history/export``)."""
+    return await _scope_then_start(
         db, current_user, kind=vocab.KIND_HISTORY, project_id=project_id, fmt=payload.format, given=payload.model_dump,
     )
 
@@ -244,7 +250,7 @@ async def start_audit_trail_export(
         return {"entity_type": payload.entity_type, "action": actions, "actor_id": actor_id, "entity_id": entity_id,
                 "from": created_from, "to": created_to}
 
-    return await _start(
+    return await _scope_then_start(
         db, current_user, kind=vocab.KIND_AUDIT, project_id=project_id, fmt=payload.format, given=given,
     )
 

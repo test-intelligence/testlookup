@@ -126762,7 +126762,7 @@
     },
     "/api/v1/test-management/case-exports/history": {
       "post": {
-        "description": "Export every saved version of the cases the list's filters select, in the background (``QA_LEAD`` or\nhigher; ``csv``, ``xlsx`` or ``json``). The refusals of ``POST /case-exports/cases``, counted in versions.",
+        "description": "Export every saved version of the cases the list's filters select, in the background (``QA_LEAD`` or\nhigher; ``csv``, ``xlsx`` or ``json``). The refusals of ``POST /case-exports/cases``, counted in versions.\n\nOpen to an API key limited to one project, for that project only, like the direct export\n(``GET /cases/history/export``).",
         "operationId": "start_case_history_export_api_v1_test_management_case_exports_history_post",
         "parameters": [
           {
@@ -129974,7 +129974,7 @@
     },
     "/api/v1/test-management/cases/history/export": {
       "get": {
-        "description": "Every saved version of the cases the list's filters select, one row per version (``QA_LEAD`` or higher).\n\nOne project per file (422 without ``project_id``). ``format`` is ``csv``,\n``xlsx`` or ``json``. More than 50,000 versions is ``422``\n``export_too_large`` with the count, never a shortened file (TM-2 E4:\n``POST /case-exports/history`` exports them in the background).",
+        "description": "Every saved version of the cases the list's filters select, one row per version (``QA_LEAD`` or higher).\n\nOne project per file (422 without ``project_id``). ``format`` is ``csv``,\n``xlsx`` or ``json``. More than 50,000 versions is ``422``\n``export_too_large`` with the count, never a shortened file (TM-2 E4:\n``POST /case-exports/history`` exports them in the background).\n\nAn API key limited to one project exports that project's history and is\nrefused any other project (403). A key with a scope list still needs\n``project:admin``, as on every ``QA_LEAD`` route.",
         "operationId": "export_test_case_history_bulk_api_v1_test_management_cases_history_export_get",
         "parameters": [
           {
