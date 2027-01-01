@@ -26,6 +26,10 @@ logger = logging.getLogger("tools.detect_log_anomaly")
 INVALID_INDEX_ASSESSMENT = "Splunk index is not valid — cannot measure log rate anomaly."
 NOT_ALLOWED_ASSESSMENT = f"Splunk lookup refused: {TARGET_NOT_ALLOWED}."
 NOT_ANSWERED_ASSESSMENT = "Splunk refused or did not answer the log searches — the log rate was not measured."
+_ALLOWED_LOG_LEVELS = frozenset({"ERROR", "WARN", "WARNING", "FATAL", "INFO", "DEBUG", "CRITICAL", "TRACE"})
+_MAX_WINDOW_MINUTES = 1440
+_MAX_BASELINE_DAYS = 30
+_MAX_LEVELS = 8
 
 
 async def _count_splunk_events(
@@ -101,9 +105,15 @@ async def detect_log_rate_anomaly(params_json: str) -> str:
 
     service: str = sanitize_service_name(params.get("service_name", ""))
     timestamp_str: str = sanitize_query_param(params.get("timestamp_utc", ""))
-    window_min: int = int(params.get("window_minutes", 10))
-    baseline_days: int = int(params.get("baseline_days", 7))
-    levels: list[str] = params.get("levels", ["ERROR", "WARN"])
+    window_min: int = max(1, min(int(params.get("window_minutes", 10)), _MAX_WINDOW_MINUTES))
+    baseline_days: int = max(0, min(int(params.get("baseline_days", 7)), _MAX_BASELINE_DAYS))
+    raw_levels = params.get("levels", ["ERROR", "WARN"])
+    if not isinstance(raw_levels, list):
+        raw_levels = ["ERROR", "WARN"]
+    levels: list[str] = [
+        lvl for lvl in (str(x).strip().upper() for x in raw_levels if x is not None)
+        if lvl in _ALLOWED_LOG_LEVELS
+    ][:_MAX_LEVELS] or ["ERROR", "WARN"]
 
     cfg = runtime_integrations() or IntegrationRuntimeConfig.from_settings(settings)
     if settings.AI_OFFLINE_MODE or not cfg.splunk_enabled:

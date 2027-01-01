@@ -387,6 +387,22 @@ async def run_fixer_run(
                 diagnosis = await pipeline.gather_diagnosis(db, pid, candidate)
                 await _advance(db, row, STATUS_GENERATING)
 
+            # Fetch the candidate test file source (best-effort, outside DB tx)
+            # so patch generation is grounded in real file contents instead of
+            # hallucinating line numbers.
+            test_source = ""
+            if ghctx is not None:
+                candidate_path = pipeline.extract_candidate_file_path(candidate, diagnosis)
+                if candidate_path:
+                    test_source = await pipeline.fetch_test_source(
+                        api_base_url=ghctx["api_base_url"],
+                        repo_owner=ghctx["repo_owner"],
+                        repo_name=ghctx["repo_name"],
+                        pat=ghctx["pat"],
+                        ref=ghctx.get("default_branch") or "main",
+                        file_path=candidate_path,
+                    )
+
             # Generate with NO session open — the LLM call can take minutes
             # and must never ride inside a DB transaction (mirrors the
             # validation pattern below).
@@ -394,7 +410,7 @@ async def run_fixer_run(
             # project's monthly LLM cap.
             with cost_budget_scope(project_id):
                 gen = await generate(
-                    candidate=candidate, diagnosis=diagnosis, test_source="", budget=budgets,
+                    candidate=candidate, diagnosis=diagnosis, test_source=test_source, budget=budgets,
                 )
             total_tokens += int(gen.get("tokens") or 0)
             patch = gen.get("patch")
@@ -576,6 +592,17 @@ def _build_spec(
         command_template=str(runner_cfg.get("command_template") or "pytest -x {test_selector}"),
         test_selector=candidate.test_name or candidate.test_fingerprint,
     )
+    spec_kwargs: dict[str, Any] = {}
+    if runner_cfg.get("timeout_s") is not None:
+        spec_kwargs["timeout_s"] = int(runner_cfg["timeout_s"])
+    if runner_cfg.get("env_allowlist") is not None:
+        spec_kwargs["env_allowlist"] = tuple(str(k) for k in runner_cfg["env_allowlist"])
+    if runner_cfg.get("cpus") is not None:
+        spec_kwargs["cpus"] = float(runner_cfg["cpus"])
+    if runner_cfg.get("memory") is not None:
+        spec_kwargs["memory"] = str(runner_cfg["memory"])
+    if runner_cfg.get("allow_network_egress") is not None:
+        spec_kwargs["allow_network_egress"] = bool(runner_cfg["allow_network_egress"])
     return ValidationSpec(
         repo_url="",
         # The repo's REAL default branch (resolved in _github_ctx); "main"
@@ -588,6 +615,7 @@ def _build_spec(
         runner_image=runner_cfg.get("runner_image"),
         workflow_ref=runner_cfg.get("workflow_ref"),
         clone_token=(ghctx or {}).get("pat"),
+        **spec_kwargs,
     )
 
 

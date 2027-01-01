@@ -122,17 +122,55 @@ def hinted_origins(page: str, header: str = "") -> list[str]:
     return found
 
 
+def _is_blocked_ip(host: str) -> bool:
+    """Block cloud metadata, link-local, multicast, and unspecified IP literals."""
+    name = (host or "").strip("[]")
+    try:
+        addr = ipaddress.ip_address(name)
+    except ValueError:
+        return False
+    return bool(addr.is_link_local or addr.is_unspecified or addr.is_multicast)
+
+
+def _same_site(first: str, second: str) -> bool:
+    """True when ``first`` and ``second`` are the same host, both loopback,
+    or share the same registrable domain (e.g. app.example.com and api.example.com).
+    Prevents a web page's CSP from redirecting credentials to an unrelated third-party host.
+    """
+    if _same_machine(first, second):
+        return True
+    a = (first or "").strip("[]").lower().rstrip(".")
+    b = (second or "").strip("[]").lower().rstrip(".")
+    # IP literals only match themselves (already checked by _same_machine).
+    for host in (a, b):
+        try:
+            ipaddress.ip_address(host)
+            return False
+        except ValueError:
+            pass
+    a_parts = a.split(".")
+    b_parts = b.split(".")
+    if len(a_parts) < 2 or len(b_parts) < 2:
+        return False
+    return a_parts[-2:] == b_parts[-2:]
+
+
 def allowed(given: httpx.URL, candidate: httpx.URL) -> bool:
     """Whether a key entered for ``given`` may be sent to ``candidate``.
 
     Never from ``https`` to plain ``http``. Plain ``http`` at all only on the
-    machine the entered address names.
+    machine the entered address names. Cross-site origins and link-local/metadata
+    IPs are refused so a web page cannot redirect credentials to a third party.
     """
     if candidate.scheme not in ("http", "https") or not _is_host(candidate.host):
+        return False
+    if _is_blocked_ip(candidate.host) and not _same_machine(given.host, candidate.host):
         return False
     if given.scheme == "https" and candidate.scheme != "https":
         return False
     if candidate.scheme == "http" and not _same_machine(given.host, candidate.host):
+        return False
+    if not _is_loopback(given.host) and not _same_site(given.host, candidate.host):
         return False
     return True
 

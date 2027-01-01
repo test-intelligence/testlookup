@@ -453,13 +453,22 @@ async def _persist_cases(
             if evaluation is not None:
                 apply_evaluation(case, evaluation)
         except Exception as exc:  # noqa: BLE001
-            # Never fail generation because the evaluator had a bad day — the
-            # cases are still reviewable by a human, which is the fallback the
-            # gate exists to route them to anyway.
+            # Never fail generation because the evaluator had a bad day — but
+            # fail CLOSED on the faithfulness gate by recording score=0.0 with
+            # evaluator="error" so check_accept routes the case to human review
+            # instead of treating faithfulness_score=None as a legacy case.
             logger.warning(
                 "faithfulness_evaluation_skipped",
                 case_id=str(case.id),
                 error=str(exc)[:200],
+            )
+            apply_evaluation(
+                case,
+                {
+                    "score": 0.0,
+                    "evaluator": "error",
+                    "reason": f"evaluator error: {type(exc).__name__}",
+                },
             )
 
         # Create citation links

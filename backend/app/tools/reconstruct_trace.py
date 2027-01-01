@@ -101,7 +101,7 @@ async def reconstruct_distributed_trace(params_json: str) -> str:
     correlation_id: str = params.get("correlation_id", "")
     timestamp_str: str = params.get("timestamp_utc", "")
     services: list[str] = params.get("services", [])
-    window: int = int(params.get("window_seconds", 30))
+    window: int = max(1, min(int(params.get("window_seconds", 30)), 3600))
 
     cfg = runtime_integrations() or IntegrationRuntimeConfig.from_settings(settings)
     if settings.AI_OFFLINE_MODE or not cfg.splunk_enabled:
@@ -135,7 +135,7 @@ async def reconstruct_distributed_trace(params_json: str) -> str:
     # Build SPL query. Every value that enters SPL is sanitized first (the
     # services and the correlation id reached it raw before W10).
     safe_services = [
-        name for name in (sanitize_service_name(str(item)) for item in services if item is not None) if name
+        name for name in (sanitize_service_name(str(item)) for item in services[:20] if item is not None) if name
     ] if isinstance(services, list) else []
     safe_correlation = sanitize_query_param(str(correlation_id or ""))
     service_filter = ""
