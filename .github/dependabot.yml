@@ -241,6 +241,11 @@ updates:
     directory: "/e2e-runner"
     schedule:
       interval: "weekly"
+    # httpx2 requires the identical httpcore2 release on the runner.
+    # A separate bump of either hashed pin leaves pip unable to install.
+    groups:
+      httpx2-transport:
+        patterns: ["httpx2", "httpcore2"]
 
   - package-ecosystem: "npm"
     directory: "/e2e-runner/reporters/js"
