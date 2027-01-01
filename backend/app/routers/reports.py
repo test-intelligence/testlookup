@@ -15,6 +15,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.analytics_errors import analytics_error_contract
+from app.core.refusal_wording import role_needed_detail
 from app.core.deps import (
     can_manage_report_share_links,
     can_revoke_report_share_link,
@@ -336,7 +337,9 @@ async def _may_leave_as_a_file(
     if include_unreviewed and role_value not in ("QA_LEAD", "ADMIN"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="include_unreviewed requires QA_LEAD or ADMIN",
+            detail=role_needed_detail(
+                UserRole.QA_LEAD, to="export a report that is still awaiting review (include_unreviewed)"
+            ),
         )
     decision = await decide_run_distribution(
         db, run_id=run_id, project_id=project_id, channel=channel,

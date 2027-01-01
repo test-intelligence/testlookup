@@ -14,6 +14,14 @@ from generation_evidence import record  # noqa: E402
 from source_sync import PROPERTY, settle  # noqa: E402 - the runner folder is not a package
 
 
+#: What the API answers, with 401, to a key that was revoked. The API's own copy is
+#: ``API_KEY_INACTIVE_DETAIL`` in ``backend/app/core/refusal_wording.py``; a backend test holds the two together.
+API_KEY_INACTIVE = (
+    "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under "
+    "Admin → Account → My API keys, or ask whoever gave you this one for a new key."
+)
+
+
 def connecting_transport():
     """A transport that tries again when a connection cannot be opened.
 

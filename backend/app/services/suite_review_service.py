@@ -32,6 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.refusal_wording import role_label
 from app.models.postgres import (
     SUITE_REVIEW_STATES,
     Project,
@@ -98,9 +99,9 @@ async def assert_user_is_qa_lead_on_project(
     raise HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,
         detail=(
-            f"User must have role QA_LEAD on project {project_id} to be "
-            "assigned as a suite owner. Add them as a project member with "
-            "role QA_LEAD first."
+            f"A suite owner must be a {role_label(UserRole.QA_LEAD)} of the project, and this person is "
+            f"not one in project {project_id}. Add them to the project as a "
+            f"{role_label(UserRole.QA_LEAD)} first, or choose someone else."
         ),
     )
 

@@ -14,6 +14,7 @@ from app.core.deps import (
     resolve_project_scope,
 )
 from app.core.deps import AI_GENERATE, uses_ai
+from app.core.refusal_wording import role_label
 from app.db.postgres import get_db
 from app.models.postgres import TestStrategy, User, UserRole
 from app.models.schemas import (
@@ -52,8 +53,8 @@ router = APIRouter()
 # routes spend model budget: QA_ENGINEER. Reads stay open to every member.
 
 STRATEGY_STATUS_CHANGE_REFUSED = (
-    "Changing a strategy's status requires at least QA_LEAD role. Ask a QA lead to "
-    "change the status, or save your other edits without it."
+    f"Changing a strategy's status needs the {role_label(UserRole.QA_LEAD)} role or higher in this project. "
+    "Ask a QA lead to change the status, or save your other edits without it."
 )
 
 

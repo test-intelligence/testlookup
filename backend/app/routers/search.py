@@ -30,6 +30,7 @@ from app.core.deps import (
     require_role,
     resolve_project_scope,
 )
+from app.core.refusal_wording import role_label, role_needed_detail
 from app.core.metrics import (
     global_search_duration_seconds,
     global_search_zero_results_total,
@@ -331,15 +332,15 @@ async def trigger_reindex(
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=(
-                    "An instance-wide reindex requires an instance ADMIN, not a "
-                    "project-bound API key. Pass project_id to reindex one project."
+                    f"A reindex of every project needs the {role_label(UserRole.ADMIN)} role, and cannot be "
+                    "started with a project-bound API key. Pass project_id to reindex one project."
                 ),
             )
     else:
         if not is_admin and role != UserRole.QA_LEAD.value:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Triggering a reindex requires QA_LEAD or higher",
+                detail=role_needed_detail(UserRole.QA_LEAD, to="start a reindex"),
             )
         # Verifies the *provided* project, raising 403 for a non-member.
         verified_project_id, _ = await resolve_project_scope(db, current_user, project_id)
@@ -358,7 +359,7 @@ async def trigger_reindex(
         if not await holds_role_for_project_write(db, current_user, verified_project_id, UserRole.QA_LEAD):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Triggering a reindex requires QA_LEAD or higher in this project",
+                detail=role_needed_detail(UserRole.QA_LEAD, in_project=True, to="start a reindex"),
             )
         task_project_id = str(verified_project_id)
 

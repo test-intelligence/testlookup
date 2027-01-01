@@ -471,7 +471,7 @@ async def test_reassign_execute_maps_the_service_refusals(monkeypatch):
     from app.services import failed_test_reassignment_service as svc
 
     for status_code, detail, code in [
-        (403, "Reassignment requires QA_LEAD or ADMIN on this project", "approver_not_authorized"),
+        (403, svc.REASSIGN_ROLE_DETAIL, "approver_not_authorized"),
         (422, "Cannot reassign — test case status is 'PASSED'", "test_case_not_failing"),
         (422, "New assignee must be the test suite owner", "assignee_no_longer_owner"),
         (404, "Test case not found", "target_not_in_project"),

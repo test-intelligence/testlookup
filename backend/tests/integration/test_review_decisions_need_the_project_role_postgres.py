@@ -46,8 +46,14 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 CASES = "/api/v1/test-management/cases"
-REVIEW_REFUSAL = "Insufficient permissions to review"
-RETIRE_REFUSAL = "This action requires QA_LEAD or ADMIN"
+REVIEW_REFUSAL = (
+    "This needs the QA Engineer role or higher in this project to review test cases. Your role in this project "
+    "is lower; ask a project QA lead or an administrator to raise it."
+)
+RETIRE_REFUSAL = (
+    "This needs the QA Lead role or higher in this project. Your role in this project is lower; ask a project "
+    "QA lead or an administrator to raise it."
+)
 
 # name: (role on the instance, role in the project or None for not a member)
 PEOPLE = {

@@ -48,8 +48,8 @@ NOW = datetime(2026, 11, 19, tzinfo=timezone.utc)
 ROLES = ["VIEWER", "TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN"]
 BASE = "/api/v1/test-management"
 STATUS_REFUSAL = (
-    "Changing a strategy's status requires at least QA_LEAD role. Ask a QA lead to "
-    "change the status, or save your other edits without it."
+    "Changing a strategy's status needs the QA Lead role or higher in this project. "
+    "Ask a QA lead to change the status, or save your other edits without it."
 )
 
 

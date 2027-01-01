@@ -63,10 +63,11 @@ _KEYS = {
     "owner_inactive": (30, True, "retired_owner"),
 }
 
+_NEW_KEY = "Create a new key under Admin → Account → My API keys, or ask whoever gave you this one for a new key."
 #: refused key -> the 401 detail it must get, on every path.
 _REFUSED = {
-    "expired": "API key has expired",
-    "inactive": "API key is inactive",
+    "expired": f"API key has expired. {_NEW_KEY}",
+    "inactive": f"API key is inactive. It was revoked or turned off and cannot be used again. {_NEW_KEY}",
     "owner_inactive": (
         "The account that owns this API key has been deactivated. Ask an administrator to turn the account "
         "back on, or use a key that belongs to an active account."
