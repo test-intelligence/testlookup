@@ -1445,7 +1445,7 @@ describe('TrendsPage W08', () => {
       expect(within(callout).queryByText('Expected runs missed')).toBeNull()
       expect(callout).not.toHaveTextContent('~9')
       expect(within(callout).queryByText('Action needed')).toBeNull()
-      expect(callout).toHaveTextContent('No expected cadence configured — a QA lead can set one in Settings')
+      expect(callout).toHaveTextContent('No expected cadence configured — a QA lead can set one in Admin → Project → Expected runs')
       expect(callout).toHaveTextContent(`No executions have landed since ${formatDayIso(start)}.`)
       expect(document.querySelector('[data-cadence-gap]')).toHaveTextContent('9-day silence')
       expect(cadences.calls[cadences.calls.length - 1]).toEqual(['proj-1', 14])

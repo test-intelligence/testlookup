@@ -842,13 +842,27 @@ function classifyQuestion(
   suite: string | null,
 ): ReactNode {
   const window = <>the last {days} day{days === 1 ? '' : 's'}{suite && <> in <code className="font-mono">{suite}</code></>}</>
-  const after = <> The tags also teach the classifier, and they are not undone in one step: each test would have to be corrected by hand.</>
+  const after = <> The tags also teach the classifier. This page offers Undo for an hour afterwards; after that, each test would have to be corrected by hand.</>
   if (pending.count === null) return <>Counting the uncategorised failures in {window}…</>
   if (pending.count === 'unknown') {
     return <>Tag <strong>every uncategorised failure</strong> in {window} as <strong>{pending.label}</strong>?{after}</>
   }
   if (pending.count === 0) return <>No failure in {window} is uncategorised, so there is nothing to tag.</>
   return <>Tag <strong>{formatNumber(pending.count)} uncategorised failure{pending.count === 1 ? '' : 's'}</strong> in {window} as <strong>{pending.label}</strong>?{after}</>
+}
+
+/**
+ * Issue 981: the bulk classification that can still be taken back. `token` is the server's reference to what
+ * that one click tagged (null when the server could not keep it, so there is nothing to undo with);
+ * `expiresAt` is when the server drops it, on this browser's clock.
+ */
+interface ClassifyUndo {
+  token: string | null
+  count: number
+  label: string
+  projectId: string
+  minutes: number
+  expiresAt: number | null
 }
 
 /** The reads that show a failure's category: asked again once a person changed one. */
@@ -2333,7 +2347,7 @@ export default function FailureAnalysisPage() {
       : !row.test.test_fingerprint
         ? 'Test identity (fingerprint) not available yet — cannot propose a quarantine.'
         : quarantineOn === false
-          ? 'Quarantine is off for this project: the flaky_auto_quarantine flag in Settings › Feature flags is switched off or limited to other projects.'
+          ? 'Quarantine is off for this project: the flaky_auto_quarantine flag in Admin → System → Feature flags is switched off or limited to other projects.'
           : null,
     onCreateJira: (row) => openRowAction(`${row.key}:jira`),
     // Disabled when there's no identity/project, or when the metadata probe
@@ -2499,6 +2513,20 @@ export default function FailureAnalysisPage() {
   // (null while it is read, 'unknown' when it could not be read); the question's confirm button writes.
   const [pendingClassify, setPendingClassify] = useState<{ category: ClassifyCategory; label: string; count: number | 'unknown' | null } | null>(null)
 
+  // Issue 981: Undo for the last bulk classification made from this page. The server decides what it covers
+  // (the token names one classification it kept); the page only hands the token back.
+  const [classifyUndo, setClassifyUndo] = useState<ClassifyUndo | null>(null)
+  const [undoingClassify, setUndoingClassify] = useState(false)
+  // Shown only in the project it was made in: another project's classification is not this view's to offer.
+  const undoOffer = classifyUndo && classifyUndo.projectId === project?.id ? classifyUndo : null
+  const undoExpiresAt = classifyUndo?.expiresAt
+  useEffect(() => {
+    // The offer goes when the server's record does, so the button never outlives what it can do.
+    if (!undoExpiresAt) return
+    const timer = window.setTimeout(() => setClassifyUndo(null), Math.max(0, undoExpiresAt - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [undoExpiresAt])
+
   async function handleAskClassify(category: ClassifyCategory, label: string) {
     if (!project?.id) {
       toast.error('Pick a specific project to classify failures.')
@@ -2543,7 +2571,7 @@ export default function FailureAnalysisPage() {
     if (classifying) return
     setClassifying(true)
     try {
-      type Resp = { updated: number; category: string }
+      type Resp = { updated: number; category: string; undo_token?: string | null; undo_expires_in_seconds?: number | null }
       const resp = await postData<Resp>('/api/v1/analytics/classify-uncategorized', {
         project_id: project.id,
         category,
@@ -2555,6 +2583,23 @@ export default function FailureAnalysisPage() {
           ? `Tagged ${resp.updated} failure${resp.updated === 1 ? '' : 's'} as ${category.replace('_', ' ').toLowerCase()}.`
           : 'No uncategorised failures in this window.',
       )
+      // Issue 981: what this one click tagged can be taken back from the page, while the server keeps it.
+      if (resp.updated > 0) {
+        // A duration, counted on this browser's clock from the answer: no dependence on the server's clock.
+        const seconds = resp.undo_token && typeof resp.undo_expires_in_seconds === 'number' && resp.undo_expires_in_seconds > 0
+          ? resp.undo_expires_in_seconds
+          : null
+        setClassifyUndo({
+          token: resp.undo_token ?? null,
+          count: resp.updated,
+          label: CATEGORY_CHOICES.find((c) => c.id === category)?.label ?? category,
+          projectId: project.id,
+          minutes: seconds ? Math.max(1, Math.round(seconds / 60)) : 60,
+          expiresAt: seconds ? Date.now() + seconds * 1000 : null,
+        })
+      } else {
+        setClassifyUndo(null)
+      }
       setPendingClassify(null)
       closePageSection('classify')
       void refreshCategories()
@@ -2566,6 +2611,34 @@ export default function FailureAnalysisPage() {
       toast.error(detail)
     } finally {
       setClassifying(false)
+    }
+  }
+
+  async function handleUndoClassify() {
+    const offer = undoOffer
+    if (!offer?.token || undoingClassify) return
+    setUndoingClassify(true)
+    try {
+      type Resp = { reverted: number; left_unchanged: number }
+      const resp = await postData<Resp>('/api/v1/analytics/classify-uncategorized/undo', {
+        project_id: offer.projectId,
+        undo_token: offer.token,
+      }, { suppressToast: true })
+      const returned = resp.reverted > 0
+        ? `Returned ${formatNumber(resp.reverted)} failure${resp.reverted === 1 ? '' : 's'} to uncategorised.`
+        : 'Nothing was returned to uncategorised.'
+      const kept = resp.left_unchanged > 0
+        ? ` ${formatNumber(resp.left_unchanged)} ${resp.left_unchanged === 1 ? 'was' : 'were'} changed again since and left as ${resp.left_unchanged === 1 ? 'it is' : 'they are'}.`
+        : ''
+      toast.success(returned + kept)
+      setClassifyUndo(null)
+      void refreshCategories()
+    } catch (err: unknown) {
+      toast.error(serverReason(err) ?? (err as Error)?.message ?? 'Failed to undo the classification')
+      // Gone on the server (used, expired): the offer goes too. Anything else can be tried again.
+      if ((err as { response?: { status?: number } })?.response?.status === 404) setClassifyUndo(null)
+    } finally {
+      setUndoingClassify(false)
     }
   }
 
@@ -2780,6 +2853,41 @@ export default function FailureAnalysisPage() {
             ))}
           </div>
         </InlineFormSection>
+      )}
+      {/* Issue 981: the last bulk classification, with the one step that takes it back. In the page (the
+          toast is gone in seconds); it stays until it is used, dismissed, or the server's record expires. */}
+      {undoOffer && (
+        <div
+          role="status"
+          data-testid="classify-undo"
+          className="flex flex-wrap items-center gap-2 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-3 py-2 text-sm"
+        >
+          <p className="m-0 min-w-0 flex-1">
+            Tagged <strong>{formatNumber(undoOffer.count)} failure{undoOffer.count === 1 ? '' : 's'}</strong> as <strong>{undoOffer.label}</strong>.{' '}
+            {undoOffer.token
+              ? <>You can undo this for the next {undoOffer.minutes} minute{undoOffer.minutes === 1 ? '' : 's'}, while you stay on this page.</>
+              : <>Undo is not available for this one: to change a tag, correct that test by hand.</>}
+          </p>
+          {undoOffer.token && (
+            <button
+              type="button"
+              className="btn-secondary inline-flex items-center gap-1.5 text-xs"
+              onClick={() => void handleUndoClassify()}
+              disabled={undoingClassify}
+            >
+              {undoingClassify && <LoadingSpinner size="sm" />}
+              Undo
+            </button>
+          )}
+          <button
+            type="button"
+            className="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)] px-2 py-1.5 disabled:opacity-50"
+            onClick={() => setClassifyUndo(null)}
+            disabled={undoingClassify}
+          >
+            Dismiss
+          </button>
+        </div>
       )}
 
       {/* "Failure verdict" stays the page's landmark (the shell and rollout specs wait for it). */}

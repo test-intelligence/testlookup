@@ -1,4 +1,4 @@
-"""ML classifier training: the status the Settings > AI card shows, and "Train now" (AIC-05).
+"""ML classifier training: the status the Admin → AI → AI configuration card shows, and "Train now" (AIC-05).
 
 ``GET  /api/v1/settings/ai/ml/status``   QA lead and above (the same guard as
                                           ``GET /settings/ai``; the page is a
@@ -7,7 +7,7 @@
                                           refused (``require_role`` default).
 
 No route here takes a path or query id, so no ownership guard applies: the
-classifier is deployment-wide, like the rest of Settings > AI.
+classifier is deployment-wide, like the rest of Admin → AI → AI configuration.
 
 The POST is idempotent while a job holds ``ml:retrain:lock``: a second press
 answers 202 with the running job's ``task_id`` and ``already_running: true``

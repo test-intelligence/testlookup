@@ -7,11 +7,12 @@ the filters it hands on and the ``meta`` a reader uses to judge the numbers.
 from __future__ import annotations
 
 import inspect
+import time
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.models.postgres import (
     AIAnalysis,
@@ -533,3 +534,205 @@ async def test_the_preview_counts_what_the_write_would_label_and_writes_nothing(
 async def test_the_preview_is_refused_for_whoever_the_write_is_refused_for(client, shop, unlabelled):
     assert (await _preview(client, shop["viewer"], shop["mine"])).status_code == 403
     assert (await _preview(client, shop["member"], shop["theirs"])).status_code == 403
+
+
+# -- taking one bulk label back (issue 981) ---------------------------------------------------------------------
+
+
+async def _undo(client, person, project, token):
+    return await client.post(f"{ANALYTICS}/classify-uncategorized/undo", headers=auth(person), json={
+        "project_id": str(project.id), "undo_token": token})
+
+
+async def _analysed(sessions) -> dict:
+    """test name -> the category of the analysis behind it."""
+    async with sessions() as db:
+        rows = await db.execute(
+            select(CaseRow.test_name, AIAnalysis.failure_category).join(AIAnalysis, AIAnalysis.test_case_id == CaseRow.id))
+        return {name: getattr(category, "value", category) for name, category in rows}
+
+
+async def _relabel(sessions, name, **values) -> None:
+    async with sessions() as db:
+        await db.execute(update(CaseRow).where(CaseRow.test_name == name).values(**values))
+        await db.commit()
+
+
+@pytest.fixture
+async def withheld(sessions, shop, unlabelled):
+    """A failure whose analysis named a category that was withheld from the test case."""
+    async with sessions() as db:
+        run_id = (await db.execute(select(CaseRow.test_run_id).where(CaseRow.test_name == "blank"))).scalar_one()
+    case = CaseRow(
+        id=uuid.uuid4(), test_run_id=run_id, test_name="withheld", test_fingerprint="fp-withheld", status="FAILED",
+        created_at=datetime.now(timezone.utc) - timedelta(days=1),
+        failure_category="UNKNOWN", failure_category_source="analysis", suite_name="Cart",
+    )
+    await save(sessions, case, AIAnalysis(id=uuid.uuid4(), test_case_id=case.id, failure_category="PRODUCT_BUG"))
+
+
+async def test_undo_puts_back_exactly_what_one_classification_replaced_and_works_once(
+    client, sessions, shop, withheld, monkeypatch,
+):
+    bumped = []
+
+    async def _bump(project_id):
+        bumped.append(project_id)
+
+    monkeypatch.setattr("app.services.cache_service.bump_analytics_epoch", _bump)
+    before, analysed_before = await _labels(sessions), await _analysed(sessions)
+    assert before["withheld"] == ("UNKNOWN", "analysis") and before["blank"] == (None, None)
+    assert analysed_before == {"unknown": "UNKNOWN", "withheld": "PRODUCT_BUG"}
+
+    tagged = (await _classify(client, shop["member"], shop["mine"])).json()
+
+    assert tagged["updated"] == 3 and tagged["undo_token"] and tagged["undo_expires_in_seconds"] == 3600
+    assert (await _labels(sessions))["withheld"] == ("INFRASTRUCTURE", "human")
+    assert await _analysed(sessions) == {"unknown": "INFRASTRUCTURE", "withheld": "INFRASTRUCTURE"}
+
+    undone = await _undo(client, shop["member"], shop["mine"], tagged["undo_token"])
+
+    assert undone.status_code == 200
+    assert undone.json() == {
+        "reverted": 3, "left_unchanged": 0, "category": "INFRASTRUCTURE", "project_id": str(shop["mine"].id)}
+    # Every column the write changed is as it was: the category, who set it, the analysis's category.
+    assert await _labels(sessions) == before
+    assert await _analysed(sessions) == analysed_before
+
+    again = await _undo(client, shop["member"], shop["mine"], tagged["undo_token"])
+    assert again.status_code == 404 and again.json()["detail"] == "This classification can no longer be undone."
+    assert await _labels(sessions) == before
+    # The cached category figures are dropped by the write and by the undo, not by the refused second undo.
+    assert bumped == [shop["mine"].id, shop["mine"].id]
+
+
+async def test_undo_leaves_what_was_changed_again_and_what_another_action_tagged(client, sessions, shop, withheld):
+    tagged = (await _classify(client, shop["member"], shop["mine"])).json()
+    # Since the click: a person corrected one failure, a later analysis concluded something else about another,
+    # a third keeps the category but it is no longer a person's, and a person gave the same category by hand to
+    # a failure the click never tagged.
+    await _relabel(sessions, "blank", failure_category="PRODUCT_BUG")
+    async with sessions() as db:
+        unknown = (await db.execute(select(CaseRow.id).where(CaseRow.test_name == "unknown"))).scalar_one()
+        await db.execute(update(AIAnalysis).where(AIAnalysis.test_case_id == unknown).values(failure_category="FLAKY"))
+        await db.commit()
+    await _relabel(sessions, "withheld", failure_category_source="corroborated")
+    await _relabel(sessions, "named", failure_category="INFRASTRUCTURE", failure_category_source="human")
+
+    undone = (await _undo(client, shop["member"], shop["mine"], tagged["undo_token"])).json()
+
+    assert (undone["reverted"], undone["left_unchanged"]) == (1, 2)
+    labels = await _labels(sessions)
+    assert labels["blank"] == ("PRODUCT_BUG", "human")
+    assert labels["withheld"] == ("INFRASTRUCTURE", "corroborated")
+    assert labels["named"] == ("INFRASTRUCTURE", "human")
+    assert labels["unknown"] == ("UNKNOWN", None)
+    # The later analysis stays; the analysis of a failure that was not put back is not touched either.
+    assert await _analysed(sessions) == {"unknown": "FLAKY", "withheld": "INFRASTRUCTURE"}
+
+
+async def test_undo_leaves_failures_whose_run_is_no_longer_in_that_project(client, sessions, shop, withheld):
+    tagged = (await _classify(client, shop["member"], shop["mine"])).json()
+    labelled = await _labels(sessions)
+    async with sessions() as db:  # the run now belongs to a project the token was not issued for
+        run_id = (await db.execute(select(CaseRow.test_run_id).where(CaseRow.test_name == "blank"))).scalar_one()
+        await db.execute(update(RunRow).where(RunRow.id == run_id).values(project_id=shop["theirs"].id))
+        await db.commit()
+
+    undone = (await _undo(client, shop["member"], shop["mine"], tagged["undo_token"])).json()
+
+    assert (undone["reverted"], undone["left_unchanged"]) == (0, 3)
+    assert await _labels(sessions) == labelled
+
+
+async def test_undo_takes_back_one_classification_and_not_the_one_beside_it(client, sessions, shop, withheld):
+    checkout = (await _classify(client, shop["member"], shop["mine"], suite_name="Checkout")).json()
+    cart = (await _classify(client, shop["member"], shop["mine"], suite_name="Cart")).json()
+    assert (checkout["updated"], cart["updated"]) == (1, 2) and checkout["undo_token"] != cart["undo_token"]
+
+    undone = (await _undo(client, shop["member"], shop["mine"], checkout["undo_token"])).json()
+
+    assert (undone["reverted"], undone["left_unchanged"]) == (1, 0)
+    labels = await _labels(sessions)
+    assert labels["blank"] == (None, None)
+    assert labels["unknown"] == labels["withheld"] == ("INFRASTRUCTURE", "human")
+
+
+async def test_undo_is_refused_for_whoever_the_write_is_refused_for_and_for_a_token_that_is_not_theirs(
+    client, sessions, shop, withheld,
+):
+    token = (await _classify(client, shop["member"], shop["mine"])).json()["undo_token"]
+    tagged = await _labels(sessions)
+
+    assert (await _undo(client, shop["viewer"], shop["mine"], token)).status_code == 403
+    assert (await _undo(client, shop["member"], shop["theirs"], token)).status_code == 403
+    # An administrator can write both projects, but the token is neither theirs nor the other project's.
+    assert (await _undo(client, shop["admin"], shop["mine"], token)).status_code == 404
+    assert (await _undo(client, shop["admin"], shop["theirs"], token)).status_code == 404
+    assert (await _undo(client, shop["member"], shop["mine"], "never-issued-by-this-server")).status_code == 404
+    assert (await _undo(client, shop["member"], shop["mine"], "short")).status_code == 422
+    assert (await _undo(client, shop["member"], shop["mine"], "classify_undo:*/../etc")).status_code == 422
+    assert await _labels(sessions) == tagged
+
+    # None of the refusals used the token up: the person who tagged can still undo.
+    assert (await _undo(client, shop["member"], shop["mine"], token)).json()["reverted"] == 3
+
+    # A person's own token, named with another project they can write: the access check ran on the project in
+    # the body, so the batch must be that project's.
+    own = (await _classify(client, shop["admin"], shop["mine"])).json()["undo_token"]
+    tagged = await _labels(sessions)
+    assert (await _undo(client, shop["admin"], shop["theirs"], own)).status_code == 404
+    assert await _labels(sessions) == tagged
+    assert (await _undo(client, shop["admin"], shop["mine"], own)).json()["reverted"] == 3
+
+
+async def test_a_classification_that_tagged_nothing_or_could_not_be_recorded_offers_no_undo(
+    client, sessions, shop, unlabelled, fake_redis, monkeypatch,
+):
+    nothing = (await _classify(client, shop["member"], shop["mine"], suite_name="No such suite")).json()
+    assert (nothing["updated"], nothing["undo_token"], nothing["undo_expires_in_seconds"]) == (0, None, None)
+
+    async def _down(*_a, **_k):
+        raise ConnectionError("redis is down")
+
+    monkeypatch.setattr(fake_redis, "set", _down)
+    unrecorded = (await _classify(client, shop["member"], shop["mine"])).json()
+    # The classification stands; it is the undo that is not offered.
+    assert (unrecorded["updated"], unrecorded["undo_token"]) == (2, None)
+    assert (await _labels(sessions))["blank"] == ("INFRASTRUCTURE", "human")
+
+
+async def test_undo_says_try_again_when_the_record_cannot_be_read_and_changes_nothing(
+    client, sessions, shop, unlabelled, fake_redis, monkeypatch,
+):
+    token = (await _classify(client, shop["member"], shop["mine"])).json()["undo_token"]
+    tagged = await _labels(sessions)
+    working = fake_redis.get
+
+    async def _down(key, *_a, **_k):  # sign-in reads Redis too: only the undo record is out of reach
+        if key.startswith("classify_undo:"):
+            raise ConnectionError("redis is down")
+        return await working(key)
+
+    monkeypatch.setattr(fake_redis, "get", _down)
+    refused = await _undo(client, shop["member"], shop["mine"], token)
+    assert refused.status_code == 503 and "Try again" in refused.json()["detail"]
+    assert await _labels(sessions) == tagged
+
+    monkeypatch.setattr(fake_redis, "get", working)
+    assert (await _undo(client, shop["member"], shop["mine"], token)).json()["reverted"] == 2
+
+
+async def test_the_undo_record_expires(client, sessions, shop, unlabelled, fake_redis):
+    from app.services import classify_undo_service
+
+    token = (await _classify(client, shop["member"], shop["mine"])).json()["undo_token"]
+    key = f"classify_undo:{token}"
+    assert key in fake_redis._data
+    # The server keeps it for an hour, not for good.
+    remaining = fake_redis._expiry[key] - time.monotonic()
+    assert 0 < remaining <= classify_undo_service.UNDO_TTL_SECONDS == 3600
+
+    fake_redis._expiry[key] = time.monotonic() - 1
+    assert (await _undo(client, shop["member"], shop["mine"], token)).status_code == 404
+    assert (await _labels(sessions))["blank"] == ("INFRASTRUCTURE", "human")

@@ -271,7 +271,7 @@ function FlakyTests({ projectId }: { projectId: string }) {
                 // at 1280; the page has no height to spare for a second line).
                 <p data-quarantine-off="" className="text-2xs text-[var(--color-text-muted)]">
                   Quarantine is off for this project, so no test can be proposed for it. Its flag,{' '}
-                  <code className="font-mono">flaky_auto_quarantine</code> in Settings › Feature flags, is switched off
+                  <code className="font-mono">flaky_auto_quarantine</code> in Admin → System → Feature flags, is switched off
                   or limited to other projects.
                 </p>
               )}

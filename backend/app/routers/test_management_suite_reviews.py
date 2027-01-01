@@ -32,6 +32,7 @@ from app.core.deps import (
     refuse_write_to_unknown_project,
     require_role,
 )
+from app.core.refusal_wording import NO_PROJECT_ACCESS_DETAIL
 from app.db.postgres import get_db
 from app.models.postgres import TestRun, TestSuiteOwner, User, UserRole
 from app.models.schemas import (
@@ -56,7 +57,7 @@ async def _enforce_project_access(
     if accessible is None:
         return
     if project_id not in accessible:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NO_PROJECT_ACCESS_DETAIL)
 
 
 # ── Suite owners ──────────────────────────────────────────────────────────

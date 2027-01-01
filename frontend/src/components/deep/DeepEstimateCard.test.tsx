@@ -90,7 +90,8 @@ describe('DeepEstimateCard', () => {
     const onRetry = vi.fn()
     const { unmount } = renderCard(undefined)
     expect(card()).toHaveTextContent('estimating…')
-    expect(card()).not.toHaveTextContent('min')
+    // The word, not the letters: the budget line below names the page, "Admin → AI → LLM cost budget".
+    expect(card()).not.toHaveTextContent(/\bmin\b/)
     unmount()
     renderCard(undefined, { error: new Error('503'), onRetry })
     expect(card()).toHaveTextContent(ESTIMATE_LOAD_ERROR)
@@ -101,7 +102,7 @@ describe('DeepEstimateCard', () => {
   it('the last run\'s actual cost and the real budget follow the estimate', () => {
     const { unmount } = renderCard(ESTIMATE_FIXTURE, { lastRunCostDollars: 0.42 })
     expect(card()).toHaveTextContent('last run$0.42')
-    expect(card()).toHaveTextContent('$3.21 spent this month · no budget set')
+    expect(card()).toHaveTextContent('$3.21 spent this month · no budget set — configure in Admin → AI → LLM cost budget')
     unmount()
     renderCard(ESTIMATE_FIXTURE, { spendMtdDollars: 18.42, spendBudgetDollars: 50, spendSoftWarnPct: 80 })
     expect(card()).toHaveTextContent('$18.42 of $50 monthly')

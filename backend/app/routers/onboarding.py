@@ -14,6 +14,7 @@ from app.core.deps import (
     require_role,
     resolve_project_scope,
 )
+from app.core.refusal_wording import role_needed_detail
 from app.db.postgres import get_db
 from app.models.postgres import User, UserRole
 from app.services.onboarding_service import (
@@ -100,7 +101,7 @@ async def mark_step_complete(
     ):
         raise HTTPException(
             status_code=403,
-            detail="Requires at least QA_ENGINEER role to mark this setup step complete.",
+            detail=role_needed_detail(UserRole.QA_ENGINEER, in_project=True, to="mark this setup step complete"),
         )
     try:
         result = await complete_step(project_id, body.step_key, current_user.id, db)

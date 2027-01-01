@@ -174,14 +174,21 @@ function readRunListFilters(params: URLSearchParams): Required<RunListFilters> {
 // ── Verdict ────────────────────────────────────────────────────────────────
 type Verdict = 'BROKEN' | 'MIXED' | 'HEALTHY' | 'PENDING'
 
+/**
+ * Issue 992: this banner describes the recent runs; it is not a release decision. It reads as a status (the
+ * banner's own OK / Warning / Failing pill) and one plain sentence of counts ("12 of 20 runs failed"). Its
+ * titles "Pipeline broken", "Mixed" and "Pipeline healthy" read as a second set of verdict words beside
+ * Go / Conditional / No-Go, and "Pending" is what a release with no decision is called.
+ */
 interface VerdictTheme {
-  /** The StatusBanner state that carries this verdict above the table. */
+  /** The StatusBanner state that carries this state above the table. */
   banner: BannerState
+  /** The pill's words where the state's own word is a verdict word ("Pending"). */
+  pill?: string
   pillBg: string
   pillBd: string
   pillFg: string
   meter: string
-  label: string
 }
 
 const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
@@ -191,7 +198,6 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     pillBd: 'color-mix(in srgb, var(--status-failed) 30%, transparent)',
     pillFg: 'var(--status-failed)',
     meter:  'var(--status-failed)',
-    label:  'Pipeline broken',
   },
   MIXED: {
     banner: 'warn',
@@ -199,7 +205,6 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     pillBd: 'color-mix(in srgb, var(--status-broken) 30%, transparent)',
     pillFg: 'var(--status-broken)',
     meter:  'var(--status-broken)',
-    label:  'Mixed',
   },
   HEALTHY: {
     banner: 'ok',
@@ -207,15 +212,14 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     pillBd: 'color-mix(in srgb, var(--status-passed) 30%, transparent)',
     pillFg: 'var(--status-passed)',
     meter:  'var(--status-passed)',
-    label:  'Pipeline healthy',
   },
   PENDING: {
     banner: 'pending',
+    pill:   'No runs',
     pillBg: 'var(--color-bg-secondary)',
     pillBd: 'var(--color-border)',
     pillFg: 'var(--color-text-muted)',
     meter:  'var(--color-text-muted)',
-    label:  'Pending',
   },
 }
 
@@ -472,9 +476,9 @@ function toneFor(score: number): 'good' | 'warn' | 'bad' {
 }
 
 /**
- * D-131: "Pipeline broken" needs this many FINISHED builds in the window. One
+ * D-131: the failing state (BROKEN) needs this many FINISHED builds in the window. One
  * failed upload read "Pipeline broken · 1 of 1 builds failed"; below the floor
- * a failing window is MIXED and the summary says what it holds.
+ * a failing window is a warning (MIXED) and the sentence says what it holds.
  */
 const MIN_BUILDS_FOR_BROKEN = 3
 
@@ -593,12 +597,15 @@ function GhostSelect<T extends string | number>({
   )
 }
 
-// ── Verdict banner ────────────────────────────────────────────────────────
-/** The verdict in words: the banner's title after the state pill. */
-function verdictSummary(model: PipelineModel, verdict: Verdict): string {
+// ── Status banner ─────────────────────────────────────────────────────────
+/**
+ * What the window's runs did, as one plain sentence: the banner's whole title after the state pill
+ * (issue 992: no name for the state in front of it, so nothing here reads as a verdict).
+ */
+export function runsBannerTitle(model: PipelineModel, verdict: Verdict): string {
   // Issue 991: these numbers count runs (`totalRuns = runs.length`, one per upload), so they say "runs".
   // A build is the CI's build number, and two runs can carry the same one.
-  if (verdict === 'PENDING') return 'no runs in window'
+  if (verdict === 'PENDING') return 'Nothing in this window'
   if (verdict === 'HEALTHY') return `${model.totalRuns} run${model.totalRuns === 1 ? '' : 's'} passing`
   // D-131: a window this small says what it holds, not a proportion.
   if (model.totalRuns - model.inProgressRuns < MIN_BUILDS_FOR_BROKEN) {
@@ -2065,7 +2072,8 @@ export default function RunsPage() {
 
       <StatusBanner
         state={theme.banner}
-        title={`${theme.label} · ${verdictSummary(model, verdict)}`}
+        pillLabel={theme.pill}
+        title={runsBannerTitle(model, verdict)}
         facts={runsBannerFacts(model)}
         action={canBisect ? { label: bisectActionLabel(model), onClick: handleBisect } : undefined}
       />

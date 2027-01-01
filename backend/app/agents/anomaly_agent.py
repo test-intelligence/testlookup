@@ -14,7 +14,7 @@ Improvements vs v1:
   - Structured logging via structlog
   - LLM metrics recorded via mark_stage_done()
   - Deterministic LLM fallback with descriptive template
-  - All thresholds driven from Settings (env-tunable, no magic constants)
+  - All thresholds driven from ``Settings`` (env-tunable, no magic constants)
 """
 from __future__ import annotations
 

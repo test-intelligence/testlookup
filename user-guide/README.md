@@ -30,7 +30,7 @@ Each subject has one main page. Every other page that touches the subject says s
 | Troubleshooting | In-app guide, [Troubleshooting](../frontend/src/content/guide/troubleshooting.md), the one index by symptom | [troubleshooting.md](troubleshooting.md) (operator-side answers), each guide's own troubleshooting section |
 | Terms | In-app guide, [Concepts and terminology](../frontend/src/content/guide/concepts.md), one alphabetical glossary | |
 
-Menu paths are written as on screen, in one form: the sidebar item, the group and the item, joined by arrows in one bold span, for example **Admin → Project → Streaming API keys**. `scripts/check_doc_menu_paths.py` fails a path that is not on screen. **Admin** is shown to QA leads and administrators; anyone else reaches the **Account** pages through **My profile** in the account menu.
+Menu paths are written as on screen, in one form: the sidebar item, the group and the item, joined by arrows in one bold span, for example **Admin → Project → Streaming API keys**. `scripts/check_doc_menu_paths.py` fails a path that is not on screen, in these guides and in what the product itself says (a message of the web app, the API, the CLI or the MCP server). **Admin** is shown to QA leads and administrators; anyone else reaches the **Account** pages through **My profile** in the account menu.
 
 ## Guides in this folder
 

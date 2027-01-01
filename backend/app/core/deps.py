@@ -28,6 +28,13 @@ from app.core.agent_principals import (
     is_agent,
     load_agent_scope,
 )
+from app.core.refusal_wording import (
+    ACCOUNT_DEACTIVATED_DETAIL,
+    API_KEY_OWNER_DEACTIVATED_DETAIL,
+    ROLE_NOT_RECOGNISED_DETAIL,
+    SESSION_NOT_ACCEPTED_DETAIL,
+    role_needed_detail,
+)
 from app.core.permissions import (
     LADDER,
     Permission,
@@ -670,10 +677,7 @@ def _project_role_refusal(floor: UserRole) -> HTTPException:
     _count_auth_failure("insufficient_role")
     return HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
-        detail=(
-            f"Requires at least {floor.value} role for this project. Your role in this "
-            "project is lower; ask a project QA lead or an administrator to raise it."
-        ),
+        detail=role_needed_detail(floor, in_project=True),
     )
 
 
@@ -944,7 +948,7 @@ async def get_current_user(
     """
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
+        detail=SESSION_NOT_ACCEPTED_DETAIL,
         headers={"WWW-Authenticate": "Bearer"},
     )
 
@@ -1096,7 +1100,7 @@ async def _validate_api_key(db: AsyncSession, raw_key: str) -> ApiKeyContext:
     user = user_result.scalar_one_or_none()
     if not user or not user.is_active:
         _count_auth_failure("inactive_user")
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="API key owner account is inactive")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=API_KEY_OWNER_DEACTIVATED_DETAIL)
     if is_agent(user):
         await _bind_usable_agent_scope(db, user, api_key)
 
@@ -1159,7 +1163,7 @@ async def _validate_oauth_token(db: AsyncSession, presented: str, request: Optio
         logger.info("OAuth access token refused: %s", exc.why)
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED,
-            detail="Could not validate credentials",
+            detail=SESSION_NOT_ACCEPTED_DETAIL,
             headers={"WWW-Authenticate": 'Bearer error="invalid_token"'},
         ) from None
     path = routed_path(request) if request is not None else ""
@@ -1356,7 +1360,7 @@ async def get_current_active_user(
         _count_auth_failure("inactive_user")
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Inactive user account",
+            detail=ACCOUNT_DEACTIVATED_DETAIL,
         )
     refuse_until_password_changed(current_user, routed_path(request))
     if is_agent(current_user):
@@ -1479,7 +1483,7 @@ async def _authenticate_streaming_api_key(
     if not user or not user.is_active:
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED,
-            detail="API key owner account is inactive",
+            detail=API_KEY_OWNER_DEACTIVATED_DETAIL,
         )
     if is_agent(user):
         await _bind_usable_agent_scope(db, user, api_key)
@@ -1553,7 +1557,7 @@ async def get_api_key_context(
                 _count_auth_failure("inactive_user")
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Inactive user account",
+                    detail=ACCOUNT_DEACTIVATED_DETAIL,
                 )
             # Ingest and live runs are never on the password-change list.
             refuse_until_password_changed(user, None)
@@ -1677,7 +1681,7 @@ def require_role(
             _count_auth_failure("insufficient_role")
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Insufficient permissions",
+                detail=ROLE_NOT_RECOGNISED_DETAIL,
             )
         if user_idx < min_idx:
             if permission is not None:
@@ -1689,7 +1693,7 @@ def require_role(
                 _count_auth_failure("insufficient_role")
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"Requires at least {min_role.value} role",
+                    detail=role_needed_detail(min_role),
                 )
         if refuse_project_key and _api_key_bound_project(current_user) is not None:
             # Counted like any other role shortfall: a leaked CI key probing
@@ -1761,15 +1765,13 @@ def ensure_ingest_role(user: User) -> None:
         _count_auth_failure("insufficient_role")
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Requires at least {INGEST_MIN_ROLE.value} role to submit test results",
+            detail=role_needed_detail(INGEST_MIN_ROLE, to="submit test results"),
         )
     ensure_ingest_scope(user)
 
 
 #: What a caller whose role in the project is too low is told by an ingest route.
-INGEST_PROJECT_ROLE_DETAIL = (
-    f"Requires at least {INGEST_MIN_ROLE.value} role in this project to submit test results"
-)
+INGEST_PROJECT_ROLE_DETAIL = role_needed_detail(INGEST_MIN_ROLE, in_project=True, to="submit test results")
 
 
 async def ensure_ingest_role_in_project(db: AsyncSession, user: User, project_id: uuid.UUID | None) -> None:
@@ -1921,7 +1923,7 @@ def require_project_role(
         try:
             user_idx = rank_index(effective_role)
         except ValueError:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ROLE_NOT_RECOGNISED_DETAIL)
 
         if user_idx < min_idx:
             if permission is not None:
@@ -1933,7 +1935,7 @@ def require_project_role(
                 return current_user
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Requires at least {min_role.value} role for this project",
+                detail=role_needed_detail(min_role, in_project=True),
             )
         return current_user
 

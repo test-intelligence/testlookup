@@ -83,8 +83,8 @@ METADATA_UNREADABLE_DETAIL = "Could not read Jira's issue types"
 #: The human sentence for each ``availability_reason`` (the status route's ``reason``).
 REASON_SENTENCES = {
     "offline_mode": "Offline mode is on: TestLookup makes no calls to Jira.",
-    "disabled": "The Jira integration is turned off in Settings › Integrations.",
-    "not_configured": "Jira is not set up: add the site, e-mail and API token in Settings › Integrations.",
+    "disabled": "The Jira integration is turned off in Admin → Integrations → Integrations.",
+    "not_configured": "Jira is not set up: add the site, e-mail and API token in Admin → Integrations → Integrations.",
 }
 
 

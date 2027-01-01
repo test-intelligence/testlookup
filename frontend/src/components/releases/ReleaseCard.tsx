@@ -33,15 +33,17 @@ import { passRateText, verdictAge } from './health'
 import { safeHttpUrl } from './mapping'
 import { PASS_RATE_POPULATION } from './passRateLabels'
 import { decisionLabel } from '@/components/ui/statusVocabulary'
+import { TONE_PAINT } from '@/components/ui/tonePaint'
 
-const ICON_TILE: Record<GateDecision, { bg: string; fg: string; icon: typeof Clock }> = {
-  go:              { bg: 'color-mix(in srgb, var(--status-passed) 14%, transparent)',  fg: 'var(--status-passed)', icon: CheckCircle2 },
+// `iconHue` paints the tile's ICON, a mark; the card's words and figures take an ink (issue 986).
+const ICON_TILE: Record<GateDecision, { bg: string; iconHue: string; icon: typeof Clock }> = {
+  go:              { bg: 'color-mix(in srgb, var(--status-passed) 14%, transparent)',  iconHue: 'var(--status-passed)', icon: CheckCircle2 },
   // W29a UIX-03: conditional is the warning hue (--gate-conditional), never skipped-gold.
-  conditional:     { bg: 'color-mix(in srgb, var(--gate-conditional) 14%, transparent)',  fg: 'var(--gate-conditional)', icon: BadgeCheck },
-  no_go:           { bg: 'color-mix(in srgb, var(--status-failed) 14%, transparent)',  fg: 'var(--status-failed)', icon: BadgeCheck },
-  not_evaluated:   { bg: 'var(--color-accent-muted)', fg: 'var(--color-accent)', icon: Clock },
-  never_evaluated: { bg: 'var(--color-bg-secondary)', fg: 'var(--color-text-muted)', icon: Clock },
-  cancelled:       { bg: 'var(--color-bg-secondary)', fg: 'var(--color-text-muted)', icon: Clock },
+  conditional:     { bg: 'color-mix(in srgb, var(--gate-conditional) 14%, transparent)',  iconHue: 'var(--gate-conditional)', icon: BadgeCheck },
+  no_go:           { bg: 'color-mix(in srgb, var(--status-failed) 14%, transparent)',  iconHue: 'var(--status-failed)', icon: BadgeCheck },
+  not_evaluated:   { bg: 'var(--color-accent-muted)', iconHue: 'var(--color-accent)', icon: Clock },
+  never_evaluated: { bg: 'var(--color-bg-secondary)', iconHue: 'var(--color-text-muted)', icon: Clock },
+  cancelled:       { bg: 'var(--color-bg-secondary)', iconHue: 'var(--color-text-muted)', icon: Clock },
 }
 
 /** The source a synced release links back to. */
@@ -62,10 +64,8 @@ interface GateCellProps {
 }
 // W40 F-3 kept (D-3): not `MetricCard sm` — its value grows to 40 px in presentation mode in this one-third tile (rejected in W29d D-3).
 function GateCell({ label, value, sub, tone = 'neutral', title }: GateCellProps) {
-  const color =
-    tone === 'good' ? 'var(--status-passed)'
-    : tone === 'bad'  ? 'var(--status-failed)'
-    : 'var(--color-text)'
+  // Issue 986: a figure is text, so it takes the tone's ink (the bright hue missed 4.5:1 on a card).
+  const color = TONE_PAINT[tone === 'neutral' ? 'plain' : tone].ink
   return (
     <div data-gate-tile={label} title={title}>
       {/* W29d fit remedy 4: `leading-tight` on the eyebrow (its 16 px line made each tile row 2 px taller). */}
@@ -109,35 +109,38 @@ function GateTiles({ gate }: { gate: DerivedRelease['gate'] }) {
 
 function PassFailBar({ totals }: { totals: NonNullable<DerivedRelease['totals']> }) {
   const total = Math.max(1, totals.passed + totals.failed + totals.broken + totals.skipped)
-  const segs: { color: string; flex: number; label: string }[] = [
-    { color: 'var(--status-passed)', flex: totals.passed,  label: 'passed' },
-    { color: 'var(--status-failed)', flex: totals.failed,  label: 'failed' },
-    { color: 'var(--status-broken)', flex: totals.broken,  label: 'broken' },
-    { color: 'var(--status-skipped)', flex: totals.skipped, label: 'skipped' },
+  // One list for the bar and its legend: a solid fill per status, and the word that names it (issue 986:
+  // the legend was four dots and four numbers, so the colour alone said which count was which).
+  const segs: { fill: string; count: number; label: string }[] = [
+    { fill: 'var(--status-passed)', count: totals.passed,  label: 'passed' },
+    { fill: 'var(--status-failed)', count: totals.failed,  label: 'failed' },
+    { fill: 'var(--status-broken)', count: totals.broken,  label: 'broken' },
+    { fill: 'var(--status-skipped)', count: totals.skipped, label: 'skipped' },
   ]
   return (
-    <div className="flex items-center gap-3" data-pass-fail-bar="">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-pass-fail-bar="">
       <div
-        className="flex flex-1 h-1.5 rounded-full overflow-hidden border"
+        className="flex flex-1 min-w-[80px] h-1.5 rounded-full overflow-hidden border"
         style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}
         aria-hidden
       >
-        {segs.map(s => s.flex > 0 && (
-          <span key={s.label} style={{ flex: s.flex, background: s.color }} />
+        {segs.map(s => s.count > 0 && (
+          <span key={s.label} style={{ flex: s.count, background: s.fill }} />
         ))}
       </div>
       <div className="flex items-center gap-2 text-2xs text-[var(--color-text-muted)] tabular-nums shrink-0">
-        <Dot color="var(--status-passed)" label="passed" /> {totals.passed}
-        <Dot color="var(--status-failed)" label="failed" /> {totals.failed}
-        <Dot color="var(--status-broken)" label="broken" /> {totals.broken}
-        <Dot color="var(--status-skipped)" label="skipped" /> {totals.skipped}
+        {segs.map(s => (
+          <span key={s.label} data-pass-fail-count={s.label} className="inline-flex items-center gap-1 whitespace-nowrap">
+            <Dot fill={s.fill} /> {s.count} {s.label}
+          </span>
+        ))}
         <span className="text-[var(--color-text-faint)]">/ {total}</span>
       </div>
     </div>
   )
 }
-function Dot({ color, label }: { color: string; label: string }) {
-  return <span aria-hidden title={label} className="inline-block w-1.5 h-1.5 rounded-full" style={{ background: color }} />
+function Dot({ fill }: { fill: string }) {
+  return <span aria-hidden data-status-dot="" className="inline-block w-1.5 h-1.5 rounded-full" style={{ background: fill }} />
 }
 
 /** How a release's first schedule is built from its card: copied from another release, or drafted from a PRD. */
@@ -265,7 +268,7 @@ export default function ReleaseCard({
         <div className="min-w-0 flex items-start gap-3">
           <div
             className="w-8 h-8 rounded-md flex items-center justify-center shrink-0"
-            style={{ background: tile.bg, color: tile.fg }}
+            style={{ background: tile.bg, color: tile.iconHue }}
           >
             <Icon className="h-4 w-4" />
           </div>

@@ -223,7 +223,9 @@ def test_a_refusal_names_the_permission_and_who_holds_it():
     response = _post(_client("QA_ENGINEER", {PROJECT: ("QA_ENGINEER", None)}), WRITE)
     detail = response.json()["detail"]
     assert "'release.write' permission" in detail
-    assert "RELEASE_MANAGER" in detail and "QA_LEAD" in detail
+    # Issue 983: the roles by the names the web app shows.
+    assert "Release Manager" in detail and "QA Lead" in detail
+    assert "RELEASE_MANAGER" not in detail and "QA_LEAD" not in detail
 
 
 def test_a_lead_capped_to_viewer_in_the_project_still_cannot_write():
@@ -322,7 +324,7 @@ def test_qa_engineers_triage_unconditionally():
 def test_every_guard_on_a_route_must_pass():
     path = f"/projects/{PROJECT}/two-guards"
     rm = _post(_client("RELEASE_MANAGER", {PROJECT: ("RELEASE_MANAGER", None)}), path)
-    assert rm.status_code == 403 and "QA_ENGINEER" in rm.json()["detail"]
+    assert rm.status_code == 403 and "QA Engineer role" in rm.json()["detail"]
     assert _post(_client("QA_LEAD", {PROJECT: ("QA_LEAD", None)}), path).status_code == 200
 
 

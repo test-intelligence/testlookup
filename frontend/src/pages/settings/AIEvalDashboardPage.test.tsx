@@ -38,6 +38,7 @@ import { useReviewerQualityRuns, useShadowPairs } from '@/hooks/useAiEval'
 import { useAuthStore } from '@/store/authStore'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import { expectTemplateHeader } from '@/test/expectTemplateHeader'
+import { expectNoStoredValues } from '@/test/storedValues'
 import type { AIQualityDashboard } from '../../services/aiEvalService'
 
 const mockGetDashboard = vi.fn<() => Promise<AIQualityDashboard>>()
@@ -215,7 +216,7 @@ describe('runtime eval provenance', () => {
     mockGetDashboard.mockResolvedValue(value)
     renderPage()
 
-    expect(await screen.findByText('UNRESOLVED')).toBeInTheDocument()
+    expect(await screen.findByText('Unresolved')).toBeInTheDocument()
     expect(screen.getByText(/3 of 12 recent runs/)).toBeInTheDocument()
     expect(screen.getByText(/Unknown: f{64}/)).toBeInTheDocument()
   })
@@ -223,8 +224,8 @@ describe('runtime eval provenance', () => {
   // W40 F-6: a status hue on its own tint misses 4.5:1 in several themes; the chip's text is the -ink token. A
   // checksum health chip is a UI meaning (not a test result), so it reads --ui-danger-ink / --ui-success-ink.
   it.each([
-    [true, 'UNRESOLVED', 'text-[var(--ui-danger-ink)]'],
-    [false, 'RESOLVED', 'text-[var(--ui-success-ink)]'],
+    [true, 'Unresolved', 'text-[var(--ui-danger-ink)]'],
+    [false, 'Resolved', 'text-[var(--ui-success-ink)]'],
   ] as const)('W40 F-6: unresolvable=%s — the %s chip text is the -ink token on its tint', async (bad, word, ink) => {
     const value = dashboard(null)
     value.eval_provenance = {
@@ -366,6 +367,42 @@ describe('the six tabs', () => {
     await screen.findByText('Recent Evaluation Runs')
     expect(document.querySelector('[data-eval-run-row="rnA1b2C3d4"] [data-metric-kind]')).toHaveTextContent('Legacy label agreement')
     expect(document.querySelector('[data-eval-run-row="rnB2c3D4e5"] [data-metric-kind]')).toHaveTextContent('Replay · Rules')
+    // Issue 998: who answered, the task and the metrics read in words; the stored name is the title.
+    const legacy = document.querySelector('[data-eval-run-row="rnA1b2C3d4"]') as HTMLElement
+    const replay = document.querySelector('[data-eval-run-row="rnB2c3D4e5"]') as HTMLElement
+    expect(legacy.querySelector('[data-eval-run-model]')).toHaveTextContent(/^Analysis agent$/)
+    expect(legacy.querySelector('[data-eval-run-model]')).toHaveAttribute('title', 'AnalysisAgent')
+    expect(replay.querySelector('[data-eval-run-model]')).toHaveTextContent(/^Rules-Based$/)
+    expect(legacy).toHaveTextContent('Accuracy: 75.0%')
+    expect(legacy).toHaveTextContent('F1 score: 70.0%')
+    expectNoStoredValues(legacy)
+    expectNoStoredValues(replay)
+  })
+
+  it('issue 998: the overview prints no stored status, track, state or readiness reason', async () => {
+    const value = dashboard(null)
+    value.eval_provenance = {
+      window_days: 7, window_start: '2026-09-07T00:00:00Z', window_end: '2026-09-14T00:00:00Z', total_runs: 12,
+      stamped_runs: 12, resolved_runs: 12, missing_checksum_count: 0, unresolvable_run_count: 0,
+      unresolvable_checksums: [], has_unresolvable_checksums: false,
+    }
+    value.recent_eval_runs = [
+      { id: 'rnA1b2C3d4', dataset_id: 'dsA1b2C3d4', model_name: 'DefectPromotionAgent', task_type: 'duplicate_detection', precision: null, recall: null, f1_score: 0.7, accuracy: 0.75, agreement_rate: null, total_items: 12, correct_items: 9, fallback_used: false, evaluated_at: '2026-10-20T09:00:00+00:00', duration_ms: 10 },
+      { id: 'rnB2c3D4e5', dataset_id: 'dsA1b2C3d4', model_name: 'llama3.1', task_type: 'root_cause', precision: null, recall: null, f1_score: 0.8, accuracy: 0.82, agreement_rate: null, total_items: 12, correct_items: 9, fallback_used: false, evaluated_at: '2026-10-25T09:00:00+00:00', duration_ms: 10, metric_kind: 'replay', candidate: { tier: 'ml', offline_mode: false, requested: { tier: 'ml' } } },
+    ]
+    value.model_versions = (['active', 'training', 'evaluating', 'retired', 'failed'] as const).map((status, index) => ({
+      id: `mv-${index}`, model_name: 'failure-classifier', track: index % 2 ? 'failure_classifier' : 'embedding', version: index + 1,
+      status, is_active: status === 'active', accuracy: 0.9, f1_score: 0.88, training_samples: 1200, created_at: '2026-10-01T09:00:00+00:00',
+    })) as unknown as AIQualityDashboard['model_versions']
+    mockGetDashboard.mockResolvedValue(value)
+    renderAt('/settings/ai-eval')
+    await screen.findByText('Recent Evaluation Runs')
+    // Positive controls: the rows are there, in words; a model's own name is kept.
+    expect(document.querySelector('[data-eval-run-row="rnA1b2C3d4"]')).toHaveTextContent('Defect promotion agentDuplicate Detection')
+    expect(document.querySelector('[data-eval-run-row="rnB2c3D4e5"]')).toHaveTextContent('llama3.1Root CauseReplay · Machine Learning')
+    expect(screen.getByText('Resolved')).toBeInTheDocument()
+    expect(screen.getAllByText('failure-classifier')).toHaveLength(5)
+    expectNoStoredValues(document.querySelector('main') ?? document.body)
   })
 })
 

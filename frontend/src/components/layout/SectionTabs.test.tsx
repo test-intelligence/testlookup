@@ -5,7 +5,10 @@ import SectionTabs from './SectionTabs'
 
 const perms = vi.hoisted(() => ({ canAccessManagement: true, canReadReleases: true }))
 vi.mock('@/hooks/usePermissions', () => ({ usePermissions: () => perms }))
+const chat = vi.hoisted(() => ({ enabled: false }))
+vi.mock('./useChatEnabled', () => ({ useChatEnabled: () => chat.enabled }))
 beforeEach(() => {
+  chat.enabled = false
   perms.canAccessManagement = true
   perms.canReadReleases = true
 })
@@ -48,6 +51,28 @@ describe('SectionTabs (UX redesign P1)', () => {
       expect(screen.queryByRole('navigation')).toBeNull()
     },
   )
+
+  describe('the entry for using the AI features (issue 991)', () => {
+    it.each([
+      ['/chat', 'Ask AI'],
+      ['/agents', 'Pipeline runs'],
+      ['/agents/run/r1', 'Pipeline runs'],
+    ])('%s where the chat can run: Ask AI and Pipeline runs, with %s active, for every role', (path, active) => {
+      chat.enabled = true
+      perms.canAccessManagement = false
+      perms.canReadReleases = false
+      expect(tabsAt(path)).toEqual({ labels: ['Ask AI', 'Pipeline runs'], active })
+    })
+
+    it.each(['/agents', '/chat'])('%s where the chat cannot run: no tab that would lead to a page that refuses', (path) => {
+      expect(tabsAt(path).labels).toEqual([])
+    })
+
+    it('the Workflow editor is configuration: no tabs, with or without the chat', () => {
+      chat.enabled = true
+      expect(tabsAt('/agents/workflows').labels).toEqual([])
+    })
+  })
 
   it("a QA engineer reads Releases but is not offered Gate policies, so one tab is no tabs (D-118)", () => {
     perms.canAccessManagement = false

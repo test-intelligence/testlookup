@@ -216,7 +216,7 @@ def test_unowned_note_lists_reasons_and_total():
     # Where to fix it: the rules on Ownership, a team's channel on Team
     # channels (UX redesign P5 moved channels off the Ownership page).
     assert "ownership rules on Ownership" in note
-    assert "Settings › Team channels" in note
+    assert "Admin → Project → Team channels" in note
     assert "on the Ownership page" not in note
 
 

@@ -1309,7 +1309,7 @@ class TestFeatureFlagEdgeCases:
         assert exc.value.status_code == 503
         assert "not enabled" in exc.value.detail
         # The message names a page, so that page must drive this same flag.
-        assert "AI Configuration" in exc.value.detail
+        assert "Admin → AI → AI configuration" in exc.value.detail
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

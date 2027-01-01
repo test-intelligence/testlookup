@@ -490,7 +490,7 @@ export default function InvestigatorCockpit({ runId, projectId }: { runId: strin
   const disabledReason = !runId
     ? 'No run in scope — pick a run from the recent list first'
     : policyDisabled
-      ? 'The Investigator agent is disabled for this project — enable it in Settings → AI Agents'
+      ? 'The Investigator agent is disabled for this project — enable it in Admin → AI → AI agents'
       : !isQaEngineer
         ? 'QA Engineer role required'
         : null
@@ -591,7 +591,7 @@ export default function InvestigatorCockpit({ runId, projectId }: { runId: strin
           >
             The Investigator agent is disabled for this project. A QA Lead can enable it under{' '}
             <Link to="/settings/ai-agents" className="font-medium hover:underline" style={{ color: 'var(--color-accent)' }}>
-              Settings → AI Agents
+              Admin → AI → AI agents
             </Link>.
           </div>
         )}

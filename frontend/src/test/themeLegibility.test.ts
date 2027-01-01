@@ -13,6 +13,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { LIGHT_THEMES, THEME_IDS, type ThemeId } from '@/store/themeStore'
 import { readSourceFile } from './readSourceFile'
+import { CHIP_TONES, TONE_PAINT, TONE_TINT_MAX_PCT, type Tone, type TonePaint } from '@/components/ui/tonePaint'
 
 type Rgb = [number, number, number]
 
@@ -220,5 +221,63 @@ describe.each(THEME_IDS)('%s: faint text, the text ladder and status marks (issu
       // The positive control: the tint a dot used to be painted with.
       expect(contrast(resolve(`var(--status-${s}-bg)`), resolve('var(--color-bg-card)')), `${s} tint`).toBeLessThan(1.5)
     }
+  })
+})
+
+// Issue 986, the data-driven maps: a fix attempt's status, an agent run's status, an evidence verdict, a defect's
+// state, its age and the Jira bridge badge, a release card's pass rate. Each names a TONE (`tonePaint.ts`); the
+// tone's ink is the word and its hue the dot, so measuring the tones measures every one of those maps.
+const TONES = Object.entries(TONE_PAINT) as [Tone, TonePaint][]
+const BRIGHT_STATUS = /^var\(--(?:status-(?:passed|failed|broken|skipped|flaky)|gate-(?:go|no-go|conditional)|ui-(?:danger|warning|success))\)$/
+
+describe.each(THEME_IDS)('%s: the tones a data-driven map paints with (issue 986)', (theme) => {
+  it('every ink reads >= 4.5:1 on the card, the page, the secondary well and the hover surface', () => {
+    const resolve = resolver(theme)
+    for (const [tone, paint] of TONES) {
+      for (const surface of SURFACES) {
+        expect(contrast(resolve(paint.ink), resolve(`var(${surface})`)), `${tone} ink on ${surface}`).toBeGreaterThanOrEqual(TEXT_FLOOR)
+      }
+    }
+  })
+
+  it('every tone drawn as a chip reads >= 4.5:1 on the darkest tint of its own hue', () => {
+    const resolve = resolver(theme)
+    for (const tone of CHIP_TONES) {
+      const paint = TONE_PAINT[tone]
+      const tint = resolve(`color-mix(in srgb, ${paint.hue} ${TONE_TINT_MAX_PCT}%, transparent)`)
+      expect(contrast(resolve(paint.ink), tint), `${tone} ink on its ${TONE_TINT_MAX_PCT} % tint`).toBeGreaterThanOrEqual(TEXT_FLOOR)
+    }
+  })
+
+  it('every hue is a mark: >= 3:1 on the card and the page', () => {
+    const resolve = resolver(theme)
+    for (const [tone, paint] of TONES) {
+      for (const surface of ['--color-bg-card', '--color-bg'] as const) {
+        expect(contrast(resolve(paint.hue), resolve(`var(${surface})`)), `${tone} hue on ${surface}`).toBeGreaterThanOrEqual(MARK_FLOOR)
+      }
+    }
+  })
+})
+
+describe('the tones: no ink is a bright status colour (issue 986)', () => {
+  it('good, warn and bad have an ink of their own, and no ink names a bright status, gate or UI colour', () => {
+    for (const [tone, paint] of TONES) {
+      expect(BRIGHT_STATUS.test(paint.ink), `${tone} ink ${paint.ink}`).toBe(false)
+    }
+    for (const tone of ['good', 'warn', 'bad', 'info'] as const) {
+      expect(TONE_PAINT[tone].ink, `${tone} ink is not its hue`).not.toBe(TONE_PAINT[tone].hue)
+    }
+    // The marks stay the bright colours: a dot painted with an ink would be a darker, different colour per theme.
+    expect([TONE_PAINT.good.hue, TONE_PAINT.warn.hue, TONE_PAINT.bad.hue]).toEqual([
+      'var(--status-passed)', 'var(--status-broken)', 'var(--status-failed)',
+    ])
+  })
+
+  it('the measure refuses the bright colour as an ink (positive control: failed on a Slate card)', () => {
+    const resolve = resolver('slate')
+    expect(BRIGHT_STATUS.test('var(--status-failed)')).toBe(true)
+    expect(BRIGHT_STATUS.test('var(--gate-no-go)')).toBe(true)
+    expect(BRIGHT_STATUS.test('var(--status-failed-ink)')).toBe(false)
+    expect(contrast(resolve('var(--status-failed)'), resolve('var(--color-bg-card)'))).toBeLessThan(TEXT_FLOOR)
   })
 })

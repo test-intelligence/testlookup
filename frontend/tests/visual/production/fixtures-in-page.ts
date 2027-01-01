@@ -491,6 +491,8 @@ export const UNCATEGORISED_CATEGORIES = {
 
 /** How many failures `POST /analytics/classify-uncategorized` reports it tagged. */
 export const CLASSIFIED_COUNT = 26
+/** Issue 981: the server's reference to that one classification, which its undo hands back. */
+export const CLASSIFY_UNDO_TOKEN = 'undo-token-from-the-server-0001'
 
 /**
  * `/failures` (`hintsWorld()` over `FAILURES_ON`) with: one stored hint (F5), the hint toggle and delete, most
@@ -547,9 +549,14 @@ export function failuresInPageWorld(options: { longJiraLine?: boolean } = {}) {
     }, 'POST'],
     // Issue 981: the count the page asks for before the write. A read in effect, so it is not a recorded write.
     ['/api/v1/analytics/classify-uncategorized/preview', () => ({ would_update: CLASSIFIED_COUNT }), 'POST'],
+    // Issue 981: the write answers with the token that takes it back; the undo is a recorded write of its own.
+    ['/api/v1/analytics/classify-uncategorized/undo', (request) => {
+      record(request)
+      return { reverted: CLASSIFIED_COUNT, left_unchanged: 0, category: 'INFRASTRUCTURE', project_id: PROJECT_ID }
+    }, 'POST'],
     ['/api/v1/analytics/classify-uncategorized', (request) => {
       const body = record(request) as { category: string }
-      return { updated: CLASSIFIED_COUNT, category: body.category }
+      return { updated: CLASSIFIED_COUNT, category: body.category, undo_token: CLASSIFY_UNDO_TOKEN, undo_expires_in_seconds: 3600 }
     }, 'POST'],
     ...hints.handlers,
   ]

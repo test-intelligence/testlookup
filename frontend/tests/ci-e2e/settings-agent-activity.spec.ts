@@ -515,7 +515,7 @@ test.describe('Agent activity: no fix attempts', () => {
     const empty = attemptsSection(page).getByTestId('fixer-disabled-empty')
     await expect(empty.getByRole('heading', { name: 'The Fixer is disabled', exact: true })).toBeVisible()
     await expect(attemptsSection(page).getByTestId('fix-attempts-empty')).toHaveCount(0)
-    await expect(empty.getByRole('link', { name: 'Settings → AI Agents' })).toHaveAttribute('href', '/settings/ai-agents')
+    await expect(empty.getByRole('link', { name: 'Admin → AI → AI agents' })).toHaveAttribute('href', '/settings/ai-agents')
     assertHermetic(api, errors)
   })
 
@@ -525,7 +525,7 @@ test.describe('Agent activity: no fix attempts', () => {
     const empty = attemptsSection(page).getByTestId('fix-attempts-empty')
     await expect(empty.getByRole('heading', { name: 'No fix attempts yet', exact: true })).toBeVisible()
     await expect(attemptsSection(page).getByTestId('fixer-disabled-empty')).toHaveCount(0)
-    await expect(empty.getByRole('link', { name: 'Settings → AI Agents' })).toHaveAttribute('href', '/settings/ai-agents')
+    await expect(empty.getByRole('link', { name: 'Admin → AI → AI agents' })).toHaveAttribute('href', '/settings/ai-agents')
     assertHermetic(api, errors)
   })
 })

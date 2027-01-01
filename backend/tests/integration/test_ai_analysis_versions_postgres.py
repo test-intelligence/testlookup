@@ -486,6 +486,123 @@ async def test_bulk_reclassify_versions_a_thousand_rows_in_one_statement(engine,
     assert len(statements) == 2, "one INSERT ... SELECT per call (1,000 ids < one 5,000-id chunk)"
 
 
+async def test_undoing_a_bulk_classification_puts_back_what_it_replaced_and_versions_it(factory, fake_redis, monkeypatch):
+    """Issue 981 on real rows: the write, then its undo, through the two route handlers.
+
+    The undo's ``UPDATE ... RETURNING``, its project subquery and the versions it stages need PostgreSQL. Redis is
+    the in-memory fake: the handlers keep the batch there and nothing else of theirs depends on it.
+    """
+    import app.db.redis_client as redis_client
+    from fastapi import HTTPException
+
+    from app.models.postgres import (
+        AIAnalysis,
+        AIAnalysisVersion,
+        FailureCategory,
+        ProjectMember,
+        TestCase,
+        User,
+    )
+    from app.models.schemas import ClassifyUncategorizedRequest, UndoClassifyUncategorizedRequest
+    from app.routers import analytics as route
+
+    monkeypatch.setattr(redis_client, "get_redis", lambda: fake_redis)
+    async with factory() as db:
+        project, other = await seed_project(db, "gah-undo"), await seed_project(db, "gah-undo-other")
+        run, cases = await seed_run(db, project, 4)
+        _other_run, other_cases = await seed_run(db, other, 1)
+        user, outsider = await seed_user(db, "undo"), await seed_user(db, "outsider")
+        db.add_all([
+            ProjectMember(user_id=user, project_id=project, role="QA_ENGINEER"),
+            ProjectMember(user_id=outsider, project_id=other, role="QA_ENGINEER"),
+        ])
+        # 0: no category, no analysis. 1: its analysis said PRODUCT_BUG and the category was withheld from the
+        # test case. 2: analysed as UNKNOWN. 3: already categorised, so the write does not tag it.
+        await db.execute(update(TestCase).where(TestCase.id == cases[1]).values(
+            failure_category="UNKNOWN", failure_category_source="analysis"))
+        await db.execute(update(TestCase).where(TestCase.id == cases[3]).values(
+            failure_category="PRODUCT_BUG", failure_category_source="analysis"))
+        await seed_analysis(db, cases[1], failure_category="PRODUCT_BUG")
+        await seed_analysis(db, cases[2], failure_category="UNKNOWN")
+        await db.commit()
+
+    async def _state() -> dict:
+        async with factory() as db:
+            rows = (await db.execute(
+                select(TestCase.id, TestCase.failure_category, TestCase.failure_category_source,
+                       AIAnalysis.failure_category)
+                .outerjoin(AIAnalysis, AIAnalysis.test_case_id == TestCase.id)
+                .where(TestCase.id.in_([*cases, *other_cases]))
+            )).all()
+        return {row[0]: tuple(row[1:]) for row in rows}
+
+    async def _undo(person, project_id, token):
+        async with factory() as db:
+            return await route.undo_classify_uncategorized_failures(
+                UndoClassifyUncategorizedRequest(project_id=project_id, undo_token=token),
+                db=db, current_user=await db.get(User, person),
+            )
+
+    try:
+        before = await _state()
+        async with factory() as db:
+            tagged = await route.classify_uncategorized_failures(
+                ClassifyUncategorizedRequest(project_id=project, category=FailureCategory.INFRASTRUCTURE),
+                db=db, current_user=await db.get(User, user),
+            )
+        assert tagged.updated == 3 and tagged.undo_token
+        after = await _state()
+        assert [after[c] for c in cases[:3]] == [
+            ("INFRASTRUCTURE", "human", None),
+            ("INFRASTRUCTURE", "human", "INFRASTRUCTURE"),
+            ("INFRASTRUCTURE", "human", "INFRASTRUCTURE"),
+        ]
+
+        # A person corrects one of the three before the undo.
+        async with factory() as db:
+            await db.execute(update(TestCase).where(TestCase.id == cases[2]).values(failure_category="FLAKY"))
+            await db.commit()
+        corrected = await _state()
+
+        for person, project_id, refusal in ((outsider, project, 403), (outsider, other, 404)):
+            with pytest.raises(HTTPException) as refused:
+                await _undo(person, project_id, tagged.undo_token)
+            assert refused.value.status_code == refusal
+        assert await _state() == corrected
+
+        undone = await _undo(user, project, tagged.undo_token)
+        assert (undone.reverted, undone.left_unchanged) == (2, 1)
+        final = await _state()
+        assert final[cases[0]] == before[cases[0]] == (None, None, None)
+        assert final[cases[1]] == before[cases[1]] == ("UNKNOWN", "analysis", "PRODUCT_BUG")
+        assert final[cases[2]] == ("FLAKY", "human", "INFRASTRUCTURE"), "corrected since: left as it is"
+        assert (final[cases[3]], final[other_cases[0]]) == (before[cases[3]], before[other_cases[0]])
+
+        async with factory() as db:
+            versions = (await db.execute(
+                select(AIAnalysisVersion.test_case_id, AIAnalysisVersion.version, AIAnalysisVersion.trigger,
+                       AIAnalysisVersion.failure_category, AIAnalysisVersion.actor_user_id)
+                .where(AIAnalysisVersion.test_run_id == run)
+                .order_by(AIAnalysisVersion.test_case_id, AIAnalysisVersion.version)
+            )).all()
+        assert sorted(tuple(v) for v in versions) == sorted([
+            (cases[1], 1, "bulk_reclassify", "INFRASTRUCTURE", user),
+            (cases[1], 2, "bulk_reclassify", "PRODUCT_BUG", user),  # the undo's
+            (cases[2], 1, "bulk_reclassify", "INFRASTRUCTURE", user),
+        ])
+
+        with pytest.raises(HTTPException) as used:
+            await _undo(user, project, tagged.undo_token)
+        assert used.value.status_code == 404
+        assert await _state() == final
+    finally:
+        async with factory() as db:
+            await db.execute(ProjectMember.__table__.delete().where(ProjectMember.user_id.in_([user, outsider])))
+            await db.commit()
+        await drop_project(factory, project, [user])
+        await drop_project(factory, other, [outsider])
+
+
 # ── build_digest on real rows ────────────────────────────────────────────────
 
 

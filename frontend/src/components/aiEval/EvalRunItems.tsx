@@ -119,10 +119,13 @@ export default function EvalRunItems({ runId, taskType }: { runId: string; taskT
               <col style={{ width: 32 }} />
               <col style={{ width: 150 }} />
               <col style={{ width: 84 }} />
-              <col style={{ width: 140 }} />
-              <col style={{ width: 140 }} />
+              <col style={{ width: 132 }} />
+              <col style={{ width: 132 }} />
+              {/* Issue 998: room for an engine's name (a two-word name wraps) and a time with its unit. The seven
+                  columns add up to 690: at 1280 px the settings column leaves 698, and a wider table scrolls
+                  sideways (`tests/ci-e2e/ai-eval-gates.spec.ts`, "widths at 1280 px"). */}
+              <col style={{ width: 96 }} />
               <col style={{ width: 64 }} />
-              <col style={{ width: 44 }} />
             </colgroup>
             <thead>
               <tr>
@@ -132,7 +135,7 @@ export default function EvalRunItems({ runId, taskType }: { runId: string; taskT
                 <Th>Expected</Th>
                 <Th>Candidate</Th>
                 <Th>Engine</Th>
-                <Th numeric>ms</Th>
+                <Th numeric>Time</Th>
               </tr>
             </thead>
             <tbody>
@@ -157,9 +160,10 @@ export default function EvalRunItems({ runId, taskType }: { runId: string; taskT
                         </button>
                       </Td>
                       <Td><span data-item-status={item.status} className={clsx(CHIP_CLASS, TONE_CLASS[chip.tone])}>{chip.label}</span></Td>
-                      <Td className="whitespace-normal" title={cells.expected}>{breakableCategory(cells.expected)}</Td>
-                      <Td className="whitespace-normal" title={cells.candidate}>{breakableCategory(cells.candidate)}</Td>
-                      <Td className="truncate" title={item.mode_used ?? undefined}>{cells.engine}</Td>
+                      {/* Issue 998: the label in the cell ("Product bug"), the stored value (`PRODUCT_BUG`) in its title. */}
+                      <Td className="whitespace-normal" title={cells.stored.expected ?? cells.expected}>{breakableCategory(cells.expected)}</Td>
+                      <Td className="whitespace-normal" title={cells.stored.candidate ?? cells.candidate}>{breakableCategory(cells.candidate)}</Td>
+                      <Td className="whitespace-normal" title={item.mode_used ?? undefined}>{cells.engine}</Td>
                       <Td numeric>{cells.ms}</Td>
                     </Tr>
                     {isOpen && (

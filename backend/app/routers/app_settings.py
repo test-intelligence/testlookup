@@ -772,7 +772,7 @@ async def _base_url_or_422(db: AsyncSession, provider: Any, base_url: str, updat
     The rules live in ``llm_policy_service``: an absolute HTTP(S) URL, listed
     in ``AI_LLM_ALLOWED_BASE_URLS`` when that is set, and, for a remote
     provider, not somewhere other than the provider unless a key for it is
-    stored in Settings (sent with this save or stored earlier). The key from
+    stored under Admin → AI → AI configuration (sent with this save or stored earlier). The key from
     the environment is never sent to a base URL an ADMIN typed.
     """
     from app.services.llm_policy_service import (

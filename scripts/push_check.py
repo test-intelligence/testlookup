@@ -307,7 +307,7 @@ def build_checks() -> list[Check]:
             BACKEND, "docs",
         ),
         Check(
-            "docs: menu paths are on screen",
+            "docs and product text: menu paths are on screen",
             [py, "scripts/check_doc_menu_paths.py"], REPO, "docs",
         ),
         Check(

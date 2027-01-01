@@ -8,8 +8,8 @@ one Celery delivery task per subscription.
 
 Deliveries are HMAC-SHA256 signed using a per-subscription secret that
 lives in ``secret_service``. Every attempt lands in ``webhook_deliveries``
-so customers can see delivery history + failure reason from the Settings
-UI. Retries use exponential backoff; the final outcome lands on a single
+so customers can see delivery history + failure reason on Admin → Integrations →
+Outbound webhooks. Retries use exponential backoff; the final outcome lands on a single
 ``WebhookDelivery`` row so the audit trail stays compact.
 
 Supported event types (the authoritative list — keep in sync with the

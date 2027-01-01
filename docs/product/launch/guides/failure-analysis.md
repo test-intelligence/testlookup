@@ -96,7 +96,7 @@ Each row has up to three actions:
 - **Jira** files the failure as a Jira issue (QA Engineer). It is disabled until Jira is connected, and it does nothing while `AI_OFFLINE_MODE=true`.
 - **Mute** proposes a quarantine for the test (QA Lead, one project selected, flag `flaky_auto_quarantine`). A reason is required. The proposal then waits for a QA lead under **Flaky tests › Proposed**. See [flaky-tests.md](flaky-tests.md).
 
-The **⋯** menu has **Export CSV**, **Notify suite owner** (QA Engineer) and, only when at least half the failures are uncategorized, **Classify uncategorised failures** (QA Engineer). That last action sets one category on every uncategorized failure in the window: of the whole project, or of one suite if exactly one suite is selected. These count as human labels, and later analyses do not replace them. Use it only when you know the whole batch has one cause.
+The **⋯** menu has **Export CSV**, **Notify suite owner** (QA Engineer) and, only when at least half the failures are uncategorized, **Classify uncategorised failures** (QA Engineer). That last action sets one category on every uncategorized failure in the window: of the whole project, or of one suite if exactly one suite is selected. These count as human labels, and later analyses do not replace them. Use it only when you know the whole batch has one cause. For an hour afterwards, while you stay on the page, a notice offers **Undo**: it returns to uncategorized the failures that click tagged, and leaves alone any whose category was changed again since.
 
 ## 2. Work through the four tabs
 

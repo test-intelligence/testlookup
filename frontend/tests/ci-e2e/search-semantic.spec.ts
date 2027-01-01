@@ -116,9 +116,10 @@ test('Semantic on All moves the scope to Tests with one line; another scope move
 
   // The rows are test results by meaning: `<suite ?? 'No suite'> · <status>`, sampled (lower bounds).
   for (const row of SEMANTIC_ROWS) await expect(resultRow(page, row.test_name)).toHaveCount(1)
-  await expect(resultRow(page, SEMANTIC_ROWS[0].test_name)).toContainText('Checkout · FAILED')
-  await expect(resultRow(page, SEMANTIC_ROWS[2].test_name)).toContainText('No suite · FAILED')
-  await expect(results(page).locator('code').filter({ hasText: /^semantic$/ })).toHaveCount(1)
+  // Issue 998: the second line and the mode read in words (the server sends `Checkout · FAILED`, `semantic`).
+  await expect(resultRow(page, SEMANTIC_ROWS[0].test_name)).toContainText('Suite Checkout · Failed')
+  await expect(resultRow(page, SEMANTIC_ROWS[2].test_name)).toContainText('No suite · Failed')
+  await expect(results(page).locator('[data-search-answered-by]')).toHaveText('Semantic search')
   await expect(page.getByText(SEARCH_TEXT.lowerBound)).toBeVisible()
   await expectNoOverlay(page)
 
@@ -183,7 +184,7 @@ for (const { outcome, q, mode } of FALLBACKS) {
     }
     for (const row of KEYWORD_ROWS) await expect(resultRow(page, row.test_name)).toHaveCount(1)
     for (const row of SEMANTIC_ROWS) await expect(resultRow(page, row.test_name)).toHaveCount(0)
-    await expect(results(page).locator('code').filter({ hasText: /^keyword$/ })).toHaveCount(1)
+    await expect(results(page).locator('[data-search-answered-by]')).toHaveText('Keyword search')
     // The banner sits above the Results card.
     const [bannerBox, resultsBox] = [await banner.boundingBox(), await results(page).boundingBox()]
     expect(bannerBox && resultsBox && bannerBox.y < resultsBox.y, 'the banner is above the results').toBe(true)

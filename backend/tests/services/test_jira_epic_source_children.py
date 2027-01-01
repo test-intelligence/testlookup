@@ -118,7 +118,7 @@ async def test_nothing_but_a_key_ever_reaches_the_search(jira):
     (SET_UP, httpx.Response(401, text="no" * 200), (False, "HTTP 401", "no" * 100)),
     (SET_UP, httpx.ConnectError("no route"), (False, "no route", None)),
     ({**SET_UP, "api_token": ""}, None, (False, "Jira credentials not configured",
-                                         "Set the Jira domain, email and API token under Settings -> Integrations")),
+                                         "Set the Jira domain, email and API token under Admin → Integrations → Integrations")),
 ], ids=["works", "works without a name", "refused", "unreachable", "half configured"])
 async def test_the_connection_test_says_what_happened(jira, config, answer, result):
     jira.epic = answer

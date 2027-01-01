@@ -139,7 +139,9 @@ class FormBodyLimitMiddleware:
     async def _reject(limit: int, scope: Scope, receive: Receive, send: Send) -> None:
         response = JSONResponse(
             status_code=413,
-            content={"detail": f"Form body exceeds {limit} bytes"},
+            content={
+                "detail": f"This form is larger than the limit of {_size_text(limit)} for a form. Send a smaller one."
+            },
         )
         await response(scope, receive, send)
 

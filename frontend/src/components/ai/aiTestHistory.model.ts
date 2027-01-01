@@ -19,25 +19,20 @@ import type {
   TestHistoryAIChange,
   TestHistoryAIPoint,
 } from '@/types/aiTestHistory'
+import { engineName } from '@/content/labels'
 
-/** The engine word of an `analysis_mode` (contract §9.3: rules, ML, LLM, mixed). */
-const ENGINE_WORDS: Record<string, string> = {
-  rules: 'rules',
-  ml: 'ML',
-  llm: 'LLM',
-  auto: 'auto',
-  mixed: 'mixed',
-  deterministic: 'deterministic',
-}
-
-/** "LLM" for `llm`, the raw mode for an unknown one, null when none was recorded. */
+/**
+ * The engine's name for an `analysis_mode`: the one name per engine of `content/labels.ts` (issue 998), so
+ * `llm` reads "LLM (AI Agent)" here as on every other page; an engine no map names reads in words, never as
+ * stored. Null when none was recorded.
+ */
 export function engineWord(mode: string | null | undefined): string | null {
   const raw = mode?.trim()
   if (!raw) return null
-  return ENGINE_WORDS[raw.toLowerCase()] ?? raw
+  return engineName(raw)
 }
 
-/** "LLM llama3.1" / "rules" / "engine not reported". */
+/** "LLM (AI Agent) llama3.1" / "Rules-Based" / "engine not reported". */
 export function engineText(mode: string | null | undefined, model: string | null | undefined): string {
   const text = [engineWord(mode), model?.trim() || null].filter(Boolean).join(' ')
   return text || 'engine not reported'

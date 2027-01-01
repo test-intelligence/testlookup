@@ -69,7 +69,7 @@ Who: all roles. No flag for the page. The Insights card depends on flag `cross_r
 Contents (`frontend/src/pages/OverviewPage.tsx`):
 - Header controls: suite filter, window picker, Saved views (`:~686-709`).
 - First-run guide when the project has no runs (`:551`, `:643-657`); empty-window banner (`:~716-751`). If the summary reports zero executions while the trend has some, the page shows "Dashboard data is inconsistent" with a Refresh button instead (`:620-629`).
-- Release-readiness banner. Verdict wording: GO "release cleared", WATCH "go with watch", CONDITIONAL "review before release", NO_GO "release blocked by unresolved failures", PENDING "awaiting evidence" (`:75-88`; bands green/yellow/orange/red mapped at `:90-106`). Facts: Pass rate, New failures · 24h, Sample (`:766-786`).
+- Release-readiness banner. Verdict wording: GO "release cleared", WATCH (the yellow band; the pill still reads **Go**) "release cleared, pass rate one band below the top", CONDITIONAL "review before release", NO_GO "release blocked by unresolved failures", PENDING "awaiting evidence" (`:75-88`; bands green/yellow/orange/red mapped at `:90-106`). Facts: Pass rate, New failures · 24h, Sample (`:766-786`).
 - Five KPI tiles (`:795-841`): **Total executions** (opens Runs), **Avg pass rate**, **New failures · 24h** (opens Failures), **Flaky tests** (opens Flaky tests), **Active defects** (opens Defects). Sparklines on Total executions, Avg pass rate and New failures (`:803,810,821`). Avg pass rate reads "—" when the window has no executions (`:809`).
 - Charts: pass-rate trend and status donut (`:~847-856`).
 - Tabs "Top failing" (top failing tests + failure categories) and "Activity" (`:63-67`, `:~862-882`).
@@ -285,7 +285,7 @@ What the code has:
 I did not find a column on the Failures page literally labelled "Regression" or "Known". Describe it as "first-time vs repeat failure" and "new failure vs still failing" unless another inventory confirms a label.
 
 ### 12.5 Other analytics endpoints behind this page
-`/analytics/failure-categories`, `/analytics/top-failing` (limit default 15, max 50), `/analytics/kind-evidence`, `POST /analytics/notify-owner`, `POST /analytics/classify-uncategorized`, `/analytics/flaky-tests` (limit default 20, max 100, `analytics.py:108-116`), `/analytics/flake-load`, `/analytics/flaky-scores`, `/analytics/defects`, `/analytics/defects/trend`, `/analytics/defects/escape-rate`, `/analytics/time-to-fix`, `/analytics/ai-summary`.
+`/analytics/failure-categories`, `/analytics/top-failing` (limit default 15, max 50), `/analytics/kind-evidence`, `POST /analytics/notify-owner`, `POST /analytics/classify-uncategorized` (with `/preview`, which counts and writes nothing, and `/undo`, which takes one classification back for an hour), `/analytics/flaky-tests` (limit default 20, max 100, `analytics.py:108-116`), `/analytics/flake-load`, `/analytics/flaky-scores`, `/analytics/defects`, `/analytics/defects/trend`, `/analytics/defects/escape-rate`, `/analytics/time-to-fix`, `/analytics/ai-summary`.
 
 ---
 

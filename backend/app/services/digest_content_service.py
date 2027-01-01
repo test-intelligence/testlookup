@@ -1091,7 +1091,7 @@ def render_digest_html(digest: dict, *, sections: frozenset[str] | None = None) 
     {scope_html}<p style="font-size:14px;color:#1F2937">{_e(summary)}</p>{verdict_html}
     <div style="margin-top:20px;padding-top:10px;border-top:1px solid #E5E7EB;font-size:11px;color:#9CA3AF">
         You received this digest because you subscribed in TestLookup.
-        Manage your subscriptions in Settings &gt; Digests.
+        Manage your subscriptions in Admin &rarr; Integrations &rarr; Digests &amp; views.
     </div>
 </body></html>"""
 
@@ -1263,6 +1263,6 @@ def render_digest_html(digest: dict, *, sections: frozenset[str] | None = None) 
     {scope_html}{verdict_html}{body}
     <div style="margin-top:20px;padding-top:10px;border-top:1px solid #E5E7EB;font-size:11px;color:#9CA3AF">
         You received this digest because you subscribed in TestLookup.
-        Manage your subscriptions in Settings &gt; Digests.
+        Manage your subscriptions in Admin &rarr; Integrations &rarr; Digests &amp; views.
     </div>
 </body></html>"""

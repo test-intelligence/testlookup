@@ -224,7 +224,7 @@ async def test_below_admin_is_refused(action, role, journal, storage, recorded, 
     session = _Session(journal, project_id=project_id, job=job)
     async with _client(session, _user(role)) as client:
         resp = await client.post(_url(project_id, job.id, action), json={"manifest_sha256": MANIFEST})
-    assert resp.status_code == 403 and resp.json()["detail"] == "Requires at least ADMIN role"
+    assert resp.status_code == 403 and resp.json()["detail"] == "This needs the Admin role. Ask an administrator to change your role."
     assert job.collected_at is None and job.status == "awaiting_collection"
 
 

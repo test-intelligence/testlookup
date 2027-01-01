@@ -13,8 +13,10 @@ pins the two equal: ``LIFECYCLE_STATES`` (``TestCaseLifecycleState``),
 ``RETIRED_STATES`` / ``RUNNABLE_STATES`` (``test_case_lifecycle_service``),
 ``FLAKY_SCORE_FLOOR`` / ``FLAKY_WEAK_CONFIDENCES``
 (``failure_attribution_service``: one "flaky" bar in the product),
-``FORMULA_PREFIXES`` (``test_management_exports._excel_text``) and
-``IMPORT_MAX_CELL_CHARS`` (``schemas.MAX_LONG_TEXT``).
+``FORMULA_PREFIXES`` (``test_management_exports._excel_text``),
+``IMPORT_MAX_CELL_CHARS`` (``schemas.MAX_LONG_TEXT``) and
+``HEALTH_TAGS`` / ``HEALTH_TAG_THRESHOLDS`` (``core.score_scale``: one set of
+bands for every health score).
 
 Nothing here logs; no function takes or returns anything but the text it is
 given to render.
@@ -113,9 +115,13 @@ HEALTH_COMPONENT_LABELS: dict[str, str] = {
 HEALTH_WEIGHTS: dict[str, float] = {
     "automation": 0.35, "stale_drafts": 0.20, "review_freshness": 0.20, "retired_in_open_plans": 0.25,
 }
-#: score >= 85 / >= 70 / else (today's thresholds).
-HEALTH_TAGS: tuple[str, ...] = ("Healthy", "Needs attention", "At risk")
-HEALTH_TAG_THRESHOLDS: tuple[int, ...] = (85, 70)
+#: Issue 992: the bands and the words of every health score (``core/score_scale``), best band
+#: first: score >= 66 "Healthy" / >= 33 "At risk" / else "Blocked". Library health had its
+#: own edges (85 / 70) and its own words ("Needs attention", and "At risk" for the LOW band,
+#: which is the middle band's name on every other page).
+#: MIRRORED from ``core.score_scale`` (this module imports nothing from ``app``); the vocab test pins them equal.
+HEALTH_TAGS: tuple[str, ...] = ("Healthy", "At risk", "Blocked")
+HEALTH_TAG_THRESHOLDS: tuple[int, ...] = (66, 33)
 #: D-65: below this many non-retired cases the library is too small to rate:
 #: the score is kept, the tag is this fourth state instead of a verdict.
 HEALTH_MIN_CASES = 10

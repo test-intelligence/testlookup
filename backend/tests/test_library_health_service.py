@@ -87,7 +87,8 @@ def test_the_example_row_reads_as_the_story_says():
     components = health.build_components(_facts(34, 13, 2, 9, 1))
     assert components[0]["detail"] == "13 of 34 cases automated (target 60 %)"
     # D-65: automation is 38 % of a 60 % target = 64 (was the raw 38), so 58 -> 67.
-    assert health.health_score(components) == (67, "At risk")
+    # Issue 992: 67 is in the good band of every health score (66 and up); library health's own 85 / 70 called it "At risk".
+    assert health.health_score(components) == (67, "Healthy")
 
 
 def test_an_empty_library_is_not_measured_never_zero():
@@ -110,7 +111,21 @@ def test_the_score_renormalises_over_the_measured_components_only():
         {"key": "a", "weight": 0.35, "measured": True, "value": 80.0},
         {"key": "b", "weight": 0.25, "measured": False, "value": None},
     ]
-    assert health.health_score(components) == (80, "Needs attention")
+    assert health.health_score(components) == (80, "Healthy")
+
+
+@pytest.mark.parametrize(
+    ("value", "tag"),
+    [(0, "Blocked"), (32, "Blocked"), (33, "At risk"), (65, "At risk"), (66, "Healthy"), (84, "Healthy"), (100, "Healthy")],
+)
+def test_the_tag_is_the_band_of_every_health_score(value, tag):
+    """Issue 992: one set of bands (33 / 66, higher is better). Library health used 85 / 70, so an 80 read
+    "Needs attention" here and "Healthy" on every other page, and its LOW band had the middle band's name."""
+    from app.core.score_scale import health_band_name
+
+    components = [{"key": "a", "weight": 1.0, "measured": True, "value": float(value)}]
+    assert health.health_score(components) == (value, tag)
+    assert health_band_name(value) == tag
 
 
 # ── D-65: progress to the target, and a minimum sample ──────────────────────
@@ -292,7 +307,7 @@ async def test_the_answer_its_strategy_gaps_order_and_lists(monkeypatch, flag):
     assert body["flaky_active"]["items"][0]["detail"] == "flaky score 0.72 (high confidence)"
     assert body["no_owner"]["items"][0]["detail"] == "unassigned"
     assert body["suite_names"] == ["API", "Checkout"] and body["suite_names_total"] == 2
-    assert body["score"] == 67 and body["tag"] == "At risk"  # D-65: was 58
+    assert body["score"] == 67 and body["tag"] == "Healthy"  # D-65: was 58; issue 992: the good band starts at 66
     assert body["avg_age_days"] == pytest.approx(40.0, abs=0.1)
     # the flag off: no requirement statement and no requirements block
     assert body["requirements"] is None

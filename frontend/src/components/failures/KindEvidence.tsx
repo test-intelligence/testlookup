@@ -17,6 +17,7 @@
 import { useEffect, useRef, useState } from 'react'
 import AISuggestion from '@/components/ai/AISuggestion'
 import { kindDef } from '@/utils/failureKind'
+import { TONE_PAINT, type Tone } from '@/components/ui/tonePaint'
 import { useKindEvidence } from '@/hooks/useMetrics'
 import type { KindEvidence, KindEvidenceCheck } from '@/types/analytics'
 
@@ -53,21 +54,23 @@ export const KIND_CHECK_LABELS: Record<string, string> = {
   classifier: 'Classifier',
 }
 
-const VERDICT_STYLES: Record<string, { symbol: string; color: string; label: string }> = {
-  supports: { symbol: '✓', color: 'var(--status-passed)', label: 'supports' },
-  contradicts: { symbol: '✗', color: 'var(--gate-no-go)', label: 'contradicts' },
-  neutral: { symbol: '·', color: 'var(--color-text-muted)', label: 'neutral' },
-  unavailable: { symbol: '—', color: 'var(--color-text-faint)', label: 'unavailable' },
+// Issue 986: the sign and the word are text, so both take the tone's ink (the bright hue missed 4.5:1).
+const VERDICT_STYLES: Record<string, { symbol: string; tone: Tone; label: string }> = {
+  supports: { symbol: '✓', tone: 'good', label: 'supports' },
+  contradicts: { symbol: '✗', tone: 'bad', label: 'contradicts' },
+  neutral: { symbol: '·', tone: 'neutral', label: 'neutral' },
+  unavailable: { symbol: '—', tone: 'quiet', label: 'unavailable' },
 }
 
 function EvidenceCheckRow({ row }: { row: KindEvidenceCheck }) {
   const style = VERDICT_STYLES[row.verdict] ?? VERDICT_STYLES.neutral
+  const ink = TONE_PAINT[style.tone].ink
   return (
     <li className="flex items-start gap-2 py-1" data-testid={`kind-check-${row.check}`}>
       <span
         aria-label={style.label}
         className="w-4 text-center text-2xs font-bold shrink-0"
-        style={{ color: style.color }}
+        style={{ color: ink }}
       >
         {style.symbol}
       </span>
@@ -75,7 +78,7 @@ function EvidenceCheckRow({ row }: { row: KindEvidenceCheck }) {
         <span className="text-2xs font-semibold text-[var(--color-text)]">
           {KIND_CHECK_LABELS[row.check] ?? row.check}
         </span>
-        <span className="text-2xs" style={{ color: style.color, marginLeft: 6 }}>
+        <span data-check-verdict={row.verdict} className="text-2xs" style={{ color: ink, marginLeft: 6 }}>
           {style.label}
         </span>
         <p className="text-2xs text-[var(--color-text-muted)] m-0 mt-0.5">{row.detail}</p>

@@ -31,8 +31,9 @@ import {
 
 describe('verdicts are read in the server vocabulary', () => {
   it('maps pass / fail / insufficient_samples to what a person reads', () => {
-    expect(verdictLabel('pass')).toBe('PASS')
-    expect(verdictLabel('fail')).toBe('FAIL')
+    // Issue 998: sentence case, from the one label map (it read PASS / FAIL, the stored value in capitals).
+    expect(verdictLabel('pass')).toBe('Pass')
+    expect(verdictLabel('fail')).toBe('Fail')
     expect(verdictLabel('insufficient_samples')).toBe('Not enough evidence')
   })
 
@@ -42,9 +43,10 @@ describe('verdicts are read in the server vocabulary', () => {
     expect(verdictTone('insufficient_samples')).toBe('warning')
   })
 
-  it('never guesses: the old uppercase vocabulary is not a pass, an unknown verdict renders as itself', () => {
+  it('never guesses: the old uppercase vocabulary is not a pass, an unknown verdict reads in words (never as stored)', () => {
     expect(verdictTone('PASS')).toBe('muted')
-    expect(verdictLabel('needs_review')).toBe('needs_review')
+    expect(verdictTone('needs_review')).toBe('muted')
+    expect(verdictLabel('needs_review')).toBe('Needs review')
     expect(verdictLabel(undefined)).toBe('—')
   })
 
@@ -85,7 +87,7 @@ describe('legacy vs replay runs', () => {
   })
 
   it('labels a replay with its tier', () => {
-    expect(metricChip({ metric_kind: 'replay', candidate: { tier: 'rules' } }).label).toBe('Replay · Rules')
+    expect(metricChip({ metric_kind: 'replay', candidate: { tier: 'rules' } }).label).toBe('Replay · Rules-Based')
     expect(metricChip({ metric_kind: 'replay', candidate: { tier: 'ml' } }).tone).toBe('info')
   })
 
@@ -109,15 +111,16 @@ describe('legacy vs replay runs', () => {
 
 describe('candidate options', () => {
   it('labels the tiers, a local model with its provider and model', () => {
-    expect(candidateLabel({ tier: 'rules' })).toBe('Rules')
-    expect(candidateLabel({ tier: 'ml' })).toBe('ML')
+    // Issue 998: one name per engine (the configuration page's), the provider by its product name.
+    expect(candidateLabel({ tier: 'rules' })).toBe('Rules-Based')
+    expect(candidateLabel({ tier: 'ml' })).toBe('Machine Learning')
     expect(candidateLabel({ tier: 'llm', provider: 'ollama', model: 'llama3.1:8b-instruct' })).toBe(
-      'Local model · ollama · llama3.1:8b-instruct',
+      'Local model · Ollama · llama3.1:8b-instruct',
     )
   })
 
   it('never calls a cloud model local', () => {
-    expect(candidateLabel({ tier: 'llm', provider: 'openai', model: 'gpt-4o' })).toBe('Language model · openai · gpt-4o')
+    expect(candidateLabel({ tier: 'llm', provider: 'openai', model: 'gpt-4o' })).toBe('Language model · OpenAI · gpt-4o')
   })
 })
 
@@ -131,11 +134,15 @@ describe('items: expected vs candidate per task type', () => {
       mode_used: 'rules',
       latency_ms: 14,
     })
-    expect(cells).toEqual({ item: 'clear_product_bug_npe', expected: 'PRODUCT_BUG', candidate: 'INFRASTRUCTURE', engine: 'Rules', ms: '14' })
+    // Issue 998: labels in the cells, a unit on the time; the stored values kept for the cells' titles.
+    expect(cells).toEqual({
+      item: 'clear_product_bug_npe', expected: 'Product bug', candidate: 'Infrastructure', engine: 'Rules-Based', ms: '14 ms',
+      stored: { expected: 'PRODUCT_BUG', candidate: 'INFRASTRUCTURE', engine: 'rules' },
+    })
   })
 
   it('root cause reads the expected category; duplicate detection the decision and its ratio', () => {
-    expect(itemCells('root_cause', { item_index: 1, expected: { category: 'PRODUCT_BUG' }, output: { failure_category: 'PRODUCT_BUG' } }).expected).toBe('PRODUCT_BUG')
+    expect(itemCells('root_cause', { item_index: 1, expected: { category: 'PRODUCT_BUG' }, output: { failure_category: 'PRODUCT_BUG' } }).expected).toBe('Product bug')
     const dup = itemCells('duplicate_detection', {
       item_index: 2,
       input: { title_a: 'Login timeout on staging' },
@@ -148,7 +155,7 @@ describe('items: expected vs candidate per task type', () => {
   it('release decision compares recommendations; an errored item without output shows —', () => {
     expect(itemCells('release_decision', { item_index: 3, expected: { recommendation: 'GO' }, output: null })).toMatchObject({
       item: 'Item 4',
-      expected: 'GO',
+      expected: 'Go',
       candidate: '—',
       engine: '—',
       ms: '—',
@@ -178,7 +185,8 @@ describe('gates and baselines', () => {
 
   it('asks the Set-as-baseline question with the task and agent', () => {
     const sentence = baselineConfirmSentence('classification', 'AnalysisAgent')
-    expect(sentence).toMatch(/^Make this run the .+ baseline for AnalysisAgent\? /)
+    // Issue 998: the agent in words, not its stored class name.
+    expect(sentence).toMatch(/^Make this run the .+ baseline for Analysis agent\? /)
     expect(sentence).toMatch(/The gate compares later candidates against its accuracy and F1\.$/)
   })
 

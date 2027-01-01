@@ -111,7 +111,7 @@ def _probe_failure(word: str) -> dict[str, Any]:
 
 
 async def _effective_offline() -> bool:
-    """Offline as a model call sees it: the environment, or Settings > AI."""
+    """Offline as a model call sees it: the environment, or Admin → AI → AI configuration."""
     if settings.AI_OFFLINE_MODE:
         return True
     try:

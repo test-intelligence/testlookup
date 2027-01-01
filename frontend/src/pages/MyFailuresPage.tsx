@@ -940,7 +940,7 @@ function ReassignModal({
         ) : !hasAny ? (
           <div className="text-xs text-[var(--color-text-muted)] bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded px-3 py-3">
             No suite owner is configured and this project has no QA Engineer members.
-            Add one under <strong>Settings → User Management → Project Members</strong> and try again.
+            Add one under <strong>Admin → Project → Members &amp; access</strong> and try again.
           </div>
         ) : (
           <>

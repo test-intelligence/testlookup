@@ -176,7 +176,7 @@ async def test_a_qa_lead_cannot_evaluate(client, activity):
     async with make(session) as http:
         resp = await http.post(_evaluate_path(_dataset()), json={
             "candidate": {"tier": "rules"}, "project_id": str(PROJECT)})
-    assert resp.status_code == 403 and "Requires at least ADMIN" in resp.text
+    assert resp.status_code == 403 and "This needs the Admin role" in resp.text
     assert session.statements == [] and session.added == []
 
 
@@ -462,7 +462,7 @@ async def test_items_are_admin_only(client):
     session = Session()
     async with make(session) as http:
         resp = await http.get(f"/api/v1/ai-eval/runs/{_stored_run().id}/items")
-    assert resp.status_code == 403 and "Requires at least ADMIN" in resp.text
+    assert resp.status_code == 403 and "This needs the Admin role" in resp.text
     assert session.statements == []
 
 

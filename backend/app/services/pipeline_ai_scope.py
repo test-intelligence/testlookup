@@ -1,6 +1,6 @@
 """The AI configuration a pipeline froze at its start (W04 AIC-02 / AIC-03).
 
-Settings > AI holds two numbers every pipeline stage must agree on: the
+Admin → AI → AI configuration holds two numbers every pipeline stage must agree on: the
 confidence threshold (what triage, gap detection, the router's
 ``threshold_check`` and the ticket policy compare against) and the LLM call
 timeout. Before W04 each reader resolved them on its own: some from the stored
@@ -252,7 +252,7 @@ def current_confidence_threshold() -> tuple[int, str]:
     """``(threshold, source)``: the frozen pipeline value, else the env default.
 
     Synchronous on purpose (``ml.classifier``, ``confidence_validation`` are
-    sync). Inside a pipeline it is the value Settings > AI held when the
+    sync). Inside a pipeline it is the value Admin → AI → AI configuration held when the
     pipeline started; outside one it is the configured default with source
     ``env_default`` (async callers that want the LIVE stored value use
     ``confidence_gate.resolve_confidence_threshold``).

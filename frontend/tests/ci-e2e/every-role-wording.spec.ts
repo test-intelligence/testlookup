@@ -154,7 +154,7 @@ test.describe('Ask AI, as a VIEWER', () => {
   for (const [mode, name] of [['ml', 'ML'], ['rules', 'Rules']] as const) {
     test(`${name} mode: the direct URL says chat is unavailable and how to switch`, async ({ page }) => {
       const { api, errors } = await openRollout(page, '/chat', { handlers: chatWorld(mode), ready, user: VIEWER, flags: { ask_ai_chat: true } })
-      await expect(page.getByText(`Chat is unavailable in ${name} mode. Switch to LLM or Auto mode in Settings > AI Configuration.`, { exact: true })).toBeVisible()
+      await expect(page.getByText(`Chat is unavailable in ${name} mode. Switch to LLM or Auto mode in Admin → AI → AI configuration.`, { exact: true })).toBeVisible()
       await expect(page.getByTestId('chat-input')).toHaveCount(0)
       await networkQuiet(page, api)
       assertHermetic(api, errors)

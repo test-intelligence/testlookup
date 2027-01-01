@@ -331,7 +331,7 @@ def _refuse_environment_key(provider: str, base_url: str | None) -> None:
     raise LLMPolicyViolation(
         f"The LLM base URL ({shown}) is not {provider}'s own endpoint, so the "
         f"{provider} API key from this deployment's environment is not sent to it. "
-        "Store an API key for this endpoint in Settings > AI Configuration, "
+        "Store an API key for this endpoint in Admin → AI → AI configuration, "
         "or clear the base URL to use the provider's own endpoint."
     )
 
@@ -380,8 +380,8 @@ def enforce_provider_policy(
 ) -> ProviderProfile:
     """Fail closed before constructing a provider client.
 
-    ``key_from_settings`` answers "was this provider's key stored in Settings
-    > AI Configuration?" for the environment-key rule. This synchronous form
+    ``key_from_settings`` answers "was this provider's key stored in Admin → AI →
+    AI configuration?" for the environment-key rule. This synchronous form
     cannot look it up, so leaving it out means "no".
 
     ``AI_OFFLINE_MODE`` remains the non-bypassable egress ceiling.  Operators
@@ -410,7 +410,7 @@ async def enforce_provider_policy_async(
 
     Identical decisions; the residency lookup runs in a worker thread so a
     slow or failing resolver cannot stall the event loop. When the caller does
-    not say whether the provider key was stored in Settings, this form looks
+    not say whether the provider key was stored under Admin → AI → AI configuration, this form looks
     it up in the effective AI config (only for a custom remote endpoint).
     """
     if key_from_settings is None:

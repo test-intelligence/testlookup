@@ -288,7 +288,7 @@ def classify_failure(exc: BaseException) -> ChatTurnError:
         return ChatTurnError(
             "provider_auth",
             "The AI provider rejected this deployment's credentials. An admin needs to check "
-            "the provider key in Settings > AI Configuration.",
+            "the provider key in Admin → AI → AI configuration.",
             retryable=False,
         )
     if code == 429:
@@ -329,7 +329,7 @@ def classify_failure(exc: BaseException) -> ChatTurnError:
         return ChatTurnError(
             "provider_error",
             f"The AI provider refused the request (HTTP {code}). An admin needs to check the "
-            "chat model in Settings > AI Configuration.",
+            "chat model in Admin → AI → AI configuration.",
             retryable=False,
             detail=_provider_detail(exc),
         )
@@ -846,7 +846,7 @@ class ConversationAgent:
             raise ChatTurnError(
                 "llm_disabled",
                 f"Chat is unavailable in {mode.upper() if mode == 'ml' else mode.capitalize()} mode. "
-                "Switch to LLM or Auto mode in Settings > AI Configuration.",
+                "Switch to LLM or Auto mode in Admin → AI → AI configuration.",
                 retryable=False,
             )
 

@@ -352,8 +352,8 @@ async def _vault_reference_error_handler(request, exc):  # W20 ADM-10: a malform
 from app.services.secret_providers.vault import VaultReferenceError  # noqa: E402
 
 app.add_exception_handler(VaultReferenceError, _vault_reference_error_handler)
-# Last resort: a JSON body with the request id for analytics routes, Starlette's
-# plain "Internal Server Error" everywhere else. Never a trace.
+# Last resort: a JSON body with a plain sentence and the request id (the analytics
+# routes in their own shape, SCIM keeps the plain status text). Never a trace.
 app.add_exception_handler(Exception, unhandled_exception_handler)
 # Commit before the response is sent. Registered FIRST of all on purpose: the
 # first middleware registered is the innermost, and this one has to run in the

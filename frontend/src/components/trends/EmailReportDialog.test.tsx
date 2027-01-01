@@ -150,11 +150,11 @@ describe('EmailReportDialog', () => {
   })
 
   it('shows the server’s refusal (503, 504, 422) as text under the form', async () => {
-    service.emailTrends.mockRejectedValue({ response: { status: 503, data: { detail: 'Email is not configured — Settings › Notifications.' } } })
+    service.emailTrends.mockRejectedValue({ response: { status: 503, data: { detail: 'Email is not configured — Admin → Integrations → Email (SMTP) & channels.' } } })
     renderDialog()
     fireEvent.click(document.querySelector('[data-email-member="ada"]') as HTMLElement)
     fireEvent.click(send())
-    expect(await screen.findByRole('alert')).toHaveTextContent('Email is not configured — Settings › Notifications.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Email is not configured — Admin → Integrations → Email (SMTP) & channels.')
     expect(toasts.success).not.toHaveBeenCalled()
     // Hostile server text stays text.
     service.emailTrends.mockRejectedValue({ response: { status: 502, data: { detail: '<img src=x onerror=alert(1)>' } } })
@@ -169,14 +169,14 @@ describe('EmailReportDialog', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Offline mode: the relay relay.example.com is outside the allow-list.')
     fireEvent.click(document.querySelector('[data-email-member="ada"]') as HTMLElement)
     expect(send()).toBeDisabled()
-    expect(screen.queryByRole('link', { name: /Settings › Notifications/ })).toBeNull()
+    expect(screen.queryByRole('link', { name: /Admin → Integrations → Email \(SMTP\) & channels/ })).toBeNull()
   })
 
   it('not configured: an ADMIN also gets the link to Settings › Notifications', () => {
-    availability.value = { available: false, code: 'not_configured', reason: 'Email is not configured — Settings › Notifications.' }
+    availability.value = { available: false, code: 'not_configured', reason: 'Email is not configured — Admin → Integrations → Email (SMTP) & channels.' }
     role.isAdmin = true
     renderDialog()
-    expect(screen.getByRole('link', { name: 'Open Settings › Notifications' })).toHaveAttribute('href', '/settings/notifications')
+    expect(screen.getByRole('link', { name: 'Open Admin → Integrations → Email (SMTP) & channels' })).toHaveAttribute('href', '/settings/notifications')
   })
 
   it('a malformed or failed availability read disables Send and says so', () => {

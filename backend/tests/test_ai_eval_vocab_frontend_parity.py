@@ -88,7 +88,8 @@ def test_the_run_error_sentences_are_the_servers():
 def test_the_verdict_labels_are_keyed_by_the_servers_verdict_values():
     labels = _record_literal("EVAL_VERDICT_LABELS")
     assert set(labels) == {verdict.value for verdict in EvalVerdict}
-    assert labels == {"pass": "PASS", "fail": "FAIL", "insufficient_samples": "Not enough evidence"}
+    # Issue 998: sentence case, as every other label ("PASS" read as the stored value in capitals).
+    assert labels == {"pass": "Pass", "fail": "Fail", "insufficient_samples": "Not enough evidence"}
 
 
 def test_the_shadow_verdict_buttons_cover_every_verdict():

@@ -1,4 +1,4 @@
-"""One ML-classifier training job, and the status the Settings > AI card reads (AIC-05).
+"""One ML-classifier training job, and the status the Admin → AI → AI configuration card reads (AIC-05).
 
 The trainer (``services/ml/trainer.train_classifier``: composition policy, CV,
 holdout, ``ML_ACCURACY_THRESHOLD``, ``model_store.publish``) existed and had no

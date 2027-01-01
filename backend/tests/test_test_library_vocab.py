@@ -98,7 +98,16 @@ def test_labels_titles_and_weights_cover_exactly_their_kinds():
     assert set(V.REQUIREMENT_GAP_TEXT) == set(V.REQUIREMENT_GAP_REASONS)
     assert set(V.CASE_PRESET_LABELS) == set(V.CASE_PRESETS)
     assert len(V.HEALTH_TAGS) == len(V.HEALTH_TAG_THRESHOLDS) + 1
-    assert list(V.HEALTH_TAG_THRESHOLDS) == sorted(V.HEALTH_TAG_THRESHOLDS, reverse=True) == [85, 70]
+    assert list(V.HEALTH_TAG_THRESHOLDS) == sorted(V.HEALTH_TAG_THRESHOLDS, reverse=True) == [66, 33]
+
+
+def test_library_health_bands_are_the_bands_of_every_health_score():
+    """Issue 992: library health had its own edges (85 / 70) and called its LOW band "At risk"."""
+    from app.core import score_scale
+
+    assert V.HEALTH_TAG_THRESHOLDS == tuple(reversed(score_scale.HEALTH_SCORE_BAND_EDGES))
+    assert V.HEALTH_TAGS == tuple(reversed(score_scale.HEALTH_SCORE_BAND_NAMES))
+    assert V.HEALTH_TAG_GETTING_STARTED not in V.HEALTH_TAGS
 
 
 def test_the_gap_kind_pattern_accepts_exactly_the_kinds():

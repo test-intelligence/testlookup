@@ -95,7 +95,7 @@ def test_a_member_below_qa_engineer_cannot_run_the_duplicate_sweep(sweep, role):
     resp = sweep.http.post(sweep.path)
 
     assert resp.status_code == 403, resp.text
-    assert resp.json()["detail"] == "Requires at least QA_ENGINEER role"
+    assert resp.json()["detail"] == "This needs the QA Engineer role or higher. Ask an administrator to change your role."
     sweep.detect.assert_not_awaited()
     sweep.db.commit.assert_not_awaited()
 
@@ -146,7 +146,7 @@ def test_a_member_below_qa_engineer_cannot_start_live_recovery(recovery, role):
     resp = recovery.http.post(recovery.path)
 
     assert resp.status_code == 403, resp.text
-    assert resp.json()["detail"] == "Requires at least QA_ENGINEER role"
+    assert resp.json()["detail"] == "This needs the QA Engineer role or higher. Ask an administrator to change your role."
     assert recovery.run_loaded == 0, "the handler ran for a refused caller"
     recovery.db.commit.assert_not_awaited()
 
@@ -200,7 +200,7 @@ def test_only_an_admin_queues_instance_wide_training_work(training, path, body, 
     resp = _post(training.http, path, body)
 
     assert resp.status_code == 403, resp.text
-    assert resp.json()["detail"] == "Requires at least ADMIN role"
+    assert resp.json()["detail"] == "This needs the Admin role. Ask an administrator to change your role."
     getattr(training, service).assert_not_called()
 
 
@@ -319,5 +319,5 @@ def test_a_qa_engineer_cannot_probe_at_all(probe):
     resp = probe.http.post(f"{probe.path}?provider=github&project_id={PROJECT}")
 
     assert resp.status_code == 403, resp.text
-    assert resp.json()["detail"] == "Requires at least QA_LEAD role"
+    assert resp.json()["detail"] == "This needs the QA Lead role or higher. Ask an administrator to change your role."
     probe.run_project.assert_not_awaited()

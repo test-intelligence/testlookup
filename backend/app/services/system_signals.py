@@ -1,4 +1,4 @@
-"""What Settings > System health shows beside the dependency checks.
+"""What Admin → System → System health shows beside the dependency checks.
 
 Two things, both the operator's own:
 

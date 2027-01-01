@@ -1,7 +1,8 @@
 /**
  * UX redesign P5 item 7 (`03-implementation-plan.md` § P5, owner decision
- * D3), on `/agents`, hermetic: "Pipeline runs" under Admin › AI, inside the
- * settings layout.
+ * D3), on `/agents`, hermetic: "Pipeline runs", in the sidebar's entry for
+ * using the AI features since issue 991 (it was under Admin › AI, inside the
+ * settings layout).
  *
  * Held here, in a browser at 1440 x 900:
  *  - the template: one compact header titled "Pipeline runs", ONE run picker

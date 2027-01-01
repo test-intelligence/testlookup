@@ -30,6 +30,32 @@ function makeEvent(kind: ComputeEdgeEvent['kind'], at: string): ComputeEdgeEvent
  * raw Tailwind palette classes — those bypass the light-theme legibility system.
  * completed → --status-passed, failed → --status-failed, retry → --status-broken.
  */
+/**
+ * Issue 998: the routing decision printed the engine as stored (`llm`, `ml`, `rules`, `heuristic`). Each branch
+ * reads as the engine's one name, the stored key in its title, and two spellings of one engine are one row.
+ */
+describe('RightRail routing decision (issue 998)', () => {
+  it('names the engine taken and the engines not taken, one row per engine', () => {
+    const { container } = render(
+      <RightRail
+        selectedId="route_analysis_mode"
+        stages={[makeStage()]}
+        events={[]}
+        decision={{
+          id: 'route_analysis_mode', label: 'Analysis engine', shortLabel: 'engine', chosen: 'rules',
+          alternatives: ['llm', 'ml', 'rules', 'heuristic'], at: '10:00:01.20', rationale: 'No model is connected.',
+        }}
+      />,
+    )
+    expect(screen.getByRole('heading', { name: 'Analysis engine' })).toBeTruthy()
+    const names = Array.from(container.querySelectorAll('span[title]'), (el) => [el.getAttribute('title'), el.textContent])
+    expect(names).toEqual([
+      ['rules', 'Rules-Based'], ['rules', 'Rules-Based'], ['llm', 'LLM (AI Agent)'], ['ml', 'Machine Learning'],
+    ])
+    expect(container.textContent).not.toMatch(/heuristic|\bllm\b|\bml\b|not taken\s*rules/)
+  })
+})
+
 describe('RightRail activity icons', () => {
   function renderActivity() {
     const stage = makeStage()

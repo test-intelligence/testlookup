@@ -80,7 +80,7 @@ async def test_every_route_is_admin_only(role, method, path, body):
     async with _client(session, _user(role)) as client:
         resp = await _call(client, method, path, body)
     assert resp.status_code == 403, resp.text
-    assert resp.json()["detail"] == "Requires at least ADMIN role"
+    assert resp.json()["detail"] == "This needs the Admin role. Ask an administrator to change your role."
     assert session.statements == [] and session.added == [] and session.commits == 0
 
 

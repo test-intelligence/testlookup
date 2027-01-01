@@ -97,7 +97,7 @@ def test_the_scan_sees_a_read():
 def test_no_llm_call_site_reads_the_env_timeout():
     found = offenders()
     assert not found, (
-        "these files read settings.AI_TIMEOUT_SECONDS directly, so the Settings > AI "
+        "these files read settings.AI_TIMEOUT_SECONDS directly, so the Admin → AI → AI configuration "
         "timeout never reaches them. Use pipeline_ai_scope.effective_llm_timeout(state, "
         "agent_id=..., cap=...) inside a pipeline stage, or llm_factory.llm_call_timeout(llm) "
         "/ live_llm_timeout_seconds() for a caller with no pipeline state: "

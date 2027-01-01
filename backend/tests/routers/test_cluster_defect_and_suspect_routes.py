@@ -334,7 +334,7 @@ async def test_a_tracker_switched_off_while_filing_says_so_in_its_own_sentence(c
     )
 
     assert (answer.status_code, answer.json()["detail"]) == (
-        503, "Jira is unavailable: the Jira integration is disabled in Settings › Integrations.",
+        503, "Jira is unavailable: the Jira integration is disabled in Admin → Integrations → Integrations.",
     )
 
 

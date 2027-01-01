@@ -248,7 +248,7 @@ async def test_a_viewer_is_refused_before_the_case_is_read(monkeypatch, flag):
     async with _client(session, _actor(UserRole.VIEWER), monkeypatch, {case.project_id}) as client:
         add = await client.post(_base(case.id), json={"requirement_key": "REQ-1"})
         remove = await client.delete(f"{_base(case.id)}/{uuid.uuid4()}")
-    assert add.status_code == 403 and add.json()["detail"] == "Requires at least TESTER role"
+    assert add.status_code == 403 and add.json()["detail"] == "This needs the Tester role or higher. Ask an administrator to change your role."
     assert remove.status_code == 403
     assert session.commits == 0 and not session.added
 

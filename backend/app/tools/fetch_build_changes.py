@@ -3,7 +3,7 @@ Tool: Fetch CI build changes (commits, changed files) from version control or CI
 Used by FlakySentinelAgent to correlate flakiness onset with specific code changes.
 
 W10 FAIL-09: the commits come from the PROJECT's GitHub / GitHub Enterprise
-integration (Settings > GitHub), resolved by ``github_target.resolve_github_target``
+integration (Admin → Integrations → GitHub), resolved by ``github_target.resolve_github_target``
 with the gate ON (offline mode, the ``github_checks`` flag) on the tool's short
 session, which is closed before the one HTTP call. The env ``GITHUB_TOKEN`` /
 ``GITHUB_REPO`` are not read here any more (they bypassed the egress guard and

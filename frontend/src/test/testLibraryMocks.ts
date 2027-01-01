@@ -64,7 +64,8 @@ export const LIBRARY_HEALTH_FIXTURE: LibraryHealth = {
   older_than_180_days: 0,
   older_than_180_pct: 0,
   score: 70,
-  tag: 'Needs attention',
+  // Issue 992: 70 is in the good band of every health score (66 and up).
+  tag: 'Healthy',
   components: [
     { key: 'automation', label: 'Automated', weight: 0.35, measured: true, value: 100 / 3, numerator: 1, denominator: 3,
       detail: '1 of 3 cases automated (target 60 %)' },

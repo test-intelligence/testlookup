@@ -98,6 +98,7 @@ import type { SavedView } from '@/services/savedViewsService'
 import { isSafeExternalUrl } from '@/utils/safeUrl'
 import { formatNumber } from '@/utils/formatters'
 import { SEVERITY_ORDER, SEVERITY_STYLE } from '@/components/ui/severity'
+import { TONE_PAINT, toneChipStyle, type ChipTone, type Tone } from '@/components/ui/tonePaint'
 import type {
   DefectEscapeRateResponse,
   DefectItem,
@@ -134,9 +135,13 @@ interface VerdictTheme {
   banner: BannerState
   pillBg: string
   pillBd: string
+  /** The pill's word: an ink, never the bright hue (issue 986). */
   pillFg: string
   meter: string
 }
+
+/** A defect's workflow state as a tone (issue 986): the word reads the tone's ink, the dot its hue. */
+const DEFECT_STATE_TONE: Record<string, Tone> = { OPEN: 'bad', IN_PROGRESS: 'warn', RESOLVED: 'good' }
 
 const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
   BLOCKED: {
@@ -144,7 +149,7 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     banner: 'no_go',
     pillBg: 'color-mix(in srgb, var(--status-failed) 16%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-failed) 30%, transparent)',
-    pillFg: 'var(--status-failed)',
+    pillFg: TONE_PAINT.bad.ink,
     meter:  'var(--status-failed)',
   },
   AT_RISK: {
@@ -152,7 +157,7 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     banner: 'warn',
     pillBg: 'var(--gate-conditional-bg)',
     pillBd: 'var(--gate-conditional-border)',
-    pillFg: 'var(--status-broken)',
+    pillFg: TONE_PAINT.warn.ink,
     meter:  'var(--status-broken)',
   },
   HEALTHY: {
@@ -160,7 +165,7 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     banner: 'ok',
     pillBg: 'color-mix(in srgb, var(--status-passed) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-passed) 30%, transparent)',
-    pillFg: 'var(--status-passed)',
+    pillFg: TONE_PAINT.good.ink,
     meter:  'var(--status-passed)',
   },
   PENDING: {
@@ -993,14 +998,9 @@ function DefectRowEl({
   const sev = SEVERITY_STYLE[row.severity]
   // A defect's workflow state and its age are UI meanings (danger / warning /
   // success), not test results: the --ui-* aliases (same pixels).
-  const statusColor = row.statusKey === 'OPEN' ? 'var(--ui-danger)'
-    : row.statusKey === 'IN_PROGRESS' ? 'var(--ui-warning)'
-    : row.statusKey === 'RESOLVED' ? 'var(--ui-success)'
-    : 'var(--color-text-muted)'
-  const ageColor = row.ageTone === 'bad' ? 'var(--ui-danger)'
-    : row.ageTone === 'warn' ? 'var(--ui-warning)'
-    : row.ageTone === 'good' ? 'var(--ui-success)'
-    : 'var(--color-text)'
+  // Issue 986: the state's word and the age are text (the tone's ink); the state's dot is the solid hue.
+  const statusTone = TONE_PAINT[DEFECT_STATE_TONE[row.statusKey] ?? 'neutral']
+  const ageColor = TONE_PAINT[row.ageTone === 'neutral' ? 'plain' : row.ageTone].ink
 
   // A row with a safe ticket URL: its Jira key is the "Open … in Jira" link
   // (every role). The Actions cell is the "Defect actions" menu, for a QA
@@ -1069,8 +1069,8 @@ function DefectRowEl({
         </span>
       </Td>
       <Td>
-        <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs" style={{ color: statusColor }}>
-          <i aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: 'currentColor' }} />
+        <span data-defect-state={row.statusKey} className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs" style={{ color: statusTone.ink }}>
+          <i aria-hidden data-status-dot="" style={{ width: 6, height: 6, borderRadius: 999, background: statusTone.hue }} />
           {row.statusLabel}
         </span>
       </Td>
@@ -1087,7 +1087,7 @@ function DefectRowEl({
             style={{
               background: 'transparent',
               border: `1px dashed ${filing && row.jira_filing_status !== 'not_filed' ? 'color-mix(in srgb, var(--status-broken) 45%, transparent)' : 'var(--color-border)'}`,
-              color: filing && row.jira_filing_status !== 'not_filed' ? 'var(--status-broken)' : 'var(--color-text-muted)',
+              color: filing && row.jira_filing_status !== 'not_filed' ? TONE_PAINT.warn.ink : 'var(--color-text-muted)',
             }}
           >
             {filing ?? 'unlinked'}
@@ -1134,7 +1134,7 @@ function DefectRowEl({
         )}
       </Td>
       <Td numeric>
-        <span className="whitespace-nowrap text-xs font-semibold" style={{ color: ageColor }}>
+        <span data-defect-age-tone={row.ageTone} className="whitespace-nowrap text-xs font-semibold" style={{ color: ageColor }}>
           {row.ageLabel}
         </span>
       </Td>
@@ -1173,10 +1173,10 @@ function DefectRowEl({
 }
 
 // ── Jira bridge card ─────────────────────────────────────────────────────
-const BRIDGE_BADGE: Record<JiraBridgeState, { label: string; color: string }> = {
-  connected:      { label: 'Connected',      color: 'var(--status-passed)' },
-  not_configured: { label: 'Not configured', color: 'var(--color-text-muted)' },
-  unknown:        { label: 'Unknown',        color: 'var(--status-broken)' },
+const BRIDGE_BADGE: Record<JiraBridgeState, { label: string; tone: ChipTone }> = {
+  connected:      { label: 'Connected',      tone: 'good' },
+  not_configured: { label: 'Not configured', tone: 'neutral' },
+  unknown:        { label: 'Unknown',        tone: 'warn' },
 }
 
 function JiraBridgeCard({ model }: { model: QueueModel }) {
@@ -1202,10 +1202,11 @@ function JiraBridgeCard({ model }: { model: QueueModel }) {
       }
       actions={
         <span
+          data-jira-bridge-state={state}
           className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-full text-2xs font-semibold"
-          style={{ background: `color-mix(in srgb, ${badge.color} 15%, transparent)`, color: badge.color, border: `1px solid color-mix(in srgb, ${badge.color} 25%, transparent)` }}
+          style={toneChipStyle(badge.tone, 15, 25)}
         >
-          <i aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: badge.color }} />
+          <i aria-hidden data-status-dot="" style={{ width: 6, height: 6, borderRadius: 999, background: TONE_PAINT[badge.tone].hue }} />
           {badge.label}
         </span>
       }
@@ -1221,7 +1222,7 @@ function JiraBridgeCard({ model }: { model: QueueModel }) {
       )}
       <div className="px-4 py-3 flex flex-col gap-1.5 text-xs">
         <BridgeRow l="Linked defects" v={<>{linkedCount} / {model.total} <span className="text-[var(--color-text-muted)]">({linkedPct}%)</span></>} />
-        <BridgeRow l="Unlinked" v={<span style={{ color: model.unlinkedTotal > 0 ? 'var(--status-broken)' : 'var(--status-passed)' }}>{model.unlinkedTotal}{model.unlinkedP0 > 0 ? ` · ${model.unlinkedP0} P0` : ''}</span>} />
+        <BridgeRow l="Unlinked" v={<span data-unlinked-count="" style={{ color: TONE_PAINT[model.unlinkedTotal > 0 ? 'warn' : 'good'].ink }}>{model.unlinkedTotal}{model.unlinkedP0 > 0 ? ` · ${model.unlinkedP0} P0` : ''}</span>} />
       </div>
       <div
         className="flex items-center justify-between gap-2 px-4 py-2 text-xs text-[var(--color-text-muted)]"

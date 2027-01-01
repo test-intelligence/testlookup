@@ -407,5 +407,5 @@ async def test_a_role_below_admin_is_refused_before_the_handler(role):
         app.dependency_overrides.pop(get_db, None)
 
     assert resp.status_code == 403, resp.text
-    assert resp.json()["detail"] == "Requires at least ADMIN role"
+    assert resp.json()["detail"] == "This needs the Admin role. Ask an administrator to change your role."
     assert session.touched == 0

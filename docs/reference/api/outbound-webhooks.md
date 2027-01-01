@@ -195,8 +195,8 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 
 List Webhook Events
 
-Return the supported event types — shown in the Settings UI so
-users can pick which events to subscribe to.
+Return the supported event types — shown on Admin → Integrations →
+Outbound webhooks so users can pick which events to subscribe to.
 
 Source: [backend/app/routers/webhooks_outbound.py:99](../../../backend/app/routers/webhooks_outbound.py#L99).
 

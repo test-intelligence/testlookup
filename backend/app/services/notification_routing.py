@@ -277,7 +277,7 @@ def render_unowned_note(fallback_counts: dict[str, int]) -> Optional[str]:
         # UX redesign P5: rules stay on Ownership; a team's channel moved to
         # its own page (Settings › Team channels). The note names both.
         f"channel ({reasons}) — add ownership rules on Ownership and map teams "
-        f"to channels on Settings › Team channels to route these directly."
+        f"to channels on Admin → Project → Team channels to route these directly."
     )
 
 

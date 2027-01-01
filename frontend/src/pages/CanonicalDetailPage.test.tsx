@@ -382,7 +382,7 @@ describe('CanonicalDetailPage — AI category per run', () => {
     const cells = Array.from(container.querySelectorAll<HTMLElement>('td[data-canonical-ai]'))
     expect(cells.map((td) => td.dataset.canonicalAi)).toEqual(['PRODUCT_BUG', 'uncategorized', ''])
     expect(cells[0]).toHaveTextContent('PRODUCT_BUG85%')
-    expect(cells[0]).toHaveAttribute('title', 'LLM llama3.1 - needs human review')
+    expect(cells[0]).toHaveAttribute('title', 'LLM (AI Agent) llama3.1 - needs human review')
     // A missing confidence / engine reads "not reported", never 0.
     expect(cells[1]).toHaveTextContent('uncategorizedconfidence not reported')
     expect(cells[1]).toHaveAttribute('title', 'engine not reported')

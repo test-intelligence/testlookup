@@ -104,7 +104,8 @@ def health_score(
 ) -> tuple[Optional[int], Optional[str]]:
     """Weighted sum of the MEASURED components, re-normalised over their weights.
 
-    ``(None, None)`` when none is measured. Tag thresholds: >= 85 / >= 70 / else.
+    ``(None, None)`` when none is measured. Tag thresholds: >= 66 / >= 33 / else,
+    the bands of every health score (issue 992, ``core.score_scale``).
     D-65: with ``total`` below ``HEALTH_MIN_CASES`` the score stands but the tag
     is "Getting started": one or two cases are not a verdict.
     """

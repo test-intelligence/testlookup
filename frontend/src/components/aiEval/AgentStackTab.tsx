@@ -16,6 +16,7 @@ import { Table, Td, Th, Tr } from '@/components/ui/Table'
 import { useAgentStackGateRuns, useEvalManifest } from '@/hooks/useAiEval'
 import { runAgentStackGate } from '@/services/aiEvalService'
 import { formatDay } from '@/utils/formatters'
+import { agentNameLabel, evalSourceLabel } from '@/content/labels'
 import {
   CHIP_CLASS,
   COPY,
@@ -40,6 +41,11 @@ function asList(value: unknown): Json[] {
 
 function text(value: unknown): string {
   return typeof value === 'string' || typeof value === 'number' ? String(value) : '—'
+}
+
+/** An agent's stored name (`DefectPromotionAgent`) in words (issue 998); the stored one goes in a `title`. */
+function agentText(value: unknown): string {
+  return typeof value === 'string' && value.trim() ? agentNameLabel(value) : text(value)
 }
 
 function Verdict({ status }: { status: unknown }) {
@@ -83,7 +89,7 @@ function ManifestView({ checksum }: { checksum: string }) {
       <dt className="text-[var(--color-text-secondary)]">Checksum</dt>
       <dd className="m-0 break-all font-mono">{text(data.eval_manifest_checksum)}</dd>
       <dt className="text-[var(--color-text-secondary)]">Source</dt>
-      <dd className="m-0">{text(data.source)}</dd>
+      <dd className="m-0" title={text(data.source)}>{typeof data.source === 'string' ? evalSourceLabel(data.source) : text(data.source)}</dd>
       <dt className="text-[var(--color-text-secondary)]">Status</dt>
       <dd className="m-0"><Verdict status={data.status} /></dd>
       <dt className="text-[var(--color-text-secondary)]">Prompt versions</dt>
@@ -94,7 +100,7 @@ function ManifestView({ checksum }: { checksum: string }) {
       <dd className="m-0"><VersionMap value={manifest.routing_versions} /></dd>
       <dt className="text-[var(--color-text-secondary)]">Required gates</dt>
       <dd className="m-0">
-        {gates.length === 0 ? '—' : gates.map((gate) => `${taskLabel(text(gate.task_type))} · ${text(gate.agent_name)}`).join(', ')}
+        {gates.length === 0 ? '—' : gates.map((gate) => `${taskLabel(text(gate.task_type))} · ${agentText(gate.agent_name)}`).join(', ')}
       </dd>
     </dl>
   )
@@ -148,7 +154,7 @@ function RunResult({ result }: { result: Json }) {
               <Tr key={`${task}-${i}`} interactive={false} data-gate-row={task}>
                 {/* Wraps, never cuts: "Duplicate Detection" lost its end beside DefectPromotionAgent on DejaVu. */}
                 <Td className="whitespace-normal" title={task}>{taskLabel(task)}</Td>
-                <Td className="truncate" title={text(gate.agent_name)}>{text(gate.agent_name)}</Td>
+                <Td className="truncate" title={text(gate.agent_name)}>{agentText(gate.agent_name)}</Td>
                 <Td><Verdict status={gate.status} /></Td>
                 <Td numeric>{percent(typeof metrics.accuracy === 'number' ? metrics.accuracy : null)}</Td>
                 <Td numeric>{percent(typeof metrics.f1_score === 'number' ? metrics.f1_score : null)}</Td>

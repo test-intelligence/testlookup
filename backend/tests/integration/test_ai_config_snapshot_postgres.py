@@ -368,7 +368,7 @@ async def test_a_flag_on_stage_whose_agent_is_off_says_the_agent_is_off(world, m
     entry = _stage_plan(plan, "defect_commander")
     assert entry["planned"] is False
     assert entry["rationale"] == agent_disabled_rationale("agent.defect_commander.v1")
-    assert "Settings › AI agents" in entry["rationale"]
+    assert "Admin → AI → AI agents" in entry["rationale"]
     # A stage whose agent is on keeps the planner's own reason.
     assert _stage_plan(plan, "gap_detection")["rationale"] == "AIQ-P4 gap/refinement stage enabled by feature flag"
 

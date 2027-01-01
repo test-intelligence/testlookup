@@ -161,11 +161,11 @@ _REASON_DETAIL = {
     ),
     "disabled": (
         "The Jira integration is disabled (jira_enabled=false). Enable it "
-        "under Settings → Integrations, or use target=\"webhook\"."
+        "under Admin → Integrations → Integrations, or use target=\"webhook\"."
     ),
     "not_configured": (
         "Jira credentials are incomplete — set the domain, email and API "
-        "token under Settings → Integrations, or use target=\"webhook\"."
+        "token under Admin → Integrations → Integrations, or use target=\"webhook\"."
     ),
 }
 
@@ -1336,7 +1336,7 @@ async def _emit_create_requested(
             else (
                 "No enabled webhook subscription listens for "
                 "defect.create_requested in this project — add one under "
-                "Settings → Webhooks."
+                "Admin → Integrations → Outbound webhooks."
             )
         ),
     }

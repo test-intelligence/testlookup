@@ -36,7 +36,7 @@ Click **Home**.
 
 *The readiness banner and the five tiles for the demo project, over the last 30 days.*
 
-The banner at the top is a readiness signal for the project in the selected window. It shows a pill and a short phrase: **Go** (release cleared, or go with watch), **Conditional** (review before release), **No-Go** (release blocked by unresolved failures) or **Pending** (awaiting evidence). Next to it are **Pass rate**, **New failures · 24h** and **Sample**. Open **How this verdict is decided** at the bottom of the page to see the inputs. This banner is not the recorded decision for a release. That is on the **Releases** page and is covered in the [QA lead and release manager guide](qa-lead-release-manager.md).
+The banner at the top is a readiness signal for the project in the selected window. It shows a pill and a short phrase: **Go** (release cleared; with the pass rate one band below the top, the phrase says so), **Conditional** (review before release), **No-Go** (release blocked by unresolved failures) or **Pending** (awaiting evidence). Next to it are **Pass rate**, **New failures · 24h** and **Sample**. Open **How this verdict is decided** at the bottom of the page to see the inputs. This banner is not the recorded decision for a release. That is on the **Releases** page and is covered in the [QA lead and release manager guide](qa-lead-release-manager.md).
 
 The five tiles:
 

@@ -1315,7 +1315,7 @@ describe('CoveragePage P3: the page template', () => {
       expect(dimensionTile('Days with runs')).toHaveTextContent('0 of 30 days')
       const gaps = screen.getByRole('region', { name: 'Coverage gaps' })
       expect(gaps).toHaveTextContent('No runs in the last 30 days')
-      expect(gaps).toHaveTextContent('No expected cadence configured — a QA lead can set one in Settings')
+      expect(gaps).toHaveTextContent('No expected cadence configured — a QA lead can set one in Admin → Project → Expected runs')
       expect(document.body).not.toHaveTextContent('No nightly schedule firing')
       expect(document.body).not.toHaveTextContent('scheduled runs may be paused')
     })

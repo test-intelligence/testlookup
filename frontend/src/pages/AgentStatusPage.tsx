@@ -1237,11 +1237,12 @@ export function PipelineDetail({
 
 // ── Main page ──────────────────────────────────────────────────
 
-const MODE_BADGE: Record<string, { label: string; colour: string }> = {
-  llm:   { label: 'LLM Mode',   colour: 'bg-[var(--color-accent-muted)]/30 text-[var(--color-accent)]' },
-  ml:    { label: 'ML Mode',    colour: 'bg-[var(--color-accent-muted)]/30 text-[var(--color-accent)]' },
-  rules: { label: 'Rules Mode', colour: 'bg-[var(--status-broken-bg)] text-[var(--ui-warning-ink)]' },
-  auto:  { label: 'Auto Mode',  colour: 'bg-[var(--status-passed-bg)] text-[var(--ui-success-ink)]' },
+// Issue 998: the badge prints the engine's one name (`content/labels.ts`), so only the tint is kept here.
+const MODE_BADGE: Record<string, { colour: string }> = {
+  llm:   { colour: 'bg-[var(--color-accent-muted)]/30 text-[var(--color-accent)]' },
+  ml:    { colour: 'bg-[var(--color-accent-muted)]/30 text-[var(--color-accent)]' },
+  rules: { colour: 'bg-[var(--status-broken-bg)] text-[var(--ui-warning-ink)]' },
+  auto:  { colour: 'bg-[var(--status-passed-bg)] text-[var(--ui-success-ink)]' },
 }
 
 /**
@@ -1261,8 +1262,9 @@ function runOptionLabel(r: {
 }
 
 /**
- * `/agents` — "Pipeline runs" under Admin › AI (UX redesign P5, owner
- * decision D3), inside the settings layout.
+ * `/agents` — "Pipeline runs" (UX redesign P5, owner decision D3). Since
+ * issue 991 it is in the sidebar's entry for using the AI features (a tab of
+ * Ask AI, or its own item where the chat cannot run), not under Admin.
  *
  * Top to bottom: the compact header; ONE toolbar row with the ONE run picker
  * (and, for QA engineers, the trigger that acts on the run it picked); the
@@ -1501,8 +1503,12 @@ export default function AgentStatusPage() {
             </button>
           </span>
         )}
-        <span className={`ml-auto text-xs px-2 py-1 rounded font-medium ${MODE_BADGE[analysisMode]?.colour ?? MODE_BADGE.auto.colour}`}>
-          {MODE_BADGE[analysisMode]?.label ?? 'Auto Mode'}
+        <span
+          data-analysis-engine-badge=""
+          title={`The analysis engine in use (${analysisMode})`}
+          className={`ml-auto text-xs px-2 py-1 rounded font-medium ${MODE_BADGE[analysisMode]?.colour ?? MODE_BADGE.auto.colour}`}
+        >
+          Engine: {analysisEngineLabel(analysisMode)}
         </span>
       </div>
 

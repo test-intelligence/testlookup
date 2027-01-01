@@ -1,4 +1,4 @@
-"""Instance-admin API behind Settings > System health: tool links and active alerts."""
+"""Instance-admin API behind Admin → System → System health: tool links and active alerts."""
 from __future__ import annotations
 
 from datetime import datetime, timezone

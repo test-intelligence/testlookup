@@ -13072,6 +13072,28 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Suite Name"
     },
+    "undo_expires_in_seconds": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Undo Expires In Seconds"
+    },
+    "undo_token": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Undo Token"
+    },
     "updated": {
       "title": "Updated",
       "type": "integer"
@@ -33244,7 +33266,7 @@ These are the full generated JSON Schema definitions, including required fields,
 
 ```json
 {
-  "description": "What the Settings > AI ML card shows (QA lead and above).",
+  "description": "What the Admin → AI → AI configuration ML card shows (QA lead and above).",
   "properties": {
     "accuracy": {
       "anyOf": [
@@ -73812,6 +73834,68 @@ These are the full generated JSON Schema definitions, including required fields,
     }
   },
   "title": "UIDismissalListResponse",
+  "type": "object"
+}
+```
+
+## UndoClassifyUncategorizedRequest
+
+```json
+{
+  "description": "POST body for /api/v1/analytics/classify-uncategorized/undo: the project\nand the ``undo_token`` one classification answered with. The server holds\nwhat that classification tagged; the body names no test.",
+  "properties": {
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "undo_token": {
+      "maxLength": 128,
+      "minLength": 16,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "title": "Undo Token",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "undo_token"
+  ],
+  "title": "UndoClassifyUncategorizedRequest",
+  "type": "object"
+}
+```
+
+## UndoClassifyUncategorizedResponse
+
+```json
+{
+  "properties": {
+    "category": {
+      "title": "Category",
+      "type": "string"
+    },
+    "left_unchanged": {
+      "title": "Left Unchanged",
+      "type": "integer"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "reverted": {
+      "title": "Reverted",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "reverted",
+    "left_unchanged",
+    "category",
+    "project_id"
+  ],
+  "title": "UndoClassifyUncategorizedResponse",
   "type": "object"
 }
 ```

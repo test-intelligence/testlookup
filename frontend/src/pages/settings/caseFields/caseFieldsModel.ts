@@ -14,7 +14,7 @@ import { formatNumber } from '@/utils/formatters'
 export const PAGE_TITLE = 'Test case fields'
 export const PAGE_SUBTITLE = "This project's own test case fields, and the templates a new test case can start from"
 export const PROJECT_PROMPT = 'Fields and templates belong to one project. Pick a project to see them.'
-export const FLAG_OFF = 'Custom fields and templates are off for this project. An administrator turns them on under Settings › Feature flags.'
+export const FLAG_OFF = 'Custom fields and templates are off for this project. An administrator turns them on under Admin → System → Feature flags.'
 export const FIELDS_TITLE = 'Fields'
 export const TEMPLATES_TITLE = 'Templates'
 export const FIELDS_ERROR = 'The fields could not be loaded.'

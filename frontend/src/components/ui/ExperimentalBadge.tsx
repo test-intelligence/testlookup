@@ -17,7 +17,7 @@ export default function ExperimentalBadge() {
   return (
     <span
       className="inline-flex items-center gap-1 text-2xs px-2 py-0.5 rounded-full border border-[var(--status-broken-bd)]/40 text-[var(--status-broken-ink)] bg-[var(--status-broken-bg)]/10"
-      title="This feature is experimental and may change or be removed. It is off by default and must be enabled via Settings &gt; Feature Flags."
+      title="This feature is experimental and may change or be removed. It is off by default and must be enabled via Admin → System → Feature flags."
     >
       <FlaskConical className="h-3 w-3" />
       Experimental

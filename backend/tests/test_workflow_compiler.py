@@ -474,7 +474,7 @@ def test_untrusted_condition_fuzz_never_escapes_validation() -> None:
 
 def test_the_triage_projection_routes_on_the_frozen_pipeline_threshold() -> None:
     """W04 AIC-03: production's summary->triage edge
-    (``triageable_analysis_count > 0``) counts against the Settings > AI value
+    (``triageable_analysis_count > 0``) counts against the Admin → AI → AI configuration value
     the pipeline froze, not the summary step's ``thresholds.confidence_min``."""
     from app.agents.workflow_compiler import _project_state
 

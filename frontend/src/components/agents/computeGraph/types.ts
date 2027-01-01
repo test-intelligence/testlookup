@@ -77,6 +77,8 @@ export type DecisionId = 'route_analysis_mode'
 export interface ComputeDecision {
   id: DecisionId
   label: string
+  /** One word for the diamond, where the whole label does not fit. */
+  shortLabel?: string
   /** Resolved branch name, e.g. ``llm``. Null while the decision is still pending. */
   chosen: string | null
   alternatives: string[]

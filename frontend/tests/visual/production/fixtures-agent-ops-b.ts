@@ -34,7 +34,7 @@ const bodyOf = (request: ApiRequest): Record<string, unknown> => {
 /** The server gate's refusal (`services/deep_investigation_gate.MESSAGE_DISABLED`). Rules mode is no longer
  *  refused (product finding D-03), so a stored "off" is the refusal the server can send. */
 export const GATE_REFUSAL_SENTENCE =
-  'Deep investigation is disabled in Settings › AI. Ask an administrator to enable it.'
+  'Deep investigation is disabled in Admin → AI → AI configuration. Ask an administrator to enable it.'
 
 /** The job ids the world hands out, in order (a UUID each: the page puts only an id in `?bulk_job=`). */
 export const BULK_JOB_IDS = [

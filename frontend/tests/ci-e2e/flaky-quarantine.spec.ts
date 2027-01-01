@@ -34,7 +34,7 @@ const tab = (page: Page, name: (typeof TABS)[number]) => page.getByRole('tab', {
 const NEW_PROPOSAL_ID = '00000000-0000-4000-8000-000000001101'
 
 const OFF_LINE =
-  'Quarantine is off for this project, so no test can be proposed for it. Its flag, flaky_auto_quarantine in Settings › Feature flags, is switched off or limited to other projects.'
+  'Quarantine is off for this project, so no test can be proposed for it. Its flag, flaky_auto_quarantine in Admin → System → Feature flags, is switched off or limited to other projects.'
 
 async function expectNoExperimentalBadge(page: Page, where: string) {
   await expect(page.getByText('Experimental', { exact: true }), `${where}: no Experimental badge`).toHaveCount(0)

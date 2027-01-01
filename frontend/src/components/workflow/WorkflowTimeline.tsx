@@ -27,6 +27,7 @@ import { clsx } from 'clsx'
 import EmptyState from '@/components/ui/EmptyState'
 import { formatCompactDateTime } from '@/utils/formatCompactDateTime'
 import { formatNumber } from '@/utils/formatters'
+import { engineName } from '@/content/labels'
 
 export interface WorkflowStageNode {
   stage_name: string
@@ -732,8 +733,8 @@ export default function WorkflowTimeline({
                   </p>
                 </div>
                 {selectedStage.execution_path && (
-                  <span className="badge bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] border border-[var(--color-border)] text-2xs">
-                    {selectedStage.execution_path.replace(/_/g, ' ')}
+                  <span title={selectedStage.execution_path} className="badge bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] border border-[var(--color-border)] text-2xs">
+                    {engineName(selectedStage.execution_path)}
                   </span>
                 )}
               </div>

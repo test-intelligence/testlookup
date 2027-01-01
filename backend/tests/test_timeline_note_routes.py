@@ -99,7 +99,7 @@ def test_below_qa_engineer_every_write_is_refused_before_the_service(http, role,
     state["user"] = _user(role)
     response = client.request(method, BASE + path, json=body)
     assert response.status_code == 403, response.text
-    assert "Requires at least QA_ENGINEER" in response.text
+    assert "This needs the QA Engineer role" in response.text
     refuse.assert_not_awaited()
 
 

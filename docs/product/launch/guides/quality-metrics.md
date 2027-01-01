@@ -78,7 +78,7 @@ TestLookup shows a delta only when the comparison is fair: the project's first r
    | **No-Go** | Anything else |
    | **Pending** | No runs in the window |
 
-   When a gate policy is published for the project or the deployment, the banner uses that policy's pass-rate bands and hard caps instead, and the panel names the policy. The default bands are 99, 95 and 90: Go from 99%, Go "with watch" from 95%, Conditional from 90%, No-Go below. A hard cap on open critical defects, flaky tests or new failures forces No-Go whatever the pass rate.
+   When a gate policy is published for the project or the deployment, the banner uses that policy's pass-rate bands and hard caps instead, and the panel names the policy. The default bands are 99, 95 and 90: Go from 95% (between 95% and 99% the banner adds that the pass rate is one band below the top), Conditional from 90%, No-Go below. A hard cap on open critical defects, flaky tests or new failures forces No-Go whatever the pass rate.
 
 5. Under the charts, **Top failing** lists the tests with the most failed or broken results, with a **Failure categories** chart. Each chart has **View as table** and an **Export** menu with **PNG image**, **SVG image** and **CSV data**.
 

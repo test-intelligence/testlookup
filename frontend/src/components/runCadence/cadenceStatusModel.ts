@@ -33,7 +33,7 @@ export const EXPECTED_RUNS_PATH = '/settings/expected-runs'
 /** `No expected cadence configured — Configure` (the link's words included). */
 export const NO_CADENCE_CONFIGURE = `${NO_CADENCE_SENTENCE} — ${CONFIGURE_LABEL}`
 /** The same line for someone who cannot open Settings. */
-export const NO_CADENCE_PLAIN = `${NO_CADENCE_SENTENCE} — a QA lead can set one in Settings`
+export const NO_CADENCE_PLAIN = `${NO_CADENCE_SENTENCE} — a QA lead can set one in Admin → Project → Expected runs`
 export const ANY_RUN_SCOPE = 'Any run of the project'
 
 /** The Coverage score's run dimension: its label with a configured cadence, and without one. */
