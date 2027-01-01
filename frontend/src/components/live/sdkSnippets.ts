@@ -353,7 +353,7 @@ try (LiveSession session = reporter.startSession(
     session.log("Environment: staging", "INFO");
     session.metric("memory_mb", 512.3, "MB");
 }
-// session.close() called automatically — triggers AI analysis`
+// session.close() called automatically — starts the analysis pipeline`
     case 'javascript':
       return `import { TestLookupReporter } from 'testlookup-reporter'
 

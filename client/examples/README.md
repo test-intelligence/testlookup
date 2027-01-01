@@ -53,7 +53,7 @@ After the test command exits:
   `run_complete` event for `LiveStream`).
 - Within a few seconds the run lands on **Runs**, **Overview**, **Coverage**,
   **Failures**, and **Trends**.
-- The AI analysis pipeline kicks off asynchronously; defects may appear on
+- The analysis pipeline kicks off asynchronously; defects may appear on
   **Defects** a minute or two later.
 
 ## Troubleshooting

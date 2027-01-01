@@ -72,6 +72,16 @@ def test_the_hidden_alias_still_works_and_prints_the_same(api):
     assert "testlookup ai-history" in _help("intelligence", "history"), "the alias's help shows the visible name"
 
 
+def test_the_hidden_alias_names_the_visible_command_in_one_note_on_stderr(api):
+    new = runner.invoke(app, ["ai-history", RUN, "-o", "json"])
+    old = runner.invoke(app, ["intelligence", "history", RUN, "-o", "json"])
+    assert old.exit_code == 0, old.output
+    notes = [line for line in old.stderr.splitlines() if line.startswith("Note:")]
+    assert notes == ["Note: `intelligence history` is another name of `ai-history`: use `testlookup ai-history`."]
+    assert "Note:" not in old.stdout, "stdout stays what a script reads"
+    assert "Note:" not in new.stderr, "the visible name prints no note"
+
+
 @pytest.mark.parametrize("group, says, points_at", [
     ("tests", "test results inside one run", "`cases`"),
     ("cases", "authored test cases", "`tests`"),
@@ -92,8 +102,13 @@ def test_deep_start_and_investigations_start_stay_two_commands_that_name_each_ot
     assert "deep analysis" in deep.commands["start"].help
     assert "Investigator agent" in investigations.commands["start"].help
 
-    assert runner.invoke(app, ["deep", "start", RUN]).exit_code == 0
-    assert runner.invoke(app, ["investigations", "start", RUN]).exit_code == 0
+    deep_result = runner.invoke(app, ["deep", "start", RUN])
+    investigations_result = runner.invoke(app, ["investigations", "start", RUN])
+    assert deep_result.exit_code == 0 and investigations_result.exit_code == 0
+    # Each says what it started in its own words: "investigation" is the Investigator agent's only.
+    assert "Deep analysis queued" in deep_result.stdout and "nvestigation" not in deep_result.stdout
+    assert "Investigation" in investigations_result.stdout
+    assert "nvestigation" not in deep.commands["findings"].help
     assert api == [
         ("POST", f"/api/v1/deep-investigate/{RUN}"),
         ("POST", f"/api/v1/runs/{RUN}/investigations"),

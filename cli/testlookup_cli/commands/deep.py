@@ -29,7 +29,7 @@ def start(
         if output_format in options.STRUCTURED:
             output.print_structured(data, output_format)
             return
-        output.print_success(f"Deep investigation queued: {data.get('message', 'OK')}")
+        output.print_success(f"Deep analysis queued: {data.get('message', 'OK')}")
         if data.get("task_id"):
             output.console.print(f"  Task ID: {output.safe(data['task_id'])}")
     except Exception as e:
@@ -88,7 +88,7 @@ def findings(
     output_format: str = options.output(),
     as_json: bool = options.json_flag(),
 ):
-    """List deep investigation findings."""
+    """List the findings of the deep analysis."""
     output_format = options.resolve_output(output_format, as_json)
     try:
         data = asyncio.run(client.request("GET", f"/api/v1/deep-investigate/{run_id}/findings", profile_name=profile_name))

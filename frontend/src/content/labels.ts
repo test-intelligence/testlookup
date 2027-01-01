@@ -14,9 +14,10 @@
  * Everything else (model tiers, engines, evidence sources, policy fields, activity words) is declared here.
  * `stored-values.test.tsx` beside this file fails when a touched page prints a stored value.
  */
-import { decisionLabel, statusLabel } from '@/components/ui/statusVocabulary'
+import { decisionKey, decisionLabel, statusLabel } from '@/components/ui/statusVocabulary'
 import { PUBLIC_PIPELINE_STATUS_LABEL, type PublicPipelineStatus } from '@/types/agent'
 import { DEFAULT_GATES, EVAL_VERDICT_LABELS } from '@/types/aiEval'
+import { ROLE_INFO, roleLabel } from './roles'
 
 export { ROLE_INFO, roleLabel, rolesSummary } from './roles'
 export { DECISION_LABEL, decisionKey, decisionLabel, statusLabel } from '@/components/ui/statusVocabulary'
@@ -443,6 +444,8 @@ export function engineWordsIn(
   const [nameA, nameB] = [a, b].map((engine) => (engine === 'none' ? 'no engine' : engineName(engine)))
   return written
     .replace(`(${a} -> ${b})`, `(${nameA} → ${nameB})`)
+    // Issue 1075: a server that already writes the names keeps this sentence's arrow the same on screen.
+    .replace(`(${nameA} -> ${nameB})`, `(${nameA} → ${nameB})`)
     .replace(`analysed by ${a}; current by ${b}.`, `analysed by ${nameA}; current by ${nameB}.`)
 }
 
@@ -465,6 +468,97 @@ export const FAILURE_CATEGORY_LABEL: Readonly<Record<string, string>> = {
 export function failureCategoryLabel(category: string | null | undefined): string {
   const key = lower(category)
   return key ? labelFrom(FAILURE_CATEGORY_LABEL, category, key) : FAILURE_CATEGORY_LABEL.unknown
+}
+
+// ── Issue 1075: the triage evidence panel, the decision trail and the stored comparison summary ──────────────
+
+/** A failure category in a chip or a sentence; `Uncategorized` when the analysis recorded none. */
+export function failureCategoryText(category: string | null | undefined): string {
+  return lower(category) ? failureCategoryLabel(category) : 'Uncategorized'
+}
+
+/** Who set a test's recorded classification (`TriageEvidence.classification_source`). */
+export const CLASSIFICATION_SOURCE_LABEL: Readonly<Record<string, string>> = {
+  human: 'set by a person',
+  analysis: 'set by analysis',
+}
+
+export function classificationSourceLabel(source: string | null | undefined): string {
+  const key = lower(source)
+  if (!key) return 'source unknown'
+  return own(CLASSIFICATION_SOURCE_LABEL, key) ? CLASSIFICATION_SOURCE_LABEL[key] : plainLabel(source).toLowerCase()
+}
+
+/** The kind of pipeline run a decision trail belongs to (`PipelineRun.workflow_type`). */
+export const WORKFLOW_TYPE_LABEL: Readonly<Record<string, string>> = {
+  offline: 'Standard analysis',
+  deep: 'Deep investigation',
+  investigation: 'Investigation',
+}
+
+export function workflowTypeLabel(type: string | null | undefined): string {
+  return labelFrom(WORKFLOW_TYPE_LABEL, type, lower(type))
+}
+
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * What a decision chose or rejected (`DecisionLogEntry.chosen`, `alternatives`), in words. A step records
+ * whatever it decided between: a verdict (`NO_GO` → `No-Go`), a role (`QA_LEAD` → `QA Lead`), an engine
+ * (`llm` → `LLM (AI Agent)`), a failure category (`PRODUCT_BUG` → `Product bug`), a counted outcome
+ * (`deduped:3` → `Deduped: 3`) or a step's own word (`skip_no_failures` → `Skip no failures`). Text that is
+ * already words, a number and an id are left as they are.
+ */
+export function trailChoiceLabel(chosen: string | null | undefined): string {
+  const raw = String(chosen ?? '').trim()
+  if (!raw) return '—'
+  if (/\s/.test(raw) || /^[\d.]+$/.test(raw) || UUID_SHAPE.test(raw)) return raw
+  if (decisionKey(raw)) return decisionLabel(raw)
+  if (own(ROLE_INFO, raw.toUpperCase())) return roleLabel(raw.toUpperCase())
+  const engine = engineKey(raw)
+  if (engine !== 'unknown' && own(ENGINE_NAME, engine)) return ENGINE_NAME[engine]
+  if (own(FAILURE_CATEGORY_LABEL, lower(raw))) return FAILURE_CATEGORY_LABEL[lower(raw)]
+  const counted = /^([A-Za-z_]+):(.+)$/.exec(raw)
+  return counted ? `${plainLabel(counted[1])}: ${counted[2]}` : plainLabel(raw)
+}
+
+const VERDICT_TOKEN = /\b(NO[_-]?GO|CONDITIONAL(?:[_-]GO)?|GO)\b/g
+const STORED_ENGINE = '([a-z][a-z_]*)'
+const BASELINE_ENGINES = new RegExp(`^Baseline analysed by ${STORED_ENGINE}; current by ${STORED_ENGINE}\\.`)
+const VERSION_ENGINES = new RegExp(`^(The analysis engine changed between these versions) \\(${STORED_ENGINE} -> ${STORED_ENGINE}\\)\\.$`)
+const CATEGORY_PAIR = /: ([A-Z][A-Z_]*|none) -> ([A-Z][A-Z_]*|none) \(confidence ([^()]*)\)$/
+
+const storedEngineName = (engine: string): string => (engine === 'none' ? 'no engine' : engineName(engine))
+const storedCategoryName = (category: string): string => (category === 'none' ? 'none' : failureCategoryLabel(category))
+
+/**
+ * A sentence of a comparison summary that was STORED with the values as the database holds them (a report
+ * written before issue 1075, or by a model that copied them): `The AI verdict went from GO to NO_GO` reads
+ * `… from Go to No-Go`. Only the upper-case verdict values are reworded; every other word is the writer's.
+ */
+export function verdictWordsIn(sentence: string | null | undefined): string {
+  return String(sentence ?? '').replace(VERDICT_TOKEN, (stored) => decisionLabel(stored))
+}
+
+/**
+ * One line of a comparison's "analysis changes" as the server stored it, with the stored values in words:
+ * `Baseline analysed by rules; current by llm.` names the two engines, `Verdict GO -> NO_GO` the two verdicts
+ * and `checkout total: INFRASTRUCTURE -> PRODUCT_BUG (confidence 60 -> 85)` the two categories. A line the
+ * server already wrote in words, and a line that is a root cause or a test name, is returned as it came.
+ */
+export function storedChangeLine(line: string | null | undefined): string {
+  const written = String(line ?? '')
+  if (/^Verdict\b/.test(written)) return verdictWordsIn(written)
+  if (BASELINE_ENGINES.test(written)) {
+    return written.replace(BASELINE_ENGINES, (_all, from: string, to: string) =>
+      `Baseline analysed by ${storedEngineName(from)}; current by ${storedEngineName(to)}.`)
+  }
+  if (VERSION_ENGINES.test(written)) {
+    return written.replace(VERSION_ENGINES, (_all, lead: string, from: string, to: string) =>
+      `${lead} (${storedEngineName(from)} -> ${storedEngineName(to)}).`)
+  }
+  return written.replace(CATEGORY_PAIR, (_all, from: string, to: string, confidence: string) =>
+    `: ${storedCategoryName(from)} -> ${storedCategoryName(to)} (confidence ${confidence})`)
 }
 
 // ── Search: what a result is, how it was found, and its second line ──────────────────────────────────────────

@@ -92,8 +92,8 @@ def test_a_rules_result_is_not_credited_to_the_model_that_never_answered(ask):
     text = ask("trigger_ai_analysis", {"test_case_id": TEST}, _analysis(
         {"mode_used": "rules", "fallback_from": "llm", "fallback_reason": "llm_error: ConnectError"}))
     assert "**LLM:**" not in text
-    assert "**Engine:** rules" in text and "did not produce this result" in text
-    assert "**Fallback:** llm" in text and "ConnectError" in text
+    assert "**Engine:** Rules-Based" in text and "did not produce this result" in text
+    assert "**Fallback:** LLM (AI Agent) was asked for" in text and "ConnectError" in text
 
 
 @pytest.mark.parametrize("provenance", [{"mode_used": "llm"}, None], ids=["llm-answered", "no-record"])

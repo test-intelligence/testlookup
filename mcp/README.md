@@ -651,7 +651,7 @@ Prompts are reusable investigation workflows that expand into sequences of tool 
 
 | Prompt | Parameters | Description |
 |--------|-----------|-------------|
-| `investigate_failure` | `test_case_id`, `project_id`, `run_id?` | Full RCA: context gathering, AI analysis, structured findings report. Without `run_id` it stops and asks for the run |
+| `investigate_failure` | `test_case_id`, `project_id`, `run_id?` | Full RCA by the Investigator: context gathering, root cause analysis, structured findings report. Without `run_id` it stops and asks for the run |
 | `release_readiness_report` | `project_id`, `release_version?` | Executive go/no-go for the named release: its stored gate verdict first (read with `get_release_gate`, nothing recorded), then metrics, trends, categories, blockers, flakiness risk. Asks which release when the name does not resolve |
 | `weekly_quality_digest` | `project_id` | Team digest: pass rate trend, top failures, flakiness watch, action items |
 | `flakiness_investigation` | `project_id`, `threshold_pct?` | Prioritised remediation: quick wins vs strategic improvements |

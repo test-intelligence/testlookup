@@ -118,7 +118,7 @@ The banner is a signal for the project in the window. It is separate from the re
 1. Click **Runs**. Each row is one build: **Build**, **Signature**, **Status**, **Verdict**, **Tests**, **Pass rate**, **Timing** and **Actions**.
 2. Filter by window, status (**Failed**, **Passed**, **In progress**), test suite, branch, verdict (**Go**, **Conditional**, **No-Go**, **No verdict**) or a search term.
 3. Read the banner: **Last green**, **Red streak** and **Avg pass rate**. This average is the mean of the listed builds' own pass rates, so it can differ from the pooled rate on Home.
-4. Open **How this verdict is computed** for the pipeline health score: Build success 40%, Fix velocity 25%, Metadata coverage 20% and Signature diversity 15%. A score of 66 or more is Stable and 33 or more is At risk. Metadata coverage is the share of runs that carry a branch, a release name and a duration.
+4. Open **How this score is computed** for the pipeline health score: Build success 40%, Fix velocity 25%, Metadata coverage 20% and Signature diversity 15%. A score of 66 or more is Stable and 33 or more is At risk. Metadata coverage is the share of runs that carry a branch, a release name and a duration.
 5. Open **Build history** for the last 14 builds. Open a run and its **Timing** tab for wall clock, summed test time and parallelism.
 
 ## 4. Check suite health and owners

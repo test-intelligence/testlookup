@@ -24,6 +24,8 @@ flowchart LR
 
 **Agent**: one stage of the [analysis pipeline](#a). Some are pure arithmetic; some call a model. Each records what it did. A registered **AI agent identity** is a different thing: an outside program with its own role and keys; see [Roles and permissions](/docs/roles#ai-agents).
 
+**AI analysis**: what the [analysis pipeline](#a) stored for one run: its recommendation, risk score, failure categories and clusters, and for each analysed test result a **per-test analysis** (category, root cause, confidence). Each one is kept as a version; see [AI agents and the pipeline](/docs/ai-agents). The phrase is used for this stored result only. The work that produces it is the **analysis pipeline**; the setting that chooses the engine is the **analysis mode**; a deeper look at one failure is an **investigation**; scoring an authored test case is an **AI review**.
+
 **Analysis pipeline**: the sequence of stages run after a run finishes. See [AI agents and the pipeline](/docs/ai-agents).
 
 **API key**: the credential a client sends in the `X-API-Key` header. There are two kinds, a **personal key** and a **project key** (also called a **streaming key**). Both are defined, with the client each one is for, in [API keys](/docs/administration#api-keys).

@@ -7,7 +7,7 @@
 With the protection on, the database refuses every change to an audit record, a
 signature or a saved version of a test case, plan or strategy; only TestLookup's
 own retention purge, full project reset and deletion of an unused test plan
-remove any. The same switch is under Settings > Audit. ``on`` and ``off`` are
+remove any. The same switch is under Admin > Security & access > Audit dashboard. ``on`` and ``off`` are
 recorded in the settings audit log. ``off`` needs a reason: turn the protection
 on again when the repair is done.
 

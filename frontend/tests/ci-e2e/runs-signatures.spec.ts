@@ -12,7 +12,7 @@
  *  - the panel has three groups titled by their error's first line (`No message recorded` for the blank one);
  *    240 and 239 sit in different groups (their chips differ), whatever their counts say;
  *  - the shared-test sentence names the test failing in all four builds;
- *  - "How this verdict is computed" shows Signature diversity = 3 groups / 6 grouped builds = 50;
+ *  - "How this score is computed" shows Signature diversity = 3 groups / 6 grouped builds = 50;
  *  - the old tuple copy is gone.
  *
  * Harness: `tests/lib/rollout.ts` (fail closed, pinned clock).
@@ -73,8 +73,8 @@ test('equal-count builds with different errors are different groups, titled by t
 
   // Signature diversity: 3 groups over 6 grouped builds.
   await panel(page).getByRole('button', { name: 'Close panel' }).click()
-  const disclosure = page.locator('[data-disclosure]').filter({ hasText: 'How this verdict is computed' })
-  await disclosure.getByRole('button', { name: /How this verdict is computed/ }).click()
+  const disclosure = page.locator('[data-disclosure]').filter({ hasText: 'How this score is computed' })
+  await disclosure.getByRole('button', { name: /How this score is computed/ }).click()
   const diversity = page.locator('[data-dimension="signature_diversity"]')
   await expect(diversity).toHaveAttribute('data-dimension-measured', 'true')
   await expect(diversity.locator('[data-dimension-value]')).toHaveText('50')
